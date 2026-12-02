@@ -1,0 +1,33 @@
+ID: AFTER-195
+Status: todo
+Type: feature
+Created: 2026-12-01
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A garden is set up by asking its Tendy: what it could carry, and one press for the whole set
+
+**Why**: The person, 1 Dec: "let's check all the toolkits that are there but not in my folder and help me intergarte them in my flow with something similar to what you are doing for the fork flow etc. I'm missing that part of user flow in tend where I get to use them. Adding them one by one on settings is not a good solution has to be agent friendly"
+
+**What exists**:
+
+- Code reaches a person's folder by a copy made by hand, or by `plugins.look`, `plugins.propose` and `plugins.press`: a Tendy proposes a plugin from a git address or a folder, the person presses. The examples in `tests/own` carry no `plugin.json`, so they cannot come that way, though the plugin plan says they become the first plugin.
+- A role comes to carry a toolkit in a garden only on the settings page, under "Toolkits each role carries here", one role and one toolkit at a time. The setting is `roles.carry`. No tool writes it, so a Tendy cannot.
+- What each toolkit is for is said only in `tests/own/README.md`, which `saving.where` points at. Nothing a Tendy calls lists what its garden could carry and what is carried already.
+
+**What**: A lean, to be ruled by the person before it is built.
+
+- One read: what this garden could carry. Each loaded toolkit a role here may carry, by name, with what it is for in one sentence, and which roles here carry it already and why (the role always does, or a garden set it). The sentence is the toolkit's own, from the skill it brings since AFTER-189, so nothing is said twice and core names no toolkit of the person's.
+- One proposal: the set. A Tendy names the pairs of role and toolkit to add or take off in its own garden, and they go up as one card on its board in plain words ("The Fixer carries Step back and Follow-ups here"), with one press for the whole set. The press writes `roles.carry` through the code the settings page uses, with the same refusals in the same words.
+- One skill on the garden toolkit that tells a Tendy when to do this: the person says how they want a garden to work, the Tendy reads what is on offer and proposes the set. No word of it names a toolkit.
+- Each toolkit of the person's says when to use it in a skill of its own, as the review loop does since AFTER-189.
+
+**Questions for the person**:
+
+1. Does a Tendy set what its garden's roles carry, or only propose it for a press? The lean is the press: carrying a toolkit gives a role tools, listeners that run on a clock and sometimes a supervisor that refuses other calls, and plugins already work as "an agent proposes; only the person presses".
+2. Which examples come into his folder with the next build. The lean: Step back (ruled, AFTER-194), Follow-ups and Approval. Project waits, since the fork from a plan (AFTER-189) does its job from the conversation he plans in. Holds waits for the merge train (AFTER-193), which holds merges by its own rule. Greeting, Notes, Presses and Pulls teach how a toolkit is written and are not flows.
+3. Do the examples become a plugin, so that a later change to one arrives in his folder by a press and not by a copy made by hand. The lean is yes, after this ticket, as its own ticket.
+
+**How**: `toolkits/garden` (the read, the proposal, the skill), `apps/daemon/src/settings/tend.ts` (`ROLES_CARRY`, the one write), `packages/tend/src/holding.ts` (`carriedRefusal`, `carriable`, `carriedWhy`), `apps/daemon/src/plugins/toolkit.ts` as the pattern for a proposal only the person presses. Built after AFTER-189 lands, since the sentence comes from a toolkit's skills.
+
+**How it is proved**: To be written with the shape. At the least: a Tendy's proposal of two pairs is one card and one press; the press by anyone but the person is refused in words; a pair the settings page would refuse is refused by the tool in the same words; the settings page shows what the press wrote; a garden hosted on another machine is set up through the same call.
