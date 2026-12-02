@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
-import type { Answer, Json, ListedSetting, Setting, SettingId } from "../../../../packages/protocol/src/index"
+import type { Answer, Json, ListedSetting, ListItem, Setting, SettingId } from "../../../../packages/protocol/src/index"
 import { procedureWords } from "../../../../packages/view/src/waiting"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf, toldOf } from "../outcome"
@@ -11,7 +11,19 @@ export type Listing = { readonly kind: "reading" } | { readonly kind: "read"; re
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
-export type WriteSetting = (id: SettingId, value: Json | null) => Promise<Answer | Refused | Waits>
+export type WriteSetting = (id: SettingId, value: Json | null, was: Json) => Promise<Answer | Refused | Waits>
+
+const sameFrom = (one: ListItem["from"], other: ListItem["from"]): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+export const ownOf = (listed: ListedSetting): Json => {
+  if (!listed.chosen) return null
+  return listed.items === null ? listed.setting.value : listed.items.filter((item) => sameFrom(item.from, listed.from)).map((item) => item.value)
+}
+
+const wasIn = (listing: Listing, id: SettingId): Json => {
+  const listed = listing.kind === "read" ? listing.listed.find((one) => one.setting.id === id) : undefined
+  return listed === undefined ? null : ownOf(listed)
+}
 
 export type DeclaredState = {
   readonly listing: Listing
@@ -43,7 +55,7 @@ export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string
   const sent = async (setting: Setting, edit: Edit): Promise<Notice | null> => {
     setNotes((held) => without(held, setting.id))
     setEdits((held) => new Map(held).set(setting.id, edit))
-    const answer = await writeSetting(setting.id, edit.kind === "default" ? null : edit.value)
+    const answer = await writeSetting(setting.id, edit.kind === "default" ? null : edit.value, wasIn(listing, setting.id))
     const told = toldOf(answer, procedureWords("settings.write", name))
     if (told !== null) setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
     await read()

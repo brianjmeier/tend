@@ -1,3 +1,4 @@
+import { changedThrough } from "../../test-support/settings-change"
 import { ringOf } from "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -47,11 +48,11 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
       "settings.listHere": () => answered([]),
       "accounts.list": () => answered([]),
       "machines.hosts": () => hosts,
-      "settings.write": (choice) => {
+      "settings.change": changedThrough((choice) => {
         written.push({ id: choice.id, value: choice.value })
         values.set(choice.id, choice.value)
         return answered({ kind: "done", done: { written: choice.id } })
-      },
+      }),
     },
   })
   return { client, written }

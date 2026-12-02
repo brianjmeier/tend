@@ -1,3 +1,4 @@
+import { changedThrough } from "../../test-support/settings-change"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -61,7 +62,7 @@ const page = (machines: { readonly [machine: string]: Machine }, here: readonly 
       "folders.list": folders,
       "settings.writeHere": (choice) => write(choice.id, choice.value),
       "settings.writeOn": (choice) => write(choice.id, choice.value),
-      "settings.write": (choice) => write(choice.id, choice.value),
+      "settings.change": changedThrough((choice) => write(choice.id, choice.value)),
     },
   })
   return { client, asked, written }

@@ -1,3 +1,4 @@
+import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import { openMenu } from "../../test-support/dom"
 import "../../test-support/dom"
 
@@ -93,14 +94,14 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
       "tendies.settings": () => answered(listed()),
       "tendies.starts": () => answered(started()),
       "tendies.picks": () => answered({ entries: [], ladders: [] }),
-      "settings.write": (choice) => {
+      "settings.change": changedThrough((choice) => {
         if (answers.kind === "refused") return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: answers.why } })
         kept.set(choice.tendy, (choice.value ?? []) as readonly Json[])
         return answered({ kind: "done", done: { written: choice.id } })
-      },
+      }),
     },
   })
-  const writes = (): readonly Json[] => client.calls.filter((call) => call.name === "settings.write").map((call) => (call.input as SettingChoice).value as Json)
+  const writes = (): readonly Json[] => changedChoices(client.calls).map((choice) => choice.value)
   return { client, writes }
 }
 

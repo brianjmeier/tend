@@ -1,3 +1,4 @@
+import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import { openMenu } from "../../test-support/dom"
 import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -75,10 +76,10 @@ const daemon = () => {
       "settings.list": () => answered(listedOf(INHERITED, { kind: "chosen", at: HOME }, kept.get(HOME)!)),
       "tendies.settings": ({ tendy }) => answered(listedOf(INHERITED, { kind: "chosen", at: tendy }, kept.get(tendy)!)),
       "settings.listHere": () => answered(listedOf(MACHINE_OWN, { kind: "machine" }, new Map())),
-      "settings.write": (choice) => {
+      "settings.change": changedThrough((choice) => {
         kept.get(choice.tendy)!.set(choice.id, choice.value)
         return answered({ kind: "done", done: { written: choice.id } })
-      },
+      }),
       "tendies.picks": () => answered({ entries: [], ladders: [] }),
       "tendies.carried": () => answered([]),
       "tendies.starts": () => answered({ roles: [], starts: [] }),
@@ -88,7 +89,7 @@ const daemon = () => {
       "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: "bun relay" }),
     },
   })
-  return { client, writes: () => client.calls.filter((call) => call.name === "settings.write").map((call) => call.input as SettingChoice) }
+  return { client, writes: () => changedChoices(client.calls) }
 }
 
 const open = async (client: ReturnType<typeof daemon>["client"]) =>

@@ -33,7 +33,7 @@ const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow
 
 const SETTINGS: Script = {
   "settings.list": () => answered([SAFETY, DECISIONS, TOKEN, ...HOME_RUNS]),
-  "settings.write": (choice) => answered({ kind: "done", done: { written: choice.id } }),
+  "settings.change": (asked) => answered({ kind: "done", done: { changed: asked.changes.map((change) => change.id) } }),
   "settings.secret": (giving) => answered({ kind: "done", done: { written: giving.id } }),
   "tendies.settings": () => answered([SAFETY]),
   "accounts.list": () => answered(ACCOUNTS),
@@ -114,7 +114,7 @@ describe("Settings opened from the frame", () => {
     await go("Home and gardens")
     await waitFor(() => expect(row("gate.safety")).not.toBeNull())
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(callsTo("settings.write")).toEqual([{ tendy: JUNIPER, id: "gate.safety", path: [], value: "yolo" }]))
+    await waitFor(() => expect(callsTo("settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
     await press(within(row("github.token")).getByRole("button", { name: "Enter" }))
     const field = within(row("github.token")).getByLabelText("GitHub token value") as HTMLInputElement
     expect(field.type).toBe("password")
@@ -191,7 +191,7 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     await press(within(list).getByRole("button", { name: "dawn" }))
     expect(document.activeElement).toBe(within(list).getByRole("textbox", { name: "Says" }))
     await press(within(list).getByRole("button", { name: "Cancel" }))
-    expect([within(list).queryByRole("textbox", { name: "Says" }), document.activeElement === within(list).getByRole("button", { name: "dawn" }), callsTo("settings.write")]).toEqual([null, true, []])
+    expect([within(list).queryByRole("textbox", { name: "Says" }), document.activeElement === within(list).getByRole("button", { name: "dawn" }), callsTo("settings.change")]).toEqual([null, true, []])
   })
 
   test("Escape in the garden menu closes it and puts focus back on the Garden press", async () => {

@@ -211,7 +211,7 @@ describe("the Settings tab", () => {
       live: [],
       reachable: true,
       stream: [fixture()],
-      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([listed, ...HOME_RUNS]), "settings.write": (choice) => answered({ kind: "done", done: { written: choice.id } }) },
+      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([listed, ...HOME_RUNS]), "settings.change": (asked) => answered({ kind: "done", done: { changed: asked.changes.map((change) => change.id) } }) },
     })
     render(
       <GardenApp
@@ -250,7 +250,7 @@ describe("the Settings tab", () => {
     expect([tabs, gardens]).toEqual([["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], ["Home", "Moss", "Linden", "Rowan", "Maple", "Willow", "Thistle", "Fern", "Poppy"]])
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
-    await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))
+    await waitFor(() => expect(callsTo(client, "settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "agents.sound", value: false, was: null }] }]))
   })
 })
 

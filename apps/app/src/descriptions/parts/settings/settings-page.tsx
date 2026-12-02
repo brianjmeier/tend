@@ -111,8 +111,8 @@ const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
 const writtenAt =
   (call: Call, tendy: TendyId): WriteSetting =>
-  (id, value) =>
-    call("settings.write", { tendy, id, path: [], value })
+  (id, value, was) =>
+    call("settings.change", { garden: tendy, changes: [{ id, value, was }] })
 
 function GardenSettings({ call, garden, place }: { readonly call: Call; readonly garden: Garden; readonly place: Place }) {
   const read = useCallback(() => call("tendies.settings", { tendy: garden.id }), [call, garden.id])

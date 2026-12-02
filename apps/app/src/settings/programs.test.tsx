@@ -1,3 +1,4 @@
+import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -71,18 +72,18 @@ const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) =>
     stream: [],
     script: {
       "settings.list": () => answered(listed()),
-      "settings.write": (choice): Frame => {
+      "settings.change": changedThrough((choice): Frame => {
         const why = refuse(choice)
         if (why !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
         if (choice.id === "programs") held.programs = choice.value
         else held.ladders = choice.value
         return answered({ kind: "done", done: { written: choice.id } })
-      },
+      }),
       "tendies.picks": (asked: PicksOf) => answered(asked.kind === "garden" ? OFFERS[asked.machine] : { entries: [], ladders: [] }),
       "machines.programs": (asked: { readonly machine: string }) => answered(FOUND[asked.machine] ?? []),
     },
   })
-  const writes = (): readonly SettingChoice[] => client.calls.filter((call) => call.name === "settings.write").map((call) => call.input as SettingChoice)
+  const writes = (): readonly SettingChoice[] => changedChoices(client.calls)
   return { client, writes }
 }
 

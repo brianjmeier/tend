@@ -21,6 +21,7 @@ export const OFFERS = {
     "settings.listHere",
     "settings.listOn",
     "settings.write",
+    "settings.change",
     "settings.writeHere",
     "settings.writeOn",
     "settings.secret",

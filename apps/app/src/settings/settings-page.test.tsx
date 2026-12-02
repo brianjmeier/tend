@@ -1,6 +1,7 @@
 import { openMenu, ringOf } from "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
+import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
@@ -102,6 +103,13 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
         items,
       }
     })
+  const write = (choice: SettingChoice): Frame => {
+    const refusal = refuse(choice)
+    if (refusal !== null) return refusal
+    if (choice.value === null) chosen.get(choice.tendy)!.delete(choice.id)
+    else chosen.get(choice.tendy)!.set(choice.id, choice.value)
+    return answered({ kind: "done", done: { written: choice.id } })
+  }
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -112,13 +120,8 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       "tendies.picks": picks,
       "models.startsOn": starts,
       "folders.list": ({ at }) => answered({ at: at ?? "/srv", folders: [], known: ["/srv/shelf"] }),
-      "settings.write": (choice) => {
-        const refusal = refuse(choice)
-        if (refusal !== null) return refusal
-        if (choice.value === null) chosen.get(choice.tendy)!.delete(choice.id)
-        else chosen.get(choice.tendy)!.set(choice.id, choice.value)
-        return answered({ kind: "done", done: { written: choice.id } })
-      },
+      "settings.write": write,
+      "settings.change": changedThrough(write),
       "settings.secret": (giving) => {
         const refusal = refuseSecret(giving)
         if (refusal !== null) return refusal
@@ -131,7 +134,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
   const called = (name: string) => client.calls.filter((call) => call.name === name)
   return {
     client,
-    writes: () => called("settings.write").map((call) => call.input as SettingChoice),
+    writes: () => changedChoices(client.calls),
     secrets: () => called("settings.secret").map((call) => call.input as SecretGiving),
     lists: () => called("settings.list").length,
     gardenLists: () => called("tendies.settings").map((call) => (call.input as { readonly tendy: TendyId }).tendy),
@@ -1170,11 +1173,11 @@ describe("a list", () => {
         items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
       },
     ]
-    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "tendies.settings": () => answered(listed), "settings.write": () => answered({ kind: "done", done: { cleared: "safety-rules.rules" } }) } })
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "tendies.settings": () => answered(listed), "settings.change": () => answered({ kind: "done", done: { changed: ["safety-rules.rules"] } }) } })
     await openSection(client, "builder 1")
     const shown = [row("safety-rules.rules").textContent?.includes("{") ?? true, within(row("safety-rules.rules")).queryByText("These rules cannot be read, because they were kept in an older shape that holds something other than rules.") !== null, items("safety-rules.rules").length]
     await press(within(row("safety-rules.rules")).getByRole("button", { name: "Remove these rules" }))
-    expect([shown, client.calls.filter((call) => call.name === "settings.write").map((call) => call.input)]).toEqual([[false, true, 0], [{ tendy: BUILDER, id: "safety-rules.rules", path: [], value: null }]])
+    expect([shown, client.calls.filter((call) => call.name === "settings.change").map((call) => call.input)]).toEqual([[false, true, 0], [{ garden: BUILDER, changes: [{ id: "safety-rules.rules", value: null, was: [broken] }] }]])
   })
 
   test("beside Remove these rules on rules that cannot be read, a sentence says every call is refused until then and whose rules apply once they are gone", async () => {
