@@ -6781,7 +6781,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const after = runOf(await readRoles(shed), "builder")?.models.now
     await shed.daemon.stop()
     expect([rewritten.kind, stale, between]).toEqual(["done", refused("invalid", CARD_CHANGED), LARGE_NOW] as never)
-    expect(redrawn.words).toEqual([`${CARD_CHANGED}.`, "Change in Shed reviews:\n\n- **Builder's models**: Lamp small · default effort (now Lamp large · default effort)"])
+    expect(redrawn.words).toEqual([`${CARD_CHANGED}.`, `Change in Shed reviews:\n\n- **Builder's models**: Lamp small · default effort (now Lamp large · default effort); the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN} (now lamp · ${OWN}, then wick · ${OWN})`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
   })
 
