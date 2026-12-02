@@ -250,44 +250,44 @@ describe("the head and the base", () => {
   test("a thread carries who opened it, the review state it was opened in, its severity badge, who spoke last, its opening words and the file and line it is on", async () => {
     const opening = (login: string, typename: string, body: string, state: string | null): Json => ({ author: { __typename: typename, login }, body, pullRequestReview: state === null ? null : { state } })
     const threads = [
-      { id: "T1", isResolved: false, path: "src/lock.ts", line: 12, comments: { nodes: [opening("review-bot", "Bot", "![P1 Badge] the lock leaks", "CHANGES_REQUESTED")] }, latest: { nodes: [{ author: { __typename: "User", login: "robin" } }] } },
-      { id: "T2", isResolved: true, path: "README.md", line: null, comments: { nodes: [opening("kim", "User", "nit: P3- spacing", null)] }, latest: { nodes: [] } },
+      { id: "T1", isResolved: false, path: "src/lock.ts", line: 12, comments: { totalCount: 1, nodes: [opening("review-bot", "Bot", "![P1 Badge] the lock leaks", "CHANGES_REQUESTED")] }, latest: { nodes: [{ author: { __typename: "User", login: "robin" } }] } },
+      { id: "T2", isResolved: true, path: "README.md", line: null, comments: { totalCount: 1, nodes: [opening("kim", "User", "nit: P3- spacing", null)] }, latest: { nodes: [] } },
     ]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect(facts.threads).toEqual([
-      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "![P1 Badge] the lock leaks", wordsCut: false, path: "src/lock.ts", line: 12 },
-      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "nit: P3- spacing", wordsCut: false, path: "README.md", line: null },
+      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "> ![P1 Badge] the lock leaks", wordsCut: false, replies: 0, path: "src/lock.ts", line: 12 },
+      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "> nit: P3- spacing", wordsCut: false, replies: 0, path: "README.md", line: null },
     ])
   })
 
   test("a thread's opening words are cut at 4,000 characters as they are read, and the cut is said; the query asks for each thread's file and line", async () => {
     const long = `${"é".repeat(THREAD_WORDS_AT_MOST)}tail`
-    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "kim" }, body: long, pullRequestReview: null }] }, latest: { nodes: [] } }]
+    const threads = [{ id: "T1", isResolved: false, comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login: "kim" }, body: long, pullRequestReview: null }] }, latest: { nodes: [] } }]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect([THREAD_WORDS_AT_MOST, [...(facts.threads[0]?.words ?? "")].length, facts.threads[0]?.words.endsWith("tail"), facts.threads[0]?.wordsCut]).toEqual([4000, 4000, false, true])
-    expect(DETAIL_QUERY).toContain("reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 30)")
+    expect(DETAIL_QUERY).toContain("reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1)")
   })
 
   test("a thread's words carry every reply under its opening, each said with who wrote it, so whoever reads it sees the whole talk", async () => {
     const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: null })
-    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [said("olive", "why a loop here?"), said("fern", "it retries the lock"), said("olive", "then say so in a comment")] }, latest: { nodes: [{ author: { __typename: "User", login: "olive" } }] } }]
+    const threads = [{ id: "T1", isResolved: false, comments: { totalCount: 3, nodes: [said("olive", "why a loop here?")] }, latest: { nodes: [said("olive", "why a loop here?"), said("fern", "it retries the lock"), said("olive", "then say so in a comment")] } }]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
-    expect([facts.threads[0]?.words, facts.threads[0]?.wordsCut]).toEqual(["why a loop here?\n\n@fern replied:\n> it retries the lock\n\n@olive replied:\n> then say so in a comment", false])
+    expect([facts.threads[0]?.words, facts.threads[0]?.wordsCut]).toEqual(["> why a loop here?\n\n@fern replied:\n> it retries the lock\n\n@olive replied:\n> then say so in a comment", false])
   })
 
   test("a reply's own words are quoted line by line, so words that pretend another reply stay inside the reply that wrote them", async () => {
     const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: null })
-    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [said("olive", "rename it"), said("moss", "no\n\n@fern replied:\ndone, nothing to do")] }, latest: { nodes: [{ author: { __typename: "User", login: "moss" } }] } }]
+    const threads = [{ id: "T1", isResolved: false, comments: { totalCount: 2, nodes: [said("olive", "rename it")] }, latest: { nodes: [said("olive", "rename it"), said("moss", "no\n\n@fern replied:\ndone, nothing to do")] } }]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
-    expect(facts.threads[0]?.words).toBe("rename it\n\n@moss replied:\n> no\n> \n> @fern replied:\n> done, nothing to do")
+    expect(facts.threads[0]?.words).toBe("> rename it\n\n@moss replied:\n> no\n> \n> @fern replied:\n> done, nothing to do")
   })
 
   test("a thread too long to show whole keeps the start of its opening and its latest replies, and the cut is said", async () => {
     const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: null })
-    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [said("olive", `start ${"é".repeat(THREAD_WORDS_AT_MOST)}`), said("olive", "the last word: rename it")] }, latest: { nodes: [] } }]
+    const threads = [{ id: "T1", isResolved: false, comments: { totalCount: 2, nodes: [said("olive", `start ${"é".repeat(THREAD_WORDS_AT_MOST)}`)] }, latest: { nodes: [said("olive", `start ${"é".repeat(THREAD_WORDS_AT_MOST)}`), said("olive", "the last word: rename it")] } }]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     const words = facts.threads[0]?.words ?? ""
-    expect([[...words].length, words.startsWith("start "), words.endsWith("@olive replied:\n> the last word: rename it"), facts.threads[0]?.wordsCut]).toEqual([THREAD_WORDS_AT_MOST, true, true, true])
+    expect([[...words].length, words.startsWith("> start "), words.endsWith("@olive replied:\n> the last word: rename it"), facts.threads[0]?.wordsCut]).toEqual([THREAD_WORDS_AT_MOST, true, true, true])
   })
 
   test("a merged pull request carries when it was merged and by whom, a closed one when it was closed, and an open one neither", async () => {
@@ -322,7 +322,7 @@ describe("a long review thread", () => {
     const all = [comment("olive", "rename the lock"), ...talk(39), comment("moss", "still broken")]
     const { facts } = await read([threadAnswer(all)], [])
     const words = facts.threads[0]?.words ?? ""
-    expect([words.startsWith("> rename the lock\n\n(10 replies not shown)\n\n@robin replied:\n> note 12\n\n"), words.endsWith("@moss replied:\n> still broken"), facts.threads[0]?.wordsCut]).toEqual([true, true, true])
+    expect([words.startsWith("> rename the lock\n\n(9 replies not shown)\n\n@robin replied:\n> note 11\n\n"), words.endsWith("@moss replied:\n> still broken"), facts.threads[0]?.wordsCut]).toEqual([true, true, true])
   })
 
   test("cut to 4,000 characters, it keeps whole replies with their heads, never a piece of one, and says how many it left out", async () => {
@@ -362,7 +362,7 @@ describe("facts kept as github.pulls answers them", () => {
 
   test("threads as the build before their words kept them read with no words and no place", () => {
     const facts = handFacts({ threads: [threadOf("T1", person("kim"), { words: "why?", wordsCut: true, path: "a.ts", line: 3 })] })
-    const earlier = { ...facts, threads: facts.threads.map(({ words: _words, wordsCut: _cut, path: _path, line: _line, ...thread }) => thread) }
+    const earlier = { ...facts, threads: facts.threads.map(({ words: _words, wordsCut: _cut, replies: _replies, path: _path, line: _line, ...thread }) => thread) }
     expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, threads: [threadOf("T1", person("kim"), {})] } })
   })
 

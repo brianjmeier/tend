@@ -28,7 +28,7 @@ const HOUR = 60 * MINUTE
 
 const ana = { __typename: "User", login: "ana" }
 
-const threadOf = (n: number) => ({ id: `T${n}`, isResolved: false, comments: { nodes: [{ author: ana, body: `nit ${n}`, pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: ana }] } })
+const threadOf = (n: number) => ({ id: `T${n}`, isResolved: false, comments: { totalCount: 1, nodes: [{ author: ana, body: `nit ${n}`, pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: ana }] } })
 
 const approvedWith = (threads: number) => detailOf({ ...pull(1, 1), reviewThreads: { nodes: Array.from({ length: threads }, (_, at) => threadOf(at + 1)) } }, { login: TEND })
 

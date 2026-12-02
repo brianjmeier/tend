@@ -9937,7 +9937,7 @@ const byAna = { __typename: "User", login: "ana" }
 
 const APPROVAL: Json = { id: "R1", author: byAna, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: PR_HEAD } }
 
-const THREAD: Json = { id: "T1", isResolved: false, comments: { nodes: [{ author: byAna, body: "why a loop?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: byAna }] } }
+const THREAD: Json = { id: "T1", isResolved: false, comments: { totalCount: 1, nodes: [{ author: byAna, body: "why a loop?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: byAna }] } }
 
 const shownPull = (ci: "SUCCESS" | "FAILURE", reviews: readonly Json[], threads: readonly Json[]): Json => ({
   number: 7,

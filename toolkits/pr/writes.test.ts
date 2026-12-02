@@ -107,7 +107,7 @@ describe("pr.edit", () => {
 })
 
 const threads = (...each: readonly (readonly [string, boolean])[]): Json => ({
-  nodes: each.map(([id, resolved]) => ({ id, isResolved: resolved, comments: { nodes: [{ author: { __typename: "User", login: "ana" }, body: "why?", pullRequestReview: { state: "COMMENTED" } }] } })),
+  nodes: each.map(([id, resolved]) => ({ id, isResolved: resolved, comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login: "ana" }, body: "why?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: { __typename: "User", login: "ana" }, body: "why?" }] } })),
 })
 
 const REPLIED = graphqlOk({ addPullRequestReviewThreadReply: { comment: { url: "https://github.com/o/r/pull/1#r1" } } })

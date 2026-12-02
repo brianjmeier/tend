@@ -25,7 +25,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       comments(last: 100) { nodes { id author { __typename login } body createdAt } }
-      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 30) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
+      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }
     }
   }
 }`
@@ -104,6 +104,7 @@ export type Thread = {
   readonly lastBy: Author
   readonly words: string
   readonly wordsCut: boolean
+  readonly replies: number
   readonly path: string | null
   readonly line: number | null
 }
@@ -337,38 +338,59 @@ export const severityOf = (body: string): Severity | null => {
 
 type Opening = { readonly author: Author; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
 
-const quoted = (body: string): string => body.split("\n").map((line) => `> ${line}`).join("\n")
+type Said = { readonly author: Author; readonly body: string }
 
-const threadWords = (opening: string, replies: readonly Opening[]): { readonly words: string; readonly cut: boolean } => {
-  const start = [...opening]
-  const said = [...replies.map((reply) => `\n\n@${reply.author.login} replied:\n${quoted(reply.body)}`).join("")]
-  if (start.length + said.length <= THREAD_WORDS_AT_MOST) return { words: [...start, ...said].join(""), cut: false }
-  const latest = said.slice(Math.max(0, said.length - THREAD_WORDS_AT_MOST / 2))
-  return { words: [...start.slice(0, THREAD_WORDS_AT_MOST - latest.length), ...latest].join(""), cut: true }
+const LINE_ENDS = /\r\n|\r|\n|\u2028|\u2029/
+
+const quoted = (body: string): string => body.split(LINE_ENDS).map((line) => `> ${line}`).join("\n")
+
+const replyWords = (reply: Said): readonly string[] => [...`\n\n@${reply.author.login} replied:\n${quoted(reply.body)}`]
+
+const unshownWords = (count: number): readonly string[] => (count === 0 ? [] : [...`\n\n(${count} ${count === 1 ? "reply" : "replies"} not shown)`])
+
+const latestFitting = (said: readonly (readonly string[])[], room: number): readonly (readonly string[])[] => {
+  const from = said.findIndex((_, at) => said.slice(at).reduce((used, one) => used + one.length, 0) <= room)
+  if (from !== -1) return said.slice(from)
+  const latest = said.at(-1)
+  return latest === undefined ? [] : [latest.slice(0, room)]
+}
+
+const threadWords = (opening: string, replies: readonly Said[], unfetched: number): { readonly words: string; readonly cut: boolean } => {
+  const start = [...quoted(opening)]
+  const said = replies.map(replyWords)
+  const whole = start.length + said.reduce((used, one) => used + one.length, 0)
+  if (unfetched === 0 && whole <= THREAD_WORDS_AT_MOST) return { words: [...start, ...said.flat()].join(""), cut: false }
+  const room = THREAD_WORDS_AT_MOST - Math.min(start.length, THREAD_WORDS_AT_MOST / 2) - unshownWords(unfetched + replies.length).length
+  const kept = latestFitting(said, room)
+  const gap = unshownWords(unfetched + said.length - kept.length)
+  const after = [...gap, ...kept.flat()]
+  return { words: [...start.slice(0, THREAD_WORDS_AT_MOST - after.length), ...after].join(""), cut: true }
 }
 
 const thread: Decoder<Thread> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly path: string | null; readonly line: number | null; readonly comments: readonly Opening[]; readonly latest: readonly { readonly author: Author }[] }>({
+    const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly path: string | null; readonly line: number | null; readonly comments: { readonly totalCount: number; readonly nodes: readonly Opening[] }; readonly latest: readonly Said[] }>({
       id: text,
       isResolved: flag,
       path: absentOr(text, null),
       line: absentOr(whole, null),
-      comments: nodes(shape<Opening>({ author, body: absentOr(text, ""), pullRequestReview: absentOr(shape<{ readonly state: ReviewState }>({ state: reviewState }), null) })),
-      latest: absentOr(nodes(shape<{ readonly author: Author }>({ author })), []),
+      comments: shape<{ readonly totalCount: number; readonly nodes: readonly Opening[] }>({ totalCount: whole, nodes: list(shape<Opening>({ author, body: absentOr(text, ""), pullRequestReview: absentOr(shape<{ readonly state: ReviewState }>({ state: reviewState }), null) })) }),
+      latest: nodes(shape<Said>({ author, body: absentOr(text, "") })),
     }).decode(value, where, refuse)
-    const opening = raw.comments[0] ?? null
+    const opening = raw.comments.nodes[0] ?? null
     const openedBy = opening?.author ?? authorOf(null)
-    const words = threadWords(opening?.body ?? "", raw.comments.slice(1))
+    const replies = raw.latest.length < raw.comments.totalCount ? raw.latest : raw.latest.slice(1)
+    const words = threadWords(opening?.body ?? "", replies, Math.max(0, raw.comments.totalCount - 1 - replies.length))
     return {
       id: raw.id,
       resolved: raw.isResolved,
       openedBy,
       openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
       severity: severityOf(opening?.body ?? ""),
-      lastBy: raw.latest[0]?.author ?? openedBy,
+      lastBy: raw.latest.at(-1)?.author ?? openedBy,
       words: words.words,
       wordsCut: words.cut,
+      replies: Math.max(0, raw.comments.totalCount - 1),
       path: raw.path,
       line: raw.line,
     }
@@ -526,9 +548,9 @@ const keptReview = struct<Review>({
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
-const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, path: nullable(text), line: nullable(whole) })
+const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, replies: whole, path: nullable(text), line: nullable(whole) })
 
-const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "path" | "line"> = { words: "", wordsCut: false, path: null, line: null }
+const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line"> = { words: "", wordsCut: false, replies: 0, path: null, line: null }
 
 const keptThread: Decoder<Thread> = {
   decode: (value, where, refuse) => keptThreadWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),

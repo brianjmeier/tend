@@ -26,6 +26,8 @@ const ONLY_MARKERS = /^(?:\s*<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)+\s*$/
 
 const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words)
 
+const unquoted = (words: string): string => words.replace(/^> ?/gm, "")
+
 const isReviewComment = (facts: PrFacts, review: Review): boolean =>
   review.state === "COMMENTED" &&
   review.head === facts.head &&
@@ -40,7 +42,7 @@ const blocksAsBot = (thread: Thread): boolean => thread.openedIn === "CHANGES_RE
 
 const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
   !thread.resolved &&
-  !onlyMarkers(thread.words) &&
+  !onlyMarkers(unquoted(thread.words)) &&
   !byAuthor(facts, thread.openedBy) &&
   !tends(facts, thread.openedBy) &&
   !byAuthor(facts, thread.lastBy) &&
@@ -79,18 +81,19 @@ export const READ_WITHIN_MS = 10 * 60_000
 
 export const lapsedOf = (waits: readonly Wait[], head: string, now: number): readonly Lapsed[] => waits.filter((one) => one.head === head && now >= one.owedAt).map((one) => ({ finding: one.finding, why: one.why }))
 
-const wordsOf = (facts: PrFacts, finding: string): string | null => {
+const keyedOf = (facts: PrFacts, finding: string): string | null => {
   const split = finding.indexOf(":")
   const kind = finding.slice(0, split)
   const id = finding.slice(split + 1)
   if (kind === "comment-review") return facts.reviews.find((one) => one.id === id)?.body ?? null
   if (kind === "comment") return facts.comments.find((one) => one.id === id)?.body ?? null
-  if (kind === "thread") return facts.threads.find((one) => one.id === id)?.words ?? null
+  const thread = kind === "thread" ? facts.threads.find((one) => one.id === id) : undefined
+  if (thread !== undefined) return `${thread.replies}\n${thread.words}`
   return null
 }
 
 export const readKey = (facts: PrFacts, finding: string): string | null => {
-  const words = wordsOf(facts, finding)
+  const words = keyedOf(facts, finding)
   return words === null ? null : new Bun.CryptoHasher("sha256").update(words).digest("hex").slice(0, 16)
 }
 

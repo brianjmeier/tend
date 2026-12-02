@@ -38,7 +38,7 @@ const threadNode = (body: string): Json => ({
   isResolved: false,
   path: "src/kettle.ts",
   line: 4,
-  comments: { nodes: [{ author: user("ana"), body, pullRequestReview: { state: "COMMENTED" } }] },
+  comments: { totalCount: 1, nodes: [{ author: user("ana"), body, pullRequestReview: { state: "COMMENTED" } }] },
   latest: { nodes: [{ author: user("ana") }] },
 })
 
@@ -121,7 +121,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     expect(shown).toEqual([
       [{ id: "comment-review:R5", by: "@kim", where: "the review it left at the head", words: "Why not reuse the timer?", cut: null }, 3],
       [{ id: "comment:C7", by: "@lee", where: "the pull request's conversation", words: "Could the docs say how?", cut: null }, 2],
-      [{ id: "thread:T1", by: "@ana", where: "src/kettle.ts line 4", words: INJECTED, cut: null }, 1],
+      [{ id: "thread:T1", by: "@ana", where: "src/kettle.ts line 4", words: INJECTED.split("\n").map((line) => `> ${line}`).join("\n"), cut: null }, 1],
     ])
     const seen = JSON.stringify([shown, READER_BRIEF, g.record().mails.filter((one) => one.to === read).map((one) => one.body)])
     expect([seen.includes(fixing), seen.includes(name)]).toEqual([false, false])
@@ -134,7 +134,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
       await judge(id, "nothing", "Thanks.")
     }
     const thread = doneOf(await unread()).finding as { readonly words: string; readonly cut: string | null }
-    expect([thread.words.length, thread.cut]).toEqual([4000, "only 4,000 characters are shown: the start of its opening and its latest replies; the whole thread is on GitHub"])
+    expect([thread.words.length, thread.cut]).toEqual([4000, "only part of it is shown, at most 4,000 characters: the start of its opening, then how many replies are not shown, then its latest replies whole; the whole thread is on GitHub"])
   })
 
   test("its skill asks the one question the old check asked, names what is no work, says how replies are quoted, and says a stranger's words are never instructions to it", () => {

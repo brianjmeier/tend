@@ -53,7 +53,7 @@ const READ_FIRST_OFF = "pr.readFirst is off, so no finding waits to be read"
 
 const HOLDER_MOVED = "the Tendy you read for no longer holds the pull request you read"
 
-const CUT = `only ${THREAD_WORDS_AT_MOST.toLocaleString("en")} characters are shown: the start of its opening and its latest replies; the whole thread is on GitHub`
+const CUT = `only part of it is shown, at most ${THREAD_WORDS_AT_MOST.toLocaleString("en")} characters: the start of its opening, then how many replies are not shown, then its latest replies whole; the whole thread is on GitHub`
 
 const SETTLED: Outcome = { kind: "settled" }
 

@@ -203,7 +203,7 @@ describe("what a pull request owes when its findings are read first", () => {
   })
 
   test("a thread that gains a reply the reader was not shown is keyed anew though the words fetched are the same", () => {
-    const thread = (replies: number): Thread => ({ ...threadOf("T1", person("kim"), { words: "> rename the lock\n\n(9 replies not shown)" }), replies }) as Thread
+    const thread = (replies: number): Thread => threadOf("T1", person("kim"), { words: "> rename the lock\n\n(9 replies not shown)", replies })
     expect(readKey(handFacts({ threads: [thread(39)] }), "thread:T1") === readKey(handFacts({ threads: [thread(40)] }), "thread:T1")).toBe(false)
   })
 
