@@ -56,12 +56,17 @@ describe("the record pr keeps per pull request", () => {
 
   test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them", () => {
     const earlier = { claim: { tendy: "t-x", until: 9 }, progress: [], rules: null, gates: [{ name: "preview", check: "deploy", by: "person", at: 3 }], held: null, nudged: "abc1234" }
-    expect(decodeRecord(KEY, earlier) as unknown).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null, asked: null } })
+    expect(decodeRecord(KEY, earlier) as unknown).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null, asked: null, seen: null } })
   })
 
   test("a record as main kept it before the review bot's asks reads as one where no ask is claimed", () => {
     const kept = Object.fromEntries(Object.entries({ ...EMPTY, nudged: "abc1234" }).filter(([field]) => field !== "asked"))
     expect(decodeRecord(KEY, kept) as unknown).toEqual({ kind: "kept", record: { ...kept, asked: null } })
+  })
+
+  test("a record kept before the head's first look was kept reads as one with no head seen, so comments count from the head's commit time", () => {
+    const kept = Object.fromEntries(Object.entries({ ...EMPTY, asked: "abc1234#1" }).filter(([field]) => field !== "seen"))
+    expect(decodeRecord(KEY, kept) as unknown).toEqual({ kind: "kept", record: { ...kept, seen: null } })
   })
 
   test("a record as main kept it before holders, with every field but holding, reads as held by nobody and in no garden", () => {

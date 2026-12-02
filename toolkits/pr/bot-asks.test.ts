@@ -245,3 +245,76 @@ describe("the review bot is asked for a review, its first answer to each ask is 
     expect(letters[0]).toStartWith(`The review bot was not asked for a review on ${LINK} at ${head(1, 1).slice(0, 7)}: `)
   })
 })
+
+const person = (id: string, when: string, body: string): Json => ({ id, author: { __typename: "User", login: "kim" }, body, createdAt: when })
+
+const LONG = " The change moves the upload into its own module and keeps the old path for one release.".repeat(8)
+
+describe("where the code cannot be sure what the review bot answered, it posts nothing", () => {
+  test("a real review whose first line speaks of rate limiting is an answer, not a rate limit: nothing is resolved", async () => {
+    const review = `Walkthrough: this pull request adds rate limiting to the upload endpoint.${LONG}`
+    expect(await lookedOnce(ripe([asked("A1", at(-20)), said("W", at(-19), review)]))).toEqual([])
+  })
+
+  test("a long reply that only says further down that it is rate limited is read as an answer", async () => {
+    expect(await lookedOnce(ripe([asked("A1", at(-20)), said("W", at(-19), `Actionable comments posted: 3.${LONG}\nReview rate limited`)]))).toEqual([])
+  })
+
+  test("a short status line that says the review is rate limited is still resolved at once", async () => {
+    expect(await lookedOnce(ripe([asked("A1", at(-20)), said("L", at(-19), "> Review rate limited\nThe next review is possible in 40 minutes.")]))).toEqual([RESOLVE])
+  })
+
+  test("when a person names the bot between Tend's ask and the bot's next comment, that comment is not read as the reply: no retry and no resolve", async () => {
+    const crossed = ripe([asked("A1", at(-20)), person("P", at(-18), "@review-bot should the client back off here?"), said("B", at(-17), "On a 429 the client is rate limited and should back off.")])
+    expect(await lookedOnce(crossed)).toEqual([])
+  })
+
+  test("an answer that suggests the words please try again in a message is not a failure: it is not asked again", async () => {
+    expect(await lookedOnce(ripe([asked("A1", at(-29)), said("W", at(-28), "Suggestion: show `Upload failed, please try again` to the person.")]))).toEqual([])
+  })
+
+  test("asks with the words the setting held before still count: three failed asks end in the resolve, not a fresh ask", async () => {
+    const { g } = await watched("@review-bot full review", RESOLVE)
+    posting(g, 1)
+    await look(g, ripe(THREE_FAILED))
+    expect(postsSeen(g)).toEqual([RESOLVE])
+  })
+
+  test("a person's own ask with the setting's words counts as asked: Tend does not ask on top of it", async () => {
+    expect(await lookedOnce(ripe([person("P", at(-20), ASK)]))).toEqual([])
+  })
+
+  test("a head pushed long after it was committed does not inherit the old head's rate limit", async () => {
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    show(g, { comments: [], checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), BOT_FAILED], more: {} })
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    const later: Shown = { comments: [asked("A1", at(19)), said("L", at(20), LIMITED)], checks: [UNIT, BOT_FAILED], more: { headRefOid: head(1, 2), commits: { nodes: [{ commit: { committedDate: at(-29), statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: [UNIT, BOT_FAILED] } } } }] } } }
+    await look(g, later)
+    expect(postsSeen(g)).toEqual([ASK])
+  })
+
+  test("with a full page of comments nothing is asked, and the tool says why", async () => {
+    const full = ripe(Array.from({ length: 100 }, (_, n) => person(`P${n}`, at(-29), `note ${n}`)))
+    expect(await lookedOnce(full)).toEqual([])
+    const { g, call } = await watched(ASK, RESOLVE)
+    await g.advance(WATCH_LOOK_MS - 60_000)
+    show(g, full)
+    expect(String(doneOf(await call("pr.askBot")).done)).toContain("100 comments")
+  })
+
+  test("with more checks than GitHub lists nothing is asked, and the tool says why", async () => {
+    const cut: Shown = { ...ripe([]), more: { commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "SUCCESS", contexts: { pageInfo: { hasNextPage: true }, nodes: [UNIT] } } } }] } } }
+    expect(await lookedOnce(cut)).toEqual([])
+    const { g, call } = await watched(ASK, RESOLVE)
+    await g.advance(WATCH_LOOK_MS - 60_000)
+    show(g, cut)
+    expect(String(doneOf(await call("pr.askBot")).done)).toContain("more checks than GitHub lists")
+  })
+
+  test("an address in the ask does not name a bot: the @ starts the words or follows a space", () => {
+    const refuses = pr.settings.find((one) => one.id === "pr.botAsk")?.refuses ?? (() => "no such setting")
+    expect([refuses("review please, mail me@lint-owl.com"), refuses("please @lint-owl review")]).toEqual(["Name the review bot once with @, as in \"@lint-owl review\".", null])
+  })
+})
