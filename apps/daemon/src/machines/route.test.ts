@@ -914,3 +914,49 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     expect(answer.kind === "failed" ? answer.why.startsWith("tendies.say was sent something it does not read") : answer).toBe(true)
   })
 })
+
+describe("a read of this machine's own settings waits on no other machine", () => {
+  test("with devbox linked and never answering, settings.listHere answers at once from here while a call about devbox's Tendy still waits", async () => {
+    const clock = manualClock(FAKE_START)
+    const credential = mintLinkCredential({ random: seededRandom(11n) })
+    const pipe = fakePipe()
+    const life = new AbortController()
+    const sent: string[] = []
+    const silent: Served = {
+      call: (_id, _by, name) => {
+        sent.push(name)
+        return new Promise(() => {})
+      },
+      frames: async function* () {},
+      listedAt: () => LISTS_NOTHING,
+    }
+    void serveLink(pipe.serve(devbox), home, credential, silent, { clock }, report, life.signal)
+    const near = link(devbox, pipe, credential, { clock }, report, life.signal)
+    const handlers = route(
+      [reading("settings.listHere", "app", async () => ({ kind: "read", answer: [] })), reading("tendies.state", "app", async () => ({ kind: "read", answer: { kind: "idle" } as const }))],
+      {
+        machine: home,
+        host: (tendy) => HOSTS[tendy]!,
+        keeps: () => null,
+        root: () => HOME_ROOT,
+        link: (machine) => (machine === devbox ? near : null),
+        linked: () => [devbox],
+        clock,
+        ids: seqIds(),
+        waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
+        neverWritten: () => null,
+        readAfter: async () => true,
+        keptFor: () => null,
+        moving: () => null,
+      },
+    )
+    await connected(near)
+    const run = (name: ProcedureName, input: unknown) => handlers.find((one) => one.name === name)!.run(input, APP, life.signal)
+    const turned = (): Promise<string> => new Promise((resolve) => { setImmediate(() => resolve("still waiting")) })
+    const far = Promise.race([run("tendies.state", { tendy: FAR }), turned()])
+    const listed = await Promise.race([run("settings.listHere", {}), turned()])
+    const farNow = await far
+    life.abort()
+    expect([listed, farNow, sent]).toEqual([{ kind: "read", answer: [] }, "still waiting", ["tendies.state"]])
+  })
+})
