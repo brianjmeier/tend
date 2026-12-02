@@ -158,6 +158,17 @@ describe("no toolkit writes a sentence to GitHub around Tendy's voice", () => {
     expect(strays).toEqual([])
   })
 
+  test("a write through the client's retrying calls counts as a write, as a plain one does (AFTER-220 review)", () => {
+    const writes = [
+      'await github.restWrite("POST", commentsPath(ref), { body: "Done." }, again)',
+      'await github.restWrite(\n  "PATCH", pullPath(ref), { body }, again)',
+      "await github.graphqlWrite(ADD_REPLY, { thread, body }, again)",
+      'await within.rest("POST", commentsPath(ref), { body })',
+    ]
+    const reads = ['await github.rest("GET", pullPath(ref), null)', "await github.restText(path)", "await github.graphql(QUERY, {})"]
+    expect([writes.map(writesToGitHub), reads.map(writesToGitHub)]).toEqual([writes.map(() => true), reads.map(() => false)])
+  })
+
   test("every source that writes to GitHub takes its sentences from the voice module, or carries only words that are not code's", () => {
     const writers = SOURCES.filter((path) => writesToGitHub(read(path)))
     expect(writers.filter((path) => !speaks(read(path)) && NOT_CODES_WORDS[path] === undefined)).toEqual([])
