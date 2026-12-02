@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index"
+import { PROCEDURES } from "../packages/protocol/src/index"
 import { CallName, toolkitOf } from "../packages/tend/src/ids"
 import { realWorld } from "../packages/world/src/real"
 
@@ -14,14 +15,16 @@ const registry = async (): Promise<Registry> => {
   return loaded.registry
 }
 
+const DERIVED_CALLS: readonly string[] = Object.values(PROCEDURES).flatMap((procedure) => (procedure.tool?.calls ?? []))
+
 const shipped = (code: Registry, call: string): boolean => {
   const parsed = CallName.parse(call)
   if (parsed.kind === "refused") return false
   const open = code.toolkit(toolkitOf(parsed.id))?.opens[call.slice(call.indexOf(".") + 1)]
-  return code.tool(parsed.id) !== null || open !== undefined
+  return code.tool(parsed.id) !== null || open !== undefined || DERIVED_CALLS.includes(call)
 }
 
-test("every tool a shipped tool's words or a shipped role's skill names in backticks is a tool a shipped toolkit has", async () => {
+test("every tool a shipped tool's words or a shipped role's skill names in backticks is a tool a shipped toolkit has or one Tend derives from its own procedures", async () => {
   const code = await registry()
   const says = code.toolkits().flatMap((toolkit) => [...Object.entries(toolkit.tools), ...Object.entries(toolkit.opens)].map(([name, tool]) => [`${toolkit.id}.${name}`, tool.says] as const))
   const skills = code.roles().flatMap((info) => (code.role(info.id)?.skills ?? []).map((skill) => [`${info.id}'s ${skill.name}`, skill.body] as const))
