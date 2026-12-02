@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { Json } from "tend"
+import type { Json, Tend } from "tend"
 import type { Garden } from "tend/testing"
 
 import { WRITE_STALL_MS } from "../github/client"
@@ -216,16 +216,25 @@ describe("pr.requestReview", () => {
 
   const byAuthor = (login: string) => detailOf({ ...pull(1, 1), author: { __typename: "User", login } }, { login: TEND })
 
-  test("the person's own press requests whoever they name, teams by their slug, and says the request was theirs", async () => {
+  const holding = async (g: Garden): Promise<Tend> => {
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    return fixer
+  }
+
+  const OUTSIDE = (names: string): string =>
+    `${names} not on the person's list of reviewers, so nobody was asked on o/r#1: request only those on the list; anyone else needs the person's own press or words, so ask the person only when this pull request really needs someone outside the list. The person adds others under Settings › Home and gardens › Pull requests › Who is asked to review.`
+
+  test("the person's own press requests whoever they name, teams of the pull request's organisation by their slug, and says the request was theirs", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", REQUESTED, ok({}))
-    const done = doneOf(await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["@moss-dev", "acme/kettles", "moss-dev"] }))
-    expect(done).toEqual({ requested: ["moss-dev", "acme/kettles"], source: "the person's own press" })
+    const done = doneOf(await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["@moss-dev", "o/kettles", "moss-dev"] }))
+    expect(done).toEqual({ requested: ["moss-dev", "o/kettles"], source: "the person's own press" })
     expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: ["kettles"] } }])
   })
 
-  test("a request carrying the person's words in its verdict requests and records its source (UPK-186)", async () => {
+  test("a request carrying the person's words in its verdict requests and records its source, on a pull request it does not hold (UPK-186)", async () => {
     const g = supervisedBy("t0ken", wordsSafety)
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", REQUESTED, ok({}))
@@ -236,40 +245,87 @@ describe("pr.requestReview", () => {
     expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } }])
   })
 
-  test("a Tendy's request naming only people and teams on the person's list goes through, and says it came from that list", async () => {
+  test("a Tendy's request on a pull request it holds, naming only people and teams on the person's list, goes through as the person listed them, and says it came from that list", async () => {
     const g = planted("t0ken")
-    listed(g, ["fern-dev", "Moss-Dev", "acme/kettles"])
+    listed(g, ["fern-dev", "Moss-Dev", "o/kettles"])
+    const fixer = await holding(g)
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", REQUESTED, ok({}))
-    const done = doneOf(await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["@moss-dev", "acme/kettles"] }))
-    expect(done).toEqual({ requested: ["moss-dev", "acme/kettles"], source: "the person's list of reviewers" })
-    expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: ["kettles"] } }])
+    const done = doneOf(await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["@moss-dev", "O/Kettles"] }))
+    expect(done).toEqual({ requested: ["Moss-Dev", "o/kettles"], source: "the person's list of reviewers" })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["Moss-Dev"], team_reviewers: ["kettles"] } }])
   })
 
-  test("a Tendy's request naming one person outside the list is refused, naming them and the two ways through, and nothing is read or sent", async () => {
+  test("a listed request on a pull request the Tendy does not hold, held by another or by nobody, is refused in words and sends nothing", async () => {
     const g = planted("t0ken")
     listed(g, ["fern-dev"])
-    const answered = await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "reed-dev"] })
-    expect([kindOf(answered), why(answered)]).toEqual([
-      "denied",
-      "reed-dev is not on the person's list of reviewers, so nobody was asked on o/r#1: the person adds reed-dev to that list (Settings › Home and gardens › Pull requests › Who is asked to review), or asks for this one request by their own press or words. Ask the person with messages.ask (\"Request review from reed-dev on o/r#1?\"), or request only those on the list.",
+    await holding(g)
+    const other = await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["fern-dev"] })
+    const nobody = await asFixer(g, "pr.requestReview", { ...ONE, number: 2, reviewers: ["fern-dev"] })
+    const words = (number: number) =>
+      `you do not hold o/r#${number}, so the person's list of reviewers does not cover a request on it: request review from the list only on a pull request you hold (pr.held lists them); on any other, only the person's own press or words ask anyone.`
+    expect([[kindOf(other), why(other)], [kindOf(nobody), why(nobody)]]).toEqual([
+      ["denied", words(1)],
+      ["denied", words(2)],
     ])
     expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a team of another organisation than the pull request's owner is refused, naming the team and the owner, on the list and by the person's press, and nothing is sent", async () => {
+    const g = planted("t0ken")
+    listed(g, ["acme/kettles"])
+    const fixer = await holding(g)
+    const answers = [await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["acme/kettles"] }), await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "acme/kettles"] })]
+    const words = "acme/kettles is a team of acme, and o/r#1 belongs to o: GitHub asks only a team of the pull request's own organisation, so nobody was asked"
+    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual([
+      ["invalid", words],
+      ["invalid", words],
+    ])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a Tendy's request naming one person outside the list is refused in the words the tool says, naming them, and nothing is read or sent", async () => {
+    const g = planted("t0ken")
+    listed(g, ["fern-dev"])
+    const fixer = await holding(g)
+    const answered = await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "reed-dev"] })
+    expect([kindOf(answered), why(answered)]).toEqual(["denied", OUTSIDE("reed-dev is")])
+    expect(g.world.http.sent()).toEqual([])
+    const says = (pr.tools as { readonly requestReview: { readonly says: string } }).requestReview.says
+    expect(says).toContain("people on the person's list of reviewers go through; anyone else needs the person's own press or words, so ask the person only when this pull request really needs someone outside the list")
   })
 
   test("with no list, a Tendy's request is refused the same way, naming everyone it asked for", async () => {
     const g = planted("t0ken")
-    const answered = await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "moss-dev"] })
-    expect([kindOf(answered), why(answered)]).toEqual([
-      "denied",
-      "fern-dev and moss-dev are not on the person's list of reviewers, so nobody was asked on o/r#1: the person adds fern-dev and moss-dev to that list (Settings › Home and gardens › Pull requests › Who is asked to review), or asks for this one request by their own press or words. Ask the person with messages.ask (\"Request review from fern-dev and moss-dev on o/r#1?\"), or request only those on the list.",
-    ])
+    const fixer = await holding(g)
+    const answered = await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "moss-dev"] })
+    expect([kindOf(answered), why(answered)]).toEqual(["denied", OUTSIDE("fern-dev and moss-dev are")])
     expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a list that cannot be read refuses in its own words and sends nothing", async () => {
+    const g = planted("t0ken")
+    g.choose("pr.reviewers", [{ name: "fern-dev" }])
+    const fixer = await holding(g)
+    const answered = await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev"] })
+    expect(kindOf(answered)).toBe("invalid")
+    expect(why(answered)).toStartWith("the person's list of reviewers could not be read, so nobody was asked on o/r#1: ")
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("on the list path, a fault reading the pull request requests nobody", async () => {
+    const g = planted("t0ken")
+    listed(g, ["fern-dev"])
+    const fixer = await holding(g)
+    answer(g.world.http, broken)
+    const answered = await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev"] })
+    expect([kindOf(answered), why(answered), writesSent(g)]).toEqual(["unreachable", "GitHub answered HTTP 500", []])
   })
 
   test("a lookalike reason without the person's words is not the person's: the list decides, and nothing is sent (UPK-186)", async () => {
     const g = supervisedBy("t0ken", lookalikeSafety)
-    const answered = await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["moss-dev"] })
+    const fixer = await holding(g)
+    const answered = await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["moss-dev"] })
     expect(kindOf(answered)).toBe("denied")
     expect(why(answered)).toStartWith("moss-dev is not on the person's list of reviewers")
     expect(g.world.http.sent()).toEqual([])
@@ -278,9 +334,10 @@ describe("pr.requestReview", () => {
   test("the pull request's author is dropped from a request and the answer says so, never an error", async () => {
     const g = planted("t0ken")
     listed(g, ["fern-dev", "moss-dev"])
+    const fixer = await holding(g)
     answer(g.world.http, byAuthor("Fern-Dev"))
     g.world.http.respond("POST", REQUESTED, ok({}))
-    const done = doneOf(await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "moss-dev"] }))
+    const done = doneOf(await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "moss-dev"] }))
     expect(done).toEqual({ requested: ["moss-dev"], source: "the person's list of reviewers", notAsked: "Fern-Dev wrote o/r#1, so Fern-Dev is not asked to review it" })
     expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } }])
   })

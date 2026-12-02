@@ -8,6 +8,7 @@ import type { MachineId } from "../../packages/world/src/index"
 import { callerIn, command, HOME, programCall, toolCall } from "./calls"
 import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readLine, readsJudged, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
 import { UNMATCHED } from "./rules"
+import { reviewerOf, sameReviewer } from "../pr/reviewers"
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
@@ -134,6 +135,19 @@ describe("what each rule rules", () => {
       { kind: "ruled", ruling: { kind: "refuse", reason: UNREAD_LINE } },
     ])
     expect(PERSON_CHOOSES).toBe("A gh line never requests reviewers: call pr.requestReview, which asks those on the person's list of reviewers and needs the person's own press or words for anyone else.")
+  })
+
+  test("a reviewer that is not text is not on the list, so the call goes to the reviewer", () => {
+    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev", 7] }).gated, ["fern-dev"])).toEqual({ kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true })
+  })
+
+  test("Safety's rule and the tool read the same names the same way: what the rule allows, the tool finds on the list", () => {
+    const LIST = ["fern-dev", "Moss-Dev", "o/kettles"]
+    const asked = ["@fern-dev", " moss-dev ", "O/KETTLES", "reed-dev", "@@fern-dev", "fern dev"]
+    const byRule = asked.map((one) => reviewersRuling(toolCall("pr.requestReview", { reviewers: [one] }).gated, LIST).kind === "ruled")
+    const byTool = asked.map((one) => LIST.some((login) => sameReviewer(login, reviewerOf(one))))
+    expect(byRule).toEqual(byTool)
+    expect(byRule).toEqual([true, true, true, false, false, false])
   })
 
   test("with an empty list, pr.requestReview goes to the reviewer as before", () => {

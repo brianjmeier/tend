@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, type Answer, type CheckId, type GatedCall, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { POLL_MS } from "./review"
@@ -8,7 +8,7 @@ import safetyRulesToolkit from "./index"
 import gardenToolkit from "../garden/index"
 import tendyToolkit from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
-import { REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED } from "./judging"
+import { PERSON_CHOOSES, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED } from "./judging"
 import { REVIEWERS_SETTING } from "../pr/reviewers"
 import { NEEDS_HOME } from "./credential"
 
@@ -35,6 +35,8 @@ const pr = defineToolkit({
 })
 
 const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const builderOnly = defineRole({ id: "builder", tools: ["tendy.result"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
@@ -239,5 +241,14 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect([ran, g.record().mails.length - before]).toEqual([done("checked", [{ reason: REVIEWERS_LISTED, by: "safety-rules", words: null }]), 0])
     await held(g, () => tend.call("pr.requestReview", { reviewers: ["fern-dev", "reed-dev"] }))
     expect(g.record().mails.at(-1)?.body).toContain(REQUEST_NEEDS_WORDS)
+  })
+
+  test("with nothing declaring the list, a gh line that requests reviewers is still refused in Safety's own words, never a crash", async () => {
+    const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit], roles: [reviewer, builderOnly] })
+    homed(g)
+    const tend = g.wear("builder")
+    const rule = safetyRulesToolkit.supervises!.supervisors.find((one) => one.id === "reviewers-by-hand")!
+    const call: GatedCall = { check: "check-7" as CheckId, caller: tend.caller, gated: { kind: "command", line: "gh pr edit 1 --add-reviewer fern-dev", cwd: "/repo" }, at: AT, madeBy: { kind: "caller" } }
+    expect(await rule.then(tend, call, true)).toEqual({ kind: "refuse", reason: PERSON_CHOOSES, stands: "until the person speaks" })
   })
 })
