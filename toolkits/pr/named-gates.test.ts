@@ -9,11 +9,11 @@ const names: Names = (hand) => (hand === "tendy:t-1" ? "fern" : "moss")
 const gate = (name: string, check: string, by: string, at: number): NamedGate => ({ name, check, by, at })
 
 describe("named gates (39699bf6d, 2d029d9d8)", () => {
-  test("a Tendy replaces only a gate it set; the person's own press replaces any", () => {
+  test("a Tendy replaces only a gate it set, and its refusal names what it can do; the person replaces any", () => {
     const held = [gate("preview", "deploy", "tendy:t-1", 1)]
     expect(withGate(held, gate("preview", "e2e", "tendy:t-2", 2), false, 7, names)).toEqual({
       kind: "refused",
-      why: "#7's preview gate was set by fern: only they or the person's own press replace it. Set a gate under another name",
+      why: "#7's preview gate was set by fern: only its setter replaces it, so set a gate under another name",
     })
     expect(withGate(held, gate("preview", "e2e", "tendy:t-1", 2), false, 7, names)).toEqual({ kind: "gates", gates: [gate("preview", "e2e", "tendy:t-1", 2)] })
     expect(withGate(held, gate("preview", "e2e", "tendy:t-2", 2), true, 7, names).kind).toBe("gates")
@@ -35,9 +35,9 @@ describe("named gates (39699bf6d, 2d029d9d8)", () => {
     expect(withoutGate([gate("preview", "deploy", "person", 1)], "e2e")).toEqual({ kind: "unknown", names: ["preview"] })
   })
 
-  test("a refusal names the gate, what it waits for and the person's pr.liftGate", () => {
+  test("a refusal names the gate, what it waits for, that it lifts by itself when that check passes, and that lifting it by hand is the person's", () => {
     expect(gateRefusal(7, [gate("preview", "deploy", "person", 1)])).toBe(
-      "#7 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate",
+      "#7 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then: it lifts by itself when that check passes at the head, and lifting it by hand is the person's",
     )
     expect(gateRefusal(7, [])).toBeNull()
   })

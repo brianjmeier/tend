@@ -159,7 +159,7 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
   })
 })
 
-const NOT_HANDED = "nothing was posted on o/r#2: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub, or the person's own press"
+const NOT_HANDED = "nothing was posted on o/r#2: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub"
 
 const movedWords = (read: string, now: string): string => `o/r#1's head is ${now.slice(0, 7)} now, not ${read.slice(0, 7)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
 
@@ -215,4 +215,9 @@ describe("pr.review, a review written on GitHub for everyone (AFTER-126)", () =>
     const unnamed = await as.call("pr.review", { ...ONE, verdict: "approve" })
     expect([kindOf(unnamed), g.world.http.sent()]).toEqual(["invalid", []] as never)
   })
+})
+
+test("pr.review and pr.liftGate name only a way a Tendy can reach: no press that is never drawn", () => {
+  const says = pr.tools as { readonly review: { readonly says: string }; readonly liftGate: { readonly says: string } }
+  expect([says.review.says.includes("press"), says.liftGate.says]).toEqual([false, "Lift a pull request's gate by name. A gate lifts by itself when its check passes at the head; lifting one by hand is the person's, never a Tendy's."])
 })

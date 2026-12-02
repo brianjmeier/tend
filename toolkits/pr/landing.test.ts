@@ -480,8 +480,8 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     shows(g, DRAFT)
     const readied = await call(g.press(g.home), "pr.ready", ONE)
     expect([why(merged), why(readied)]).toEqual([
-      "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate",
-      "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate",
+      "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then: it lifts by itself when that check passes at the head, and lifting it by hand is the person's",
+      "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then: it lifts by itself when that check passes at the head, and lifting it by hand is the person's",
     ])
     shows(g, DRAFT, passing("deploy"))
     mutates(g, 2)
@@ -490,14 +490,14 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     expect(did(g)).toEqual(["autoMergeOff", "draft", "ready", "autoMergeOn"])
   })
 
-  test("a Tendy replaces only a gate it set, and only the person's own press lifts one, even when a supervisor allows a Tendy's lift", async () => {
+  test("a Tendy replaces only a gate it set and never lifts one, even when a supervisor allows its lift: the gate lifts by itself when its check passes, or by the person's hand", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     await gateAs(fixer, "preview", "deploy")
     const replaced = await gateAs(g.wear("reviewer"), "preview", "e2e")
     const lifted = await call(fixer, "pr.liftGate", { ...ONE, name: "preview" })
     expect([kindOf(replaced), kindOf(lifted)]).toEqual(["denied", "denied"])
-    expect(why(lifted)).toBe("only the person's own press lifts a gate: a Tendy waiting on #1's preview gate never lifts it")
+    expect(why(lifted)).toBe("#1's preview gate lifts by itself when its check passes at the head; lifting it by hand is the person's, never a Tendy's")
     expect(doneOf(await call(g.press(g.home), "pr.liftGate", { ...ONE, name: "preview" }))).toEqual({ lifted: "preview" })
     const words = plantedWith([onWords]).g
     const heard = words.wear("fixer")
@@ -536,7 +536,7 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     expect(held).toEqual({
       rules: [{ rule: "a test record posted at this head", setBy: "the person", at: "2026-01-05T09:00:00.000Z", met: false, releases: "a test record is posted at its head and recorded with pr.ruleMet" }],
       unmet: ["a test record posted at this head"],
-      gates: [{ name: "preview", until: "its deploy check passes at the head", setBy: "the person", at: "2026-01-05T09:00:00.000Z", releases: "its deploy check passing at the head, or the person's pr.liftGate" }],
+      gates: [{ name: "preview", until: "its deploy check passes at the head", setBy: "the person", at: "2026-01-05T09:00:00.000Z", releases: "its deploy check passing at the head, or the person lifting it by hand" }],
       held: { by: "the person", at: "2026-01-05T09:00:00.000Z", releases: "the person's own pr.merge press" },
     })
   })
@@ -616,7 +616,7 @@ describe("who closes a pull request (AFTER-126)", () => {
     const gatedClose = await closeAs(gater)
     expect([[kindOf(drafted), why(drafted)], [kindOf(gatedClose), why(gatedClose)], writesSent(g), gated.world.http.sent()]).toEqual([
       ["denied", "the person holds #1: their Draft press keeps it from merging or leaving draft until their own Merge press"],
-      ["denied", "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate"],
+      ["denied", "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then: it lifts by itself when that check passes at the head, and lifting it by hand is the person's"],
       [],
       [],
     ] as never)
