@@ -2518,6 +2518,17 @@ export const handing = (make: MakeBench): void => {
       expect([before, stateOf() === "waits"]).toEqual(["waits", false])
     })
 
+    test("while it waits for its caller's turn to end it calls nothing, refused in words that say when it starts", async () => {
+      const b = await make([relay], roles)
+      const lead = await b.wear("lead")
+      const worker = field(await lead.call("relay.fork", { key: "shelf" }), "started") as TendyId
+      const waiting = await (await b.tendOf(worker)).call("relay.pass", {})
+      await b.endTurn(tendyOf(lead))
+      const begun = await (await b.tendOf(worker)).call("relay.pass", {})
+      const named = (tendy: TendyId): string => getTendy(lead.roster(), tendy)!.name
+      expect([whyOf(waiting), begun]).toEqual([`${named(worker)} starts as a fork of ${named(tendyOf(lead))} once ${named(tendyOf(lead))}'s turn ends: speak to it then`, done("passed", true)])
+    })
+
     test("naming a route is refused in words, since it runs where the conversation runs", async () => {
       const b = await make([relay], roles)
       const lead = await b.wear("lead")
