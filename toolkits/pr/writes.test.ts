@@ -342,16 +342,16 @@ describe("pr.requestReview", () => {
     expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } }])
   })
 
-  test("a request GitHub refuses (HTTP 422) is refused as invalid, naming who was asked; a fault of reach stays unreachable", async () => {
+  test("a request GitHub refuses (HTTP 422) is refused as invalid, naming who was asked; any other status is a fault of reach", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", REQUESTED, status(422, [], ""))
     answer(g.world.http, detail(1, 1))
-    g.world.http.respond("POST", REQUESTED, status(500, [], ""))
+    g.world.http.respond("POST", REQUESTED, status(403, [], ""))
     const refused = await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["nettle-dev", "o/kettles"] })
     const unreached = await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["nettle-dev"] })
     expect([[kindOf(refused), why(refused)], kindOf(unreached)]).toEqual([
-      ["invalid", "GitHub answered HTTP 422 to the request for nettle-dev and o/kettles, so nobody was asked on o/r#1: GitHub refuses the whole request when a name in it cannot review there"],
+      ["invalid", "GitHub refused to request review from nettle-dev and o/kettles on o/r#1 (HTTP 422), so nobody was asked: GitHub refuses the whole request when a name in it cannot review there"],
       "unreachable",
     ])
   })

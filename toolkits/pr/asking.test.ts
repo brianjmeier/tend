@@ -232,5 +232,28 @@ describe("the person's list of reviewers is asked by code on each held pull requ
       ["GitHub refused to ask nettle-dev to review https://github.com/o/r/pull/1, so Tend will not ask nettle-dev there again. nettle-dev is on the person's list of reviewers, and there is nothing for you to do."],
     ])
   })
+  test("a 403 on the post keeps nothing: the look fails and the next look posts again; a 422 keeps the name until the person's list changes", async () => {
+    const forbidden = await held("fixer", ["fern-dev"])
+    forbidden.g.world.http.respond("POST", REQUESTED, status(403, [], ""))
+    answering(forbidden.g, 1)
+    answer(forbidden.g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
+    answer(forbidden.g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
+    await forbidden.g.advance(WATCH_LOOK_MS)
+    const failed = (await forbidden.g.acted()).filter((one) => String(one.listener) === "watch").map((one) => one.outcome.kind)
+    await look(forbidden.g, READY, 2)
+    const refused = await held("fixer", ["nettle-dev"])
+    refused.g.world.http.respond("POST", REQUESTED, status(422, [], ""))
+    answering(refused.g, 1)
+    await look(refused.g, READY, 2)
+    await look(refused.g, READY, 1)
+    refused.g.choose("pr.reviewers", [{ login: "nettle-dev" }, { login: "moss-dev" }])
+    answering(refused.g, 1)
+    await look(refused.g, READY, 2)
+    expect([failed, requests(forbidden.g).length, requests(refused.g)]).toEqual([
+      ["failed"],
+      2,
+      [{ reviewers: ["nettle-dev"], team_reviewers: [] }, { reviewers: ["nettle-dev", "moss-dev"], team_reviewers: [] }],
+    ])
+  })
 })
 
