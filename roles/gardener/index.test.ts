@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole } from "tend"
 import { garden, gardenDescribedBy } from "tend/testing"
 import { KIT_DESCRIBER } from "../../packages/kit/src/index"
+import { PROCEDURES } from "../../packages/protocol/src/index"
 
 import github from "../../toolkits/github/index"
 import { answer, detailOf, pull, signedIn, TEND } from "../../toolkits/github/fixtures"
@@ -49,7 +50,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("its one skill, role, names only the calls the role picks", () => {
     const [role] = gardener.skills
     const named = [...role!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
-    const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)] as readonly string[]
+    const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`), ...PROCEDURES["machines.held"].tool.calls] as readonly string[]
     expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["role"], []] as never)
   })
 

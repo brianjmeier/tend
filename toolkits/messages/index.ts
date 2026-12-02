@@ -122,7 +122,7 @@ export default defineToolkit({
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
+      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),
@@ -134,7 +134,7 @@ export default defineToolkit({
       call: async (tend, input) => revise(tend, input),
     },
     withdraw: {
-      says: "Closes an ask, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words.",
+      says: "Closes an ask, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words. Not for an ask the person answered on its card: that answer has already gone to its asker.",
       input: { ask: "string", why: "string", answeredElsewhere: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => tend.close(input.ask as AskId, input.why, input.answeredElsewhere ?? null),

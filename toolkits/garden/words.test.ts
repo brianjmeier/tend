@@ -21,13 +21,13 @@ import { WORDS } from "./words"
 
 const SHIPPED = [board, databases, files, garden, github, messages, pr, push, review, safetyRules, saving, tendy, tickets, tunnels, values]
 
-const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls])
+const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls])
 
 const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-z-]*)\.([a-zA-Z]+)`/g)].map((match) => `${match[1]}.${match[2]}`)
 
 const FIRST_WORDS = tendGuidance({ tools: ["files.give"], opening: { kind: "open" }, skills: [] }).items.join("\n")
 
-const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
+const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
   test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
