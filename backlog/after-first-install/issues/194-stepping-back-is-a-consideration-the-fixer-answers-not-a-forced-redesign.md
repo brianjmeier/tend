@@ -1,5 +1,5 @@
 ID: AFTER-194
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -28,3 +28,4 @@ Today, once a held pull request has drawn a blocking review at the number of com
 **1 Dec**: built on brian/step-back: at the count the Fixer is mailed once and answers with `step-back.consider` (pull, take, why); carry on keeps its reason as a note on its board and is asked again at the count plus the setting. Tests on the fake garden; Haiku chose step back 5/5 on one cause and carry on 5/5 on unrelated findings, twice.
 
 **1 Dec**: the carried-on note is taken off by the Fixer, not by code: a toolkit's own hand cannot write a board, and a mail to have it done costs the Fixer a turn. The answer to carry on names the note and says to take it off with `board.unnote` once the pull request is merged or closed; the note's words are past tense so they stay true.
+- 2026-12-02: on main at e91e0ed789, whole suite 13 of 13 (FD-R407). It reaches his folder with the folder's next update; a garden's Fixer carries it by the garden's setting "Toolkits each role carries here".
