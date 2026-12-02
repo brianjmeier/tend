@@ -110,6 +110,8 @@ export const UNSETTLED_CONTINUE = "Wait for the conversation to settle before ca
 
 export type Pages = {
   page(at: Cursor | null): Promise<TranscriptPage>
+  mark(): Promise<number>
+  upTo(point: number, before: number): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
   whole(row: number, part: WholePart, from: number): Promise<WholeRead>
 }
@@ -1324,7 +1326,7 @@ export const conversations = (
     of,
     pages: (tendy) => {
       const { transcript: kept } = ownerOf(tendy)
-      return { page: (at) => kept.page(at), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
+      return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
     },
     live: (tendy) => (since, signal) => {
       const { transcript: kept } = ownerOf(tendy)

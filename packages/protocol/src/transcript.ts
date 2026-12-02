@@ -116,6 +116,21 @@ export type TranscriptAt = { readonly tendy: TendyId; readonly at: Cursor | null
 
 export const transcriptAt = struct<TranscriptAt>({ tendy: TendyId, at: nullable(cursor) })
 
+export type AboveAt = { readonly fork: TendyId; readonly row: number }
+
+export const aboveAt = struct<AboveAt>({ fork: TendyId, row: whole })
+
+export type AboveRead = { readonly tendy: TendyId; readonly at: AboveAt | null }
+
+export const aboveRead = struct<AboveRead>({ tendy: TendyId, at: nullable(aboveAt) })
+
+export type Above =
+  | { readonly kind: "none" }
+  | { readonly kind: "read"; readonly starter: TendyId; readonly name: string; readonly at: At; readonly rows: readonly Row[]; readonly older: AboveAt | null }
+  | { readonly kind: "unreadable"; readonly why: string }
+
+export const above = union<Above>({ none: {}, read: { starter: TendyId, name: text, at, rows: list(row), older: nullable(aboveAt) }, unreadable: { why: text } })
+
 export type WholePart = "words" | "output" | "summary" | "edits"
 
 export const WHOLE_PARTS: readonly WholePart[] = ["words", "output", "summary", "edits"]

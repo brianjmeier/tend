@@ -541,6 +541,29 @@
     "text": "the rest of the output",
     "next": null
   },
+  "tendies.above": {
+    "kind": "read",
+    "starter": "t-planner-1",
+    "name": "Fern",
+    "at": "2026-11-14T09:00:00.000Z",
+    "rows": [
+      {
+        "n": 39,
+        "at": "2026-11-14T08:59:00.000Z",
+        "row": {
+          "kind": "agent",
+          "words": "The plan has three shelves.",
+          "ended": {
+            "kind": "whole"
+          }
+        }
+      }
+    ],
+    "older": {
+      "fork": "t-builder-1",
+      "row": 39
+    }
+  },
   "tendies.takeRole": {
     "kind": "done",
     "done": {

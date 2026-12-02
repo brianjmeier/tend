@@ -32,6 +32,8 @@ export type Transcript = {
   whole(n: number, part: WholePart, from: number): Promise<WholeRead>
   dropWholes(): Promise<void>
   page(at: Cursor | null): Promise<TranscriptPage>
+  mark(): Promise<number>
+  upTo(point: number, before: number): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
   standing(): Promise<readonly Row[]>
   at(n: number): Promise<Found>
@@ -244,6 +246,20 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     }
   }
 
+  const mark = async (): Promise<number> => {
+    await load()
+    return lines.length
+  }
+
+  const upTo = async (point: number, before: number): Promise<TranscriptPage> => {
+    await load()
+    const then = cuts.filter((cut) => cut.to < point)
+    const numbers = Array.from({ length: Math.min(point, before, lines.length) }, (_, n) => n).filter((n) => !then.some((cut) => cut.from <= n && n < cut.to))
+    const rows = numbers.slice(-PAGE).map(rowAt)
+    const first = rows[0]
+    return { rows, older: numbers.length > PAGE && first !== undefined ? { kind: "before", row: first.n } : null, newer: null }
+  }
+
   const standing = async (): Promise<readonly Row[]> => {
     await load()
     return numbersStanding().map(rowAt)
@@ -275,5 +291,5 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" }
   }
 
-  return { append, appendAt, every, keep, whole, dropWholes, page, personLines, standing, at, rows, last }
+  return { append, appendAt, every, keep, whole, dropWholes, page, mark, upTo, personLines, standing, at, rows, last }
 }

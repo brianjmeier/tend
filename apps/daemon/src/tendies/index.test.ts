@@ -4,13 +4,13 @@ import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { doneAll } from "../../../../packages/tend/src/answers"
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
-import { parseBranch, parseRefName, type Branch, type CommitId, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
+import { FileError, parseBranch, parseRefName, type Branch, type CommitId, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ANYTHING, LadderName, itemsOf, models, NO_PROGRAM_CHOSEN, REST, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
@@ -6053,5 +6053,168 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
       [["and the shelves", { kind: "queued" }]],
     ])
     await b.stop()
+  })
+})
+
+describe("a forked Tendy's conversation reads, above its own, the conversation it was forked from", () => {
+  const FORKS: Setup = { ...OPEN, can: { ...STEERS, fork: true } }
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
+  }
+  const texts = (b: Bench): readonly string[] => b.program.deliveries().map((one) => one.text)
+  const turnEnds = (b: Bench, starter: TendyId): Promise<void> =>
+    until(() => {
+      b.program.carryOn()
+      return b.roster.state(starter).kind === "idle"
+    })
+  const told = (b: Bench, count: number): Promise<void> => until(() => texts(b).length === count)
+  const forkOf = async (b: Bench, starter: TendyId): Promise<TendyId> => startedTendy(await b.roster.startForked({ name: null, role: BUILDER, parent: starter, brief: "build the first shelf", machine: "local", route: null, once: null }, starter))
+  const turn = async (b: Bench, tendy: TendyId, words: string, answer: string): Promise<void> => {
+    b.program.play([{ kind: "say", text: answer }])
+    await b.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+  }
+  const forkingTurn = async (b: Bench, tendy: TendyId, words: string): Promise<TendyId> => {
+    b.program.play([{ kind: "say", text: `${words}, and a fork takes it on` }, { kind: "pause" }])
+    await b.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    const fork = await forkOf(b, tendy)
+    await turnEnds(b, tendy)
+    return fork
+  }
+
+  type Part = { readonly name: string; readonly rows: readonly Json[] } | { readonly unreadable: string }
+
+  const partsAbove = async (b: Bench, tendy: TendyId, at: AboveAt | null, parts: readonly Part[]): Promise<readonly Part[]> => {
+    const read: Above = await b.roster.above(tendy, at)
+    if (read.kind === "none") return parts
+    if (read.kind === "unreadable") return [{ unreadable: read.why }, ...parts]
+    const rows = read.rows.map((one) => one.row as Json)
+    const last = parts[0]
+    const joined: readonly Part[] = last !== undefined && "name" in last && last.name === read.name ? [{ name: read.name, rows: [...rows, ...last.rows] }, ...parts.slice(1)] : [{ name: read.name, rows }, ...parts]
+    return read.older === null ? joined : partsAbove(b, tendy, read.older, joined)
+  }
+
+  const fernTalks = async (b: Bench): Promise<{ readonly fern: TendyId; readonly moss: TendyId; readonly atFork: readonly Json[] }> => {
+    const fern = await unbriefedUnder(b, b.roster.root()!)
+    await named(b, fern)
+    await turn(b, fern, "plan the first shelf", "the first shelf holds jam")
+    await turn(b, fern, "plan the second shelf", "the second shelf holds honey")
+    const moss = await forkingTurn(b, fern, "plan the third shelf")
+    await told(b, 4)
+    const atFork = await b.rows(fern)
+    return { fern, moss, atFork }
+  }
+
+  test("Fern talks three turns and forks Moss: Moss reads Fern's three turns as Fern's, then its own first words from Tend, and none of what Fern says after", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { fern, moss, atFork } = await fernTalks(b)
+    await turn(b, fern, "plan the fourth shelf", "the fourth shelf stays empty")
+    const parts = await partsAbove(b, moss, null, [])
+    const own = await b.rows(moss)
+    const person = atFork.filter((one) => (one as { kind: string }).kind === "person").map((one) => (one as { words: string }).words)
+    expect([parts, person, JSON.stringify(own[0]).includes(`Everything above this message was ${nameIn(b, fern)}'s conversation`), JSON.stringify(parts).includes("fourth")]).toEqual([[{ name: nameIn(b, fern), rows: atFork }], ["plan the first shelf", "plan the second shelf", "plan the third shelf"], true, false] as never)
+    await b.stop()
+  })
+
+  test("Moss forks Poppy: Poppy reads Fern's part up to Moss's fork, then Moss's part up to its own, then its own", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { fern, moss, atFork } = await fernTalks(b)
+    await turn(b, moss, "build the jam shelf", "the jam shelf is built")
+    const poppy = await forkingTurn(b, moss, "split the honey shelf")
+    await told(b, 7)
+    const mossAtFork = await b.rows(moss)
+    expect(await partsAbove(b, poppy, null, [])).toEqual([{ name: nameIn(b, fern), rows: atFork }, { name: nameIn(b, moss), rows: mossAtFork }] as never)
+    await b.stop()
+  })
+
+  test("Fern ends and is archived: Moss still reads Fern's part, under Fern's name", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { fern, moss, atFork } = await fernTalks(b)
+    const ended = await b.roster.end(fern, PERSON, "the plan is done")
+    expect([ended.kind, b.roster.archived().some((one) => one.id === fern), await partsAbove(b, moss, null, [])]).toEqual(["done", true, [{ name: nameIn(b, fern), rows: atFork }]] as never)
+    await b.stop()
+  })
+
+  test("when Fern's record cannot be read, one line says so in words with Fern's name and no id, and Moss's own turns still read", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, FORKS)
+    const { fern, moss } = await fernTalks(b)
+    const name = nameIn(b, fern)
+    const own = await b.rows(moss)
+    await b.stop()
+    const broken = `/under/conversations/${fern}/rows.ndjson`
+    const files: Files = { ...fake.files, read: async (path) => (path === broken ? Promise.reject(new FileError("other", path, "the disk refused it")) : fake.files.read(path)) }
+    const again = await bench({ ...fake, world: { ...fake.world, files } }, { ...FORKS, reported: [] })
+    const parts = await partsAbove(again, moss, null, [])
+    expect([parts, JSON.stringify(parts).includes(String(fern)), await again.rows(moss)]).toEqual([[{ unreadable: `${name}'s conversation could not be read, so what ${nameIn(again, moss)} was forked from is not shown.` }], false, own] as never)
+    await again.stop()
+  })
+
+  test("when Fern is deleted for good, one line says the conversation Moss was forked from is gone", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { fern, moss } = await fernTalks(b)
+    await b.roster.end(fern, PERSON, "the plan is done")
+    const forgotten = await b.roster.forget(fern, PERSON)
+    expect([forgotten.kind, await partsAbove(b, moss, null, [])]).toEqual(["done", [{ unreadable: `The Tendy ${nameIn(b, moss)} was forked from was deleted, so its conversation is gone.` }]] as never)
+    await b.stop()
+  })
+
+  test("a Tendy started fresh reads nothing above, and so does a fork whose starter ended before its turn did", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const fresh = await builderUnder(b, b.roster.root()!)
+    const fern = await unbriefedUnder(b, b.roster.root()!)
+    await named(b, fern)
+    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
+    await b.roster.say({ tendy: fern, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] }, [])
+    await working(b.roster, fern)
+    const unforked = await forkOf(b, fern)
+    await b.roster.end(fern, PERSON, "the plan is done")
+    await until(() => texts(b).some((one) => one.includes("so you start fresh")))
+    expect([await b.roster.above(fresh, null), await b.roster.above(unforked, null)]).toEqual([{ kind: "none" }, { kind: "none" }])
+    await b.stop()
+  })
+
+  test("a restart of the daemon between the fork call and the fork's first words keeps whom it was forked from and where", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, FORKS)
+    const fern = await unbriefedUnder(b, b.roster.root()!)
+    await named(b, fern)
+    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
+    await b.roster.say({ tendy: fern, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] }, [])
+    await working(b.roster, fern)
+    const moss = await forkOf(b, fern)
+    await b.stop()
+    const again = await bench(fake, FORKS)
+    await until(() => again.program.deliveries().length === 1)
+    await settle()
+    const parts = await partsAbove(again, moss, null, [])
+    expect(parts).toEqual([{ name: nameIn(again, fern), rows: await again.rows(fern) }] as never)
+    await again.stop()
+  })
+
+  test("opening a fork of a long conversation reads none of its starter's, and its starter's part comes a page at a time", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, FORKS)
+    const fern = await unbriefedUnder(b, b.roster.root()!)
+    await named(b, fern)
+    for (const shelf of Array.from({ length: 120 }, (_, n) => n)) await b.talks.note(fern, `shelf ${shelf} is counted`)
+    const moss = await forkingTurn(b, fern, "plan the shelves")
+    await told(b, 2)
+    const whole = (await b.rows(fern)).length
+    await b.stop()
+    const fernsRows = `/under/conversations/${fern}/rows.ndjson`
+    const reads: string[] = []
+    const files: Files = { ...fake.files, read: async (path) => {
+      reads.push(path)
+      return fake.files.read(path)
+    } }
+    const again = await bench({ ...fake, world: { ...fake.world, files } }, FORKS)
+    await again.talks.pages(moss).page(null)
+    const opened = reads.filter((path) => path === fernsRows).length
+    const first = await again.roster.above(moss, null)
+    const second = first.kind === "read" && first.older !== null ? await again.roster.above(moss, first.older) : first
+    expect([opened, first.kind === "read" ? first.rows.length : 0, second.kind === "read" ? second.rows.length : 0, first.kind === "read" && first.older !== null, whole > 100]).toEqual([0, 50, 50, true, true])
+    await again.stop()
   })
 })

@@ -23,7 +23,7 @@ import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { inputField, pageBody, pressKept, subject, view, wordsBody, type PageBody, type PressKept, type Subject, type WordsBody } from "./view"
-import { howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
+import { above, aboveRead, howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
@@ -412,6 +412,7 @@ export const PROCEDURES = {
   "tendies.sent": procedure(tendyOf, list(text), itsTendy, unkept),
   "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy, unkept),
   "tendies.whole": procedure(wholeAt, wholeSegment, itsTendy, unkept),
+  "tendies.above": procedure(aboveRead, above, itsTendy, unkept),
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
   "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
   "tendies.keepName": procedure(tendyOf, answer, itsTendy, unkept),

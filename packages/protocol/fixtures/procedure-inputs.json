@@ -267,6 +267,13 @@
     "part": "output",
     "from": 65536
   },
+  "tendies.above": {
+    "tendy": "t-builder-1",
+    "at": {
+      "fork": "t-builder-1",
+      "row": 40
+    }
+  },
   "tendies.takeRole": {
     "tendy": "t-builder-1",
     "role": "fixer"

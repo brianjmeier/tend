@@ -1,5 +1,7 @@
 import {
   at as atCodec,
+  type Above,
+  type AboveAt,
   closest,
   placeWordsOf,
   type Reading,
@@ -213,6 +215,7 @@ export type Tendies = {
   atWork(): number
   ready(tendy: TendyId): Promise<string | null>
   forking(tendy: TendyId): boolean
+  above(tendy: TendyId, at: AboveAt | null): Promise<Above>
   waitsFor(tendy: TendyId, why: HeldWhy): string
 }
 
@@ -2211,6 +2214,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const forking = (tendy: TendyId): boolean => called.has(tendy)
 
+  const above = async (_tendy: TendyId, _at: AboveAt | null): Promise<Above> => ({ kind: "none" })
+
   const forkNames = (starter: TendyId): readonly string[] => (called.get(starter) ?? []).flatMap((fork) => find(fork)?.name ?? [])
 
   const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => (why === "forking" ? forkWaitWords(name, forkNames(tendy)) : HELD[why](name))
@@ -2263,6 +2268,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   return {
     ready,
     forking,
+    above,
     waitsFor: (tendy, why) => heldWords(find(tendy)?.name ?? "this Tendy", tendy, why),
     root,
     homeOn,
