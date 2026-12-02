@@ -1,4 +1,4 @@
-import { outcomeOf, refusesNothing, text, words, type Outcome, type SettingDeclaration, type Tend } from "tend"
+import { outcomeOf, refusesNothing, text, words, type Json, type Outcome, type SettingDeclaration, type Tend } from "tend"
 
 import { client } from "../github/client"
 import { loginKey, sameLogin, tends, type Author, type Comment, type PrFacts } from "../github/facts"
@@ -33,7 +33,7 @@ const FAILED = /\bcouldn.t produce a complete response\b|\bplease try again\b/i
 
 const RATE_LIMITED = /\brate[ -]?limit/i
 
-const NAMED = /@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/i
+const NAMED = /@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/gi
 
 export const RETRY_AFTER_MS = 15 * MINUTE_MS
 
@@ -47,7 +47,16 @@ const ASK_BOT = "pr.askBot"
 
 export const BOT_ASK = "pr.botAsk"
 
-export const BOT_ASK_SETTING: SettingDeclaration = { id: BOT_ASK, label: "The comment that asks the review bot to review the pull request", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing }
+const NAME_THE_BOT = 'Name the review bot once with @, as in "@lint-owl review".'
+
+const namedIn = (ask: string): readonly string[] => [...ask.matchAll(NAMED)].map((one) => one[1] ?? "")
+
+const refusesUnnamed = (value: Json): string | null => {
+  if (typeof value !== "string") return NAME_THE_BOT
+  return value.trim() === "" || namedIn(value).length === 1 ? null : NAME_THE_BOT
+}
+
+export const BOT_ASK_SETTING: SettingDeclaration = { id: BOT_ASK, label: "The comment that asks the review bot to review the pull request", default: "", control: { kind: "text", trims: true }, refuses: refusesUnnamed }
 
 const isBot = (facts: PrFacts, who: Author): boolean => who.bot && !tends(facts, who)
 
@@ -96,7 +105,10 @@ const replyOf = (body: string): Reply => {
   return "answered"
 }
 
-export const botOf = (ask: string): string | null => NAMED.exec(ask)?.[1] ?? null
+export const botOf = (ask: string): string | null => {
+  const named = namedIn(ask)
+  return named.length === 1 ? (named[0] ?? null) : null
+}
 
 type Said = { readonly id: string; readonly body: string; readonly by: Author; readonly at: number }
 
@@ -179,7 +191,7 @@ export const settingOf = (tend: Tend, id: string): string => {
   return read.kind === "value" ? read.value.trim() : ""
 }
 
-const unnamed = invalid(`${BOT_ASK} names no one with @, so no reply can be read as the review bot's; the person sets it in settings`)
+const unnamed = invalid(`${BOT_ASK} does not name one review bot with @, so no reply can be read as its own; the person sets it in settings`)
 
 const nothing = (ref: PrRef, why: string): Wrote => wrote({ posted: null, done: `#${ref.number}: ${why}; nothing was posted` })
 

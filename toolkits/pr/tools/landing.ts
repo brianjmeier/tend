@@ -72,7 +72,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await askBot(tend, refOf(input))),
   }),
   resolveBot: defineTool({
-    says: "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head, whenever it is called; no rule of failures, rate limits or checks holds it back (Tend's clock calls it after the bot's third failed answer or its answer that it is rate limited). Asked again at the same head it posts nothing and says so.",
+    says: "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
     input: PR,
     onlyReads: false,
     call: async (tend, input) => {
