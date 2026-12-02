@@ -134,7 +134,7 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await look(g, READY, 2)
     const told = lettersTo(g, me).slice(before)
     expect([requests(g).length, told.length]).toEqual([3, 1])
-    expect(told[0]).toStartWith("Tend did not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers: ")
+    expect(told).toEqual(["Tend could not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers this time: GitHub did not take the request. Tend tries again on its next look, and there is nothing for you to do."])
   })
 
   test("a holder whose role does not pick pr.requestReview is told once, and nothing is sent", async () => {
@@ -144,7 +144,7 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await look(g, READY, 1)
     const told = lettersTo(g, me).slice(before)
     expect([requests(g), told.length]).toEqual([[], 1])
-    expect(told[0]).toStartWith("Tend did not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers: ")
+    expect(told).toEqual(["Tend could not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers this time: the request was not let through. Tend tries again on its next look, and there is nothing for you to do."])
   })
 
   test("a head with no checks at all is asked once it is older than the review bot's head age, and a younger one waits", async () => {
