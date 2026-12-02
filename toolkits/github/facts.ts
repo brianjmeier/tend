@@ -134,6 +134,8 @@ export type PrFacts = {
   readonly defaultBranch: string | null
   readonly behindBase: number | null
   readonly state: PullState
+  readonly endedAt: string | null
+  readonly mergedBy: string | null
   readonly draft: boolean
   readonly mergeable: Mergeable
   readonly decision: Decision | null
@@ -480,6 +482,8 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     defaultBranch,
     behindBase,
     state: PULL_STATES[raw.state],
+    endedAt: null,
+    mergedBy: null,
     draft: raw.isDraft,
     mergeable: raw.mergeable,
     decision: raw.reviewDecision,
@@ -541,6 +545,8 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   defaultBranch: nullable(text),
   behindBase: nullable(whole),
   state: words<PullState>(["open", "closed", "merged"]),
+  endedAt: nullable(text),
+  mergedBy: nullable(text),
   draft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   decision: nullable(words<Decision>(DECISIONS)),
@@ -560,7 +566,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),

@@ -290,6 +290,14 @@ describe("the head and the base", () => {
     expect([[...words].length, words.startsWith("start "), words.endsWith("@olive replied:\n> the last word: rename it"), facts.threads[0]?.wordsCut]).toEqual([THREAD_WORDS_AT_MOST, true, true, true])
   })
 
+  test("a merged pull request carries when it was merged and by whom, a closed one when it was closed, and an open one neither", async () => {
+    const merged = (await read([detailOf({ ...pull(1, 1), state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "olive" }, closedAt: "2026-01-06T10:00:00Z" }, { login: TEND })], [])).facts
+    const closed = (await read([detailOf({ ...pull(1, 1), state: "CLOSED", mergedAt: null, mergedBy: null, closedAt: "2026-01-07T09:00:00Z" }, { login: TEND })], [])).facts
+    const open = (await read([detailOf(pull(1, 1), { login: TEND })], [])).facts
+    expect([[merged.endedAt, merged.mergedBy], [closed.endedAt, closed.mergedBy], [open.endedAt, open.mergedBy]]).toEqual([["2026-01-06T10:00:00Z", "olive"], ["2026-01-07T09:00:00Z", null], [null, null]])
+    expect(DETAIL_QUERY).toContain("mergedAt mergedBy { login } closedAt")
+  })
+
   test("a head or comment GitHub sent no time for reads as unknown", async () => {
     const { facts } = await read([detail(1, 1)], [])
     expect([facts.headAt, facts.comments[0]?.at]).toEqual([null, null])

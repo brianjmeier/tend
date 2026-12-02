@@ -168,6 +168,8 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   defaultBranch: "main",
   behindBase: null,
   state: "open",
+  endedAt: null,
+  mergedBy: null,
   draft: false,
   mergeable: "MERGEABLE",
   decision: null,
