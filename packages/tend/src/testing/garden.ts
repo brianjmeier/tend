@@ -970,6 +970,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     proposeDeletion: async (tend, tendy, why) => proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
+    above: async () => ({ kind: "none" }),
     takeRole: async (tend, role) => takeRoleNow(tend, null, role),
     changeRole: async (tend, tendy, role) => (brokeOnce("changeRole") ? BROKE : takeRoleNow(tend, tendy, role)),
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),

@@ -100,6 +100,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     chooseRepository: async () => refused("unreachable", "no repository is chosen on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => [],
+    above: async () => ({ kind: "none" }),
     endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: () => null,

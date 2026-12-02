@@ -10369,6 +10369,25 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
   })
 })
 
+describe("a fork reads the conversation it was forked from, through the daemon's socket, with the real Builder role", () => {
+  test("garden.forkedFrom gives the fork the same turns tendies.above gives the page, page by page, and a Tendy started fresh is told so", async () => {
+    const daemon = await buildersIn(await scratch(), { ...NONE, fork: true })
+    await launched(daemon, 1)
+    const token = tendyToken(daemon, 0)
+    daemon.program.play([{ kind: "say", text: "the plan has two shelves" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.builder, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, daemon.builder), (rows) => rows.some((row) => row.kind === "agent"))
+    const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
+    await launched(daemon, 2)
+    const page = await until(async () => rpcAnswer(daemon, "tendies.above", daemon.app, { tendy: child, at: null }), (seen) => seen.kind === "read")
+    const tool = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 1), { call: "garden.forkedFrom", input: { page: "first" } })
+    const fresh = await rpcAnswer(daemon, "tools.call", token, { call: "garden.forkedFrom", input: { page: "first" } })
+    await daemon.stop()
+    const read = page.kind === "read" ? page : null
+    expect([read !== null && read.rows.length > 0, tool, fresh]).toEqual([true, { kind: "done", done: { above: { conversation: read?.name, starter: read?.starter, forkedAt: read?.at, rows: read?.rows, older: null } } }, { kind: "done", done: { none: "You started fresh: no conversation stands above your own." } }] as never)
+  })
+})
+
 describe("a Tendy's name, through the daemon's socket, with the real Builder role", () => {
   test("the person starts a Builder with a name; the Builder proposes another for its garden; the person keeps it and then drops the next, and the Builder hears nothing of either", async () => {
     const daemon = await buildersAtHome()

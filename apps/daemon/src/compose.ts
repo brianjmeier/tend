@@ -615,6 +615,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
+    above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
     resultOf: async (tendy) => {
       const listed = showing.host(tendy).kind === "away" ? farListings.tendies().find((one) => one.id === tendy) : undefined

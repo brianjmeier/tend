@@ -381,6 +381,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     chooseRepository: async () => refused("unreachable", "no repository is chosen on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => c.archived,
+    above: async () => ({ kind: "none" }),
     endedBy: (tendy) => c.endedBy(tendy),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),

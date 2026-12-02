@@ -339,6 +339,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     chooseRepository: async (_garden, repository) => refused("invalid", heldRefusal(repository, [], HERE)!),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
+    above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     takeable: () => roster.takeable(),

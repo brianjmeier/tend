@@ -218,6 +218,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     chooseRepository: async () => refused("unreachable", "no repository is chosen on the listeners bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on the listeners bench"),
     archived: () => [],
+    above: async () => ({ kind: "none" }),
     endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,

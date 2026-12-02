@@ -1,4 +1,6 @@
 import {
+  type Above,
+  type AboveAt,
   closest,
   decodeEdit,
   decodeWith,
@@ -46,6 +48,7 @@ import type { Handing, StartFrom } from "./holding"
 import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
+import { aboveAnswer, pageOf } from "./forked-from"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -125,6 +128,7 @@ export type Tend = {
   chooseRepository(garden: TendyId | "own", repository: string): Promise<Answer>
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
   archived(): readonly ArchivedEntry[]
+  forkedFrom(page: string): Promise<Answer>
   takeRole(role: string): Promise<Answer>
   changeRole(tendy: TendyId, role: string): Promise<Answer>
   leaveResult(outcome: string, words: string): Promise<Answer>
@@ -187,6 +191,7 @@ export type Host = {
   chooseRepository(tend: Tend, garden: TendyId, repository: string): Promise<Answer>
   proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   archived(tend: Tend): readonly ArchivedEntry[]
+  above(tend: Tend, at: AboveAt | null): Promise<Above>
   takeRole(tend: Tend, role: RoleId): Promise<Answer>
   changeRole(tend: Tend, tendy: TendyId, role: RoleId): Promise<Answer>
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
@@ -433,6 +438,10 @@ export const openTend = (opening: Opening): Opened => {
     },
     proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
+    forkedFrom: (page) => {
+      const paged = pageOf(page)
+      return paged.kind === "refused" ? Promise.resolve(paged.answer) : act(async () => aboveAnswer(await host.above(tend, paged.at)))
+    },
     takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
     changeRole: (tendy, role) => spelled(RoleId, role, (id) => act(() => host.changeRole(tend, tendy, id))),
     leaveResult: leaving,
