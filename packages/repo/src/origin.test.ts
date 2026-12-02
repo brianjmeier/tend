@@ -179,15 +179,14 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const none = await shed((address) => address)
     await benchGit(["remote", "remove", "origin"], none.folder)
     const other = await shed(() => "https://example.invalid/o/shed.git")
-    const bare = await shed((address) => address)
-    await benchGit(["--git-dir", bare.bare, "remote", "add", "origin", bare.address], "/")
+    await benchGit(["--git-dir", none.bare, "remote", "add", "origin", none.address], "/")
     const repo = gitRepo(world, none.under, () => reachWith(SIGNED), ORIGINS)
     await ensured(repo, none.folder)
-    await ensured(repo, parseRemote(bare.bare) as Remote)
+    await ensured(repo, parseRemote(none.bare) as Remote)
     const fetching = await repo.ensure(other.folder, null)
 
     expect(fetching.kind).toBe("ensured")
-    expect([...(await remotesOf(repo))].sort()).toEqual([none.folder, bare.bare, other.folder].sort())
+    expect([...(await remotesOf(repo))].sort()).toEqual([none.folder, none.bare, other.folder].sort())
   })
 
   test("an origin that carries a sign-in is answered without it, and no credential reaches an argument, the environment or a fault", async () => {
