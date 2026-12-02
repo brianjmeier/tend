@@ -762,6 +762,28 @@ flowchart TD
     Q161{"2 Dec: twice a model set written at once turned out to move an account. Patch a third time?"}
     Q161 ==> A161["No: a role's models wait for his press like its program and account"]
     Q161 --> B161["Compare the whole order of accounts and write at once when it is the same"]
+
+    Q162{"2 Dec: a folder clean by git is called not committed, and a take holds without moving. Where is the truth?"}
+    Q162 ==> A162["The folder says which branch it stands on; Tend reads it there"]
+    Q162 --> B162["Keep Tend's own copy and repair it at every take, push and end"]
+    Q163{"2 Dec: a Fixer's hand-written listener waited for a word Tend never says. What does Tend owe?"}
+    Q163 ==> A163["Show each listener's last look and error, and name the words tools answer with"]
+    Q163 --> B163["Nothing: the Fixer wrote the wrong word"]
+    Q163 --> C163["Check a listener's source for comparisons that can never be true"]
+    Q164{"2 Dec: nothing wakes a Fixer when CI turns green on its draft. Who marks it ready?"}
+    Q164 ==> A164["His yes: a ready asked while CI runs is kept, and code does it at green"]
+    Q164 --> B164["Wake the Fixer on every change of the pull request: wakes it for nothing"]
+    Q164 --> C164["Leave it to each Fixer's own listener, as today"]
+    Q165{"2 Dec: a listener compared CI to a word Tend never answers and nothing failed. How is that caught?"}
+    Q165 ==> A165["His rule: closed sets are unions of literals, and a Tendy's code is checked against them before it runs"]
+    Q165 --> B165["Name the words in each tool's description and trust the agent to read them"]
+    Q166{"2 Dec: what checks a Tendy's listener against the types?"}
+    Q166 ==> A166["The compiler the app already carries, in a short-lived process: no new dependency"]
+    Q166 --> B166["The compiler's API inside the daemon: 9 MB more and a resident heap"]
+    Q166 --> C166["A small checker of string comparisons: catches a fraction, and is a new dependency"]
+    Q167{"2 Dec: a ready pull request under review conflicts with its base. Does its Fixer ask when to rebase?"}
+    Q167 ==> A167["His rule: never; the letter says rebase now, and to ask only if behaviour would change"]
+    Q167 --> B167["Ask each time: three asks in one day for the same answer"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

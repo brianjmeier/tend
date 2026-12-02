@@ -1,5 +1,5 @@
 ID: AFTER-237
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -38,3 +38,4 @@ a restart between the merge and the look still tells exactly once.
 - 2 Dec, 18:15 (FD-R466): briefed as slice 3 on `brian/fixer-quiet`.
 - 2 Dec, 18:20 (FD-R469): corrected by the owner: only the pull requests it holds, not the ones it is stacked on.
 - 2 Dec, 19:02 (FD-R472): read by the independent reviewer with the rest of the lane; a pull request closed through Tend's own close was never told, fixed in the last round.
+- 2 Dec, 19:52 (FD-R476): landed on main through 7b1e4acdec.

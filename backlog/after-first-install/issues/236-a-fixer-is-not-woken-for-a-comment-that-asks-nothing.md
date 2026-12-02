@@ -1,5 +1,5 @@
 ID: AFTER-236
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -40,3 +40,4 @@ ten made-up comments on the cheapest Claude model.
 - 2 Dec, 17:25 (FD-R460): started on `brian/fixer-quiet`, the map first.
 - 2 Dec, 17:40 (FD-R461): the map is done and answered; the reader keeps no program tools. 17:50 (FD-R465): slice 1, the fyi core, built; slice 2, the reader, started.
 - 2 Dec, 19:02 (FD-R472): two independent reads done; a last small round from the second (a close through Tend is told, no repeat letters after draft and back), then the lane lands. The install wakes no Fixer.
+- 2 Dec, 19:52 (FD-R476): landed on main through 7b1e4acdec. `pr.readFirst` is off unless set.
