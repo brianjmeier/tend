@@ -218,4 +218,19 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await look(g, { ...READY, version: 2 }, 2)
     expect(requests(g)).toEqual([{ reviewers: [], team_reviewers: ["kettles"] }])
   })
+  test("a name GitHub refuses is asked alone, kept so it is never posted again, and told once by name, while the others on the list are asked", async () => {
+    const { g, me } = await held("fixer", ["fern-dev", "nettle-dev"])
+    g.world.http.respond("POST", REQUESTED, status(422, [], ""))
+    answering(g, 1)
+    g.world.http.respond("POST", REQUESTED, status(422, [], ""))
+    const before = lettersTo(g, me).length
+    await look(g, READY, 4)
+    await look(g, READY, 1)
+    await look(g, { ...READY, version: 2 }, 1)
+    expect([requests(g), lettersTo(g, me).slice(before)]).toEqual([
+      [{ reviewers: ["fern-dev", "nettle-dev"], team_reviewers: [] }, { reviewers: ["fern-dev"], team_reviewers: [] }, { reviewers: ["nettle-dev"], team_reviewers: [] }],
+      ["GitHub refused to ask nettle-dev to review https://github.com/o/r/pull/1, so Tend will not ask nettle-dev there again. nettle-dev is on the person's list of reviewers, and there is nothing for you to do."],
+    ])
+  })
 })
+
