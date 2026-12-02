@@ -107,6 +107,16 @@ export const UNSETTLED_COMPACT = "Wait for the conversation to settle before com
 
 export const CANNOT_COMPACT = "This conversation's program cannot compact it."
 
+export const COMPACTING_NOW = "The conversation is compacting now; ask again once it has finished."
+
+const askedRow = (keep: string): TurnRow => ({ kind: "note", words: `Asked to compact its conversation once the turn ends, keeping: ${keep}`, detail: null })
+
+const carryOnAfter = (keep: string): string => `Tend compacted your conversation as you asked. What you asked to keep:\n${keep}\n\nCarry on.`
+
+const compactionFailed = (keep: string, why: string): string => `The compaction you asked for did not run: ${why}. Your conversation is as it was. What you asked to keep:\n${keep}\n\nCarry on.`
+
+const FAILED_BY_THE_PROGRAM = "the program said it failed"
+
 export const UNSETTLED_CONTINUE = "Wait for the conversation to settle before carrying its interrupted turn on."
 
 export type Pages = {
@@ -367,6 +377,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   let closing = false
   let compacting = false
   let compactionAsked = false
+  let armed: string | null = null
+  let carrying: string | null = null
   let commands: readonly ProgramCommand[] = []
   let switching: Switching | null = null
   let retiring: Retiring | null = null
@@ -415,7 +427,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const keep = async (): Promise<void> => {
     showQueue()
-    const now = { stopped, words: [...unread, ...queue], notice }
+    const now = { stopped, words: [...unread, ...queue], notice, keep: armed }
     const text = heldText(now)
     if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
@@ -774,6 +786,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       return
     }
     if (stopped || gone || switching !== null || holding.forking(tendy)) return
+    if (armed !== null) return compactArmed(armed)
     const next = queue.shift()
     if (next === undefined) return
     const answer = await begin(next, stops)
@@ -805,6 +818,11 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (draining !== null) {
       queue.push(delivery)
       return held("stopping")
+    }
+    if (turn === null && armed !== null && !stopped) {
+      queue.push(delivery)
+      await dispatch()
+      return compacting ? held("compacting") : waiting()
     }
     if (turn === null && (queue.length > 0 || holding.forking(tendy))) {
       queue.push(delivery)
@@ -840,6 +858,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     }
     if (over) {
       compacting = false
+      carriedOn(event)
       touched()
     }
     if (event.kind === "facts" && event.facts.length > 0) {
@@ -918,6 +937,46 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     return null
   }
 
+  const tellToCarryOn = (words: string): void => {
+    queue.unshift({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+  }
+
+  const carriedOn = (event: ProgramEvent): void => {
+    const keep = carrying
+    carrying = null
+    if (keep === null || event.kind === "exited") return
+    tellToCarryOn(event.kind === "compaction-failed" ? compactionFailed(keep, FAILED_BY_THE_PROGRAM) : carryOnAfter(keep))
+  }
+
+  const compactArmed = async (keep: string): Promise<void> => {
+    armed = null
+    const answer = await running.compact(keep)
+    if (answer.kind === "taken") {
+      compacting = true
+      compactionAsked = true
+      carrying = keep
+      return
+    }
+    if (answer.kind === "busy") {
+      armed = keep
+      return
+    }
+    if (answer.kind === "gone") return
+    tellToCarryOn(compactionFailed(keep, faultWords(answer)))
+    await dispatch()
+  }
+
+  const compactWhenSettled = async (keep: string): Promise<Refusal | null> => {
+    if (rested) return { kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` }
+    if (gone) return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
+    if (!can.compact) return { kind: { kind: "invalid" }, why: CANNOT_COMPACT }
+    if (compacting) return { kind: { kind: "invalid" }, why: COMPACTING_NOW }
+    armed = keep
+    await write([askedRow(keep)])
+    await dispatch()
+    return null
+  }
+
   const compactRefusal = (): Refusal | null => {
     if (rested) return { kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` }
     if (gone) return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
@@ -987,6 +1046,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     queue = [...taken.words]
     stopped = taken.stopped
     notice = taken.notice
+    armed = taken.keep
     kept = heldText(taken)
     loaded = true
     showQueue()
@@ -1106,7 +1166,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
     },
     compact: () => job(compactNow),
-    compactWhenSettled: async () => ({ kind: { kind: "invalid" }, why: CANNOT_COMPACT }),
+    compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
     offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),
     state: () => {
       if (compacting) return { kind: "working", verb: COMPACTING }
