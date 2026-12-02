@@ -1,5 +1,5 @@
 ID: AFTER-182
-Status: todo
+Status: doing
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -43,3 +43,5 @@ Spec: [After the first install](../spec.md)
 Test first, per verb. Estimated at about 200 lines with tests: over the 150 the 181 lane allowed.
 
 **Known flaw, kept from the old app:** on a narrow screen a pin stands where it was pressed, on the page's words (pin 1 over "Invoice" at 390 px), as the old app's `pinPlace` did at every width.
+
+- 2 Dec, 10:47 (FD-R424): in build in the comments panel's lane (AFTER-219). Ruled: delete and clear are the person's press only; the old access for a Tendy's session is not carried and no role gains a tool. Both move threads into a kept history in the daemon's store, so nothing is destroyed and neither press asks first. A view of that history is not built.

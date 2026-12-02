@@ -49,3 +49,4 @@ reaches the origin, not the folder.
 
 - 2 Dec, 10:30: found, traced and filed. The map is in build (brief kept
   beside the worktrees, `repo-origin-BUILD.md`).
+- 2 Dec, 10:43 (FD-R423): the owner ruled on sign-in: Tend relies on GitHub's CLI being signed in on the machine and holds no credential; when it is not, the fault says so, names the machine and gives the command that signs in there. Tend never runs the sign-in by itself.

@@ -557,6 +557,25 @@ flowchart TD
     Q115{"2 Dec, 10:31: through the train a Fixer or a head could draft any open pull request. Bound it?"}
     Q115 ==> A115["The train takes only pull requests held in its own garden, and one pull request sits on one train"]
     Q115 --> B115["Leave it: a Builder could already do it on main"]
+
+    Q116{"2 Dec, 10:43: you want an easy way to sign GitHub's CLI in when a garden's repository cannot be fetched. How easy, in this slice?"}
+    Q116 ==> A116["The fault names the machine and the command; it shows where Tend already offers a program's sign-in, if such a place exists"]
+    Q116 --> B116["Tend runs the sign-in itself: a browser flow started by the daemon on a machine you may not sit at"]
+    Q116 --> C116["A new sign-in screen for GitHub: a second place that knows about accounts"]
+
+    Q117{"2 Dec, 10:45: you cannot answer, resolve, delete or edit from the Comments panel. Where does a thread open?"}
+    Q117 ==> A117["In the panel, in place: the whole thread, a reply field that stays ready, Resolve, Reopen, Delete; never shown twice at once"]
+    Q117 --> B117["Keep the box at the pin and scroll the board to it: the list and the thread stay in two places"]
+    Q117 --> C117["A separate thread page: a third place to read one comment"]
+
+    Q118{"2 Dec, 10:45: deleting a sent comment cannot be taken back. Ask first?"}
+    Q118 ==> A118["No ask: a deleted or cleared thread moves into a kept history in the store, nothing is destroyed"]
+    Q118 --> B118["Ask before every delete: one more press on a harmless act"]
+    Q118 --> C118["Destroy it as the old app did: a wrong press loses the Tendy's replies"]
+
+    Q119{"2 Dec, 10:45: the old app let a Tendy's session clear resolved comments. Carry that?"}
+    Q119 ==> A119["No: delete and clear are your press only; a Tendy gains no tool"]
+    Q119 --> B119["Carry it: a Tendy could clear what you have not read yet"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
