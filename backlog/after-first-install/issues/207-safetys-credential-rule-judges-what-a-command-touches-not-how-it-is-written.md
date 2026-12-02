@@ -34,3 +34,10 @@ Tendy's shell, so the rule guards nothing a shell can open.
 
 The four spellings of 2 Dec stay refused, and a table of spellings
 written by someone who has not read the rule's code is refused whole.
+
+- 2 Dec, 07:58: a second independent read of the same lane found more
+  of the same kind, with ordinary commands: a walk of a parent folder
+  (`find`, `grep -r`, `tar`, `cp -r` over the folder that holds Tend's
+  data) and a symlink made first and read afterwards all get past the
+  rule. With Safety off nothing is refused at all. Not patched case by
+  case: they are this ticket.
