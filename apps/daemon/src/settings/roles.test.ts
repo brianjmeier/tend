@@ -25,7 +25,7 @@ const runsOver = (stored: readonly Json[]) => {
     served: (_, role) => servingOf(maps(), role, [GARDEN], ANYTHING),
     nextStart: () => ({ kind: "on", route: { program: LAMP.name, credential: { kind: "own" }, model: null, effort: null } }),
     maps,
-    own: () => stored as never,
+    own: () => stored,
     around: () => [GARDEN],
     named: () => "Shed",
     programs: () => [{ name: LAMP.name, machine: "local" }],

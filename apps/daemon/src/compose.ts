@@ -700,7 +700,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       served: (garden, role) => choices.served(garden, role),
       nextStart: (garden, role, items) => choices.nextStart(garden, role, items),
       maps: laddersFor,
-      own: (garden) => laddersIn(settings.own(garden, MODELS_LADDERS)),
+      own: (garden) => {
+        const kept = settings.own(garden, MODELS_LADDERS)
+        return Array.isArray(kept) ? kept : []
+      },
       around: (garden) => [garden, ...aboveOf(showing.roster(), garden)],
       named: (garden) => (garden === roster.root() ? "Home" : (getTendy(showing.roster(), garden)?.name ?? garden)),
       programs: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, machine: String(entry.machine) })),

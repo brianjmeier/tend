@@ -1,6 +1,7 @@
 import { CARD_STEP_Y, credentialWords, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Route } from "../../../../packages/programs/src/index"
 import type { AccountsMap, FallbackItem, NextStart, Serving } from "../models/index"
+import { laddersIn } from "../models/ladders"
 import type { Read } from "../serve/index"
 import type { Offer } from "./change"
 
@@ -28,7 +29,7 @@ export type RunsOptions = {
   readonly served: (garden: TendyId, role: RoleId) => Serving
   readonly nextStart: (garden: TendyId, role: RoleId, items: readonly FallbackItem[]) => NextStart
   readonly maps: (garden: TendyId) => readonly FallbackItem[]
-  readonly own: (garden: TendyId) => readonly FallbackItem[]
+  readonly own: (garden: TendyId) => readonly Json[]
   readonly around: (garden: TendyId) => readonly TendyId[]
   readonly named: (garden: TendyId) => string
   readonly programs: (garden: TendyId) => readonly { readonly name: ProgramName; readonly machine: string }[]
@@ -100,7 +101,7 @@ export const roleRuns = (options: RunsOptions) => {
 
   const fromOf = (garden: TendyId, map: FallbackItem | null): string | null => {
     if (map === null) return null
-    const at = options.around(garden).find((one) => options.own(one).some((kept) => sameMap(kept, map)))
+    const at = options.around(garden).find((one) => laddersIn(options.own(one) as Json).some((kept) => sameMap(kept, map)))
     return at === undefined ? null : options.named(at)
   }
 
@@ -259,14 +260,21 @@ export const roleRuns = (options: RunsOptions) => {
     return LadderName.spelled(free ?? wanted)
   }
 
-  const withoutRole = (maps: readonly FallbackItem[], kind: FallbackItem["kind"], role: RoleId): { readonly kept: readonly FallbackItem[]; readonly name: LadderName | null } => {
-    const only = maps.find((one) => one.kind === kind && one.applies.kind === "roles" && one.applies.roles.length === 1 && one.applies.roles[0] === role)
-    const kept = maps.flatMap((one): readonly FallbackItem[] => {
-      if (one === only) return []
-      if (one.kind !== kind || one.applies.kind !== "roles" || !one.applies.roles.includes(role)) return [one]
-      return [{ ...one, applies: { kind: "roles", roles: one.applies.roles.filter((each) => each !== role) } }]
+  const rolesOf = (raw: Json, kind: FallbackItem["kind"]): readonly RoleId[] => {
+    const map = isRecord(raw) && raw.kind === kind ? laddersIn([raw]).find((one) => one.kind === kind) : undefined
+    return map === undefined || map.applies.kind !== "roles" ? [] : map.applies.roles
+  }
+
+  const withoutRole = (stored: readonly Json[], kind: FallbackItem["kind"], role: RoleId): { readonly kept: readonly Json[]; readonly name: LadderName | null } => {
+    const only = stored.find((raw) => rolesOf(raw, kind).length === 1 && rolesOf(raw, kind)[0] === role)
+    const kept = stored.flatMap((raw): readonly Json[] => {
+      if (raw === only) return []
+      const roles = rolesOf(raw, kind)
+      if (!roles.includes(role) || !isRecord(raw)) return [raw]
+      return [{ ...raw, applies: { kind: "roles", roles: roles.filter((each) => each !== role).map(String) } }]
     })
-    return { kept, name: only === undefined ? null : only.name }
+    const named = only === undefined ? undefined : laddersIn([only]).find((one) => one.kind === kind)
+    return { kept, name: named === undefined ? null : named.name }
   }
 
   const placed = (at: number) => ({ x: 0, y: at * CARD_STEP_Y })
@@ -306,7 +314,8 @@ export const roleRuns = (options: RunsOptions) => {
   const compose = async (garden: TendyId, changes: readonly RunChange[], moved: (label: string) => string): Promise<Composed> => {
     const offered = await offeredIn(garden)
     const own = options.own(garden)
-    const inherited = options.maps(garden).filter((one) => !own.some((kept) => sameMap(kept, one)))
+    const ownMaps = laddersIn(own as Json)
+    const inherited = options.maps(garden).filter((one) => !ownMaps.some((kept) => sameMap(kept, one)))
     let maps = own
     let moves = false
     const lines: Worded[] = []
@@ -323,8 +332,8 @@ export const roleRuns = (options: RunsOptions) => {
         const refusing = modelsRefusal(offered, garden, change.role, picks)
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, kind, change.role)
-        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, kind, roleName), change.role, picks)]
-        const moving = movingOf(offered, garden, change.role, [...maps, ...inherited], picks)
+        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, kind, roleName), change.role, picks) as unknown as Json]
+        const moving = movingOf(offered, garden, change.role, [...laddersIn(maps as Json), ...inherited], picks)
         if (moving.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${moving.why}${NOTHING_CHANGED}` }
         moves = moves || moving.kind === "moves"
         lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), moves: moving.kind === "moves" ? moving.words : null })
@@ -335,7 +344,7 @@ export const roleRuns = (options: RunsOptions) => {
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, kind, change.role)
         const map = accountsMapOf(offered, garden, without.name ?? uniqueName(garden, kind, roleName), change.role, picks)
-        maps = [...without.kept, map]
+        maps = [...without.kept, map as unknown as Json]
         lines.push({ label, now: runningWords(offered, garden, change.role, map), was: wordsOf(offered, part, now), moves: null })
       }
     }
