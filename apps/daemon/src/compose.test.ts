@@ -722,6 +722,21 @@ describe("the daemon's account of itself", () => {
     expect(older.map((group) => group.kind)).toEqual(["start"])
   })
 
+  test("a Tendy compacts its own conversation with tendy.compact: its program is told to compact with the note", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(resolve(import.meta.dir, "../../../toolkits/tendy/index.ts"), `${code}/toolkits/tendy.ts`)
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace(`"shelf.put"]`, `"shelf.put", "tendy.compact"]`))
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }, code, (under) => realBuild(`${under}/builds`, SDK), { ...NONE, compact: true }, "yolo")
+    const tendy = await startBuilder(daemon)
+    const keep = "The shelf holds jam; next, the honey."
+    const asked = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.compact", input: { keep } })
+    const sent = await until(async () => daemon.program.traffic().flatMap((traffic) => (traffic.kind === "sent" && traffic.message.startsWith('{"compact"') ? [JSON.parse(traffic.message).keep] : [])), (notes) => notes.length > 0)
+    await daemon.stop()
+    expect([asked, sent]).toEqual([done("compactsWhenTurnEnds", tendy), [keep]])
+  })
+
   test("tendies.compact is the person's alone: a Tendy's credential is refused at the door, and its program is never told to compact", async () => {
     const daemon = await started("yolo")
     const tendy = await startBuilder(daemon)

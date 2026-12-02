@@ -611,6 +611,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
     stand: async (tendy, line) => roster.stand(tendy, line),
+    compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),

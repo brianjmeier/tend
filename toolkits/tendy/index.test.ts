@@ -78,8 +78,8 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
 })
 
 describe("its tools", () => {
-  test("are takeRole, leaveResult, result, proposeName, standing, listen, unlisten and listeners, the tools a Tendy uses on itself, and a hand-off is answered as any tool the toolkit lacks", async () => {
-    expect(Object.keys(tendy.tools).sort()).toEqual(["leaveResult", "listen", "listeners", "proposeName", "result", "standing", "takeRole", "unlisten"])
+  test("are takeRole, leaveResult, result, proposeName, standing, compact, listen, unlisten and listeners, the tools a Tendy uses on itself, and a hand-off is answered as any tool the toolkit lacks", async () => {
+    expect(Object.keys(tendy.tools).sort()).toEqual(["compact", "leaveResult", "listen", "listeners", "proposeName", "result", "standing", "takeRole", "unlisten"])
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
@@ -116,6 +116,35 @@ describe("admission", () => {
       expect(await bare.call(call, input)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `bare does not pick ${call}` } })
     }
     expect(bare.listeners()).toEqual([])
+  })
+})
+
+describe("tendy.compact", () => {
+  const KEEP = "Fern's plan is in plan.md; the branch is fern/shelf; next, the second bed."
+  const compactTool = () => Object.entries(tendy.tools).find(([name]) => name === "compact")?.[1]
+  const compacting = () => garden({ toolkits: [tendy], roles: [role("builder", ["tendy.compact"]), role("bare", [])] })
+
+  test("asks the caller's own compaction with its note, and takes one input, keep, so another Tendy's cannot be asked", async () => {
+    const g = compacting()
+    const builder = g.wear("builder")
+    const other = g.wear("builder")
+    expect(Object.keys(compactTool()?.input ?? {})).toEqual(["keep"])
+    expect(await builder.call("tendy.compact", { keep: KEEP })).toEqual(done("compactsWhenTurnEnds", tendyOf(builder)))
+    expect(kindOf(await builder.call("tendy.compact", { keep: KEEP, tendy: tendyOf(other) }))).toBe("invalid")
+    expect(g.record().compactions).toEqual([{ tendy: tendyOf(builder), keep: KEEP }])
+  })
+
+  test("a blank note is refused by the SDK and nothing compacts, and a role that does not pick it is denied", async () => {
+    const g = compacting()
+    const builder = g.wear("builder")
+    expect([kindOf(await builder.call("tendy.compact", { keep: "  " })), kindOf(await g.wear("bare").call("tendy.compact", { keep: KEEP }))]).toEqual(["invalid", "denied"])
+    expect(g.record().compactions).toEqual([])
+  })
+
+  test("says, in two sentences, to use it after a finished piece of work and before a long next one, and that it runs when the turn ends", () => {
+    const says = compactTool()?.says ?? ""
+    expect(says.split(/(?<=\.) /).length).toBe(2)
+    for (const words of ["after you finish a piece of work", "before a long next one", "when this turn ends"]) expect(says).toContain(words)
   })
 })
 

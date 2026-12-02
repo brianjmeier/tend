@@ -349,6 +349,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     resultOf: async (tendy) => roster.resultOf(tendy),
     proposeName: (tendy, name) => roster.proposeName(tendy, name),
     stand: (tendy, line) => roster.stand(tendy, line),
+    compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
     setting: (garden, id) => {
       const read = settings.read(garden, id)
       return chosen.has(id) ? { chosen: chosen.get(id) ?? null, default: read?.default ?? null } : read

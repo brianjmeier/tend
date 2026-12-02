@@ -98,6 +98,7 @@ export type RuntimeOptions = {
   readonly resultOf: (tendy: TendyId) => Promise<Answer>
   readonly proposeName: (tendy: TendyId, name: string) => Promise<Answer>
   readonly stand: (tendy: TendyId, line: string) => Promise<Answer>
+  readonly compactItself: (tendy: TendyId, keep: string) => Promise<Answer>
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[]
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
@@ -575,6 +576,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),
     stand: async (tend, line) => asTendy(tend.caller, refused("denied", STANDING_SET_BY_ITS_TENDY), (tendy) => stand(tendy, line)),
+    compact: async () => refused("invalid", "not yet"),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
     trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),

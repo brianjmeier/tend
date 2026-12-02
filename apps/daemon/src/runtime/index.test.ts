@@ -95,6 +95,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     leaveResult: async () => refused("unreachable", "no result is left on this bench"),
     proposeName: async () => refused("unreachable", "no name is proposed on this bench"),
     stand: async () => refused("unreachable", "no standing is set on this bench"),
+    compactItself: async () => refused("unreachable", "nothing compacts on this bench"),
     rename: async () => refused("unreachable", "no Tendy is renamed on this bench"),
     repositories: async () => refused("unreachable", "no repository is listed on this bench"),
     chooseRepository: async () => refused("unreachable", "no repository is chosen on this bench"),

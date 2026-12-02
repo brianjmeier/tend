@@ -161,6 +161,7 @@ export type Listened = { readonly by: TendyId; readonly listener: ListenerSource
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
 export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
 export type Noted = { readonly tendy: TendyId; readonly words: string }
+export type Compacted = { readonly tendy: TendyId; readonly keep: string }
 export type PressedOn = { readonly garden: TendyId; readonly kept: PressKept }
 
 export type Recorded = {
@@ -181,6 +182,7 @@ export type Recorded = {
   readonly gives: readonly Gave[]
   readonly notes: readonly Noted[]
   readonly presses: readonly PressedOn[]
+  readonly compactions: readonly Compacted[]
 }
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
@@ -302,6 +304,7 @@ const emptyRecord = (): Kept => ({
   gives: [],
   notes: [],
   presses: [],
+  compactions: [],
 })
 
 const unique = <T extends { readonly id: string }>(what: string, declared: readonly T[]): Map<T["id"], T> => {
@@ -976,6 +979,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),
     stand: async (tend, line) => standNow(tend, line),
+    compact: async () => refused("invalid", "not yet"),
     ask: async (tend, raising) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
