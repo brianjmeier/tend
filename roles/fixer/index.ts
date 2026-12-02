@@ -117,16 +117,24 @@ const toldOf = async (tend: Tend, key: string): Promise<readonly string[]> => {
   return Array.isArray(kept) ? kept.filter((one): one is string => typeof one === "string") : []
 }
 
-const named = (pull: PullRequest, told: readonly string[], now: readonly Finding[]): readonly string[] => {
-  const current = new Set(now.map((one) => toldEntry(pull, one)))
+const olderEntry = (pull: PullRequest, id: string): string => `${pull.link} ${id}`
+
+const adopted = (pull: PullRequest, told: readonly string[], now: readonly Finding[]): readonly string[] =>
+  told.map((entry) => {
+    const one = now.find((each) => entry === olderEntry(pull, each.id))
+    return one === undefined ? entry : toldEntry(pull, one)
+  })
+
+const named = (pull: PullRequest, told: readonly string[], now: readonly Finding[], waiting: readonly string[]): readonly string[] => {
+  const current = new Set([...now.map((one) => toldEntry(pull, one)), ...waiting.map((id) => olderEntry(pull, id))])
   return told.filter((entry) => !entry.startsWith(`${pull.link} `) || current.has(entry))
 }
 
-const tellOnce = async <T extends Finding>(tend: Tend, pull: PullRequest, key: string, now: readonly T[], tell: (untold: readonly T[]) => Promise<Answer>, unkept: string): Promise<Outcome> => {
+const tellOnce = async <T extends Finding>(tend: Tend, pull: PullRequest, key: string, now: readonly T[], waiting: readonly string[], tell: (untold: readonly T[]) => Promise<Answer>, unkept: string): Promise<Outcome> => {
   const told = await toldOf(tend, key)
-  const still = named(pull, told, now)
+  const still = named(pull, adopted(pull, told, now), now, waiting)
   const untold = now.filter((one) => !still.includes(toldEntry(pull, one)))
-  if (untold.length === 0 && still.length === told.length) return SETTLED
+  if (untold.length === 0 && still.length === told.length && still.every((entry, at) => entry === told[at])) return SETTLED
   if (untold.length > 0) {
     const sent = await tell(untold)
     if (sent.kind !== "done") return outcomeOf(sent)
@@ -150,7 +158,7 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   const end = valueOf(asked, "ended", ended)
   if (end.kind !== "value") return outcomeOf(end)
   if (end.value !== null) return tellEnded(tend, pull, end.value)
-  const letter = await tellDebts(tend, pull, head.value, debts.value)
+  const letter = await tellDebts(tend, pull, head.value, debts.value, read.value === null ? [] : read.value.unread.map((one) => one.id))
   const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, read.value.readAsNothing)
   if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
   return letter.kind === "settled" ? quiet : letter
@@ -178,13 +186,13 @@ const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Out
 const tellNothing = async (tend: Tend, pull: PullRequest, found: readonly Finding[]): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const me = tend.caller.who.tendy
-  return tellOnce(tend, pull, NOTHING_TOLD, found, (untold) => tend.call("messages.fyi", { to: me, body: nothingFyi(pull, untold) }), "the Fixer was told what was read as needing nothing, and could not keep that it was told")
+  return tellOnce(tend, pull, NOTHING_TOLD, found, [], (untold) => tend.call("messages.fyi", { to: me, body: nothingFyi(pull, untold) }), "the Fixer was told what was read as needing nothing, and could not keep that it was told")
 }
 
-const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<Outcome> => {
+const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], waiting: readonly string[]): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const me = tend.caller.who.tendy
-  return tellOnce(tend, pull, TOLD, debts, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
+  return tellOnce(tend, pull, TOLD, debts, waiting, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
 }
 
 export default defineRole({
