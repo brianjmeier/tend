@@ -794,6 +794,44 @@ describe("narrow pane presses in More", () => {
     })
   }
 
+  test("the pane offers neither Split right nor Open in its own window: not beside the tabs of one pane or of two, not in More at a narrow pane, and Close pane stays", async () => {
+    const GONE = [/^Split right/, /^Open in its own window/]
+    const offered = (): readonly string[] => [...document.querySelectorAll("[data-pane-strip] button, [role=\"menuitem\"]")].map((one) => one.textContent ?? "").filter((words) => GONE.some((gone) => gone.test(words)))
+    const one = measuredAs({ stripWidth: 1100, tabWidth: 120, pressesWidth: 370 })
+    try {
+      mountedOn(fixture(), withTabs(MOSS_TAB, FERN_TAB), null, NO_TRANSCRIPT, one.scroll)
+      await ready()
+      expect(offered()).toEqual([])
+    } finally {
+      one.restore()
+    }
+
+    cleanup()
+    const wide = measuredAs({ stripWidth: 1100, tabWidth: 120, pressesWidth: 370 })
+    try {
+      const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
+      if (twoPanes.kind !== "split") throw new Error("expected split")
+      mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, wide.scroll)
+      await ready()
+      expect([offered(), within(focusedPane().querySelector<HTMLElement>("[data-pane-strip]")!).queryByRole("button", { name: "Close pane" }) !== null]).toEqual([[], true])
+    } finally {
+      wide.restore()
+    }
+
+    cleanup()
+    const narrow = measuredAs({ stripWidth: 400, tabWidth: 140, pressesWidth: 120 })
+    try {
+      const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
+      if (twoPanes.kind !== "split") throw new Error("expected split")
+      mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, narrow.scroll)
+      await ready()
+      await openMore(within(focusedPane()).getByRole("button", { name: /^More for Fern/ }))
+      expect([offered(), body().queryByRole("menuitem", { name: /^Close pane/ }) !== null]).toEqual([[], true])
+    } finally {
+      narrow.restore()
+    }
+  })
+
   test("at a wide pane, Split right, Open in its own window and Close pane sit beside the tabs as before; at a narrow pane they move into the garden head's More and each acts", async () => {
     const wide = measuredAs({ stripWidth: 1100, tabWidth: 120, pressesWidth: 370 })
     try {
