@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 
 import { TONES } from "../../../../../../packages/kit/src/parts/badge/badge"
 import { Columns } from "../../../../../../packages/kit/src/parts/columns/columns"
@@ -9,6 +9,7 @@ import { FACT, Named, TONE } from "../../../kit/list-row"
 import { CardPresses } from "../../../kit/press-card"
 import { useOffered } from "../../../kit/offered"
 import { regionIn, Unread, useLive, type Live } from "../../live"
+import { PressButton } from "../press/press"
 import { COUNT_VOICE } from "../../region-kinds/regions"
 import { BadgeChip } from "../badge/badge"
 import { CardFace } from "../card/card"
@@ -46,10 +47,43 @@ function Card({ item, on, onOpen }: { readonly item: ListItem } & Opening) {
   )
 }
 
+const WIDE_FOLD = 12
+
+const STACKED_FOLD = 5
+
+const STACKED = "@max-[420px]/columns:hidden phone:hidden"
+
+const ONLY_STACKED = "hidden @max-[420px]/columns:flex phone:flex"
+
+const WIDE_ONLY = "flex @max-[420px]/columns:hidden phone:hidden"
+
+const OPENED = "max-h-[70dvh] overflow-y-auto overscroll-contain"
+
+function FoldPress({ when, held, onOpen }: { readonly when: "wide" | "stacked"; readonly held: number; readonly onOpen: () => void }) {
+  if (held <= 0) return null
+  return (
+    <div data-fold-when={when} className={when === "wide" ? WIDE_ONLY : ONLY_STACKED}>
+      <PressButton look="ghost" glyph="chevron_d" word={`${held} more`} onPress={onOpen} />
+    </div>
+  )
+}
+
 function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonly items: readonly ListItem[] } & Opening) {
   const id = useId()
+  const [opened, setOpened] = useState(false)
   const count = items.length
   if (group.waits && count === 0) return null
+  const shown = opened ? items : items.slice(0, WIDE_FOLD)
+  const cardAt = (item: ListItem, at: number) => {
+    const card = <Card key={item.id} item={item} on={on} onOpen={onOpen} />
+    if (opened || at < STACKED_FOLD) return card
+    return (
+      <div key={item.id} data-past-stacked-fold="" className={cx("min-w-0", STACKED)}>
+        {card}
+      </div>
+    )
+  }
+  const open = () => setOpened(true)
   return (
     <section
       aria-labelledby={id}
@@ -64,28 +98,31 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
       {count === 0 ? (
         <Nothing />
       ) : (
-        <div className={group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2"}>
-          {items.map((item) => (
-            <Card key={item.id} item={item} on={on} onOpen={onOpen} />
-          ))}
+        <div data-opened={opened ? "" : undefined} className={cx(group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2", opened && OPENED)}>
+          {shown.map(cardAt)}
         </div>
+      )}
+      {opened ? null : (
+        <>
+          <FoldPress when="wide" held={count - WIDE_FOLD} onOpen={open} />
+          <FoldPress when="stacked" held={count - STACKED_FOLD} onOpen={open} />
+        </>
       )}
     </section>
   )
 }
 
-function Grouped({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
+export function ColumnsOf({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
   const opening: Opening = { on: view.on, onOpen: (tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } }) }
   const itemsOf = (name: string) => view.items.filter((item) => item.group === name)
   const groupOf = (group: RowGroup) => <Group key={group.name} group={group} items={itemsOf(group.name)} {...opening} />
   const waiting = view.groups.filter((group) => group.waits && itemsOf(group.name).length > 0)
-  const columns = view.groups.filter((group) => !group.waits)
-  const empty = waiting.length === 0 && columns.length === 0 && view.items.length === 0
+  const columns = view.items.length === 0 ? [] : view.groups.filter((group) => !group.waits)
   return (
     <section aria-label={title} className="@container/columns flex min-w-0 flex-col gap-2.5 self-stretch">
       <RowsHead title={title} view={view} count={null} />
-      {empty ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
+      {view.items.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
       {view.groups.length === 0 && view.items.length > 0 ? (
         <div className={LAID_OUT.cards}>
           {view.items.map((item) => (
@@ -109,7 +146,7 @@ function Grouped({ title, view, act }: { readonly title: string; readonly view: 
 function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   const view = shown.view
   if (view === null || view.shape !== "list") return <Unread missing={{ words: shown.trouble ?? NOTHING_LISTED }} />
-  return <Grouped title={shown.region.title ?? shown.region.id} view={view.view} act={live.act} />
+  return <ColumnsOf title={shown.region.title ?? shown.region.id} view={view.view} act={live.act} />
 }
 
 export const DrawnColumns = drawn(Columns, ({ props }) => {

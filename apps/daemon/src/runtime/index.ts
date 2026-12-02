@@ -35,7 +35,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, COMPACTED_BY_ITS_TENDY, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, COMPACTED_BY_ITS_TENDY, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -117,6 +117,7 @@ export type RuntimeOptions = {
   readonly describe: (tendy: TendyId, describing: Describing) => Promise<Answer>
   readonly described: (tendy: TendyId) => Described
   readonly board: (tendy: TendyId) => BoardRead
+  readonly sources: () => readonly PublishedSource[]
   readonly code: () => Promise<CodeHere>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
@@ -218,7 +219,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -602,6 +603,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
     threads: (tend) => asTendy(tend.caller, [], (tendy) => comments.threads(tendy)),
     board: (tend, tendy) => (reaches(lookup.now(), tend.caller.who, tendy) ? board(tendy) : { kind: "refused", why: unseenBoardWords(tendy) }),
+    sources: () => sources(),
     code: () => code(),
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),

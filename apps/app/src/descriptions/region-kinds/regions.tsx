@@ -52,6 +52,7 @@ import { usePresses } from "../presses"
 import { ListRow } from "../../kit/list-row"
 import { DrawnPieces } from "./press"
 import { GraphShown } from "../parts/graph/graph"
+import { ColumnsOf } from "../parts/columns/columns"
 import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
 import { useListing } from "../listing"
 
@@ -744,6 +745,10 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
   )
 }
 
+function BoundColumns({ title, view }: { readonly title: string | null; readonly view: ListView }) {
+  return <ColumnsOf title={title ?? view.from} view={view} act={usePresses().send} />
+}
+
 function BoundGraph({ view }: { readonly title: string | null; readonly view: GraphView }) {
   if (view.drawn !== null) return <GraphShown name={view.name} graph={view.drawn} />
   return (
@@ -859,7 +864,11 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
   return <Quiet words={UNHELD} />
 }
 
-export const CARD = "box-content flex w-auto min-w-0 max-w-[min(720px,calc(100%-26px))] flex-col gap-2 rounded-card border border-line bg-card p-3"
+const CARD_FACE = "box-content flex w-auto min-w-0 flex-col gap-2 rounded-card border border-line bg-card p-3"
+
+export const CARD = cx(CARD_FACE, "max-w-[min(720px,calc(100%-26px))]")
+
+export const WIDE_CARD = cx(CARD_FACE, "max-w-[calc(100%-26px)]")
 
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } } }
@@ -960,6 +969,7 @@ export const RENDERS: Renders = {
   "tendies-started": TendiesStarted,
   gardens: Gardens,
   "bound-list": BoundList,
+  "bound-columns": BoundColumns,
   "bound-graph": BoundGraph,
   "always-running": AlwaysRunning,
   drawn: DrawingCard,

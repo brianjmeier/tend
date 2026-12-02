@@ -5,6 +5,7 @@ import { onDaemon } from "../../../packages/programs/src/environment"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
+import { publishedSources } from "../../../packages/tend/src/starts"
 import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
 import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
@@ -645,6 +646,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     describe: describing.write,
     described: describing.read,
     board: (tendy) => layouts.read(tendy),
+    sources: () => publishedSources(toolkitsInUse(registry(), held, roster.roster().entries).flatMap((id) => registry().toolkit(id) ?? [])),
     code: async () => ({ sdk, yours: await yoursHere() }),
     comments: commenting,
     held: diagnostics.held,

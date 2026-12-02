@@ -38,7 +38,7 @@ const keysByGroup = (read: unknown): readonly (readonly [string, string])[] => {
   return value.items.map((item) => [item.id, item.group] as const)
 }
 
-const doneWith = (answer: Answer): Json => (answer.kind === "done" ? answer.done : answer.kind)
+const sourcesIn = (answer: Answer): Json => (answer.kind === "done" ? (answer.done.sources ?? null) : answer.kind)
 
 describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board", () => {
   test("a Tendy reads board.sources, adds a columns region bound to shed.tickets, the person keeps it, and the board's rows follow the Shed with no turn and no call from the Tendy", async () => {
@@ -46,7 +46,7 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     const tendy = g.wear("keeper")
     const person = g.press(tendyOf(tendy))
     await person.call("shed.file", { tickets: filed(FIRST) })
-    const listed = doneWith(await tendy.call("board.sources", {})) as readonly { readonly source: string }[]
+    const listed = sourcesIn(await tendy.call("board.sources", {})) as readonly { readonly source: string }[]
     const added = await tendy.call("board.add", { region: "standup", title: "Shed tickets", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone", column: 1, row: 5, columns: 12, rows: 1 })
     const kept = g.lock(tendyOf(tendy))
     await g.advance(MINUTE)
@@ -78,7 +78,7 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
 
   test("board.sources names shed.tickets with its toolkit, the parameters it takes, the fields its rows carry and the components that draw it", async () => {
     const g = garden({ toolkits: [board, shed], roles: [keeper] })
-    const listed = doneWith(await g.wear("keeper").call("board.sources", {})) as readonly Json[]
+    const listed = sourcesIn(await g.wear("keeper").call("board.sources", {})) as readonly Json[]
     expect(listed.find((one) => (one as { readonly source: string }).source === "shed.tickets")).toEqual({
       source: "shed.tickets",
       toolkit: "Shed",

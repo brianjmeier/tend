@@ -3661,6 +3661,15 @@ export const listedPresses = (make: MakeListingBench): void => {
       expect([answer, await tend.call("ledger.open", { item: "top/b" }), shelf.ran]).toEqual([done("opened", { item: "top/b", drawnBy: byLedger }), refused("denied", ONLY_THE_PERSON), ["top/b"]])
     })
 
+    test("tend.sources answers every source a loaded toolkit publishes, with its toolkit's name, its shape and the parameters a region gives it", async () => {
+      const { tend } = await kept()
+      expect(tend.sources().filter((one) => one.source.startsWith("ledger."))).toEqual([
+        { source: "ledger.items", toolkit: "Ledger", shape: "list", params: ["shelf"] },
+        { source: "ledger.mine", toolkit: "Ledger", shape: "list", params: ["shelf"] },
+        { source: "ledger.all", toolkit: "Ledger", shape: "list", params: [] },
+      ])
+    })
+
     test("once the reading changed, the press made from the rows before is refused and nothing runs; the row now there runs", async () => {
       const { b, own } = await kept()
       const before = await b.pressOn(own, pressing(0, "top/a"))

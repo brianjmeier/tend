@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -29,6 +29,29 @@ const SHOWS = `A component shows the source of its own name, as canvas shows gar
 const NEEDS = Object.keys(CORE_SOURCES).flatMap((source) => CORE_SOURCES[source]!.params.map((param) => `${source} needs ${param}=<a name of yours>`)).join("; ")
 
 const READ_FIRST = "Read your board's regions and their areas first with board.component, naming yourself: never guess a region's name."
+
+const ROWS_ARE_A_SOURCE = "A page is words; rows that change are a source: for anything that is rows of data, read board.sources and add a region that shows one with board.add."
+
+const LIST_ROWS = "a list of rows, each with an id, a title, a line of facts, a status word and its tone, a group it stands in, tags, a link, a progress, a garden it opens and presses"
+
+const CARRIES: { readonly [S in Shape]: string } = {
+  list: LIST_ROWS,
+  graph: "a graph of steps, each with its words and state, and the arrows between them",
+  tendy: "a Tendy's header",
+  asks: "the questions waiting on the person",
+  tendies: "Tendies",
+  running: "what always runs",
+  drawing: "a drawing",
+  conversation: "a conversation",
+  canvas: "a page",
+  holds: "what is held here",
+}
+
+const paramsWords = (params: readonly string[]): string => (params.length === 0 ? "none" : params.map((param) => `${param}=<a value>`).join("&"))
+
+const sourceShown = (one: PublishedSource): Json => ({ source: one.source, toolkit: one.toolkit, params: paramsWords(one.params), rows: CARRIES[one.shape], drawnBy: COMPONENT_NAMES.filter((component) => COMPONENTS[component] === one.shape) })
+
+const COLUMNS_DRAW = "bound-columns draws its rows as cards in a column for each group, in the order the source gives its groups, and bound-list draws them as rows"
 
 const PAGED_IN = "region is a region of your board whose source is garden.canvas or garden.drawing"
 
@@ -160,7 +183,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -169,7 +192,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {
@@ -178,7 +201,7 @@ export default defineToolkit({
       },
     },
     draw: {
-      says: `Draws a view into a region of your own board, written as one JSON view of a kind the board draws (${DRAWN_KINDS.join(", ")}): its fields by kind are ${VIEW_FIELDS}; a stack, row, card or list holds views in items, and a press calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${RULE}`,
+      says: `Draws a view into a region of your own board, written as one JSON view of a kind the board draws (${DRAWN_KINDS.join(", ")}): its fields by kind are ${VIEW_FIELDS}; a stack, row, card or list holds views in items, and a press calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${ROWS_ARE_A_SOURCE} ${RULE}`,
       input: { region: "string", view: "string" },
       onlyReads: false,
       call: async (tend, input) => {
@@ -212,7 +235,7 @@ export default defineToolkit({
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${READ_FIRST} ${SHOWS}. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${READ_FIRST} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -247,6 +270,12 @@ export default defineToolkit({
       input: { region: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),
+    },
+    sources: {
+      says: "Answers every source a board can show that a toolkit publishes: its name, its toolkit's name, the parameters a region gives it, written as board.add's params, what its rows carry, and the components that draw it. Call it before board.add whenever you want to show data on your board: a region that shows a source is kept true by Tend, read again on the source's own clock with no turn of yours.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => done("sources", tend.sources().map(sourceShown)),
     },
     component: {
       says: "Answers the regions of a board, each with its area, as it shows now: call it naming yourself before you propose a change to your own board. It answers the board of any Tendy you can see as the text of a component: a list of regions, each with its id, title, area (column, row, columns, rows) and what it shows, which can also be written under a name of your choosing in a toolkit's components, so a board is kept without retyping it. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",

@@ -33,7 +33,7 @@ import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
-import { startedBoard } from "../../../../../packages/tend/src/starts"
+import { publishedSources, startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws, forgotten } from "../../draws/index"
 import { listeners } from "../../listeners/index"
@@ -384,6 +384,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     describe: describing.write,
     described: describing.read,
     board: (tendy) => layouts.read(tendy),
+    sources: () => publishedSources(toolkitsInUse(registry, held, roster.roster().entries).flatMap((id) => registry.toolkit(id) ?? [])),
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: commenting,
     held: (_name, work) => work(),

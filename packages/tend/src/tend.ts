@@ -24,6 +24,7 @@ import {
   type PageBody,
   type Refusal,
   type Region,
+  type Shape,
   type ReportedGroup,
   type SourceRead,
   type TendyId,
@@ -92,6 +93,8 @@ export const TOOLKIT_MOVES_OFF = "a toolkit's own code moves a worktree only off
 
 export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 
+export type PublishedSource = { readonly source: string; readonly toolkit: string; readonly shape: Shape; readonly params: readonly string[] }
+
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
 export type TroublesRead = { readonly kind: "troubles"; readonly groups: readonly ReportedGroup[] } | { readonly kind: "refused"; readonly why: string }
@@ -157,6 +160,7 @@ export type Tend = {
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(): readonly Thread[]
   board(tendy: TendyId): BoardRead
+  sources(): readonly PublishedSource[]
   code(): Promise<CodeHere>
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>
   items(id: string): readonly ListItem[]
@@ -216,6 +220,7 @@ export type Host = {
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(tend: Tend): readonly Thread[]
   board(tend: Tend, tendy: TendyId): BoardRead
+  sources(tend: Tend): readonly PublishedSource[]
   code(tend: Tend): Promise<CodeHere>
   listen(tend: Tend, listener: ListenerSource): Promise<Answer>
   unlisten(tend: Tend, listener: ListenerId): Promise<Answer>
@@ -481,6 +486,7 @@ export const openTend = (opening: Opening): Opened => {
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
     threads: () => host.threads(tend),
     board: (tendy) => host.board(tend, tendy),
+    sources: () => host.sources(tend),
     code: () => host.code(tend),
     setting: (id, as) => {
       const setting = SettingId.spelled(id)

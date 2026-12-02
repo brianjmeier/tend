@@ -2,6 +2,7 @@ import { componentId, declaredIn, HOME_BOARD, WORKER_BOARD, goneWords, lockedBoa
 import type { Code } from "./holding"
 import { sourceName } from "./ids"
 import type { Role, UnplacedBoard } from "./role"
+import type { PublishedSource } from "./tend"
 import type { Toolkit } from "./toolkit"
 
 export type Starts = { readonly role: RoleId; readonly component: ComponentId }
@@ -19,6 +20,9 @@ export const componentCatalogue = (toolkits: Iterable<Toolkit>): ComponentCatalo
 
 export const toolkitSources = (toolkits: Iterable<Toolkit>): SourceCatalogue =>
   Object.fromEntries([...toolkits].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: one.readsFor.kind === "garden" ? one.readsFor.params : [] }] as const)))
+
+export const publishedSources = (toolkits: Iterable<Toolkit>): readonly PublishedSource[] =>
+  [...toolkits].flatMap((toolkit) => toolkit.publishes.map((one) => ({ source: sourceName(toolkit.id, one.name), toolkit: toolkit.name, shape: one.shape, params: one.readsFor.kind === "garden" ? one.readsFor.params : [] })))
 
 export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => Object.keys(componentCatalogue(toolkits)) as ComponentId[]
 

@@ -430,6 +430,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     describe: async () => refused("unreachable", "no garden is described in this test"),
     described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
+    sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: {
       reply: async (by, thread, body) => {
