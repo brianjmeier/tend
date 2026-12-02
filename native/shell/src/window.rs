@@ -108,7 +108,14 @@ pub const LIGHTS: &str = include_str!("../lights.json");
 pub struct Lights {
     pub left: f64,
     pub middle: f64,
+    pub lift: f64,
     pub clear: f64,
+}
+
+impl Lights {
+    pub fn given(&self) -> (f64, f64) {
+        (self.left, self.middle + self.lift)
+    }
 }
 
 pub fn lights_of(text: &str) -> Result<Lights, String> {
@@ -119,8 +126,8 @@ pub fn titled<'app>(app: &'app AppHandle, shell: &Shell, label: &str, page: &str
     let builder = window_of(app, shell, label, page);
     #[cfg(target_os = "macos")]
     let builder = {
-        let lights = lights_of(LIGHTS)?;
-        builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(lights.left, lights.middle))
+        let (left, down) = lights_of(LIGHTS)?.given();
+        builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(left, down))
     };
     Ok(builder)
 }

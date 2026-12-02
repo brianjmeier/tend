@@ -228,8 +228,8 @@ describe("the frame's top strip in the desktop window", () => {
     for (const strip of [head, band]) {
       expect(strip.dataset.tauriDragRegion).toBe("deep")
       expect(strip.className).toContain("var(--lights-across")
-      expect(strip.className).toContain("var(--lights-down")
     }
+    expect([head.className.split(" ").includes("min-h-window-head"), band.className.includes("var(--lights-down")]).toEqual([true, true])
   })
 
   const sideOf = (): string => document.querySelector<HTMLElement>("[data-side]")!.dataset.side!

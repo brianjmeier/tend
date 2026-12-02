@@ -101,6 +101,7 @@
 @theme {
   --spacing: 4px;
   --spacing-head: 46px;
+  --spacing-window-head: 62px;
   --spacing-side-in: calc(var(--spacing) * 2.5);
 
   --text-pane-title: 14.5px;

@@ -23,6 +23,8 @@ const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[72
 
 const FLOATS = "peeks absolute inset-y-0 left-0 z-[6] rounded-r-pane bg-chrome shadow-pop"
 
+const HEAD_DOWN: Readonly<Record<FrameScreen, string>> = { window: "min-h-window-head", touch: ROOM_DOWN }
+
 const NAV_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
   window: { "by width": "@max-[720px]/shell:hidden", turned: FLOATS },
   touch: { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) },
@@ -143,7 +145,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           if (shown === "turned" && !floating && goes(event)) restSide("press")
         }}
       >
-        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2", ROOM_DOWN, ROOM_START_IN_SIDE)}>
+        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none">
             {screen === "window" ? <GlyphPress glyph="tree" words={withKey(peek === "in" ? PIN : COLLAPSE, SIDEBAR_KEY)} look="title bar" disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
