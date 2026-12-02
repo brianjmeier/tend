@@ -107,16 +107,7 @@ const keptClientOf = (text: string | null): KeptClient | null => {
 
 const WITHHELD = "•••"
 
-const basicCarries = (header: string, secret: string): boolean => {
-  if (!header.startsWith("Basic ")) return false
-  try {
-    return atob(header.slice("Basic ".length)).split(":").some((part) => decodeURIComponent(part) === secret)
-  } catch {
-    return false
-  }
-}
-
-const carriesSecret = (request: Request, body: string, secret: string): boolean => basicCarries(request.headers.get("authorization") ?? "", secret) || new URLSearchParams(body).get("client_secret") === secret
+const carriesSecret = (request: Request, body: string): boolean => (request.headers.get("authorization") ?? "").startsWith("Basic ") || new URLSearchParams(body).has("client_secret")
 
 const withheld = async (response: Response, secret: string): Promise<Response> => {
   const body = [secret, encodeURIComponent(secret)].reduce((text, form) => text.replaceAll(form, WITHHELD), await response.text())
@@ -253,7 +244,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     return async (input, init) => {
       const request = new Request(input, init)
       const kept = await keptFor(server, signIn)
-      if (kept === null || !carriesSecret(request, await request.clone().text(), kept.secret)) return options.fetch(input, init)
+      if (kept === null || !carriesSecret(request, await request.clone().text())) return options.fetch(input, init)
       const host = new URL(request.url).host
       if (kept.sentTo !== null && kept.sentTo !== host) return unknownHost(server.name, host, kept.sentTo)
       const response = await options.fetch(input, init)
