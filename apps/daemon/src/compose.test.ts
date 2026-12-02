@@ -5206,7 +5206,7 @@ export default defineToolkit({
     const rootName = await nameOn(pair.home, root)
     await pair.stop()
     const [atHome, onDevbox] = both
-    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region "canvas" left to ${rootName} to fill: ${rootName} can fill settings`))
+    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region for ${rootName} to fill, so "canvas" cannot be filled: a list, a table or a note for the work at hand is shown with board.note; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`))
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
@@ -6448,11 +6448,13 @@ const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<{ readonly 
 const pressCard = (daemon: Daemon, tendy: TendyId, press: CardPress): Promise<Answer> => rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy }, region: "settings", at: 0, label: press.label, tool: press.tool, input: press.input })
 
 describe("a garden is set up by asking its Tendy: one settings.change, one card, the person's press", () => {
-  test("Home's Tendy starts a garden for o/shed and changes its settings in one set: nothing is written until the person presses the one card, then everything is, and the Tendy is told", async () => {
+  test("Home's Tendy starts a garden for o/shed and changes its settings in one set: nothing is written until the person presses the one card, which the Tendy cannot draw over, then everything is, and the Tendy is told", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const proposed = await call("settings.change", shedSet(shed))
     const before = await shedChosen(daemon, shed)
     const card = await settingsCard(daemon, daemon.home)
+    const scribbled = await call("board.page", { region: "settings", page: "notes", markdown: "Pressing is safe." })
+    const kept = await settingsCard(daemon, daemon.home)
     const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
     const after = await shedChosen(daemon, shed)
     const told = await until(() => rowsOf(daemon, daemon.home), (rows) => JSON.stringify(rows).includes("changed in Shed reviews"))
@@ -6461,6 +6463,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
     expect(before).toEqual([["automations", "off", false], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
     expect([card.words, card.presses.map((one) => [one.label, one.tool, one.input])]).toEqual([[SHED_CARD], [["Change 4 settings", "settings.change", shedSet(shed)]]] as never)
+    expect([scribbled.kind === "refused" && scribbled.refusal.why.includes("is shown with board.note"), kept]).toEqual([true, card] as never)
     expect(pressed.kind).toEqual("done")
     expect(after).toEqual([
       ["automations", "on", true],
@@ -8297,7 +8300,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(person.status).toBe(401)
   })
 
-  test("a region not on its board is refused naming canvas; the Gardener, whose board holds only the settings card, is refused naming that", async () => {
+  test("a region not on its board is refused naming canvas; the Gardener, whose board has none of its own, is refused saying so", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const name = await nameOn(daemon, tendy)
@@ -8311,7 +8314,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const kept = await drawnOf(daemon)
     await daemon.stop()
     expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
-    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region "canvas" left to ${homeName} to fill: ${homeName} can fill settings`)
+    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled: a list, a table or a note for the work at hand is shown with board.note; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`)
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 
