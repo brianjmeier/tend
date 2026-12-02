@@ -7,6 +7,7 @@ import {
   DETAIL_QUERY,
   dismissal,
   factsOf,
+  isWhole,
   LIST_QUERY,
   MOST_PAGES,
   OLDER_DISMISSALS,
@@ -15,12 +16,14 @@ import {
   rawPull,
   restRuns,
   review,
+  REVIEWS_BY,
   shape,
   withRuns,
   type Check,
   type Paged,
   type PrFacts,
   type RawPull,
+  type Review,
 } from "./facts"
 
 export const DETAIL_MAX_AGE_MS = 10 * 60_000
@@ -106,6 +109,22 @@ const detailAnswer = shape<DetailAnswer>({
   repository: shape({ defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawPull, null) }),
 })
 
+type ByBot = { readonly repository: { readonly pullRequest: { readonly byBot: Paged<Review>; readonly byBotApp: Paged<Review> } | null } }
+
+const byBotAnswer = shape<ByBot>({ repository: shape({ pullRequest: absentOr(shape({ byBot: paged(review), byBotApp: paged(review) }), null) }) })
+
+export type ReviewsBy = { readonly whole: boolean; readonly reviews: readonly Review[] }
+
+export const reviewsBy = async (github: Client, query: Query, number: number, login: string): Promise<Read<ReviewsBy>> => {
+  const data = await github.graphql(REVIEWS_BY, { owner: query.owner, name: query.repo, number, login, app: `${login}[bot]` })
+  if (data.kind === "fault") return data
+  const answer = decoded(byBotAnswer, data.value)
+  if (answer.kind === "fault") return answer
+  const both = answer.value.repository.pullRequest
+  if (both === null) return { kind: "read", value: { whole: false, reviews: [] } }
+  return { kind: "read", value: { whole: isWhole(both.byBot) && isWhole(both.byBotApp), reviews: [...both.byBot.nodes, ...both.byBotApp.nodes] } }
+}
+
 export const pull = async (github: Client, query: Query, number: number): Promise<Read<PrFacts | null>> => {
   const variables = { owner: query.owner, name: query.repo, number }
   const data = await github.graphql(DETAIL_QUERY, variables)
@@ -144,7 +163,7 @@ type Detail = { readonly listed: Json; readonly at: number; readonly facts: Json
 
 const detail = shape<Detail>({ listed: json, at: whole, facts: json })
 
-const keyPrefix = (query: Query): string => `detail:${query.owner}/${query.repo}#`
+const keyPrefix = (query: Query): string => `facts:${query.owner}/${query.repo}#`
 
 const numbered = shape<{ readonly number: number }>({ number: whole })
 

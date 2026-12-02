@@ -30,6 +30,19 @@ query($owner: String!, $name: String!, $number: Int!) {
   }
 }`
 
+const REVIEW_NODES = "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } }"
+
+export const REVIEWS_BY = `
+query($owner: String!, $name: String!, $number: Int!, $login: String!, $app: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      byBot: reviews(author: $login, last: 100) { ${REVIEW_NODES} }
+      byBotApp: reviews(author: $app, last: 100) { ${REVIEW_NODES} }
+    }
+  }
+}`
+
 export const OLDER_REVIEWS = `
 query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   rateLimit { cost remaining resetAt }
@@ -191,7 +204,7 @@ export const paged = <T>(decoder: Decoder<T>): Decoder<Paged<T>> =>
     pageInfo: absentOr(shape<PageStart>({ hasPreviousPage: flag, startCursor: absentOr(text, null) }), null),
   })
 
-const isWhole = <T>(list: Paged<T>): boolean => list.pageInfo !== null && !list.pageInfo.hasPreviousPage
+export const isWhole = <T>(list: Paged<T>): boolean => list.pageInfo !== null && !list.pageInfo.hasPreviousPage
 
 const association = absentOr(oneOf<Association>(["OWNER", "MEMBER", "COLLABORATOR"], "OTHER"), "OTHER")
 

@@ -103,15 +103,15 @@ const ASK_READS = 4
 
 const MOST_READS = 5
 
-const lookReading = async (g: Garden, shown: Shown, reads: number): Promise<void> => {
+const lookAfter = async (g: Garden, shown: Shown, reads: number, after: number): Promise<void> => {
   shows(g, shown, reads)
-  await g.advance(WATCH_LOOK_MS)
+  await g.advance(after)
   await g.acted()
 }
 
-const look = (g: Garden, shown: Shown): Promise<void> => lookReading(g, shown, MOST_READS)
+const look = (g: Garden, shown: Shown): Promise<void> => lookAfter(g, shown, MOST_READS, WATCH_LOOK_MS)
 
-const askLook = (g: Garden, shown: Shown): Promise<void> => lookReading(g, shown, ASK_READS)
+const askLook = (g: Garden, shown: Shown): Promise<void> => lookAfter(g, shown, ASK_READS, WATCH_LOOK_MS)
 
 const looks = (g: Garden, times: number, shown: Shown): Promise<void> => Array.from({ length: times }).reduce<Promise<void>>((before) => before.then(() => look(g, shown)), Promise.resolve())
 
@@ -265,7 +265,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, RIPE)
     await call("pr.take")
     const asked = postsSeen(g).length
-    await look(g, RIPE)
+    await lookAfter(g, RIPE, MOST_READS, (45 - lastAskAt) * MINUTE)
     const first = postsSeen(g).slice(asked)
     await look(g, RIPE)
     return [first, postsSeen(g).slice(asked)]
