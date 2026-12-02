@@ -6482,6 +6482,26 @@ describe("a garden asked for from Home stands on the machine that holds its repo
     expect([chose, seen]).toEqual([refused("invalid", `devbox holds no repository yet, so ${JSON.stringify(WORK)} cannot be named: the person chooses one on a garden's board; garden.machines answers what each machine holds`), ""] as never)
   })
 
+  for (const [held, on, mine] of [["the other machine", "devbox", true], ["the machine the person sits at", "local", false]] as const) {
+    test(`with Home on the other machine and the repository held only on ${held}, Home's Tendy reads the machines from there, starts the garden on ${held} and chooses its repository there, with no ask`, async () => {
+      const pair = await linkedPairOn(await farGardenCode(), (under) => realBuild(`${under}/builds`, SDK), holding(!mine, mine), "yolo", "devbox")
+      const home = await homeOf(pair.home)
+      pair.far().program.play([{ kind: "say", text: "hello" }])
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+      await until(async () => pair.far().program.launches().length, (seen) => seen > 0)
+      const token = tendyToken(pair.far(), pair.far().program.launches().length - 1)
+      const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.far(), "tools.call", token, { call: name, input })
+      const machines = await call("garden.machines", {})
+      const garden = startedBy(await call("garden.start", oneOffStart(home, on)))!
+      const listed = await listedOn(pair.home, garden)
+      const chose = await call("garden.chooseRepository", { garden: ONE_OFF, repository: WORK })
+      const asks = (await firstData(pair.home)).data.asks
+      await pair.stop()
+      expect(machines).toEqual(done("machines", [{ kind: "answers", name: "devbox", machine: "devbox", yours: true, held: mine ? [WORK] : [] }, { kind: "answers", name: SAT_AT, machine: "local", yours: false, held: mine ? [] : [WORK] }]) as never)
+      expect([listed.find((one) => one.id === garden)?.machine, chose, asks]).toEqual([on, done("chosen", WORK), []] as never)
+    })
+  }
+
   test("a role that does not hold the machines read is refused it", async () => {
     const pair = await linkedPair("yolo")
     const { token } = await farBuilder(pair, "yolo")
