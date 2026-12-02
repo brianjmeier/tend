@@ -1204,13 +1204,13 @@ describe("a region of a source or a component that takes parameters", () => {
     expect([shown.view.items, shown.view.here]).toEqual([[], false])
   })
 
-  test("a reading kept from before a read that failed draws the rows it read last with no press, and carries when they were read and why and since when it could not read", () => {
+  test("a reading kept from before a read that failed draws the rows it read last with their presses and no footnote, and carries when they were read and why and since when it could not read", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }] }
     const why = "the shelf is locked"
     const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "kept", value: read, why })], "local"), opened(MOSS))
-    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: unknown }[]; readonly unpressed: string | null; readonly read: unknown } }
-    expect([shown.view.items.map((item) => [item.id, item.press]), shown.view.unpressed, shown.view.read]).toEqual([[["a", null]], "These are the rows it read last, and they hold no press until it reads again.", { source: { name: "notes.kept", params: { kind: "todo" } }, at: READ_AT, failed: { why, since: READ_AT }, quiet: null }])
+    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: { readonly at: number; readonly label: string } | null }[]; readonly unpressed: string | null; readonly read: unknown } }
+    expect([shown.view.items.map((item) => [item.id, item.press?.at, item.press?.label]), shown.view.unpressed, shown.view.read]).toEqual([[["a", 0, "Open #12"]], null, { source: { name: "notes.kept", params: { kind: "todo" } }, at: READ_AT, failed: { why, since: READ_AT }, quiet: null }])
   })
 
   test("rows read on a machine not heard for more than twice the source's every say which machine and since when, nothing while it is heard or heard within that, and nothing where the board's header already says when it was last heard", () => {

@@ -3836,17 +3836,17 @@ export const listedPresses = (make: MakeListingBench): void => {
       expect(refusedSaying(answers[2]!, "the input is not the one drawn")).toEqual(["invalid", true])
     })
 
-    test("an inner region whose reading failed holds no press and is skipped in the numbering, and the region beside it keeps its own", async () => {
+    test("an inner region whose read failed keeps its last rows and their presses, numbered as before, and the region beside it keeps its own", async () => {
       const { b, own } = await kept("stacker")
       shelf.failing = ["low"]
       shelf.items = ["c", "d"]
       await b.advance(MINUTE)
       const at = (place: number, item: string): Sent => ({ region: RegionId.spelled("shelves"), at: place, label: `Open ${item}`, tool: "ledger.open", input: { item } })
       const answers = [await b.pressOn(own, at(2, "low/a")), await b.pressOn(own, at(2, "low/c")), await b.pressOn(own, at(1, "top/d"))]
-      expect([answers.slice(0, 2).map((one) => refusedSaying(one, "press it again from the board")), answers[2], shelf.ran]).toEqual([[["invalid", true], ["invalid", true]], done("opened", { item: "top/d", drawnBy: byLedger }), ["top/d"]])
+      expect([answers[0], refusedSaying(answers[1]!, "press it again from the board"), answers[2], shelf.ran]).toEqual([done("opened", { item: "low/a", drawnBy: byLedger }), ["invalid", true], done("opened", { item: "top/d", drawnBy: byLedger }), ["low/a", "top/d"]])
     })
 
-    test("a source read once for everyone whose last read failed keeps the rows it read last, and they hold no press until it reads again, twice its every later", async () => {
+    test("a source read once for everyone whose last read failed keeps the rows it read last and their presses, and reads again twice its every later", async () => {
       const { b, own } = await kept("counter")
       const before = await b.pressOn(own, pressing(0, "all/a"))
       shelf.failing = ["all"]
@@ -3855,7 +3855,7 @@ export const listedPresses = (make: MakeListingBench): void => {
       shelf.failing = []
       await b.advance(2 * MINUTE)
       const again = await b.pressOn(own, pressing(0, "all/a"))
-      expect([before.kind, refusedSaying(failed, "holds no press now: what it showed changed or could not be read again"), again.kind, shelf.ran]).toEqual(["done", ["invalid", true], "done", ["all/a", "all/a"]])
+      expect([before.kind, failed.kind, again.kind, shelf.ran]).toEqual(["done", "done", "done", ["all/a", "all/a", "all/a"]])
     })
 
     test("a row another garden read is not pressed from this board, though both boards show the same source with the same parameters", async () => {
