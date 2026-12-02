@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { SETTINGS_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
-import { PROCEDURES, RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
+import { PROCEDURES, RoleId, type Answer, type Json, type TendyId, type WorkState } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -590,7 +590,28 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await step(ASKED(1, NO_COMMENT), 1)
     const refused = [...letters()]
     await step(ASKED(1, NO_COMMENT), 1)
-    expect([refused, readers(), letters()]).toEqual([[], [], [`Your pull request ${LINK} at ${AT} owes:\n- answer, owed to @ana: @ana's thread is unresolved; not read in time`]] as never)
+    expect([refused, readers(), letters().map((letter) => letter.split("\n")[1]?.split("; ")[1])]).toEqual([[], [], ["could not be read: its reader could not start (the role reader is not in this garden)"]] as never)
+  })
+
+  test("a reader whose model is held, that the daemon stopped, or whose turn ended with a finding it was told still unjudged owes that finding at once, saying why it could not be read", async () => {
+    const failing = async (fail: (g: ReturnType<typeof owedGarden>["g"], reader: TendyId) => void | Promise<void>): Promise<readonly string[]> => {
+      const { g, step, letters, readerOf } = await readingGarden(true, EVERY_ROLE)
+      await step(ASKED(1, NO_COMMENT), 2)
+      await fail(g, readerOf())
+      await step(ASKED(1, NO_COMMENT), 2)
+      return letters()
+    }
+    const stateOf = (state: WorkState) => (g: ReturnType<typeof owedGarden>["g"], reader: TendyId) => {
+      const entry = g.roster.roster().entries.find((one) => one.id === reader)!
+      g.roster.put({ ...entry, state })
+    }
+    const owedFor = (why: string): readonly string[] => [`Your pull request ${LINK} at ${AT} owes:\n- answer, owed to @ana: @ana's thread is unresolved; could not be read: ${why}`]
+    expect([
+      await failing(stateOf({ kind: "held", until: { kind: "checking" } })),
+      await failing(stateOf({ kind: "stoppedByDaemon" })),
+      await failing((g, reader) => g.endTurn(reader)),
+      await failing(stateOf({ kind: "working", verb: "reading" })),
+    ]).toEqual([owedFor("its reader's model refused it or reached a limit"), owedFor("its reader was stopped"), owedFor("its reader ended its turn without judging it"), []] as never)
   })
 
   test("a merged pull request has nothing waiting, so its reader is ended saying so", async () => {
