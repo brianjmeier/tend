@@ -37,10 +37,12 @@ const aDevice = (): Device => ({ kept: new Map() })
 
 type Opened = { readonly scroll: FakeScroll; readonly clock: ReturnType<typeof manualClock>; readonly visibility: FakeVisibility; readonly client: ReturnType<typeof fakeClient> }
 
-const opened = (device: Device, live: readonly LiveLine[]): Opened => {
+const opened = (device: Device, live: readonly LiveLine[]): Opened => openedAt(device, live, 1440)
+
+const openedAt = (device: Device, live: readonly LiveLine[], wide: number): Opened => {
   const clock = manualClock(FIXTURE_NOW)
   const scroll = fakeScroll()
-  scroll.wide = 1440
+  scroll.wide = wide
   scroll.tall = 900
   const visibility = fakeVisibility()
   const client = fakeClient({
@@ -218,5 +220,73 @@ describe("the chat's place is kept on this device for each Tendy", () => {
     act(() => again.client.tell(standing(rowsOf(60))))
     await shownRows()
     expect([again.scroll.held.at(-1), again.scroll.bottoms.count]).toEqual([JAR_30, 0])
+  })
+})
+
+const BUBBLE = "tend.bubble.t-moss"
+
+const READING = "tend.chat.reading.t-moss"
+
+const atTheEnd = (at: Opened): readonly unknown[] => [at.scroll.held, at.scroll.bottoms.count > 0]
+
+const AT_THE_END_SEEN: readonly unknown[] = [[], true]
+
+describe("with nothing kept, or nothing that still fits, the chat is at its end, never its top", () => {
+  test("a garden opened for the first time shows its chat open at the end", async () => {
+    const at = opened(aDevice(), [standing(rowsOf(60))])
+    await shownRows()
+    expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
+  })
+
+  test("a chat still loading its history is at the end once it has loaded", async () => {
+    const at = opened(aDevice(), [])
+    await logOf()
+    act(() => at.client.tell(standing(rowsOf(60))))
+    await shownRows()
+    expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
+  })
+
+  test("a kept place whose entry is no longer in the chat is the end", async () => {
+    const device = aDevice()
+    device.kept.set(READING, JSON.stringify({ row: 30, offset: -12 }))
+    const later = rowsOf(160).slice(100)
+    const at = opened(device, [standing(later)])
+    await shown("Moss put jar 100 on the shelf.")
+    expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
+  })
+
+  test("broken text where the place is kept is the end", async () => {
+    const device = aDevice()
+    device.kept.set(READING, "{not json")
+    const at = opened(device, [standing(rowsOf(60))])
+    await shownRows()
+    expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
+  })
+
+  test("a bubble opened after the garden's tab was already shown opens at the end", async () => {
+    const device = aDevice()
+    device.kept.set(BUBBLE, JSON.stringify({ open: false, width: 1 / 3, height: 1 }))
+    const at = opened(device, [standing(rowsOf(60))])
+    await act(async () => {})
+    fireEvent.click(tendyPress())
+    await shownRows()
+    expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
+  })
+
+  test("a bubble kept at the whole pane opens at the end", async () => {
+    const device = aDevice()
+    device.kept.set(BUBBLE, JSON.stringify({ open: true, width: 1, height: 1 }))
+    const at = opened(device, [standing(rowsOf(60))])
+    await shownRows()
+    expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
+  })
+
+  test("on a phone the garden opens on its board, and its bubble opens at the end", async () => {
+    const at = openedAt(aDevice(), [standing(rowsOf(60))], 390)
+    await act(async () => {})
+    const folded = document.querySelector("[data-bubble]") === null
+    fireEvent.click(tendyPress())
+    await shownRows()
+    expect([folded, ...atTheEnd(at)]).toEqual([true, ...AT_THE_END_SEEN])
   })
 })
