@@ -75,18 +75,24 @@ const checkLines = async (tend: Tend, pull: PullRequest, head: string): Promise<
   return checks.value.flatMap(logLines)
 }
 
-const rebaseLine = (base: string): string =>
-  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
+const pushLine = (adrLabel: string | null): string => {
+  const push = "push with `push.push` under a lease, the head it had before the rebase"
+  if (adrLabel === null) return `and ${push}.`
+  return `and commit locally. It has the ${adrLabel} label: ${push}, only after the person says "Push it.".`
+}
 
-const debtLines = async (tend: Tend, pull: PullRequest, head: string, one: Debt): Promise<readonly string[]> => {
+const rebaseLine = (base: string, adrLabel: string | null): string =>
+  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, ${pushLine(adrLabel)} Ask the person only when no resolution keeps both sides' behaviour.`
+
+const debtLines = async (tend: Tend, pull: PullRequest, head: string, adrLabel: string | null, one: Debt): Promise<readonly string[]> => {
   const line = `- ${one.owes}, owed to ${one.to}: ${one.why}`
-  if (one.owes === "rebase") return [line, rebaseLine(one.to)]
+  if (one.owes === "rebase") return [line, rebaseLine(one.to, adrLabel)]
   return one.id.startsWith("ci:") ? [line, ...(await checkLines(tend, pull, head))] : [line]
 }
 
-const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<string> => {
+const owedLetter = async (tend: Tend, pull: PullRequest, head: string, adrLabel: string | null, debts: readonly Debt[]): Promise<string> => {
   const lines: string[] = [`Your pull request ${pull.link} at ${short(head)} owes:`]
-  for (const one of debts) lines.push(...(await debtLines(tend, pull, head, one)))
+  for (const one of debts) lines.push(...(await debtLines(tend, pull, head, adrLabel, one)))
   return lines.join("\n")
 }
 
@@ -156,6 +162,8 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   if (owed.kind !== "value") return outcomeOf(owed)
   const head = valueOf(asked, "head", text)
   if (head.kind !== "value") return outcomeOf(head)
+  const adr = valueOf(asked, "adrLabel", nullable(text))
+  if (adr.kind !== "value") return outcomeOf(adr)
   const debts = debtsOf(owed.value)
   if (debts.kind !== "value") return outcomeOf(debts)
   const read = valueOf(asked, "reading", reading)
@@ -166,7 +174,7 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   if (standing.kind !== "value") return outcomeOf(standing)
   if (end.kind !== "value") return outcomeOf(end)
   if (end.value !== null) return tellEnded(tend, pull, end.value)
-  const letter = await tellDebts(tend, pull, head.value, debts.value, standing.value)
+  const letter = await tellDebts(tend, pull, head.value, adr.value, debts.value, standing.value)
   const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, read.value.readAsNothing, standing.value)
   if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
   return letter.kind === "settled" ? quiet : letter
@@ -197,10 +205,10 @@ const tellNothing = async (tend: Tend, pull: PullRequest, found: readonly Findin
   return tellOnce(tend, pull, NOTHING_TOLD, found, standing, (untold) => tend.call("messages.fyi", { to: me, body: nothingFyi(pull, untold) }), "the Fixer was told what was read as needing nothing, and could not keep that it was told")
 }
 
-const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], standing: readonly string[]): Promise<Outcome> => {
+const tellDebts = async (tend: Tend, pull: PullRequest, head: string, adrLabel: string | null, debts: readonly Debt[], standing: readonly string[]): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const me = tend.caller.who.tendy
-  return tellOnce(tend, pull, TOLD, debts, standing, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
+  return tellOnce(tend, pull, TOLD, debts, standing, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, adrLabel, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
 }
 
 export default defineRole({

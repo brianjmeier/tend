@@ -342,7 +342,8 @@ describe("pr.owes", () => {
     const adrOf = async (labels: readonly string[]): Promise<Json> => {
       const g = planted("t0ken")
       answer(g.world.http, detailOf({ ...pull(1, 1), labels: { nodes: labels.map((name) => ({ name })) } }, { login: TEND }))
-      return doneOf(await call(g, "pr.owes", ONE)).adrLabel ?? "absent"
+      const asked = doneOf(await call(g, "pr.owes", ONE))
+      return "adrLabel" in asked ? (asked.adrLabel as Json) : "absent"
     }
     expect([await adrOf(["adr", "kettle"]), await adrOf(["kettle"])]).toEqual(["adr", null])
   })
