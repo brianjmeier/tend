@@ -327,6 +327,28 @@ describe("MCP servers in this machine's settings", () => {
     expect([JSON.stringify(shown.called("settings.writeHere")).includes(CHAT_SECRET), document.body.innerHTML.includes(CHAT_SECRET)]).toEqual([false, false])
   })
 
+  test("a secret typed in a form that is cancelled, or saved for a server that registers itself, is dropped and never kept for the next server added", async () => {
+    const shown = daemon([], "answers")
+    const view = await opened(shown.client)
+    const givenClient = async (): Promise<HTMLInputElement> => {
+      await press(await view.findByRole("button", { name: "Add a server" }))
+      await press(within(entry()).getByRole("radio", { name: "With a given client" }))
+      return within(entry()).getByLabelText("Client secret") as HTMLInputElement
+    }
+    await givenClient()
+    await typed("Client secret", CHAT_SECRET)
+    await press(within(entry()).getByRole("button", { name: "Cancel" }))
+    const afterCancel = (await givenClient()).value
+    await typed("Client secret", CHAT_SECRET)
+    await press(within(entry()).getByRole("radio", { name: "Registers itself" }))
+    await typed("Name", "notes")
+    await typed("Address", "https://notes.example/mcp")
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    const afterRegisters = (await givenClient()).value
+    expect([afterCancel, afterRegisters, shown.called("mcpProxy.client.keep")]).toEqual(["", "", []])
+  })
+
   test("a brought client saved with no secret sends nothing, and the secret's field says so under itself", async () => {
     const shown = daemon([], "answers")
     const view = await opened(shown.client)
