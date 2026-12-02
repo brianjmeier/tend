@@ -211,6 +211,12 @@ describe("what a pull request owes when its findings are read first", () => {
     expect([ids(owes(handFacts(marked), DEFAULT_RULINGS, [], [])), unreadIds(handFacts(marked), [])]).toEqual([["comment:C2"], ["comment:C2"]])
   })
 
+  test("words a browser would show beside a marker are not only markers: an empty comment that closes at once, words between two markers, and a comment closed by --!> still owe", () => {
+    const shown = ["<!-->rename the lock-->", "<!-- a --> rename the lock <!-- b -->", "<!-- a --!> rename the lock -->", "<!--->rename the lock-->"]
+    const facts = handFacts({ reviews: [], threads: [], comments: shown.map((body, at) => ({ id: `C${at}`, by: person("kim"), body, at: SINCE_HEAD })) })
+    expect(ids(owes(facts, DEFAULT_RULINGS, [], []))).toEqual(["comment:C0", "comment:C1", "comment:C2", "comment:C3"])
+  })
+
   test("reading first holds back no conflict, red CI or change request", () => {
     const facts = handFacts({ ...feedback, mergeable: "CONFLICTING", ci: "red", reviews: [reviewed("R3", person("lee"), "CHANGES_REQUESTED", HEAD), ...(feedback.reviews ?? [])] })
     expect([ids(owes(facts, READING, [], [])), unreadIds(facts, [])]).toEqual([[`conflict:${"c".repeat(40)}`, `ci:${HEAD}`, "change:R3"], ["comment-review:R2", "comment:C1", "thread:T1"]])
