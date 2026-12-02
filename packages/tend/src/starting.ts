@@ -32,3 +32,8 @@ export const helperParentRefusal = (toolkit: ToolkitId, owner: TendyId, input: T
 export const forkedElsewhereWords = (machine: string): string => `a start that carries your conversation over runs on this machine, ${machine}, where that conversation is kept: name ${machine} or no machine`
 
 export const FORKED_ROUTE_WORDS = "a start that carries your conversation over runs where that conversation runs: name no route, or start from the brief"
+
+export const forkedRefusal = (input: TendyStart, here: string): Answer | null => {
+  if (input.machine !== null && input.machine !== here) return refused("invalid", forkedElsewhereWords(here))
+  return input.route === null ? null : refused("invalid", FORKED_ROUTE_WORDS)
+}

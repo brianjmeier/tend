@@ -85,7 +85,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { forkedElsewhereWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
+import { forkedRefusal, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
 import { derivedClash, derivedToolkit, withDerived } from "../derived"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
@@ -605,7 +605,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const startFrom = (tend: Tend, input: TendyStart, handing: Handing): Answer => {
     const unkeyed = onceRefusal(input)
     if (unkeyed !== null) return unkeyed
-    if (handing !== null && handing.from === "conversation" && input.machine !== null && input.machine !== tend.machine) return refused("invalid", forkedElsewhereWords(tend.machine))
+    const forking = handing !== null && handing.from === "conversation" ? forkedRefusal(input, tend.machine) : null
+    if (forking !== null) return forking
     const by = tend.caller.who
     const handedAtStart = handing === null || by.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: by.tendy }))
     const briefed = (role: RoleId, brief: string, parent: TendyId): Answer | null => (roles.has(role) ? briefFor(role, brief, parent, handedAtStart) : null)

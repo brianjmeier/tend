@@ -56,7 +56,7 @@ import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../..
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
-import { forkedElsewhereWords, handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
+import { forkedRefusal, handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
 import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type HandedPart, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
@@ -534,7 +534,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const startBy = async (tend: Tend, input: TendyStart, handing: Handing): Promise<Answer> => {
     const made = madeOf(tend, handing)
     const elsewhere = input.machine !== null && input.machine !== machine
-    if (handing !== null && handing.from === "conversation") return elsewhere ? refused("invalid", forkedElsewhereWords(machine)) : forkedStart(tend.caller.who, made, input)
+    if (handing !== null && handing.from === "conversation") return forkedRefusal(input, machine) ?? forkedStart(tend.caller.who, made, input)
     if (elsewhere && (made.kind === "helping" || made.kind === "handing")) return refused("invalid", `a helper and a start that hands parts run on this machine, ${machine}, beside the toolkit that starts them: name ${machine} or no machine`)
     if (elsewhere && made.kind === "pressed") return refused("invalid", `a press starts its Tendy on the machine its board is on, ${machine}: draw it naming ${machine} or no machine, or on the board of a Tendy on ${input.machine} to start it there`)
     return options.startIn(tend.caller.who, made, input, tend.signal)
