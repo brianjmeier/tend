@@ -26,7 +26,7 @@ export type RegionPresses = { readonly kind: "listed"; readonly presses: readonl
 const listedRows = (region: Region, given: Params, shown: BoardShown, within: readonly string[]): readonly RowPress[] => {
   if (!bindsSource(region) || shapeOfComponent(region.component) !== "list") return []
   const read = readingOf(shown.readings, { name: region.source.name, params: givenTo(region.source.params, given) })
-  if (read === null || read.kind !== "read") return []
+  if (read === null || read.kind === "failed") return []
   const rows = decodeWith(listed, read.value)
   if (rows.kind === "refused") return []
   const placed = (index: number, slot: RowSlot, press: Press | null): readonly RowPress[] => (press === null ? [] : [{ within, row: index, slot, source: region.source.name, press }])

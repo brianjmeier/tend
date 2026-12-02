@@ -115,10 +115,7 @@ type Place = { readonly at: (within: readonly string[], row: number, slot: RowSl
 
 const UNLOCKED = "These rows can be pressed once you lock the layout."
 
-const unpressedOf = (read: SourceRead, pressable: boolean, place: Place): string | null => {
-  if (read.kind === "kept") return "These are the rows it read last, and they hold no press until it reads again."
-  return pressable ? place.unpressed : null
-}
+const unpressedOf = (pressable: boolean, place: Place): string | null => (pressable ? place.unpressed : null)
 
 const rowsReadOf = (source: SourceBinding, quiet: RowsQuiet | null, read: SourceRead | null): RowsRead => {
   if (read === null) return { source, at: null, failed: null, quiet }
@@ -480,7 +477,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const rows = rowsOf(decoded.value)
     const each = rows ?? []
     const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks, group: row.group, tags: row.tags, progress: row.progress }))
-    const unpressed = unpressedOf(read, each.some((row) => row.press !== null || row.also !== null), place)
+    const unpressed = unpressedOf(each.some((row) => row.press !== null || row.also !== null), place)
     return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, quietOf(binding, read), read) } }
   }
 
