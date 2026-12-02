@@ -5,7 +5,7 @@ import { CORE_SOURCES, own } from "./garden-starter-boards"
 import type { Catalogue, Region } from "./garden-template"
 import type { ComponentId } from "./ids"
 import { decodeWith } from "./decode"
-import { listed as listedValue, readingOf, readsOf, type Reading } from "./readings"
+import { listed as listedValue, reading, readingOf, readsOf, type Reading } from "./readings"
 
 const named = (component: string): ComponentId => component as ComponentId
 
@@ -51,6 +51,17 @@ describe("what a board reads of the sources toolkits publish", () => {
   test("a reading is found by its binding, whatever order its parameters were written in", () => {
     const readings: readonly Reading[] = [{ source: { name: "notes.pair", params: { kind: "todo", shelf: "top" } }, read: { kind: "read", value: ["jam"] } }]
     expect([readingOf(readings, { name: "notes.pair", params: { shelf: "top", kind: "todo" } }), readingOf(readings, { name: "notes.pair", params: { shelf: "low", kind: "todo" } })]).toEqual([{ kind: "read", value: ["jam"] }, null])
+  })
+
+  test("a reading carries how often its source is read and when it read, and rows kept through a failure carry why and since when, with any rest its source asked for", () => {
+    const source = { name: "shed.tickets", params: { team: "Shed" } }
+    const fresh = { source, every: 60_000, read: { kind: "read", value: ["jam"], at: "2026-12-02T14:02:00.000Z" } }
+    const kept = { source, every: 60_000, read: { kind: "kept", value: ["jam"], at: "2026-12-02T14:02:00.000Z", why: "the Shed is shut", since: "2026-12-02T14:20:00.000Z", rests: "2026-12-02T14:50:00.000Z" } }
+    const failed = { source, every: 60_000, read: { kind: "failed", why: "the Shed is shut", since: "2026-12-02T14:20:00.000Z", rests: null } }
+    const untimed = { source, read: { kind: "read", value: ["jam"] } }
+    const decoded = (value: unknown): unknown => decodeWith(reading, value).kind
+    expect([fresh, kept, failed, untimed].map(decoded)).toEqual(["decoded", "decoded", "decoded", "refused"])
+    expect((decodeWith(reading, kept) as unknown as { readonly value: unknown }).value).toEqual(kept)
   })
 
   test("a list a source says is not here reads as that, beside the rows of one that is", () => {
