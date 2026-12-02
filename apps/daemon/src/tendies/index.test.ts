@@ -5615,6 +5615,21 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
   const OTHER = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
   const fixingOn = (listed: readonly ProgramName[]): Setup => ({ ...FORKS, listed, ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [OTHER], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [FIXER] }] })
 
+  test("a start from the conversation that cannot begin is ended with its note as why, holds no part, keeps its key on the ended Tendy, and its starter is told once that it may start it again from the brief", async () => {
+    const b = await bench(fakeWorld(FAKE_START), withDesk(fixingOn([])))
+    const { starter } = await planning(b)
+    const keyed = partKey(["starts", starter, "shelf"])
+    const forked = startedTendy(await b.roster.startWith({ name: null, role: BUILDER, parent: starter, brief: "build the first shelf", machine: "local", route: null, once: null }, { kind: "tendy", tendy: starter }, null, [{ toolkit: desk.id, part: PartName.spelled("baton"), by: starter }], null, (tendy) => [keyed, { tendy }], { starter, unforkable: "fresh" }))
+    await b.roster.takeRole({ tendy: forked, role: FIXER }, PERSON, CALLER)
+    await turnEnds(b, starter)
+    await until(() => b.roster.ended(forked))
+    await settle()
+    const why = `Tend could not start ${nameIn(b, forked)} as a fork of ${nameIn(b, starter)} (that conversation is stand-in's and the role fixer now runs on other-program), and starting it fresh failed too: the program other-program is not listed: list it under Programs in the garden's settings`
+    const told = `${nameIn(b, forked)}, the fixer you started from your conversation, could not begin: the program other-program is not listed: list it under Programs in the garden's settings. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`
+    expect([b.roster.archived().find((one) => one.id === forked)?.why, b.roster.handedTo(forked), b.writer.doc().part(keyed), texts(b).filter((one) => one === told).length]).toEqual([why, [], { tendy: forked }, 1] as never)
+    await b.stop()
+  })
+
   test("a starter whose program never named its conversation leaves its fork to start fresh, saying so in the roster's own words", async () => {
     const b = await bench(fakeWorld(FAKE_START), { ...FORKS, names: false })
     const starter = await unbriefedUnder(b, b.roster.root()!)
