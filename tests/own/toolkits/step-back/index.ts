@@ -32,6 +32,8 @@ export const noteNameOf = (pulled: Pull): string => ["carried", "on", ...`${pull
 
 export const releasedLetter = (link: string, note: string): string => `${link} is no longer yours, so the note \`${note}\` on your board, about carrying on with it, is done: take it off with \`board.unnote\`.`
 
+export const carriedWords = (link: string, again: number, note: string): string => `your pushes go through, and you are asked again if ${again} commits of ${link} draw a blocking review; take the note \`${note}\` off with \`board.unnote\` once ${link} is merged or closed.`
+
 const ADVISING ="When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
 
 const briefOf = (link: string): string => `The review of ${link} keeps asking for changes, commit after commit. Step back from it and propose a better design.`

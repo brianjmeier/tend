@@ -14,7 +14,7 @@ import pr from "../../../../toolkits/pr/index"
 import push from "../../../../toolkits/push/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import advisor from "../../roles/advisor"
-import stepBack, { ALREADY_IN, consideringWords, EMPTY_PROPOSAL, EMPTY_REASON, heldWords, letterOf, LOOK_MS, NOTHING_TO_CONSIDER, noteNameOf, proposalTrouble, releasedLetter, ROUNDS, unwaitedWords } from "./index"
+import stepBack, { ALREADY_IN, consideringWords, EMPTY_PROPOSAL, EMPTY_REASON, heldWords, letterOf, LOOK_MS, NOTHING_TO_CONSIDER, carriedWords, noteNameOf, proposalTrouble, ROUNDS, unwaitedWords } from "./index"
 
 const nameOf = (line: string): string => line.slice(0, line.indexOf(" = "))
 
@@ -47,6 +47,10 @@ const LINK = "https://github.com/o/r/pull/1"
 
 const PULL = { ...ONE, link: LINK }
 
+const TWO = { owner: "o", repo: "r", number: 2 }
+
+const LINK_TWO = "https://github.com/o/r/pull/2"
+
 const PUSH = { branch: "robin/pr-1" }
 
 const PROPOSAL = "Each finding is a missing check on the shelf's lid.\nKeep the lid's state in one place, and the checks go away."
@@ -55,11 +59,15 @@ const REASON = "The three findings are a typo in a message, a missing test and a
 
 const ONE_CAUSE = "Each finding is the shelf's lid checked in a new place: one cause the fixes leave standing."
 
-const changesAskedAt = (id: string, commit: number) => ({ id, author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: head(1, commit) } })
+const changesAskedAt = (n: number, id: string, commit: number) => ({ id, author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: head(n, commit) } })
 
-const reviewedAt = (commits: readonly number[]) => detailOf({ ...pull(1, Math.max(...commits)), reviews: startOf(commits.map((commit, at) => changesAskedAt(`R${at}`, commit))) }, { login: TEND })
+const reviewedOn = (n: number, commits: readonly number[]) => detailOf({ ...pull(n, Math.max(...commits)), reviews: startOf(commits.map((commit, at) => changesAskedAt(n, `R${n}${at}`, commit))) }, { login: TEND })
 
-const blockedAt = (commits: number) => reviewedAt(Array.from({ length: commits }, (_, at) => at + 1))
+const reviewedAt = (commits: readonly number[]) => reviewedOn(1, commits)
+
+const blockedOn = (n: number, commits: number) => reviewedOn(n, Array.from({ length: commits }, (_, at) => at + 1))
+
+const blockedAt = (commits: number) => blockedOn(1, commits)
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -190,7 +198,8 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const { g, look, considered, pushed, advisors, asks, letters, boardText } = await planted(true)
     await look(3)
     const answered = await considered("carry on", REASON)
-    expect([answered.kind, (await pushed()).kind, g.record().pushes.length, advisors(), asks(), letters().length]).toEqual(["done", "done", 1, [], [], 1] as never)
+    expect([answered, (await pushed()).kind, g.record().pushes.length, advisors(), asks(), letters().length]).toEqual([done("carriedOn", carriedWords(LINK, 6, noteNameOf(PULL))), "done", 1, [], [], 1] as never)
+    expect(carriedWords(LINK, 6, noteNameOf(PULL))).toContain(`take the note \`${noteNameOf(PULL)}\` off with \`board.unnote\` once ${LINK} is merged or closed`)
     expect([boardText().includes(LINK), boardText().includes("3 commits"), boardText().includes(REASON)]).toEqual([true, true, true])
   })
 
@@ -230,16 +239,26 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect(whyOf(other)).toBe(unwaitedWords("https://github.com/o/r/pull/9", [LINK]))
   })
 
-  test("once a pull request it carried on with is no longer held, the Fixer is told once to take its note off, which it can, and nothing more is kept or asked", async () => {
+  test("once a pull request it carried on with is no longer held, what was kept for it is dropped and nothing is mailed: the note stays the Fixer's own, in words that stay true", async () => {
     const { g, started, look, considered, letters, boardText } = await planted(true)
     await look(3)
     await considered("carry on", REASON)
     expect((await g.tendOf(started).call("pr.leave", { ...ONE, why: "It landed." })).kind).toBe("done")
     await look(6)
     await look(6)
-    const told = letters().slice(1)
-    const off = await g.tendOf(started).unnote(noteNameOf(PULL))
-    expect([told, off.kind, boardText().includes(REASON), await g.keys("step-back")]).toEqual([[releasedLetter(LINK, noteNameOf(PULL))], "done", false, []] as never)
+    expect([letters().length, await g.keys("step-back"), boardText().includes(REASON), /\b(is|are|waits?|will)\b/.test(boardText().split("\n").find((line) => line.includes(REASON)) ?? "")]).toEqual([1, [], true, false] as never)
+  })
+
+  test("two pull requests waiting at once are answered apart: one stepped back, one carried on, and the push refusal names the one that still waits", async () => {
+    const { g, started, queued, pushed, letters } = await planted(true)
+    expect((await g.tendOf(started).call("pr.take", TWO)).kind).toBe("done")
+    queued(blockedAt(3))
+    queued(blockedOn(2, 3))
+    await g.advance(LOOK_MS)
+    const first = await g.tendOf(started).call("step-back.consider", { pull: LINK, take: "step back", why: ONE_CAUSE })
+    const afterFirst = whyOf(await pushed())
+    const second = await g.tendOf(started).call("step-back.consider", { pull: LINK_TWO, take: "carry on", why: REASON })
+    expect([letters(), first.kind, afterFirst, second.kind, whyOf(await pushed())]).toEqual([[letterOf(LINK, 3, 6), letterOf(LINK_TWO, 3, 6)], "done", `step-back refused push.push: ${consideringWords(LINK_TWO, 3)}`, "done", HELD] as never)
   })
 
   test("the Fixer's push is refused in words while no proposal is in; once the advisor's proposal is in and the Fixer's next look has put it to the person, the same push goes through. That the very call refused is asked again, not remembered, is the daemon's: the contract row 'a refusal that rests on what it read is weighed again on the very same call' proves it", async () => {
