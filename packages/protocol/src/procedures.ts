@@ -206,6 +206,9 @@ export const sending = struct<Sending>({ letter, key: sendKey })
 export type Resolving = { readonly thread: ThreadId; readonly resolved: boolean }
 export const resolving = struct<Resolving>({ thread: ThreadId, resolved: flag })
 
+export type ThreadOf = { readonly thread: ThreadId }
+export const threadOf = struct<ThreadOf>({ thread: ThreadId })
+
 export type ReplyOn = { readonly thread: ThreadId; readonly body: string }
 export const replyOn = struct<ReplyOn>({ thread: ThreadId, body: text })
 
@@ -467,6 +470,8 @@ export const PROCEDURES = {
   "comments.send": procedure(sending, doneCodec, (input: Sending): Address => ({ kind: "tendy", tendy: input.letter.to }), "kept"),
   "comments.reply": procedure(replyOn, doneCodec, keptBy("thread", (input: ReplyOn) => input.thread), "kept"),
   "comments.resolve": procedure(resolving, doneCodec, keptBy("thread", (input: Resolving) => input.thread), "kept"),
+  "comments.delete": procedure(threadOf, doneCodec, keptBy("thread", (input: ThreadOf) => input.thread), "kept"),
+  "comments.clear": procedure(tendyOf, doneCodec, itsTendy, "kept"),
   "tools.call": procedure(toolCall, answer, caller, unkept),
   "tools.run": procedure(toolRun, answer, itsMachine, unkept),
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),

@@ -20,6 +20,8 @@ const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
   "comments.send": ({ to }) => `Comments to ${to}`,
   "comments.reply": ({ to }) => `A reply on a comment to ${to}`,
   "comments.resolve": ({ to }) => `Resolve or reopen a comment to ${to}`,
+  "comments.delete": ({ to }) => `Delete a comment to ${to}`,
+  "comments.clear": ({ to }) => `Clear the resolved comments to ${to}`,
   "mail.deliver": ({ to, from }) => `Mail from ${from} to ${to}`,
 }
 

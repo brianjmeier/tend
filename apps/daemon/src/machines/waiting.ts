@@ -90,6 +90,8 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "comments.send": (about) => `Comments to ${about}`,
   "comments.reply": (about) => `A reply on a comment to ${about}`,
   "comments.resolve": (about) => `Resolving or reopening a comment to ${about}`,
+  "comments.delete": (about) => `Deleting a comment to ${about}`,
+  "comments.clear": (about) => `Clearing the resolved comments to ${about}`,
   "mail.deliver": (about) => `Mail to ${about}`,
 }
 

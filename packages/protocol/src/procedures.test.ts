@@ -442,6 +442,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "comments.send": tendy("t-quiet-heron"),
   "comments.reply": kept("thread", "t-1"),
   "comments.resolve": kept("thread", "t-1"),
+  "comments.delete": kept("thread", "t-1"),
+  "comments.clear": tendy("t-quiet-heron"),
   "tools.call": CALLER,
   "tools.run": machine("mac"),
   "gate.judge": CALLER,
@@ -499,16 +501,6 @@ describe("mail is a procedure of the table", () => {
   })
 })
 
-describe("deleting a sent comment and clearing resolved ones", () => {
-  const table = PROCEDURES as unknown as Readonly<Record<string, { readonly silent: string; readonly addresses: (input: unknown) => Addressing } | undefined>>
-
-  test("a delete is kept and goes to the thread's machine, a clear is kept and goes to the board's Tendy", () => {
-    const deleting = table["comments.delete"]
-    const clearing = table["comments.clear"]
-    expect([deleting?.silent, deleting?.addresses({ thread: "t-1" }), clearing?.silent, clearing?.addresses({ tendy: "t-quiet-heron" })]).toEqual(["kept", kept("thread", "t-1"), "kept", tendy("t-quiet-heron")])
-  })
-})
-
 describe("what a link that gives no answer means", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[]
   const KEPT: readonly KeptName[] = [
@@ -528,10 +520,12 @@ describe("what a link that gives no answer means", () => {
     "comments.send",
     "comments.reply",
     "comments.resolve",
+    "comments.delete",
+    "comments.clear",
     "mail.deliver",
   ]
 
-  test("every entry says refused or kept, and the seventeen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
+  test("every entry says refused or kept, and the nineteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
     expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
     expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])

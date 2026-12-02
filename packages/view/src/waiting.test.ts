@@ -32,15 +32,17 @@ const ABOUT: { readonly [N in KeptName]: Address } = {
   "comments.send": toFern,
   "comments.reply": { kind: "kept", what: "thread", id: "th-rounding-1" },
   "comments.resolve": { kind: "kept", what: "thread", id: "th-rounding-1" },
+  "comments.delete": { kind: "kept", what: "thread", id: "th-rounding-1" },
+  "comments.clear": toFern,
   "mail.deliver": toFern,
 }
 
 describe("the words for a call that waits", () => {
   const data = fixture()
 
-  test("each of the seventeen kept procedures has plain words with its Tendy's name, and no procedure name", () => {
+  test("each of the nineteen kept procedures has plain words with its Tendy's name, and no procedure name", () => {
     const worded = KEPT_NAMES.map((name) => [name, waitingWords(data, callOf(name, ABOUT[name], name === "mail.deliver" ? { kind: "tendy", tendy: MOSS } : person))])
-    expect(KEPT_NAMES).toHaveLength(17)
+    expect(KEPT_NAMES).toHaveLength(19)
     expect(Object.fromEntries(worded)).toEqual({
       "settings.write": "A setting for Fern",
       "boards.propose": "A change proposed to Fern's board",
@@ -58,6 +60,8 @@ describe("the words for a call that waits", () => {
       "comments.send": "Comments to Fern",
       "comments.reply": "A reply on a comment to Moss",
       "comments.resolve": "Resolve or reopen a comment to Moss",
+      "comments.delete": "Delete a comment to Moss",
+      "comments.clear": "Clear the resolved comments to Fern",
       "mail.deliver": "Mail from Moss to Fern",
     })
   })
