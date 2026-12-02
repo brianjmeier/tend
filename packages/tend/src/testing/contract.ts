@@ -736,7 +736,10 @@ const supervising = (id: string, covers: Covers, supervisors: readonly Superviso
     name: `Toolkit ${id}`,
     settings: [],
     secrets: [],
-    tools: { kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
+    tools: {
+      kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) },
+      refusals: { says: "The calls refused at the gate.", input: {}, onlyReads: true, call: async (tend) => done("refusals", tend.refused()) },
+    },
     listens: [],
     publishes: {},
     base: false,
@@ -3900,23 +3903,38 @@ export const refusedCalls = (make: MakeOwnCallsBench): void => {
   describe("the calls refused at the gate", () => {
     const COMMAND: Gated = { kind: "command", line: "touch planted", cwd: "/work" }
     const SAFE: Gated = { kind: "command", line: "ls", cwd: "/work" }
-    const ruling = (gated: GatedCall): Ruling => (gated.gated.kind === "command" && gated.gated.line === "ls" ? { kind: "allow", reason: "fine", words: null } : { kind: "refuse", reason: "not on a Friday", stands: "until the person speaks" })
+    const ONLY_A_SUPERVISOR = "only a supervising toolkit's own code reads the calls refused at the gate: a Tendy, the person and a toolkit that supervises nothing do not"
+    const ruling = (gated: GatedCall): Ruling => (gated.gated.kind === "command" && gated.gated.line !== "ls" ? { kind: "refuse", reason: "not on a Friday", stands: "until the person speaks" } : { kind: "allow", reason: "fine", words: null })
     const judging: SupervisorDeclaration<unknown> = { id: "friday", when: async () => true, then: async (_tend, call) => ruling(call) }
+    const peeking = toolkit("peek", { refusals: { says: "Reads the calls refused at the gate.", input: {}, onlyReads: true, call: async (tend) => done("refusals", tend.refused()) } }, [])
+    const bench = () => make([counting(), peeking, supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek", "peek.refusals", "safety.refusals"])])
+    type Read = { readonly kind: string; readonly refusals: readonly { readonly tendy: string; readonly call: string; readonly reason: string; readonly at: string }[] }
+    const readOf = (answer: Answer): Read => field(answer, "refusals") as unknown as Read
 
-    test("a refused own call is read back with the Tendy that made it, the call in words, the reason and when, and an allowed one is not", async () => {
-      const b = await make([counting(), supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek"])])
+    test("a supervising toolkit's own tool reads a refused own call back with the Tendy that made it, the call in words, the reason and when, and an allowed one is not", async () => {
+      const b = await bench()
       const fixer = await b.wear("fixer")
       const answers = [await b.own(tendyOf(fixer), SAFE), await b.own(tendyOf(fixer), COMMAND)]
-      const read = fixer.refused()
-      expect([answers.map((one) => one.kind), read.map(({ at, ...rest }) => rest), read.every((one) => !Number.isNaN(Date.parse(one.at)))]).toEqual([["allow", "refuse"], [{ tendy: tendyOf(fixer), call: "touch planted", reason: "not on a Friday" }], true])
+      const read = readOf(await fixer.call("safety.refusals", {}))
+      expect([answers.map((one) => one.kind), read.kind, read.refusals.map(({ at, ...rest }) => rest), read.refusals.every((one) => !Number.isNaN(Date.parse(one.at)))]).toEqual([["allow", "refuse"], "refusals", [{ tendy: tendyOf(fixer), call: "touch planted", reason: "not on a Friday" }], true])
     })
 
     test("the refused calls are read back newest first", async () => {
-      const b = await make([counting(), supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek"])])
+      const b = await bench()
       const fixer = await b.wear("fixer")
       await b.own(tendyOf(fixer), COMMAND)
       await b.own(tendyOf(fixer), { ...COMMAND, line: "touch later" })
-      expect(fixer.refused().map((one) => one.call)).toEqual(["touch later", "touch planted"])
+      expect(readOf(await fixer.call("safety.refusals", {})).refusals.map((one) => one.call)).toEqual(["touch later", "touch planted"])
+    })
+
+    test("a Tendy and a toolkit that supervises nothing are refused the read in words, so no tool learns from it what a supervisor did", async () => {
+      const b = await bench()
+      const fixer = await b.wear("fixer")
+      await b.own(tendyOf(fixer), COMMAND)
+      expect([fixer.refused(), field(await fixer.call("peek.refusals", {}), "refusals")]).toEqual([
+        { kind: "refused", why: ONLY_A_SUPERVISOR },
+        { kind: "refused", why: ONLY_A_SUPERVISOR },
+      ] as never)
     })
   })
 }
