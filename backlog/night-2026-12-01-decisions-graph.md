@@ -646,6 +646,32 @@ flowchart TD
     Q135 ==> A135["Change his copy when the build with the voice is published; the garden has never been set up"]
     Q135 --> B135["A version branch inside his toolkit so it runs on both: code to delete next week"]
     Q135 --> C135["Keep the outcome optional in the tool: against his rule on required fields, and the opening would be guessed"]
+
+    Q136{"2 Dec: he says a Tendy told to use a subagent should use a Tendy. How is that made true?"}
+    Q136 --> A136["Take the program's own subagent tool away at launch: built, then withdrawn by him, since /simplify needs it"]
+    Q136 ==> B136["One line in his global instructions, tried on a weak model; the tools already say it (his ruling)"]
+    Q136 --> C136["Leave it to the Safety rule: off whenever Safety is off, and a hard block when it is on"]
+
+    Q137{"2 Dec: a Tendy asks to compact itself mid-turn. Where does the ask wait until the turn ends?"}
+    Q137 ==> A137["On the Tendy's kept record beside its held mail: it lasts through a restart and a move to another program"]
+    Q137 --> B137["In the daemon's memory: lost on a restart, and the agent ended its turn believing it would run"]
+
+    Q138{"2 Dec: a Tendy moved to the next rung reads Idle on three surfaces. Where is it fixed?"}
+    Q138 ==> A138["Where the state is decided: the roster reads the turn routing owes, so every surface is right at once"]
+    Q138 --> B138["Each surface learns of a move: three patches and the next surface is wrong again"]
+
+    Q139{"2 Dec: commit the uncommitted changes of his set-up checkout on the devbox. What counts?"}
+    Q139 ==> A139["The two changed tracked files, after a check by shape that no token is in them; backups and old state stay untracked and are named to him"]
+    Q139 --> B139["Everything the status lists: backups of config files and a folder of old run state go to a shared repository"]
+
+    Q140{"2 Dec: update and rebuild Pi on the devbox, but the installed build is already his patched pin and his patch does not apply to the newest release. How?"}
+    Q140 ==> A140["Port the patch in a scratch worktree with a builder, prove it, land the new pin in the repository, then rebuild on the devbox from it"]
+    Q140 --> B140["Rebuild the pin as it is: the same build again, nothing updated"]
+    Q140 --> C140["Resolve the conflicts by hand over ssh on the devbox: a patch no test has run and the repository never saw"]
+
+    Q141{"2 Dec: he refused the call that started a landing suite and has not said why. He has since withdrawn the block that suite carried. Resume?"}
+    Q141 ==> A141["Hold every landing suite and build until he says; ask once, in one line"]
+    Q141 --> B141["Resume without the block: guesses his reason for a refusal he made by hand"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

@@ -1,5 +1,5 @@
 ID: AFTER-222
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -31,3 +31,4 @@ new garden still opens on the board.
 
 A failing test before each of the three, through the window's ports;
 pictures at 1440 and 390.
+- 2 Dec, about 13:45 (FD-R438): landed on main through 7b1afb40b9 on twelve green steps and the seal step green alone on the same head (its layout part ran out the watchdog inside the suite, AFTER-224). Home follows the one rule; the phone stays closed. A chat opening at the top was not reproduced and is looked for after the install.

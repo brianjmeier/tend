@@ -62,3 +62,4 @@ outside the voice module. The skill text's trial: its cases, the
 model, and how many passed.
 
 - 2 Dec, 11:21 (FD-R429): ruled, inventoried and filed.
+- 2 Dec, 13:40 (FD-R439): built on `brian/tendy-voice` and read three times; after two rounds with the same kind of finding the rule became exact (three literal openings dropped once; inline only for one line that starts with a letter; an empty body refused). Not landed: landing waits on the owner (FD-R445). His own Reviewers toolkit must name a reply's outcome when this build is published.
