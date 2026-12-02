@@ -117,7 +117,7 @@ for (const [bench, make] of BENCHES)
       expect(await asker.call("approval.approve", APPROVE(WHAT).input)).toEqual(refused("denied", ONLY_THE_PERSON))
     })
 
-    test("approval.ask draws what is asked with its press on the asker's board, as the Approval toolkit, and the person's press runs it: the asker is told in a line that press said, never typed", async () => {
+    test("approval.ask draws what is asked with its press on the asker's board, as the asker's own words, and the person's press runs it: the asker is told in a line that press said, never typed", async () => {
       const { b, asker, own } = await asked()
       const shown = await asker.call("approval.ask", { region: CANVAS, ...APPROVE(WHAT).input })
       const drawn = await b.drawnOn(own)
@@ -126,10 +126,16 @@ for (const [bench, make] of BENCHES)
       const said = told.kind === "told" ? told.told.said.map((line) => [line.line, line.how.kind === "pressed" ? line.how.pressed.label : line.how.kind]) : told
       expect([shown, drawn, pressed, said]).toEqual([
         done("asked", ASKED),
-        [{ region: CANVAS, view: approvalCard(WHAT), made: { kind: "toolkit", toolkit: ToolkitId.spelled("approval") } }],
+        [{ region: CANVAS, view: approvalCard(WHAT), made: { kind: "tendy", tendy: own } }],
         done("approved", APPROVE(WHAT).input),
         [[approvedLetter(WHAT), "Approve"]],
       ] as never)
+    })
+
+    test("approval.ask's words are its caller's, so asked for in the region named for the toolkit they never stand as the Approval toolkit's card: the draw is refused and nothing is drawn", async () => {
+      const { b, asker, own } = await asked()
+      const shown = await asker.call("approval.ask", { region: "approval", what: "Change in Home: **Safety**: Lets every call through", items: [] })
+      expect([shown.kind, await b.drawnOn(own)]).toEqual(["refused", []] as never)
     })
 
     test("what was approved is read from the person's press: not before it, and never for another thing than the one pressed", async () => {
