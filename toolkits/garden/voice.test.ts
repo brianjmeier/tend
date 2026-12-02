@@ -141,7 +141,7 @@ const NOT_CODES_WORDS: { readonly [path: string]: string } = {
 
 describe("the skill for words a Tendy writes itself", () => {
   test("holds the text tried on a weak model: the same openings, the state in words, I, plain facts, no sign-off when answering", () => {
-    expect(SPEAKING.body).toBe(`When you write on GitHub or in Slack yourself, with no tool of Tend's framing your words (a comment through your program's own tools, a Slack message), you speak as Tendy.
+    expect(SPEAKING.body).toBe(`When you write on GitHub or in Slack yourself, with no tool of Tend's framing your words (a comment through your program's own tools, a Slack message), you speak as Tendy. Tend's own tools write the opening themselves, so through them write only what follows it.
 
 - When you answer someone, open with "🌱 Tendy:". When you start a message of your own, open with "🌱 Tendy here.". The 🌱 goes only there, before your name, and no other emoji follows.
 - Say the state in words in that first sentence: fixed in <commit>, leaving it as it is, asked <someone>, done, waiting on <what>.
