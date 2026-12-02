@@ -707,6 +707,28 @@ flowchart TD
     Q148 ==> A148["Measure each move frame by frame, then move by transform, fit the canvas once at the end, and follow the movement skills"]
     Q148 --> B148["Lengthen the transitions: the reflow and the mid-way refit stay, only slower"]
     Q148 --> C148["Drop the movement: nothing blinks, and the sidebar jumps"]
+
+    Q149{"2 Dec: the peek's veil flashes. Does a peek dim the window at all?"}
+    Q149 ==> A149["No veil: a peek blocks nothing and leaves with the pointer; only the narrow-screen sheet dims"]
+    Q149 --> B149["Keep the veil and fade it out as well as in"]
+    Q149 --> C149["A lighter veil: still a flash, only fainter"]
+
+    Q150{"2 Dec: under reduced motion, what do the peek and the fold do?"}
+    Q150 ==> A150["Fade in place over 150 ms and never slide, as the movement skills say"]
+    Q150 --> B150["Change in one step, as my brief said: the same jump he reported as a blink"]
+
+    Q151{"2 Dec: two lanes changed the same lines. Who joins them?"}
+    Q151 ==> A151["I do, when both sides are kept whole and the tests of that place pass on the join"]
+    Q151 --> B151["Send one builder to rebase on the other: a round for two lines"]
+
+    Q152{"2 Dec: how does the app learn how old a live region's rows are?"}
+    Q152 ==> A152["The quiet link: only a change or a failure moves the pulse; old means the reading machine has been silent"]
+    Q152 --> B152["Every read moves the pulse: an exact read time, and a re-list to Home each minute per source"]
+
+    Q153{"2 Dec: a Fixer is woken by comments that ask nothing. Where is it stopped?"}
+    Q153 ==> A153["Finish the reader main already has: code decides what it can, a cheaper model reads the rest, nothing reaches the Fixer as an fyi"]
+    Q153 --> B153["Rules in code only, by who wrote the comment: misses a person's thank-you and a bot's real finding"]
+    Q153 --> C153["Tell the Fixer in its words to ignore such comments: it still pays the turn"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

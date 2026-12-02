@@ -1,5 +1,5 @@
 ID: AFTER-233
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -39,3 +39,4 @@ card, light and dark.
 - 2 Dec, 14:50 (FD-R447): started on `brian/board-asks`. The data-fed
   board is AFTER-234.
 - 2 Dec, 15:55 (FD-R454): built on `brian/board-asks` and corrected twice: the person's card names regions as he reads them, never by id. Waits for a landing suite.
+- 2 Dec, 17:33 (FD-R458): landed on main through cc8cf0cdb4, joined with live columns slice 1 and the sidebar movement on one green landing suite.

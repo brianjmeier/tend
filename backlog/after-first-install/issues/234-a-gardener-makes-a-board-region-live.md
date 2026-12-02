@@ -48,3 +48,4 @@ browser check at 1440 px and 390 px.
   waits for his press; the tracker adapter in core stays. Slice 1
   starts when the board lane (AFTER-233) reports.
 - 2 Dec, 15:55 (FD-R454): slice 1 started on `brian/live-columns`, on top of the board lane.
+- 2 Dec, 17:33 (FD-R458): slice 1 (columns fed by a source) landed on main through cc8cf0cdb4. Slice 2 (honest age) is being built on the same branch, on the quiet link (FD-R459).
