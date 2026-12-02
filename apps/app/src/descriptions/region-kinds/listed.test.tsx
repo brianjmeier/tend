@@ -188,8 +188,8 @@ describe("how old a board's list is", () => {
   })
 
   test("Again on its head under a rest says until when and reads nothing", async () => {
-    const shownOn = listed(read("2026-11-11T11:30:00.000Z", null, null), { "boards.again": () => answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" }) })
+    const shownOn = listed({ ...read("2026-11-11T11:30:00.000Z", null, null), from: "Pulls · Team Shed" }, { "boards.again": () => answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" }) })
     fireEvent.click(buttonNamed(shownOn, "Again"))
-    await waitFor(() => expect(shownOn.querySelector("[data-again-said]")?.textContent).toBe("made up for the example asked to rest until 11:40 AM; it reads again by itself then."))
+    await waitFor(() => expect(shownOn.querySelector("[data-again-said]")?.textContent).toBe("Pulls asked to rest until 11:40 AM; it reads again by itself then."))
   })
 })
