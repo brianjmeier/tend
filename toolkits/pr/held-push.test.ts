@@ -139,6 +139,13 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     expect(doneOf(await taker.call("pr.take", ONE))).toEqual({ holds: LINK, stays: `o/r#1 is held, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so push.push cannot push o/r#1's branch from it` })
   })
 
+  test("an https address with a user and no password is the repository: taking it puts the worktree on the head branch", async () => {
+    const g = planted()
+    const taker = fixer(g, "https://moss@github.com/o/r.git")
+    shows(g, 1, {})
+    expect([doneOf(await taker.call("pr.take", ONE)), await standsOn(taker)]).toEqual([{ holds: LINK, branch: "robin/pr-1" }, "robin/pr-1"])
+  })
+
   test("an address Tend would not push to as GitHub, though it names github.com and o/r, is another repository: the take moves nothing and says so", async () => {
     const g = planted()
     const takers = ["http://github.com/o/r.git", "git://github.com/o/r.git", "ssh://moss@github.com/o/r.git"].map((remote) => fixer(g, remote))

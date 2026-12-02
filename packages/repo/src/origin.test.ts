@@ -360,4 +360,13 @@ describe("a folder that is a checkout of a GitHub repository", () => {
 
     expect([looked.kind, removed.kind, answered(await repo.worktrees(dir), "worktrees").worktrees]).toEqual(["checkout", "removed", []])
   })
+
+  test("an address typed with a user and no password is worked against without the user, signed in by GitHub's CLI", async () => {
+    const made = await shed((address) => address)
+    const typed = parseRemote(made.address.replace("http://", "http://moss@")) as Remote
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const ensuring = await repo.ensure(typed, null)
+
+    expect([ensuring.kind, await remotesOf(repo)]).toEqual(["ensured", [made.address]])
+  })
 })

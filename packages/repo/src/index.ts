@@ -56,7 +56,7 @@ export type Origins = { readonly web: string; readonly ssh: string; readonly cli
 
 export const GITHUB: Origins = { web: "https://github.com", ssh: "github.com", cli: "gh" }
 
-export type GithubRepository = { readonly owner: string; readonly name: string; readonly by: "web" | "ssh" }
+export type GithubRepository = { readonly owner: string; readonly name: string; readonly by: "web" | "ssh"; readonly address: string }
 
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
 
@@ -71,7 +71,7 @@ const formsOf = (origins: Origins): readonly (readonly [RegExp, GithubRepository
 export const githubRepositoryOf = (origins: Origins, address: string): GithubRepository | null => {
   for (const [form, by] of formsOf(origins)) {
     const found = form.exec(address.trim())
-    if (found !== null) return { owner: found[1]!, name: found[2]!, by }
+    if (found !== null) return { owner: found[1]!, name: found[2]!, by, address: address.trim() }
   }
   return null
 }
