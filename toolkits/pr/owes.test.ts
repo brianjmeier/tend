@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND, threadOf } from "../github/fixtures"
-import type { PrFacts } from "../github/facts"
+import type { PrFacts, Thread } from "../github/facts"
 import { lapsedOf, owes, readAsNothing, readKey, READ_WITHIN_MS, unread, type Lapsed, type Owed } from "./owes"
 import type { FindingVerdict, Judged } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
@@ -200,6 +200,16 @@ describe("what a pull request owes when its findings are read first", () => {
     const facts = handFacts(feedback)
     const other = handFacts({ ...feedback, comments: [{ id: "C1", by: person("kim"), body: "and the docs?!", at: SINCE_HEAD }] })
     expect([readKey(facts, "comment:C1")?.length, readKey(facts, "comment:C1") === readKey(other, "comment:C1"), readKey(facts, "comment:C9"), readKey(facts, "ci:abc")]).toEqual([16, false, null, null])
+  })
+
+  test("a thread that gains a reply the reader was not shown is keyed anew though the words fetched are the same", () => {
+    const thread = (replies: number): Thread => ({ ...threadOf("T1", person("kim"), { words: "> rename the lock\n\n(9 replies not shown)" }), replies }) as Thread
+    expect(readKey(handFacts({ threads: [thread(39)] }), "thread:T1") === readKey(handFacts({ threads: [thread(40)] }), "thread:T1")).toBe(false)
+  })
+
+  test("a thread whose quoted opening is only hidden markers owes nothing, read first or not", () => {
+    const facts = handFacts({ ...unapproved, threads: [threadOf("T1", person("kim"), { words: "> <!-- marker -->\n> " })] })
+    expect([owes(facts, DEFAULT_RULINGS, [], []), unread(facts, READING, [], [])]).toEqual([owes(handFacts({ ...unapproved, threads: [] }), DEFAULT_RULINGS, [], []), []])
   })
 
   test("a comment, review or thread whose words are only hidden markers owes nothing and waits for no reading, read first or not", () => {

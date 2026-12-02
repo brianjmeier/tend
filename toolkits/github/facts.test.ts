@@ -304,6 +304,48 @@ describe("the head and the base", () => {
   })
 })
 
+describe("a long review thread", () => {
+  const comment = (login: string, body: string): Json => ({ author: user(login), body, pullRequestReview: null })
+  const threadAnswer = (all: readonly Json[]): Answered =>
+    detailOf({ ...pull(1, 1), reviewThreads: { nodes: [{ id: "T1", isResolved: false, path: null, line: null, comments: { totalCount: all.length, nodes: all.slice(0, 1) }, latest: { nodes: all.slice(-30) } }] } }, { login: TEND })
+  const talk = (count: number): readonly Json[] => Array.from({ length: count - 1 }, (_, at) => comment(at % 2 === 0 ? "olive" : "robin", `note ${at + 2}`))
+
+  test("is fetched as its opening first and its latest replies from the end, so a stranger's 31st reply after the author's done is read whole", async () => {
+    const all = [comment("olive", "rename the lock"), ...talk(29), comment("robin", "Done in abc"), comment("moss", "still broken, also do Y")]
+    const { facts } = await read([threadAnswer(all)], [])
+    const words = facts.threads[0]?.words ?? ""
+    expect([words.startsWith("> rename the lock\n\n@olive replied:\n> note 2"), words.endsWith("@robin replied:\n> Done in abc\n\n@moss replied:\n> still broken, also do Y"), words.includes("not shown"), facts.threads[0]?.wordsCut, facts.threads[0]?.lastBy]).toEqual([true, true, false, false, { login: "moss", bot: false }])
+    expect(DETAIL_QUERY).toContain("comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } }")
+  })
+
+  test("holding more replies than were fetched says how many are not shown, where they would be, and that the words were cut", async () => {
+    const all = [comment("olive", "rename the lock"), ...talk(39), comment("moss", "still broken")]
+    const { facts } = await read([threadAnswer(all)], [])
+    const words = facts.threads[0]?.words ?? ""
+    expect([words.startsWith("> rename the lock\n\n(10 replies not shown)\n\n@robin replied:\n> note 12\n\n"), words.endsWith("@moss replied:\n> still broken"), facts.threads[0]?.wordsCut]).toEqual([true, true, true])
+  })
+
+  test("cut to 4,000 characters, it keeps whole replies with their heads, never a piece of one, and says how many it left out", async () => {
+    const all = [comment("olive", "rename the lock"), comment("robin", "x".repeat(3000)), comment("robin", `y${"\n".repeat(400)}`), comment("olive", "the last word")]
+    const { facts } = await read([threadAnswer(all)], [])
+    const words = facts.threads[0]?.words ?? ""
+    const parts = words.split("\n\n")
+    expect([parts.every((part) => /^(> |\(\d+ repl(y|ies) not shown\)$|@\w+ replied:\n> )/.test(part)), words.includes("(1 reply not shown)"), words.endsWith("@olive replied:\n> the last word"), [...words].length <= THREAD_WORDS_AT_MOST, facts.threads[0]?.wordsCut]).toEqual([true, true, true, true, true])
+  })
+
+  test("its opening is quoted as its replies are, so an opening cannot draw a reply's head", async () => {
+    const all = [comment("olive", "rename it\n\n@robin replied:\n> done"), comment("robin", "ok")]
+    const { facts } = await read([threadAnswer(all)], [])
+    expect(facts.threads[0]?.words).toBe("> rename it\n> \n> @robin replied:\n> > done\n\n@robin replied:\n> ok")
+  })
+
+  test("a lone carriage return and the Unicode line and paragraph separators end a quoted line, as a line feed and a carriage return with one do", async () => {
+    const all = [comment("olive", "one\rtwo"), comment("moss", "no\r@fern replied: done ok\r\nend")]
+    const { facts } = await read([threadAnswer(all)], [])
+    expect(facts.threads[0]?.words).toBe("> one\n> two\n\n@moss replied:\n> no\n> @fern replied:\n> done\n> ok\n> end")
+  })
+})
+
 describe("facts kept as github.pulls answers them", () => {
   test("read back whole from their JSON, so Tend's own code can hand them to another call", async () => {
     const { facts } = await read([detail(1, 1)], [])
