@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
 
 import { CATCHES, CLOSING_VERBS, commented, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
 
@@ -68,5 +70,35 @@ describe("Tendy's voice in the merge notes", () => {
 
   test("the sprout is the only leaf an opening carries", () => {
     expect(SPROUT).toBe("🌱")
+  })
+})
+
+const ROOT = join(import.meta.dir, "../..")
+const VOICE_FILE = "toolkits/tendy/voice.ts"
+const SOURCES = ["toolkits", "tests/own/toolkits"].flatMap((folder) =>
+  readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith("fixtures.ts"))
+    .map((name) => relative(ROOT, join(ROOT, folder, name))),
+)
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8")
+const MARKERS = [SPROUT, "🌿", "🍃", "🍂", "🍁", "☘", "༄", "Tendy here.", "Tendy here,", "Tendy:", "Tendy's done here", "Tendy read `", "Bye for now"]
+const writesToGitHub = (source: string): boolean => /\.rest\("(POST|PATCH|PUT)"/.test(source) || (/\.graphql\(/.test(source) && /\bmutation\b/.test(source))
+const speaks = (source: string): boolean => /from "(\.\.\/)+tendy\/voice"/.test(source)
+const NOT_CODES_WORDS: { readonly [path: string]: string } = {
+  "toolkits/github/client.ts": "the client sends what its callers hand it",
+  "toolkits/pr/open.ts": "a pull request's title and description are the Tendy's own words",
+  "toolkits/pr/nudge.ts": "the ask is exactly the person's setting, which the review bot reads",
+}
+
+describe("no toolkit writes a sentence to GitHub around Tendy's voice", () => {
+  test("the sprout, the other leaves and Tendy's openings are written only by the voice module", () => {
+    const strays = SOURCES.filter((path) => path !== VOICE_FILE).flatMap((path) => MARKERS.filter((marker) => read(path).includes(marker)).map((marker) => `${path}: ${marker}`))
+    expect(strays).toEqual([])
+  })
+
+  test("every source that writes to GitHub takes its sentences from the voice module, or carries only words that are not code's", () => {
+    const writers = SOURCES.filter((path) => writesToGitHub(read(path)))
+    expect(writers.filter((path) => !speaks(read(path)) && NOT_CODES_WORDS[path] === undefined)).toEqual([])
+    expect(Object.keys(NOT_CODES_WORDS).filter((path) => !writers.includes(path))).toEqual([])
   })
 })
