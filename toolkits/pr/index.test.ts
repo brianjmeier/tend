@@ -335,7 +335,16 @@ describe("pr.owes", () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([Object.keys(asked), asked.reading, asked.standing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "standing", "ended"], null, [], ["thread:T1"]])
+    expect([Object.keys(asked), asked.reading, asked.standing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "adrLabel", "owed", "reading", "standing", "ended"], null, [], ["thread:T1"]])
+  })
+
+  test("it answers the adr label the pull request carries, read in the same look, or null when it carries none", async () => {
+    const adrOf = async (labels: readonly string[]): Promise<Json> => {
+      const g = planted("t0ken")
+      answer(g.world.http, detailOf({ ...pull(1, 1), labels: { nodes: labels.map((name) => ({ name })) } }, { login: TEND }))
+      return doneOf(await call(g, "pr.owes", ONE)).adrLabel ?? "absent"
+    }
+    expect([await adrOf(["adr", "kettle"]), await adrOf(["kettle"])]).toEqual(["adr", null])
   })
 
   test("with pr.readFirst on, the thread owes nothing and comes back unread, with who wrote it and why", async () => {

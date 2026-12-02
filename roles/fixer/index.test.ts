@@ -11,7 +11,7 @@ import { CallName } from "../../packages/tend/src/ids"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
-import { answer, type Answered, detailOf, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
+import { answer, type Answered, compared, compareUrl, detailOf, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
 import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
@@ -240,6 +240,14 @@ const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved"
 
 const conflicting = (): Answered => detailOf({ ...pull(1, 1), mergeable: "CONFLICTING" }, { login: TEND })
 
+const conflictingAdr = (): Answered => detailOf({ ...pull(1, 1), mergeable: "CONFLICTING", labels: { nodes: [{ name: "adr" }] } }, { login: TEND })
+
+const stackedBehind = (): Answered => detailOf({ ...pull(1, 1), baseRefName: "robin/base" }, { login: TEND })
+
+const ADR_CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and commit locally. It has the adr label: push with \`push.push\` under a lease, the head it had before the rebase, only after the person says "Push it.". Ask the person only when no resolution keeps both sides' behaviour.`
+
+const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
+
 const CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
 
 const REST = "https://api.github.com/repos/o/r"
@@ -364,6 +372,22 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     await tend.call("pr.take", ONE_PR)
     await look([conflicting(), conflicting()])
     expect(letters()).toEqual([CONFLICT_LETTER])
+  })
+
+  test("a conflict on a pull request with the adr label is rebased and committed now, and pushed only after the person says \"Push it.\"", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([conflictingAdr(), conflictingAdr()])
+    expect(letters()).toEqual([ADR_CONFLICT_LETTER])
+  })
+
+  test("a stacked base that moved is told with the same words as a conflict, onto that base", async () => {
+    const { g, tend, look, letters } = owedGarden("fixer")
+    g.world.http.respond("GET", `${CHECK_RUNS}&page=1`, ok({ total_count: 0, check_runs: [] }))
+    g.world.http.respond("GET", compareUrl(head(0, 1), head(1, 1)), compared(2))
+    await tend.call("pr.take", ONE_PR)
+    await look([stackedBehind(), stackedBehind()])
+    expect(letters()).toEqual([STACKED_LETTER])
   })
 
   test("every debt not yet told goes in the one letter, one per line, and follow-ups are not listed", async () => {
