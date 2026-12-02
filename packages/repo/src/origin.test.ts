@@ -346,4 +346,18 @@ describe("a folder that is a checkout of a GitHub repository", () => {
 
     expect([looked, asked.length, commands.length]).toEqual([0, 0, 3])
   })
+
+  test("a clone made before origins were kept, whose folder is gone, can still be looked at and given up: only reaching the remote needs the origin", async () => {
+    const made = await shed((address) => address)
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const dir = await ensured(repo, made.folder)
+    const at = join(made.base, "fern")
+    answered(await repo.addWorktree(dir, branch("fern"), at), "added")
+    await oldLedger(dir)
+    await rm(made.folder, { recursive: true, force: true })
+    const looked = await repo.checkout(at)
+    const removed = await repo.removeWorktree(at)
+
+    expect([looked.kind, removed.kind, answered(await repo.worktrees(dir), "worktrees").worktrees]).toEqual(["checkout", "removed", []])
+  })
 })
