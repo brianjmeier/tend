@@ -53,6 +53,14 @@ const listed = (view: ListView, script: Script) => {
 const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement => [...shownOn.querySelectorAll("button")].find((one) => one.textContent === label)!
 
 describe("a list a toolkit's source reads", () => {
+  test("a row's web link is a press with a glyph on its title, never the address as text; an address that is no web link stays a fact", () => {
+    const base = listOf([{ id: "#7", press: null }, { id: "#8", press: null }])
+    const shownOn = listed({ ...base, items: [{ ...base.items[0]!, address: "https://shed.example/SHD-7" }, { ...base.items[1]!, address: "127.0.0.1:54322" }] }, {})
+    const linked = shownOn.querySelector<HTMLElement>("[data-list-row='#7']")!
+    const press = [...linked.querySelectorAll("button")].find((one) => one.textContent === "Pull request #7") ?? null
+    expect([(linked.textContent ?? "").includes("https://"), press?.querySelector("svg") !== null && press !== null, shownOn.querySelector<HTMLElement>("[data-list-row='#8']")!.textContent?.includes("127.0.0.1:54322")]).toEqual([false, true, true])
+  })
+
   test("with no rows draws its heading and one line that nothing is listed yet", () => {
     const shownOn = listed(listOf([]), {})
     expect([shownOn.textContent?.includes("Waiting on a review"), shownOn.textContent?.includes("Nothing is listed here yet."), shownOn.querySelectorAll("[data-list-row]").length]).toEqual([true, true, 0])
