@@ -332,9 +332,11 @@ export const severityOf = (body: string): Severity | null => {
 
 type Opening = { readonly author: Author; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
 
+const quoted = (body: string): string => body.split("\n").map((line) => `> ${line}`).join("\n")
+
 const threadWords = (opening: string, replies: readonly Opening[]): { readonly words: string; readonly cut: boolean } => {
   const start = [...opening]
-  const said = [...replies.map((reply) => `\n\n@${reply.author.login} replied:\n${reply.body}`).join("")]
+  const said = [...replies.map((reply) => `\n\n@${reply.author.login} replied:\n${quoted(reply.body)}`).join("")]
   if (start.length + said.length <= THREAD_WORDS_AT_MOST) return { words: [...start, ...said].join(""), cut: false }
   const latest = said.slice(Math.max(0, said.length - THREAD_WORDS_AT_MOST / 2))
   return { words: [...start.slice(0, THREAD_WORDS_AT_MOST - latest.length), ...latest].join(""), cut: true }
