@@ -126,10 +126,17 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     expect([kindOf(before), doneOf(again), after.kind, await held(taker)]).toEqual(["denied", { holds: LINK, branch: "robin/pr-1" }, "done", [{ owner: "o", repo: "r", number: 1, link: LINK }]])
   })
 
-  test("a Tendy whose worktree is of another repository takes it as before, asking nothing of GitHub and moving nothing", async () => {
+  test("a Tendy whose worktree is of another repository holds it, asking nothing of GitHub and moving nothing, and is told its worktree stays", async () => {
     const g = planted()
     const taker = fixer(g, "git@github.com:o/elsewhere.git")
-    expect([doneOf(await taker.call("pr.take", ONE)), g.world.http.sent(), g.record().moves]).toEqual([{ holds: LINK }, [], []])
+    const stays = `o/r#1 is held, but your worktree stays on ${idOf(taker)}: it is a worktree of git@github.com:o/elsewhere.git, not of o/r, so push.push cannot push o/r#1's branch from it`
+    expect([doneOf(await taker.call("pr.take", ONE)), g.world.http.sent(), g.record().moves]).toEqual([{ holds: LINK, stays }, [], []])
+  })
+
+  test("a Tendy whose worktree is of a folder Tend could not follow to its origin is told so by name", async () => {
+    const g = planted()
+    const taker = fixer(g, "/work/shed")
+    expect(doneOf(await taker.call("pr.take", ONE))).toEqual({ holds: LINK, stays: `o/r#1 is held, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so push.push cannot push o/r#1's branch from it` })
   })
 
   test("a remote that only names github.com inside its host or path is another repository: the take moves nothing", async () => {
