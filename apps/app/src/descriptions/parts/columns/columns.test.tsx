@@ -398,12 +398,18 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     expect([(shownOn.textContent ?? "").includes("Nothing is listed here yet."), shownOn.querySelectorAll("[data-group]").length]).toEqual([true, 0])
   })
 
-  test("on a garden's canvas the columns ask for the width their columns need, each at its reading width, but not on a phone, and the region's card fits them with no 720 pixel cap", () => {
+  test("on a garden's canvas the columns ask for the width their columns need, each at its reading width, but not on a phone, and the region's card fits them with no 720 pixel cap and no width that undoes it", () => {
     const four = tickets({ Todo: 1, "In progress": 1, "In review": 1, Done: 1 })
     const onCanvas = drawnLive('root = Stack("stack", [Conversation("Talk", [Regions()])])', titledColumns(four, "Shed tickets")).view.container
     const card = onCanvas.querySelector<HTMLElement>('[data-component="bound-columns"]')!
     const columns = card.querySelector<HTMLElement>("[data-wants]")!
-    expect([card.hasAttribute("data-wide"), card.className.includes("w-fit"), card.className.includes("720px"), columns.style.getPropertyValue("--wants"), columns.className.includes("phone:min-w-0")]).toEqual([true, true, false, "calc(4 * var(--container-column) + 3 * 0.625rem)", true])
+    const classes = (element: HTMLElement) => element.className.split(" ")
+    expect([card.hasAttribute("data-wide"), classes(card).filter((one) => one.startsWith("w-") || one.startsWith("min-w-") || one.startsWith("max-w-")), columns.style.getPropertyValue("--wants"), classes(columns).filter((one) => one.includes("min-w-") || one.includes("max-w-"))]).toEqual([
+      true,
+      ["w-fit", "min-w-[calc(100%-26px)]"],
+      "calc(4 * var(--container-column) + 3 * 0.625rem)",
+      ["min-w-(--wants)", "phone:min-w-0", "phone:max-w-full"],
+    ])
   })
 
   test("off a canvas the columns ask for no width of their own, so they stack when narrow", () => {
