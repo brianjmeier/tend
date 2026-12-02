@@ -105,3 +105,5 @@ export const BEING_POSTED = "this review is being posted already, so nothing mor
 export const RECORD_GONE = "this pull request is no longer kept in this garden, so nothing was done"
 
 export const ADR_WHY = "it carries the label adr"
+
+export const TAKEN_OFF_BY_THE_PERSON = "only the person takes an author off the list, with the press on the author's row under Closer look on the Reviewers' board, so nothing changed: you may ask the person to"

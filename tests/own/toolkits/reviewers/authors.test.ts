@@ -5,7 +5,7 @@ import type { Answer, Json } from "tend"
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import { RegionId } from "../../../../packages/protocol/src/index"
 import { BOT, COMMENTS, idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
-import { briefOf, CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE } from "./index"
+import { briefOf, CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
 
 const BASIL = { __typename: "User", login: "basil" }
 
@@ -69,15 +69,47 @@ describe("the list of authors who get the closer look", () => {
     ] as never)
   })
 
-  test("the head of the garden adds and takes off with the same two tools, and adding twice keeps one", async () => {
+  test("the head of the garden adds an author, and adding twice keeps one", async () => {
     const { g, head: lead, lead: id } = await seen()
-    await lead.call("reviewers.addAuthor", { author: "Basil" })
+    const added = await lead.call("reviewers.addAuthor", { author: "Basil" })
     await lead.call("reviewers.addAuthor", { author: "basil" })
     await g.advance(LOOKED)
-    const on = rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)
-    await lead.call("reviewers.removeAuthor", { author: "basil" })
+    expect([added.kind, rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual(["done", ["basil"]] as never)
+  })
+
+  test("the head of the garden cannot take an author off: it is refused in words naming the person's press, and the list is unchanged", async () => {
+    const { g, head: lead, lead: id } = await seen()
+    await lead.call("reviewers.addAuthor", { author: "basil" })
+    const taken = await lead.call("reviewers.removeAuthor", { author: "basil" })
     await g.advance(LOOKED)
-    expect([on, rowsOf(g, id).filter((row) => row.group === "On your list")]).toEqual([["basil"], []] as never)
+    expect([refusal(taken), rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual([`denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
+  })
+
+  test("after the head's refused remove, the same author's approval is still held for the person", async () => {
+    const { g, head: lead, starts } = await seen()
+    await lead.call("reviewers.addAuthor", { author: "kim-okafor" })
+    await lead.call("reviewers.removeAuthor", { author: "kim-okafor" })
+    const reviewer = starts().find((one) => one.brief === briefOf(LINK, null, false))?.tendy
+    if (reviewer === undefined) throw new Error("no Reviewer started for #7")
+    const as = g.tendOf(reviewer)
+    await read(g, as, 1)
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
+    const approved = await as.call("review.post", { verdict: "approve", words: "Reads well." })
+    expect([approved.kind, reviewsSent(g)]).toEqual(["done", []] as never)
+  })
+
+  test("a Reviewer, and a Tendy that heads no garden, cannot take an author off either, and the list is unchanged", async () => {
+    const { g, head: lead, lead: id, starts } = await seen()
+    await lead.call("reviewers.addAuthor", { author: "basil" })
+    const reviewer = starts()[0]?.tendy
+    if (reviewer === undefined) throw new Error("no Reviewer started")
+    const other = g.wear("lead")
+    expect(g.carry(idOf(other), "lead", "reviewers").kind).toBe("done")
+    const [byReviewer, byOther] = await Promise.all([g.tendOf(reviewer).call("reviewers.removeAuthor", { author: "basil" }), other.call("reviewers.removeAuthor", { author: "basil" })])
+    await g.advance(LOOKED)
+    expect([byReviewer.kind, refusal(byOther), rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual(["refused", `denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
   })
 
   test("a login never seen as an author here, or a bot, is refused, naming who can be picked", async () => {
