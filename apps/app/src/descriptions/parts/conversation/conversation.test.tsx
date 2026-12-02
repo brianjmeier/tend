@@ -145,6 +145,39 @@ test("a pan stops with 48 px of what the canvas holds in the open part: above th
   ])
 })
 
+const NOTES = [
+  'root = Stack("stack", [Conversation("Talk", [plan, beds, shelf])])',
+  'plan = Card([Title("Fern\'s long plan"), Markdown("Sow the shelf before the frost.")])',
+  'beds = Card([Title("The beds"), Table("Beds", ["Bed", "State"], [["Moss", "Sown"]], false)])',
+  'shelf = Card([Title("The shelf")])',
+].join("\n")
+
+const NOTE_BOXES: readonly { readonly words: string; readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } }[] = [
+  { words: "Fern's long plan", box: { x: 0, y: 0, width: 720, height: 1400 } },
+  { words: "The beds", box: { x: 0, y: 1424, width: 720, height: 300 } },
+  { words: "The shelf", box: { x: 0, y: 1748, width: 720, height: 120 } },
+]
+
+test("on a board of notes, a wheel up brings the top of a note taller than the pane back into the open part, and a wheel down still keeps the last note's foot 48 px in it", () => {
+  const { view, scroll } = drawnOf(1000, fixture(), NOTES)
+  scroll.extent = { width: 720, height: 1868 }
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-zoom")) return { x: 12, y: 546, width: 170, height: 30 }
+    if (element.hasAttribute("data-tendy-press")) return { x: 936, y: 536, width: 48, height: 48 }
+    if (element.hasAttribute("data-bubble")) return { x: 600, y: 16, width: 384, height: 504 }
+    if (element.hasAttribute("data-card")) return { x: 14, y: 1470, width: 692, height: 200 }
+    const note = element.hasAttribute("data-kit-card") ? NOTE_BOXES.find((one) => element.textContent?.startsWith(one.words)) : undefined
+    return note === undefined ? { x: 0, y: 0, width: 0, height: 0 } : note.box
+  }
+  const canvas = canvasOf(view)
+  opened(view)
+  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 1400, deltaMode: 0 })
+  fireEvent.wheel(canvas, { deltaX: 0, deltaY: -20000, deltaMode: 0 })
+  const up = cameraOf(view).y
+  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 40000, deltaMode: 0 })
+  expect([up, cameraOf(view).y]).toEqual([546 - 48, 48 - 1868])
+})
+
 test("a drag on the ground pans, and two fingers pinch about their middle", () => {
   const { view } = drawnAt(1000, fixture())
   const canvas = canvasOf(view)
