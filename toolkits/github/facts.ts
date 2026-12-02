@@ -20,7 +20,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state isDraft mergeable reviewDecision
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
-      commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } } } }
+      commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
@@ -65,6 +65,8 @@ export type PullState = "open" | "closed" | "merged"
 const PULL_STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as const satisfies Readonly<Record<string, PullState>>
 
 export type Ci = "green" | "red" | "running"
+
+export type CheckSeen = { readonly name: string; readonly by: string | null; readonly ci: Ci }
 
 export type Decision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
 
@@ -118,6 +120,7 @@ export type PrFacts = {
   readonly ci: Ci | null
   readonly passedChecks: readonly string[]
   readonly failedChecks: readonly string[]
+  readonly checks: readonly CheckSeen[] | null
   readonly requestedReviewers: readonly string[]
   readonly reviews: readonly Review[]
   readonly dismissals: readonly Dismissal[]
@@ -218,23 +221,24 @@ export const dismissal: Decoder<Dismissal | null> = {
 }
 
 export type Check =
-  | { readonly kind: "run"; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null }
-  | { readonly kind: "status"; readonly context: string; readonly state: string }
+  | { readonly kind: "run"; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null; readonly by: string | null }
+  | { readonly kind: "status"; readonly context: string; readonly state: string; readonly by: string | null }
 
 const check: Decoder<Check> = {
   decode: (value, where, refuse) => {
     const typed = shape<{ readonly __typename: string }>({ __typename: text }).decode(value, where, refuse)
     if (typed.__typename === "StatusContext") {
-      const status = shape<{ readonly context: string; readonly state: string }>({ context: text, state: text }).decode(value, where, refuse)
-      return { kind: "status", ...status }
+      const status = shape<{ readonly context: string; readonly state: string; readonly creator: { readonly login: string } | null }>({ context: text, state: text, creator: absentOr(shape({ login: text }), null) }).decode(value, where, refuse)
+      return { kind: "status", context: status.context, state: status.state, by: status.creator?.login ?? null }
     }
-    const run = shape<{ readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null }>({
+    const run = shape<{ readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null; readonly checkSuite: { readonly app: { readonly slug: string } | null } | null }>({
       name: text,
       status: text,
       conclusion: absentOr(text, null),
       startedAt: absentOr(text, null),
+      checkSuite: absentOr(shape({ app: absentOr(shape({ slug: text }), null) }), null),
     }).decode(value, where, refuse)
-    return { kind: "run", ...run }
+    return { kind: "run", name: run.name, status: run.status, conclusion: run.conclusion, startedAt: run.startedAt, by: run.checkSuite?.app?.slug ?? null }
   },
 }
 
@@ -364,13 +368,13 @@ export const compared: Decoder<number> = { decode: (value, where, refuse) => sha
 
 export const restRuns: Decoder<{ readonly total: number | null; readonly runs: readonly Check[] }> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly total_count: number | null; readonly check_runs: readonly { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at: string | null }[] }>({
+    const raw = shape<{ readonly total_count: number | null; readonly check_runs: readonly { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at: string | null; readonly app: { readonly slug: string } | null }[] }>({
       total_count: absentOr(whole, null),
-      check_runs: absentOr(list(shape({ name: text, status: text, conclusion: absentOr(text, null), started_at: absentOr(text, null) })), []),
+      check_runs: absentOr(list(shape({ name: text, status: text, conclusion: absentOr(text, null), started_at: absentOr(text, null), app: absentOr(shape({ slug: text }), null) })), []),
     }).decode(value, where, refuse)
     return {
       total: raw.total_count,
-      runs: raw.check_runs.map((run): Check => ({ kind: "run", name: run.name, status: run.status.toUpperCase(), conclusion: run.conclusion?.toUpperCase() ?? null, startedAt: run.started_at })),
+      runs: raw.check_runs.map((run): Check => ({ kind: "run", name: run.name, status: run.status.toUpperCase(), conclusion: run.conclusion?.toUpperCase() ?? null, startedAt: run.started_at, by: run.app?.slug ?? null })),
     }
   },
 }
@@ -413,16 +417,18 @@ const latestOf = (checks: readonly Check[]): ReadonlyMap<string, Check> => {
 
 const namesIn = (latest: ReadonlyMap<string, Check>, ci: Ci): readonly string[] => [...latest].filter(([, one]) => ciOfCheck(one) === ci).map(([name]) => name).sort()
 
-export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[] } => {
-  if (read === null) return { ci: null, passed: [], failed: [] }
-  if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [] }
+const seenOf = (one: Check): CheckSeen => ({ name: nameOf(one), by: one.by, ci: ciOfCheck(one) })
+
+export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[]; readonly checks: readonly CheckSeen[] | null } => {
+  if (read === null) return { ci: null, passed: [], failed: [], checks: null }
+  if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
   const latest = latestOf(read.contexts.checks)
-  if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red") }
-  return { ci: worst([...latest.values()].map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red") }
+  if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
+  return { ci: worst([...latest.values()].map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red"), checks: [...latest.values()].map(seenOf) }
 }
 
 export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null): PrFacts => {
-  const { ci, passed, failed } = ciOf(raw.commits.rollup)
+  const { ci, passed, failed, checks } = ciOf(raw.commits.rollup)
   const dismissals = raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ?? []
   return {
     id: raw.id,
@@ -449,6 +455,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     ci,
     passedChecks: passed,
     failedChecks: failed,
+    checks,
     requestedReviewers: raw.reviewRequests.flatMap((asked) => {
       const login = asked.requestedReviewer?.login ?? null
       return login === null ? [] : [login]
@@ -508,6 +515,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
   failedChecks: list(text),
+  checks: nullable(list(struct<CheckSeen>({ name: text, by: nullable(text), ci: words<Ci>(["green", "red", "running"]) }))),
   requestedReviewers: list(text),
   reviews: list(keptReview),
   dismissals: list(struct<Dismissal>({ review: text, by: nullable(keptAuthor), was: reviewState })),
@@ -517,7 +525,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks"> = { behindBase: null, decision: null, failedChecks: [] }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks"> = { behindBase: null, decision: null, failedChecks: [], checks: null }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),

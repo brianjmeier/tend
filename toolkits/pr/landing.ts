@@ -405,19 +405,33 @@ const nudgesOf = (facts: PrFacts, nudge: string): number => facts.comments.filte
 
 export const askedSince = (facts: PrFacts, nudge: string): boolean => facts.comments.some((comment) => comment.body.trim() === nudge && madeSinceHead(facts, comment.at))
 
-const askBot = async (tend: Tend, github: Client, ref: PrRef, before: PrFacts, body: string): Promise<Wrote> => {
-  const head = before.head
-  const unasked = wrote({ posted: null, done: `#${ref.number}: the review bot was already asked at ${short(head)}; nothing was posted` })
-  if (askedSince(before, body)) return unasked
-  const claimed = await change(tend, ref, (record) => ({ record: { ...record, nudged: head }, value: record.nudged !== head }))
+export type Claim = { readonly field: "nudged" | "asked"; readonly stamp: string; readonly done: string; readonly taken: string; readonly what: string }
+
+const stamped = (record: PrRecord, field: Claim["field"], stamp: string | null): PrRecord => (field === "nudged" ? { ...record, nudged: stamp } : { ...record, asked: stamp })
+
+export const postClaimed = async (tend: Tend, github: Client, ref: PrRef, before: PrFacts, body: string, claim: Claim): Promise<Wrote> => {
+  const claimed = await change(tend, ref, (record) => ({ record: stamped(record, claim.field, claim.stamp), value: record[claim.field] !== claim.stamp }))
   if (claimed.kind === "refused") return claimed
-  if (!claimed.value) return unasked
+  if (!claimed.value) return wrote({ posted: null, done: claim.taken })
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body }))
-  if (sent.kind === "read") return wrote({ posted: urlOf(sent.value), done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
+  if (sent.kind === "read") return wrote({ posted: urlOf(sent.value), done: claim.done })
   const after = await fresh(github, ref)
-  if (after.kind === "found" && nudgesOf(after.facts, body) > nudgesOf(before, body)) return wrote({ posted: null, done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
-  const released = await change(tend, ref, (record) => ({ record: record.nudged === head ? { ...record, nudged: null } : record, value: null }))
-  return released.kind === "refused" ? released : wroteRefusal(sent.fault, ref, "the comment asking the review bot")
+  if (after.kind === "found" && nudgesOf(after.facts, body) > nudgesOf(before, body)) return wrote({ posted: null, done: claim.done })
+  const released = await change(tend, ref, (record) => ({ record: record[claim.field] === claim.stamp ? stamped(record, claim.field, null) : record, value: null }))
+  return released.kind === "refused" ? released : wroteRefusal(sent.fault, ref, claim.what)
+}
+
+export const resolveClaim = (ref: PrRef, head: string): Claim => ({
+  field: "nudged",
+  stamp: head,
+  done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}`,
+  taken: `#${ref.number}: the review bot was already asked at ${short(head)}; nothing was posted`,
+  what: "the comment asking the review bot",
+})
+
+const askBot = (tend: Tend, github: Client, ref: PrRef, before: PrFacts, body: string): Promise<Wrote> => {
+  const claim = resolveClaim(ref, before.head)
+  return askedSince(before, body) ? Promise.resolve(wrote({ posted: null, done: claim.taken })) : postClaimed(tend, github, ref, before, body, claim)
 }
 
 export const resolveBot = async (tend: Tend, ref: PrRef, nudge: string): Promise<Wrote> => {

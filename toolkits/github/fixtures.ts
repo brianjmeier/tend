@@ -176,6 +176,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   ci: "green",
   passedChecks: ["unit"],
   failedChecks: [],
+  checks: null,
   requestedReviewers: [],
   reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)],
   dismissals: [],

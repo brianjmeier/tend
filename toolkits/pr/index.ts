@@ -5,7 +5,7 @@ import { endClaims } from "./claims"
 import { endHoldings } from "./holder"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { PULL_REQUESTS } from "./left"
-import { NUDGE_AFTER_SETTING } from "./nudge"
+import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
 import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
@@ -23,7 +23,7 @@ const LANDABLE_EVERY_MS = 60_000
 export default defineToolkit({
   id: "pr",
   name: PULL_REQUESTS,
-  settings: [...SETTINGS, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
+  settings: [...SETTINGS, BOT_ASK_SETTING, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
   tools: {
     ...readTools,

@@ -1,21 +1,24 @@
-import { refusal, text, type ListenerDeclaration, type Outcome, type Tend } from "tend"
+import { refusal, type ListenerDeclaration, type Outcome, type Tend } from "tend"
 
 import { client } from "../github/client"
+import type { PrFacts } from "../github/facts"
 import { markBar } from "./bar"
 import { heldByCaller, type Held } from "./holder"
 import { BOT_NUDGE } from "./landing"
-import { nudgeOnClock } from "./nudge"
+import { askOnClock, BOT_ASK, nudgeOnClock, settingOf } from "./nudge"
 import { fresh } from "./reads"
-import { readRecord } from "./record"
+import { readRecord, type PrRecord } from "./record"
 import { rulingsOf } from "./rulings"
 
 export const WATCH_LOOK_MS = 15 * 60_000
 
 const SETTLED: Outcome = { kind: "settled" }
 
-const nudgeOf = (tend: Tend): string => {
-  const read = tend.setting(BOT_NUDGE, text)
-  return read.kind === "value" ? read.value.trim() : ""
+const asksOnClock = (tend: Tend, held: Held, facts: PrFacts, record: PrRecord): Promise<Outcome> => {
+  const ask = settingOf(tend, BOT_ASK)
+  const resolve = settingOf(tend, BOT_NUDGE)
+  if (ask !== "") return askOnClock(tend, held, facts, record, ask, resolve)
+  return resolve === "" ? Promise.resolve(SETTLED) : nudgeOnClock(tend, held, facts, record, resolve)
 }
 
 const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
@@ -26,8 +29,7 @@ const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "failed", refusal: ruled.refusal }
   await markBar(tend, held, found.facts, ruled.rulings, kept.record)
-  const nudge = nudgeOf(tend)
-  return nudge === "" ? SETTLED : nudgeOnClock(tend, held, found.facts, kept.record, nudge)
+  return asksOnClock(tend, held, found.facts, kept.record)
 }
 
 const watchAll = async (tend: Tend, held: readonly Held[]): Promise<Outcome> => {

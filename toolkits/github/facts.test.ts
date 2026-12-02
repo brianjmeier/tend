@@ -60,7 +60,7 @@ describe("CI", () => {
     const posted = { __typename: "CheckRun", name: "unit", status: "IN_PROGRESS", conclusion: null, startedAt: "2026-01-01T10:00:00Z", checkSuite: { app: { slug: "ci-runner" } } }
     const status = { __typename: "StatusContext", context: "Review bot", state: "FAILURE", creator: { login: "review-bot[bot]" } }
     const { facts } = await read([detailOf(withChecks("PENDING", false, [posted, status, rerun]), { login: TEND })], [])
-    expect(Reflect.get(facts, "checks")).toEqual([
+    expect(facts.checks).toEqual([
       { name: "unit", by: "ci-runner", ci: "running" },
       { name: "Review bot", by: "review-bot[bot]", ci: "red" },
       { name: "adr-gate", by: null, ci: "green" },
@@ -71,7 +71,7 @@ describe("CI", () => {
   test("carry no list of checks where GitHub cut the page or named no check, so no one reads a part as the whole", async () => {
     const cut = await read([detailOf(withChecks("FAILURE", true, [rerun]), { login: TEND })], [])
     const rollupOnly = await read([detail(1, 1)], [])
-    expect([Reflect.get(cut.facts, "checks"), Reflect.get(rollupOnly.facts, "checks")]).toEqual([null, null])
+    expect([cut.facts.checks, rollupOnly.facts.checks]).toEqual([null, null])
   })
 
   test("a check page cut short names the failures it saw, and no check passed", async () => {

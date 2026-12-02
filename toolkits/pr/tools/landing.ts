@@ -1,12 +1,24 @@
-import { defineTool, refused, text, type Tend } from "tend"
+import { defineTool, refused, text, type Answer, type Tend } from "tend"
 
 import { autoMerge, BOT_NUDGE, draft, keep, liftGate, merge, MERGE_HOWS, mergeRules, ready, resolveBot, ruleMet, setGate } from "../landing"
+import { askBot, BOT_ASK, resolveWhenDue } from "../nudge"
+import type { PrRef } from "../reads"
 import { RULE_KINDS } from "../rules"
 import { answered, PR, refOf } from "./answers"
 
-const nudgeOf = (tend: Tend): string | null => {
-  const read = tend.setting(BOT_NUDGE, text)
+const settingOf = (tend: Tend, id: string): string | null => {
+  const read = tend.setting(id, text)
   return read.kind === "value" ? read.value : null
+}
+
+const unread = (id: string): Answer => refused("invalid", `the value chosen for ${id} does not read as text; choose it again in settings`)
+
+const resolving = async (tend: Tend, ref: PrRef): Promise<Answer> => {
+  const nudge = settingOf(tend, BOT_NUDGE)
+  const ask = settingOf(tend, BOT_ASK)
+  if (nudge === null) return unread(BOT_NUDGE)
+  if (ask === null) return unread(BOT_ASK)
+  return answered(ask.trim() === "" ? await resolveBot(tend, ref, nudge) : await resolveWhenDue(tend, ref, ask.trim(), nudge))
 }
 
 export const landingTools = {
@@ -64,13 +76,16 @@ export const landingTools = {
     onlyReads: false,
     call: async (tend, input) => answered(await autoMerge(tend, refOf(input), input.on)),
   }),
-  resolveBot: defineTool({
-    says: "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
+  askBot: defineTool({
+    says: "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. It posts only when the pull request is open with no conflicts, every check but the bot's own is green at the head, the bot's own check is not running, the head is as old as pr.botNudgeAfter, the bot has not reviewed the head and was not asked there; a failed answer is asked again 15 minutes after it, three asks at most. Where nothing is due it posts nothing and says why.",
     input: PR,
     onlyReads: false,
-    call: async (tend, input) => {
-      const nudge = nudgeOf(tend)
-      return nudge === null ? refused("invalid", `the value chosen for ${BOT_NUDGE} does not read as text; choose it again in settings`) : answered(await resolveBot(tend, refOf(input), nudge))
-    },
+    call: async (tend, input) => answered(await askBot(tend, refOf(input))),
+  }),
+  resolveBot: defineTool({
+    says: "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head. With pr.botAsk set it posts only after the bot's third failed answer at the head or its answer that it is rate limited; asked again where nothing is due it posts nothing and says why.",
+    input: PR,
+    onlyReads: false,
+    call: (tend, input) => resolving(tend, refOf(input)),
   }),
 }
