@@ -95,7 +95,7 @@ describe("the progress comment", () => {
     opened(g, 11)
     g.world.http.respond("PATCH", comment(11), posted(11))
     await report(fixer, "🌱 Tendy here, reading the diff")
-    await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "🌱 Tendy's done here: pushed the fix." })
+    await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "🌱 Tendy here. pushed the fix." })
     const ended = bodies(g)[1] ?? ""
     expect(ended.split("\n\n").slice(0, 2)).toEqual(["🌱 Tendy's done here: pushed the fix.", "reading the diff\npushed abc1234"])
   })
@@ -205,7 +205,7 @@ describe("a posted review", () => {
     const { g, reviewer } = await handed()
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 42, html_url: "u" }))
-    await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve", body: `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves. Ran the kettle tests.` })
+    await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve", body: "🌱 Tendy here. Ran the kettle tests." })
     const body = String((writesSent(g)[0]?.body as { readonly body: string }).body)
     expect(body.split("\n\n").slice(0, 2)).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "Ran the kettle tests."])
   })

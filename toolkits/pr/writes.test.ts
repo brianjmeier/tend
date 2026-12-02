@@ -207,7 +207,7 @@ describe("pr.reply", () => {
     answer(g.world.http, detail(1, 1))
     answer(g.world.http, REPLIED)
     g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
-    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "🌱 Tendy: leaving this one as it is. It holds." }, { outcome: "comment", body: "🌱 Tendy here. Thanks, all." }] })
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "🌱 Tendy: It holds." }, { outcome: "comment", body: "🌱 Tendy here. Thanks, all." }] })
     expect(sentBodies(g)).toEqual(["🌱 Tendy: leaving this one as it is. It holds.", "🌱 Tendy here. Thanks, all."])
   })
 
@@ -256,7 +256,7 @@ describe("pr.dismiss", () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
-    await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "Tendy here. Stale after the rebase." })
+    await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "🌱 Tendy here. Stale after the rebase." })
     expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
   })
 
