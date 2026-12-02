@@ -590,7 +590,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await step(ASKED(1, NO_COMMENT), 1)
     const refused = [...letters()]
     await step(ASKED(1, NO_COMMENT), 1)
-    expect([refused, readers(), letters().map((letter) => letter.split("\n")[1]?.split("; ")[1])]).toEqual([[], [], ["could not be read: its reader could not start (the role reader is not in this garden)"]] as never)
+    expect([refused, readers(), letters().map((letter) => letter.split("\n")[1]?.split("; ")[1])]).toEqual([[], [], ["could not be read: its reader could not start (no role is called reader: you can start builder, fixer, gardener or reviewer)"]] as never)
   })
 
   test("a reader whose model is held, that the daemon stopped, or whose turn ended with a finding it was told still unjudged owes that finding at once, saying why it could not be read", async () => {
