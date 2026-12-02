@@ -106,7 +106,7 @@ import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
-import { CANNOT_COMPACT, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
+import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -2014,6 +2014,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     )
   }
 
+  const compactItself = (tendy: TendyId, keep: string): Promise<Answer> =>
+    withRun<Answer>(
+      tendy,
+      (entry) => refused("gone", `${entry.name} has no run, so there is no conversation to compact`),
+      async (entry, conversation) => {
+        const refusal = await conversation.compactWhenSettled(keep)
+        return refusal === null ? done("compactsWhenTurnEnds", entry.id) : { kind: "refused", refusal }
+      },
+    )
+
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
@@ -2361,7 +2371,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     withdraw,
     steer,
     compact,
-    compactItself: async () => refused("invalid", CANNOT_COMPACT),
+    compactItself,
     resume,
     carryOn,
     state,
