@@ -260,11 +260,13 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return ran.ok ? null : unreached(remote, ran.stderr, signal)
   }
 
-  const find = async (at: string): Promise<Found | RepoFault> => {
+  const find = async (at: string, reaching: "local" | "remote"): Promise<Found | RepoFault> => {
     const listed = await recorded()
     if ("kind" in listed) return listed
     for (const [clone, record] of listed) {
       const kept = record.worktrees.find((each) => each.at === at)
+      const local = record.origin ?? record.remote
+      if (kept !== undefined && reaching === "local") return { clone, record: { ...record, origin: local }, kept, origin: local }
       if (kept !== undefined) {
         const now = await pinned(clone, record, null)
         if ("kind" in now) return now
@@ -403,13 +405,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return { kind: "worktrees", worktrees: listed.sort((a, b) => a.at.localeCompare(b.at)) }
   }
 
-  const unpinned = async (at: string): Promise<boolean> => {
-    const listed = await recorded()
-    return !("kind" in listed) && listed.some(([, record]) => record.origin === null && record.worktrees.some((each) => each.at === at))
-  }
-
-  const looked = async (at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault> => {
-    const found = await find(at)
+  const checkout = async (at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault> => {
+    const found = await find(at, "local")
     if ("kind" in found) return found
     const head = await headOf(found)
     if (typeof head !== "string") return head
@@ -423,7 +420,6 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return { kind: "checkout", checkout: { remote: found.origin, branch: found.kept.branch, changed: dirty, unpushed, ahead } }
   }
 
-  const checkout = async (at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault> => ((await unpinned(at)) ? serially(() => looked(at)) : looked(at))
 
   const forget = async (found: Found): Promise<void> => {
     const record = await readRecord(found.clone)
@@ -433,7 +429,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const removeWorktree = (at: string): Promise<{ readonly kind: "removed" } | RepoFault> =>
     serially(async () => {
-      const found = await find(at)
+      const found = await find(at, "local")
       if ("kind" in found) return found
       const where: Where = { kind: "clone", clone: found.clone }
       if (!(await present(found.kept))) {
@@ -455,7 +451,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const unpushed = (at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault> =>
     serially(async () => {
-      const found = await find(at)
+      const found = await find(at, "remote")
       if ("kind" in found) return found
       const head = await headOf(found)
       if (typeof head !== "string") return head
@@ -474,7 +470,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const push = (at: string, sent: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault> =>
     serially(async () => {
-      const found = await find(at)
+      const found = await find(at, "remote")
       if ("kind" in found) return found
       const head = await headOf(found)
       if (typeof head !== "string") return head
@@ -495,7 +491,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const squash = (at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault> =>
     serially(async () => {
-      const found = await find(at)
+      const found = await find(at, "local")
       if ("kind" in found) return found
       const head = await headOf(found)
       if (typeof head !== "string") return head
@@ -641,7 +637,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const move = (at: string, to: Branch, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
     serially(async () => {
-      const found = await find(at)
+      const found = await find(at, "remote")
       if ("kind" in found) return found
       if (!(await present(found.kept))) return { kind: "missing", path: at }
       const from = found.kept.branch
