@@ -10,6 +10,8 @@ import { frameShown, pageAt, pageOn } from "../../test-support/page"
 import { fakeScroll } from "../../test-support/scroll"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { openingOf } from "../shell/tabs"
+import { LIGHTS } from "../screen/lights"
+import { HOME_OPENING } from "../garden-app"
 
 afterEach(cleanup)
 
@@ -134,4 +136,22 @@ test("collapsed, the keybind opens Jump", async () => {
   await collapsed()
   await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
   expect(page().getByRole("combobox", { name: PALETTE_TITLE })).not.toBeNull()
+})
+
+test("with one tab the crumbs are lifted into the top row beside the arrows, so their middle is the row's middle and nothing hangs below it", async () => {
+  const scroll = fakeScroll()
+  scroll.boxOf = (element) => {
+    if (element.matches("[data-pane-steps]")) return { x: 14, y: 6, width: 58, height: 28 }
+    if (element.matches("h1, [data-page-title]")) return { x: 120, y: 33, width: 40, height: 14 }
+    return { x: 0, y: 26, width: 900, height: 28 }
+  }
+  pageAt("panes", HOME_OPENING, fixture(), scroll, {})
+  await frameShown()
+  const head = await waitFor(() => document.querySelector<HTMLElement>("[data-beside-steps]")!)
+  const row = document.querySelector<HTMLElement>("[data-pane-top]")!
+  expect([head.style.getPropertyValue("--head-lift"), row.style.getPropertyValue("--steps-drop"), row.className.includes("translate-y")]).toEqual(["20px", "", false])
+})
+
+test("the window buttons stand on the top row's middle: the pane starts 6 px down and its top row is 40 px tall", () => {
+  expect(LIGHTS.middle).toBe(6 + 40 / 2)
 })
