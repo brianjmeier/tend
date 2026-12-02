@@ -95,6 +95,12 @@ export default defineToolkit({
         return typeof place === "string" ? tend.startForked(input.role, input.brief, place, input.name) : place
       },
     },
+    forkedFrom: {
+      says: "Reads, a page at a time, the conversation you were forked from, up to your fork: the turns the person sees above your own first words. conversation is whose it was, forkedAt when you were forked, rows its turns oldest first, older the page before them or null. page is first for the page just before your fork, then the older the last answer gave; past the start of that conversation it reads on into the one your starter was forked from, if it was. Your program already holds these turns: read them to quote them exactly. It answers none when you started fresh.",
+      input: { page: "string" },
+      onlyReads: true,
+      call: async (tend, input) => tend.forkedFrom(input.page),
+    },
     peers: {
       says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
       input: {},

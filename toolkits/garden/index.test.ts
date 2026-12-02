@@ -11,7 +11,7 @@ import { WORDS } from "./words"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
+const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
 
 const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), role("helper", []), role("bare", [])] })
 
@@ -38,14 +38,14 @@ const beside = (tend: Tend, role: string, brief: string): Json => startUnder(ten
 const ROUTE_SAYS = "route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick."
 
 describe("a base toolkit", () => {
-  test("a role that picks nothing holds all thirteen of its tools, garden.machines and the three that moved among them, and one that picks garden.start does not load", () => {
+  test("a role that picks nothing holds all fourteen of its tools, garden.machines and the three that moved among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its own tools are about, fork, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start", () => {
+  test("its own tools are about, fork, forkedFrom, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "peers", "repositories"], true, ["garden.start", "garden.startOnce"]])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "forkedFrom", "peers", "repositories"], true, ["garden.start", "garden.startOnce"]])
   })
 })
 
