@@ -10356,7 +10356,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const set = await rpcAnswer(daemon, "settings.change", daemon.app, { garden: daemon.home, changes: [{ id: "roles.reader.models", value: [{ model: "lamp-small", effort: "low" }], was: runOf(listed, "reader")?.models.now ?? null }] })
     const took = await act(daemon, AS_FIXER, "pr.take", TAKEN)
     daemon.github.shown = shownPull("SUCCESS", [], [THREAD])
-    const handed = await act(daemon, AS_FIXER, "pr.read", { ...TAKEN, head: PR_HEAD, unread: ["thread:T1"] })
+    const handed = await act(daemon, AS_FIXER, "pr.read", { ...TAKEN, head: PR_HEAD, unread: ["thread:T1"], readAsNothing: [] })
     const reader = await until(async () => daemon.program.launches().filter((one) => String(one.route.program) === "lamp"), (seen) => seen.length > 0)
     await daemon.stop()
     expect([set.kind, took.kind, handed.kind]).toEqual(["done", "done", "done"])
