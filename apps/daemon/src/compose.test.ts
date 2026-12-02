@@ -6409,12 +6409,8 @@ const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations"
 const SHED_CARD = [
   "Change in Shed reviews:",
   "",
-  "- **Each role's toolkits here** (now none):",
-  "  - Gardener: Reviewers",
-  "  - Gardener: GitHub",
-  "  - Gardener: Review",
-  "- **The board each role starts from here** (now none):",
-  "  - Gardener: Reviewers desk",
+  "- **Each role's toolkits here**: Gardener: Reviewers, GitHub, Review (now none)",
+  "- **The board each role starts from here**: Gardener: Reviewers desk (now none)",
   "- **Automations**: On (now Off)",
   "- **Auto Review**: On (now Off)",
 ].join("\n")
