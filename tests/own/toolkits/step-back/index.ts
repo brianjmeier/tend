@@ -30,8 +30,6 @@ export const letterOf = (link: string, rounds: number, again: number): string =>
 
 export const noteNameOf = (pulled: Pull): string => ["carried", "on", ...`${pulled.owner} ${pulled.repo} ${pulled.number}`.toLowerCase().split(/[^a-z0-9]+/)].filter((word) => word !== "").join("-")
 
-export const releasedLetter = (link: string, note: string): string => `${link} is no longer yours, so the note \`${note}\` on your board, about carrying on with it, is done: take it off with \`board.unnote\`.`
-
 export const carriedWords = (link: string, again: number, note: string): string => `your pushes go through, and you are asked again if ${again} commits of ${link} draw a blocking review; take the note \`${note}\` off with \`board.unnote\` once ${link} is merged or closed.`
 
 const ADVISING ="When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
@@ -226,13 +224,7 @@ const counted = async (tend: Tend, me: TendyId, pulled: Pull, from: number): Pro
   return kept === "changed" ? told(tend, me, { key, kept: hold }) : settledBy(kept)
 }
 
-const released = async (tend: Tend, me: TendyId, at: KeptAs<Considering | CarriedOn>): Promise<Outcome> => {
-  if (at.kept.kind === "carried on") {
-    const mailed = await tend.mail(me, releasedLetter(at.kept.pull.link, noteNameOf(at.kept.pull)))
-    if (mailed.kind === "refused") return outcomeOf(mailed)
-  }
-  return settledBy((await tend.store.remove(at.key)).kind === "written" ? "changed" : "unkept")
-}
+const released = async (tend: Tend, at: KeptAs<Considering | CarriedOn>): Promise<Outcome> => settledBy((await tend.store.remove(at.key)).kind === "written" ? "changed" : "unkept")
 
 const asked = async (tend: Tend, me: TendyId, at: KeptAs<Advising>, proposal: string): Promise<Outcome> => {
   const name = getTendy(tend.roster(), me)?.name ?? me
@@ -246,7 +238,7 @@ const handed = async (tend: Tend, advisor: TendyId): Promise<Outcome> => outcome
 const worked = (tend: Tend, me: TendyId, work: Work): Promise<Outcome> => {
   if (work.kind === "count") return counted(tend, me, work.pull, work.from)
   if (work.kind === "tell") return told(tend, me, work.at)
-  if (work.kind === "release") return released(tend, me, work.at)
+  if (work.kind === "release") return released(tend, work.at)
   if (work.kind === "advise") return advised(tend, work.at)
   if (work.kind === "hand") return handed(tend, work.advisor)
   return asked(tend, me, work.at, work.at.kept.proposal ?? "")
@@ -277,17 +269,16 @@ const steppedBack = async (tend: Tend, at: KeptAs<Considering>): Promise<Answer>
   return answerOf(await advised(tend, { key: at.key, kept: hold }), done("steppedBack", at.kept.pull.link))
 }
 
-const noteOf = (name: string, at: Considering, why: string, again: number): string =>
-  `${at.rounds} commits of ${at.pull.link} drew a blocking review. Asked whether to step back from it, ${name} carried on:\n\n${quoted(why)}\n\nIt is asked again if ${again} commits draw a blocking review.`
+const noteOf = (name: string, at: Considering, why: string): string => `${at.rounds} commits of ${at.pull.link} drew a blocking review. Asked whether to step back from it, ${name} carried on:\n\n${quoted(why)}`
 
 const carried = async (tend: Tend, me: TendyId, at: KeptAs<Considering>, why: string): Promise<Answer> => {
   const again = againAt(tend, at.kept.rounds)
   if (typeof again !== "number") return refusedWith(again)
   const name = getTendy(tend.roster(), me)?.name ?? me
-  const noted = await tend.note(noteNameOf(at.kept.pull), `Carried on with ${at.kept.pull.link}`, noteOf(name, at.kept, why, again), "")
+  const noted = await tend.note(noteNameOf(at.kept.pull), `Carried on with ${at.kept.pull.link}`, noteOf(name, at.kept, why), "")
   if (noted.kind === "refused") return noted
   const failed = await answered(tend, at, { kind: "carried on", pull: at.kept.pull, rounds: at.kept.rounds, why })
-  return failed ?? done("carriedOn", `your pushes go through, and you are asked again if ${again} commits of ${at.kept.pull.link} draw a blocking review`)
+  return failed ?? done("carriedOn", carriedWords(at.kept.pull.link, again, noteNameOf(at.kept.pull)))
 }
 
 const consider = async (tend: Tend, input: { readonly pull: string; readonly take: Take; readonly why: string }): Promise<Answer> => {
@@ -324,7 +315,9 @@ const refusalOf = (hold: Hold): string | null => {
 
 const waiting = async (tend: Tend, call: GatedCall): Promise<string | null> => {
   if (call.gated.kind !== "tool" || call.gated.call !== "push.push" || tend.caller.kind !== "supervisor") return null
-  return (await keptFor(tend, tend.caller.owner)).map((one) => refusalOf(one.kept)).find((one) => one !== null) ?? null
+  const kept = (await keptFor(tend, tend.caller.owner)).map((one) => one.kept)
+  const first = [...kept.filter((one) => one.kind === "to consider"), ...kept.filter((one) => one.kind !== "to consider")]
+  return first.map(refusalOf).find((one) => one !== null) ?? null
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {

@@ -246,7 +246,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect((await g.tendOf(started).call("pr.leave", { ...ONE, why: "It landed." })).kind).toBe("done")
     await look(6)
     await look(6)
-    expect([letters().length, await g.keys("step-back"), boardText().includes(REASON), /\b(is|are|waits?|will)\b/.test(boardText().split("\n").find((line) => line.includes(REASON)) ?? "")]).toEqual([1, [], true, false] as never)
+    expect([letters().length, await g.keys("step-back"), boardText().includes(REASON), /\b(is|are|waits?|will|asked again)\b/.test(boardText().split("\n").find((line) => line.includes(REASON))?.replace(REASON, "") ?? "")]).toEqual([1, [], true, false] as never)
   })
 
   test("two pull requests waiting at once are answered apart: one stepped back, one carried on, and the push refusal names the one that still waits", async () => {
