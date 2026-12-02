@@ -34,6 +34,10 @@ describe("the texts a Tendy reads about Tend", () => {
     expect(WORDS.find((one) => one.word === "garden")!.says).toContain("Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it.")
   })
 
+  test("garden says a garden with no repository of its own is given one with garden.chooseRepository, and only a chosen one is the person's to change", () => {
+    expect(WORDS.find((one) => one.word === "garden")!.says).toContain("A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board.")
+  })
+
   test("every toolkit.tool they name in backticks is a tool a shipped toolkit has", () => {
     expect(TEXTS.flatMap(named).filter((call) => !TOOLS.has(call))).toEqual([])
   })
