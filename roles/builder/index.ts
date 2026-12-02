@@ -90,6 +90,7 @@ export default defineRole({
     "board.resolve",
     "board.reopen",
     "board.add",
+    "board.sources",
     "board.show",
     "board.move",
     "board.remove",
