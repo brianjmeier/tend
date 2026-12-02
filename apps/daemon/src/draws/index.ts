@@ -1,4 +1,4 @@
-import { at as atCodec, decodeWith, drawnFromBefore, isRecord, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
+import { at as atCodec, decodeWith, drawnFromBefore, isRecord, isToolkitCard, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
 import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
@@ -79,8 +79,10 @@ const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kin
 
 const shows = (one: Fill, fill: Fill): boolean => one.at !== null && JSON.stringify([one.view, one.made]) === JSON.stringify([fill.view, fill.made])
 
+const sameSlot = (one: Fill, other: Fill): boolean => one.region === other.region && isToolkitCard(one.region, one.made) === isToolkitCard(other.region, other.made)
+
 const filled = (part: Part, fill: Fill, fresh: boolean): readonly Fill[] =>
-  part.draws.some((one) => one.region === fill.region) ? part.draws.map((one) => (one.region === fill.region && (fresh || !shows(one, fill)) ? { ...fill, since: one.since } : one)) : [...part.draws, fill]
+  part.draws.some((one) => sameSlot(one, fill)) ? part.draws.map((one) => (sameSlot(one, fill) && (fresh || !shows(one, fill)) ? { ...fill, since: one.since } : one)) : [...part.draws, fill]
 
 const pruned = (tendy: TendyId, part: Part): Part => ({ ...part, pages: part.pages.filter((kept) => part.draws.some((one) => pointsAt(one.view, tendy, kept.page))) })
 
@@ -228,11 +230,12 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const placed = place(tendy)
       if (placed.kind === "unknown") return { kind: "refused", answer: refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no board to press on`) }
       if (placed.kind === "ended") return { kind: "refused", answer: refused("gone", `${placed.name} has ended, so its board holds no press`) }
+      const shown = boardOf(writer.doc(), tendy)
+      const declared = shown !== null && shownRegions(shown.board).some((one) => one.id === given.region)
       const fill = sent()
         .filter((one) => one.tendy === tendy)
         .flatMap((one) => one.part.draws)
-        .find((one) => one.region === given.region)
-      const shown = boardOf(writer.doc(), tendy)
+        .find((one) => one.region === given.region && isToolkitCard(one.region, one.made) !== declared)
       const drawing = fill === undefined ? null : { presses: fillPresses(tendy, fill.view), drawnBy: fill.made }
       return heldPress(placed.name, shown === null ? { kind: "nothing" } : regionPresses(shownOn(tendy, shown.board), given.region, drawing), given, inputOf)
     },

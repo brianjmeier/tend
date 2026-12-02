@@ -33,6 +33,8 @@ export type Maker = { readonly kind: "tendy"; readonly tendy: TendyId } | { read
 
 export const maker = union<Maker>({ tendy: { tendy: TendyId }, toolkit: { toolkit: ToolkitId }, unknown: {} })
 
+export const isToolkitCard = (region: string, made: Maker): boolean => made.kind === "toolkit" && made.toolkit === region
+
 const UNKNOWN_MAKER: Maker = { kind: "unknown" }
 
 const keptWithout = (value: unknown, field: string, kept: unknown): unknown => (isRecord(value) && !Object.hasOwn(value, field) ? { ...value, [field]: kept } : value)

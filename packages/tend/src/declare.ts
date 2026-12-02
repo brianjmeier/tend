@@ -147,10 +147,12 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
 
 const UNCRITICAL = 'is missing: a setting says whether a Tendy\'s change to it waits for the person\'s press, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }'
 
+const MISSHAPEN_CRITICAL = 'must be null when a Tendy\'s change to it is written at once, or why it waits for the person\'s press, like critical: { why: "it posts reviews in your name" }'
+
 const criticalOf = (critical: unknown, field: string, fault: Fault): Critical => {
   if (critical === undefined) return fault(field, UNCRITICAL)
   if (critical === null) return null
-  if (!isRecord(critical) || Object.keys(critical).length !== 1) return fault(field, UNCRITICAL)
+  if (!isRecord(critical) || Object.keys(critical).length !== 1) return fault(field, MISSHAPEN_CRITICAL)
   return { why: oneLine(critical.why, `${field}.why`, fault) }
 }
 

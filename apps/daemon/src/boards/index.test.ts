@@ -110,7 +110,7 @@ describe("a kept board", () => {
     const on = await bench()
     const id = await proposalOf(on, HOME_BOARD, running, PERSON)
     const board = on.board(HOME)
-    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "settings"])
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks"])
     expect(board.proposals).toEqual([{ id, edit: { kind: "add", region: running }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }])
     expect(id).toStartWith("proposal-")
     expect(ids(shownRegions(board))).toContain("running")
@@ -130,7 +130,7 @@ describe("a kept board", () => {
     const second = await proposalOf(on, { kind: "tendy", tendy: HOME }, pantry, PERSON)
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first, second])
     expect(await on.boards.lock({ kind: "tendy", tendy: HOME })).toEqual({ kind: "changed" })
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings", "running", "pantry"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running", "pantry"])
   })
 
   test("Home's subject is the root's board, read at use: with no root heard it is refused in words and nothing is written, and once heard it is the root's", async () => {
@@ -201,7 +201,7 @@ describe("a kept board", () => {
     const second = await proposalOf(on, HOME_BOARD, pantry, BY_FERN)
     expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "changed" })
     const board = on.board(HOME)
-    expect([ids(board.template.regions), board.proposals.map((one) => one.id)]).toEqual([["gardens", "asks", "settings", "pantry"], [first]])
+    expect([ids(board.template.regions), board.proposals.map((one) => one.id)]).toEqual([["gardens", "asks", "pantry"], [first]])
     expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(on.touches()).toBe(3)
   })
@@ -230,7 +230,7 @@ describe("a kept board", () => {
     await proposalOf(on, HOME_BOARD, pantry, PERSON)
     expect(await on.boards.discard(HOME_BOARD)).toEqual({ kind: "changed" })
     const board = on.board(HOME)
-    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "settings", "running"])
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "running"])
     expect(board.proposals).toEqual([])
   })
 
@@ -239,7 +239,7 @@ describe("a kept board", () => {
     await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }, PERSON)
     await on.boards.lock(FERN_BOARD)
     expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "running"])
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
   })
 
   test("a Tendy's terminal has no board, and a change to it is refused in words", async () => {
@@ -319,7 +319,7 @@ describe("a kept board", () => {
     expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept as never, []])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
-    expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "settings", "running"]])
+    expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "running"]])
   })
 
   test("a kept board with a region naming a component this version does not draw reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
@@ -330,7 +330,7 @@ describe("a kept board", () => {
     expect(troublesOf(on.board(HOME), CORE)).toEqual([{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings", "queue", "running"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "queue", "running"])
   })
 
   test("a kept proposal to add a region naming a component this version does not draw reads with its board: that region is in trouble, the board is not its starter, and once the proposal is dropped the board changes", async () => {
@@ -341,7 +341,7 @@ describe("a kept board", () => {
     expect(await on.boards.drop(HOME_BOARD, "p-queue")).toEqual({ kind: "changed" })
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings", "running"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running"])
   })
 
   test("the person adds a component a toolkit declared to a live board as one region, kept by its name alone; a name nothing declares is refused naming the loaded ones", async () => {

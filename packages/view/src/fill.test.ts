@@ -73,7 +73,7 @@ describe("the board filled for Home", () => {
   test("is Home's Tendy's board, its regions in reading order, every core source bound", () => {
     expect(home.of).toBe(JUNIPER)
     expect(home.id).toBe("board.home")
-    expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "databases", "settings"])
+    expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "databases"])
     expect(home.layout).toEqual({ kind: "locked" })
     expect(ids(viewOf(home, "gardens", "tendies").tendies)).toEqual([
       [MOSS, [TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED]],

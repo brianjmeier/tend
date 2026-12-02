@@ -3,7 +3,8 @@ import { useState } from "react"
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
-import type { Act, AskView, Data } from "../../../../../../packages/view/src/index"
+import { toolkitCardsOf } from "../../../../../../packages/view/src/fill"
+import type { Act, AskView, Data, DrawingView } from "../../../../../../packages/view/src/index"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
@@ -11,10 +12,11 @@ import { drawn } from "../drawing"
 import { AlertMark, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
 import { Card } from "../../card"
+import { DrawingCard } from "../../region-kinds/regions"
 
 type Reach = "own" | "inside"
 
-type Waiting = { readonly own: readonly AskView[]; readonly inside: readonly AskView[] }
+type Waiting = { readonly cards: readonly DrawingView[]; readonly own: readonly AskView[]; readonly inside: readonly AskView[] }
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -26,7 +28,7 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
   if (tendy === null) return null
   const own = [tendy.id, ...helpersOf(live.data, tendy.id)]
   const asksOf = (ids: readonly TendyId[]) => ids.flatMap((id) => tendyAsks(live.data, id, live.now))
-  return { own: asksOf(own), inside: reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own))) : [] }
+  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), own: asksOf(own), inside: reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own))) : [] }
 }
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
@@ -50,10 +52,13 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
 
 function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Live }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
-  if (waiting.own.length + waiting.inside.length === 0) return null
+  if (waiting.cards.length + waiting.own.length + waiting.inside.length === 0) return null
   const isOpen = (ask: AskView, at: number) => at === 0 || opened.has(ask.key)
   return (
     <section data-asks="" className="flex min-w-0 flex-col gap-3">
+      {waiting.cards.map((card) => (
+        <DrawingCard key={card.drawing.kind === "view" ? card.drawing.on.region : card.maker ?? ""} title={null} view={card} />
+      ))}
       {waiting.own.map((ask, at) => (
         <Card key={ask.key} tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
           {isOpen(ask, at) ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} onAct={live.act} />}

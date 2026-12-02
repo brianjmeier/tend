@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { AskId, TendyId, type Ask, type AskField, type AskReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { AskId, RegionId, TendyId, type Ask, type AskField, type AskReply, type Question } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
@@ -149,4 +149,19 @@ test("on a touch screen each question waiting further in is a line at least 40 p
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
   const lines = [...view.container.querySelectorAll("[data-need]")]
   expect(lines.map((line) => boxHeightPx(line, PHONE_LIGHT) >= 40)).toEqual([true, true])
+})
+
+test("a card a toolkit drew in the region named for it stands with the asks on any board, its words and presses whole and what each press runs folded", () => {
+  const card: Data["drawn"][number] = {
+    by: WREN,
+    region: RegionId.spelled("settings"),
+    view: { kind: "card", items: [{ kind: "prose", markdown: "Change in Linden:\n\n- **Automations**: On (now Off)" }, { kind: "press", label: "Change 1 setting", tool: "settings.change", input: { garden: WREN, changes: [] }, open: [], glyph: "play" }, { kind: "press", label: "Drop", tool: "settings.change", input: { garden: WREN, changes: [] }, open: [], glyph: "trash" }] },
+    made: { kind: "toolkit", toolkit: "settings" as never },
+    at: "2026-11-11T11:00:00Z",
+  }
+  const data = fixture()
+  const { view } = drawnLiveAt(GARDEN_TEMPLATE, { ...data, drawn: [...data.drawn, card] }, WREN)
+  const asks = view.container.querySelector("[data-asks]") as HTMLElement
+  const presses = within(asks).getAllByRole("button").map((one) => one.textContent)
+  expect([within(asks).getByText("Automations").closest("[data-drawing-card]") !== null, presses.includes("Change 1 setting"), presses.includes("Drop"), presses.filter((one) => one === "Show what this runs").length, asks.querySelector("[data-runs]")]).toEqual([true, true, true, 2, null])
 })

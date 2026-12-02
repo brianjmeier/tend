@@ -28,6 +28,7 @@ import {
   type At,
   type Decoder,
   type Maker,
+  isToolkitCard,
   type BoundRegion,
   type ComponentCatalogue,
   type ComponentId,
@@ -322,6 +323,22 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   return { header, details: { tendy: owner.id, state, standing: standingOf(owner.standing, now) }, running, holds }
 }
 
+const toolkitMakerIn = (data: Data, toolkit: string): string => {
+  const named = data.tendies.flatMap((tendy) => tendy.holds?.toolkits ?? []).find((one) => one.toolkit === toolkit)
+  return `the ${named?.name ?? toolkit} toolkit`
+}
+
+export const toolkitCardsOf = (data: Data, tendy: TendyId, now: number): readonly DrawingView[] => {
+  const owner = data.tendies.find((one) => one.id === tendy)
+  if (owner === undefined) return []
+  return data.drawn
+    .filter((drawn) => drawn.by === tendy && drawn.made.kind === "toolkit" && isToolkitCard(drawn.region, drawn.made) && drawn.view.kind !== "page")
+    .map((drawn) => {
+      const maker = toolkitMakerIn(data, drawn.region)
+      return { by: owner.name, maker, line: drawnLineOf(maker, null, false, drawn.at, now), drawing: { kind: "view", pieces: piecesOf(drawn.view, "folded"), on: { board: { kind: "tendy", tendy }, region: RegionId.spelled(drawn.region) } } }
+    })
+}
+
 export const fillBoard: FillBoard = (subject, board, data, now) => {
   const owner = tendyOf(data, subject)
   const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf } = lookupsOf(data, now, owner)
@@ -365,8 +382,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const makerOf = (made: Maker): string | null => {
     if (made.kind === "tendy") return made.tendy === homeId ? HOME_NAME : (byId.get(made.tendy)?.name ?? null)
     if (made.kind === "unknown") return null
-    const named = data.tendies.flatMap((tendy) => tendy.holds?.toolkits ?? []).find((one) => one.toolkit === made.toolkit)
-    return `the ${named?.name ?? made.toolkit} toolkit`
+    return toolkitMakerIn(data, made.toolkit)
   }
 
   const addedBy = (region: Region): string | null => {
@@ -380,7 +396,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   }
 
   const drawnOn = (region: Region): DrawingView | null => {
-    const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
+    const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id && !isToolkitCard(each.region, each.made))
     if (drawn === undefined) return null
     const maker = makerOf(drawn.made)
     return { by: owner.name, maker, line: drawnLineOf(maker, addedBy(region), drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region, drawn.made) }

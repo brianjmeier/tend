@@ -9,7 +9,7 @@ import type { GardenRefusal } from "./tend"
 
 export const SETTINGS_REGION = "settings"
 
-export const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card on your board, with one press. You are told when they press it, or when nothing could be written because a value moved since."
+export const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card with your asks, and presses Change to write it or Drop. You are told which they pressed, or when nothing could be written because a value moved since."
 
 export type Changer = { readonly kind: "page" } | { readonly kind: "card" } | { readonly kind: "tendy"; readonly tendy: TendyId }
 

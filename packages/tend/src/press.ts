@@ -1,4 +1,4 @@
-import { bindsSource, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type Region, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, isToolkitCard, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type Region, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
@@ -27,7 +27,7 @@ const publisherOf = (source: string): Maker => {
 
 export const regionPresses = (shown: BoardShown, region: RegionId, drawing: Drawing): Shown => {
   const presses = pressesIn(shown, region)
-  if (presses.kind === "none") return NOTHING
+  if (presses.kind === "none") return drawing !== null && isToolkitCard(region, drawing.drawnBy) ? drawnPresses(drawing) : NOTHING
   if (presses.kind === "unkept") return presses
   if (presses.kind === "drawn") return drawnPresses(drawing)
   return { kind: "placed", placed: presses.presses.map((one) => ({ press: one.press, drawnBy: publisherOf(one.source) })) }
@@ -120,20 +120,10 @@ const proposedFillable = (board: GardenBoard, region: RegionId): boolean => boar
 const proposedByItself = (board: GardenBoard, tendy: TendyId): readonly RegionId[] =>
   board.proposals.flatMap((one) => (one.edit.kind === "add" && one.by.kind === "tendy" && one.by.tendy === tendy && filledByTendy(one.edit.region) ? [one.edit.region.id as RegionId] : []))
 
-const ownerOf = (region: Region): string | null => {
-  if (!bindsSource(region) || region.source.name !== "garden.drawing") return null
-  const [owner, ...named] = String(region.source.params.drawing).split(".")
-  return named.length === 0 ? null : owner!
-}
-
-const filledBy = (made: Maker) => (region: Region): boolean => {
-  const owner = ownerOf(region)
-  return filledByTendy(region) && (owner === null || (made.kind === "toolkit" && made.toolkit === owner))
-}
-
 export const fillable = (board: GardenBoard, tendy: TendyId, made: Maker): readonly RegionId[] => {
-  const kept = board.template.regions.filter(filledBy(made)).map((one) => one.id as RegionId)
-  return [...kept, ...proposedByItself(board, tendy).filter((one) => !kept.includes(one))]
+  const kept = board.template.regions.filter(filledByTendy).map((one) => one.id as RegionId)
+  const card = made.kind === "toolkit" ? [made.toolkit as string as RegionId] : []
+  return [...kept, ...proposedByItself(board, tendy).filter((one) => !kept.includes(one)), ...card]
 }
 
 export const regionRefusal = (name: string, board: GardenBoard, tendy: TendyId, region: RegionId, made: Maker): string | null => {

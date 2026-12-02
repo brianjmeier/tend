@@ -6415,7 +6415,7 @@ const SHED_CARD = [
   "- **Auto Review**: On (now Off)",
 ].join("\n")
 
-const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card on your board, with one press. You are told when they press it, or when nothing could be written because a value moved since."
+const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card with your asks, and presses Change to write it or Drop. You are told which they pressed, or when nothing could be written because a value moved since."
 
 const homeTendyIn = async (): Promise<Shed> => {
   const daemon = await buildersOn(await scratch(), NONE, await shedCode())
@@ -8019,7 +8019,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     await daemon.stop()
     expect(boardOn(first.data, home).proposals).toEqual([])
     expect(boardOn(waiting.data, home).proposals.map((one) => one.id)).toEqual([proposal])
-    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "settings"])
+    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks"])
     expect(locked.body).toEqual({ kind: "changed" })
     expect(after.sequence).toBeGreaterThan(waiting.sequence)
     expect(boardOn(after.data, home).template.regions).toContainEqual(alwaysRunning)
@@ -8038,7 +8038,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     await daemon.stop()
     expect(gone.body).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(discarded.body).toEqual({ kind: "changed" })
-    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "settings", "pantry"], []])
+    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "pantry"], []])
   })
 
   test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {
@@ -8070,7 +8070,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const { data } = await firstData(daemon)
     await daemon.stop()
     expect(boardOn(data, builder).template.regions.map((one) => one.id)).toEqual(["canvas", "asks", "conversation", "running"])
-    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "settings", "running"])
+    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "running"])
     expect(settings.body).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
   })
 

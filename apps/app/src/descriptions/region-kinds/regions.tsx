@@ -894,7 +894,7 @@ function CardHead({ name, line, end }: { readonly name: string; readonly line: s
   )
 }
 
-function DrawingCard({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
+export function DrawingCard({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
   const drawing = view.drawing
   const name = useDrawingNamer()(title, drawing)
   const bar: PageBar = (end, under) => (
