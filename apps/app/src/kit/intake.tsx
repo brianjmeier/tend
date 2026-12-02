@@ -44,7 +44,7 @@ export function Intake({
       <div className="mt-[10px] flex flex-col gap-3">
         {children}
         {notice === null ? null : (
-          <div role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("text-meta", NOTICE_LOOK[notice.tone])}>
+          <div role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("whitespace-pre-line text-meta", NOTICE_LOOK[notice.tone])}>
             {notice.words}
           </div>
         )}
