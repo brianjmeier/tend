@@ -77,6 +77,16 @@ const shownBy = ({ kept, moved, extent, pane }: Viewed): Camera => {
 
 const movedTo = (was: Viewed, camera: Camera): Viewed => ({ ...was, kept: keptOf(camera, was.pane), moved: camera })
 
+const resized = (was: Viewed, pane: Size, extent: Size, shift: Point): Viewed => {
+  const still = shift.x === 0 && shift.y === 0
+  if (still && sameSize(was.pane, pane) && sameSize(was.extent, extent)) return was
+  if (still) return { ...was, pane, extent, moved: sameSize(was.pane, pane) ? was.moved : null }
+  if (was.kept === null || was.pane.width === 0) return { ...was, pane, extent, moved: null }
+  const shown = shownBy(was)
+  const camera = { scale: shown.scale, x: shown.x - shift.x, y: shown.y - shift.y }
+  return { ...was, pane, extent, kept: keptOf(camera, pane), moved: camera }
+}
+
 const sameMeasured = (one: Measured, other: Measured): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 const EDGE_PX = 12
@@ -291,10 +301,14 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const element = ground.current
     const content = world.current
     if (element === null || content === null) return
+    const stood = { at: scroll.box(element, element.ownerDocument.documentElement) }
     const read = (): void => {
       const size = scroll.size(element)
       const measured = reachOf(scroll.place(content), cardsOn(content).filter((card) => card.element.hasAttribute("data-wide")).map((card) => scroll.box(card.element, content)))
-      setViewed((was) => (sameSize(was.pane, size) && sameSize(was.extent, measured) ? was : { ...was, pane: size, extent: measured, moved: sameSize(was.pane, size) ? was.moved : null }))
+      const at = scroll.box(element, element.ownerDocument.documentElement)
+      const shift = { x: at.x - stood.at.x, y: at.y - stood.at.y }
+      stood.at = at
+      setViewed((was) => resized(was, size, measured, shift))
     }
     read()
     const around = element.parentElement
