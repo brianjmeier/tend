@@ -77,11 +77,13 @@ const TroublesContext = createContext<Troubles | null>(null)
 
 export const TroublesIn = TroublesContext.Provider
 
-export type Failing = { readonly kind: "in place" } | { readonly kind: "the window"; readonly home: () => void }
+export type Failing = { readonly kind: "in place" } | { readonly kind: "the window"; readonly home: () => void } | { readonly kind: "the root" }
 
 export const IN_PLACE: Failing = { kind: "in place" }
 
-const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
+export const AT_ROOT: Failing = { kind: "the root" }
+
+export const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
 
 const PRESSES_SHOWN_TALL = "flex flex-wrap items-center gap-2 touch:[&>button]:min-h-[calc(44px*var(--unscale))]"
 

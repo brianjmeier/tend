@@ -41,6 +41,7 @@ import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
 import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./overlay/switch"
 import { OverlayApp } from "./overlay/overlay-app"
+import { START_LIMIT_MS, startDrawn, type StartPorts } from "./start/first-paint"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
 import { screensOf, type Screens } from "./screen/screen"
 import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen"
@@ -184,43 +185,62 @@ const litIn = (shell: Shell | null): Lit => {
   return full === null ? UNLIT : { kind: "lit", full }
 }
 
-const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<void> => {
+const startPorts: StartPorts = { clock, limitMs: START_LIMIT_MS, said: (line, error) => console.error(line, error), draw: drawn }
+
+const machinePainted = (): void => paintedOn.paint(paintedOn.machineDark() ? "dark" : "light")
+
+const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
   const main = shell !== null && boardOfQuery(window.location.search) === null
   const updates = commands === null || !main ? null : updatesPortOf(commands)
-  const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
-  const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
-  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(litIn(shell))))
+  machinePainted()
+  startDrawn(
+    startPorts,
+    async () => {
+      const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
+      const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
+      return { appearance, overlay }
+    },
+    ({ appearance, overlay }) => garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(litIn(shell))),
+  )
 }
 
-const startOverlay = async (shell: Shell): Promise<void> => {
+const startOverlay = (shell: Shell): void => {
   const said = (why: unknown): void => console.error(why)
   const client = bindingsOf(shell, browserBindings(pageClient()), said).client
   const tray = trayIn(window, said)
-  const appearance = await keptAppearance({ ...appearanceKept(client.call), ...paintedOn })
   if (tray === null) return
   document.documentElement.dataset.overlay = ""
-  drawn(<OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />)
+  machinePainted()
+  startDrawn(
+    startPorts,
+    () => keptAppearance({ ...appearanceKept(client.call), ...paintedOn }),
+    (appearance) => <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />,
+  )
 }
 
-const startPhone = async (links: Links): Promise<void> => {
+const startPhone = (links: Links): void => {
   const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)
   const { appearance: followed } = phoneWordsFor(named.device)
-  const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn })
   const opening = openingFor(browserWindows)
   const screens = screensUnder(UNLIT)
-  drawn(
-    <PhoneApp
-      keep={storageKeep(window.localStorage, PAIRING_KEY)}
-      reach={{ lines: realLines, crypto: systemCryptography, clock }}
-      ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
-      named={named}
-      links={links}
-      clock={clock}
-      every={every}
-      garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, null, reach, screens)}
-    />,
+  machinePainted()
+  startDrawn(
+    startPorts,
+    () => keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn }),
+    (appearance) => (
+      <PhoneApp
+        keep={storageKeep(window.localStorage, PAIRING_KEY)}
+        reach={{ lines: realLines, crypto: systemCryptography, clock }}
+        ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
+        named={named}
+        links={links}
+        clock={clock}
+        every={every}
+        garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, null, reach, screens)}
+      />
+    ),
   )
 }
 
