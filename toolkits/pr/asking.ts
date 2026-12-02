@@ -1,4 +1,4 @@
-import { decodeWith, list, refusal, struct, text, type Answer, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, list, refusal, struct, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { callerOf, linkOf, type Held } from "./holder"
@@ -12,25 +12,39 @@ const TOLD_AT_MOST = 200
 
 const SETTLED: Outcome = { kind: "settled" }
 
-type Asked = { readonly head: string; readonly asked: readonly string[] }
+type AskedOne = { readonly login: string; readonly reviews: readonly string[] }
 
-const asked = struct<Asked>({ head: text, asked: list(text) })
+type Asked = { readonly asked: readonly AskedOne[] }
+
+const asked = struct<Asked>({ asked: list(struct<AskedOne>({ login: text, reviews: list(text) })) })
+
+const NONE: Asked = { asked: [] }
 
 const askedKey = (pull: Held): string => `asking:${keyOf(pull)}`
 
-const askedAt = async (tend: Tend, pull: Held, head: string): Promise<readonly string[]> => {
-  const kept = decodeWith(asked, await tend.store.get(askedKey(pull)))
-  return kept.kind === "decoded" && kept.value.head === head ? kept.value.asked : []
+const askedOf = (kept: Json | null): Asked => {
+  const read = decodeWith(asked, kept)
+  return read.kind === "decoded" ? read.value : NONE
 }
 
 const among = (logins: readonly string[], login: string): boolean => logins.some((one) => sameReviewer(one, login))
 
+const reviewsBy = (facts: PrFacts, login: string): readonly string[] => facts.reviews.filter((review) => sameReviewer(review.by.login, login)).map((review) => review.id)
+
+const askedAgain = (facts: PrFacts, before: AskedOne): boolean =>
+  !before.login.includes("/") && facts.reviews.some((review) => sameReviewer(review.by.login, before.login) && review.head !== facts.head && !before.reviews.includes(review.id))
+
+const dueFor = (facts: PrFacts, record: Asked, login: string): boolean => {
+  const before = record.asked.find((one) => sameReviewer(one.login, login)) ?? null
+  return before === null || askedAgain(facts, before)
+}
+
 const ofThisOwner = (pull: Held, login: string): boolean => !login.includes("/") || sameReviewer(login.slice(0, login.indexOf("/")), pull.owner)
 
-const dueOf = (pull: Held, facts: PrFacts, listed: readonly string[], already: readonly string[]): readonly string[] => {
+const dueOf = (pull: Held, facts: PrFacts, listed: readonly string[], record: Asked): readonly string[] => {
   const reviewed = facts.reviews.filter((review) => review.head === facts.head).map((review) => review.by.login)
-  const skipped = [facts.author.login, ...facts.requestedReviewers, ...reviewed, ...already]
-  return listed.filter((login) => ofThisOwner(pull, login) && !among(skipped, login))
+  const skipped = [facts.author.login, ...facts.requestedReviewers, ...reviewed]
+  return listed.filter((login) => ofThisOwner(pull, login) && !among(skipped, login) && dueFor(facts, record, login))
 }
 
 const checksAllow = (facts: PrFacts, now: number, afterMs: number | null): boolean => {
@@ -60,21 +74,20 @@ const tellOnce = async (tend: Tend, me: TendyId, entry: string, words: string): 
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "the request waits to be let through")
 
-const keepAsked = async (tend: Tend, pull: Held, head: string, now: readonly string[]): Promise<string | null> => {
+const keepAsked = async (tend: Tend, pull: Held, facts: PrFacts, now: readonly string[]): Promise<string | null> => {
   const kept = await tend.store.update(askedKey(pull), (was) => {
-    const read = decodeWith(asked, was)
-    const before = read.kind === "decoded" && read.value.head === head ? read.value.asked : []
-    return { head, asked: [...before, ...now] }
+    const before = askedOf(was).asked.filter((one) => !among(now, one.login))
+    return { asked: [...before, ...now.map((login) => ({ login, reviews: [...reviewsBy(facts, login)] }))] }
   })
   return kept.kind === "written" ? null : `${linkOf(pull)}: Tend asked ${together(now)} and could not keep that it did`
 }
 
 const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts, listed: readonly string[]): Promise<string | null> => {
   if (!ready(tend, facts)) return null
-  const due = dueOf(pull, facts, listed, await askedAt(tend, pull, facts.head))
+  const due = dueOf(pull, facts, listed, askedOf(await tend.store.get(askedKey(pull))))
   if (due.length === 0) return null
   const answer = await tend.call("pr.requestReview", { owner: pull.owner, repo: pull.repo, number: pull.number, reviewers: [...due] })
-  if (answer.kind === "done") return keepAsked(tend, pull, facts.head, due)
+  if (answer.kind === "done") return keepAsked(tend, pull, facts, due)
   const why = whyOf(answer)
   return tellOnce(tend, me, `${keyOf(pull)}: ${why}`, `Tend did not ask ${together(due)} to review ${linkOf(pull)} from the person's list of reviewers: ${why}`)
 }
