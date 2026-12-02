@@ -1868,12 +1868,12 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
   const entries = (within: Element): readonly string[] => [...within.querySelectorAll("[data-entry-key]")].map((one) => one.textContent ?? "")
   const own = (log: HTMLElement): Element => [...log.querySelectorAll("[data-entry-key]")].find((one) => one.closest("[data-above]") === null)!
 
-  test("Fern's turns are drawn above Moss's first message, quieter, under one line naming Fern and when it was forked; Fern's name opens Fern", async () => {
+  test("Fern's turns are drawn above Moss's first message, quieter, ending on one line at the join that names Fern and when Moss was forked, and nothing at the part's top; Fern's name opens Fern", async () => {
     const { acts } = talking({ "tendies.above": () => pageOf(FERN, "Fern", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
     const part = await body().findByRole("region", { name: "Fern's conversation" })
     const log = body().getByRole("log", { name: "Transcript with Moss" })
     const line = part.querySelector("[data-above-line]")!
-    expect([line.textContent, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Forked at 11:00 AM from the conversation ofFern", ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
+    expect([line.textContent, part.lastElementChild === line, part.firstElementChild === line, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Forked from Fern at 11:00 AM", true, false, ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
     fireEvent.click(within(part).getByRole("button", { name: "Fern" }))
     expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: FERN } }])
   })
@@ -1918,7 +1918,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     expect([before, asked, entries(part), body().queryByRole("button", { name: "Load earlier messages" })]).toEqual([[null], [null, { fork: MOSS, row: 60 }], ["10:30 AMShelves come first.", "10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], null])
   })
 
-  test("a fork of a fork draws Fern's part, then Moss's part, then its own", async () => {
+  test("a fork of a fork draws Fern's part, then Moss's part, then its own, each join with its own line, and each name opens its Tendy", async () => {
     const script: Script = {
       "tendies.above": (input) => ((input as { readonly at: unknown }).at === null ? pageOf(MOSS, "Moss", MOSSES, 0, { fork: MOSS, row: 2 }) : pageOf(FERN, "Fern", FERNS, 0, null)),
     }
@@ -1927,6 +1927,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     fireEvent.click(await body().findByRole("button", { name: "Load earlier messages" }))
     await body().findByRole("region", { name: "Fern's conversation" })
     const parts = [...document.querySelectorAll("[data-above]")].map((one) => one.getAttribute("aria-label"))
-    expect(parts).toEqual(["Fern's conversation", "Moss's conversation"])
+    const lines = [...document.querySelectorAll("[data-above-line]")].map((one) => one.textContent)
+    expect([parts, lines]).toEqual([["Fern's conversation", "Moss's conversation"], ["Moss forked from Fern at 11:00 AM", "Forked from Moss at 11:00 AM"]])
   })
 })

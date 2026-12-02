@@ -743,7 +743,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                       gone={gone}
                       shown={(line) => (
                         <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
-                          <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} />
+                          <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} onAct={onAct} />
                         </div>
                       )}
                     />

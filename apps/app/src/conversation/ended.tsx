@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import type { ArchivedLine, TendyId } from "../../../../packages/protocol/src/index"
 import { endedWords, NOT_KEPT } from "../../../../packages/view/src/archive"
-import type { Data } from "../../../../packages/view/src/index"
+import type { Acts, Data } from "../../../../packages/view/src/index"
 import { Press } from "../kit/primitives"
 import { outcomeOf, picksOf } from "../outcome"
 import { NO_BACK, TranscriptView } from "../transcript/transcript"
@@ -43,9 +43,10 @@ export type EndedTalkProps = {
   readonly now: number
   readonly viewer: ViewerClock
   readonly onRestore: () => void
+  readonly onAct: Acts
 }
 
-export function EndedTalk({ client, line, data, now, viewer, onRestore }: EndedTalkProps) {
+export function EndedTalk({ client, line, data, now, viewer, onRestore, onAct: _onAct }: EndedTalkProps) {
   const { transcript: kept, history: paged, earlier, gap, pin } = useEndedTranscript(client, line.id)
   const programs = useProgramsOf(client, line)
   const transcript = programs.kind === "reading" ? { kind: "reading" as const } : kept
