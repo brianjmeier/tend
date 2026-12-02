@@ -2,7 +2,7 @@ import { refusal, type ListenerDeclaration, type Outcome, type Tend } from "tend
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
-import { askListed } from "./asking"
+import { askAgain } from "./asking"
 import { markBar } from "./bar"
 import { heldByCaller, type Held } from "./holder"
 import { BOT_NUDGE } from "./landing"
@@ -30,7 +30,7 @@ const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "failed", refusal: ruled.refusal }
   await markBar(tend, held, found.facts, ruled.rulings, kept.record)
-  const outcomes = [await asksOnClock(tend, held, found.facts, kept.record), await askListed(tend, held, found.facts)]
+  const outcomes = [await asksOnClock(tend, held, found.facts, kept.record), await askAgain(tend, held, found.facts)]
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
