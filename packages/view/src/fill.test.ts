@@ -1233,6 +1233,14 @@ describe("a region of a source or a component that takes parameters", () => {
     ]).toEqual([null, null, { machine: "devbox", since: heardAt(2 * 60_000 + 1) }, { machine: "devbox", since: null }, null])
   })
 
+  test("a machine gone quiet is said once on the board, by the first list in reading order that read, not by a list whose read failed nor by the lists after it", () => {
+    const since = new Date(FIXTURE_NOW - 10 * 60_000).toISOString()
+    const far = mossWith([shows("done", KIND, 5, { kind: "done" }), shows("todo", KIND, 4, { kind: "todo" }), shows("later", KIND, 3, { kind: "later" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "failed", why: "the shelf is locked" })], "devbox")
+    const moss = filled({ ...far, machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: since, reach: { kind: "trying" }, redials: true }] }, opened(MOSS))
+    const quietIn = (region: string): unknown => (listIn(moss, region, ["list"]) as { readonly view: { readonly read: { readonly quiet: unknown } } }).view.read.quiet
+    expect([quietIn("later"), quietIn("todo"), quietIn("done")]).toEqual([null, { machine: "devbox", since }, null])
+  })
+
   test("a region that waits on the person as a change to the layout draws its rows with no press, and says they can be pressed once the layout is locked", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }] }
