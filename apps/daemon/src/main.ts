@@ -5,7 +5,7 @@ import { ADAPTERS } from "../../../packages/programs/src/adapters"
 import { lines } from "../../../packages/programs/src/lines"
 import type { BuildId } from "../../../packages/protocol/src/index"
 import * as tendSdk from "../../../packages/tend/src/index"
-import { gitRepo } from "../../../packages/repo/src/real"
+import { GITHUB, gitRepo } from "../../../packages/repo/src/real"
 import { parseMachineId, type MachineId } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose"
@@ -197,7 +197,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       isolate: runsAgain(itself, [ISOLATE_FLAG]),
       build: realBuild(`${resolve(flags.under)}/builds`, { modules: { tend: tendSdk }, point: pointsAt(world.files, held) }),
       report,
-      repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env)),
+      repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env), GITHUB),
       worktrees: resolve(flags.worktrees),
       holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
       machine,

@@ -7,7 +7,7 @@ import { worktreeActs } from "../../apps/daemon/src/worktrees/acts"
 import { faultWords, worktrees, type CheckedOut, type Released } from "../../apps/daemon/src/worktrees/index"
 import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index"
 import { parseRemote, type Remote, type Worktree } from "../../packages/repo/src/index"
-import { gitRepo } from "../../packages/repo/src/real"
+import { GITHUB, gitRepo } from "../../packages/repo/src/real"
 import { localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
@@ -194,7 +194,7 @@ const check = async (given: Given): Promise<number> => {
   const world = watched(realWorld(), sent)
   const tmp = `${tmpdir()}/push-pr-check-${process.pid}`
   const reach = gitReach(world.env)
-  const repo = gitRepo(world, `${tmp}/repos`, () => reach)
+  const repo = gitRepo(world, `${tmp}/repos`, () => reach, GITHUB)
   const kept = worktrees(repo, world.files, `${tmp}/worktrees`)
   if ("kind" in kept) {
     console.log(`the worktrees cannot live under ${tmp}: ${kept.why}`)

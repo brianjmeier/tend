@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
-import { gitRepo } from "../../../../packages/repo/src/real"
+import { GITHUB, gitRepo } from "../../../../packages/repo/src/real"
 import { parseBranch, parseRefName, type Branch, type Command, type CommitId, type RefName } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { worktrees, type CheckedOut, type Worktrees } from "./index"
@@ -49,7 +49,7 @@ const served = async (): Promise<{ readonly remote: Remote; readonly bare: strin
   const first = await git(["--git-dir", bare, "commit-tree", tree, "-m", "first"], ROOT, "")
   await git(["--git-dir", bare, "update-ref", "refs/heads/main", first], ROOT, "")
   const root = join(ROOT, "tendies")
-  const made = worktrees(gitRepo(world, join(ROOT, "tend"), () => [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]]), world.files, root)
+  const made = worktrees(gitRepo(world, join(ROOT, "tend"), () => [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]], GITHUB), world.files, root)
   if ("kind" in made) throw new Error(made.why)
   return { remote: parseRemote(`file://${bare}`) as Remote, bare, kept: made, root }
 }

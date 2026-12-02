@@ -23,7 +23,7 @@ import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Channel, Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo, type FakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../packages/repo/src/index"
-import { gitRepo } from "../../../packages/repo/src/real"
+import { GITHUB, gitRepo } from "../../../packages/repo/src/real"
 import type { Data } from "../../../packages/view/src/index"
 import { dataReader, errorFrame, type Line } from "../../../packages/client/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
@@ -6325,11 +6325,11 @@ const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Re
   const remote = `file://${bare}`
   const under = await scratch()
   const world = helperStandIn(realWorld())
-  const repo = over(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]]))
+  const repo = over(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]], GITHUB))
   const root = `${under}/worktrees`
   if (orphan !== null) {
     await writeFile(`${under}/tend-daemon-folder`, "")
-    const left = worktrees(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]]), world.files, root)
+    const left = worktrees(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]], GITHUB), world.files, root)
     if ("kind" in left) throw new Error(left.why)
     const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch }, null)
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
@@ -6616,7 +6616,7 @@ const keeperCode = async (): Promise<string> => {
   return code
 }
 
-const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]])
+const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]], GITHUB)
 
 const keeperPair = async (): Promise<Severable> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, "yolo", "dialing")
 

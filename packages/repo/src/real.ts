@@ -123,7 +123,11 @@ const handedOn = (reach: Pairs): Pairs => {
   return [...reach, ...OWN]
 }
 
-export const gitRepo = (world: Pick<World, "processes" | "files">, under: string, reach: () => Pairs): Repo => {
+export type Origins = { readonly web: string; readonly ssh: string; readonly cli: string }
+
+export const GITHUB: Origins = { web: "https://github.com", ssh: "github.com", cli: "gh" }
+
+export const gitRepo = (world: Pick<World, "processes" | "files">, under: string, reach: () => Pairs, origins: Origins): Repo => {
   const { processes, files } = world
   handedOn(reach())
   let queue: Promise<unknown> = Promise.resolve()
