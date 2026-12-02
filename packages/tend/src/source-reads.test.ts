@@ -68,9 +68,9 @@ describe("what a source's reads leave held, and when it is read next", () => {
     const read = heldAfter(null, good, START)
     expect([mayReadAgain(null, START), mayReadAgain(resting, START + 10_000), mayReadAgain(resting, START + MINUTE), mayReadAgain(read, START + AGAIN_GAP_MS - 1), mayReadAgain(read, START + AGAIN_GAP_MS)]).toEqual([
       { kind: "read" },
-      { kind: "resting", until: START + MINUTE },
+      { kind: "resting", until: stamp(START + MINUTE) },
       { kind: "read" },
-      { kind: "soon", tried: START },
+      { kind: "soon", tried: stamp(START) },
       { kind: "read" },
     ])
   })

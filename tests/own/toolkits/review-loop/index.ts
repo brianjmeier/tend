@@ -8,7 +8,7 @@ export { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpull
 
 export const READY_LOOK_MS = 120_000
 
-export const FLOW_EVERY_MS = 10_000
+export const FLOW_EVERY_MS = 60_000
 
 const HEAD = ['root = Stack("stack", [head, flow, talk])', "head = Head([strips])", "strips = Strips()", 'flow = Region("flow")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
 

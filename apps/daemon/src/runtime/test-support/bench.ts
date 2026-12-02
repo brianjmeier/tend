@@ -545,7 +545,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => up.looking.published().find((one) => one.name === name)?.value ?? null,
-    again: async (): Promise<AgainAnswer> => ({ kind: "refused", words: "Again is not built" }),
+    again: (garden, source, params): Promise<AgainAnswer> => up.looking.again(garden, { name: source, params }),
     reading: (garden, source, params): SourceRead | null => up.looking.readings(garden, [{ name: source, params }]).find((one) => sourceKey(one.source) === sourceKey({ name: source, params }))?.read ?? null,
     teach: taught.teach,
     asks: () => up.asks.open(),

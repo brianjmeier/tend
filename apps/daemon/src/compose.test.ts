@@ -8569,7 +8569,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: { marks: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("marks")) ?? [] } },
+  publishes: { marks: { shape: "list", every: 60000, read: async (tend) => (await tend.store.get("marks")) ?? [] } },
   base: false,
   supervises: null,
   parts: {},
@@ -8740,7 +8740,7 @@ export default defineRole({
     const before = await stepped(daemon, clock, (marks) => marks.length >= 1, 120_000)
     const taken = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.takeRole", input: { role: "minder" } })).body
     const changedAt = clock.now()
-    const after = (await stepped(daemon, clock, (marks) => marks.filter((mark) => mark.at > changedAt).length >= 4, 240_000)).filter((mark) => mark.at > changedAt)
+    const after = (await stepped(daemon, clock, (marks) => marks.filter((mark) => mark.at > changedAt).length >= 4, 240_000)).filter((mark) => mark.at > changedAt).slice(0, 4)
     await daemon.stop()
     expect([taken, before.map((mark) => [mark.who, mark.role])]).toEqual([done("role", "minder"), [[watcher, "watcher"]]])
     expect([after.map((mark) => [mark.who, mark.role]), after.map((mark) => Math.round((mark.at - after[0]!.at) / 45_000))]).toEqual([[[watcher, "minder"], [watcher, "minder"], [watcher, "minder"], [watcher, "minder"]], [0, 1, 2, 3]])
@@ -8775,7 +8775,7 @@ export default defineToolkit({
       },
     },
   ],
-  publishes: { beats: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("beats")) ?? [] } },
+  publishes: { beats: { shape: "list", every: 60000, read: async (tend) => (await tend.store.get("beats")) ?? [] } },
   base: false,
   supervises: null,
   parts: {},
@@ -8904,8 +8904,8 @@ export default defineToolkit({
     },
   ],
   publishes: {
-    marks: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("marks")) ?? [] },
-    beats: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("beats")) ?? [] },
+    marks: { shape: "list", every: 60000, read: async (tend) => (await tend.store.get("marks")) ?? [] },
+    beats: { shape: "list", every: 60000, read: async (tend) => (await tend.store.get("beats")) ?? [] },
   },
   base: false,
   supervises: null,

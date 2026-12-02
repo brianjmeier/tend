@@ -1,4 +1,4 @@
-import type { Json, TimedRead } from "../../protocol/src/index"
+import type { AgainAnswer, Json, SourceBinding, TimedRead } from "../../protocol/src/index"
 import { stampOf } from "../../world/src/index"
 
 export const LONGEST_WAIT_MS = 30 * 60_000
@@ -18,8 +18,6 @@ export const restsOf = (error: unknown): number | null => {
 export type ReadOutcome = { readonly kind: "read"; readonly value: Json } | { readonly kind: "failed"; readonly why: string; readonly rests: number | null }
 
 export type HeldRead = { readonly read: TimedRead; readonly failures: number; readonly tried: number; readonly rests: number | null }
-
-export type Again = { readonly kind: "read" } | { readonly kind: "resting"; readonly until: number } | { readonly kind: "soon"; readonly tried: number }
 
 const failedSince = (was: TimedRead | null, now: number): string => (was === null || was.kind === "read" ? stampOf(now) : was.since)
 
@@ -41,9 +39,16 @@ export const nextReadAt = (held: HeldRead | null, every: number, last: number): 
   return Math.max(last + waited, held?.rests ?? last)
 }
 
-export const mayReadAgain = (held: HeldRead | null, now: number): Again => {
+export const mayReadAgain = (held: HeldRead | null, now: number): AgainAnswer => {
   if (held === null) return { kind: "read" }
-  if (held.rests !== null && held.rests > now) return { kind: "resting", until: held.rests }
-  if (now - held.tried < AGAIN_GAP_MS) return { kind: "soon", tried: held.tried }
+  if (held.rests !== null && held.rests > now) return { kind: "resting", until: stampOf(held.rests) }
+  if (now - held.tried < AGAIN_GAP_MS) return { kind: "soon", tried: stampOf(held.tried) }
   return { kind: "read" }
 }
+
+const givenWords = (binding: SourceBinding): string => {
+  const given = Object.entries(binding.params).map(([name, value]) => `${name}=${value}`)
+  return given.length === 0 ? binding.name : `${binding.name} with ${given.join("&")}`
+}
+
+export const notShownWords = (binding: SourceBinding, garden: string): AgainAnswer => ({ kind: "refused", words: `${givenWords(binding)} is on no region of ${garden}'s board, so there is nothing to read again` })

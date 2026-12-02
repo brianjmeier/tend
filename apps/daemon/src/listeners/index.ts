@@ -1,11 +1,11 @@
-import { isRecord, sourceKey, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
 import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
 import { sourceName, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
-import { heldAfter, type HeldRead } from "../../../../packages/tend/src/source-reads"
+import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../../../../packages/tend/src/source-reads"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
 import { stampOf, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -50,6 +50,7 @@ export type Listeners = {
   changed(): void
   boardsChanged(): void
   readShown(source: string): void
+  again(garden: TendyId, source: SourceBinding): Promise<AgainAnswer>
   stop(): void
 }
 
@@ -269,12 +270,14 @@ export const listeners = (options: ListenersOptions): Listeners => {
     return typeof kept === "number" ? kept : (since.get(unit.key) ?? firstSeen(unit))
   }
 
+  const heldOf = (unit: Publishing | GardenReading): HeldRead | null => (unit.kind === "publish" ? everyone.get(unit.named) : kept.get(unit.key))?.held ?? null
+
   const arm = (key: string, last: number): void => {
     clock.clearTimeout(timers.get(key))
     timers.delete(key)
     const unit = units.get(key)
     if (stopped || unit === undefined) return
-    const due = last + unit.every
+    const due = unit.kind === "listener" ? last + unit.every : nextReadAt(heldOf(unit), unit.every, last)
     timers.set(
       key,
       clock.setTimeout(() => fire(key, due), Math.max(0, due - clock.now())),
@@ -377,7 +380,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const outcome = await readSource(clock, unit.named, hands.toolkit(garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, {}))
     if (units.get(unit.key) === undefined) return
     keepHeld(everyone, unit.named, heldAfter(everyone.get(unit.named)?.held ?? null, outcome, clock.now()))
-    if (outcome.kind === "failed") report(`the last value of ${unit.named} is kept`, new Error(outcome.why))
+    if (outcome.kind === "failed") report(`${unit.named} could not be read, so its last value is kept`, new Error(outcome.why))
     arm(unit.key, last)
   }
 
@@ -417,6 +420,22 @@ export const listeners = (options: ListenersOptions): Listeners => {
       const one = found.published.readsFor.kind === "garden" ? kept.get(readingKey(garden, source)) : everyone.get(source.name)
       return one === undefined ? [] : [{ source, every: found.published.every, read: one.held.read }]
     })
+  }
+
+  const againUnit = (garden: TendyId, source: SourceBinding): Publishing | GardenReading | null => {
+    const shown = shows().some((one) => one.garden === garden && one.sources.some((each) => sourceKey(each) === sourceKey(source)))
+    const unit = [...units.values()].find((one) => (one.kind === "reading" && one.key === readingKey(garden, source)) || (one.kind === "publish" && one.named === source.name))
+    return shown && unit !== undefined && unit.kind !== "listener" ? unit : null
+  }
+
+  const again = async (garden: TendyId, source: SourceBinding): Promise<AgainAnswer> => {
+    const unit = againUnit(garden, source)
+    if (unit === null) return notShownWords(source, lookup.now().entries.find((entry) => entry.id === garden)?.name ?? garden)
+    const may = mayReadAgain(heldOf(unit), clock.now())
+    if (may.kind !== "read") return may
+    if (unit.kind === "reading") await readFor(unit, clock.now())
+    if (unit.kind === "publish") await read(unit, clock.now())
+    return may
   }
 
   const drop = (key: string): void => {
@@ -503,6 +522,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     reload,
     changed: follow,
     boardsChanged: showing,
+    again,
     readShown: (source) => readEach([...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && unit.named === source)),
     stop: () => {
       stopped = true

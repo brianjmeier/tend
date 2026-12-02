@@ -135,7 +135,7 @@ import {
 } from "../ports"
 import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { heldAfter, type HeldRead } from "../source-reads"
+import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
@@ -1396,7 +1396,31 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return [...ofToolkits, ...ofReadings, ...ofWearers, ...ofPicked, ...ofSources]
   }
 
-  const dueAt = (unit: Unit): number => (lastLook.get(unit.key) ?? unit.since) + unit.every
+  const heldOf = (unit: Unit): HeldRead | null => {
+    if (unit.kind === "publish") return everyone.get(unit.name) ?? null
+    if (unit.kind === "reading") return readings.get(unit.key) ?? null
+    return null
+  }
+
+  const dueAt = (unit: Unit): number => {
+    const last = lastLook.get(unit.key) ?? unit.since
+    if (unit.kind === "listener") return last + unit.every
+    return nextReadAt(heldOf(unit), unit.every, last)
+  }
+
+  const againFor = async (garden: TendyId, source: string, params: Params): Promise<AgainAnswer> => {
+    await showing()
+    const binding = { name: source, params }
+    const catalogue = { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) }
+    const shown = readsOf(boardOf(garden), catalogue).some((one) => sourceKey(one) === sourceKey(binding))
+    const unit = units().find((one) => (one.kind === "reading" && one.key === `read:${garden}:${sourceKey(binding)}`) || (one.kind === "publish" && one.name === source))
+    if (!shown || unit === undefined) return notShownWords(binding, entryOf(garden).name)
+    const may = mayReadAgain(heldOf(unit), now())
+    if (may.kind !== "read") return may
+    lastLook.set(unit.key, now())
+    await lookAt(unit)
+    return may
+  }
 
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
@@ -1564,9 +1588,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     reading: (garden, source, params) => {
       const key = `read:${garden}:${sourceKey({ name: source, params })}`
-      return units().some((unit) => unit.key === key) ? (readings.get(key)?.read ?? null) : null
+      if (units().some((unit) => unit.key === key)) return readings.get(key)?.read ?? null
+      return everyone.get(source)?.read ?? null
     },
-    again: async () => ({ kind: "refused", words: "Again is not built" }),
+    again: againFor,
     sources: toolSources,
     choose,
     clone: (remote) => void clones.add(remote),

@@ -49,7 +49,7 @@ import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { aboveAnswer, pageOf } from "./forked-from"
-import type { ReadOutcome } from "./source-reads"
+import { restsOf, type ReadOutcome } from "./source-reads"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -570,7 +570,7 @@ export const readSource = (timers: Timers, named: string, opening: Opening, read
     TOOL_DEADLINE_MS,
     withTend(opening, read).then(
       (value): ReadOutcome => ({ kind: "read", value }),
-      (error: unknown): ReadOutcome => ({ kind: "failed", why: unreadWords(named, error), rests: null }),
+      (error: unknown): ReadOutcome => ({ kind: "failed", why: unreadWords(named, error), rests: restsOf(error) }),
     ),
     (): ReadOutcome => ({ kind: "failed", why: lateReadWords(named), rests: null }),
   )

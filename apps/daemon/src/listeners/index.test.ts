@@ -696,7 +696,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
-  test("a read that throws or runs past its deadline keeps the last value and is reported", async () => {
+  test("a read that throws or runs past its deadline keeps the last value and is reported, and after a failure the next read waits twice its every", async () => {
     const t = tallied()
     t.answer = async () => null
     const d = await daemonOf(tallyCode(t))
@@ -705,16 +705,18 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     }
     await stepped(d, MINUTE)
     t.read = () => new Promise(() => {})
-    await stepped(d, MINUTE)
+    await stepped(d, 2 * MINUTE)
     await jumped(d, TOOL_DEADLINE_MS)
     expect(valueOf(d, "tally.count")).toEqual({ n: 0 })
     expect(d.reports).toEqual([
-      "the last value of tally.count is kept: tally.count could not be read: the shelf is locked",
-      `the last value of tally.count is kept: tally.count did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`,
+      "tally.count could not be read, so its last value is kept: tally.count could not be read: the shelf is locked",
+      `tally.count could not be read, so its last value is kept: tally.count did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`,
     ])
     t.read = async () => ({ n: 9 })
-    await jumped(d, 0)
-    expect(valueOf(d, "tally.count")).toEqual({ n: 9 })
+    await stepped(d, 3 * MINUTE - 1)
+    const waited = valueOf(d, "tally.count")
+    await stepped(d, 1)
+    expect([waited, valueOf(d, "tally.count")]).toEqual([{ n: 0 }, { n: 9 }])
     await d.stop()
   })
 
@@ -839,7 +841,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     await d.stop()
   })
 
-  test("a read that throws or runs past its deadline is that reading failed, in words cut at 300 characters, read again only when it is next due", async () => {
+  test("a read that throws or runs past its deadline is that reading failed, in words cut at 300 characters, read again only when it is next due, twice its every after a failure", async () => {
     const shelf = shelved()
     const d = await daemonOf(notesCode(shelf))
     let tries = 0
@@ -853,7 +855,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     const thrown = readIn(d, HOME, [kept("todo")])
     const triedOnce = tries
     shelf.read = () => new Promise(() => {})
-    await stepped(d, MINUTE / 2)
+    await stepped(d, MINUTE + MINUTE / 2)
     await jumped(d, TOOL_DEADLINE_MS)
     expect([triedOnce, thrown, readIn(d, HOME, [kept("todo")])]).toEqual([
       1,

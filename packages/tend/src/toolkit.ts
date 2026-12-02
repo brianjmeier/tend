@@ -337,6 +337,11 @@ const SOURCE_PARAMS_WORDS = "must be a list of the parameters a region gives the
 const readsForOf = (published: PublishDeclaration, field: string, fault: Fault): ReadsFor =>
   "params" in published ? { kind: "garden", params: paramsOf(published.params, `${field}.params`, SOURCE_PARAMS_WORDS, fault) } : { kind: "everyone" }
 
+export const SOURCE_FLOOR_MS = 60_000
+
+const atLeastAMinute = (every: number, field: string, fault: Fault): number =>
+  every >= SOURCE_FLOOR_MS ? every : fault(field, `is ${every} ms, under the floor of ${SOURCE_FLOOR_MS} ms (${SOURCE_FLOOR_MS / 1000} s) a published value is read at most once in: write ${SOURCE_FLOOR_MS} or more`)
+
 const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, fault: Fault): readonly Published[] =>
   Object.keys(declared).map((name) => {
     const field = `publishes.${name}`
@@ -346,7 +351,7 @@ const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, 
     return {
       name: spelledAs(PublishedName, name, field, fault),
       shape,
-      every: often(published.every, `${field}.every`, fault),
+      every: atLeastAMinute(often(published.every, `${field}.every`, fault), `${field}.every`, fault),
       readsFor: readsForOf(published, field, fault),
       read,
     }

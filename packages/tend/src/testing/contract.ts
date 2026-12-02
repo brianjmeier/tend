@@ -743,7 +743,7 @@ export const published = (make: MakeBench): void => {
         name: "Shelf",
         settings: [],
         secrets: [],
-        tools: {},
+        tools: { look: { says: "Looks at the shelf.", input: {}, onlyReads: true, call: async () => done("looked", true) } },
         listens: [],
         publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => readOnce(tend, `kept ${params.kind}`) }, all: { shape: "list", every: MINUTE, read: (tend) => readOnce(tend, "all") } },
         base: false,
@@ -758,7 +758,7 @@ export const published = (make: MakeBench): void => {
         },
         ended: async () => {},
       })
-      return { kit, keeper: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) }
+      return { kit, keeper: defineRole({ id: "keeper", tools: ["shelf.look"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) }
     }
 
     const shelved = (): Shelf => ({ failing: null, rests: 0, read: [] })
@@ -821,8 +821,9 @@ export const published = (make: MakeBench): void => {
       const again = await b.again(garden, "shelf.kept", { kind: "todo" })
       const rests = new Date(start + 11 * MINUTE).toISOString()
       const held = b.reading(garden, "shelf.kept", { kind: "todo" })
+      const readAfter = keptMinutes(shelf, start).length
       await b.advance(7 * MINUTE)
-      expect([again, keptMinutes(shelf, start).length - read, held]).toEqual([{ kind: "resting", until: rests }, 0, { kind: "kept", value: { from: "kept todo", items: [] }, at: new Date(start).toISOString(), why: "shelf.kept could not be read: the shelf asked for quiet", since: new Date(start + MINUTE).toISOString(), rests }])
+      expect([again, readAfter - read, held]).toEqual([{ kind: "resting", until: rests }, 0, { kind: "kept", value: { from: "kept todo", items: [] }, at: new Date(start).toISOString(), why: "shelf.kept could not be read: the shelf asked for quiet", since: new Date(start + MINUTE).toISOString(), rests }])
       expect(keptMinutes(shelf, start)).toEqual([1, 11, 12])
     })
 
@@ -3845,14 +3846,14 @@ export const listedPresses = (make: MakeListingBench): void => {
       expect([answers.slice(0, 2).map((one) => refusedSaying(one, "press it again from the board")), answers[2], shelf.ran]).toEqual([[["invalid", true], ["invalid", true]], done("opened", { item: "top/d", drawnBy: byLedger }), ["top/d"]])
     })
 
-    test("a source read once for everyone whose last read failed keeps the rows it read last, and they hold no press until it reads again", async () => {
+    test("a source read once for everyone whose last read failed keeps the rows it read last, and they hold no press until it reads again, twice its every later", async () => {
       const { b, own } = await kept("counter")
       const before = await b.pressOn(own, pressing(0, "all/a"))
       shelf.failing = ["all"]
       await b.advance(MINUTE)
       const failed = await b.pressOn(own, pressing(0, "all/a"))
       shelf.failing = []
-      await b.advance(MINUTE)
+      await b.advance(2 * MINUTE)
       const again = await b.pressOn(own, pressing(0, "all/a"))
       expect([before.kind, refusedSaying(failed, "holds no press now: what it showed changed or could not be read again"), again.kind, shelf.ran]).toEqual(["done", ["invalid", true], "done", ["all/a", "all/a"]])
     })
