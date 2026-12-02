@@ -509,6 +509,16 @@ test("a grab bar stands at the top centre of the bubble and drags its height, an
   expect([grip.getAttribute("data-grip"), bar.getAttribute("aria-hidden"), sizeOf(view)]).toEqual(["top", "true", ["484px", "228px"]])
 })
 
+test("a grip's pointer down keeps the pointer for the drag, so the page behind the bubble selects nothing", () => {
+  const { view } = drawnKept(1000, 600, NOTHING_WAITS(), keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) }).stashes, MOSS_GARDEN)
+  const grips = [...view.container.querySelectorAll<HTMLElement>("[data-bubble] [data-grip]")]
+  expect(grips.map((grip) => [grip.getAttribute("data-grip"), fireEvent.pointerDown(grip, { pointerId: 1, button: 0, buttons: 1, clientX: 500, clientY: 500 })])).toEqual([
+    ["corner", false],
+    ["top", false],
+    ["side", false],
+  ])
+})
+
 test("on a phone the half step is half the room under the head strip: on an 820 px canvas the bubble is 410 px tall", () => {
   const { view } = drawnAt(380, 820, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))

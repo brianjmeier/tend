@@ -4262,6 +4262,21 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect(main().querySelector<HTMLElement>("[data-tendy-alone]")!.style.top).toBe("88px")
   })
 
+  test("a note Home's Tendy put above the gardens pushes the Cards and Rows row down, and the bubble still stands under the head strip alone, so at its tallest it reaches the top of the board", async () => {
+    const NOTED = HOME_TEMPLATE.replace("[head, asks, waiting, gardens", "[head, note, asks, waiting, gardens") + '\nnote = Markdown("## The shelf for Fern")'
+    const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, NOTED]])], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(within(main()).queryByRole("radiogroup", { name: "Show gardens as" })).not.toBeNull())
+    const toggle = within(main()).getByRole("radiogroup", { name: "Show gardens as" })
+    scroll.boxOf = (element) => {
+      if (element.hasAttribute("data-garden-strip")) return { x: 32, y: 6, width: 900, height: 28 }
+      if (element.contains(toggle)) return { x: 32, y: 300, width: 900, height: 32 }
+      return { x: 0, y: 0, width: 0, height: 0 }
+    }
+    await act(async () => scroll.resize())
+    expect(main().querySelector<HTMLElement>("[data-tendy-alone]")!.style.top).toBe("46px")
+  })
+
   test("Home's page is unchanged at a wide width: its own parts in their order, no conversation in its body, and Home's Tendy folded in its corner", async () => {
     const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, HOME_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
