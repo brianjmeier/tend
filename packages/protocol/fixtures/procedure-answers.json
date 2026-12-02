@@ -1235,7 +1235,23 @@
       "pinned": [
         "search"
       ],
-      "signedIn": true
+      "signIn": {
+        "kind": "registers"
+      },
+      "signedIn": true,
+      "secret": "unasked"
+    },
+    {
+      "name": "chat",
+      "url": "https://chat.example/mcp",
+      "pinned": [],
+      "signIn": {
+        "kind": "brought",
+        "clientId": "chat-client-1",
+        "callback": "http://127.0.0.1:7911/chat/landed"
+      },
+      "signedIn": false,
+      "secret": "kept"
     }
   ],
   "mcpProxy.tools": [
@@ -1258,6 +1274,12 @@
     "kind": "done",
     "done": {
       "signedOut": "notes"
+    }
+  },
+  "mcpProxy.client.keep": {
+    "kind": "done",
+    "done": {
+      "kept": "chat"
     }
   },
   "code.yours": {

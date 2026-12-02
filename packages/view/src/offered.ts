@@ -46,6 +46,7 @@ export const OFFERS = {
     "mcpProxy.signIn.begin",
     "mcpProxy.signIn.complete",
     "mcpProxy.signOut",
+    "mcpProxy.client.keep",
     "phone.state",
     "phone.pair",
     "phone.rekey",

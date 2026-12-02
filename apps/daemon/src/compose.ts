@@ -733,7 +733,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (written.kind !== "done") return written
     const kept = mcpProxyServersHere()
     const removed = before.filter((one) => !kept.some((now) => now.name === one.name))
-    for (const server of removed) await proxying.signOut(server.name)
+    const moved = before.filter((one) => kept.some((now) => now.name === one.name && (now.url !== one.url || JSON.stringify(now.signIn) !== JSON.stringify(one.signIn))))
+    for (const server of removed) await proxying.forget(server.name)
+    for (const server of moved) await proxying.signOut(server.name)
     return written
   }
 
@@ -935,6 +937,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("mcpProxy.signIn.begin", "app", async (input) => answeredRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
+      procedure("mcpProxy.client.keep", "app", async (input) => mcpProxyDone(await proxying.keepSecret(input.server, input.secret), "kept", (server) => server)),
       procedure("phone.state", "app", () => phoneHere.shown()),
       reading("phone.pair", "app", () => phoneHere.pair()),
       procedure("phone.devices", "app", () => phoneHere.devices()),

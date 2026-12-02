@@ -332,6 +332,19 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     return server
   }
 
+  const keepSecret = async (name: string, secret: string): Promise<string> => {
+    const server = serverOf(name)
+    if (server.signIn.kind === "registers") refuse(`The MCP server "${name}" registers itself with its server, so it keeps no client's secret.`)
+    if (secret.trim() === "") refuse(`The secret of the client "${name}" brings is empty: paste the secret its app was given.`)
+    await options.secrets.keep(clientSecretOf(name), secret.trim())
+    return name
+  }
+
+  const forget = async (server: string): Promise<void> => {
+    await signOut(server)
+    await options.secrets.remove(clientSecretOf(server))
+  }
+
   const toolOf = (name: string): { readonly server: string; readonly tool: string } => {
     const split = splitName(name)
     if (split === null || serverNamed(split.server) === null) return refuse(`"${name}" names no MCP tool: name it <server>.<tool>, with a server from ${press}.`)
@@ -374,8 +387,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     beginSignIn: (server) => caught(() => beginSignIn(server)),
     completeSignIn: (key, landing) => caught(() => completeSignIn(key, landing)),
     signOut: (server) => caught(() => signOut(server)),
-    keepSecret: async () => ({ kind: "refused", why: "not yet" }),
-    forget: async () => {},
+    keepSecret: (server, secret) => caught(() => keepSecret(server, secret)),
+    forget,
     search: (query) => caught(() => search(query)),
     describe: (name) => caught(() => describe(name)),
     tools,

@@ -539,6 +539,11 @@
     "machine": "mac",
     "server": "notes"
   },
+  "mcpProxy.client.keep": {
+    "machine": "mac",
+    "server": "chat",
+    "secret": "test-secret-not-real"
+  },
   "code.yours": {
     "machine": "mac"
   },
