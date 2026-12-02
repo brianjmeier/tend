@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRecord, json, list, nullable, outcomeOf, refused, refusesNothing, REPOSITORY, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRecord, json, list, nullable, outcomeOf, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
@@ -133,9 +133,16 @@ const refusedKey = (head: string): string => `${head}/refused`.toLowerCase()
 
 const lookRefusedWords = (why: string): string => `GitHub refused the last look at the pull requests: ${why}`
 
+type LookRefused = { readonly why: string; readonly until: string | null }
+
+const lookRefused = struct<LookRefused>({ why: text, until: nullable(text) })
+
 const refusedLook = async (tend: Tend, head: string): Promise<void> => {
-  const why = await tend.store.get(refusedKey(head))
-  if (typeof why === "string") throw new Error(lookRefusedWords(why))
+  const read = decodeWith(lookRefused, await tend.store.get(refusedKey(head)))
+  if (read.kind !== "decoded") return
+  const words = lookRefusedWords(read.value.why)
+  if (read.value.until !== null) throw resting(Date.parse(read.value.until), words)
+  throw new Error(words)
 }
 
 type Snapshot = { readonly repository: string; readonly pulls: readonly Facts[] }
@@ -379,7 +386,7 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   if (chosen.kind === "unnamed") return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)))
   const repository = chosen.repository
   const read = valueOf(await tend.call("github.pulls", repository), "items", list(json))
-  if (read.kind === "refused") await tend.store.put(refusedKey(me), read.refusal.why)
+  if (read.kind === "refused") await tend.store.put(refusedKey(me), { why: read.refusal.why, until: read.refusal.kind.kind === "resting" ? read.refusal.kind.until : null })
   if (read.kind !== "value") return outcomeOf(read)
   await tend.store.remove(refusedKey(me))
   const items = read.value.map(listedOf).filter((one): one is Listed => one !== null)

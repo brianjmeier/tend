@@ -1,7 +1,13 @@
-import { defineToolkit, doneAll, refused } from "tend"
+import { defineToolkit, doneAll, refused, type Refusing } from "tend"
 
-import { faultWords, isSignInFault } from "./client"
+import { faultWords, isSignInFault, restingOf, type Fault } from "./client"
 import { readPulls } from "./pulls"
+
+const refusingOf = (fault: Fault): Refusing => {
+  const until = restingOf(fault)
+  if (until !== null) return { kind: "resting", until }
+  return isSignInFault(fault) ? "invalid" : "unreachable"
+}
 
 export default defineToolkit({
   id: "github",
@@ -15,7 +21,7 @@ export default defineToolkit({
       onlyReads: true,
       call: async (tend, input) => {
         const pass = await readPulls(tend, input)
-        if (pass.kind === "fault") return refused(isSignInFault(pass.fault) ? "invalid" : "unreachable", faultWords(pass.fault))
+        if (pass.kind === "fault") return refused(refusingOf(pass.fault), faultWords(pass.fault))
         return doneAll({ items: pass.value.items, spent: pass.value.spent })
       },
     },

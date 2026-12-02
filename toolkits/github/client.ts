@@ -77,6 +77,12 @@ export const faultWords = (fault: Fault): string => {
 
 export const isSignInFault = (fault: Fault): boolean => fault.kind === "no-sign-in" || fault.kind === "sign-in-refused"
 
+export const restingOf = (fault: Fault): string | null => {
+  if (fault.kind === "resting") return fault.until
+  if (fault.kind === "tried") return restingOf(fault.last)
+  return null
+}
+
 export const PASSING_ERROR_TYPES: readonly string[] = ["RATE_LIMITED", "TIMEOUT", "SERVICE_UNAVAILABLE", "INTERNAL"]
 
 export const isAnsweredNo = (fault: Fault): boolean => {
