@@ -13676,9 +13676,10 @@ export default defineToolkit({
 
   const PEEKING = `import { done, type Tend } from "tend"
 
+import { briefedStart, claimed } from "./fill"
 import upkeep from "./toolkit"
 
-const FACTS = ["trouble:", "start:", "hold:", "first:"]
+const FACTS = ["trouble:", "start:", "hold:", "first:", "seat:"]
 
 const factsIn = async (tend: Tend) => {
   const keys = (await tend.store.keys()).filter((key) => FACTS.some((prefix) => key.startsWith(prefix)))
@@ -13687,7 +13688,19 @@ const factsIn = async (tend: Tend) => {
 
 const seed = { says: "Keeps a fact as a test seeds it.", input: { key: "string", value: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => done("seeded", (await tend.store.put(input.key, JSON.parse(input.value))).kind) }
 
-export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed } }
+const half = {
+  says: "Claims a start and asks Tend for it, then stops before keeping Tend's answer, as a daemon stopped between the two would.",
+  input: { path: "string", blob: "string", title: "string" } as const,
+  onlyReads: false,
+  call: async (tend: Tend, input: { readonly path: string; readonly blob: string; readonly title: string }) => {
+    if (tend.caller.kind !== "tendy") return done("half", "not a Tendy")
+    const keeper = tend.caller.who.tendy
+    await claimed(tend, input.path, input.blob, 1, keeper, tend.world.clock.now())
+    return briefedStart(tend, input, 1, keeper)
+  },
+}
+
+export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed, half } }
 `
 
   const upkeepIn = async (folder: string): Promise<void> => {
@@ -13710,6 +13723,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
     await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(ROOT, "toolkits/push/index.ts"), "utf8"))
+    await writeFile(`${code}/toolkits/tendy.ts`, await readFile(resolve(ROOT, "toolkits/tendy/index.ts"), "utf8"))
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
     const yours = await scratch()
@@ -13724,7 +13738,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const root = await homeOf(pair.home)
     const far = await startOn(pair.home, root, "devbox", "yolo")
     await listedOn(pair.far(), far)
-    return { pair, root, farToken: tendyToken(pair.far(), 0) }
+    return { pair, root, farToken: tendyToken(pair.far(), 0), yours }
   }
 
   const filedThrough = async (daemon: Daemon, token: string, shelf: number, title: string): Promise<Json> => {
@@ -13960,7 +13974,8 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const facts: readonly (readonly [string, Json])[] = [
       [`start:${FLICKER}@${flicker.blob}#1`, { kind: "started", ...flicker, n: 1, at, tendy: "t-fennel" }],
       [`start:${FLICKER}@${flicker.blob}#2`, { kind: "refused", ...flicker, n: 2, at, why: "the machine is busy" }],
-      [`start:${HUM}@${hum.blob}#1`, { kind: "claimed", ...hum, n: 1, at }],
+      [`start:${HUM}@${hum.blob}#1`, { kind: "claimed", ...hum, n: 1, at, keeper: "t-moss" }],
+      [`seat:1`, { ...hum, n: 1, keeper: "t-moss" }],
       [`hold:${HUM}@${hum.blob}`, { ...hum, tendy: "t-fennel", reason: "The spec names no lamp.", at }],
       [`first:${FLICKER}`, { path: FLICKER, at }],
     ]
@@ -14009,8 +14024,257 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect([handedOf(elsewhereRead).some((one) => one.ticket === HUM), byElsewhere.map((one) => one.kind)]).toEqual([true, ["done", "done", "refused", "refused", "refused", "refused", "done", "refused", "refused"]])
     expect([...byOther, ...byFar].filter((one) => one.kind !== "refused")).toEqual([])
     expect(byPerson.map((one) => one.status)).toEqual(calls.map(() => 401))
-    expect(Object.keys(Object(seeded)).length).toBe(7)
+    expect(Object.keys(Object(seeded)).length).toBe(8)
     expect(JSON.stringify(after)).toBe(JSON.stringify(seeded))
+  })
+
+  type Lamp = { readonly path: string; readonly id: string; readonly title: string; readonly created: string }
+
+  const LAMPS: readonly Lamp[] = [
+    { path: "backlog/shelf-lamp/issues/11-dims.md", id: "SL-11", title: "The lamp dims at dusk", created: "2026-01-01" },
+    { path: "backlog/shelf-lamp/issues/12-switch.md", id: "SL-12", title: "The lamp gets a second switch", created: "2026-01-02" },
+    { path: "backlog/shelf-lamp/issues/13-shade.md", id: "SL-13", title: "The shade turns", created: "2026-01-03" },
+    { path: "backlog/shelf-lamp/issues/14-cord.md", id: "SL-14", title: "The cord reaches the floor", created: "2026-01-04" },
+  ]
+
+  const lampAt = (at: number): Lamp => {
+    const lamp = LAMPS[at]
+    if (lamp === undefined) throw new Error(`no lamp ${at}`)
+    return lamp
+  }
+
+  const lampText = (lamp: Lamp, status: string, comments: string): string => `# ${lamp.id} — ${lamp.title}\n\nID: ${lamp.id}\nStatus: ${status}\nCreated: ${lamp.created}\n\n## What\n\nIt does, for Fern.\n\n## Comments\n${comments}`
+
+  const gitOn = async (args: readonly string[], cwd: string, date: string | null): Promise<void> => {
+    const env: readonly (readonly [string, string])[] = date === null ? GIT_ENV : [...GIT_ENV, ["GIT_AUTHOR_DATE", date], ["GIT_COMMITTER_DATE", date]]
+    const output = await realWorld().processes.run({ program: "git", args: ["-c", "core.hooksPath=/dev/null", ...args], cwd, env, stdin: new Uint8Array() }, null)
+    if (output.exit.kind !== "code" || output.exit.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(output.stderr)}`)
+  }
+
+  const readyRemote = async (lamps: readonly Lamp[], date: string | null) => {
+    const folder = await scratch()
+    const bare = join(folder, "shed.git")
+    const seed = join(folder, "seed")
+    await gitOn(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder, null)
+    await gitOn(["init", "--quiet", "--initial-branch=main", "--", seed], folder, null)
+    await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
+    await Promise.all(lamps.map((lamp) => writeFile(join(seed, lamp.path), lampText(lamp, "ready-for-agent", ""))))
+    const landed = async (message: string, when: string | null): Promise<void> => {
+      await gitOn(["add", "-A"], seed, when)
+      await gitOn(["commit", "--quiet", "-m", message], seed, when)
+      await gitOn(["push", "--quiet", bare, "main"], seed, when)
+    }
+    await landed("docs(backlog): the lamp is ready", date)
+    const changed = async (lamp: Lamp, status: string, comments: string): Promise<void> => {
+      await writeFile(join(seed, lamp.path), lampText(lamp, status, comments))
+      await landed(`docs(backlog): ${lamp.id} changes`, null)
+    }
+    return { url: `file://${bare}`, changed }
+  }
+
+  type Built = { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null }
+
+  const builderBench = async (automations: "on" | "off", lamps: readonly Lamp[], date: string | null, role: "with the Builder's role" | "without it") => {
+    const { pair, root, yours } = await upkeepPair(GIT_REPOS)
+    if (role === "with the Builder's role") await cp(resolve(ROOT, "tests/own/roles/upkeep-builder.ts"), `${yours}/roles/upkeep-builder.ts`)
+    const remote = await readyRemote(lamps, date)
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "repository", path: [], value: remote.url })
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: automations })
+    const listed = role === "with the Builder's role" ? '"upkeep-builder"' : '"upkeep"'
+    await leapedUntil(pair.clock, async () => JSON.stringify((await rpc(pair.home, "code.yours", pair.home.app, { machine: "local" })).body), (seen) => seen.includes(listed))
+    const keeperOn = async () => {
+      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null })
+      const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
+      const token = lastToken(pair.home)
+      return { tendy, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
+    }
+    const builders = async (): Promise<readonly Built[]> => (await linesOf(pair.home)).filter((one) => String(one.role) === "upkeep-builder").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
+    const automate = (value: "on" | "off") => rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value })
+    const builderToken = (): string => {
+      const launch = pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).at(-1)
+      if (launch === undefined) throw new Error("no Builder was launched")
+      return launch.mcp.env[TOKEN_VARIABLE] ?? ""
+    }
+    const factsOf = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }): Promise<Readonly<Record<string, Json>>> => Object(Reflect.get(Object(Reflect.get(Object(await keeper.call("peek", {})), "done")), "kept"))
+    const startsOf = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }): Promise<readonly string[]> =>
+      Object.entries(await factsOf(keeper)).flatMap(([key, value]) => (key.startsWith("start:") ? [`${key.slice(key.lastIndexOf("/") + 1).replace(/@[0-9a-f]{40}/, "")} ${fieldOf(value, "kind")}`] : [])).sort()
+    const launched = (): number => pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).length
+    const settled = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }, count: number, launches: number): Promise<readonly Built[]> => {
+      const seen = await minutesUntil(pair.clock, async () => ({ built: await builders(), starts: await startsOf(keeper), launches: launched() }), (look) => look.built.length === count && look.launches === launches && look.starts.every((line) => !line.endsWith(" claimed")))
+      return seen.built
+    }
+    return { pair, root, remote, keeperOn, builders, automate, builderToken, factsOf, startsOf, settled }
+  }
+
+  const rowOf = (rows: readonly DeskRow[], lamp: Lamp): readonly [string, string | null] => {
+    const row = rows.find((one) => one.title === lamp.title)
+    return row === undefined ? ["no row", null] : [row.group, row.word]
+  }
+
+  const HOUR_MS = 60 * MINUTE_MS
+
+  test("a ready ticket past the keeper's pass gets a Builder within one look, briefed from its file, and a change to the file on main gives it no second start", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const built = await b.settled(keeper, 1, 1)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Being built")
+    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
+    await minutesPass(b.pair.clock, 7)
+    const after = await b.builders()
+    const rowsAfter = await deskOf(b.pair.home, keeper.tendy)
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([built.length, built[0]?.parent, rowOf(rows, lampAt(0))[1]?.startsWith(`${built[0]?.name} builds it · `)]).toEqual([1, keeper.tendy, true])
+    expect([after.map((one) => one.id), rowOf(rowsAfter, lampAt(0))[0], starts]).toEqual([built.map((one) => one.id), "Being built", ["11-dims.md#1 started"]])
+  })
+
+  test("four ready tickets give three Builders, and the fourth row says who builds and that it starts when one ends", async () => {
+    const b = await builderBench("on", LAMPS, null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const built = await b.settled(keeper, 3, 3)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.filter((row) => row.group === "Being built").length === 3)
+    await minutesPass(b.pair.clock, 2)
+    const still = await b.builders()
+    await b.pair.stop()
+    const names = rows.filter((row) => row.group === "Being built").map((row) => (row.word ?? "").split(" builds it")[0] ?? "")
+    expect([still.length, rowOf(rows, lampAt(3))]).toEqual([3, ["Ready", `Three Builders build already (${names.join(", ")}); this one starts when one of them ends.`]])
+    expect([...names].sort()).toEqual(built.map((one) => one.name).sort())
+  })
+
+  test("with Automations off no Builder starts, and the ticket waits under Ready", async () => {
+    const b = await builderBench("off", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 1)
+    await minutesPass(b.pair.clock, 3)
+    const built = await b.builders()
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([built, starts, rowOf(rows, lampAt(0))]).toEqual([[], [], ["Ready", "No Builder on it yet"]])
+  })
+
+  test("two keepers looking at once give each ticket one Builder, and three in all", async () => {
+    const b = await builderBench("on", LAMPS, null, "with the Builder's role")
+    const [one, other] = await Promise.all([b.keeperOn(), b.keeperOn()])
+    const threeStarted = (lines: readonly string[]): boolean => lines.filter((line) => line.endsWith(" started")).length === 3
+    await minutesUntil(b.pair.clock, () => b.startsOf(one), threeStarted)
+    await minutesPass(b.pair.clock, 3)
+    const built = await b.builders()
+    const starts = await b.startsOf(one)
+    await b.pair.stop()
+    const started = starts.filter((line) => line.endsWith(" started"))
+    expect([built.length, started.length, new Set(started.map((line) => line.split("#")[0])).size, starts.filter((line) => line.endsWith(" refused"))]).toEqual([3, 3, 3, []])
+    expect(built.every((builder) => builder.parent === one.tendy || builder.parent === other.tendy)).toBe(true)
+  })
+
+  test("a daemon stopped after a keeper claimed a start and asked Tend for it, before it kept the answer: the next look finishes it under the same key, with no second Builder", async () => {
+    const b = await builderBench("off", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const blob = blobOf(lampText(lampAt(0), "ready-for-agent", ""))
+    await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 1)
+    const half = await keeper.call("half", { path: lampAt(0).path, blob, title: lampAt(0).title })
+    const halfway = await b.startsOf(keeper)
+    await b.automate("on")
+    await b.settled(keeper, 1, 1)
+    await minutesPass(b.pair.clock, 2)
+    const built = await b.settled(keeper, 1, 1)
+    const facts = await b.factsOf(keeper)
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([half.kind, halfway, built.length, starts]).toEqual(["done", ["11-dims.md#1 claimed"], 1, ["11-dims.md#1 started"]])
+    expect(fieldOf(facts[`start:${lampAt(0).path}@${blob}#1`], "tendy")).toBe(half.kind === "done" ? String(half.done["started"]) : "")
+  })
+
+  test("a Builder the person ends sends its ticket back to Ready; after a second Builder is ended the ticket is spent and no third starts", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const first = await b.settled(keeper, 1, 1)
+    await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(first[0]?.id), why: "not this way" })
+    const second = await b.settled(keeper, 1, 2)
+    await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(second[0]?.id), why: "not this way either" })
+    await minutesPass(b.pair.clock, 4)
+    const after = await b.builders()
+    const rows = await deskOf(b.pair.home, keeper.tendy)
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([second[0]?.id === first[0]?.id, after, starts, rowOf(rows, lampAt(0))]).toEqual([false, [], ["11-dims.md#1 started", "11-dims.md#2 started"], ["Filed", "Two Builders ended without landing it"]])
+  })
+
+  test("a start Tend refuses is kept with Tend's words and is not tried again every look", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "without it")
+    const keeper = await b.keeperOn()
+    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2)
+    await minutesPass(b.pair.clock, 4)
+    const facts = await b.factsOf(keeper)
+    const starts = await b.startsOf(keeper)
+    const rows = await deskOf(b.pair.home, keeper.tendy)
+    await b.pair.stop()
+    const why = fieldOf(Object.entries(facts).find(([key]) => key.endsWith("#2"))?.[1], "why")
+    expect([starts, why === ""]).toEqual([["11-dims.md#1 refused", "11-dims.md#2 refused"], false])
+    expect(rowOf(rows, lampAt(0))).toEqual(["Filed", `Tend would not start its Builder: ${why}`])
+  })
+
+  test("a Builder that holds puts its ticket under Filed with its reason and is ended; a new spec on main sends it back to Ready and a fresh Builder starts", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const first = await b.settled(keeper, 1, 1)
+    const held = await rpcAnswer(b.pair.home, "tools.call", b.builderToken(), { call: "upkeep.hold", input: { reason: "The spec does not say how dim is dim." } })
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")
+    const ended = await b.builders()
+    await minutesPass(b.pair.clock, 2)
+    const stillHeld = await b.builders()
+    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Dim is a third of full light.\n")
+    await minutesPass(b.pair.clock, 5)
+    const fresh = await b.settled(keeper, 1, 2)
+    await b.pair.stop()
+    expect([held.kind, rowOf(rows, lampAt(0)), ended, stillHeld]).toEqual(["done", ["Filed", "Held: The spec does not say how dim is dim."], [], []])
+    expect(fresh[0]?.id === first[0]?.id).toBe(false)
+  })
+
+  test("a Builder whose ticket is done on main is ended", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    await b.settled(keeper, 1, 1)
+    await b.remote.changed(lampAt(0), "done", "\n2026-12-03: Built by hand.\n")
+    await minutesPass(b.pair.clock, 5)
+    const after = await minutesUntil(b.pair.clock, b.builders, (seen) => seen.length === 0)
+    await b.pair.stop()
+    expect(after).toEqual([])
+  })
+
+  test("a Builder still building eight hours after its start is ended, and its ticket goes back to Ready for one more", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const first = await b.settled(keeper, 1, 1)
+    b.pair.clock.leap(8 * HOUR_MS)
+    const second = await b.settled(keeper, 1, 2)
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([second[0]?.id === first[0]?.id, starts]).toEqual([false, ["11-dims.md#1 started", "11-dims.md#2 started"]])
+  })
+
+  test("a ticket marked ready before there was a keeper never gets a Builder, and its row says why", async () => {
+    const b = await builderBench("on", [lampAt(0)], "2026-12-01T09:00:00Z", "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 1)
+    await minutesPass(b.pair.clock, 3)
+    const built = await b.builders()
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([built, starts, rowOf(rows, lampAt(0))]).toEqual([[], [], ["Filed", "Marked ready before there was a keeper; the keeper has not read it yet"]])
+  })
+
+  test("the person's press on a ready row makes that ticket lead Ready with no press of its own, and it is among the first built", async () => {
+    const b = await builderBench("off", LAMPS, null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 4)
+    const pressed = await rpcAnswer(b.pair.home, "boards.press", b.pair.home.app, { board: { kind: "tendy", tendy: keeper.tendy }, region: "backlog", at: 3, label: "Build it next", tool: "upkeep.first", input: { ticket: lampAt(3).path } })
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen[0]?.title === lampAt(3).title)
+    await b.automate("on")
+    await b.settled(keeper, 3, 3)
+    const starts = await b.startsOf(keeper)
+    await b.pair.stop()
+    expect([pressed.kind, rows.filter((row) => row.group === "Ready").map((row) => row.title)]).toEqual(["done", [lampAt(3).title, lampAt(0).title, lampAt(1).title, lampAt(2).title]])
+    expect(starts).toEqual(["11-dims.md#1 started", "12-switch.md#1 started", "14-cord.md#1 started"])
   })
 })
 
