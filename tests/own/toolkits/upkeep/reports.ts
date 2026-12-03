@@ -1,7 +1,7 @@
-import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, versionOfBuild, whole, type Answer, type Json, type Tend } from "tend"
+import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Json, type Tend } from "tend"
 
-import { foldedOn } from "./fold"
-import { here, kept, type Filing, type Kept } from "./record"
+import { crossing, here, type After, type Crossing, type Latest } from "./record"
+import { newestKept } from "./shelf"
 import { REPORTED, REPORTS_FROM, UNREAD } from "./words"
 
 const MINUTE = 60_000
@@ -12,13 +12,15 @@ export const FAR_READ_MS = 20_000
 
 type Unread = { readonly since: string; readonly why: string }
 
-type Seen = { readonly newest: number; readonly rows: readonly Kept[]; readonly unread: Unread | null }
+type Seen = { readonly newest: number; readonly rows: readonly Crossing[]; readonly unread: Unread | null }
 
-const seen = struct<Seen>({ newest: whole, rows: list(kept), unread: nullable(struct<Unread>({ since: text, why: text })) })
+const seen = struct<Seen>({ newest: whole, rows: list(crossing), unread: nullable(struct<Unread>({ since: text, why: text })) })
 
 const NOTHING_SEEN: Seen = { newest: 0, rows: [], unread: null }
 
-const seenKey = (machine: string): string => `seen:${machine}`
+const SEEN = "seen:"
+
+const seenKey = (machine: string): string => `${SEEN}${machine}`
 
 const seenOf = (stored: Json | null): Seen => {
   if (stored === null) return NOTHING_SEEN
@@ -27,9 +29,9 @@ const seenOf = (stored: Json | null): Seen => {
   return read.value
 }
 
-const merged = (before: readonly Kept[], changed: readonly Kept[]): readonly Kept[] => [...before.filter((one) => !changed.some((other) => other.number === one.number)), ...changed].sort((one, other) => one.number - other.number)
+const merged = (before: readonly Crossing[], changed: readonly Crossing[]): readonly Crossing[] => newestKept([...before.filter((one) => !changed.some((other) => other.key === one.key)), ...changed])
 
-const unreadSince = (before: Seen, why: string, at: string): Seen => ({ ...before, unread: { since: before.unread?.since ?? at, why } })
+const unreadSince = (before: Seen, why: string, at: string): Seen => ({ ...before, unread: { since: before.unread === null ? at : before.unread.since, why } })
 
 const answered = (before: Seen, answer: Answer, at: string): Seen => {
   if (answer.kind === "refused") return unreadSince(before, answer.refusal.why, at)
@@ -38,8 +40,6 @@ const answered = (before: Seen, answer: Answer, at: string): Seen => {
   if (read.kind === "refused") return unreadSince(before, `it answered in a shape this Upkeep does not read, ${read.why}: update Upkeep there or here`, at)
   return { newest: read.value.newest, rows: merged(before.rows, read.value.rows), unread: null }
 }
-
-type Machine = { readonly machine: string; readonly seen: Seen }
 
 const LATE_WORDS = `it did not answer within ${FAR_READ_MS / 1000} s`
 
@@ -60,50 +60,56 @@ const answerFrom = async (tend: Tend, machine: string, newest: number): Promise<
   }
 }
 
-const machinesRead = (tend: Tend): readonly string[] => {
+const machinesRead = async (tend: Tend): Promise<readonly string[]> => {
   const entries = tend.roster().entries
   const home = entries.find((entry) => entry.parent === null)
   if (home === undefined || home.machine !== tend.machine) return [tend.machine]
-  return [...new Set(entries.map((entry): string => entry.machine))].sort()
+  const everRead = (await tend.store.keys()).filter((key) => key.startsWith(SEEN)).map((key) => key.slice(SEEN.length))
+  return [...new Set([...entries.map((entry): string => entry.machine), ...everRead])].sort()
+}
+
+const askedFrom = async (tend: Tend, machine: string, before: Seen, at: string): Promise<Seen> => {
+  const after = answered(before, await answerFrom(tend, machine, before.newest), at)
+  if (after.newest >= before.newest) return after
+  return answered(NOTHING_SEEN, await answerFrom(tend, machine, 0), at)
 }
 
 const readOn = async (tend: Tend, machine: string, at: string): Promise<Machine> => {
   const before = seenOf(await tend.store.get(seenKey(machine)))
-  const answer = await answerFrom(tend, machine, before.newest)
-  const after = answered(before, answer, at)
-  await tend.store.put(seenKey(machine), after as unknown as Json)
+  const after = await askedFrom(tend, machine, before, at)
+  await tend.store.put(seenKey(machine), after)
   return { machine, seen: after }
 }
 
-type Trouble = { readonly fold: string; readonly title: string; readonly firstAt: string; readonly lastAt: string; readonly count: number; readonly machines: readonly string[]; readonly latest: Filing | null }
+type Machine = { readonly machine: string; readonly seen: Seen }
 
-const later = (one: Filing | null, other: Filing | null): Filing | null => {
-  if (one === null) return other
-  if (other === null) return one
-  return other.at > one.at ? other : one
+type Trouble = { readonly key: string; readonly title: string; readonly firstAt: string; readonly lastAt: string; readonly count: number; readonly machines: readonly string[]; readonly latest: Latest; readonly latestOn: string }
+
+const joined = (trouble: Trouble, machine: string, one: Crossing): Trouble => {
+  const newer = one.lastAt > trouble.lastAt
+  return {
+    key: trouble.key,
+    title: one.firstAt < trouble.firstAt ? one.title : trouble.title,
+    firstAt: one.firstAt < trouble.firstAt ? one.firstAt : trouble.firstAt,
+    lastAt: newer ? one.lastAt : trouble.lastAt,
+    count: trouble.count + one.count,
+    machines: [...new Set([...trouble.machines, machine])].sort(),
+    latest: newer ? one.latest : trouble.latest,
+    latestOn: newer ? machine : trouble.latestOn,
+  }
 }
 
-const joined = (trouble: Trouble, machine: string, one: Kept): Trouble => ({
-  fold: trouble.fold,
-  title: one.firstAt < trouble.firstAt ? one.title : trouble.title,
-  firstAt: one.firstAt < trouble.firstAt ? one.firstAt : trouble.firstAt,
-  lastAt: one.lastAt > trouble.lastAt ? one.lastAt : trouble.lastAt,
-  count: trouble.count + one.count,
-  machines: [...new Set([...trouble.machines, machine])].sort(),
-  latest: later(trouble.latest, one.filings.at(-1) ?? null),
-})
-
-const firstOf = (machine: string, one: Kept): Trouble => ({ fold: one.fold, title: one.title, firstAt: one.firstAt, lastAt: one.lastAt, count: one.count, machines: [machine], latest: one.filings.at(-1) ?? null })
+const firstOf = (machine: string, one: Crossing): Trouble => ({ key: one.key, title: one.title, firstAt: one.firstAt, lastAt: one.lastAt, count: one.count, machines: [machine], latest: one.latest, latestOn: machine })
 
 const troublesIn = (machines: readonly Machine[]): readonly Trouble[] => {
-  const byFold = new Map<string, Trouble>()
+  const byKey = new Map<string, Trouble>()
   machines.forEach(({ machine, seen: read }) =>
     read.rows.forEach((one) => {
-      const before = byFold.get(one.fold)
-      byFold.set(one.fold, before === undefined ? firstOf(machine, one) : joined(before, machine, one))
+      const before = byKey.get(one.key)
+      byKey.set(one.key, before === undefined ? firstOf(machine, one) : joined(before, machine, one))
     }),
   )
-  return [...byFold.values()].sort((one, other) => other.lastAt.localeCompare(one.lastAt))
+  return [...byKey.values()].sort((one, other) => other.lastAt.localeCompare(one.lastAt))
 }
 
 const timesWords = (count: number): string => {
@@ -123,31 +129,25 @@ export const agoWords = (ms: number): string => {
 
 const listWords = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
-const runsWords = (filing: Filing): readonly string[] => {
-  const runs = filing.facts.runsOn
+const runsWords = (latest: Latest): readonly string[] => {
+  const runs = latest.runs
   if (runs === null) return []
   return [runs.model === null ? `runs ${runs.program}` : `runs ${runs.program} with ${runs.model}`]
 }
 
-const afterWords = (filing: Filing): readonly string[] => {
-  const call = foldedOn(filing, filing.facts.calls)
-  return call === null ? [] : [`after ${call.call} was ${call.outcome}`]
+const endedWords = (after: After): string => (after.outcome === "failed" ? "failed" : "was refused")
+
+const afterWords = (latest: Latest): readonly string[] => (latest.after === null ? [] : [`after ${latest.after.call} ${endedWords(latest.after)}`])
+
+const buildWords = (trouble: Trouble): string => {
+  const running = `running Tend ${trouble.latest.version}`
+  return trouble.machines.length === 1 ? running : `on ${placeWordsOf(trouble.latestOn)}, ${running}`
 }
 
-const buildWords = (trouble: Trouble, facts: Filing["facts"]): string => {
-  const running = `running Tend ${versionOfBuild(facts.build)}`
-  return trouble.machines.length === 1 ? running : `on ${placeWordsOf(facts.machine)}, ${running}`
-}
-
-const tagsOf = (trouble: Trouble): readonly string[] => {
-  const filing = trouble.latest
-  if (filing === null) return []
-  const facts = filing.facts
-  return [`filed last by ${facts.name} in ${facts.gardenName}'s garden`, buildWords(trouble, facts), ...runsWords(filing), ...afterWords(filing)]
-}
+const tagsOf = (trouble: Trouble): readonly string[] => [`filed last by ${trouble.latest.name} in ${trouble.latest.garden}`, buildWords(trouble), ...runsWords(trouble.latest), ...afterWords(trouble.latest)]
 
 const rowOf = (trouble: Trouble, now: number): Json => ({
-  id: trouble.fold,
+  id: trouble.key,
   reference: null,
   title: trouble.title,
   end: `${timesWords(trouble.count)} on ${listWords(trouble.machines.map(placeWordsOf))}, last ${agoWords(now - Date.parse(trouble.lastAt))}`,
@@ -185,7 +185,7 @@ const unreadRows = (machines: readonly Machine[], now: number): readonly Json[] 
 export const reportsOf = async (tend: Tend): Promise<Json> => {
   const now = tend.world.clock.now()
   const at = new Date(now).toISOString()
-  const machines = await Promise.all(machinesRead(tend).map((machine) => readOn(tend, machine, at)))
+  const machines = await Promise.all((await machinesRead(tend)).map((machine) => readOn(tend, machine, at)))
   const unread = unreadRows(machines, now)
   const groups = unread.length === 0 ? [REPORTED] : [REPORTED, UNREAD]
   return { from: REPORTS_FROM, groups: groups.map((name) => ({ name, waits: false })), items: [...troublesIn(machines).map((trouble) => rowOf(trouble, now)), ...unread] }

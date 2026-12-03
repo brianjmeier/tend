@@ -1,10 +1,9 @@
-import { decodeWith, type Json, type Store } from "tend"
+import { decodeWith, versionOfBuild, type Json, type Store } from "tend"
 
-import { shelf, type Filing, type Kept, type Shelf } from "./record"
+import { FILINGS_KEPT, TROUBLES_KEPT } from "./bounds"
+import { shelf, type Crossing, type Filing, type Here, type Kept, type Latest, type Shelf } from "./record"
 
 const REPORTS = "reports"
-
-export const FILINGS_KEPT = 10
 
 const EMPTY: Shelf = { revision: 0, kept: [] }
 
@@ -15,37 +14,46 @@ const shelfOf = (stored: Json | null): Shelf => {
   return read.value
 }
 
-export type Filed = { readonly kind: "filed"; readonly number: number; readonly joined: number } | { readonly kind: "closed" }
+export type Filed = { readonly kind: "filed"; readonly joined: number } | { readonly kind: "closed" }
 
 const joinedTo = (one: Kept, filing: Filing, revision: number): Kept => ({
   ...one,
   revision,
   count: one.count + 1,
   lastAt: filing.at,
-  filings: [...one.filings, filing].slice(-FILINGS_KEPT),
+  latest: filing,
+  earlier: [...one.earlier, one.latest].slice(1 - FILINGS_KEPT),
 })
 
-const keptFirst = (number: number, fold: string, filing: Filing, revision: number): Kept => ({ number, revision, fold, title: filing.title, count: 1, firstAt: filing.at, lastAt: filing.at, filings: [filing] })
+const keptFirst = (key: string, filing: Filing, revision: number): Kept => ({ revision, key, title: filing.title, count: 1, firstAt: filing.at, lastAt: filing.at, latest: filing, earlier: [] })
 
-const filedIn = (now: Shelf, fold: string, filing: Filing): { readonly shelf: Shelf; readonly number: number; readonly joined: number } => {
+export const newestKept = <T extends { readonly lastAt: string }>(rows: readonly T[]): readonly T[] => (rows.length <= TROUBLES_KEPT ? rows : [...rows].sort((one, other) => other.lastAt.localeCompare(one.lastAt)).slice(0, TROUBLES_KEPT))
+
+const filedIn = (now: Shelf, key: string, filing: Filing): { readonly shelf: Shelf; readonly joined: number } => {
   const revision = now.revision + 1
-  const same = now.kept.find((one) => one.fold === fold)
-  if (same !== undefined) return { shelf: { revision, kept: now.kept.map((one) => (one === same ? joinedTo(one, filing, revision) : one)) }, number: same.number, joined: same.count }
-  const number = now.kept.length + 1
-  return { shelf: { revision, kept: [...now.kept, keptFirst(number, fold, filing, revision)] }, number, joined: 0 }
+  const same = now.kept.find((one) => one.key === key)
+  if (same !== undefined) return { shelf: { revision, kept: now.kept.map((one) => (one === same ? joinedTo(one, filing, revision) : one)) }, joined: same.count }
+  return { shelf: { revision, kept: newestKept([...now.kept, keptFirst(key, filing, revision)]) }, joined: 0 }
 }
 
-export const file = async (store: Store, fold: string, filing: Filing): Promise<Filed> => {
+export const file = async (store: Store, key: string, filing: Filing): Promise<Filed> => {
   const out: { filed: Filed } = { filed: { kind: "closed" } }
   const written = await store.update(REPORTS, (stored) => {
-    const next = filedIn(shelfOf(stored), fold, filing)
-    out.filed = { kind: "filed", number: next.number, joined: next.joined }
-    return next.shelf as unknown as Json
+    const next = filedIn(shelfOf(stored), key, filing)
+    out.filed = { kind: "filed", joined: next.joined }
+    return next.shelf
   })
   return written.kind === "closed" ? { kind: "closed" } : out.filed
 }
 
-export const since = async (store: Store, revision: number): Promise<Shelf> => {
+const latestOf = (filing: Filing): Latest => {
+  const facts = filing.facts
+  return { name: facts.name, garden: facts.gardenWords, version: versionOfBuild(facts.build), runs: facts.runsOn === null ? null : { program: facts.runsOn.program, model: facts.runsOn.model }, after: facts.after }
+}
+
+const crossingOf = (one: Kept): Crossing => ({ key: one.key, revision: one.revision, title: one.title, count: one.count, firstAt: one.firstAt, lastAt: one.lastAt, latest: latestOf(one.latest) })
+
+export const since = async (store: Store, revision: number): Promise<Here> => {
   const now = shelfOf(await store.get(REPORTS))
-  return { revision: now.revision, kept: now.kept.filter((one) => one.revision > revision) }
+  return { newest: now.revision, rows: now.kept.filter((one) => one.revision > revision).map(crossingOf) }
 }
