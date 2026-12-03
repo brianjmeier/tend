@@ -112,6 +112,8 @@ rewrites each `Status:` line by the same table, keeps any words in brackets as a
 a missing README row, and lands as one commit reviewed like a Builder's. After it, the table maps only
 the seven words, and the source refuses anything else by name.
 
+**Done on 3 Dec (UPK-508, FD-R514).** The files say only the seven words and `written.ts` holds only those. Two things differ from the table above: `doing` and `in-progress` were read as in-review, never ready (FD-R498), and the one-off script was not kept in the repository. A ticket with any other status shows as a row whose status cannot be read.
+
 **What the keeper does with the ~210 to triage** (`needs-triage` + `todo` + none), batches of 8 from
 `upkeep.next`, oldest and most-reported first: code first lists those whose ID a commit on `origin/main`
 names; for each the keeper confirms against main (the old brief's "leads, not truth", `B:…/brief.ts:83-84`)

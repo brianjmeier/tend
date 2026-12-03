@@ -868,6 +868,10 @@ flowchart TD
     Q192 ==> A192["Until its next read; the daemon decides how often git runs"]
     Q192 --> B192["Five minutes after any answer"]
     Q192 --> C192["No wait of its own, even after a fetch that worked"]
+    Q193{"3 Dec: adding the missing index rows and days reorders the board. Add them?"}
+    Q193 ==> A193["Yes, each as its own commit with its own proof"]
+    Q193 --> B193["Rows at the index's end, so the order holds"]
+    Q193 --> C193["Neither in this slice"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
