@@ -751,8 +751,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const refused = rejectedOf(ran, to)
       if (refused !== null) return /non-fast-forward|fetch first/.test(refused.why) ? { kind: "moved", branch: main } : refused
       if (!ran.ok) return unreached(found.origin, ran.stderr, signal)
-      const kept = await done(where, ["update-ref", "--", `refs/remotes/origin/${main}`, head])
-      return typeof kept === "string" ? { kind: "landed", branch: main, commit } : kept
+      await done(where, ["update-ref", "--", `refs/remotes/origin/${main}`, head])
+      return { kind: "landed", branch: main, commit }
     })
 
   return { ensure, fetchHeld, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, landHead, squash, move, read, readings, unread }
