@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { branchRef, parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
-import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedWords, switchedWords, underwayWords, type Checkout, type Clone, type Landing, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -726,9 +726,9 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const head = await headOf(found)
       if (typeof head !== "string") return head
       const underway = await underwayIn(found.kept.gitdir)
-      if (underway !== null) return refusedBy(underwayWords(underway, found.kept.branch))
+      if (underway !== null) return refusedBy(unlandedWords(underwayWords(underway, found.kept.branch)))
       const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [])
-      if (!on.ok) return refusedBy(detachedWords(found.kept.branch))
+      if (!on.ok) return refusedBy(unlandedWords(detachedWords(found.kept.branch)))
       if (on.stdout !== `refs/heads/${found.kept.branch}`) return refusedBy(switchedWords(found.kept.branch, on.stdout.replace(/^refs\/heads\//, "")))
       const commit = parseCommitId(head)
       if (typeof commit !== "string") return refusedBy(`git read ${head} as the worktree's head, which is not a commit id`)

@@ -30,6 +30,8 @@ export const underwayWords = (underway: Underway, branch: Branch): string =>
 
 export const defaultWords = (branch: Branch, remote: Remote): string => `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`
 
+export const unlandedWords = (words: string): string => `${words}; nothing landed`
+
 export const switchedWords = (branch: Branch, on: string): string =>
   `the worktree's HEAD is on ${on}, not on ${branch}, the branch it holds, so nothing lands: switch back to ${branch} first`
 
