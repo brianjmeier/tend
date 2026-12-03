@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: View tests on the description for each case; an app test that each press does its thing; the lead's look at 1440 and phone width, light and dark.
 
 - 3 Dec, 19:28 (FD-R547): filed from the incident on the devbox; being built on `brian/away-out`.
+- 3 Dec, 20:55 (FD-R548): reviewed twice with pictures. The press reads "Start a new, empty Home" and counts every linked machine; with no machine linked the screen says so and offers it. Held at the landing by one red test: the field added to what the window reads must move the protocol's fixture and the wire's mark.

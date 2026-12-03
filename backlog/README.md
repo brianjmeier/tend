@@ -385,11 +385,15 @@ What follows the install.
 | [AFTER-276 — The landing act takes the commit that was checked](after-first-install/issues/276-the-landing-act-takes-the-commit-that-was-checked.md) | bug | needs-triage |
 | [AFTER-277 — What a Reviewer's real verdict leaves open](after-first-install/issues/277-what-a-reviewers-real-verdict-leaves-open.md) | bug | needs-triage |
 | [AFTER-278 — The screen for a Home that is away tells the truth and gives a way out](after-first-install/issues/278-the-screen-for-a-home-that-is-away-tells-the-truth-and-gives-a-way-out.md) | bug | ready-for-agent |
-| [AFTER-279 — A daemon's state survives a power cut, and it never starts empty in silence](after-first-install/issues/279-a-daemons-state-survives-a-power-cut-and-it-never-starts-empty-in-silence.md) | bug | ready-for-agent |
+| [AFTER-279 — A daemon's state survives a power cut, and it never starts empty in silence](after-first-install/issues/279-a-daemons-state-survives-a-power-cut-and-it-never-starts-empty-in-silence.md) | bug | done |
 | [AFTER-280 — Home does not restart a far daemon that is only slow](after-first-install/issues/280-home-does-not-restart-a-far-daemon-that-is-only-slow.md) | bug | ready-for-agent |
 | [AFTER-281 — A Tendy cut off is carried on when its record is older than its conversation](after-first-install/issues/281-a-tendy-cut-off-is-carried-on-when-its-record-is-older-than-its-conversation.md) | bug | ready-for-agent |
 | [AFTER-282 — What holds a far daemon's main thread on a machine out of CPU](after-first-install/issues/282-what-holds-a-far-daemons-main-thread-on-a-machine-out-of-cpu.md) | bug | needs-triage |
 | [AFTER-283 — A repository clone survives a power cut](after-first-install/issues/283-a-repository-clone-survives-a-power-cut.md) | bug | ready-for-agent |
+| [AFTER-284 — An agent can read where Home is and what each machine holds](after-first-install/issues/284-an-agent-can-read-where-home-is-and-what-each-machine-holds.md) | feature | needs-triage |
+| [AFTER-285 — Folders nobody owns are listed with a way to remove them](after-first-install/issues/285-folders-nobody-owns-are-listed-with-a-way-to-remove-them.md) | feature | ready-for-agent |
+| [AFTER-286 — A turn's start and end are kept with the conversation](after-first-install/issues/286-a-turns-start-and-end-are-kept-with-the-conversation.md) | task | needs-triage |
+| [AFTER-287 — A start of a far daemon that never returns ends](after-first-install/issues/287-a-start-of-a-far-daemon-that-never-returns-ends.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

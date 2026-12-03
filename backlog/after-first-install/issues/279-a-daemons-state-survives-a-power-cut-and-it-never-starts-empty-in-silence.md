@@ -1,5 +1,6 @@
 ID: AFTER-279
-Status: ready-for-agent
+Status: done
+Landed: 965f58207a
 Type: bug
 Created: 2026-12-03
 Project: upkeep
@@ -16,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: A power-cut test through the injected files; opening tests for each case; a sweep test; the cost of a commit before and after, measured on the real disk.
 
 - 3 Dec, 19:28 (FD-R547): filed from the incident on the devbox; being built on `brian/state-safe`, to be read by an independent reviewer since it changes what a daemon boots.
+- 3 Dec, 20:55 (FD-R548): on main as 965f58207a, read twice by an independent reviewer. The state's index and parts are written through a write that is flushed, with one folder flush for a commit's parts and one for the index; nothing else flushes. A start that sets state aside says what it set aside and what it booted. When no generation boots, the newest whole copy kept at an update boots, under the same checks a generation gets, and a folder that holds such a copy or a set-aside is not a first run. The worktree sweep gives a worktree up only on a record that its Tendy ended; one whose owner the roster does not know is kept and reported, so the one-run hold the first round built is gone. Left: the line names the copy's build, not its age; on a Mac a flush may not force the drive's own cache; no test turns red when the real flush is removed, since a disk cannot be cut in a test; state files gone with only parts left still starts empty in silence, harmless now.

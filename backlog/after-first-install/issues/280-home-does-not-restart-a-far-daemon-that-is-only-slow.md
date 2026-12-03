@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: With an injected clock: down for less than a dial's allowance starts nothing; longer starts one daemon, once. The log lines through the injected report.
 
 - 3 Dec, 19:28 (FD-R547): filed from the incident on the devbox; being built on `brian/slow-not-dead`, to be read by an independent reviewer since it changes what stops and starts a daemon.
+- 3 Dec, 20:55 (FD-R548): the first review showed a longer patience only slows the loop for a machine that cannot answer inside a dial's allowance. The rule built instead: the keep-started loop asks for a start only if nobody holds the folder, and replaces a live daemon only after its own looks have found it alive and not answering for five minutes on end.

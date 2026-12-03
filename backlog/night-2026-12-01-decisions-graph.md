@@ -1065,6 +1065,22 @@ flowchart TD
     Q243 ==> A243["Never sooner than a dial is itself allowed"]
     Q243 --> B243["Only after checking the old one is gone"]
     Q243 --> C243["As before: ten seconds"]
+    Q244{"3 Dec: a worktree whose Tendy the roster does not know. What does the sweep do?"}
+    Q244 ==> A244["Keep and report it: only a record of ending gives one up"]
+    Q244 --> B244["Hold the sweep for one run after a set-aside"]
+    Q244 --> C244["Give it up, as before"]
+    Q245{"3 Dec: a live far daemon stops answering. When does the loop replace it?"}
+    Q245 ==> A245["After five minutes in which its own looks found it alive and silent"]
+    Q245 --> B245["After the link calls the machine away: ten minutes"]
+    Q245 --> C245["Never: only the person's Restart"]
+    Q246{"3 Dec: a cut Tendy's worktree is gone and its local branch too. Make it again from the remote?"}
+    Q246 ==> A246["No: from its own local branch only, else refuse in words"]
+    Q246 --> B246["Yes, and leave a note that it came from the remote"]
+    Q246 --> C246["Yes, silently"]
+    Q247{"3 Dec: Tendies cannot start before the fix is installed. Make their folders by hand?"}
+    Q247 ==> A247["Only those he names, empty, garden heads only"]
+    Q247 --> B247["All ten, builders included"]
+    Q247 --> C247["None: wait for the install"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
