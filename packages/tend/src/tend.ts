@@ -95,7 +95,7 @@ export type WorktreeLeaving = "landed" | "open"
 
 export const TOOLKIT_MOVES_OFF = "a toolkit's own code moves a worktree only off a branch, back onto its Tendy's own: a Tendy moves its worktree onto a branch, or the worktree of a Tendy one level below it"
 
-export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
+export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "make"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 
 export type PublishedSource = { readonly source: string; readonly toolkit: string; readonly shape: Shape; readonly params: readonly string[] }
 export type DrawnWords = "own" | "caller"

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { branchRef, parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
-import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -634,10 +634,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return found.find((one) => one !== null) ?? null
   }
 
-  const switched = async (found: Found, to: Branch): Promise<string | RepoFault> => {
+  const switched = async (found: Found, to: Branch, mine: string | null, theirs: string | null): Promise<string | RepoFault> => {
     const where: Where = { kind: "worktree", clone: found.clone, kept: found.kept }
-    const mine = await resolve(found.clone, `refs/heads/${to}`)
-    const theirs = await resolve(found.clone, `refs/remotes/origin/${to}`)
     if (mine === null && theirs === null) return done(where, ["checkout", "--quiet", "--no-track", "-b", to])
     if (theirs === null) return done(where, ["checkout", "--quiet", to])
     if (mine === null) return done(where, ["checkout", "--quiet", "--no-track", "-b", to, theirs])
@@ -646,7 +644,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return done(where, ahead > 0 ? ["checkout", "--quiet", to] : ["checkout", "--quiet", "--no-track", "-B", to, theirs])
   }
 
-  const move = (at: string, to: Branch, _absent: Absent, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
+  const move = (at: string, to: Branch, absent: Absent, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
     serially(async () => {
       const found = await find(at, "remote")
       if ("kind" in found) return found
@@ -668,11 +666,14 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (main === to) return refusedBy(defaultWords(to, found.origin))
       const held = found.record.worktrees.find((each) => each.at !== at && each.branch === to)
       if (held !== undefined) return { kind: "taken", branch: to, at: held.at }
-      const absent = (await resolve(found.clone, `refs/heads/${to}`)) === null && (await resolve(found.clone, `refs/remotes/origin/${to}`)) === null
-      const left = from === to || leaving === "landed" || absent ? 0 : await stranded(found.clone, from)
+      const mine = await resolve(found.clone, `refs/heads/${to}`)
+      const theirs = await resolve(found.clone, `refs/remotes/origin/${to}`)
+      const nobody = mine === null && theirs === null
+      const left = from === to || leaving === "landed" || (nobody && absent === "make") ? 0 : await stranded(found.clone, from)
       if (typeof left !== "number") return left
-      if (left > 0) return refusedBy(strandedWords(from, left))
-      const moved = standing ? "" : await switched(found, to)
+      if (left > 0) return refusedBy(absent === "make" ? strandedOntoWords(from, to, left) : strandedWords(from, left))
+      if (nobody && absent === "refuse") return refusedBy(absentWords(to, found.origin))
+      const moved = standing ? "" : await switched(found, to, mine, theirs)
       if (typeof moved !== "string") return moved
       const now = await readRecord(found.clone)
       if (now === null || "kind" in now) return now ?? { kind: "missing", path: found.clone }

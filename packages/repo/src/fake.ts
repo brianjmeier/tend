@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import { defaultWords, detachedWords, noDefaultWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
+import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -291,7 +291,7 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    move: async (at, to, _absent, leaving, signal) => {
+    move: async (at, to, absent, leaving, signal) => {
       given(signal)
       const tree = trees.get(at)
       const local = tree === undefined ? undefined : clones.get(tree.dir)
@@ -312,11 +312,12 @@ export const fakeRepo = (): FakeRepo => {
         return tip === undefined ? 0 : newer(tip, remoteTips).length
       }
       const theirs = local.fetched.get(branchRef(to))
-      const absent = local.branches.get(to) === undefined && theirs === undefined
-      const left = from === to || leaving === "landed" || absent ? 0 : stranded(from)
-      if (left > 0) return { kind: "refused", why: strandedWords(from, left) }
+      const nobody = local.branches.get(to) === undefined && theirs === undefined
+      const left = from === to || leaving === "landed" || (nobody && absent === "make") ? 0 : stranded(from)
+      if (left > 0) return { kind: "refused", why: absent === "make" ? strandedOntoWords(from, to, left) : strandedWords(from, left) }
+      if (nobody && absent === "refuse") return { kind: "refused", why: absentWords(to, local.remote) }
       const here = local.branches.get(tree.on)
-      if (absent && here !== undefined) local.branches.set(to, here)
+      if (nobody && here !== undefined) local.branches.set(to, here)
       if (tree.on !== to && theirs !== undefined && stranded(to) === 0) local.branches.set(to, theirs)
       tree.branch = to
       tree.on = to

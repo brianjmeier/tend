@@ -961,7 +961,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch; readonly changed: boolean; readonly head: CommitId }>()
   const parents = new Map<CommitId, CommitId | null>()
   const mains = new Map<string, CommitId>()
-  const commitOn = (parent: CommitId | null): CommitId => {
+  const strandedOntoWords = (branch: Branch, onto: Branch, count: number): string =>
+    count === 1
+      ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: push.stand a branch name no one has, and the commit comes along`
+      : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: push.stand a branch name no one has, and they come along`
+  const pushed =new Map<string, Map<Branch, CommitId>>()
+  const pushedOn = (remote: string): Map<Branch, CommitId> => {
+    const on = pushed.get(remote) ?? new Map<Branch, CommitId>()
+    pushed.set(remote, on)
+    return on
+  }
+  const commitOn =(parent: CommitId | null): CommitId => {
     const commit = parseCommitId(mint().toString(16).padStart(40, "0"))
     if (typeof commit !== "string") throw new Error(`the fake garden minted ${commit.text}, which is no commit id`)
     parents.set(commit, parent)
@@ -1239,6 +1249,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     push: async (tend, push) => {
       const own = tend.caller.who.kind === "tendy" ? worktrees.get(tend.caller.who.tendy) : undefined
       if (own !== undefined && push.to !== branchRef(own.branch)) return refused("denied", `this worktree may push only ${branchRef(own.branch)}, the branch it holds, not ${push.to}`)
+      if (own !== undefined) pushedOn(own.remote).set(own.branch, own.head)
       kept.pushes.push({ by: tend.caller.who, push })
       return done("pushed", push.to)
     },
@@ -1267,14 +1278,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (tend.caller.kind !== "toolkit" && tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`)
       const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null
       if (me !== null && tendy !== me && getTendy(roster.roster(), tendy)?.parent !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
-      const target = to.kind === "branch" ? to.branch : (tendy as string as Branch)
+      const target = to.kind === "branch" || to.kind === "make" ? to.branch : (tendy as string as Branch)
       const own = worktrees.get(tendy)
-      if (own === undefined) return to.kind === "branch" ? refused("invalid", `${worktreeName(tendy)} has no worktree`) : done("on", target)
+      if (own === undefined) return to.kind === "branch" || to.kind === "make" ? refused("invalid", `${worktreeName(tendy)} has no worktree`) : done("on", target)
       if (to.kind === "off" && own.branch !== to.branch) return done("on", own.branch)
       if (own.changed) return refused("invalid", `${worktreeName(tendy)}'s worktree has changes that are not committed, so it stays on ${own.branch}: commit them or drop them first`)
       if (target === FAKE_MAIN) return refused("denied", `${target} is the default branch of ${own.remote}, and a worktree is never moved onto it`)
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
       if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
+      const remoteLines = [mainTip(own.remote), ...pushedOn(own.remote).values()].flatMap(lineOf)
+      const left = lineOf(own.head).filter((commit) => !remoteLines.includes(commit)).length
+      if (to.kind === "make" && pushedOn(own.remote).has(target) && left > 0) return refused("denied", strandedOntoWords(own.branch, target, left))
       worktrees.set(tendy, { ...own, branch: target })
       kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving })
       return done("on", target)

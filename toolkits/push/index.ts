@@ -4,7 +4,17 @@ const named = (refusal: NameRefusal): Answer => refused("invalid", `${JSON.strin
 
 const isRefusal = (parsed: string | NameRefusal): parsed is NameRefusal => typeof parsed !== "string"
 
-const messageRefusal = (message: string): Answer | null => {
+const PREFIXED = /^(?:refs\/(?:heads\/|remotes\/[^/]+\/|[^/]+\/)|origin\/|heads\/)(.+)$/
+
+const GITS_OWN = /^[A-Z_]+_HEAD$/
+
+const notABranch = (branch: Branch): Answer | null => {
+  if (GITS_OWN.test(branch)) return refused("invalid", `${branch} is a name git keeps for itself, not a branch: name the branch alone`)
+  const bare = PREFIXED.exec(branch)?.[1]
+  return bare === undefined ? null : refused("invalid", `${branch} names a ref, not a branch: name the branch alone, as ${bare}`)
+}
+
+const messageRefusal =(message: string): Answer | null => {
   if (message.trim() === "") return refused("invalid", "a squash needs a message: say what the one commit does")
   if (message.startsWith("-")) return refused("invalid", "a squash message may not start with -, which git would read as an option")
   return null
@@ -29,14 +39,16 @@ export default defineToolkit({
       },
     },
     stand: {
-      says: "Puts your worktree on the branch named, making it where your worktree stands if no one has it yet; it pushes nothing, so push.push that branch afterwards.",
+      says: "Puts your worktree on the branch named, before your first commit; one no one has is made where your worktree stands. It pushes nothing: push.push that branch afterwards.",
       input: { branch: "string" },
       onlyReads: false,
       call: async (tend, input) => {
         const branch = parseBranch(input.branch)
         if (isRefusal(branch)) return named(branch)
+        const notBranch = notABranch(branch)
+        if (notBranch !== null) return notBranch
         if (tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.who.kind} holds no worktree: a Tendy stands its own on a branch`)
-        return tend.moveWorktree(tend.caller.who.tendy, { kind: "branch", branch }, "open")
+        return tend.moveWorktree(tend.caller.who.tendy, { kind: "make", branch }, "open")
       },
     },
     squash: {
