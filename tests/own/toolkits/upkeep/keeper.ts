@@ -6,7 +6,7 @@ import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_
 import { drop, keptAll, link, moved, type Changed, type Kept } from "./facts"
 import { waitsOn } from "./moves"
 import { buildsKept, madeFirst, type Builds } from "./builds"
-import { NO_WORK, builderOf, type Work } from "./work"
+import { NO_WORK, standingOf, type Held, type Work } from "./work"
 import { troublesKept, type Trouble } from "./reports"
 import { titleOf, workedOf, type Seen, type Worked } from "./shown"
 import { writtenOf, type Read } from "./written"
@@ -17,6 +17,7 @@ import {
   ASKED,
   FIRST_IS_HIS,
   firstWords,
+  BOUND_WAITS,
   HELD_EARLIER_WAITS,
   HELD_WAITS,
   notReadyWords,
@@ -78,7 +79,7 @@ const deskOf = async (tend: Tend): Promise<DeskRead> => {
   )
   if (main.kind === "refused") return main
   const builds: Builds = await buildsKept(tend.store)
-  return { kind: "desk", desk: { seen: main.seen, asked: asksOf(tend), troubles: await troublesKept(tend.store), kept: await keptAll(tend.store), worked: workedOf(builds, builderOf(tend)) } }
+  return { kind: "desk", desk: { seen: main.seen, asked: asksOf(tend), troubles: await troublesKept(tend.store), kept: await keptAll(tend.store), worked: workedOf(builds, standingOf(tend)) } }
 }
 
 const seenAt = (desk: Desk, path: string): Seen | null => {
@@ -138,13 +139,18 @@ const keeperKindOf = (read: Read, named: number | null, work: Work): KeeperKind 
 
 const waitsWords = (kind: KeeperKind, work: Work): string => {
   if (kind === "spent") return spentWaitsWords(work.kind === "spent" ? work.why : null)
-  if (kind === "held") return work.kind === "held" && work.earlier ? HELD_EARLIER_WAITS : HELD_WAITS
+  if (kind === "held") return work.kind === "held" ? heldWaitsWords(work.held) : HELD_WAITS
   return KEEPER_WAITS[kind]
 }
 
 const markOf = (path: string, kind: KeeperKind, blob: string): string => (kind === "held" || kind === "spent" ? `ticket:${path}:${kind}:${blob}` : `ticket:${path}:${kind}`)
 
-const builderSaid = (work: Work): { readonly [field: string]: Json } => (work.kind === "held" ? { fromItsBuilder: work.reason } : {})
+const heldWaitsWords = (held: Held): string => {
+  if (held.by === "upkeep") return BOUND_WAITS[held.bound]
+  return held.earlier ? HELD_EARLIER_WAITS : HELD_WAITS
+}
+
+const builderSaid = (work: Work): { readonly [field: string]: Json } => (work.kind === "held" && work.held.by === "builder" ? { fromItsBuilder: work.held.reason } : {})
 
 const linkedCount = (desk: Desk, path: string): number => desk.kept.filter((one) => linkedTo(one) === path).length
 

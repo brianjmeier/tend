@@ -6,7 +6,7 @@ import { waitsOn, type AskSeen } from "./moves"
 import { BUILDERS_AT_MOST, TEND_REFUSED_WAIT_HOURS } from "./bounds"
 import { firstAt, tendRefused, type Builds, type TendRefused } from "./builds"
 import { slotsFullWords } from "./words"
-import { workOf, type BuilderOf, type Work } from "./work"
+import { workOf, type Held, type Stage, type Standing, type Work } from "./work"
 import { writtenOf, type Read } from "./written"
 
 export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
@@ -57,13 +57,31 @@ const forTime = (ms: number): string => {
 
 export const buildsWords = (name: string, since: number, now: number): string => `${name} builds it · ${forTime(Math.max(0, now - since))}`
 
-export const heldWords = (reason: string, earlier: boolean): string => (earlier ? `Held on an earlier version of the file: ${reason}` : `Held: ${reason}`)
+export const BOUND_HELD = {
+  reviewers: "Held by Upkeep: two Reviewers ended without a verdict on its Builder's work, whose branch stands as it was handed in",
+  rounds: "Held by Upkeep: three rounds of review ended without an approval, and its Builder's branch stands",
+} as const
+
+export const heldWords = (held: Held): string => {
+  if (held.by === "upkeep") return BOUND_HELD[held.bound]
+  return held.earlier ? `Held on an earlier version of the file: ${held.reason}` : `Held: ${held.reason}`
+}
+
+export const stageWords = (name: string, since: number, stage: Stage, now: number): string => {
+  if (stage.kind === "handed") return `Handed in by ${name}; a Reviewer is starting · round ${stage.round}`
+  if (stage.kind === "reviewing") return `${stage.reviewerName} reviews ${name}'s work · round ${stage.round}`
+  if (stage.kind === "fixing") return `${name} fixes what ${stage.reviewerName} asked · round ${stage.round}`
+  if (stage.kind === "approved") return `Approved; ${name} lands it`
+  return buildsWords(name, since, now)
+}
+
+const pausedWords = (name: string, round: number, refused: TendRefused, now: number): string => `Handed in by ${name} · round ${round}; ${tendRefusedWords(refused, now)}`
 
 export const SPENT = "Two Builders ended without landing it"
 
 export const spentWords = (why: string | null): string => (why === null ? SPENT : `${why.charAt(0).toUpperCase()}${why.slice(1)}`)
 
-export const tendRefusedWords = (refused: TendRefused, now: number): string => `Tend would not start a Builder ${forTime(Math.max(0, now - refused.at))} ago: ${refused.why.replace(/\.$/, "")}. Upkeep tries again within the hour.`
+export const tendRefusedWords = (refused: TendRefused, now: number): string => `Tend would not start a ${refused.whom} ${forTime(Math.max(0, now - refused.at))} ago: ${refused.why.replace(/\.$/, "")}. Upkeep tries again within the hour.`
 
 type Waiting = { readonly word: string; readonly tone: Tone }
 
@@ -83,9 +101,14 @@ export const BUILT_NEXT = "Built next, when a Builder is free"
 
 export const NO_BUILDER = "No Builder on it yet"
 
-const workPlace = (work: Work, now: number): Placed => {
-  if (work.kind === "building") return { shown: "being built", word: buildsWords(work.name, work.since, now), tone: "ok", opens: work.tendy }
-  if (work.kind === "held") return { shown: "filed", word: heldWords(work.reason, work.earlier), tone: "warn", opens: null }
+const buildingPlace = (work: Extract<Work, { readonly kind: "building" }>, paused: TendRefused | null, now: number): Placed => {
+  if (work.stage.kind === "handed" && paused !== null) return { shown: "being built", word: pausedWords(work.name, work.stage.round, paused, now), tone: "warn", opens: work.tendy }
+  return { shown: "being built", word: stageWords(work.name, work.since, work.stage, now), tone: "ok", opens: work.tendy }
+}
+
+const workPlace = (work: Work, paused: TendRefused | null, now: number): Placed => {
+  if (work.kind === "building") return buildingPlace(work, paused, now)
+  if (work.kind === "held") return { shown: "filed", word: heldWords(work.held), tone: "warn", opens: null }
   if (work.kind === "spent") return { shown: "filed", word: spentWords(work.why), tone: "warn", opens: null }
   if (work.kind === "before the pass") return { shown: "filed", word: BEFORE_THE_PASS, tone: "plain", opens: null }
   return { shown: "ready", word: NO_BUILDER, tone: "plain", opens: null }
@@ -101,13 +124,13 @@ const keeperPlace = (read: Read, named: number | null, now: number): Placed => {
 
 const closedPlace = (read: Read): Placed => (read.kind === "written" && read.written === "wontfix" ? { shown: "dropped", word: null, tone: "plain", opens: null } : { shown: "done", word: null, tone: "plain", opens: null })
 
-export const placed = (seen: Seen, ask: AskSeen, work: Work, first: number | null, now: number): Placed => {
+export const placed = (seen: Seen, ask: AskSeen, work: Work, first: number | null, paused: TendRefused | null, now: number): Placed => {
   const read = writtenOf(seen.ticket.header.status)
   const waits = waitsOn(read, ask, work)
   if (waits === "him") return { shown: "waits on you", word: ask === "open" ? "Waits on your answer" : "Yours to do", tone: "waits", opens: null }
   if (waits === "ready") return { shown: "ready", word: first === null ? NO_BUILDER : BUILT_NEXT, tone: "plain", opens: null }
   if (waits === "closed") return closedPlace(read)
-  if (read.kind === "written" && read.written === "ready-for-agent") return workPlace(work, now)
+  if (read.kind === "written" && read.written === "ready-for-agent") return workPlace(work, paused, now)
   return keeperPlace(read, seen.named, now)
 }
 
@@ -205,7 +228,7 @@ const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.fil
 
 export type Worked = (ticket: Ticket) => Work
 
-export const workedOf = (builds: Builds, builder: BuilderOf): Worked => (ticket) => workOf(builds, { path: ticket.path, blob: ticket.blob, passed: ticket.passed }, builder)
+export const workedOf = (builds: Builds, standing: Standing): Worked => (ticket) => workOf(builds, { path: ticket.path, blob: ticket.blob, passed: ticket.passed }, standing)
 
 const firstThen = (left: Row, right: Row): number => {
   if (left.first !== null && right.first !== null) return right.first - left.first
@@ -217,17 +240,17 @@ const rowsIn = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Bui
   [...seen].sort(inOrder).map((one) => {
     const first = firstAt(builds, one.ticket.path)
     const work = worked(one.ticket)
-    const at = placed(one, asked(one.ticket.path), work, first, now)
+    const at = placed(one, asked(one.ticket.path), work, first, tendWaits(builds, now), now)
     return { seen: one, at, first: at.shown === "ready" ? first : null, work }
   })
 
-export type BeingBuilt = { readonly path: string; readonly tendy: TendyId; readonly name: string }
+export type BeingBuilt = { readonly path: string; readonly tendy: TendyId; readonly name: string; readonly briefed: string; readonly stage: Stage }
 
 export const beingBuilt = (seen: readonly Seen[], asked: Asked, worked: Worked): readonly BeingBuilt[] =>
   [...seen].sort(inOrder).flatMap((one) => {
     const work = worked(one.ticket)
     const waits = waitsOn(writtenOf(one.ticket.header.status), asked(one.ticket.path), work)
-    return work.kind === "building" && waits === "building" ? [{ path: one.ticket.path, tendy: work.tendy, name: work.name }] : []
+    return work.kind === "building" && waits === "building" ? [{ path: one.ticket.path, tendy: work.tendy, name: work.name, briefed: work.briefed, stage: work.stage }] : []
   })
 
 export const boardReads = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number, path: string): string | null => {

@@ -1,4 +1,4 @@
-import { defineToolkit, done, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
+import { defineToolkit, done, fill, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
 
 import { CALLS_KEPT, EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
 import { backlogOf } from "./backlog"
@@ -8,11 +8,21 @@ import { reportsOf } from "./reports"
 import { ask, dropTrouble, first, join, next, ticket, waitingFor } from "./keeper"
 import { file, since } from "./shelf"
 import { fillThen, fillWhen, FILL_EVERY_MS, hold } from "./fill"
-import { ASK_SAYS, BUILDING, BUILDING_WHEN, HOLD_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
+import { handIn, reviewPost, reviewWork } from "./review"
+import { HAND_IN_SAYS, ASK_SAYS, BUILDING, BUILDING_WHEN, HOLD_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
 
 const DESK = ['root = Stack("stack", [head, backlog, reports, talk])', "head = Head([strips])", "strips = Strips()", 'backlog = Columns("backlog")', 'reports = Columns("reports")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
+
+const work = { says: "The work you were handed to review: what its author says it does, and where the change is.", input: {}, onlyReads: true, call: null } as const
+
+const post = {
+  says: "Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.",
+  input: { verdict: { type: "string", enum: ["approve", "ask for changes"] }, words: "string" },
+  onlyReads: false,
+  call: null,
+} as const
 
 const FIELDS = ["title", "tried", "happened", "expected"] as const
 
@@ -128,11 +138,21 @@ export default defineToolkit({
   supervises: null,
   parts: {
     builder: {
-      tools: { hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input, owner) => hold(tend, input, owner) } },
+      tools: {
+        hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input, owner) => hold(tend, { reason: String(input.reason) }, owner) },
+        handIn: { says: HAND_IN_SAYS, input: { commit: "string" }, onlyReads: false, call: (tend, input, owner) => handIn(tend, { commit: String(input.commit) }, owner) },
+      },
       fills: {},
       listens: [],
       skills: [{ name: "building", description: BUILDING_WHEN, body: BUILDING }],
       owes: null,
+    },
+    reviewer: {
+      tools: {},
+      fills: { "review.work": fill(work, async (tend, _input, owner) => reviewWork(tend, owner)), "review.post": fill(post, async (tend, input, owner) => reviewPost(tend, input, owner)) },
+      listens: [],
+      skills: [],
+      owes: "review.post",
     },
   },
   skills: [],

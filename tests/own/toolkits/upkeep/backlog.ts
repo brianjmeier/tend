@@ -5,7 +5,7 @@ import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
 import { asksOf } from "./asked"
 import { buildsKept } from "./builds"
 import { boardOf, carriedOnce, workedOf, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
-import { builderOf } from "./work"
+import { standingOf } from "./work"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
@@ -331,7 +331,17 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const fetch = await fetchOf(tend, now)
   const read = await mainRead(tend)
   const builds = await buildsKept(tend.store)
-  return boardOf(read.seen, asksOf(tend), workedOf(builds, builderOf(tend)), builds, now, linkOf(tend, read.head), fetch)
+  return boardOf(read.seen, asksOf(tend), workedOf(builds, standingOf(tend)), builds, now, linkOf(tend, read.head), fetch)
 }
+
+export type Ran = { readonly kind: "ran"; readonly out: Uint8Array } | { readonly kind: "failed"; readonly why: string }
+
+export const gitRan = (tend: Tend, args: readonly string[], stdin: Uint8Array): Promise<Ran> =>
+  Promise.resolve()
+    .then(() => git(tend, checkoutOf(tend), args, stdin))
+    .then(
+      (output): Ran => (succeeded(output) ? { kind: "ran", out: output.stdout } : { kind: "failed", why: said(output) || "git gave no reason" }),
+      (error: unknown): Ran => ({ kind: "failed", why: error instanceof Error ? error.message : String(error) }),
+    )
 
 export const blobText = async (tend: Tend, blob: string): Promise<string> => gitText(tend, checkoutOf(tend), ["cat-file", "blob", blob], "cat-file")

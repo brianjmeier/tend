@@ -3,16 +3,29 @@ import { describe, expect, test } from "bun:test"
 import { garden } from "tend/testing"
 
 import { ASK_SEEN, WAITS, waitsOn, type AskSeen, type Waits } from "./moves"
-import { NO_WORK, type Work } from "./work"
+import { NO_WORK, type Stage, type Work } from "./work"
 import { WRITTEN, type Read } from "./written"
 
 const READS: readonly Read[] = [...WRITTEN.map((written): Read => ({ kind: "written", written })), { kind: "unreadable", status: "sleeping" }]
 
+const FENNEL = garden({ toolkits: [], roles: [] }).home
+
+const STAGES: readonly Stage[] = [
+  { kind: "building" },
+  { kind: "handed", round: 1 },
+  { kind: "reviewing", round: 1, reviewer: FENNEL, reviewerName: "Sorrel" },
+  { kind: "fixing", round: 2, reviewerName: "Sorrel", last: false },
+  { kind: "fixing", round: 4, reviewerName: "Sorrel", last: true },
+  { kind: "approved", round: 1 },
+]
+
 const WORKS: readonly Work[] = [
   NO_WORK,
-  { kind: "building", tendy: garden({ toolkits: [], roles: [] }).home, name: "Fennel", since: 0 },
-  { kind: "held", reason: "The spec names no shelf.", earlier: false },
-  { kind: "held", reason: "The spec names no shelf.", earlier: true },
+  ...STAGES.map((stage): Work => ({ kind: "building", tendy: FENNEL, name: "Fennel", since: 0, briefed: "b", stage })),
+  { kind: "held", held: { by: "builder", reason: "The spec names no shelf.", earlier: false } },
+  { kind: "held", held: { by: "builder", reason: "The spec names no shelf.", earlier: true } },
+  { kind: "held", held: { by: "upkeep", bound: "reviewers" } },
+  { kind: "held", held: { by: "upkeep", bound: "rounds" } },
   { kind: "spent", why: null },
   { kind: "spent", why: "no role is called upkeep-builder" },
   { kind: "before the pass" },
@@ -64,9 +77,9 @@ describe("what a ticket waits on is one pure function of its written status, whe
     expect(answers).toEqual(Array.from({ length: closed.length * ASK_SEEN.length * WORKS.length }, () => "closed"))
   })
 
-  test("a ready ticket with no ask open is being built while its Builder builds, waits on the keeper when held, spent or ready since before the pass, and is ready with no work", () => {
+  test("a ready ticket with no ask open is being built while its Builder builds, at every stage of its review, waits on the keeper when its Builder or Upkeep held it, spent or ready since before the pass, and is ready with no work", () => {
     const shown = (ask: AskSeen) => WORKS.map((work) => readyFor(work, ask))
-    const expected: Waits[] = ["ready", "building", "keeper", "keeper", "keeper", "keeper", "keeper"]
+    const expected: Waits[] = ["ready", ...STAGES.map((): Waits => "building"), "keeper", "keeper", "keeper", "keeper", "keeper", "keeper", "keeper"]
     expect([shown("not open"), shown("not readable")]).toEqual([expected, expected])
   })
 

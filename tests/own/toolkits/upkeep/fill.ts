@@ -1,13 +1,35 @@
 import { done, getTendy, refused, valueOf, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
-import { asksOf, type Asked } from "./asked"
+import { asksOf } from "./asked"
 import { blobText, mainRead } from "./backlog"
-import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS } from "./bounds"
-import { briefOf } from "./brief"
-import { buildsKept, holdKey, startKey, type Builds, type RefusedBy, type Start } from "./builds"
-import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen, type Worked } from "./shown"
-import { BUILDER_PART, BUILDER_ROLE, builderOf, KEEPER_ROLE, type BuilderOf } from "./work"
-import { blankWords, goneEndsWords, HELD, HELD_ENDS, heldNotEndedWords, holdGoneWords, HOLD_MAIN_UNREAD, noLongerWaitsWords, notBuildingWords, NOT_A_BUILDER, NOTHING_KEPT, overWords, TEND_GAVE_NOTHING, TOO_LONG_ENDS } from "./words"
+import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS, REVIEWERS_PER_HAND_IN } from "./bounds"
+import { briefOf, marked } from "./brief"
+import { buildsKept, holdKey, reviewKey, startKey, toldKey, type Builds, type RefusedBy, type Start } from "./builds"
+import { deskRead, type Desk } from "./desk"
+import { heldByUpkeep } from "./review"
+import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen } from "./shown"
+import { BUILDER_PART, BUILDER_ROLE, KEEPER_ROLE, newestHandIn, REVIEWER_PART, REVIEWER_ROLE, standingOf, verdictOn, type BuilderOf } from "./work"
+import {
+  approvedMail,
+  blankWords,
+  changesMail,
+  goneEndsWords,
+  HELD,
+  HELD_ENDS,
+  heldNotEndedWords,
+  holdGoneWords,
+  HOLD_MAIN_UNREAD,
+  NO_LONGER_REVIEWS,
+  noLongerWaitsWords,
+  notBuildingWords,
+  NOT_A_BUILDER,
+  NOTHING_KEPT,
+  overWords,
+  REVIEW_BRIEF,
+  REVIEWED_ENDS,
+  TEND_GAVE_NOTHING,
+  TOO_LONG_ENDS,
+} from "./words"
 
 const HOUR = 3_600_000
 
@@ -16,8 +38,6 @@ export const FILL_EVERY_MS = 60_000
 export type Look = { readonly keeper: TendyId }
 
 export const fillWhen = async (tend: Tend): Promise<Look | null> => (tend.caller.kind === "tendy" && String(tend.caller.role) === KEEPER_ROLE ? { keeper: tend.caller.who.tendy } : null)
-
-type Desk = { readonly seen: readonly Seen[]; readonly asked: Asked; readonly builds: Builds; readonly worked: Worked; readonly building: readonly BeingBuilt[]; readonly now: number }
 
 const isKeeper = (tend: Tend, tendy: string): boolean => tend.roster().entries.some((one) => String(one.id) === tendy && String(one.role) === KEEPER_ROLE)
 
@@ -39,9 +59,8 @@ const endingOf = (desk: Desk, builder: BuilderOf, start: Start, tend: Tend, keep
 }
 
 const ended = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
-  const builder = builderOf(tend)
   const endings = desk.builds.starts.flatMap((start) => {
-    const ending = endingOf(desk, builder, start, tend, keeper)
+    const ending = endingOf(desk, desk.standing.builder, start, tend, keeper)
     return ending === null ? [] : [ending]
   })
   await Promise.all(endings.map((one) => tend.end(one.tendy, one.why)))
@@ -128,22 +147,93 @@ const started = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> =
   }
 }
 
-const deskOf = async (tend: Tend): Promise<Desk> => {
-  const main = await mainRead(tend)
-  const builds = await buildsKept(tend.store)
-  const asked = asksOf(tend)
-  const worked = workedOf(builds, builderOf(tend))
-  return { seen: main.seen, asked, builds, worked, building: beingBuilt(main.seen, asked, worked), now: tend.world.clock.now() }
+const reviewerEndings = (tend: Tend, desk: Desk, keeper: TendyId): readonly Ending[] => {
+  const named = new Set(desk.building.flatMap((one) => (one.stage.kind === "reviewing" ? [String(one.stage.reviewer)] : [])))
+  return desk.builds.reviews.flatMap((one): readonly Ending[] => {
+    if (one.kind !== "started" || named.has(one.tendy)) return []
+    const standing = desk.standing.reviewer(one.tendy)
+    if (standing === null || !childOf(tend, standing.id, keeper)) return []
+    const posted = desk.builds.verdicts.some((verdict) => verdict.builder === one.builder && verdict.round === one.round)
+    return [{ tendy: standing.id, why: posted ? REVIEWED_ENDS : NO_LONGER_REVIEWS }]
+  })
+}
+
+const told = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<void> => {
+  if (one.stage.kind !== "fixing" && one.stage.kind !== "approved") return
+  const handIn = newestHandIn(desk.builds, String(one.tendy))
+  const verdict = handIn === null ? null : verdictOn(desk.builds, handIn)
+  if (verdict === null) return
+  const last = one.stage.kind === "fixing" && one.stage.last
+  const mailedBefore = desk.builds.told.some((kept) => kept.builder === verdict.builder && kept.round === verdict.round)
+  if (!mailedBefore) {
+    const said = verdict.verdict === "approved" ? approvedMail(verdict.reviewerName, verdict.round, verdict.commit) : changesMail(verdict.reviewerName, verdict.round, verdict.commit, last)
+    const mailed = await tend.mail(one.tendy, `${said}\n\n${marked(verdict.words)}`)
+    if (mailed.kind !== "refused") await tend.store.update(toldKey(verdict.builder, verdict.round), (stored) => (stored !== null ? stored : { builder: verdict.builder, round: verdict.round, at: desk.now }))
+  }
+  if (last) await heldByUpkeep(tend.store, desk, one, "rounds")
+}
+
+const reviewOnce = (builder: string, round: number, n: number): string => `upkeep-review:${new Bun.CryptoHasher("sha256").update(`${builder}#${round}#${n}`).digest("hex")}`
+
+export const askReviewer = (tend: Tend, builder: string, round: number, n: number, keeper: TendyId): Promise<Answer> =>
+  tend.startHanded({ role: REVIEWER_ROLE, parent: keeper, name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: reviewOnce(builder, round, n), from: "brief" }, [REVIEWER_PART])
+
+const reviewerStarted = async (tend: Tend, builder: string, round: number, n: number, keeper: TendyId, at: number): Promise<Step> => {
+  const answer = await askReviewer(tend, builder, round, n, keeper)
+  const started = valueOf(answer, "started", text)
+  const kept: Json =
+    started.kind === "value"
+      ? { kind: "started", builder, round, n, at, tendy: started.value }
+      : { kind: "refused", builder, round, n, at, why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
+  await tend.store.update(reviewKey(builder, round, n), () => kept)
+  return started.kind === "value" ? "started" : "Tend refused"
+}
+
+export const reviewClaimed = async (tend: Tend, builder: string, round: number, n: number, keeper: TendyId, at: number): Promise<boolean> => {
+  const won = { now: false }
+  await tend.store.update(reviewKey(builder, round, n), (stored) => {
+    if (stored !== null) return stored
+    won.now = true
+    return { kind: "claimed", builder, round, n, at, keeper: String(keeper) }
+  })
+  return won.now
+}
+
+const reviewerFor = async (tend: Tend, desk: Desk, one: BeingBuilt, keeper: TendyId): Promise<Step> => {
+  const builder = String(one.tendy)
+  const handIn = newestHandIn(desk.builds, builder)
+  if (one.stage.kind !== "handed" || handIn === null) return "skipped"
+  const reviews = desk.builds.reviews.filter((review) => review.builder === builder && review.round === handIn.round)
+  const pending = reviews.filter((review) => review.kind === "claimed" && isKeeper(tend, review.keeper))
+  const mine = pending.find((review) => review.kind === "claimed" && review.keeper === String(keeper))
+  if (mine !== undefined) return reviewerStarted(tend, builder, handIn.round, mine.n, keeper, desk.now)
+  if (pending.length > 0) return "skipped"
+  if (reviews.filter((review) => review.kind === "started").length >= REVIEWERS_PER_HAND_IN) {
+    await heldByUpkeep(tend.store, desk, one, "reviewers")
+    return "skipped"
+  }
+  const n = reviews.reduce((most, review) => Math.max(most, review.n), 0) + 1
+  if (!(await reviewClaimed(tend, builder, handIn.round, n, keeper, desk.now))) return "skipped"
+  return reviewerStarted(tend, builder, handIn.round, n, keeper, desk.now)
+}
+
+const reviewed = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
+  await Promise.all(reviewerEndings(tend, desk, keeper).map((one) => tend.end(one.tendy, one.why)))
+  for (const one of desk.building) await told(tend, desk, one)
+  if (tendWaits(desk.builds, desk.now) !== null) return
+  const left = { stopped: false }
+  for (const one of desk.building) {
+    if (left.stopped) return
+    left.stopped = (await reviewerFor(tend, desk, one, keeper)) === "Tend refused"
+  }
 }
 
 export const fillThen = async (tend: Tend, look: Look): Promise<Outcome> => {
-  const desk = await deskOf(tend).then(
-    (read) => ({ kind: "desk", desk: read }) as const,
-    (error: unknown) => ({ kind: "refused", why: error instanceof Error ? error.message : String(error) }) as const,
-  )
-  if (desk.kind === "refused") return { kind: "failed", refusal: { kind: { kind: "unreachable" }, why: desk.why } }
-  await ended(tend, desk.desk, look.keeper)
-  await started(tend, desk.desk, look.keeper)
+  const read = await deskRead(tend)
+  if (read.kind === "unread") return { kind: "failed", refusal: { kind: { kind: "unreachable" }, why: read.why } }
+  await ended(tend, read.desk, look.keeper)
+  await reviewed(tend, read.desk, look.keeper)
+  await started(tend, read.desk, look.keeper)
   return { kind: "settled" }
 }
 
@@ -178,7 +268,7 @@ export const hold = async (tend: Tend, input: { readonly reason: string }, owner
   if (found === undefined) return refused("gone", holdGoneWords(start.path))
   const now = tend.world.clock.now()
   const asked = asksOf(owner)
-  const worked = workedOf(builds, builderOf(owner))
+  const worked = workedOf(builds, standingOf(owner))
   const building = beingBuilt(main.seen, asked, worked).some((one) => one.path === start.path && one.tendy === builder)
   const reads = boardReads(main.seen, asked, worked, builds, now, start.path)
   if (!building) return refused("denied", notBuildingWords(reads === null ? start.path : reads))

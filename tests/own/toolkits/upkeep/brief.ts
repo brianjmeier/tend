@@ -3,9 +3,9 @@ import { HOLD_TOOL, TICKET_LINES } from "./words"
 
 export type Briefed = { readonly kind: "brief"; readonly brief: string } | { readonly kind: "too long"; readonly why: string }
 
-const MARK = "| "
+export const MARK = "| "
 
-const marked = (text: string): string =>
+export const marked = (text: string): string =>
   text
     .split(/\r\n|\r|\n|\u2028|\u2029|\u0085/)
     .map((line) => `${MARK}${line}`)
