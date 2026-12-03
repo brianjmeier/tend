@@ -212,6 +212,20 @@ describe("Build it next: the person's press on a ready row", () => {
     ])
   })
 
+  test("the ticket that leads Ready by his press carries no press; another made first keeps it", async () => {
+    const d = await desk(served())
+    await d.press({ ticket: SANDED })
+    await d.g.advance(MINUTE)
+    await d.press({ ticket: BATTERY })
+    const pressed = (await d.rows()).filter((row) => row.group === "Ready").map((row) => [row.title, Reflect.get(Object(row), "press") !== null, Reflect.get(Object(row), "asks") !== null])
+    expect(pressed).toEqual([
+      [titled(BATTERY), false, false],
+      [titled(SANDED), true, true],
+      [titled(SENSOR), true, true],
+      [titled(LEGS), true, true],
+    ])
+  })
+
   test("refused to the keeper, to another Tendy and to a toolkit's own code, and for a ticket not under Ready; nothing is kept", async () => {
     const d = await desk(served())
     const refusals = await Promise.all([d.call("first", { ticket: SENSOR }), d.reporter("Moss").call("upkeep.first", { ticket: SENSOR })])
