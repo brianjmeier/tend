@@ -158,6 +158,24 @@ describe("the keeper turns a folded report into a ticket", () => {
     expect((await d.reportRows()).map((row) => row.word)).toEqual(["Ticket: The bench wobbles on the left", "Ticket: The bench wobbles on the left"])
   })
 
+  test("join needs both tickets on main and an open first one, may join into a closed ticket, and cut partway says to call it again, which moves what is left", async () => {
+    const d = await desk()
+    const rocks = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const tips = await d.reported(d.reporter("Sorrel"), "The bench tips over")
+    await d.call("ticket", { ticket: CUSHION, trouble: rocks })
+    await d.call("ticket", { ticket: CUSHION, trouble: tips })
+    const refusals = await Promise.all([d.call("join", { ticket: GONE, into: WOBBLE }), d.call("join", { ticket: HANDLES, into: WOBBLE })])
+    d.g.breakOnce({ keep: "upkeep" }, 1)
+    const cut = await d.call("join", { ticket: CUSHION, into: HANDLES })
+    const kept = await d.kept()
+    const half = isRecord(kept) ? Object.values(kept).map((one) => field(one, "path")).sort() : []
+    const again = await d.call("join", { ticket: CUSHION, into: HANDLES })
+    expect(refusals.map(whyOf)).toEqual([notOnMainWords(GONE), `${HANDLES} is done or wontfix on main, so its troubles stay with it: a trouble reported again is linked to its new ticket with upkeep.ticket`])
+    expect(whyOf(cut)).toBe("Upkeep's store on this machine closed partway, so some troubles may have moved and some not: call upkeep.join again in a moment, and it moves what is left")
+    expect([half, again]).toEqual([[HANDLES, CUSHION].sort(), done("joined", ticketsJoinedWords(1))])
+    expect(await d.kept()).toEqual({ [`trouble:${rocks}`]: { kind: "ticket", path: HANDLES }, [`trouble:${tips}`]: { kind: "ticket", path: HANDLES } })
+  })
+
   test("a dropped trouble is handed no more and its row says why; linking it later turns the drop into the link", async () => {
     const d = await desk()
     const key = await d.reported(d.reporter("Bracken"), "The moon is too bright")
