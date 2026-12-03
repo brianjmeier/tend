@@ -58,7 +58,9 @@ Never raise its limit (`rules.md`, Tests).
 
 ## When not to land or push
 
-- Never while an install runs.
+- Never while an install runs: this is for the keeper and the person, as a
+  Builder cannot tell; a Builder's landing during an install only means
+  that build does not carry it.
 - Never while another landing's suite runs. Its result is for the head it
   ran on.
 - Never run a rebase, checkout or `--exec` walk in a worktree where a suite
@@ -73,8 +75,9 @@ the review read, the reviewer reads it again.
 
 A Builder then writes its ticket's `Landed:` line again, as the rebased fix
 has a new name, and lands again. `upkeep.land` lands a rebase that kept the
-approved patch with no new review, and refuses one that changed it until it
-is handed in again with `upkeep.handIn`.
+approved patch with no new review, and refuses one that changed it: take
+the closing commit off, hand in the fix with `upkeep.handIn`, and close
+the ticket again once it is approved.
 
 ## Who must review
 
