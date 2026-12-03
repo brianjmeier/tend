@@ -14229,6 +14229,21 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect(fresh[0]?.id === first[0]?.id).toBe(false)
   })
 
+  test("a keeper with a Builder under it cannot be ended; once it takes another role and a new keeper looks, the Builder stands, the ticket goes back to Ready and the new keeper starts a fresh Builder", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const old = await b.keeperOn()
+    const first = await b.settled(old, 1, 1)
+    const ended = await rpcAnswer(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(old.tendy), why: "replaced" })
+    const taken = await rpcAnswer(b.pair.home, "tendies.takeRole", b.pair.home.app, { tendy: String(old.tendy), role: "builder" })
+    const fresh = await b.keeperOn()
+    const both = await minutesUntil(b.pair.clock, b.builders, (seen) => seen.length === 2)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, fresh.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Being built")
+    const oldName = (await linesOf(b.pair.home)).find((one) => one.id === old.tendy)?.name
+    await b.pair.stop()
+    expect([whyOf(ended), taken.kind]).toEqual([`${oldName} has Tendies under it that have not ended: ${first[0]?.name}`, "done"])
+    expect([both.some((one) => one.id === first[0]?.id), both.find((one) => one.id !== first[0]?.id)?.parent, rowOf(rows, lampAt(0))[1]?.startsWith(`${both.find((one) => one.id !== first[0]?.id)?.name} builds it`)]).toEqual([true, fresh.tendy, true])
+  })
+
   test("a Builder whose ticket is done on main is ended", async () => {
     const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
