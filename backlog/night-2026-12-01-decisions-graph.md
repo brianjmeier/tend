@@ -816,6 +816,16 @@ flowchart TD
     Q177{"2 Dec: he says pause, and one lane is finished and green. Push it?"}
     Q177 ==> A177["Hold it: pause means pause"]
     Q177 --> B177["Push it since it is done"]
+
+    Q178{"2 Dec: tickets marked doing are built on a branch and not landed. How does the backlog board read them?"}
+    Q178 ==> A178["As in review, under Filed, for the keeper to settle"]
+    Q178 --> B178["As ready: a Builder would build them a second time"]
+    Q179{"2 Dec: 26 spellings of Status across 1,260 tickets. How do they become one set?"}
+    Q179 ==> A179["A table in code now, then one scripted commit that keeps the old words beside the new"]
+    Q179 --> B179["The keeper corrects them one by one"]
+    Q180{"2 Dec: which tickets does Upkeep's board show?"}
+    Q180 ==> A180["Every ticket in the backlog"]
+    Q180 --> B180["Only the ones marked for Upkeep: 159 of 557 open"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

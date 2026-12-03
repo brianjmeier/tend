@@ -1,7 +1,7 @@
 # UPK-496 — Upkeep is set up in Gardens and tested: the Gardener of this repository's garden, on this Mac
 
 ID: UPK-496
-Status: needs-info
+Status: ready-for-agent
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -80,3 +80,4 @@ and the Reviewers garden: FD-R16, FD-R22.
 2026-11-29: asked again by mistake (they were answered on 28 Nov) and answered the same: the Upkeep toolkit is his setup's, in his folder ("you assume correctly"); the 21 October rulings "carry over"; "like before" includes the log watcher ("yes it does"). His setup, in his words: "the forking planner into builders for building projects and they builder into fixers. Then there will be a Reviewers garden for other's prs, and upkeep. Those last two will be stable gardens." A garden's lifetime is AFTER-82; the marked-screenshot mode is UPK-504. Both later.
 - 2 Dec, 21:20 (FD-R492): "Is upkeep ready? I think we should stop adding load here and move to upkeep and allow agents to report themselves". Not ready: no tool lets a Tendy report. 
 - 2 Dec, 21:27 (FD-R495): "Let's pause. Just do upkeep and be really aware of the backlog management it did on the stations version." Everything else is paused. Being built now: the report slice, and a design of the old station's backlog management for the rebuilt Tend with a board that shows the whole backlog. Nothing here is open with him: FD-R114, FD-R130 and FD-R188 ruled it.
+2026-12-02, 21:46 (FD-R497): nothing here was ever open with him after 29 Nov; the status said needs-info by the lead's mistake. Its parts are UPK-506 to UPK-513; this ticket is the set-up on his machine and the proof below, last. The old station's backlog management, read from its code, is `../old-backlog.md`; the design is `../design.md`.

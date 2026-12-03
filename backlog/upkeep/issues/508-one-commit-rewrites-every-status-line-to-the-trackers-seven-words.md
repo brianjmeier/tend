@@ -1,0 +1,24 @@
+# UPK-508 — One commit rewrites every Status line to the tracker's seven words
+
+ID: UPK-508
+Status: ready-for-agent
+Type: task
+Created: 2026-12-02
+Project: upkeep
+Blocked by: UPK-507
+
+## Why
+
+26 spellings of Status and about 130 ticket files with no row in the index make every reader guess. The late audit: "The tracker has two vocabularies."
+
+## What
+
+A script applies the same table the board reads by: each `Status:` line becomes one of needs-triage, needs-info, ready-for-agent, ready-for-human, in-review, done, wontfix; words in brackets are kept on a `Status was:` line; a missing index row is added. One commit, reviewed like a Builder's. After it the table holds only the seven words and the source names anything else. `docs/agents/triage-labels.md` and `issue-tracker.md` are brought level in the same commit (the seven words, the `Project:` and `Landed:` lines).
+
+## How it is proved
+
+The script run on a copy of the backlog changes only Status lines, added `Status was:` lines and index rows; run twice it changes nothing the second time; the board's counts before and after are equal.
+
+## Ref
+
+`design.md` section 3. Lean taken, his to overrule: the commit is made (FD-R498).
