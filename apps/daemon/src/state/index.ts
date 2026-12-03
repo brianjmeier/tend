@@ -1,4 +1,4 @@
-import { newerBuild, type BuildId, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { BuildId, newerBuild, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Files, Lock, World } from "../../../../packages/world/src/index"
 import {
   KEPT,
@@ -196,16 +196,38 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, booted: B
   return { build: before, slot }
 }
 
+const keptCopies = async (files: Files, dir: string): Promise<readonly { readonly slot: string; readonly build: BuildId }[]> =>
+  (await files.list(dir)).flatMap((slot) => {
+    const name = slot.slice(dir.length + 1)
+    const parsed = BuildId.parse(name.slice(BEFORE_SLOT.length))
+    return name.startsWith(BEFORE_SLOT) && parsed.kind === "id" ? [{ slot, build: parsed.id }] : []
+  })
+
+const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Booted | null): Promise<{ readonly started: Started; readonly booted: Booted | null }> => {
+  if (booted !== null) return { started: { kind: "generation", document: documentName(booted.generation) }, booted }
+  for (const { slot, build } of await keptCopies(files, dir)) {
+    const read = await readIndex(files, slot, 0)
+    const values = read.kind === "index" ? await readParts(files, slot, read.index) : null
+    if (read.kind === "index" && values !== null) {
+      await copyDocument(files, slot, dir, 0, read.bytes, read.index)
+      slots[0] = read.index
+      return { started: { kind: "before", build, slot }, booted: { generation: 0, bytes: read.bytes, index: read.index, values } }
+    }
+  }
+  return { started: { kind: "empty" }, booted: null }
+}
+
 const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
   const found = await find(world.files, dir)
   if (found.kind === "newer") return found
   let aside: Aside | null = null
-  const booted = found.booted
+  let booted = found.booted
   if (found.unreadable.length > 0) {
     const folder = await asideFolder(world.files, dir, world.clock.now())
     for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
-    const started: Started = booted === null ? { kind: "empty" } : { kind: "generation", document: documentName(booted.generation) }
-    aside = { folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)), started }
+    const fallen = await fallenBack(world.files, dir, found.slots, booted)
+    booted = fallen.booted
+    aside = { folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)), started: fallen.started }
   }
   const kept = await keptBefore(world.files, dir, writing, booted)
   const values = booted?.values ?? new Map<PartKey, Json>()
