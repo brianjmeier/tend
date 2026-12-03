@@ -39,6 +39,7 @@ export default defineRole({
   id: "builder",
   tools: [
     "push.push",
+    "push.stand",
     "push.squash",
     "pr.open",
     "pr.leave",

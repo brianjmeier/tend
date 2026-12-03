@@ -1272,6 +1272,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (own === undefined) return to.kind === "branch" ? refused("invalid", `${worktreeName(tendy)} has no worktree`) : done("on", target)
       if (to.kind === "off" && own.branch !== to.branch) return done("on", own.branch)
       if (own.changed) return refused("invalid", `${worktreeName(tendy)}'s worktree has changes that are not committed, so it stays on ${own.branch}: commit them or drop them first`)
+      if (target === FAKE_MAIN) return refused("denied", `${target} is the default branch of ${own.remote}, and a worktree is never moved onto it`)
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
       if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
       worktrees.set(tendy, { ...own, branch: target })

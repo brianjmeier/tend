@@ -638,7 +638,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     const where: Where = { kind: "worktree", clone: found.clone, kept: found.kept }
     const mine = await resolve(found.clone, `refs/heads/${to}`)
     const theirs = await resolve(found.clone, `refs/remotes/origin/${to}`)
-    if (mine === null && theirs === null) return refusedBy(absentWords(to, found.origin))
+    if (mine === null && theirs === null) return done(where, ["checkout", "--quiet", "--no-track", "-b", to])
     if (theirs === null) return done(where, ["checkout", "--quiet", to])
     if (mine === null) return done(where, ["checkout", "--quiet", "--no-track", "-b", to, theirs])
     const ahead = await stranded(found.clone, to)
@@ -668,7 +668,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (main === to) return refusedBy(defaultWords(to, found.origin))
       const held = found.record.worktrees.find((each) => each.at !== at && each.branch === to)
       if (held !== undefined) return { kind: "taken", branch: to, at: held.at }
-      const left = from === to || leaving === "landed" ? 0 : await stranded(found.clone, from)
+      const absent = (await resolve(found.clone, `refs/heads/${to}`)) === null && (await resolve(found.clone, `refs/remotes/origin/${to}`)) === null
+      const left = from === to || leaving === "landed" || absent ? 0 : await stranded(found.clone, from)
       if (typeof left !== "number") return left
       if (left > 0) return refusedBy(strandedWords(from, left))
       const moved = standing ? "" : await switched(found, to)

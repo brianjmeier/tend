@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
+import { defaultWords, detachedWords, noDefaultWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -311,11 +311,12 @@ export const fakeRepo = (): FakeRepo => {
         const tip = local.branches.get(branch)
         return tip === undefined ? 0 : newer(tip, remoteTips).length
       }
-      const left = from === to || leaving === "landed" ? 0 : stranded(from)
-      if (left > 0) return { kind: "refused", why: strandedWords(from, left) }
       const theirs = local.fetched.get(branchRef(to))
-      const mine = local.branches.get(to)
-      if (mine === undefined && theirs === undefined) return { kind: "refused", why: absentWords(to, local.remote) }
+      const absent = local.branches.get(to) === undefined && theirs === undefined
+      const left = from === to || leaving === "landed" || absent ? 0 : stranded(from)
+      if (left > 0) return { kind: "refused", why: strandedWords(from, left) }
+      const here = local.branches.get(tree.on)
+      if (absent && here !== undefined) local.branches.set(to, here)
       if (tree.on !== to && theirs !== undefined && stranded(to) === 0) local.branches.set(to, theirs)
       tree.branch = to
       tree.on = to
