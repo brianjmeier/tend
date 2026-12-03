@@ -3,6 +3,7 @@ import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text,
 import { lastRead } from "./backlog"
 import { keptAll, type Kept } from "./facts"
 import { waitsOn } from "./moves"
+import { NO_WORK } from "./work"
 import { crossing, here, type After, type Crossing, type Latest } from "./record"
 import { pathTitle, titleOf } from "./shown"
 import { writtenOf, type Read } from "./written"
@@ -158,7 +159,7 @@ type Worded = { readonly word: string; readonly tone: "plain" | "ok" }
 const linkedWord = (path: string, main: OnMain): Worded => {
   const found = main.get(path)
   if (found === undefined) return { word: ticketRowWords(pathTitle(path), "open"), tone: "plain" }
-  if (waitsOn(found.read, "not readable") !== "closed") return { word: ticketRowWords(found.title, "open"), tone: "plain" }
+  if (waitsOn(found.read, "not readable", NO_WORK) !== "closed") return { word: ticketRowWords(found.title, "open"), tone: "plain" }
   return { word: ticketRowWords(found.title, found.read.kind === "written" && found.read.written === "wontfix" ? "dropped" : "done"), tone: "ok" }
 }
 

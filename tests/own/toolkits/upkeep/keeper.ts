@@ -5,6 +5,7 @@ import { mainRead } from "./backlog"
 import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_CHARS, NEXT_AT_MOST, PATH_CHARS, QUESTION_CHARS, REASON_CHARS } from "./bounds"
 import { drop, keptAll, link, moved, type Changed, type Kept } from "./facts"
 import { waitsOn } from "./moves"
+import { NO_WORK } from "./work"
 import { troublesKept, type Trouble } from "./reports"
 import { titleOf, type Seen } from "./shown"
 import { writtenOf, type Read } from "./written"
@@ -126,7 +127,7 @@ const linkedCount = (desk: Desk, path: string): number => desk.kept.filter((one)
 const ticketItem = (desk: Desk, one: Seen): Item | null => {
   const path = one.ticket.path
   const read = writtenOf(one.ticket.header.status)
-  const waits = waitsOn(read, desk.asked(path))
+  const waits = waitsOn(read, desk.asked(path), NO_WORK)
   if (waits !== "keeper" && waits !== "unreadable") return null
   const kind = keeperKindOf(read, one.named)
   if (kind === null) return null
@@ -173,7 +174,7 @@ const keptOr = (changed: Changed, desk: Desk, then: Answer, linkedWords: (title:
   return changed.kind === "linked elsewhere" ? refused("invalid", linkedWords(titleAt(desk, changed.path))) : then
 }
 
-const closedOf = (desk: Desk): ReadonlySet<string> => new Set(desk.seen.filter((one) => waitsOn(writtenOf(one.ticket.header.status), "not open") === "closed").map((one) => one.ticket.path))
+const closedOf = (desk: Desk): ReadonlySet<string> => new Set(desk.seen.filter((one) => waitsOn(writtenOf(one.ticket.header.status), "not open", NO_WORK) === "closed").map((one) => one.ticket.path))
 
 const ticketedOf = (found: Seen, closed: ReadonlySet<string>): Answer => {
   if (!closed.has(found.ticket.path)) return done("ticketed", TICKETED)
@@ -229,7 +230,7 @@ const answersWrong = (answers: readonly Given[]): string | null => {
 const askWrong = (desk: Desk, path: string): string | null => {
   const found = seenAt(desk, path)
   if (found === null) return notOnMainWords(path)
-  const waits = waitsOn(writtenOf(found.ticket.header.status), desk.asked(path))
+  const waits = waitsOn(writtenOf(found.ticket.header.status), desk.asked(path), NO_WORK)
   if (waits === "closed") return closedWords(path)
   if (waits === "unreadable") return unreadableWords(path)
   return desk.asked(path) === "open" ? askOpenWords(path) : null

@@ -3,6 +3,7 @@ import type { Json } from "tend"
 import { groupIn, type Header } from "./parse"
 import type { Asked } from "./asked"
 import { waitsOn, type AskSeen } from "./moves"
+import { NO_WORK } from "./work"
 import { writtenOf, type Read } from "./written"
 
 export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
@@ -56,7 +57,7 @@ const closedPlace = (read: Read): Placed => (read.kind === "written" && read.wri
 
 export const placed = (seen: Seen, ask: AskSeen, now: number): Placed => {
   const read = writtenOf(seen.ticket.header.status)
-  const waits = waitsOn(read, ask)
+  const waits = waitsOn(read, ask, NO_WORK)
   if (waits === "him") return { shown: "waits on you", word: ask === "open" ? "Waits on your answer" : "Yours to do", tone: "waits" }
   if (waits === "ready") return { shown: "ready", word: "No Builder on it yet", tone: "plain" }
   if (waits === "closed") return closedPlace(read)
