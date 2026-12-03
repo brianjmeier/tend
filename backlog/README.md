@@ -33,6 +33,8 @@ Brian asked for the bare minimum so testing can start (FD-R38 to FD-R40 in [deci
 
 **First, once the install has tested green: [UPK-496 — Upkeep is set up in Gardens and tested](upkeep/issues/496-upkeep-set-up-in-gardens.md).** Brian: "It will be the Gardener of the garden running on this repo, on this mac. The other top garden will be on Theo, on the devbox. Reporting should work cross machine, just like before gardens and all these tickets should be on upkeeps' backlog to implement." Every ticket below carries `Project: upkeep` and is Upkeep's to build, in this order.
 
+**Next after Upkeep: [AFTER-260 — A Backyard garden keeps gardens for later, and any garden can be moved into another](after-first-install/issues/260-a-backyard-garden-keeps-gardens-for-later.md).** Brian, 3 Dec: "first priority after upkeep".
+
 The render layer, slices 4 to 11. The plan: [render-layer/spec.md](render-layer/spec.md). Slices 0 to 3 are joined.
 
 | Ticket | Type | Status |
@@ -364,6 +366,7 @@ What follows the install.
 | [AFTER-257 — On a phone an ask's card runs past the right edge of the canvas](after-first-install/issues/257-on-a-phone-an-ask-card-runs-past-the-canvas-edge.md) | bug | ready-for-agent |
 | [AFTER-258 — A listener whose work hangs stops all its later looks](after-first-install/issues/258-a-listener-that-hangs-stops-its-later-looks.md) | bug | ready-for-agent |
 | [AFTER-259 — A toolkit's code can land its Tendy's head on the default branch, fast-forward only](after-first-install/issues/259-a-worktree-lands-its-head-on-the-default-branch.md) | feature | ready-for-agent |
+| [AFTER-260 — A Backyard garden keeps gardens for later, and any garden can be moved into another](after-first-install/issues/260-a-backyard-garden-keeps-gardens-for-later.md) | feature | needs-info |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
