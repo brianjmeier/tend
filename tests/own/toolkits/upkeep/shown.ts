@@ -219,6 +219,22 @@ const rowsIn = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Bui
     return { seen: one, at, first: at.shown === "ready" ? first : null, work }
   })
 
+export type BeingBuilt = { readonly path: string; readonly tendy: TendyId; readonly name: string }
+
+export const beingBuilt = (seen: readonly Seen[], asked: Asked, worked: Worked): readonly BeingBuilt[] =>
+  [...seen].sort(inOrder).flatMap((one) => {
+    const work = worked(one.ticket)
+    const waits = waitsOn(writtenOf(one.ticket.header.status), asked(one.ticket.path), work)
+    return work.kind === "building" && waits === "building" ? [{ path: one.ticket.path, tendy: work.tendy, name: work.name }] : []
+  })
+
+export const boardReads = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number, path: string): string | null => {
+  const row = rowsIn(seen, asked, worked, builds, now).find((one) => one.seen.ticket.path === path)
+  if (row === undefined) return null
+  if (row.at.shown === "done" || row.at.shown === "dropped") return row.at.shown
+  return row.at.word === null ? GROUPS[row.at.shown] : `${GROUPS[row.at.shown]}, "${row.at.word}"`
+}
+
 export const readyInOrder = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number): readonly Seen[] => [...ofShown(rowsIn(seen, asked, worked, builds, now), "ready")].sort(firstThen).map((row) => row.seen)
 
 export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number, link: Linked, fetch: Fetch): Json => {
@@ -230,7 +246,7 @@ export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, bui
     return shown === "ready" ? [...ofShown(rows, shown)].sort(firstThen) : ofShown(rows, shown)
   }
   const leads = (row: Row, at: number): boolean => at === 0 && row.first !== null
-  const builders = ofShown(rows, "being built").flatMap((row) => (row.work.kind === "building" ? [row.work.name] : []))
+  const builders = beingBuilt(seen, asked, worked).map((one) => one.name)
   const waiting = waitingWords(tendWaits(builds, now), builders, now)
   const wordOf = (shown: Listed, at: number): string | null => (shown === "ready" && at === 0 ? waiting : null)
   const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at), word: wordOf(shown, at) })))

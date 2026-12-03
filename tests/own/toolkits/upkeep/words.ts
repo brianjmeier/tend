@@ -147,7 +147,9 @@ export const NOT_A_BUILDER = "upkeep.hold is for a Builder Upkeep started on a t
 
 export const HELD_ENDS = "It held its ticket, and the keeper has its reason."
 
-export const CLOSED_ENDS = "Its ticket is done or dropped on main, so there is nothing left for it to build."
+export const noLongerWaitsWords = (reads: string): string => `Its ticket no longer waits for a Builder on main (it reads ${reads}), so there is nothing for it to build.`
+
+export const goneEndsWords = (path: string): string => `Its ticket no longer waits for a Builder on main (main holds no ticket at ${path}), so there is nothing for it to build.`
 
 export const TOO_LONG_ENDS = "It was still building eight hours after it started, so it was ended and its ticket goes back to Ready."
 
