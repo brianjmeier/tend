@@ -138,7 +138,9 @@ const commandsOf = (hosting: Hosting, offered: Offered): Commands => {
 
 const widgetsOf = (hosting: Hosting): readonly ProgramWidget[] => lastRead(hosting)?.widgets ?? []
 
-export const STOPPED_BY_DAEMON = "Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write."
+const STOPPED_CONTINUE = "Tend stopped during this turn. Press Continue to carry it on, or write to the agent first."
+
+const STOPPED_WRITE = "Tend stopped during this turn. Write to the agent to carry it on."
 
 type Continuing = { readonly going: boolean; readonly offered: boolean; readonly press: () => void }
 
@@ -854,7 +856,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             ) : null}
             {tendy.state.kind === "stoppedByDaemon" ? (
               <p role="status" data-stopped-by-daemon="" className="m-0 pt-2 text-meta text-muted">
-                {STOPPED_BY_DAEMON}
+                {offered && held.draft.trim() === "" && held.files.length === 0 ? STOPPED_CONTINUE : STOPPED_WRITE}
               </p>
             ) : null}
             <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />
