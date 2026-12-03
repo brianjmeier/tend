@@ -1,12 +1,16 @@
 import { thrownWords, within, type Timers } from "../../../../packages/world/src/index"
+import type { Entry } from "../diagnostics/index"
 import type { Report } from "./task"
 
 export const STOP_GRACE_MS = 5_000
 
-export type Ending = "asked" | "failed"
+export type StopSignal = "SIGTERM" | "SIGINT"
+
+export type Ending = "asked" | "failed" | StopSignal
 
 export type StopOptions = {
   readonly timers: Timers
+  readonly log: (entry: Entry) => void
   readonly drain: () => Promise<void>
   readonly unsettled: () => readonly string[]
   readonly report: Report

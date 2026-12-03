@@ -42,7 +42,7 @@ export const stopHere = async (world: Pick<World, "files" | "clock">, state: str
   if (held === null) return { code: 1, stdout: "", stderr: `${state} is held by ${holderWords(first.holder)}, which names no pid to stop\n` }
   if (how.kind === "kill" && held.pid !== how.pid) return stillHeld(held.pid, `${state} is held by the daemon with pid ${held.pid}, not ${how.pid}, so nothing was killed`)
   const signal = how.kind === "ask" ? signals.ask : (pid: number): void => { if (pid === how.pid) signals.kill(pid) }
-  const taken = await takeOver(open, signal, world.clock)
+  const taken = await takeOver(open, signal, () => {}, world.clock)
   if (taken.kind === "free") return said(STOPPED)
   const still = holderOf(taken.holder)?.pid ?? held.pid
   const verb = how.kind === "ask" ? "was asked to stop" : "was killed"

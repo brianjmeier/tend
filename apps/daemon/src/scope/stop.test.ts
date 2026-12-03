@@ -7,8 +7,12 @@ import { daemonStop, STOP_GRACE_MS } from "./stop"
 const stopOver = (runtime: DaemonRuntime, clock: ManualClock) => {
   const reported: string[] = []
   const exits: number[] = []
+  const logged: string[] = []
   const stop = daemonStop({
     timers: clock,
+    log: (entry) => {
+      logged.push(entry.words)
+    },
     drain: runtime.dispose,
     unsettled: runtime.unsettled,
     report: (what, error) => {
@@ -18,7 +22,7 @@ const stopOver = (runtime: DaemonRuntime, clock: ManualClock) => {
       exits.push(code)
     },
   })
-  return { stop, reported, exits }
+  return { stop, reported, exits, logged }
 }
 
 const never = (): Promise<never> => new Promise<never>(() => {})
@@ -35,6 +39,16 @@ describe("the daemon's stop", () => {
     const { stop, reported, exits } = stopOver(runtime, clock)
     await stop("asked")
     expect([events, reported, exits]).toEqual([["serving", "the runs"], [], [0]])
+  })
+
+  test("a stop told by a signal writes which signal told it, and exits 0 like any asked stop", async () => {
+    const terminated = stopOver(createDaemonRuntime(), manualClock(FAKE_START))
+    await terminated.stop("SIGTERM")
+    const interrupted = stopOver(createDaemonRuntime(), manualClock(FAKE_START))
+    await interrupted.stop("SIGINT")
+    const asked = stopOver(createDaemonRuntime(), manualClock(FAKE_START))
+    await asked.stop("asked")
+    expect([terminated.logged, terminated.exits, interrupted.logged, interrupted.exits, asked.logged]).toEqual([["the daemon was told to stop by SIGTERM"], [0], ["the daemon was told to stop by SIGINT"], [0], []])
   })
 
   test("a stop asked during the start, whose step takes the stop's signal, exits 0 in time", async () => {

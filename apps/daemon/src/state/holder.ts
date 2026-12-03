@@ -2,6 +2,8 @@ import { decodeWith, struct, text, whole } from "../../../../packages/protocol/s
 
 export type Holder = { readonly pid: number; readonly words: string }
 
+export const daemonHolder = (pid: number, _startedAt: number): Holder => ({ pid, words: `the tend daemon with pid ${pid}` })
+
 const holderCodec = struct<Holder>({ pid: whole, words: text })
 
 export const holderLine = (holder: Holder): string => JSON.stringify(holder)

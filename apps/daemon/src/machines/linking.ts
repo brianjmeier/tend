@@ -251,7 +251,7 @@ export const linking = (options: LinkingOptions): Linking => {
     }, signal)
     kept.set(machine, one)
     listings.follow(machine, added, signal)
-    void keepStarted(machine, added, one.start, parked, world.clock, report, signal).catch((error: unknown) => report(`keeping the daemon on ${machine} started failed`, error))
+    void keepStarted(machine, added, { start: one.start, starting: () => one.starting }, parked, world.clock, log, report, signal).catch((error: unknown) => report(`keeping the daemon on ${machine} started failed`, error))
   }
 
   const followNow = async (value: Json): Promise<Answer> => {

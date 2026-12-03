@@ -258,7 +258,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
   await steps.next("the state document")
-  const opened = await openHere(here, () => openBuildWriter(world, state, holderLine(holder), buildId), world.clock)
+  const opened = await openHere(here, () => openBuildWriter(world, state, holderLine(holder), buildId), diagnostics.log, world.clock)
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }

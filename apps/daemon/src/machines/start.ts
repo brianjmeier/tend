@@ -2,6 +2,7 @@ import { machineFaultWords, type Answer, type MachineFault, type MachineReason }
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { shellWord, type Clock, type MachineId, type Timers } from "../../../../packages/world/src/index"
+import type { Entry } from "../diagnostics/index"
 import type { Link, LinkCredential, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
 import type { Parking } from "./stop"
@@ -50,7 +51,9 @@ const connected = (state: LinkState): boolean => state.kind === "connected"
 
 const notConnected = (state: LinkState): boolean => state.kind !== "connected"
 
-const until = (link: Link, timers: Timers, waitMs: number | null, signal: AbortSignal, wanted: (state: LinkState) => boolean): Promise<Waited> =>
+type Watched = Pick<Link, "state" | "watch">
+
+const until = (link: Watched, timers: Timers, waitMs: number | null, signal: AbortSignal, wanted: (state: LinkState) => boolean): Promise<Waited> =>
   new Promise((resolve) => {
     const watching = new AbortController()
     let timer: unknown = null
@@ -71,11 +74,13 @@ const until = (link: Link, timers: Timers, waitMs: number | null, signal: AbortS
     }
   })
 
-export const keepStarted = async (machine: MachineId, link: Link, start: (signal: AbortSignal) => Promise<Answer>, parked: Parking, timers: Timers, report: Report, signal: AbortSignal): Promise<void> => {
+export type Starts = { start(signal: AbortSignal): Promise<Answer>; starting(): boolean }
+
+export const keepStarted = async (machine: MachineId, link: Watched, starts: Starts, parked: Parking, timers: Clock, _log: (entry: Entry) => void, report: Report, signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
     if (parked.parked()) await parked.until(signal).catch(() => undefined)
     else {
-      const answer = await start(signal)
+      const answer = await starts.start(signal)
       if (answer.kind === "refused" && !signal.aborted) report(`the daemon on ${machine} did not start`, new Error(answer.refusal.why))
     }
     let waited = await until(link, timers, START_PATIENCE_MS, signal, connected)

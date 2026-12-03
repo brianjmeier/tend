@@ -26,6 +26,7 @@ import { realBuild } from "./loader/real"
 import { pointsAt, type HeldSdk } from "./loader/sdk"
 import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
+import { daemonHolder } from "./state/holder"
 import { daemonStop, type Ending } from "./scope/stop"
 import { WORKTREES_FLAG } from "./worktrees/index"
 
@@ -110,6 +111,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
   }
 
   const stop = daemonStop({
+    log: diagnosing.log,
     timers: world.clock,
     drain: () => {
       watching.abort()
@@ -200,7 +202,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       report,
       repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env), GITHUB, placeWordsOf(machineOf(machine))),
       worktrees: resolve(flags.worktrees),
-      holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
+      holder: daemonHolder(process.pid, world.clock.now()),
       machine,
       under: resolve(flags.under),
       code: resolve(flags.code),

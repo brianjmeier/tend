@@ -1,4 +1,5 @@
 import { sleep, type Clock } from "../../../../packages/world/src/index"
+import type { Entry } from "../diagnostics/index"
 import { holderOf } from "../state/holder"
 import type { Opened } from "../state/index"
 import type { ThisMachine } from "./here"
@@ -13,7 +14,7 @@ export type StillHeld = { readonly kind: "still-held"; readonly holder: string }
 
 export type TakenOver = Exclude<Opened, Held> | StillHeld
 
-export const takeOver = async <Taken extends { readonly kind: string }>(open: () => Promise<Taken | Held>, askToStop: (pid: number) => void, clock: Clock): Promise<Exclude<Taken, Held> | StillHeld> => {
+export const takeOver = async <Taken extends { readonly kind: string }>(open: () => Promise<Taken | Held>, askToStop: (pid: number) => void, _log: (entry: Entry) => void, clock: Clock): Promise<Exclude<Taken, Held> | StillHeld> => {
   const until = clock.now() + TAKE_OVER_MS
   const asked = new Set<number>()
   let opened = await open()
@@ -29,4 +30,4 @@ export const takeOver = async <Taken extends { readonly kind: string }>(open: ()
   return opened.kind === "held" ? { kind: "still-held", holder: (opened as Held).holder } : (opened as Exclude<Taken, Held>)
 }
 
-export const openHere = (here: ThisMachine, open: () => Promise<Opened>, clock: Clock): Promise<Opened | TakenOver> => (here.kind === "linked" ? takeOver(open, here.askToStop, clock) : open())
+export const openHere = (here: ThisMachine, open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened | TakenOver> => (here.kind === "linked" ? takeOver(open, here.askToStop, log, clock) : open())

@@ -11063,6 +11063,7 @@ describe("the daemon's start, measured, through its socket", () => {
     const exits: number[] = []
     const stop = daemonStop({
       timers: clock,
+      log: () => {},
       drain: runtime.dispose,
       unsettled: runtime.unsettled,
       report: (what, error) => {
