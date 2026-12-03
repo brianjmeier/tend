@@ -205,6 +205,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       ["garden.peers", {}],
       ["garden.end", { of: "anyone", why: "tidy" }],
       ["garden.rename", { of: "anyone", name: "shelf" }],
+      ["garden.move", { of: "anyone", to: "Home" }],
       ["garden.changeRole", { of: "anyone", role: "builder" }],
       ["garden.archived", {}],
       ["garden.proposeDeletion", { of: "anyone", why: "tidy" }],
@@ -214,7 +215,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     ]
     const answers: string[] = []
     for (const [call, input] of calls) answers.push(whyOf(await own.call(call, input)))
-    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([14, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
+    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([15, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
   })
 
   test("with no HOME, Safety cannot tell where Tend's data folder is: every call a Tendy makes is refused in words naming HOME, a read and one left to a reviewer too, and no reviewer starts", async () => {
