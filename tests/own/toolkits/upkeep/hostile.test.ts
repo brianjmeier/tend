@@ -81,8 +81,6 @@ describe("the backlog read through git, with a hostile path, ticket and commit",
   }, ASKED)
 })
 
-const TOOLS_ASKED = 4_000
-
 const SENSOR = "backlog/shelf-lights/issues/20-motion-sensor.md"
 
 const ANSWER = { label: "Shim the leg", consequence: "the bench is fixed today" }
@@ -100,7 +98,7 @@ const hostileCalls = (shape: string): readonly (readonly [string, Json])[] => [
   ["upkeep.drop", { trouble: "k", why: shape }],
 ]
 
-const OVER = /, over the \d+ (Upkeep keeps|one call takes)/
+const OVER = /, over the \d+ Upkeep keeps/
 
 const refusedOver = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "invalid" && OVER.test(answer.refusal.why)
 
@@ -112,5 +110,5 @@ describe("every input of the keeper's tools is bounded before anything reads it"
     const shape = runOf(run, LONG)
     const answers = await Promise.all(hostileCalls(shape).map(([name, input]) => keeper.call(name, input)))
     expect([answers.filter((one) => !refusedOver(one)), planting.g.record().asks, await planting.kept(), planting.ran()]).toEqual([[], [], {}, []])
-  }, TOOLS_ASKED)
+  })
 })
