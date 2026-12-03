@@ -26,6 +26,7 @@ const CUSHION = "backlog/moss-bench/issues/04-cushion.md"
 const MOSS_GROWS = "backlog/moss-bench/issues/11-moss.md"
 const HANDLES = "backlog/fern-pots/issues/08-handles.md"
 const GONE = "backlog/moss-bench/issues/99-gone.md"
+const DISCO = "backlog/shelf-lights/issues/30-disco-mode.md"
 
 const HEAD = "1111111111111111111111111111111111111111"
 const NEXT_HEAD = "2222222222222222222222222222222222222222"
@@ -126,12 +127,23 @@ describe("the keeper turns a folded report into a ticket", () => {
     expect(await d.kept()).toEqual({ [`trouble:${key}`]: { kind: "ticket", path: WOBBLE } })
   })
 
-  test("a trouble linked to a ticket that is done can be linked to a ticket of a new cause no more: join the tickets instead", async () => {
+  test("a trouble linked to a ticket that is done or wontfix is closed by it, and is linked to a new ticket when the keeper links it again; a link to an open ticket is never replaced", async () => {
     const d = await desk()
-    const key = await d.reported(d.reporter("Bracken"), "The bench rocks")
-    await d.call("ticket", { ticket: HANDLES, trouble: key })
-    const again = await d.call("ticket", { ticket: WOBBLE, trouble: key })
-    expect(whyOf(again)).toBe(linkedElsewhereWords("The big pots have handles"))
+    const rocks = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const moon = await d.reported(d.reporter("Sorrel"), "The moon is too bright")
+    const toDone = await d.call("ticket", { ticket: HANDLES, trouble: rocks })
+    const toWontfix = await d.call("ticket", { ticket: DISCO, trouble: moon })
+    const closedRows = await d.reportRows()
+    const relinked = await d.call("ticket", { ticket: WOBBLE, trouble: rocks })
+    const replaced = await d.call("ticket", { ticket: CUSHION, trouble: rocks })
+    expect([toDone, toWontfix]).toEqual([
+      done("ticketed", "Linked to a ticket that is done: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket."),
+      done("ticketed", "Linked to a ticket that is dropped: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket."),
+    ])
+    expect(closedRows.map((row) => [row.title, row.word])).toEqual([["The bench rocks", "Ticket done: The big pots have handles"], ["The moon is too bright", "Ticket dropped: The lights blink in time to music"]])
+    expect([relinked, whyOf(replaced)]).toEqual([done("ticketed", TICKETED), linkedElsewhereWords("The bench wobbles on the left")])
+    expect(linkedElsewhereWords("The bench wobbles on the left")).toBe('that trouble is linked to the open ticket "The bench wobbles on the left" already: if the two tickets share a cause, join them with upkeep.join; if not, it stays linked to that ticket')
+    expect(await d.kept()).toEqual({ [`trouble:${rocks}`]: { kind: "ticket", path: WOBBLE }, [`trouble:${moon}`]: { kind: "ticket", path: DISCO } })
   })
 
   test("joining links every trouble of one ticket to the other, and says what to write next", async () => {
@@ -229,7 +241,7 @@ describe("the keeper's tools refuse in words that say what to do next", () => {
       linkedElsewhereWords("The bench wobbles on the left"),
       joinedItselfWords,
       notOnMainWords(GONE),
-      linkedElsewhereWords("The bench wobbles on the left"),
+      'that trouble is linked to the ticket "The bench wobbles on the left", so it is not dropped: it stays with its ticket',
     ])
   })
 
