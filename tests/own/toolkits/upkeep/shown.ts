@@ -129,7 +129,7 @@ const newestFirst = (left: Seen, right: Seen): number => dayOr(right.ticket.head
 
 type Row = { readonly seen: Seen; readonly at: Placed; readonly first: number | null }
 
-type Grouped = { readonly row: Row; readonly shown: Listed }
+type Grouped = { readonly row: Row; readonly shown: Listed; readonly pressable: boolean }
 
 export type Linked = (path: string) => string | null
 
@@ -154,23 +154,23 @@ export const FIRST_ASK_SAYS = "It goes to the front of Ready, and the next Build
 
 export const firstAskWords = (title: string): string => `Build "${title}" next?`
 
-const pressOf = (row: Row, shown: Listed): Json => (shown === "ready" ? { label: FIRST_PRESS, tool: "upkeep.first", input: { ticket: row.seen.ticket.path }, open: [], glyph: "play" } : null)
+const pressOf = (row: Row, pressable: boolean): Json => (pressable ? { label: FIRST_PRESS, tool: "upkeep.first", input: { ticket: row.seen.ticket.path }, open: [], glyph: "play" } : null)
 
-const rowAsksOf = (row: Row, shown: Listed): Json => (shown === "ready" ? { question: firstAskWords(titleOf(row.seen.ticket)), says: FIRST_ASK_SAYS } : null)
+const rowAsksOf = (row: Row, pressable: boolean): Json => (pressable ? { question: firstAskWords(titleOf(row.seen.ticket)), says: FIRST_ASK_SAYS } : null)
 
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: ReadonlySet<string>): readonly Json[] =>
-  grouped.map(({ row, shown }) => ({
+  grouped.map(({ row, shown, pressable }) => ({
     id: keyOf(row.seen.ticket, once),
     reference: null,
     title: titleOf(row.seen.ticket),
     end: endOf(row.seen.ticket, now),
     word: row.at.word,
     tone: row.at.tone,
-    press: pressOf(row, shown),
+    press: pressOf(row, pressable),
     also: null,
     address: row.at.opens === null ? link(row.seen.ticket.path) : null,
     opens: row.at.opens,
-    asks: rowAsksOf(row, shown),
+    asks: rowAsksOf(row, pressable),
     group: GROUPS[shown],
     tags: [],
     progress: null,
@@ -214,7 +214,8 @@ export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, bui
     if (shown === "done") return latest
     return shown === "ready" ? [...ofShown(rows, shown)].sort(firstThen) : ofShown(rows, shown)
   }
-  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row) => ({ row, shown })))
+  const leads = (row: Row, at: number): boolean => at === 0 && row.first !== null
+  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at) })))
   return {
     from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
