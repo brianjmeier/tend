@@ -3372,6 +3372,25 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
       if (sorrel === null) throw new Error("Fern started no planner")
       expect([await lead.move(sorrel, moss), getTendy(lead.roster(), sorrel)?.parent]).toEqual([refused("denied", "Sorrel may be moved by the person or by Fern, the Tendy whose garden it grows in"), fern])
     })
+
+    test(`a lead moves a Tendy one level down only into its own garden: into another one level down it is done, into a garden beside the lead it is refused in words that leave that move to the person's "Grows in"`, async () => {
+      const b = await make([garden], [plain("lead", []), plain("planner", [])])
+      const lead = await b.wear("lead")
+      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
+      const seeds = startedBy(await lead.start(under(actsFor(lead.caller), "Sort the seed packets")))
+      const beds = startedBy(await lead.start(under(actsFor(lead.caller), "Water the beds")))
+      const fence = startedBy(await (await b.tendOf(b.home)).start(under(b.home, "Mend the fence")))
+      if (seeds === null || beds === null || fence === null) throw new Error("a planner was not started")
+      const beside = await lead.call("garden.move", { of: "Sort the seed packets", to: "Mend the fence" })
+      const stayed = getTendy(lead.roster(), seeds)?.parent
+      const inside = await lead.call("garden.move", { of: "Sort the seed packets", to: "Water the beds" })
+      expect([beside, stayed, inside, getTendy(lead.roster(), seeds)?.parent]).toEqual([
+        refused("denied", `Mend the fence grows outside your garden: the person moves Sort the seed packets there with "Grows in"`),
+        actsFor(lead.caller),
+        done("parent", beds),
+        beds,
+      ])
+    })
   })
 
   describe("a supervisor reads what every role reads, for the Tendy it covers", () => {
