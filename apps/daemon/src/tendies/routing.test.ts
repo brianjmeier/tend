@@ -428,6 +428,41 @@ describe("a warning near a limit", () => {
 describe("a Tendy held with every rung spent", () => {
   const budget: ModelRefusal = { kind: "spent", window: WindowName.spelled("budget"), resets: null, reason: "Budget has been exceeded" }
 
+  const pinnedAfterTheGuess = async (rungs: readonly Route[], then: Step): Promise<readonly unknown[]> => {
+    const b = await bench([ladder("main", rungs, [BUILDER])], setups(...rungs))
+    for (const rung of rungs.slice(1)) await b.choices.mark({ program: rung.program, credential: rung.credential }, { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + 5 * HOUR_MS), reason: null })
+    b.program.play([refusedBy(unnamed)])
+    await b.say("build it")
+    const held = b.held()
+    b.fake.clock.advance(HOUR_MS + 60_000)
+    await settle()
+    b.program.play([then])
+    await b.repinned()
+    const after = [held, b.program.deliveries().map((one) => one.text), routes(b.program), b.held()]
+    await b.stop()
+    return after
+  }
+
+  test("held on a guess that has passed with a turn owed, a pin sends the turn once more: answered, it is no longer held; refused again, it is held again", async () => {
+    expect([await pinnedAfterTheGuess([ONE], { kind: "say", text: "answered" }), await pinnedAfterTheGuess([ONE], refusedBy(unnamed))]).toEqual([
+      [{ kind: "checking" }, ["build it", "build it"], [ONE], null],
+      [{ kind: "checking" }, ["build it", "build it"], [ONE], { kind: "checking" }],
+    ])
+  })
+
+  test("the same where the map's second account is not worth a try either: the pin sends the turn once more where it is", async () => {
+    expect(await pinnedAfterTheGuess([ONE, TWO], { kind: "say", text: "answered" })).toEqual([{ kind: "at", at: stampOf(FAKE_START + 5 * HOUR_MS) }, ["build it", "build it"], [ONE], null])
+  })
+
+  test("a pin on a conversation that is not held and owes nothing sends nothing", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    b.program.play([{ kind: "say", text: "done" }])
+    await b.say("build it")
+    await b.repinned()
+    expect([b.program.deliveries().map((one) => one.text), b.held()]).toEqual([["build it"], null])
+    await b.stop()
+  })
+
   const refusingAll = (b: Bench, refusal: ModelRefusal): void => {
     for (let turn = 0; turn < 40; turn += 1) b.program.play([refusedBy(refusal)])
   }
