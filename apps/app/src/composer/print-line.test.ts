@@ -44,6 +44,11 @@ describe("the usage limit on the line", () => {
     })
   })
 
+  test("a limit whose end Tend guessed never says it is free again: no end is known, and when it is tried again", () => {
+    const guessed = printLineOf([], spent({ kind: "held", until: { kind: "tried", at: "2026-11-19T11:20:00.000Z" } }, null, null), NOW, ZONE, "free").mark
+    expect([guessed?.words, belowOf(guessed)]).toEqual(["work · five-hour window", "held, no end known, tried again after 11:20"])
+  })
+
   test("a limit Tend holds the Tendy on says it is held until it frees, or checking until it answers when its end is unknown", () => {
     const held = printLineOf([], spent({ kind: "held", until: { kind: "at", at: "2026-11-19T11:20:00.000Z" } }, "2026-11-19T11:20:00.000Z", null), NOW, ZONE, "free").mark
     const checking = printLineOf([], spent({ kind: "held", until: { kind: "checking" } }, null, null), NOW, ZONE, "free").mark

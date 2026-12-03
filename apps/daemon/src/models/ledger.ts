@@ -1,4 +1,4 @@
-import type { At, ProgramName } from "../../../../packages/protocol/src/index"
+import type { At, Ending, ProgramName, Until } from "../../../../packages/protocol/src/index"
 import { WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { stampOf } from "../../../../packages/world/src/index"
 
@@ -45,9 +45,11 @@ export const parseReset = (window: string, at: string, zone: string): ParsedRese
   return { kind: "reset", reset: { window: name.id, at, zone } }
 }
 
-export type Mark = { readonly account: Account; readonly window: WindowName; readonly until: At | null; readonly reason: string | null }
+export type Mark = { readonly account: Account; readonly window: WindowName; readonly until: At | null; readonly end: Ending; readonly reason: string | null }
 
 export type Ledger = { readonly at: At; readonly marks: readonly Mark[] }
+
+export type Free = { readonly at: At; readonly end: Ending }
 
 export { stampOf }
 
@@ -58,16 +60,31 @@ export const withMark = (marks: readonly Mark[], mark: Mark): readonly Mark[] =>
   mark,
 ]
 
-export const freeAt = (ledger: Ledger, account: Account): At | null => {
-  const ends = ledger.marks.filter((mark) => sameAccount(mark.account, account)).map((mark) => mark.until)
-  if (ends.includes(null)) return null
-  return stampOf(Math.max(msOf(ledger.at), ...ends.map((end) => msOf(end!))))
+export const freeAt = (ledger: Ledger, account: Account): Free | null => {
+  const held = ledger.marks.filter((mark) => sameAccount(mark.account, account))
+  const ends = held.flatMap((mark) => (mark.until === null ? [] : [{ at: msOf(mark.until), end: mark.end }]))
+  if (ends.length < held.length) return null
+  const last = Math.max(...ends.map((one) => one.at))
+  const end: Ending = ends.some((one) => one.at === last && one.end === "guessed") ? "guessed" : "known"
+  return { at: stampOf(Math.max(msOf(ledger.at), last)), end }
+}
+
+export const knownFreeAt = (ledger: Ledger, account: Account): At | null => {
+  const free = freeAt(ledger, account)
+  return free === null || free.end === "guessed" ? null : free.at
 }
 
 export const isFree = (ledger: Ledger, account: Account): boolean => {
-  const free = freeAt(ledger, account)
+  const free = knownFreeAt(ledger, account)
   return free !== null && msOf(free) <= msOf(ledger.at)
 }
+
+export const worthATry = (ledger: Ledger, account: Account): boolean => {
+  const free = freeAt(ledger, account)
+  return free !== null && msOf(free.at) <= msOf(ledger.at)
+}
+
+export const untilOfFree = (free: Free): Until => (free.end === "guessed" ? { kind: "tried", at: free.at } : { kind: "at", at: free.at })
 
 const wallIn = (zone: string): ((instant: number) => number) => {
   const format = new Intl.DateTimeFormat("en-US", {
@@ -113,11 +130,14 @@ export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets:
   const nowMs = msOf(now)
   const ahead = (end: number): At => stampOf(end <= nowMs ? nowMs + SHORT_HOLD_MS : end)
   const reason = refusal.kind === "spent" ? refusal.reason : null
-  const marked = (window: WindowName, end: number | null): Mark => ({ account, window, until: end === null ? null : ahead(end), reason })
-  if (refusal.kind === "spent" && refusal.resets !== null) return marked(refusal.window, msOf(refusal.resets))
-  if (refusal.kind === "spent") return marked(refusal.window, declaredEnd(refusal.window, nowMs, resets) ?? nowMs + NO_RESET_HOLD_MS)
-  if (refusal.kind === "rate-limited") return marked(RATE_LIMITED, refusal.resets === null ? nowMs + SHORT_HOLD_MS : msOf(refusal.resets))
-  if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null)
-  if (refusal.kind === "spend-limit") return marked(SPEND_LIMIT, null)
+  const marked = (window: WindowName, until: number | null, end: Ending): Mark => ({ account, window, until: until === null ? null : ahead(until), end, reason })
+  if (refusal.kind === "spent" && refusal.resets !== null) return marked(refusal.window, msOf(refusal.resets), "known")
+  if (refusal.kind === "spent") {
+    const declared = declaredEnd(refusal.window, nowMs, resets)
+    return declared === null ? marked(refusal.window, nowMs + NO_RESET_HOLD_MS, "guessed") : marked(refusal.window, declared, "known")
+  }
+  if (refusal.kind === "rate-limited") return marked(RATE_LIMITED, refusal.resets === null ? nowMs + SHORT_HOLD_MS : msOf(refusal.resets), "known")
+  if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null, "known")
+  if (refusal.kind === "spend-limit") return marked(SPEND_LIMIT, null, "known")
   return null
 }

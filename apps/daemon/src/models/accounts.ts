@@ -47,7 +47,7 @@ const ends = (mark: Mark): number => (mark.until === null ? Number.POSITIVE_INFI
 
 const spentOf = (marks: readonly Mark[]): AccountSpent | null => {
   const latest = marks.reduce<Mark | null>((held, mark) => (held === null || ends(mark) > ends(held) ? mark : held), null)
-  return latest === null ? null : { window: latest.window, until: latest.until, reason: latest.reason }
+  return latest === null ? null : { window: latest.window, until: latest.until, end: latest.end, reason: latest.reason }
 }
 
 export const accounts = (options: AccountsOptions): Accounts => {

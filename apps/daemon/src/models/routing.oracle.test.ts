@@ -69,7 +69,7 @@ const ledgerOf = (draw: Draw): Ledger => {
     const roll = draw.below(4)
     if (roll === 0) return []
     const until = roll === 1 ? null : stamp(draw.pick([-30, 20, 90, 600]))
-    return [{ account: { program, credential }, window: WindowName.spelled("five_hour"), until, reason: null }]
+    return [{ account: { program, credential }, window: WindowName.spelled("five_hour"), until, end: "known", reason: null }]
   })
   return { at: stamp(0), marks }
 }

@@ -1,11 +1,11 @@
 import { sameRoute, type Credential, type Route } from "../../../../../packages/programs/src/index"
-import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "../ledger"
+import { accountOf, freeAt, isFree, sameAccount, type Account, type Free, type Ledger } from "../ledger"
 import { fencedBy, type Fence, type Ladder, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
-import type { At, KeptRefusal } from "../../../../../packages/protocol/src/index"
+import type { KeptRefusal } from "../../../../../packages/protocol/src/index"
 
 type Standing = Omit<WalkStanding, "wanted">
 
-type Decision = { readonly kind: "stay" } | { readonly kind: "move"; readonly to: Route; readonly why: Why } | { readonly kind: "hold"; readonly until: At | null }
+type Decision = { readonly kind: "stay" } | { readonly kind: "move"; readonly to: Route; readonly why: Why } | { readonly kind: "hold"; readonly until: Free | null }
 
 type OnRefusal = KeptRefusal<Credential>
 
@@ -37,7 +37,7 @@ export const ladderWalkOf = (ladder: Ladder, fence: Fence, has: (account: Accoun
 
 const STAY: Decision = { kind: "stay" }
 
-const earliest = (ends: readonly At[]): At | null => ends.reduce<At | null>((first, end) => (first === null || Date.parse(end) < Date.parse(first) ? end : first), null)
+const earliest = (ends: readonly Free[]): Free | null => ends.reduce<Free | null>((first, end) => (first === null || Date.parse(end.at) < Date.parse(first.at) ? end : first), null)
 
 const onRefusalRoute = (walk: LadderWalk, current: Route): boolean => {
   const onRefusal = walk.onRefusal

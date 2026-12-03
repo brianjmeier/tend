@@ -134,8 +134,8 @@ describe("a machine's accounts", () => {
     await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("budget"), resets: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" })
     await choices.mark({ program: PI, credential: { kind: "own" } }, { kind: "signed-out" })
     expect(rowsOf(await kept.list(), PI)).toEqual([
-      { kind: "own", spent: { window: "signed_out", until: null, reason: null } },
-      { kind: "tag", name: "team", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
+      { kind: "own", spent: { window: "signed_out", until: null, end: "known", reason: null } },
+      { kind: "tag", name: "team", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", end: "known", reason: "budget exceeded" } },
     ])
   })
 
@@ -143,8 +143,7 @@ describe("a machine's accounts", () => {
     const { models: choices, accounts: kept } = await bench(ENTRIES)
     await kept.add(PI, "team")
     await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("seven_day"), resets: null, reason: null })
-    const row: unknown = rowsOf(await kept.list(), PI)[1]
-    expect(row).toEqual({ kind: "tag", name: "team", reset: null, spent: { window: "seven_day", until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null } })
+    expect(rowsOf(await kept.list(), PI)[1]).toEqual({ kind: "tag", name: "team", reset: null, spent: { window: "seven_day", until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null } })
   })
 
   test("a limit kept with no end before limits had one shows no limit; a spend limit and a sign-out with no end still show", async () => {
@@ -154,9 +153,9 @@ describe("a machine's accounts", () => {
     const noEnd = (credential: Json, window: string): Json => ({ account: { program: PI, credential }, window, until: null, reason: null })
     await writer.commit(() => new Map([[partKey(["models", "marks"]), [noEnd({ kind: "tag", name: "two" }, "five_hour"), noEnd({ kind: "tag", name: "four" }, "spend_limit"), noEnd({ kind: "own" }, "signed_out")]]]))
     expect(rowsOf(await kept.list(), PI)).toEqual([
-      { kind: "own", spent: { window: "signed_out", until: null, reason: null } },
+      { kind: "own", spent: { window: "signed_out", until: null, end: "known", reason: null } },
       { kind: "tag", name: "two", reset: null, spent: null },
-      { kind: "tag", name: "four", reset: null, spent: { window: "spend_limit", until: null, reason: null } },
+      { kind: "tag", name: "four", reset: null, spent: { window: "spend_limit", until: null, end: "known", reason: null } },
     ])
   })
 })

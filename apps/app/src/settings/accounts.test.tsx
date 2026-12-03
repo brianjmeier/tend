@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { isRefused, refusal, type Refused } from "../../../../packages/client/src/index"
-import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts, type SignInAccount, type SignInStanding, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
+import { ProgramName, type AccountRow, type AccountSpent, type Answer, type DailyReset, type ProgramAccounts, type SignInAccount, type SignInStanding, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
@@ -43,7 +43,7 @@ const STARTING: readonly ProgramAccounts[] = [
     underWay: [],
     accounts: [
       { kind: "own", spent: null },
-      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, reason: null } },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, end: "known", reason: null } },
     ],
   },
   {
@@ -55,7 +55,7 @@ const STARTING: readonly ProgramAccounts[] = [
     accounts: [
       { kind: "own", spent: null },
       { kind: "tag", name: "team", reset: { at: "09:00", zone: "Europe/Berlin" }, spent: null },
-      { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
+      { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", end: "known", reason: "budget exceeded" } },
     ],
   },
   { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
@@ -147,12 +147,11 @@ const key = (element: HTMLElement, name: string): Promise<void> => act(async () 
 
 describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("a spent account with no end says no end is known", () => {
-    expect(spentWords({ window: "spend_limit", until: null, reason: null }, { now: 0, viewer: TEST_VIEWER })).toBe("spend-limit limit · no end known")
+    expect(spentWords({ window: "spend_limit", until: null, end: "known", reason: null }, { now: 0, viewer: TEST_VIEWER })).toBe("spend-limit limit · no end known")
   })
 
   test("a spent account whose end Tend guessed says no end is known and when it is tried again, never that it frees", () => {
-    const guessed = { window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "guessed", reason: null }
-    expect(spentWords(guessed, { now: NOW, viewer: TEST_VIEWER })).toBe("five-hour window · no end known · tried again after 11:00 AM")
+    expect(spentWords({ window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "guessed", reason: null }, { now: NOW, viewer: TEST_VIEWER })).toBe("five-hour window · no end known · tried again after 11:00 AM")
   })
 
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
@@ -294,7 +293,7 @@ describe("a machine's accounts draw each program's mark", () => {
 const PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
 const DEVICE_PAGE = "https://sign-in.example.test/codex/device"
 const CODEX = ProgramName.spelled("work-codex")
-const SIGNED_OUT = { window: "signed_out", until: null, reason: null }
+const SIGNED_OUT: AccountSpent = { window: "signed_out", until: null, end: "known", reason: null }
 
 const SIGNING_IN: readonly ProgramAccounts[] = [
   {

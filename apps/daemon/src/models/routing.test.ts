@@ -29,7 +29,7 @@ const ladderOf = (rungs: readonly Route[], returnOnReset: boolean): Ladder => ({
 const everywhere = (_account: Account): boolean => true
 const walk = (rungs: readonly Route[], returnOnReset: boolean): Walk => walkOf(ladderOf(rungs, returnOnReset), ANYTHING, everywhere)
 
-const spentUntil = (on: Route, until: string | null): Mark => ({ account: accountOf(on), window: WindowName.spelled("five_hour"), until, reason: null })
+const spentUntil = (on: Route, until: string | null): Mark => ({ account: accountOf(on), window: WindowName.spelled("five_hour"), until, end: "known", reason: null })
 const ledger = (...marks: Mark[]): Ledger => ({ at: NOW, marks })
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: null, reason: null }
 const refused = { kind: "refused", refusal: spent } as const
@@ -82,6 +82,13 @@ describe("decide on a reason", () => {
       { kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "guessed" } },
       { kind: "move", to: first, why: { kind: "left", refusal: spent } },
     ])
+  })
+
+  test("a held wake moves on to an account whose guessed end has passed as tried again, not as free again", () => {
+    const guessed = markOf(accountOf(second), spent, NOW, [])
+    if (guessed === null) throw new Error("a limit leaves a mark")
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    expect(decide(standing, { kind: "wake" }, walk([first, second], true), { at: "2026-01-05T10:00:00.000Z", marks: [spentUntil(first, "2026-01-05T15:00:00.000Z"), guessed] })).toEqual({ kind: "move", to: second, why: { kind: "tried" } })
   })
 
   test("that left its own route free stays, for its retry to ask again", () => {
@@ -328,7 +335,7 @@ describe("the lines a refusal or a wake follows from a card", () => {
     )
   const onCard = (name: string): Route => route(CLAUDE, home(name), null)
   const standing: Standing = { route: onCard("s"), wanted: null, startedHere: true, warnedOff: null }
-  const until = (name: string, window: string, end: string | null): Mark => ({ account: accountOf(onCard(name)), window: WindowName.spelled(window), until: end, reason: null })
+  const until = (name: string, window: string, end: string | null): Mark => ({ account: accountOf(onCard(name)), window: WindowName.spelled(window), until: end, end: "known", reason: null })
   const noon = "2026-01-05T12:00:00.000Z"
   const ten = "2026-01-05T10:00:00.000Z"
 
@@ -461,7 +468,7 @@ describe("one map across two machines", () => {
   const onMacRuns = (card: AccountCard): boolean => card.program === mac
   const machineWalk = (pair: Pair, runsHere: (card: AccountCard) => boolean): Walk => onMachine(walkOfPair(pair, ANYTHING, everywhere), runsHere)
   const noon = "2026-01-05T12:00:00.000Z"
-  const spentAt = (name: string): Mark => ({ account: accountOf(routeOf(name)), window: WindowName.spelled("five_hour"), until: noon, reason: null })
+  const spentAt = (name: string): Mark => ({ account: accountOf(routeOf(name)), window: WindowName.spelled("five_hour"), until: noon, end: "known", reason: null })
   const maps = [["with no line from the mac's card", mapWith(chain)], ["with a line from the mac's card to the box's chain", mapWith([...chain, across])]] as const
 
   for (const [named, pair] of maps) {

@@ -444,8 +444,7 @@ describe("a Tendy held with every rung spent", () => {
     b.program.play([{ kind: "say", text: "tried again" }])
     b.fake.clock.advance(HOUR_MS)
     await settle()
-    const seen: readonly unknown[] = [held, b.held(), routes(b.program), b.program.deliveries().map((one) => one.text)]
-    expect(seen).toEqual([{ kind: "tried", at: stampOf(FAKE_START + HOUR_MS) }, null, [ONE], ["build it", "build it"]])
+    expect([held, b.held(), routes(b.program), b.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "tried", at: stampOf(FAKE_START + HOUR_MS) }, null, [ONE], ["build it", "build it"]])
     await b.stop()
   })
 

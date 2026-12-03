@@ -13,9 +13,9 @@ export const modelChoiceWords = (choice: ModelChoice, shown: string, offers: rea
 
 export type LandingReason = "asAsked" | "budgetSpent" | "rateLimited" | "signedOut" | "contentRefused" | "unavailable"
 
-export type Until = { readonly kind: "at"; readonly at: At } | { readonly kind: "checking" } | { readonly kind: "signIn" }
+export type Until = { readonly kind: "at"; readonly at: At } | { readonly kind: "tried"; readonly at: At } | { readonly kind: "checking" } | { readonly kind: "signIn" }
 
-export const until = union<Until>({ at: { at }, checking: {}, signIn: {} })
+export const until = union<Until>({ at: { at }, tried: { at }, checking: {}, signIn: {} })
 
 export type Landing = { readonly requested: ModelChoice; readonly landed: ModelChoice; readonly reason: LandingReason; readonly until: Until }
 
@@ -39,8 +39,9 @@ export const untilWords = (when: Until, now: At, zone: string): string => {
   const then = partsIn(when.at, zone)
   const today = partsIn(now, zone)
   const clock = `${then.hour}:${then.minute}`
-  const sameDay = then.year === today.year && then.month === today.month && then.day === today.day
-  return sameDay ? `free again at ${clock}` : `free again ${then.month} ${then.day} at ${clock}`
+  const day = then.year === today.year && then.month === today.month && then.day === today.day ? "" : `${then.month} ${then.day} `
+  if (when.kind === "tried") return `no end known, tried again after ${day}${clock}`
+  return `free again ${day}at ${clock}`
 }
 
 export type LimitThen = { readonly kind: "moved"; readonly to: string } | { readonly kind: "held"; readonly until: Until }

@@ -1507,6 +1507,7 @@
           "spent": {
             "window": "signed_out",
             "until": null,
+            "end": "known",
             "reason": null
           }
         }
@@ -1534,6 +1535,7 @@
           "spent": {
             "window": "budget",
             "until": "2026-11-20T08:00:00.000Z",
+            "end": "known",
             "reason": "budget exceeded"
           }
         }

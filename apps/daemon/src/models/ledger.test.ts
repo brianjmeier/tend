@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { ProgramName } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type ModelRefusal } from "../../../../packages/programs/src/index"
-import { freeAt, isFree, markOf, parseReset, withMark, type Account, type Mark, type Reset } from "./ledger"
+import { freeAt, isFree, markOf, parseReset, withMark, worthATry, type Account, type Mark, type Reset } from "./ledger"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const claude: Account = { program: ProgramName.spelled("claude-code"), credential: { kind: "home", name: CredentialName.spelled("work") } }
@@ -37,13 +37,14 @@ describe("a mark", () => {
     expect(markOf(claude, spent(FIVE_HOUR, null), "2026-03-07T15:00:00.000Z", newYork)?.until).toBe("2026-03-08T13:00:00.000Z")
   })
 
-  test("with neither a reported nor a declared reset holds one hour, and a reported or a declared reset still wins", () => {
+  test("with neither a reported nor a declared reset holds to a guessed end one hour on, and a reported or a declared reset is a known end", () => {
     const weeklyAtOne = [resetOf("seven_day", "13:00", "Europe/Berlin")]
+    const endOf = (mark: Mark | null) => (mark === null ? null : [mark.until, mark.end])
     expect([
-      markOf(claude, spent(WEEKLY, null), NOW, noonInBerlin)?.until,
-      markOf(claude, spent(WEEKLY, "2026-01-09T00:00:00.000Z"), NOW, noonInBerlin)?.until,
-      markOf(claude, spent(WEEKLY, null), NOW, weeklyAtOne)?.until,
-    ]).toEqual(["2026-01-05T10:00:00.000Z", "2026-01-09T00:00:00.000Z", "2026-01-05T12:00:00.000Z"])
+      endOf(markOf(claude, spent(WEEKLY, null), NOW, noonInBerlin)),
+      endOf(markOf(claude, spent(WEEKLY, "2026-01-09T00:00:00.000Z"), NOW, noonInBerlin)),
+      endOf(markOf(claude, spent(WEEKLY, null), NOW, weeklyAtOne)),
+    ]).toEqual([["2026-01-05T10:00:00.000Z", "guessed"], ["2026-01-09T00:00:00.000Z", "known"], ["2026-01-05T12:00:00.000Z", "known"]])
   })
 
   test("a rate limit holds five minutes", () => {
@@ -65,20 +66,26 @@ describe("a mark", () => {
 })
 
 describe("the ledger", () => {
-  const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z", reason: null }
-  const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z", reason: null }
+  const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z", end: "known", reason: null }
+  const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z", end: "known", reason: null }
 
   test("free_at is the latest end over a credential's marks", () => {
     const ledger = { at: NOW, marks: [fiveHour, weekly] }
-    expect(freeAt(ledger, claude)).toBe("2026-01-09T00:00:00.000Z")
+    expect(freeAt(ledger, claude)).toEqual({ at: "2026-01-09T00:00:00.000Z", end: "known" })
     expect(isFree(ledger, claude)).toBe(false)
     expect(isFree({ at: "2026-01-09T00:00:00.000Z", marks: [fiveHour, weekly] }, claude)).toBe(true)
+  })
+
+  test("a guessed latest end, even once passed, makes an account worth a try and never free by itself", () => {
+    const guessed: Mark = { ...fiveHour, window: WEEKLY, until: "2026-01-05T15:00:00.000Z", end: "guessed" }
+    const later = { at: "2026-01-05T16:00:00.000Z", marks: [fiveHour, guessed] }
+    expect([freeAt(later, claude), worthATry(later, claude), isFree(later, claude), worthATry({ ...later, at: NOW }, claude)]).toEqual([{ at: "2026-01-05T16:00:00.000Z", end: "guessed" }, true, false, false])
   })
 
   test("a weekly mark survives a later five-hour mark on the same credential", () => {
     const marks = withMark(withMark([], weekly), fiveHour)
     expect(marks).toEqual([weekly, fiveHour])
-    expect(freeAt({ at: NOW, marks }, claude)).toBe("2026-01-09T00:00:00.000Z")
+    expect(freeAt({ at: NOW, marks }, claude)).toEqual({ at: "2026-01-09T00:00:00.000Z", end: "known" })
   })
 
   test("a mark on the same window replaces the one before", () => {
@@ -87,7 +94,7 @@ describe("the ledger", () => {
   })
 
   test("a credential under a mark with no end has no free time", () => {
-    expect(freeAt({ at: NOW, marks: [{ account: claude, window: WindowName.spelled("spend_limit"), until: null, reason: null }] }, claude)).toBeNull()
+    expect(freeAt({ at: NOW, marks: [{ account: claude, window: WindowName.spelled("spend_limit"), until: null, end: "known", reason: null }] }, claude)).toBeNull()
   })
 
   test("another credential's marks do not hold this one", () => {
