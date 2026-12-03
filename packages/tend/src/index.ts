@@ -117,3 +117,5 @@ export { branchRef, folderOf, handedOn, hexOf, nameOf, nowAt, parseBranch, parse
 export type { Branch, CommitId, NameRefusal, Output, Push, RefName, World } from "../../world/src/index"
 export { daemonPlace } from "../../world/src/install"
 export { GITHUB, githubRepositoryOf } from "../../world/src/github"
+export { FETCH_CUT_MS, FETCHED_KEPT_MS } from "./fetched"
+export type { Fetched } from "./fetched"

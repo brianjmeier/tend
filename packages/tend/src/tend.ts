@@ -47,6 +47,7 @@ import type { ListenerHeld, ListenerSource } from "./work"
 import type { Handing, StartFrom } from "./holding"
 import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
+import type { Fetched } from "./fetched"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { aboveAnswer, pageOf } from "./forked-from"
 import { restsOf, type ReadOutcome } from "./source-reads"
@@ -172,6 +173,7 @@ export type Tend = {
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
   worktree(): Promise<WorktreeHere>
+  fetched(): Promise<Fetched>
   moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
   roster(): Roster
@@ -232,6 +234,7 @@ export type Host = {
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
   worktree(tend: Tend): Promise<WorktreeHere>
+  fetched(tend: Tend): Promise<Fetched>
   moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(tend: Tend, path: string, label: string | null): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
@@ -512,6 +515,7 @@ export const openTend = (opening: Opening): Opened => {
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
+    fetched: () => host.fetched(tend),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
     give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),

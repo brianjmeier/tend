@@ -109,6 +109,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     call: absent("call"),
     supervises: absent("supervises"),
     onMachine: absent("onMachine"),
+    fetched: absent("fetched"),
     give: absent("give"),
     start: absent("start"),
     fork: absent("fork"),

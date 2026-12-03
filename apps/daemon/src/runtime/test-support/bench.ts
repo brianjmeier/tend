@@ -329,6 +329,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     heard: (heard) => refusals.heard(heard),
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
+    fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
     report,
     holding: held,
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),

@@ -132,4 +132,6 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["resting", 8],
   ["FYI_SAYS_SOMETHING", 9],
   ["versionOfBuild", 10],
+  ["FETCH_CUT_MS", 11],
+  ["FETCHED_KEPT_MS", 11],
 ]

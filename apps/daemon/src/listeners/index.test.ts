@@ -197,6 +197,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     heard: () => {},
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
+    fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
     report,
     holding: codeHolding(() => code, () => setup.carried, () => []),
     hand: async () => refused("unreachable", "no part is handed in this test"),

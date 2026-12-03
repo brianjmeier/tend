@@ -9,6 +9,7 @@ import { publishedSources } from "../../../packages/tend/src/starts"
 import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
 import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
+import { NO_REPOSITORY_TO_FETCH, type Fetched } from "../../../packages/tend/src/fetched"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
@@ -97,6 +98,7 @@ import { downloads, localSource, whenEnded, remoteSource, type Asking, type Chan
 import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { worktreeActs } from "./worktrees/acts"
+import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, sweepEvery, worktrees } from "./worktrees/index"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
@@ -244,8 +246,9 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 }
 
 const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
-  const { world, runtime, adapters, helper, build, report, repo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, diagnostics } = composition
+  const { world, runtime, adapters, helper, build, report, repo: heldRepo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, diagnostics } = composition
   const machine = machineOf(here)
+  const { repo, fetches } = fetchedRepo(heldRepo, world.clock)
   await steps.next("the folder")
   const refusal = await refusedUnder(world, under, home)
   if (refusal !== null) return { kind: "refused", why: refusal }
@@ -609,6 +612,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     heard: (heard) => refusals.heard(heard),
     writer,
     worktree: worktreeActs(lookup, repo),
+    fetched: (garden) => fetchedFor(garden),
     report,
     holding: held,
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
@@ -724,6 +728,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const seen = repositoryOf(garden, settings.one(garden, REPOSITORY))
     if (seen.repository === "") return { kind: "none" }
     return seen.from.kind === "chosen" && seen.from.at === garden ? { kind: "own", repository: seen.repository } : { kind: "above", repository: seen.repository }
+  }
+  const fetchedFor = (garden: TendyId): Promise<Fetched> => {
+    const works = worksOf(garden)
+    if (works.kind === "none") return Promise.resolve({ kind: "refused", why: NO_REPOSITORY_TO_FETCH })
+    const on = getTendy(showing.roster(), garden)?.machine ?? machine
+    if (on !== machine) return Promise.resolve({ kind: "not fetched", why: `this garden stands on ${on}, so its repository is fetched there, not on ${machine}`, last: null })
+    return fetches.fetched(works.repository)
   }
   const chooseHeld = async (garden: TendyId, repository: string, held: readonly string[]): Promise<Answer> => {
     const unheld = heldRefusal(repository, held, HERE)

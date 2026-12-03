@@ -2,6 +2,7 @@ import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedB
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
+import type { Fetched } from "../../../../packages/tend/src/fetched"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolkitOf, type ListenerId, type PartName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import {
@@ -76,6 +77,7 @@ export type RuntimeOptions = {
   readonly heard: (heard: Heard) => void
   readonly writer: Writer
   readonly worktree: WorktreeActs
+  readonly fetched: (garden: TendyId) => Promise<Fetched>
   readonly report: Report
   readonly holding: Holding
   readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking) => Promise<Answer>
@@ -221,7 +223,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -619,6 +621,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
     squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
     worktree: async (tend) => asTendy(tend.caller, { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }, (tendy) => worktree.here(tendy)),
+    fetched: (tend) => fetched(tend.caller.garden),
     moveWorktree: async (tend, tendy, to, leaving) => {
       if (tend.caller.kind === "toolkit") return to.kind === "off" ? worktree.move(tendy, to, leaving, tend.signal) : refused("invalid", TOOLKIT_MOVES_OFF)
       return asTendy(tend.caller, refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`), (me) => {
