@@ -7,6 +7,7 @@ import {
   mintGroupId,
   type Clock,
   type Command,
+  type Cryptography,
   type Env,
   type Exit,
   type FileKind,
@@ -103,18 +104,234 @@ export type Resting = Clock & {
   until<T>(spanMs: number, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T>
 }
 
-export const resting = (clock: Clock, move: (ms: number) => void): Resting => ({
-  now: () => clock.now(),
-  monotonic: () => clock.monotonic(),
-  setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => clock.clearTimeout(handle),
-  world: (world) => world,
-  counted: (_name, call) => call,
-  rest: async () => {},
-  unanswered: () => [],
-  passes: async (spanMs) => move(spanMs),
-  until: async (_spanMs, look) => look(),
-})
+type Due = { readonly at: number; readonly handle: unknown }
+
+const commandWords = (cmd: Command): string => [cmd.program, ...cmd.args].join(" ")
+
+const loopTurned = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
+
+export const resting = (clock: Clock, move: (ms: number) => void): Resting => {
+  const open = new Map<number, string>()
+  const armed = new Map<number, Due>()
+  const quiet: (() => void)[] = []
+  let unread = 0
+  let stirs = 0
+  let order = 0
+  const idle = (): boolean => open.size === 0 && unread === 0
+  const stirred = (): void => {
+    stirs += 1
+    if (idle()) for (const wake of quiet.splice(0)) wake()
+  }
+  const opened = (name: string): (() => void) => {
+    order += 1
+    const id = order
+    open.set(id, name)
+    stirred()
+    return () => {
+      open.delete(id)
+      stirred()
+    }
+  }
+  const count = async <R>(name: string, work: () => Promise<R>): Promise<R> => {
+    const answered = opened(name)
+    try {
+      return await work()
+    } finally {
+      answered()
+    }
+  }
+  const running = async <S>(name: string, start: () => Promise<S>, ending: (started: S) => Promise<unknown> | null): Promise<S> => {
+    const answered = opened(name)
+    try {
+      const started = await start()
+      const ends = ending(started)
+      if (ends === null) answered()
+      else void ends.then(answered, answered)
+      return started
+    } catch (error) {
+      answered()
+      throw error
+    }
+  }
+  const wireOf = (wire: Wire): Wire => {
+    const reader = wire.incoming.getReader()
+    const incoming = new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          const read = await reader.read()
+          if (read.done) {
+            controller.close()
+            return
+          }
+          unread -= read.value.length
+          stirred()
+          controller.enqueue(read.value)
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    )
+    const write = async (bytes: Uint8Array): Promise<boolean> => {
+      unread += bytes.length
+      const sent = await wire.write(bytes).catch((error: unknown) => {
+        unread -= bytes.length
+        stirred()
+        throw error
+      })
+      if (!sent) unread -= bytes.length
+      stirred()
+      return sent
+    }
+    return { incoming, write, end: () => count("wire.end", () => wire.end()) }
+  }
+  const processesOf = (processes: Processes): Processes => ({
+    run: (cmd, signal) => count(`processes.run ${commandWords(cmd)}`, () => processes.run(cmd, signal)),
+    group: (cmd) => running(`processes.group ${commandWords(cmd)}`, () => processes.group(cmd), (started) => (started.kind === "started" ? started.group.wait() : null)),
+    pipe: (cmd) => running(`processes.pipe ${commandWords(cmd)}`, () => processes.pipe(cmd), (started) => (started.kind === "started" ? started.piped.group.wait() : null)),
+    terminal: (cmd, size, heard) => {
+      const ended = Promise.withResolvers<void>()
+      const told: Heard = {
+        data: (bytes) => heard.data(bytes),
+        end: () => {
+          ended.resolve()
+          heard.end()
+        },
+      }
+      return running(`processes.terminal ${commandWords(cmd)}`, () => processes.terminal(cmd, size, told), (started) => (started.kind === "started" ? ended.promise : null))
+    },
+    kill: (id) => processes.kill(id),
+  })
+  const filesOf = (files: Files): Files => ({
+    read: (path) => count(`files.read ${path}`, () => files.read(path)),
+    readRange: (path, offset, length) => count(`files.readRange ${path}`, () => files.readRange(path, offset, length)),
+    copyPrivate: (from, to, most) => count(`files.copyPrivate ${from} ${to}`, () => files.copyPrivate(from, to, most)),
+    placeNew: (from, to) => count(`files.placeNew ${from} ${to}`, () => files.placeNew(from, to)),
+    writeAtomic: (path, bytes) => count(`files.writeAtomic ${path}`, () => files.writeAtomic(path, bytes)),
+    writePrivate: (path, bytes) => count(`files.writePrivate ${path}`, () => files.writePrivate(path, bytes)),
+    appendPrivate: (path, bytes) => count(`files.appendPrivate ${path}`, () => files.appendPrivate(path, bytes)),
+    writeProgram: (path, bytes) => count(`files.writeProgram ${path}`, () => files.writeProgram(path, bytes)),
+    isProgram: (path) => count(`files.isProgram ${path}`, () => files.isProgram(path)),
+    createDirAll: (path) => count(`files.createDirAll ${path}`, () => files.createDirAll(path)),
+    symlink: (original, link) => count(`files.symlink ${original} ${link}`, () => files.symlink(original, link)),
+    list: (path) => count(`files.list ${path}`, () => files.list(path)),
+    rename: (from, to) => count(`files.rename ${from} ${to}`, () => files.rename(from, to)),
+    remove: (path) => count(`files.remove ${path}`, () => files.remove(path)),
+    kind: (path) => count(`files.kind ${path}`, () => files.kind(path)),
+    stamp: (path) => count(`files.stamp ${path}`, () => files.stamp(path)),
+    size: (path) => count(`files.size ${path}`, () => files.size(path)),
+    free: (path) => count(`files.free ${path}`, () => files.free(path)),
+    isSymlink: (path) => count(`files.isSymlink ${path}`, () => files.isSymlink(path)),
+    canonicalize: (path) => count(`files.canonicalize ${path}`, () => files.canonicalize(path)),
+    lock: (path, holder) => count(`files.lock ${path}`, () => files.lock(path, holder)),
+  })
+  const cryptoOf = (crypto: Cryptography): Cryptography => ({
+    mint: (use) => count("crypto.mint", () => crypto.mint(use)),
+    point: (publicJwk) => count("crypto.point", () => crypto.point(publicJwk)),
+    agree: (privateJwk, point) => count("crypto.agree", () => crypto.agree(privateJwk, point)),
+    sign: (privateJwk, message) => count("crypto.sign", () => crypto.sign(privateJwk, message)),
+    verify: (publicJwk, message, signature) => count("crypto.verify", () => crypto.verify(publicJwk, message, signature)),
+    digest: (bytes) => count("crypto.digest", () => crypto.digest(bytes)),
+    derive: (secret, salt, info, length) => count("crypto.derive", () => crypto.derive(secret, salt, info, length)),
+    sealer: (key) => count("crypto.sealer", () => crypto.sealer(key)),
+  })
+  const socketsOf = (sockets: Sockets): Sockets => ({
+    listen: (socket, serve) => count(`sockets.listen ${socket}`, () => sockets.listen(socket, serve)),
+    accept: (socket) =>
+      count(`sockets.accept ${socket}`, async (): Promise<Accepting> => {
+        const accepting = await sockets.accept(socket)
+        if (accepting.kind !== "accepting") return accepting
+        const wires = accepting.wires.pipeThrough(new TransformStream<Wire, Wire>({ transform: (wire, onward) => onward.enqueue(wireOf(wire)) }))
+        return { kind: "accepting", wires, close: () => accepting.close() }
+      }),
+    dial: (socket) =>
+      count(`sockets.dial ${socket}`, async (): Promise<Dialed> => {
+        const dialed = await sockets.dial(socket)
+        return dialed.kind === "dialed" ? { kind: "dialed", wire: wireOf(dialed.wire) } : dialed
+      }),
+  })
+  const tracked: Clock = {
+    now: () => clock.now(),
+    monotonic: () => clock.monotonic(),
+    setTimeout: (callback, delayMs) => {
+      order += 1
+      const id = order
+      const handle = clock.setTimeout(() => {
+        armed.delete(id)
+        stirred()
+        callback()
+      }, delayMs)
+      armed.set(id, { at: clock.now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), handle })
+      stirred()
+      return id
+    },
+    clearTimeout: (handle) => {
+      if (typeof handle !== "number") return
+      const due = armed.get(handle)
+      if (due === undefined) return
+      armed.delete(handle)
+      clock.clearTimeout(due.handle)
+      stirred()
+    },
+  }
+  const soonest = (): number | null => {
+    let found: number | null = null
+    for (const due of armed.values()) if (found === null || due.at < found) found = due.at
+    return found
+  }
+  const movedTo = (at: number): void => move(Math.max(0, at - clock.now()))
+  const quietened = (): Promise<void> => (idle() ? Promise.resolve() : new Promise<void>((wake) => { quiet.push(wake) }))
+  const rest = async (): Promise<void> => {
+    let still = false
+    while (!still) {
+      await quietened()
+      const before = stirs
+      await loopTurned()
+      still = stirs === before && idle()
+    }
+  }
+  return {
+    ...tracked,
+    world: (world) => ({
+      ...world,
+      clock: tracked,
+      crypto: cryptoOf(world.crypto),
+      processes: processesOf(world.processes),
+      files: filesOf(world.files),
+      http: { send: (request, signal) => count(`http.send ${request.method} ${request.url}`, () => world.http.send(request, signal)) },
+      sockets: socketsOf(world.sockets),
+      lines: { dial: (url, heard) => count(`lines.dial ${url}`, () => world.lines.dial(url, heard)) },
+    }),
+    counted: (name, call) => (...args) => count(name, () => call(...args)),
+    rest,
+    unanswered: () => [...open.values(), ...(unread === 0 ? [] : [`${unread} bytes written to a wire and not yet read`])],
+    passes: async (spanMs) => {
+      const end = clock.now() + spanMs
+      await rest()
+      let due = soonest()
+      while (due !== null && due <= end) {
+        movedTo(due)
+        await rest()
+        due = soonest()
+      }
+      movedTo(end)
+      await rest()
+    },
+    until: async (spanMs, look, holds) => {
+      const end = clock.now() + spanMs
+      await rest()
+      let seen = await look()
+      let due = soonest()
+      while (!holds(seen) && due !== null && due <= end) {
+        movedTo(due)
+        await rest()
+        seen = await look()
+        due = soonest()
+      }
+      if (!holds(seen)) throw new Error(`nothing more was due within ${spanMs / 1000} s of bench time while waiting for ${holds}, and the last look saw ${JSON.stringify(seen)}`)
+      return seen
+    },
+  }
+}
 
 export type Reading = { readonly kind: "reads"; readonly value: number } | { readonly kind: "fails"; readonly why: string }
 
