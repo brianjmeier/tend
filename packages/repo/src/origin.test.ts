@@ -371,3 +371,43 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     expect([ensuring.kind, await remotesOf(repo)]).toEqual(["ensured", [made.address]])
   })
 })
+
+describe("a clone fetched only when the remote, as asked, already has one", () => {
+  const pushedTo = async (): Promise<string> => commitIn(join(ROOT, `${made}`, "seed"), `LATER-${made}`).then(async (commit) => {
+    await benchGit(["push", "--quiet", "origin", "HEAD:refs/heads/main"], join(ROOT, `${made}`, "seed"))
+    return commit
+  })
+  const mainIn = (dir: RepoDir): Promise<string> => benchGit(["--git-dir", dir.path, "rev-parse", "refs/remotes/origin/main"], "/")
+  const fetchedBy = async (repo: Repo, remote: Remote): Promise<{ readonly answer: string; readonly started: number }> => {
+    const seen = { started: 0 }
+    const answer = await repo.fetchHeld(remote, new AbortController().signal, () => { seen.started += 1 })
+    return { answer: answer.kind, started: seen.started }
+  }
+
+  test("a folder that is a checkout of a GitHub repository is fetched from that repository", async () => {
+    const made = await shed((address) => address)
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const dir = await ensured(repo, made.folder)
+    const pushed = await pushedTo()
+    const before = await mainIn(dir)
+    expect([await fetchedBy(repo, made.folder), before === pushed, await mainIn(dir)]).toEqual([{ answer: "fetched", started: 1 }, false, pushed])
+  })
+
+  test("an address typed with a user is fetched by that same spelling", async () => {
+    const made = await shed((address) => address)
+    const typed = parseRemote(made.address.replace("http://", "http://moss@")) as Remote
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const dir = await ensured(repo, typed)
+    const pushed = await pushedTo()
+    expect([await fetchedBy(repo, typed), await mainIn(dir)]).toEqual([{ answer: "fetched", started: 1 }, pushed])
+  })
+
+  test("a second spelling of a repository cloned under the first is answered as not cloned, and no clone is made for it", async () => {
+    const made = await shed((address) => address)
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    await ensured(repo, made.folder)
+    const commands: Command[] = []
+    const watching = gitRepo({ processes: watched(commands), files: world.files }, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    expect([await fetchedBy(watching, made.address), commands.length, (await world.files.list(made.under)).filter((path) => path.endsWith(".git")).length]).toEqual([{ answer: "uncloned", started: 1 }, 0, 1])
+  })
+})

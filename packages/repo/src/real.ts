@@ -675,5 +675,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return { kind: "moved", from }
     })
 
-  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, move, read, readings, unread }
+  const fetchHeld = async (): Promise<{ readonly kind: "uncloned" }> => ({ kind: "uncloned" })
+
+  return { ensure, fetchHeld, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, move, read, readings, unread }
 }

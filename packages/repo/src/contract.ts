@@ -84,6 +84,25 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("an ensure after a mend", await ensured(subject), dir, "an ensure after a mend made another clone")
   },
 
+  "a fetch of what a remote holds asks no clone into being, and once the remote has one it brings in what the remote gained while the worktrees stay where they were": async (subject) => {
+    const { repo, bench } = subject
+    const started = { times: 0 }
+    const starts = (): void => { started.times += 1 }
+    same("fetchHeld before any ensure", await repo.fetchHeld(bench.remote, new AbortController().signal, starts), { kind: "uncloned" }, "a fetch of a remote with no clone did not answer uncloned")
+    same("clones", done("clones", await repo.clones()).clones, [], "a fetch of a remote with no clone made one")
+    const at = `${bench.base}/kept`
+    const dir = await worktree(subject, at, branch(WORK))
+    const before = await bench.head(at)
+    const gained = branch(`${WORK}-gained`)
+    const moved = await bench.advance(gained)
+    same("fetchHeld", await repo.fetchHeld(bench.remote, new AbortController().signal, starts), { kind: "fetched" }, "a fetch of a cloned remote did not answer fetched")
+    same("started", started.times, 2, "a fetch did not say when it started, once each time")
+    same("head", await bench.head(at), before, "a fetch moved a worktree")
+    const tracking = `${bench.base}/gained`
+    done("addWorktree", await repo.addWorktree(dir, gained, tracking))
+    same("head of what the remote gained", (await bench.head(tracking)).commit, moved, "what the remote gained was not fetched")
+  },
+
   "a branch is checked out in one worktree at a time, and a worktree of a branch the remote has starts at the remote's tip": async (subject) => {
     const { repo, bench } = subject
     const [work, at, other] = [branch(WORK), `${subject.bench.base}/work`, `${subject.bench.base}/other`]

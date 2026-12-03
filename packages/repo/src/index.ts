@@ -64,6 +64,7 @@ export type RepoFault =
 
 export type Repo = {
   ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
+  fetchHeld(remote: Remote, signal: AbortSignal, started: () => void): Promise<{ readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault>
   clones(): Promise<{ readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault>
   addWorktree(dir: RepoDir, branch: Branch, at: string): Promise<{ readonly kind: "added" } | RepoFault>
   worktrees(dir: RepoDir): Promise<{ readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] } | RepoFault>
