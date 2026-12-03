@@ -13,6 +13,11 @@ describe("masked, the words of a refusal with its ids, numbers and times taken o
   test("ids, numbers and times read as #, and case and spacing do not count", () => {
     expect(masked("The shelf  o/shed#41 is held by t-4f2a since 2026-12-02T08:59:12.004Z, 3 times")).toBe("the shelf o/shed## is held by # since #, # times")
   })
+
+  test("a run of two hundred thousand letters with no digit is masked in one pass", () => {
+    const run = "a".repeat(200_000)
+    expect(masked(`${run} 41`)).toBe(`${run} #`)
+  })
 })
 
 describe("foldWords, the words two filings of the same trouble share", () => {

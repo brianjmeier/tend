@@ -250,6 +250,13 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     ])
   })
 
+  test("words over their length are refused before anything is read from them, so the limit is what a Tendy in an unlisted garden is told", async () => {
+    const { on } = bench(upkeep)
+    const moss = on("moss", "Bracken")
+    const answer = await upkeep.tools.report.call({ ...moss, store: memoryStore(), caller: { ...moss.caller, garden: "t-gone" as never } }, { ...filed("The lamp hums", "x"), tried: "x".repeat(WORDS_CHARS + 1) })
+    expect(answer.kind === "refused" ? answer.refusal.kind : answer.kind).toEqual({ kind: "invalid" })
+  })
+
   test("a garden that is not on the roster refuses the filing in words that say so, and nothing is kept", async () => {
     const { on } = bench(upkeep)
     const moss = on("moss", "Bracken")
