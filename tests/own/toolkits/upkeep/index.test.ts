@@ -274,7 +274,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     const moss = on("moss", "Bracken")
     const why = await refusedThen(moss, 41, "t-4f2a")
     await moss.call("lamp.peek", {})
-    await moss.call("upkeep.report", { title: "The lamp will not light", tried: "I lit the Acme Corp lamp.", happened: `It said: ${why}`, expected: "The privileged memo lit.", evidence: ["matter ACME-2291"] })
+    await moss.call("upkeep.report", { title: "The lamp will not light", tried: "I lit the Wickmoor lamp maker's lamp.", happened: `It said: ${why}`, expected: "The ledger lamp lit.", evidence: ["ledger THISTLE-2291"] })
     await g.advance(MINUTE)
     const here = answers.at(-1)!
     const answered = here.kind === "done" ? (here.done["here"] as { readonly newest: number; readonly rows: readonly Json[] }) : null
@@ -285,7 +285,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
       ["count", "firstAt", "key", "lastAt", "latest", "revision", "title"],
       { name: "Bracken", garden: "Home", version: "garden.1", runs: { program: "lamp", model: "wick-2" }, after: { call: "lamp.light", outcome: "refused" } },
     ])
-    expect(["Acme", "privileged", "ACME", "shelf", "t-4f2a", "peek"].filter((word) => said.includes(word))).toEqual([])
+    expect(["Wickmoor", "ledger", "THISTLE", "shelf", "t-4f2a", "peek"].filter((word) => said.includes(word))).toEqual([])
   })
 
   test("a machine whose Tendies have all left is still read, so its troubles stay on the board", async () => {
