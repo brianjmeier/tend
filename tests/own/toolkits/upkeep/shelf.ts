@@ -5,10 +5,8 @@ import { shelf, type Crossing, type Filing, type Here, type Kept, type Latest, t
 
 const REPORTS = "reports"
 
-const EMPTY: Shelf = { revision: 0, kept: [] }
-
-const shelfOf = (stored: Json | null): Shelf => {
-  if (stored === null) return EMPTY
+const shelfOf = (stored: Json | null): Shelf | null => {
+  if (stored === null) return null
   const read = decodeWith(shelf, stored)
   if (read.kind === "refused") throw new Error(`Upkeep's reports on this machine are unreadable: ${read.why}`)
   return read.value
@@ -27,19 +25,23 @@ const joinedTo = (one: Kept, filing: Filing, revision: number): Kept => ({
 
 const keptFirst = (key: string, filing: Filing, revision: number): Kept => ({ revision, key, title: filing.title, count: 1, firstAt: filing.at, lastAt: filing.at, latest: filing, earlier: [] })
 
-export const newestKept = <T extends { readonly lastAt: string }>(rows: readonly T[]): readonly T[] => (rows.length <= TROUBLES_KEPT ? rows : [...rows].sort((one, other) => other.lastAt.localeCompare(one.lastAt)).slice(0, TROUBLES_KEPT))
+const newerFirst = (one: { readonly key: string; readonly lastAt: string }, other: { readonly key: string; readonly lastAt: string }): number => other.lastAt.localeCompare(one.lastAt) || one.key.localeCompare(other.key)
+
+export const newestKept = <T extends { readonly key: string; readonly lastAt: string }>(rows: readonly T[]): readonly T[] => (rows.length <= TROUBLES_KEPT ? rows : [...rows].sort(newerFirst).slice(0, TROUBLES_KEPT))
 
 const filedIn = (now: Shelf, key: string, filing: Filing): { readonly shelf: Shelf; readonly joined: number } => {
   const revision = now.revision + 1
   const same = now.kept.find((one) => one.key === key)
-  if (same !== undefined) return { shelf: { revision, kept: now.kept.map((one) => (one === same ? joinedTo(one, filing, revision) : one)) }, joined: same.count }
-  return { shelf: { revision, kept: newestKept([...now.kept, keptFirst(key, filing, revision)]) }, joined: 0 }
+  if (same !== undefined) return { shelf: { life: now.life, revision, kept: now.kept.map((one) => (one === same ? joinedTo(one, filing, revision) : one)) }, joined: same.count }
+  return { shelf: { life: now.life, revision, kept: newestKept([...now.kept, keptFirst(key, filing, revision)]) }, joined: 0 }
 }
 
-export const file = async (store: Store, key: string, filing: Filing): Promise<Filed> => {
+const begun = (mint: () => string): Shelf => ({ life: mint(), revision: 0, kept: [] })
+
+export const file = async (store: Store, key: string, filing: Filing, mint: () => string): Promise<Filed> => {
   const out: { filed: Filed } = { filed: { kind: "closed" } }
   const written = await store.update(REPORTS, (stored) => {
-    const next = filedIn(shelfOf(stored), key, filing)
+    const next = filedIn(shelfOf(stored) ?? begun(mint), key, filing)
     out.filed = { kind: "filed", joined: next.joined }
     return next.shelf
   })
@@ -55,5 +57,6 @@ const crossingOf = (one: Kept): Crossing => ({ key: one.key, revision: one.revis
 
 export const since = async (store: Store, revision: number): Promise<Here> => {
   const now = shelfOf(await store.get(REPORTS))
-  return { newest: now.revision, rows: now.kept.filter((one) => one.revision > revision).map(crossingOf) }
+  if (now === null) return { life: null, newest: 0, rows: [] }
+  return { life: now.life, newest: now.revision, rows: now.kept.filter((one) => one.revision > revision).map(crossingOf) }
 }

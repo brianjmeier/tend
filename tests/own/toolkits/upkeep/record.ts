@@ -42,7 +42,7 @@ export type Kept = {
   readonly earlier: readonly Filing[]
 }
 
-export type Shelf = { readonly revision: number; readonly kept: readonly Kept[] }
+export type Shelf = { readonly life: string; readonly revision: number; readonly kept: readonly Kept[] }
 
 export type Runs = { readonly program: string; readonly model: string | null }
 
@@ -50,7 +50,7 @@ export type Latest = { readonly name: string; readonly garden: string; readonly 
 
 export type Crossing = { readonly key: string; readonly revision: number; readonly title: string; readonly count: number; readonly firstAt: string; readonly lastAt: string; readonly latest: Latest }
 
-export type Here = { readonly newest: number; readonly rows: readonly Crossing[] }
+export type Here = { readonly life: string | null; readonly newest: number; readonly rows: readonly Crossing[] }
 
 const call = struct<Call>({ call: text, at: text, outcome: words(OUTCOMES), said: nullable(text) })
 
@@ -64,7 +64,7 @@ const filing = struct<Filing>({ title: text, tried: text, happened: text, expect
 
 const keptOne = struct<Kept>({ revision: whole, key: text, title: text, count: whole, firstAt: text, lastAt: text, latest: filing, earlier: list(filing) })
 
-export const shelf = struct<Shelf>({ revision: whole, kept: list(keptOne) })
+export const shelf = struct<Shelf>({ life: text, revision: whole, kept: list(keptOne) })
 
 const runs = struct<Runs>({ program: text, model: nullable(text) })
 
@@ -72,4 +72,4 @@ const latest = struct<Latest>({ name: text, garden: text, version: text, runs: n
 
 export const crossing = struct<Crossing>({ key: text, revision: whole, title: text, count: whole, firstAt: text, lastAt: text, latest })
 
-export const here = struct<Here>({ newest: whole, rows: list(crossing) })
+export const here = struct<Here>({ life: nullable(text), newest: whole, rows: list(crossing) })

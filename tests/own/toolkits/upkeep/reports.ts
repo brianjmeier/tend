@@ -12,11 +12,11 @@ export const FAR_READ_MS = 20_000
 
 type Unread = { readonly since: string; readonly why: string }
 
-type Seen = { readonly newest: number; readonly rows: readonly Crossing[]; readonly unread: Unread | null }
+type Seen = { readonly life: string | null; readonly newest: number; readonly rows: readonly Crossing[]; readonly unread: Unread | null }
 
-const seen = struct<Seen>({ newest: whole, rows: list(crossing), unread: nullable(struct<Unread>({ since: text, why: text })) })
+const seen = struct<Seen>({ life: nullable(text), newest: whole, rows: list(crossing), unread: nullable(struct<Unread>({ since: text, why: text })) })
 
-const NOTHING_SEEN: Seen = { newest: 0, rows: [], unread: null }
+const NOTHING_SEEN: Seen = { life: null, newest: 0, rows: [], unread: null }
 
 const SEEN = "seen:"
 
@@ -38,7 +38,7 @@ const answered = (before: Seen, answer: Answer, at: string): Seen => {
   if (answer.kind === "queued") return unreadSince(before, `it waits on ${answer.condition.waitsFor}`, at)
   const read = decodeWith(here, answer.done["here"] ?? null)
   if (read.kind === "refused") return unreadSince(before, `it answered in a shape this Upkeep does not read, ${read.why}: update Upkeep there or here`, at)
-  return { newest: read.value.newest, rows: merged(before.rows, read.value.rows), unread: null }
+  return { life: read.value.life, newest: read.value.newest, rows: merged(before.rows, read.value.rows), unread: null }
 }
 
 const LATE_WORDS = `it did not answer within ${FAR_READ_MS / 1000} s`
@@ -70,7 +70,7 @@ const machinesRead = async (tend: Tend): Promise<readonly string[]> => {
 
 const askedFrom = async (tend: Tend, machine: string, before: Seen, at: string): Promise<Seen> => {
   const after = answered(before, await answerFrom(tend, machine, before.newest), at)
-  if (after.newest >= before.newest) return after
+  if (after.life === before.life || before.newest === 0) return after
   return answered(NOTHING_SEEN, await answerFrom(tend, machine, 0), at)
 }
 

@@ -20,12 +20,14 @@ const blankIn = (words: Words): string | null => {
   return line === -1 ? null : blankEvidenceWords(line + 1)
 }
 
+const charactersIn = (said: string): number => [...said].length
+
 const overIn = (words: Words): string | null => {
-  const field = FIELDS.find((one) => words[one].length > LIMITS[one])
-  if (field !== undefined) return tooLongWords(field, words[field].length, LIMITS[field])
+  const field = FIELDS.find((one) => charactersIn(words[one]) > LIMITS[one])
+  if (field !== undefined) return tooLongWords(field, charactersIn(words[field]), LIMITS[field])
   if (words.evidence.length > EVIDENCE_LINES) return evidenceManyWords(words.evidence.length, EVIDENCE_LINES)
-  const line = words.evidence.findIndex((one) => one.length > EVIDENCE_CHARS)
-  return line === -1 ? null : evidenceLongWords(line + 1, words.evidence[line]!.length, EVIDENCE_CHARS)
+  const line = words.evidence.findIndex((one) => charactersIn(one) > EVIDENCE_CHARS)
+  return line === -1 ? null : evidenceLongWords(line + 1, charactersIn(words.evidence[line]!), EVIDENCE_CHARS)
 }
 
 const saidOf = (outcome: CallOutcome): string | null => {
@@ -85,7 +87,7 @@ export default defineToolkit({
         const wrong = blankIn(input) ?? overIn(input)
         if (wrong !== null) return refused("invalid", wrong)
         const filing = { ...input, at: new Date(tend.world.clock.now()).toISOString(), facts: gathered.facts }
-        const filed = await file(tend.store, gathered.key, filing)
+        const filed = await file(tend.store, gathered.key, filing, () => tend.world.ids.mint())
         if (filed.kind === "closed") return refused("unreachable", notKeptWords)
         return done("reported", { machine: tend.machine, joined: joinedWords(filed.joined) })
       },

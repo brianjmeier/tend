@@ -10,7 +10,7 @@ const spaced = (said: string): string => said.toLowerCase().replace(/\s+/g, " ")
 
 export const masked = (said: string): string => spaced(said.replace(TIME, "#").replace(WITH_A_DIGIT, "#"))
 
-const firstLine = (said: string): string => masked(said.split("\n")[0] ?? "")
+const firstLine = (said: string): string => masked(said.split("\n")[0] ?? "").replace(/[\s.,;:!?]+$/, "")
 
 const keysAFold = (line: string): boolean => line.split(" ").filter((word) => /\w/.test(word.replace(/#/g, ""))).length >= WORDS_TO_KEY
 
