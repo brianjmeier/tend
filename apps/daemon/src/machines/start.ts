@@ -3,7 +3,7 @@ import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { shellWord, type Clock, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
-import type { Link, LinkCredential, LinkState } from "../link/index"
+import { PING_WAIT_MS, type Link, type LinkCredential, type LinkState } from "../link/index"
 import type { Report } from "../scope/task"
 import type { Parking } from "./stop"
 
@@ -11,7 +11,7 @@ export type FarCommand = { readonly helper: readonly string[]; readonly daemon: 
 
 export const START_PATIENCE_MS = 60_000
 
-export const DOWN_PATIENCE_MS = 10_000
+export const DOWN_PATIENCE_MS = 2 * PING_WAIT_MS
 
 export const MACHINE_FLAG = "--machine"
 
@@ -76,17 +76,30 @@ const until = (link: Watched, timers: Timers, waitMs: number | null, signal: Abo
 
 export type Starts = { start(signal: AbortSignal): Promise<Answer>; starting(): boolean }
 
-export const keepStarted = async (machine: MachineId, link: Watched, starts: Starts, parked: Parking, timers: Clock, _log: (entry: Entry) => void, report: Report, signal: AbortSignal): Promise<void> => {
+type StartedBecause = { readonly kind: "linked" } | { readonly kind: "late" } | { readonly kind: "down"; readonly leftAt: number }
+
+const startedEntry = (machine: MachineId, because: StartedBecause, state: LinkState, now: number): Entry => {
+  if (because.kind === "linked") return { kind: "link", reason: "started", subject: machine, words: `the daemon on ${machine} is started, as it is linked to the machine you sit at` }
+  if (because.kind === "late") return { kind: "link", reason: "started again", subject: machine, words: `the daemon on ${machine} is started again, as its link did not connect within ${START_PATIENCE_MS / 1_000} s of the last start` }
+  const said = "why" in state ? `; ${state.why}` : ""
+  return { kind: "link", reason: "started again", subject: machine, words: `the daemon on ${machine} is started again, as its link has not been connected for ${Math.round((now - because.leftAt) / 1_000)} s${said}` }
+}
+
+export const keepStarted = async (machine: MachineId, link: Watched, starts: Starts, parked: Parking, clock: Clock, log: (entry: Entry) => void, report: Report, signal: AbortSignal): Promise<void> => {
+  let because: StartedBecause = { kind: "linked" }
   while (!signal.aborted) {
     if (parked.parked()) await parked.until(signal).catch(() => undefined)
-    else {
+    else if (!starts.starting()) {
+      log(startedEntry(machine, because, link.state(), clock.now()))
       const answer = await starts.start(signal)
       if (answer.kind === "refused" && !signal.aborted) report(`the daemon on ${machine} did not start`, new Error(answer.refusal.why))
     }
-    let waited = await until(link, timers, START_PATIENCE_MS, signal, connected)
+    because = { kind: "late" }
+    let waited = await until(link, clock, START_PATIENCE_MS, signal, connected)
     while (waited === "up") {
-      const left = await until(link, timers, null, signal, notConnected)
-      waited = left === "up" ? await until(link, timers, DOWN_PATIENCE_MS, signal, connected) : left
+      const left = await until(link, clock, null, signal, notConnected)
+      because = { kind: "down", leftAt: clock.now() }
+      waited = left === "up" ? await until(link, clock, DOWN_PATIENCE_MS, signal, connected) : left
     }
   }
 }

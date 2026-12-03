@@ -135,10 +135,10 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
     stopFor("failed")
   })
   process.on("SIGINT", () => {
-    stopFor("asked")
+    stopFor("SIGINT")
   })
   process.on("SIGTERM", () => {
-    stopFor("asked")
+    stopFor("SIGTERM")
   })
 
   const asking = runtime.scope("programs")

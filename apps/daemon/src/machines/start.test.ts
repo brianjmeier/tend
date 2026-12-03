@@ -218,6 +218,7 @@ describe("a far daemon that is only slow is not started over", () => {
     const { clock, near, starts, life } = keptBy({ now: false })
     await settle()
     near.dialing()
+    await settle()
     await pass(clock, PING_WAIT_MS)
     near.connected()
     await pass(clock, 10 * 60_000)
@@ -229,6 +230,7 @@ describe("a far daemon that is only slow is not started over", () => {
     const { clock, near, logged, starts, life } = keptBy({ now: false })
     await settle()
     near.down("shed went silent: nothing came back within 15 s of a ping")
+    await settle()
     await pass(clock, DOWN_PATIENCE_MS - 1_000)
     expect(starts()).toBe(1)
     await pass(clock, 1_000)
@@ -246,6 +248,7 @@ describe("a far daemon that is only slow is not started over", () => {
     await settle()
     elsewhere.now = true
     near.down("shed let the connection go before its daemon answered")
+    await settle()
     await pass(clock, DOWN_PATIENCE_MS + 2 * START_PATIENCE_MS)
     expect([starts(), logged.length]).toEqual([1, 1])
     elsewhere.now = false

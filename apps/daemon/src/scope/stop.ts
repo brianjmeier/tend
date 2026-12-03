@@ -31,6 +31,7 @@ const listed = (names: readonly string[]): string => {
 export const daemonStop = (options: StopOptions): ((ending: Ending) => Promise<void>) => {
   let stopping: Promise<void> | null = null
   return (ending) => {
+    if (ending === "SIGTERM" || ending === "SIGINT") options.log({ kind: "stop", reason: "signal", subject: "the daemon", words: `the daemon was told to stop by ${ending}` })
     stopping ??= (async () => {
       const draining = options.drain().then(
         (): Drained => ({ kind: "drained" }),
@@ -39,7 +40,7 @@ export const daemonStop = (options: StopOptions): ((ending: Ending) => Promise<v
       const drained = await within(options.timers, STOP_GRACE_MS, draining, (): Drained => ({ kind: "late", unsettled: options.unsettled() }))
       if (drained.kind === "failed") options.report("the daemon did not stop cleanly", new Error(failuresOf(drained.error).map(thrownWords).join("; ")))
       if (drained.kind === "late") options.report(`the daemon did not stop within ${STOP_GRACE_MS / 1_000} s`, new Error(`${listed(drained.unsettled)} had not stopped`))
-      options.exit(drained.kind === "drained" && ending === "asked" ? 0 : 1)
+      options.exit(drained.kind === "drained" && ending !== "failed" ? 0 : 1)
     })()
     return stopping
   }
