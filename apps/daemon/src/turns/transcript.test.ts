@@ -4,7 +4,7 @@ import type { Files } from "../../../../packages/world/src/index"
 import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
 import { SEGMENT_BYTES, type Edits, type FileEdit } from "../../../../packages/protocol/src/index"
 import { KEPT_BYTES, WHOLE_BYTES, kept, keptEdits } from "./caps"
-import { PAGE, rowLine, transcript, type Kept, type Transcript, type TurnRow, WHOLES_BYTES } from "./transcript"
+import { openedAfter, PAGE, rowLine, STOPPED_NOTE, transcript, type Kept, type Transcript, type TurnRow, WHOLES_BYTES } from "./transcript"
 
 const PATH = "/tend/turns/t-builder/rows.ndjson"
 const AT = new Date(FAKE_START).toISOString()
@@ -293,5 +293,36 @@ describe("the whole of a tool row's edits", () => {
     const read = await kept.whole(0, "edits", 0)
     expect(read.kind === "read" ? JSON.parse(read.segment.text) : read).toEqual(files)
     expect((await kept.whole(1, "edits", 0)).kind).toBe("refused")
+  })
+})
+
+describe("whether a conversation opened a turn after a time, read from its end", () => {
+  const at = (seconds: number): string => new Date(FAKE_START + seconds * 1_000).toISOString()
+  const PERSON: TurnRow = { kind: "person", words: "build the shelf", id: null, files: [], how: { kind: "typed" } }
+  const MAIL: TurnRow = { kind: "mail", from: { kind: "tend" }, words: "Continue the interrupted work.", about: { kind: "nothing" } }
+  const AGENT: TurnRow = { kind: "agent", words: "on it, measuring the loft first", ended: WHOLE }
+
+  const written = async (rows: readonly (readonly [number, TurnRow])[], torn: string): Promise<Files> => {
+    const files = memFiles()
+    await files.writePrivate(PATH, new TextEncoder().encode(rows.map(([seconds, row]) => rowLine(at(seconds), row)).join("") + torn))
+    return files
+  }
+
+  test("finds the newest person or mail row after the time, through chunks smaller than a row and past a torn last line", async () => {
+    const files = await written([[1, PERSON], [2, AGENT], [3, MAIL], [4, AGENT], [5, AGENT]], '{"at":"2026-')
+    expect(await openedAfter(files, PATH, at(0), 16)).toBe(at(3))
+  })
+
+  test("finds nothing once a row at or before the time is reached, when the person stopped after the opening, or when there is no conversation", async () => {
+    const before = await written([[1, PERSON], [2, AGENT]], "")
+    const stopped = await written([[1, PERSON], [2, AGENT], [3, STOPPED_NOTE]], "")
+    expect([await openedAfter(before, PATH, at(1), 16), await openedAfter(stopped, PATH, at(0), 16), await openedAfter(memFiles(), PATH, at(0), 16)]).toEqual([null, null, null])
+  })
+
+  test("a resting Tendy's answer costs one read from the end", async () => {
+    const files = await written(Array.from({ length: 400 }, (_, n) => [n, n % 2 === 0 ? PERSON : AGENT] as const), "")
+    const reads: number[] = []
+    const counting: Files = { ...files, readRange: async (path, offset, length) => { reads.push(length); return files.readRange(path, offset, length) } }
+    expect([await openedAfter(counting, PATH, at(399), 64 * 1024), reads.length]).toEqual([null, 1])
   })
 })
