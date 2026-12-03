@@ -1,12 +1,15 @@
+import { lengthWords } from "../../../../packages/protocol/src/index"
 import { sleep, type Clock } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
-import { holderOf, type Holder } from "../state/holder"
+import { holderOf, holderWords, type Holder } from "../state/holder"
 import type { Opened } from "../state/index"
 import type { ThisMachine } from "./here"
 
 export const TAKE_OVER_MS = 30_000
 
 export const HELD_LOOK_MS = 100
+
+const MINUTE_MS = 60_000
 
 export type Held = { readonly kind: "held"; readonly holder: string }
 
@@ -32,8 +35,28 @@ export const takeOver = async <Taken extends { readonly kind: string }>(open: ()
     opened = await open()
   }
   if (opened.kind === "held") return { kind: "still-held", holder: (opened as Held).holder }
-  if (last !== null) log({ kind: "start", reason: "took over", subject: "the folder", words: `this daemon took its folder over from ${last.holder.words}, which let go ${Math.round((clock.now() - last.at) / 1_000)} s after it was asked to stop` })
+  if (last !== null) log({ kind: "start", reason: "took over", subject: "the folder", words: `this daemon took its folder over from ${holderSaid(last.holder, last.at, "had")}, and ${letGoWords(clock.now() - last.at)}` })
   return opened as Exclude<Taken, Held>
 }
 
-export const openHere = (here: ThisMachine, open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened | TakenOver> => (here.kind === "linked" ? takeOver(open, here.askToStop, log, clock) : open())
+const holderSaid = (holder: Holder, now: number, tense: "has" | "had"): string => {
+  if (holder.startedAt === null) return holder.words
+  const ran = now - holder.startedAt
+  return `${holder.words}, which ${tense} run for ${ran < MINUTE_MS ? "under a minute" : lengthWords(ran)}`
+}
+
+const letGoWords = (ms: number): string => (ms < 1_000 ? "let go at once" : `let go ${Math.round(ms / 1_000)} s after it was asked to stop`)
+
+const leftHeld = async (open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened> => {
+  const opened = await open()
+  if (opened.kind !== "held") return opened
+  const holder = holderOf(opened.holder)
+  const who = holder === null ? holderWords(opened.holder) : holderSaid(holder, clock.now(), "has")
+  log({ kind: "start", reason: "left running", subject: "the folder", words: `a start found the folder held by ${who}, and left it running` })
+  return opened
+}
+
+export const openHere = (here: ThisMachine, open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened | TakenOver> => {
+  if (here.kind === "dialing") return open()
+  return here.takes === "over" ? takeOver(open, here.askToStop, log, clock) : leftHeld(open, log, clock)
+}

@@ -71,6 +71,7 @@ export const startApart = async (world: Pick<World, "processes" | "clock" | "env
   await piped.input.close()
   const heard = await within<Heard>(world.clock, LISTEN_WAIT_MS, firstLine(piped.output).then((line) => (line === null ? { kind: "ended" } : { kind: "line", line })), () => ({ kind: "late" }))
   if (heard.kind === "line" && heard.line === LISTENING) return { code: 0, stdout: "started\n", stderr: "" }
+  if (heard.kind === "line" && heard.line === LEFT_RUNNING) return { code: 0, stdout: `${LEFT}\n`, stderr: "" }
   if (heard.kind === "ended") return refused(1, `the daemon ended ${exitWords(await piped.group.wait())} before it said it listens; its errors are in ${log}`)
   await piped.group.kill()
   if (heard.kind === "late") return refused(1, `the daemon did not say it listens within ${LISTEN_WAIT_MS / 1000} s, so it was stopped`)

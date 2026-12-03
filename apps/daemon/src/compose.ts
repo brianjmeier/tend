@@ -139,6 +139,7 @@ export const NO_MODEL_SETTINGS: ModelSettings = { fenceOf: () => ANYTHING, crede
 export type Composed =
   | { readonly kind: "running"; readonly socket: string; readonly credential: string; readonly swapped: Promise<void> }
   | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "left" }
 
 const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer")
 
@@ -239,7 +240,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const steps = stepsOf(diagnostics.phase)
   const phases = (): readonly Stamp[] => diagnostics.stamps().slice(before).filter((stamp) => isStartPhase(stamp.name))
   const composed = await composeIn(composition, steps, phases).finally(() => steps.end())
-  if (composed.kind === "refused") return composed
+  if (composed.kind !== "running") return composed
   const stamped = phases()
   const words = `started in ${Math.round(world.clock.monotonic() - startedAt)} ms: ${stamped.map((stamp) => `${stamp.name} ${Math.round(stamp.ms)} ms`).join(", ")}`
   diagnostics.log({ kind: "start", reason: "started", subject: "the daemon", words })
@@ -259,6 +260,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const state = `${under}/state`
   await steps.next("the state document")
   const opened = await openHere(here, () => openBuildWriter(world, state, holderLine(holder), buildId), diagnostics.log, world.clock)
+  if (opened.kind === "held" && here.kind === "linked") return { kind: "left" }
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }

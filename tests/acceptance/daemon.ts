@@ -121,6 +121,10 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     await runtime.dispose()
     throw new Error(`the daemon on ${fakes.machine} did not start: ${composed.why}`)
   }
+  if (composed.kind === "left") {
+    await runtime.dispose()
+    throw new Error(`the daemon on ${fakes.machine} found its folder held and left it running`)
+  }
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
 
   const credentialOf = (as: Hand): string => {

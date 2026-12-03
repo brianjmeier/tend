@@ -205,6 +205,7 @@ const programmed = async (daemon: Pick<Daemon, "socket" | "app">, ladders: Json 
 
 const running = (composed: Composed): Extract<Composed, { readonly kind: "running" }> => {
   if (composed.kind === "refused") throw new Error(composed.why)
+  if (composed.kind === "left") throw new Error("the folder was held by another daemon, which was left running")
   return composed
 }
 
