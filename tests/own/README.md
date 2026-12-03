@@ -272,6 +272,27 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **Know before you rely on it.** The Shed is made up: the tool `shed.file` writes the tickets it holds, in place of a tracker's own. A real tracker's source reads the tracker and declares the same groups.
 
+## Upkeep: a Tendy reports trouble with Tend, from any machine
+
+**The situation.** A Tendy that meets a tool refusing when it should not, or words that misled it, says so in its own conversation, and the trouble is lost there. Asked to write it up, it does not know its own build or what it runs on, and the same trouble arrives many times in different words.
+
+**What code decides.**
+- The tool `upkeep.report` in `tests/own/toolkits/upkeep/index.ts` takes a title, what was tried, what happened, what was expected and the lines seen. An empty field is refused by name. Its words, in `tests/own/toolkits/upkeep/words.ts`, say when to report and when not: Tend's trouble, never the work's own bugs.
+- Code on the reporter's own machine attaches who it is, its role and garden, the machine, the build, the program and model it runs on, and its last calls with how each ended, Upkeep's own calls left out.
+- The report is kept in Upkeep's store on that machine, `tests/own/toolkits/upkeep/shelf.ts`, so a down link never refuses it.
+- `tests/own/toolkits/upkeep/fold.ts` folds a report into one already kept: by the last refused or failed call whose first line the report quotes, with ids, numbers and times masked; else by its title, spacing and case aside. The machine is not part of it.
+- The source `upkeep.reports`, in `tests/own/toolkits/upkeep/reports.ts`, is read on the machine keeping Home. It reads each machine in the roster through `tend.onMachine` and `upkeep.here`, only what changed since it last read there, and joins the same trouble from every machine into one row: the title, how many times, on which machines, how long ago, and who filed last with what. A machine it cannot read is named, and its last-read rows stay.
+- The component `upkeep.reports` is one region showing that source.
+
+**What an agent still does.** It decides that something is Tend's trouble, and says what it tried, saw and expected.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/upkeep` into the `toolkits` folder of your folder, leaving out its tests. Upkeep is a base toolkit: every role on every machine holds `upkeep.report` without picking it.
+2. Point Tend at your folder, as for Greeting.
+3. In the settings of the garden that keeps the reports, choose `upkeep.reports` under "The board each role starts from here", or ask its Gardener to show it.
+
+**Know before you rely on it.** Nobody marks, tickets or closes a report yet: every row stays. A machine that never answers is read again each minute, with no time limit of Upkeep's own.
+
 ## The reader: comments read before the Fixer is told
 
 This one ships with Tend, in `toolkits/pr` and `roles/reader`.

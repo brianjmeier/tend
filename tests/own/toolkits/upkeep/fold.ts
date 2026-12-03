@@ -14,12 +14,16 @@ const troubled = (one: Call): string | null => ((one.outcome === "refused" || on
 
 const wordsOf = (report: Words): string => masked([report.title, report.tried, report.happened, report.expected, ...report.evidence].join("\n"))
 
-export const foldOf = (report: Words, calls: readonly Call[]): string => {
+export const foldedOn = (report: Words, calls: readonly Call[]): Call | null => {
   const quoted = wordsOf(report)
   const quotes = (one: Call): boolean => {
     const line = troubled(one)
     return line !== null && line.length > 0 && quoted.includes(line)
   }
-  const found = [...calls].reverse().find(quotes)
-  return found === undefined ? `words:${spaced(report.title)}` : `call:${found.call}:${troubled(found)}`
+  return [...calls].reverse().find(quotes) ?? null
+}
+
+export const foldOf = (report: Words, calls: readonly Call[]): string => {
+  const found = foldedOn(report, calls)
+  return found === null ? `words:${spaced(report.title)}` : `call:${found.call}:${troubled(found)}`
 }
