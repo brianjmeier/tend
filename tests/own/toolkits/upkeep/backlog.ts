@@ -6,7 +6,7 @@ import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
 
-const TICKET = /^backlog\/([^/]+)\/issues\/[^/]+\.md$/
+const TICKET = /^backlog\/([^/]+)\/issues\/\d[^/]*\.md$/
 
 const COMMIT = /^[0-9a-f]{7,40}$/
 
