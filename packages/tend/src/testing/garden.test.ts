@@ -312,6 +312,61 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     expect([await fern.call("shelf.land", {}), g.mainOf(SHED)]).toEqual([doneAll({ already: `main already holds ${ferns}, this worktree's HEAD, so nothing new landed`, commit: ferns }), past])
   })
 
+  test("a toolkit's listener and a role's listener, though they run as the Tendy, are refused in words, and nothing lands", async () => {
+    const seen: Answer[] = []
+    const lander = { id: "lander", every: 60_000, when: async () => true, then: async (tend: Tend) => {
+      seen.push(await tend.land())
+      return { kind: "settled" } as const
+    } }
+    const listening = defineToolkit({ id: "listening", name: "Listening", settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, parts: {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander] })
+    const watcher = defineRole({ id: "watcher", tools: [], listens: [{ ...lander, id: "own-lander" }], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const g = garden({ toolkits: [listening], roles: [role("builder", ["listening.land"]), watcher] })
+    const fern = g.wear("builder")
+    const moss = g.wear("watcher")
+    g.worktree(idOf(fern), SHED)
+    g.worktree(idOf(moss), SHED)
+    const before = g.mainOf(SHED)
+    g.commitIn(idOf(fern))
+    g.commitIn(idOf(moss))
+    await g.advance(60_000)
+    expect([seen.map((answer) => [kindOf(answer), why(answer)]), g.mainOf(SHED)]).toEqual([[["invalid", LANDED_BY_ITS_TENDY], ["invalid", LANDED_BY_ITS_TENDY]], before])
+  })
+
+  test("in a handed part, the hander's Tend is refused and the holder's own lands the holder's worktree", async () => {
+    const handing = defineToolkit({
+      id: "handing",
+      name: "Handing",
+      settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {},
+      listens: [],
+      tools: { start: { says: "Starts a worker holding the lander.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Land it.", machine: null, route: null, once: null, from: "brief" }, ["lander"]) } },
+      parts: {
+        lander: {
+          tools: {
+            mine: { says: "Lands your own head.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
+            hers: { says: "Lands as the hander.", input: {}, onlyReads: false, call: async (_tend, _input, hander) => hander.land() },
+          },
+          fills: {},
+          listens: [],
+          skills: [],
+          owes: null,
+        },
+      },
+    })
+    const g = garden({ toolkits: [handing], roles: [role("lead", ["handing.start"]), role("worker", [])] })
+    const lead = g.wear("lead")
+    await lead.call("handing.start", {})
+    const worker = g.roster.roster().entries.find((one) => one.parent === idOf(lead))?.id
+    if (worker === undefined) throw new Error("the lead started no worker")
+    g.worktree(idOf(lead), SHED)
+    g.worktree(worker, SHED)
+    g.commitIn(idOf(lead))
+    const workers = g.commitIn(worker)
+    const hers = await g.tendOf(worker).call("handing.hers", {})
+    const held = g.mainOf(SHED)
+    const mine = await g.tendOf(worker).call("handing.mine", {})
+    expect([[kindOf(hers), why(hers)], held, mine, g.mainOf(SHED)]).toEqual([["invalid", LANDED_BY_ITS_TENDY], held, doneAll({ landed: "main", commit: workers }), workers])
+  })
+
   test("a toolkit's own code with no Tendy behind the call, the person, and a Tendy with no worktree are refused in words, and nothing lands", async () => {
     const g = builders()
     const fern = g.wear("builder")

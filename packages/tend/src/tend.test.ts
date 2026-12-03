@@ -4,6 +4,7 @@ import { BuildId, RoleId, TendyId, type Answer, type Json, type ReportedGroup } 
 import { fakeWorld } from "../../world/src/fake"
 import { localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
+import { LANDED_BY_ITS_TENDY } from "./land"
 import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
 import { fromMissingWords, GIVEN_BY_A_TENDY, openTend, STARTED_FROM_ITS_TENDY, START_FROM_WORDS, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
@@ -79,6 +80,29 @@ describe("a give", () => {
     expect(asked).toEqual([])
     expect((await opened(tendy, { kind: "caller" }).give("/work/sheet.csv", "The numbers")).kind).toBe("done")
     expect(asked).toEqual(["give /work/sheet.csv The numbers"])
+  })
+})
+
+describe("a landing", () => {
+  const TENDY = TendyId.spelled("t-fern")
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const asked: string[] = []
+  const host = new Proxy({} as Host, {
+    get: (_target, verb) => () => {
+      asked.push(String(verb))
+      return Promise.resolve(doneAll({ landed: "main", commit: "0000000000000000000000000000000000000f3a" }))
+    },
+  })
+  const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
+  const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend
+
+  test("is a Tendy's own call: a listener's, a written listener's and a part hander's are refused in words, and only the Tendy's own reaches the daemon", async () => {
+    const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+    const listener = ListenerId.spelled("watch")
+    const others: readonly MadeBy[] = [{ kind: "listener", listener }, { kind: "written", listener }, { kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") }]
+    const answers = await Promise.all(others.map((madeBy) => opened(madeBy).land()))
+    expect([answers.map(refusedOf), asked]).toEqual([others.map(() => `invalid: ${LANDED_BY_ITS_TENDY}`), []])
+    expect([(await opened({ kind: "caller" }).land()).kind, asked]).toEqual(["done", ["land"]])
   })
 })
 
