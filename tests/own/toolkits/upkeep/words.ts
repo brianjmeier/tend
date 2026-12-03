@@ -56,7 +56,7 @@ export const ticketRowWords = (title: string, state: "open" | "done" | "dropped"
 export const droppedRowWords = (why: string): string => `Dropped: ${why}`
 
 export const NEXT_SAYS =
-  "The work that waits on you in Tend's backlog, at most eight, the most pressing first, and how many wait in all: troubles with no ticket, the most reported first; then tickets not looked at yet, tickets built and not landed, tickets whose status cannot be read, and last tickets that need facts. " +
+  "The work that waits on you in Tend's backlog, at most eight, the most pressing first, and how many wait in all: troubles with no ticket, the most reported first; then tickets not looked at yet, tickets in review that a commit on main names, tickets whose status cannot be read, and last tickets that need facts with tickets in review that no commit on main names. " +
   "Each item gives its facts and says what to do. Work the first, then call this again; an item leaves once what it says is done."
 
 export const WAITING_SAYS = "The keeper role's own code calls this to know when to wake the keeper. Do not call it: upkeep.next hands you the work."
@@ -131,7 +131,9 @@ export const TROUBLE_WAITS = "No ticket yet: write a ticket for it and link its 
 
 export const KEEPER_WAITS = {
   "needs-triage": "Not looked at yet: read it against main, then write its status, join it to the ticket of its cause, or ask the person with upkeep.ask if what Tend should do is his to choose.",
-  "in-review": "Built and not landed, and nobody is on it: if main holds its fix, write it done with a Landed line; if not, write it ready-for-agent.",
+  named: "In review, and a commit on main names it: if that commit holds its fix, write it done with a Landed line; if not, say in the ticket what is missing.",
+  "in-review":
+    "In review, and no commit on main names it: find its branch in the ticket; if the work is abandoned, write it ready-for-agent and say so in the ticket; if it waits on a decision of the person, write it ready-for-human naming the decision.",
   unreadable: "Its status cannot be read: correct the Status line to one of the seven words.",
   "needs-info": "It needs a fact first, named in it: once that fact is known, write it in and settle the status.",
 } as const

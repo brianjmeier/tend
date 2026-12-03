@@ -113,12 +113,13 @@ const troubleItem = (desk: Desk, trouble: Trouble): Item | null => {
 
 type KeeperKind = keyof typeof KEEPER_WAITS
 
-const RANKS: { readonly [Kind in KeeperKind]: number } = { "needs-triage": 1, "in-review": 2, unreadable: 3, "needs-info": 4 }
+const RANKS: { readonly [Kind in KeeperKind]: number } = { "needs-triage": 1, named: 2, unreadable: 3, "needs-info": 4, "in-review": 4 }
 
-const keeperKindOf = (read: Read): KeeperKind | null => {
+const keeperKindOf = (read: Read, named: number | null): KeeperKind | null => {
   if (read.kind === "unreadable") return "unreadable"
   const written = read.written
-  return written === "needs-triage" || written === "in-review" || written === "needs-info" ? written : null
+  if (written === "in-review") return named === null ? "in-review" : "named"
+  return written === "needs-triage" || written === "needs-info" ? written : null
 }
 
 const linkedCount = (desk: Desk, path: string): number => desk.kept.filter((one) => linkedTo(one) === path).length
@@ -128,7 +129,7 @@ const ticketItem = (desk: Desk, one: Seen): Item | null => {
   const read = writtenOf(one.ticket.header.status)
   const waits = waitsOn(read, desk.asked(path))
   if (waits !== "keeper" && waits !== "unreadable") return null
-  const kind = keeperKindOf(read)
+  const kind = keeperKindOf(read, one.named)
   if (kind === null) return null
   return {
     rank: RANKS[kind],
