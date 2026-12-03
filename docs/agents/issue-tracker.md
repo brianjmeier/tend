@@ -7,7 +7,8 @@ Issues and specs (you may know a spec as a PRD) for Tend live as markdown files 
 - One feature per directory: `backlog/<feature-slug>/`
 - The spec is `backlog/<feature-slug>/spec.md`
 - Implementation issues are one file per ticket at `backlog/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` — never a single combined tickets file
-- Each ticket opens with `ID:`, `Status:`, `Type:`, `Created:` and optional `Priority:` / `Blocked by:` / `Spec:` lines; triage state is the `Status:` line (see `triage-labels.md` for the role strings). Closing a ticket sets `Status: done` and records the result under `Comments`.
+- Each ticket opens with `ID:`, `Status:`, `Type:`, `Created:`, `Project:` and optional `Priority:` / `Blocked by:` / `Spec:` lines; triage state is the `Status:` line, one of the seven words in `triage-labels.md`. `Project:` names the feature or garden that owns the ticket (`Project: upkeep` for the Upkeep garden's backlog).
+- Closing a ticket, in the same commit as the fix: `Status: done`, a `Landed: <commit>` line under the header naming the commit on main, the result under `Comments`, and the row in `backlog/README.md` brought level (see `landing.md`).
 - Every ticket is linked from the feature table in `backlog/README.md`; a new ticket file without an index row is not filed.
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 

@@ -1,0 +1,126 @@
+# How a change reaches main
+
+For the Upkeep garden's keeper and its Builders. Everyone else still does
+not push (`AGENTS.md`, Changes and coordination).
+
+## What he ruled
+
+Ruled again one by one on 28 Nov (FD-R130), carrying his 21 Oct rulings:
+"Yes, one keeper", "Yes, as it was", "Yes, it lands", "Installs yours, three
+Builders".
+
+- One keeper writes the backlog. It folds duplicate reports, asks the
+  reporting agent for facts, and asks him only product decisions.
+- A ticket with no product decision is built, reviewed and lands on main by
+  itself. No pull request: "just push to main, no need for pr" (2 Oct).
+- Installs are his. Nobody else installs.
+- At most three Builders at once.
+
+## The steps
+
+1. Build on a branch in your own worktree, cut from `origin/main`.
+2. An isolated review first: a reviewer who did not build it reads the
+   change cold. Fix what it finds in the branch, root causes included
+   (`rules.md`, Asking him and review).
+3. Rebase on `origin/main`. Never merge main into the branch.
+4. Run the whole suite on the rebased head, all green:
+   - `bun run check-types`
+   - `bun run check-deps`
+   - `bun run test`
+   - `bun run test:shell` when the change touches `native/shell`
+   - `bun run test:seal` when the change touches the window's policy, its
+     navigation rule or `native/shell/src/frames.js`
+5. Push fast-forward only: `git push origin HEAD:main`.
+6. Close the ticket in the same commit as the fix (below).
+7. Build (below).
+
+Never force push. Never `git reset --hard`. Never `git stash`: the stash is
+shared by every worktree. Set work aside with a commit on your branch.
+
+## Slow suites
+
+- `tests/tracer/window.test.ts` packs the whole app; run it alone, with a
+  limit near five minutes.
+- `tests/tracer` as one command takes longer than five minutes; run it in
+  chunks of about twelve files.
+- The seal's layout bed (`bun run test:seal`) has run past its limit in
+  whole-suite runs since 30 Nov. Run it alone before calling it red
+  ("Tests that fail now and then on timing", AFTER-179).
+- Run app tests from the repository root. From `apps/app` the DOM preload
+  is skipped and input events never fire.
+
+A timeout is a slow test, never load: time it alone, then make it fast.
+Never raise its limit (`rules.md`, Tests).
+
+## When not to push
+
+- Never while an install runs.
+- Never while another landing's suite runs. Its result is for the head it
+  ran on.
+- Never run a rebase, checkout or `--exec` walk in a worktree where a suite
+  is running: it changes the files under the suite.
+
+## When main moved
+
+`git fetch`, rebase on the new `origin/main`, and run the whole suite again
+on the new head. A green run on an older head does not count. If the
+rebase conflicts, resolve it in the branch; if the resolution changes what
+the review read, the reviewer reads it again.
+
+## Who must review
+
+Every change gets an isolated review. These also need an independent
+reviewer, one who did not build it and did not review it while it was
+built, before they land:
+
+- anything that posts on or merges his work's pull requests;
+- anything that handles a credential;
+- anything that gates a critical setting;
+- anything that changes what may be pushed;
+- anything that changes what wakes a Tendy.
+
+A change a person sees gets a design look at its pictures before it lands:
+a separate agent opens the kit page (`bun run dev:kit <port>`) headless,
+dark and light, wide, a narrow pane and a phone, measures broken words,
+overlap, overflow, cut text, small presses and contrast, and looks at every
+shot. His words, 30 Nov: "there should be another design reviewer agent
+that should check the kit with computer use / playwright" (FD-R258).
+
+Two review rounds with the same kind of finding: stop patching. Rethink
+the shape, name the invariant that makes the whole kind impossible, and
+judge later findings against it.
+
+## Closing a ticket
+
+In the same commit as the fix:
+
+- `Status: done` on the ticket;
+- a `Landed: <commit>` line under its header, naming the commit on main
+  that holds the fix;
+- its row in `backlog/README.md` brought level.
+
+`in-review` means the work is handed in and a reviewer is on it. A ticket
+never stays `in-review` with no Tendy on it.
+
+## After a landing
+
+Build, without asking: `bun run install:local` from the install checkout.
+His words, 2 Dec (FD-R412): "do build always, no need to wait for my word.
+Just wait for installing proper, not building. Remember to delete old builds
+to save storage, only keep the previous one in case we need to rollback".
+
+- Build from main only: "Make sure that we always build from main, not from
+  unmerged branches" (15 Oct).
+- One build at a time, never beside a landing suite.
+- Keep the installed build and the newest. Remove the rest.
+- Never install. "Refresh to install" is his press.
+
+## What a Builder never touches
+
+- The installed app and its data in `~/Library/Application Support/dev.tend`.
+- The devbox, beyond reading (`rules.md`, His work and his data).
+- His set-up repository.
+- Another Builder's worktree or branch.
+- Real data from his work: no names, repositories, tickets, people or
+  content of it in code, tests, tickets, briefs or commits. Use invented
+  names.

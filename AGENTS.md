@@ -5,6 +5,9 @@ roles, and a board is how a garden is seen. It is also the surface where the
 agents and the person watching them see each other. Tend draws the work; it
 never defines a workflow, so no workflow concept ever earns a Tend code path.
 
+The owner's standing rules are in `docs/agents/rules.md`. How a change
+reaches main is in `docs/agents/landing.md`.
+
 ## The model
 
 - A garden is a Tend core container. Home is the root garden and every other
@@ -20,8 +23,8 @@ never defines a workflow, so no workflow concept ever earns a Tend code path.
 - A role is tools and rules. Any role can be started in any garden.
 
 The goals and their proofs are in `backlog/gardens/README.md`. The plan the
-code follows is `backlog/gardens/rebuild.md`, and where it stands is
-`backlog/gardens/status.md`.
+code follows is `backlog/gardens/rebuild.md`. What is open is the backlog,
+indexed in `backlog/README.md`.
 
 ## Where the tree stands
 
@@ -67,6 +70,13 @@ paths with that prefix.
 - IO is injected. Logic takes the clock, ids, files, processes and network
   from `packages/world`; tests pass the controlled ones through the same
   parameter.
+- The render layer is OpenUI: "The ui layer is always openui, even if is not
+  on the user or agent to control." Which parts make up a screen is always a
+  description (OpenUI Lang, drawn by its React renderer from the kit in
+  `apps/app/src/kit`); a part may be as deep as it needs inside. Descriptions
+  Tend ships are fixed app constants, built with the same parts a Tendy
+  uses. Navigation stays in the host. The plan is
+  `backlog/render-layer/spec.md`.
 - React renders plain daemon-client view models and owns only ephemeral state.
 - UI styling is Tailwind v4. Tokens and named text voices live in
   `apps/app/src/design-system.css`.
@@ -117,11 +127,14 @@ GitHub runs none of these. They run on the machine that makes the change, and
 
 - Own only the paths named in the task prompt.
 - Do not push, publish, install dependencies, or mutate external systems.
+  The one exception: the Upkeep garden's reviewed landings push to main as
+  `docs/agents/landing.md` says.
 - **Never touch the installed app or its data.** Tend is Brian's daily
   driver: its data in `~/Library/Application Support/dev.tend` is out of
   bounds. So is `~/Tend-old-2026-11-25/`, where the app it replaced on
-  25 November 2026 and that app's data are kept. Only
-  `bun run install:local` installs, and only when Brian asks for it.
+  25 November 2026 and that app's data are kept. `bun run install:local`
+  builds and publishes; the Upkeep garden runs it after each landing. The
+  install itself is Brian's "Refresh to install" press, never an agent's.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not
   invent a checkpoint for every slice.
@@ -136,8 +149,10 @@ See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
-`ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+Seven status words: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `in-review`, `done`, `wontfix`. A ticket's header also
+carries a `Project:` line, and a `Landed: <commit>` line once it is done.
+See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
