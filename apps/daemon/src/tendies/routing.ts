@@ -184,7 +184,7 @@ export const routing = (options: RoutingOptions): Routing => {
     const role = roleOf(tendy)
     if (run === null || role === null) return null
     const decision = models.decide(tendy, role, standingOf(tendy, run), event)
-    if (decision.kind === "stay" && event.kind === "wake" && pending.has(tendy)) {
+    if (decision.kind === "stay" && (event.kind === "wake" || event.kind === "pinned") && pending.has(tendy)) {
       await again(tendy)
       return decision
     }
