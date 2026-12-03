@@ -29,8 +29,8 @@ role's code, and Tend core has never heard of them.
 
 - The product is **Tend**. It runs on macOS on Apple silicon, with a
   helper for a linked Linux machine.
-- What has run for real, what has only run against fakes, and what is still
-  open is in [`backlog/gardens/status.md`](backlog/gardens/status.md). The
+- What is open is the backlog, indexed in
+  [`backlog/README.md`](backlog/README.md). The
   goals are in [`backlog/gardens/README.md`](backlog/gardens/README.md) and
   the plan in [`backlog/gardens/rebuild.md`](backlog/gardens/rebuild.md).
 - The station app (TypeScript and Tauri) and the Rust version (`dioxus/`) left
