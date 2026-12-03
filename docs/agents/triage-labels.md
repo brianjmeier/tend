@@ -20,7 +20,7 @@ the corresponding label string from this table.
 An `in-review` ticket never stays without a Tendy on it. Closing a ticket is
 in `landing.md`.
 
-Write only the seven, with nothing after the word. Any other status is
-read as unreadable and named on the board. Words that once followed the
+Write only the seven, with nothing after the word. With any other status
+the ticket's row on the board says its status cannot be read. Words that once followed the
 status, or an older spelling (`todo`, `doing`, `in-progress`), are kept on
 a `Status was:` line directly under `Status:`.
