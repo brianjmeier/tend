@@ -393,8 +393,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const pruned = await done(where, ["worktree", "prune"])
       if (typeof pruned !== "string") return pruned
       const local = await resolve(clone, `refs/heads/${branch}`)
-      const start = local === null ? ((await resolve(clone, `refs/remotes/origin/${branch}`)) ?? (from === "kept-or-default" ? await resolve(clone, DEFAULT) : null)) : null
-      if (local === null && start === null && from === "kept") return { kind: "no-branch", branch }
+      if (local === null && from === "kept") return { kind: "no-branch", branch }
+      const start = local === null ? ((await resolve(clone, `refs/remotes/origin/${branch}`)) ?? (await resolve(clone, DEFAULT))) : null
       if (local === null && start === null) return refusedBy(`${origin} has no branch ${branch} and no default branch`)
       const args = start === null ? ["worktree", "add", "--quiet", "--", at, branch] : ["worktree", "add", "--quiet", "--no-track", "-b", branch, "--", at, start]
       const added = await done(where, args)

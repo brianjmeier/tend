@@ -68,7 +68,7 @@ export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "taken") return `the branch ${fault.branch} is checked out at ${fault.at}`
   if (fault.kind === "dirty") return `${fault.path} has changes that are not committed`
   if (fault.kind === "rejected") return `the remote refused ${fault.to}: ${fault.why}`
-  if (fault.kind === "no-branch") return `the branch ${fault.branch} is gone, so nothing was checked out in its place`
+  if (fault.kind === "no-branch") return `the branch ${fault.branch} is no longer in this machine's clone, so nothing was checked out`
   if (fault.kind === "signed-out") return signedOutWords(fault)
   return fault.why
 }
