@@ -543,3 +543,77 @@ describe("after a refused request", () => {
     await b.stop()
   })
 })
+
+describe("a turn that ends well on an account", () => {
+  const OTHER = TendyId.spelled("t-other")
+  const accountOn = (route: Route) => ({ program: route.program, credential: route.credential })
+  const windowed = (window: string, resets: string | null): ModelRefusal => ({ kind: "spent", window: WindowName.spelled(window), resets, reason: null })
+
+  const answeredOnTwoAfterItsGuess = async (): Promise<Bench> => {
+    const b = await bench([ladder("main", [ONE, TWO, THREE], [BUILDER])], setups(ONE, TWO, THREE))
+    await b.choices.mark(accountOn(TWO), unnamed)
+    b.fake.clock.advance(HOUR_MS + 1_000)
+    b.program.play([refusedBy(windowed("five_hour", stampOf(FAKE_START + 2 * HOUR_MS + 1_000)))])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    return b
+  }
+
+  test("on an account tried on a passed guess, a wake with the first account still spent is a plain stay, not a hold", async () => {
+    const b = await answeredOnTwoAfterItsGuess()
+    expect([routes(b.program), b.choices.decide(TENDY, BUILDER, { route: TWO, startedHere: false }, { kind: "wake" })]).toEqual([[ONE, TWO], { kind: "stay" }])
+    await b.stop()
+  })
+
+  test("on an account tried on a passed guess, the wake at the first account's named reset brings the conversation back there, not on to the third, with one note for the return", async () => {
+    const b = await answeredOnTwoAfterItsGuess()
+    b.fake.clock.advance(HOUR_MS + 1_000)
+    await settle()
+    const notes = (await b.rows()).filter((row) => row.kind === "switched")
+    expect([routes(b.program), b.ran.live(TENDY)?.plan.route, notes.length, b.held()]).toEqual([[ONE, TWO, ONE], ONE, 2, null])
+    await b.stop()
+  })
+
+  test("of another conversation, on an account a Tendy left under a guess now passed, brings that Tendy back to it at its next idle", async () => {
+    const b = await bench([ladder("main", [TWO, THREE], [BUILDER])], setups(TWO, THREE))
+    b.program.play([refusedBy(unnamed)])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    b.fake.clock.advance(HOUR_MS + 1_000)
+    await settle()
+    const launched = await b.ran.launch({ tendy: OTHER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: TWO, home: TWO, resume: null, history: "new" })
+    if (launched.kind === "refused") throw new Error(launched.why)
+    await settle()
+    const other = b.talks.of(OTHER)
+    if (other === null) throw new Error("the other Tendy has a conversation")
+    b.program.play([{ kind: "say", text: "answered on two" }])
+    await other.deliver({ by: PERSON, words: "check two", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    await settle()
+    b.program.play([{ kind: "say", text: "tests done" }])
+    await b.say("and the tests")
+    const notes = (await b.rows()).filter((row) => row.kind === "switched").map((row) => said(row))
+    expect([b.ran.live(TENDY)?.plan.route, notes]).toEqual([
+      TWO,
+      [
+        "stand-in → stand-in: Tend moved this conversation from stand-in on the account two to stand-in on the account three: stand-in on the account two is spent.",
+        "stand-in → stand-in: Tend moved this conversation from stand-in on the account three to stand-in on the account two: stand-in on the account two is free again.",
+      ],
+    ])
+    await b.stop()
+  })
+
+  test("keeps a guess still ahead, a known end still ahead, a sign-out and a spend limit on that account", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    const one = accountOn(ONE)
+    await b.choices.mark(one, windowed("seven_day", null))
+    b.fake.clock.advance(HOUR_MS + 1_000)
+    await b.choices.mark(one, unnamed)
+    await b.choices.mark(one, windowed("budget", stampOf(FAKE_START + 4 * HOUR_MS)))
+    await b.choices.mark(one, { kind: "signed-out" })
+    await b.choices.mark(one, { kind: "spend-limit" })
+    b.program.play([{ kind: "say", text: "done" }])
+    await b.say("build it")
+    expect(b.choices.marksOf(one).map((mark) => mark.window)).toEqual(["five_hour", "budget", "signed_out", "spend_limit"].map((window) => WindowName.spelled(window)))
+    await b.stop()
+  })
+})
