@@ -89,46 +89,56 @@ export type Starts = { start(takes: Takes, signal: AbortSignal): Promise<Started
 
 type StartKind = "first start" | "again" | "look" | "replace"
 
-const startKindOf = (first: boolean, ours: boolean, silentMs: number): StartKind => {
+const startKindOf = (first: boolean, ours: boolean, aliveForMs: number | null): StartKind => {
   if (first) return "first start"
   if (!ours) return "again"
-  return silentMs < SILENT_MS ? "look" : "replace"
+  return aliveForMs !== null && aliveForMs >= SILENT_MS ? "replace" : "look"
 }
 
-const startEntry = (machine: MachineId, kind: StartKind, silentMs: number, state: LinkState): Entry => {
+const seconds = (ms: number): number => Math.round(ms / 1_000)
+
+const startEntry = (machine: MachineId, kind: StartKind, downMs: number, aliveForMs: number | null, state: LinkState): Entry => {
   const why = "why" in state ? `; ${state.why}` : ""
-  const seconds = Math.round(silentMs / 1_000)
   const entry = (words: string): Entry => ({ kind: "link", reason: kind, subject: machine, words })
   if (kind === "first start") return entry(`Home starts the daemon on ${machine}, as the machine you sit at links it`)
-  if (kind === "again") return entry(`Home starts the daemon on ${machine} again, as its link has not been connected for ${seconds} s${why}`)
-  if (kind === "look") return entry(`Home starts the daemon on ${machine} if none runs there, as its link has not been connected for ${seconds} s${why}`)
-  return entry(`Home starts the daemon on ${machine} in place of the one there, as its link has been silent for ${seconds} s${why}`)
+  if (kind === "again") return entry(`Home starts the daemon on ${machine} again, as its link has not been connected for ${seconds(downMs)} s${why}`)
+  if (kind === "look") return entry(`Home starts the daemon on ${machine} if none runs there, as its link has not been connected for ${seconds(downMs)} s${why}`)
+  return entry(`Home starts the daemon on ${machine} in place of the one there, as a look found it alive ${seconds(aliveForMs ?? 0)} s ago and its link has stayed down since${why}`)
 }
+
+const refusedWhat = (machine: MachineId, kind: StartKind): string => (kind === "look" ? `Home's look at whether a daemon runs on ${machine} did not come back, and nothing there was stopped` : `the daemon on ${machine} did not start`)
 
 export const keepStarted = async (machine: MachineId, link: Watched, starts: Starts, parked: Parking, clock: Clock, log: (entry: Entry) => void, report: Report, signal: AbortSignal): Promise<void> => {
   let first = true
   let ours = false
-  let silentSince = clock.now()
+  let downSince = clock.now()
+  let aliveSince: number | null = null
   while (!signal.aborted) {
     if (parked.parked()) await parked.until(signal).catch(() => undefined)
     else if (!starts.starting()) {
-      const silentMs = clock.now() - silentSince
-      const kind = startKindOf(first, ours, silentMs)
+      const now = clock.now()
+      const aliveFor = aliveSince === null ? null : now - aliveSince
+      const kind = startKindOf(first, ours, aliveFor)
       first = false
-      log(startEntry(machine, kind, silentMs, link.state()))
+      log(startEntry(machine, kind, now - downSince, aliveFor, link.state()))
       const started = await starts.start(kind === "look" ? "if-free" : "over", signal)
-      if (started.kind === "left") log({ kind: "link", reason: "left running", subject: machine, words: `the daemon on ${machine} is alive and not answering, and was left running` })
+      if (started.kind === "left") {
+        aliveSince ??= now
+        log({ kind: "link", reason: "left running", subject: machine, words: `the daemon on ${machine} is alive and not answering, and was left running` })
+      }
       if (started.kind === "done") {
         ours = true
-        silentSince = clock.now()
+        downSince = clock.now()
+        aliveSince = null
       }
-      if (started.kind === "refused" && !signal.aborted) report(`the daemon on ${machine} did not start`, new Error(started.refusal.why))
+      if (started.kind === "refused" && !signal.aborted) report(refusedWhat(machine, kind), new Error(started.refusal.why))
     }
     let waited = await until(link, clock, START_PATIENCE_MS, signal, connected)
     while (waited === "up") {
       ours = true
+      aliveSince = null
       const left = await until(link, clock, null, signal, notConnected)
-      silentSince = clock.now()
+      downSince = clock.now()
       waited = left === "up" ? await until(link, clock, PING_WAIT_MS, signal, connected) : left
     }
   }
