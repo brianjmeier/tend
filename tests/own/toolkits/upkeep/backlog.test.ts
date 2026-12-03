@@ -81,6 +81,15 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     ])
   })
 
+  test("a ticket is a numbered file under a folder's issues, a letter after its number allowed; any other file there, such as a folder's rules for agents, is not listed", async () => {
+    const planting = planted()
+    const repository = repositoryOf(HEAD, TICKETS, README_ORDER)
+    const files = new Map([...repository.files, ["backlog/moss-bench/issues/agent-rules.md", "# Rules for every agent on the bench\n\nRead the plan first.\n"], ["backlog/moss-bench/issues/04a-a-second-coat.md", "# A second coat of oil\n\nStatus: ready-for-agent\nCreated: 2026-01-02\n"]])
+    planting.serve({ head: HEAD, files }, NAMING, AFTER_THE_BUILD)
+    const board = await planting.board()
+    expect([board.from, board.items.some((row) => row.title.startsWith("Rules for every agent")), board.items.find((row) => row.title === "A second coat of oil")?.group]).toEqual(["main, fetched 1 min ago · 33 tickets · 12 done · 2 dropped", false, "Ready"])
+  })
+
   test("no row draws a ticket's id, and its title is the title alone, from either header format", async () => {
     const board = await served().board()
     const drawn = board.items.flatMap((row) => [row.id, row.title, row.word ?? "", row.end])
