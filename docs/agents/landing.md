@@ -21,7 +21,7 @@ Builders".
 1. Build on a branch in your own worktree, cut from `origin/main`.
 2. An isolated review first: a reviewer who did not build it reads the
    change cold. Fix what it finds in the branch, root causes included
-   (`rules.md`, Asking him and review).
+   (`rules.md`, Code).
 3. Rebase on `origin/main`. Never merge main into the branch.
 4. Run the whole suite on the rebased head, all green:
    - `bun run check-types`
@@ -30,8 +30,8 @@ Builders".
    - `bun run test:shell` when the change touches `native/shell`
    - `bun run test:seal` when the change touches the window's policy, its
      navigation rule or `native/shell/src/frames.js`
-5. Push fast-forward only: `git push origin HEAD:main`.
-6. Close the ticket in the same commit as the fix (below).
+5. Close the ticket in one commit after the fix (below).
+6. Push fast-forward only: `git push origin HEAD:main`.
 7. Build (below).
 
 Never force push. Never `git reset --hard`. Never `git stash`: the stash is
@@ -92,11 +92,13 @@ judge later findings against it.
 
 ## Closing a ticket
 
-In the same commit as the fix:
+In one commit that follows the fix, in the same push (it changes only
+`backlog/`, so the suite is not run again for it):
 
 - `Status: done` on the ticket;
-- a `Landed: <commit>` line under its header, naming the commit on main
-  that holds the fix;
+- a `Landed: <commit>` line under its header, naming the commit that
+  holds the fix. If main moved and you rebased, the fix has a new name:
+  write the line again before you push;
 - its row in `backlog/README.md` brought level.
 
 `in-review` means the work is handed in and a reviewer is on it. A ticket

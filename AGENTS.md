@@ -131,8 +131,7 @@ GitHub runs none of these. They run on the machine that makes the change, and
   `docs/agents/landing.md` says.
 - **Never touch the installed app or its data.** Tend is Brian's daily
   driver: its data in `~/Library/Application Support/dev.tend` is out of
-  bounds. So is `~/Tend-old-2026-11-25/`, where the app it replaced on
-  25 November 2026 and that app's data are kept. `bun run install:local`
+  bounds. `bun run install:local`
   builds and publishes; the Upkeep garden runs it after each landing. The
   install itself is Brian's "Refresh to install" press, never an agent's.
 - Finish with changed paths, decisions, open questions, and verification run.
