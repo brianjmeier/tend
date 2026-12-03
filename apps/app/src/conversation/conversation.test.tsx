@@ -1733,6 +1733,11 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
     expect([(await body().findByRole("tooltip")).textContent, shown.getAttribute("title")]).toEqual(["Continue interrupted turn", null])
   })
 
+  test("a Tendy whose turn the restart cut off is offered Continue, though no stop of a hand interrupted it", async () => {
+    talking(hostingScript(HOSTING), REED, resting(quiet(), REED, { kind: "stoppedByDaemon" }), [])
+    await waitFor(() => expect(press().getAttribute("aria-label")).toBe("Continue interrupted turn"))
+  })
+
   test("with words in the box it is the send press again", async () => {
     talking(hostingScript(STOPPED), REED, quiet(), [])
     await waitFor(() => press())
