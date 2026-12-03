@@ -1788,14 +1788,18 @@ describe("a Tendy held with every rung of its ladder spent", () => {
 })
 
 describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted turn)", () => {
-  test("says Tend stopped during the turn, and says nothing of it otherwise", async () => {
-    talking(hostingScript(HOSTING), REED, resting(fixture(), REED, { kind: "stoppedByDaemon" }), [])
-    await box()
-    const said = document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
+  const line = (): string | null => document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
+
+  test("says Tend stopped during the turn and that Continue carries it on while Continue is there, that writing carries it on while it is not, and says nothing of it otherwise", async () => {
+    talking(hostingScript(HOSTING), REED, resting({ ...fixture(), waiting: [] }, REED, { kind: "stoppedByDaemon" }), [])
+    await waitFor(() => body().getByRole("button", { name: "Continue interrupted turn" }))
+    const offered = line()
+    await typed("the honey first")
+    const typing = line()
     cleanup()
     talking(hostingScript(HOSTING), REED, fixture(), [])
     await box()
-    expect([said, document.querySelector("[data-stopped-by-daemon]")]).toEqual(["Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write.", null])
+    expect([offered, typing, line()]).toEqual(["Tend stopped during this turn. Press Continue to carry it on, or write to the agent first.", "Tend stopped during this turn. Write to the agent to carry it on.", null])
   })
 })
 
