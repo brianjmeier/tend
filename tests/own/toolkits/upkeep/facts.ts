@@ -45,11 +45,11 @@ const changedOn = async (store: Store, key: string, change: (now: Fact | null) =
 
 const ticketOf = (now: Fact | null): string | null => (now !== null && now.kind === "ticket" ? now.path : null)
 
-export const link = (store: Store, key: string, path: string): Promise<Changed> =>
+export const link = (store: Store, key: string, path: string, closed: ReadonlySet<string>): Promise<Changed> =>
   changedOn(store, key, (now) => {
     const linked = ticketOf(now)
     if (linked === path) return { kind: "keep" }
-    return linked === null ? { kind: "set", fact: { kind: "ticket", path } } : { kind: "linked elsewhere", path: linked }
+    return linked === null || closed.has(linked) ? { kind: "set", fact: { kind: "ticket", path } } : { kind: "linked elsewhere", path: linked }
   })
 
 export const drop = (store: Store, key: string, why: string): Promise<Changed> =>

@@ -140,7 +140,7 @@ describe("the keeper turns a folded report into a ticket", () => {
       done("ticketed", "Linked to a ticket that is done: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket."),
       done("ticketed", "Linked to a ticket that is dropped: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket."),
     ])
-    expect(closedRows.map((row) => [row.title, row.word])).toEqual([["The bench rocks", "Ticket done: The big pots have handles"], ["The moon is too bright", "Ticket dropped: The lights blink in time to music"]])
+    expect(closedRows.map((row) => [row.title, row.word]).sort()).toEqual([["The bench rocks", "Ticket done: The big pots have handles"], ["The moon is too bright", "Ticket dropped: The lights blink in time to music"]])
     expect([relinked, whyOf(replaced)]).toEqual([done("ticketed", TICKETED), linkedElsewhereWords("The bench wobbles on the left")])
     expect(linkedElsewhereWords("The bench wobbles on the left")).toBe('that trouble is linked to the open ticket "The bench wobbles on the left" already: if the two tickets share a cause, join them with upkeep.join; if not, it stays linked to that ticket')
     expect(await d.kept()).toEqual({ [`trouble:${rocks}`]: { kind: "ticket", path: WOBBLE }, [`trouble:${moon}`]: { kind: "ticket", path: DISCO } })

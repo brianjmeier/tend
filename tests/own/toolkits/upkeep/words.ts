@@ -63,7 +63,7 @@ export const WAITING_SAYS = "The keeper role's own code calls this to know when 
 
 export const TICKET_SAYS =
   "Links one trouble to a ticket on main: give the ticket's path, as backlog/<folder>/issues/<file>.md, and the key upkeep.next gave the trouble. " +
-  "Write the ticket's file and land it on main first. A trouble stays linked when its ticket is done."
+  "Write the ticket's file and land it on main first. A trouble stays linked when its ticket is done; a trouble linked to a ticket that is done or wontfix may be linked to a new ticket, and one linked to an open ticket may not."
 
 export const JOIN_SAYS = "Links every trouble of one ticket to another ticket of the same cause. Then write the first ticket's file as wontfix, naming the other, and land it."
 
@@ -87,7 +87,11 @@ export const askOpenWords = (ticket: string): string => `your question about ${t
 
 export const unknownTroubleWords = (key: string): string => `no trouble with the key ${key} is kept: give a key upkeep.next gave`
 
-export const linkedElsewhereWords = (title: string): string => `that trouble is linked to the ticket "${title}" already: join the two tickets with upkeep.join instead`
+export const linkedElsewhereWords = (title: string): string => `that trouble is linked to the open ticket "${title}" already: if the two tickets share a cause, join them with upkeep.join; if not, it stays linked to that ticket`
+
+export const droppedLinkedWords = (title: string): string => `that trouble is linked to the ticket "${title}", so it is not dropped: it stays with its ticket`
+
+export const ticketedClosedWords = (state: "done" | "dropped"): string => `Linked to a ticket that is ${state}: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket.`
 
 export const joinedItselfWords = "a ticket cannot be joined to itself: name the other ticket of the same cause"
 

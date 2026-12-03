@@ -13855,7 +13855,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await b.pair.stop()
     const won = one.kind === "done" ? "The lamp flickers on the shelf" : "The lamp hums on the shelf"
     expect([[one.kind, other.kind].sort(), Object.keys(Object(facts)).length]).toEqual([["done", "refused"], 1])
-    expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the ticket "${won}" already: join the two tickets with upkeep.join instead`)
+    expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the open ticket "${won}" already: if the two tickets share a cause, join them with upkeep.join; if not, it stays linked to that ticket`)
   })
 
   test("one trouble reported on both machines and two upkeep.ticket calls at once to two tickets: exactly one ticket holds it, under one key, and the other call is refused naming that ticket", async () => {
@@ -13873,7 +13873,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const won = one.kind === "done" ? { path: FLICKER, title: "The lamp flickers on the shelf" } : { path: HUM, title: "The lamp hums on the shelf" }
     expect([one.kind, other.kind].sort()).toEqual(["done", "refused"])
     expect(facts).toEqual({ [`trouble:${key}`]: { kind: "ticket", path: won.path } })
-    expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the ticket "${won.title}" already: join the two tickets with upkeep.join instead`)
+    expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the open ticket "${won.title}" already: if the two tickets share a cause, join them with upkeep.join; if not, it stays linked to that ticket`)
   })
 
   test("two Tendies in the role both keep: each links and drops at once, every fact is kept, and neither is refused", async () => {

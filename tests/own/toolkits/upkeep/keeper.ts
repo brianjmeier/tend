@@ -18,6 +18,7 @@ import {
   blankWords,
   closedWords,
   DROPPED,
+  droppedLinkedWords,
   handWords,
   joinedItselfWords,
   KEEPER_WAITS,
@@ -27,6 +28,7 @@ import {
   notTheKeepersWords,
   overWords,
   TICKETED,
+  ticketedClosedWords,
   ticketsJoinedWords,
   TROUBLE_WAITS,
   unknownTroubleWords,
@@ -164,9 +166,17 @@ export const waitingFor = async (tend: Tend): Promise<Answer> => {
   return done("waiting", { marks: items.map((item) => item.mark), words: handWords(items.length) })
 }
 
-const keptOr = (changed: Changed, desk: Desk, then: Answer): Answer => {
+const keptOr = (changed: Changed, desk: Desk, then: Answer, linkedWords: (title: string) => string): Answer => {
   if (changed.kind === "closed") return refused("unreachable", NOTHING_KEPT)
-  return changed.kind === "linked elsewhere" ? refused("invalid", linkedElsewhereWords(titleAt(desk, changed.path))) : then
+  return changed.kind === "linked elsewhere" ? refused("invalid", linkedWords(titleAt(desk, changed.path))) : then
+}
+
+const closedOf = (desk: Desk): ReadonlySet<string> => new Set(desk.seen.filter((one) => waitsOn(writtenOf(one.ticket.header.status), "not open") === "closed").map((one) => one.ticket.path))
+
+const ticketedOf = (found: Seen, closed: ReadonlySet<string>): Answer => {
+  if (!closed.has(found.ticket.path)) return done("ticketed", TICKETED)
+  const read = writtenOf(found.ticket.header.status)
+  return done("ticketed", ticketedClosedWords(read.kind === "written" && read.written === "wontfix" ? "dropped" : "done"))
 }
 
 const troubleIn = (desk: Desk, key: string): Trouble | null => {
@@ -181,11 +191,13 @@ export const ticket = async (tend: Tend, input: { readonly ticket: string; reado
   const read = await deskOf(tend)
   if (read.kind === "refused") return refused("unreachable", read.why)
   const desk = read.desk
-  if (seenAt(desk, input.ticket) === null) return refused("invalid", notOnMainWords(input.ticket))
+  const found = seenAt(desk, input.ticket)
+  if (found === null) return refused("invalid", notOnMainWords(input.ticket))
   if (troubleIn(desk, input.trouble) === null) return refused("invalid", unknownTroubleWords(input.trouble))
+  const closed = closedOf(desk)
   const linked = linkedTo(factAt(desk, input.trouble))
-  if (linked !== null && linked !== input.ticket) return refused("invalid", linkedElsewhereWords(titleAt(desk, linked)))
-  return keptOr(await link(tend.store, input.trouble, input.ticket), desk, done("ticketed", TICKETED))
+  if (linked !== null && linked !== input.ticket && !closed.has(linked)) return refused("invalid", linkedElsewhereWords(titleAt(desk, linked)))
+  return keptOr(await link(tend.store, input.trouble, input.ticket, closed), desk, ticketedOf(found, closed), linkedElsewhereWords)
 }
 
 export const join = async (tend: Tend, input: { readonly ticket: string; readonly into: string }): Promise<Answer> => {
@@ -250,6 +262,6 @@ export const dropTrouble = async (tend: Tend, input: { readonly trouble: string;
   const trouble = troubleIn(desk, input.trouble)
   if (trouble === null) return refused("invalid", unknownTroubleWords(input.trouble))
   const linked = linkedTo(factAt(desk, trouble.key))
-  if (linked !== null) return refused("invalid", linkedElsewhereWords(titleAt(desk, linked)))
-  return keptOr(await drop(tend.store, trouble.key, input.why), desk, done("dropped", DROPPED))
+  if (linked !== null) return refused("invalid", droppedLinkedWords(titleAt(desk, linked)))
+  return keptOr(await drop(tend.store, trouble.key, input.why), desk, done("dropped", DROPPED), droppedLinkedWords)
 }
