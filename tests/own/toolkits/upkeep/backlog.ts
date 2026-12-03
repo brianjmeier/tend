@@ -1,7 +1,7 @@
-import { decodeWith, dict, flag, getTendy, handedOn, list, nullable, struct, succeeded, text, whole, type Json, type Output, type Tend } from "tend"
+import { decodeWith, dict, flag, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, type Json, type Output, type Tend } from "tend"
 
 import { headerOf, readmeOrder, type Header } from "./parse"
-import { boardOf, type Landing, type Seen, type Ticket } from "./shown"
+import { boardOf, type Landing, type Linked, type Seen, type Ticket } from "./shown"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
@@ -223,6 +223,12 @@ const keptFresh = async (tend: Tend, checkout: string, head: string, version: st
 
 const keptFolders = async (tend: Tend, files: readonly File[]): Promise<Folders> => new Map(await Promise.all([...byFolder(files).keys()].map(async (folder) => [folder, await headersIn(tend, folder)] as const)))
 
+const linkOf = (tend: Tend, head: string): Linked => {
+  const chosen = tend.setting(REPOSITORY, text)
+  const repository = chosen.kind === "value" ? githubRepositoryOf(GITHUB, chosen.value) : null
+  return (path) => (repository === null ? null : `${GITHUB.web}/${repository.owner}/${repository.name}/blob/${head}/${path}`)
+}
+
 export const backlogOf = async (tend: Tend): Promise<Json> => {
   const checkout = getTendy(tend.roster(), tend.caller.garden)?.worktree ?? null
   if (checkout === null) throw new Error(NO_CHECKOUT)
@@ -233,5 +239,5 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const was = await keptOf(tend)
   const read = was !== null && was.head === head && was.version === version ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, version, was)
   const seen: readonly Seen[] = ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: read.kept.named[ticket.path] ?? null, landing: landingOf(ticket, read.kept) }))
-  return boardOf(seen, tend.world.clock.now())
+  return boardOf(seen, tend.world.clock.now(), linkOf(tend, head))
 }

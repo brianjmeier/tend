@@ -117,7 +117,9 @@ const unique = (ids: readonly string[]): readonly string[] => {
   })
 }
 
-const rowsOf = (grouped: readonly Grouped[], now: number): readonly Json[] => {
+export type Linked = (path: string) => string | null
+
+const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked): readonly Json[] => {
   const ids = unique(grouped.map(({ row }) => standInOf(row.seen.ticket)))
   return grouped.map(({ row, shown }, at) => ({
     id: ids[at]!,
@@ -127,7 +129,7 @@ const rowsOf = (grouped: readonly Grouped[], now: number): readonly Json[] => {
     tone: row.at.tone,
     press: null,
     also: null,
-    address: null,
+    address: link(row.seen.ticket.path),
     opens: null,
     asks: null,
     group: GROUPS[shown],
@@ -138,7 +140,7 @@ const rowsOf = (grouped: readonly Grouped[], now: number): readonly Json[] => {
 
 const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.filter((row) => row.at.shown === shown)
 
-export const boardOf = (seen: readonly Seen[], now: number): Json => {
+export const boardOf = (seen: readonly Seen[], now: number, link: Linked): Json => {
   const rows = [...seen].sort(inOrder).map((one) => ({ seen: one, at: placed(one, now) }))
   const done = ofShown(rows, "done")
   const latest = [...done].sort((left, right) => newestFirst(left.seen, right.seen)).slice(0, DONE_SHOWN)
@@ -146,6 +148,6 @@ export const boardOf = (seen: readonly Seen[], now: number): Json => {
   return {
     from: `main, as last fetched · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
-    items: rowsOf(shownRows, now),
+    items: rowsOf(shownRows, now, link),
   }
 }

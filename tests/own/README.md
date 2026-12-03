@@ -306,7 +306,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What code decides.**
 - The source `upkeep.backlog`, in `tests/own/toolkits/upkeep/backlog.ts`, reads main on the remote as last fetched in the garden's checkout, never the working tree. A read with main where it was runs one process; a new main lists the backlog once and reads only the files that changed. What it parsed is kept in Upkeep's store, so a restart reads nothing again.
 - One closed table, `tests/own/toolkits/upkeep/written.ts`, turns each spelling of `Status:` into the tracker's words. A spelling it does not hold is never guessed: its row says its status cannot be read.
-- `tests/own/toolkits/upkeep/shown.ts` groups every ticket by who must act next: Waits on you, Being built, Ready, Filed, Landed but not in your build, and the latest done. A ticket in review that a commit on main names, a commit changing more than the backlog, reads as landed and waiting to be confirmed. A row names its folder and number in words, never the ticket's id.
+- `tests/own/toolkits/upkeep/shown.ts` groups every ticket by who must act next: Waits on you, Being built, Ready, Filed, Landed but not in your build, and the latest done. A ticket in review that a commit on main names, a commit changing more than the backlog, reads as landed and waiting to be confirmed. A row names its folder and number in words, never the ticket's id. When the garden's repository is chosen as a GitHub address, a row's title opens the ticket's text on GitHub at the commit shown, built from the repository's owner and name alone.
 - The component `upkeep.desk` shows that source beside the garden's conversation.
 
 **What an agent still does.** Nothing yet. Code reads the rows.
