@@ -14,7 +14,7 @@ const notABranch = (branch: Branch): Answer | null => {
   return bare === undefined ? null : refused("invalid", `${branch} names a ref, not a branch: name the branch alone, as ${bare}`)
 }
 
-const messageRefusal =(message: string): Answer | null => {
+const messageRefusal = (message: string): Answer | null => {
   if (message.trim() === "") return refused("invalid", "a squash needs a message: say what the one commit does")
   if (message.startsWith("-")) return refused("invalid", "a squash message may not start with -, which git would read as an option")
   return null
