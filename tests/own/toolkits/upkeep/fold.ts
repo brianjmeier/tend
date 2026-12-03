@@ -1,3 +1,4 @@
+import { SAID_LINE_CHARS } from "./bounds"
 import type { After, Call, Words } from "./record"
 
 const TIME = /\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?/g
@@ -12,14 +13,25 @@ const spaced = (said: string): string => said.toLowerCase().replace(/\s+/g, " ")
 
 export const masked = (said: string): string => spaced(said.replace(TIME, "#").replace(RUN, numbered))
 
-const firstLine = (said: string): string => masked(said.split("\n")[0] ?? "").replace(/[\s.,;:!?]+$/, "")
+const CLOSING = " .,;:!?"
+
+const closed = (line: string): string => {
+  const at = { end: line.length }
+  while (at.end > 0 && CLOSING.includes(line.charAt(at.end - 1))) at.end -= 1
+  return line.slice(0, at.end)
+}
+
+const firstLine = (said: string): string | null => {
+  const line = said.split("\n", 1).join("")
+  return line.length > SAID_LINE_CHARS ? null : closed(masked(line))
+}
 
 const keysAFold = (line: string): boolean => line.split(" ").filter((word) => /\w/.test(word.replace(/#/g, ""))).length >= WORDS_TO_KEY
 
 const troubled = (one: Call): string | null => {
   if ((one.outcome !== "refused" && one.outcome !== "failed") || one.said === null) return null
   const line = firstLine(one.said)
-  return keysAFold(line) ? line : null
+  return line !== null && keysAFold(line) ? line : null
 }
 
 const wordsOf = (report: Words): string => masked([report.title, report.tried, report.happened, report.expected, ...report.evidence].join("\n"))

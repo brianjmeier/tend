@@ -11,3 +11,15 @@ export const TROUBLES_KEPT = 200
 export const FILINGS_KEPT = 10
 
 export const CALLS_KEPT = 3
+
+export const HEADER_CHARS = 16_000
+
+export const FIELD_LINE_CHARS = 1_000
+
+export const README_LINE_CHARS = 2_000
+
+export const COMMIT_CHARS = 8_000
+
+export const PATH_CHARS = 1_000
+
+export const SAID_LINE_CHARS = 1_000

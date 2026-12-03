@@ -1,6 +1,6 @@
-export type Header = { readonly id: string | null; readonly title: string | null; readonly status: string | null; readonly created: string | null }
+import { FIELD_LINE_CHARS, HEADER_CHARS, README_LINE_CHARS } from "./bounds"
 
-const FIELD = /^(ID|Status|Created):[ \t]*(.*)$/
+export type Header = { readonly id: string | null; readonly title: string | null; readonly status: string | null; readonly created: string | null }
 
 const DAY = /^\d{4}-\d{2}-\d{2}/
 
@@ -25,7 +25,7 @@ const fieldOf = (name: string): Field | null => {
 }
 
 const headLines = (text: string): readonly string[] => {
-  const lines = text.split(/\r?\n/)
+  const lines = text.slice(0, HEADER_CHARS).split(/\r?\n/)
   const body = lines.findIndex((line) => line.startsWith("## "))
   return body === -1 ? lines : lines.slice(0, body)
 }
@@ -33,11 +33,11 @@ const headLines = (text: string): readonly string[] => {
 const fieldsIn = (lines: readonly string[]): ReadonlyMap<Field, string> => {
   const found = new Map<Field, string>()
   lines.forEach((line) => {
-    const match = FIELD.exec(line)
-    if (match === null) return
-    const field = fieldOf(groupIn(match, 1))
+    const colon = line.indexOf(":")
+    if (line.length > FIELD_LINE_CHARS || colon === -1) return
+    const field = fieldOf(line.slice(0, colon))
     if (field === null || found.has(field)) return
-    found.set(field, groupIn(match, 2).trim())
+    found.set(field, line.slice(colon + 1).trim())
   })
   return found
 }
@@ -70,4 +70,6 @@ const isTicket = (target: string): boolean => {
   return at > 0 && target.endsWith(TICKET_END) && target.length > at + ISSUES.length + TICKET_END.length
 }
 
-export const readmeOrder = (text: string): readonly string[] => [...new Set([...text.matchAll(LINK)].map((found) => groupIn(found, 1)).filter(isTicket).map((target) => `backlog/${target}`))]
+const linksIn = (line: string): readonly string[] => (line.length > README_LINE_CHARS ? [] : [...line.matchAll(LINK)].map((found) => groupIn(found, 1)))
+
+export const readmeOrder = (text: string): readonly string[] => [...new Set(text.split("\n").flatMap(linksIn).filter(isTicket).map((target) => `backlog/${target}`))]

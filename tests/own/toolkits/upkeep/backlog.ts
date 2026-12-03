@@ -1,5 +1,6 @@
 import { decodeWith, dict, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend } from "tend"
 
+import { COMMIT_CHARS, PATH_CHARS } from "./bounds"
 import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
 import { boardOf, carriedOnce, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
 import { writtenOf } from "./written"
@@ -71,6 +72,7 @@ const gitText = async (tend: Tend, checkout: string, args: readonly string[], wh
 }
 
 const folderOf = (path: string): string | null => {
+  if (path.length > PATH_CHARS) return null
   const found = TICKET.exec(path)
   return found === null ? null : groupIn(found, 1)
 }
@@ -206,7 +208,7 @@ const namedOf = async (tend: Tend, checkout: string, head: string, tickets: read
   const log = await gitText(tend, checkout, ["log", head, `--since=${since}T00:00:00Z`, `--format=${RECORD}%ct${FIELD}%B`, "--", ".", ":(exclude)backlog"], "log")
   const commits = log.split(RECORD).flatMap((one) => {
     const cut = one.indexOf(FIELD)
-    return cut === -1 ? [] : [{ at: Number(one.slice(0, cut)), body: one.slice(cut + 1) }]
+    return cut === -1 ? [] : [{ at: Number(one.slice(0, cut)), body: one.slice(cut + 1, cut + 1 + COMMIT_CHARS) }]
   })
   return Object.fromEntries(
     open.flatMap((one) => {
