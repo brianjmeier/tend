@@ -973,6 +973,14 @@ flowchart TD
     Q220 ==> A220["The same act opened to a Tendy, wired as rename is; the additions are cut"]
     Q220 --> B220["A new tool beside it with its own answer and words (as first planned)"]
     Q220 --> C220["No tool: only the person moves gardens"]
+    Q221{"3 Dec: a Builder refuses what its brief asks about its pull request. Whose word counts?"}
+    Q221 ==> A221["A brief counts; a project file and a workflow still do not"]
+    Q221 --> B221["Keep the text; the flow runs only through the review loop in code"]
+    Q221 --> C221["Drop the whole rule: any file may ask"]
+    Q222{"3 Dec: his rule names the ticket branch, Tend allows only the Tendy branch. Where does it change?"}
+    Q222 ==> A222["One tool: a Builder puts its own worktree on a named branch by the move that exists"]
+    Q222 --> B222["A branch field on every start"]
+    Q222 --> C222["Tend reads the ticket service and picks the branch itself"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
