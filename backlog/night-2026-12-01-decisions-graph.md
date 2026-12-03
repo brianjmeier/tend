@@ -1049,6 +1049,22 @@ flowchart TD
     Q239 ==> A239["The version from which the fix holds: Tend X and later"]
     Q239 --> B239["The keeper's build, named as the keeper's machine"]
     Q239 --> C239["No version"]
+    Q240{"3 Dec: facts of troubles no machine reports any more. Remove them?"}
+    Q240 ==> A240["Keep them: a few bytes each"]
+    Q240 --> B240["Remove them, and a returning trouble reads as new"]
+    Q240 --> C240["Remove only the told ones"]
+    Q241{"3 Dec: no generation of a daemon's state can be read. What does it start on?"}
+    Q241 ==> A241["The whole copy kept at the last update, and it says so"]
+    Q241 --> B241["An empty document, and it says so"]
+    Q241 --> C241["Nothing: it refuses to start until a person acts"]
+    Q242{"3 Dec: Home is away and the window is stuck. When is Set up Home again offered?"}
+    Q242 ==> A242["When every machine Home could be on answered that it holds none"]
+    Q242 --> B242["Always, with a warning"]
+    Q242 --> C242["Never: only Settings and the machines' presses"]
+    Q243{"3 Dec: a far daemon stops answering. How long before Home starts another?"}
+    Q243 ==> A243["Never sooner than a dial is itself allowed"]
+    Q243 --> B243["Only after checking the old one is gone"]
+    Q243 --> C243["As before: ten seconds"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

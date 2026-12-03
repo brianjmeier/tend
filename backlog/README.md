@@ -384,6 +384,12 @@ What follows the install.
 | [AFTER-275 — A Reviewer's verdict is a real verdict on GitHub](after-first-install/issues/275-a-reviewers-verdict-is-a-real-verdict-on-github.md) | bug | done |
 | [AFTER-276 — The landing act takes the commit that was checked](after-first-install/issues/276-the-landing-act-takes-the-commit-that-was-checked.md) | bug | needs-triage |
 | [AFTER-277 — What a Reviewer's real verdict leaves open](after-first-install/issues/277-what-a-reviewers-real-verdict-leaves-open.md) | bug | needs-triage |
+| [AFTER-278 — The screen for a Home that is away tells the truth and gives a way out](after-first-install/issues/278-the-screen-for-a-home-that-is-away-tells-the-truth-and-gives-a-way-out.md) | bug | ready-for-agent |
+| [AFTER-279 — A daemon's state survives a power cut, and it never starts empty in silence](after-first-install/issues/279-a-daemons-state-survives-a-power-cut-and-it-never-starts-empty-in-silence.md) | bug | ready-for-agent |
+| [AFTER-280 — Home does not restart a far daemon that is only slow](after-first-install/issues/280-home-does-not-restart-a-far-daemon-that-is-only-slow.md) | bug | ready-for-agent |
+| [AFTER-281 — A Tendy cut off is carried on when its record is older than its conversation](after-first-install/issues/281-a-tendy-cut-off-is-carried-on-when-its-record-is-older-than-its-conversation.md) | bug | ready-for-agent |
+| [AFTER-282 — What holds a far daemon's main thread on a machine out of CPU](after-first-install/issues/282-what-holds-a-far-daemons-main-thread-on-a-machine-out-of-cpu.md) | bug | needs-triage |
+| [AFTER-283 — A repository clone survives a power cut](after-first-install/issues/283-a-repository-clone-survives-a-power-cut.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
@@ -570,8 +576,8 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules](upkeep/issues/513-the-repositorys-docs-say-how-the-upkeep-garden-lands.md) | task | done |
 | [UPK-514 — The hand-over is sorted: every ask the audits found unwritten or stale has a ticket or a correction](upkeep/issues/514-the-hand-over-is-sorted.md) | task | ready-for-agent |
 | [UPK-515 — The keeper asks a reporter for facts, and the question needs nobody to end](upkeep/issues/515-the-keeper-asks-a-reporter-for-facts.md) | feature | ready-for-agent |
-| [UPK-516 — A trouble reported again after its ticket was done reaches the keeper](upkeep/issues/516-a-trouble-reported-again-after-its-ticket-was-done-reaches-the-keeper.md) | feature | ready-for-agent |
-| [UPK-517 — Facts of troubles that no machine reports any more are pruned](upkeep/issues/517-facts-of-troubles-no-machine-reports-any-more-are-pruned.md) | task | ready-for-agent |
+| [UPK-516 — A trouble reported again after its ticket was done reaches the keeper](upkeep/issues/516-a-trouble-reported-again-after-its-ticket-was-done-reaches-the-keeper.md) | feature | done |
+| [UPK-517 — Facts of troubles that no machine reports any more are pruned](upkeep/issues/517-facts-of-troubles-no-machine-reports-any-more-are-pruned.md) | task | wontfix |
 | [UPK-518 — A build whose release commit was rebased can be checked](upkeep/issues/518-a-build-whose-release-commit-was-rebased-can-be-checked.md) | bug | needs-triage |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
