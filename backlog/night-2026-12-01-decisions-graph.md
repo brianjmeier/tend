@@ -989,6 +989,14 @@ flowchart TD
     Q224 ==> A224["A time of its own: one hour, then the map tries it again"]
     Q224 --> B224["Five minutes, as a refused launch gets"]
     Q224 --> C224["Only evidence: a turn that went well there, or a press of his"]
+    Q225{"3 Dec: a moved Tendy is judged by Safety where it lands. How far is an agent's move narrowed?"}
+    Q225 ==> A225["Refused only when it would leave Safety's review; his own press unchanged"]
+    Q225 --> B225["An agent moves a child only inside its own garden"]
+    Q225 --> C225["No guard: the same as his press"]
+    Q226{"3 Dec: a Builder can stand on and push a branch someone else pushed. Narrow it?"}
+    Q226 ==> A226["No: the ticket branch from an earlier try is the wanted case"]
+    Q226 --> B226["Only a new name or a branch Tend's own agents pushed (needs a record)"]
+    Q226 --> C226["A setting per garden for a branch prefix"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
