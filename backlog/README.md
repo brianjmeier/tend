@@ -373,6 +373,7 @@ What follows the install.
 | [AFTER-264 — A Tendy cannot read what a role is before it starts one](after-first-install/issues/264-a-tendy-cannot-read-what-a-role-is-before-it-starts-one.md) | feature | needs-triage |
 | [AFTER-265 — One rule broken in many rows is said once](after-first-install/issues/265-one-rule-broken-in-many-rows-is-said-once.md) | bug | needs-triage |
 | [AFTER-266 — The fake garden lands and moves unlike the real one](after-first-install/issues/266-the-fake-garden-lands-and-moves-unlike-the-real-one.md) | bug | needs-triage |
+| [AFTER-267 — A Tendy that heads a garden reads the settings of the garden above, not its own](after-first-install/issues/267-a-tendy-that-heads-a-garden-reads-the-settings-of-the-garden-above.md) | bug | needs-info |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
