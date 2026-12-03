@@ -125,7 +125,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "openedAfter" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -2046,7 +2046,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const carryRefusal = (entry: Live, by: Hand): Answer | null => {
     if (by.kind !== "person") return refused("denied", CONTINUE_PERSON)
     if (waiting(entry.id) !== null) return refused("invalid", CONTINUE_ASKED)
-    if (state(entry.id).kind !== "idle") return refused("invalid", UNSETTLED_CONTINUE)
+    const now = state(entry.id).kind
+    if (now === "stoppedByDaemon") return null
+    if (now !== "idle") return refused("invalid", UNSETTLED_CONTINUE)
     return entry.interrupted ? null : refused("invalid", nothingInterrupted(entry.name))
   }
 
@@ -2102,6 +2104,21 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }).length
 
   const cut = (): readonly Cut[] => alive().filter(cutHere).map((entry) => ({ tendy: entry.id, name: entry.name, since: entry.turn.since }))
+
+  const openedAfterRest = async (entry: Live): Promise<At | null> => {
+    if (entry.machine !== machine || entry.turn.kind !== "resting") return null
+    return conversations.openedAfter(entry.id, entry.turn.since).catch((error: unknown) => {
+      report(`reading whether ${entry.name}'s conversation was cut off`, error)
+      return null
+    })
+  }
+
+  const cutFromConversations = async (): Promise<number> => {
+    const opened = await Promise.all(alive().map(async (entry) => ({ tendy: entry.id, since: await openedAfterRest(entry) })))
+    const found = opened.flatMap((one) => (one.since === null ? [] : [{ tendy: one.tendy, since: one.since }]))
+    for (const one of found) await keep(one.tendy, (was) => (was.turn.kind === "resting" ? { ...was, turn: { kind: "running", since: one.since } } : was))
+    return found.length
+  }
 
   const revive = async (tendy: TendyId): Promise<Revived> => {
     const entry = find(tendy)
@@ -2395,7 +2412,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], homesAway: homesAway(), machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
-    cutFromConversations: async () => 0,
+    cutFromConversations,
     revive,
     release,
     atWork,

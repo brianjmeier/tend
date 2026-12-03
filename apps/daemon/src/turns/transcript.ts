@@ -91,6 +91,49 @@ const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
 
 const linesOf = (bytes: Uint8Array): string[] => new TextDecoder().decode(bytes).split("\n").filter((line) => line !== "")
 
+export const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
+
+export const TAIL_BYTES = 64 * 1024
+
+const NEWLINE = 0x0a
+
+const isStoppedNote = (row: TurnRow): boolean => row.kind === "note" && row.words === STOPPED_NOTE.words && row.detail === null
+
+const opens = (row: TurnRow): boolean => row.kind === "person" || row.kind === "mail"
+
+type Seen = { readonly kind: "opened"; readonly at: At } | { readonly kind: "settled" } | { readonly kind: "older" }
+
+const seenIn = (line: string, since: At): Seen | null => {
+  const read = decodeWith(stored, parsed(line))
+  if (read.kind !== "decoded") return null
+  if (read.value.at.localeCompare(since) <= 0) return { kind: "older" }
+  if (isStoppedNote(read.value.row)) return { kind: "settled" }
+  return opens(read.value.row) ? { kind: "opened", at: read.value.at } : null
+}
+
+export const openedAfter = async (files: Files, path: string, since: At, chunk: number): Promise<At | null> => {
+  let end = await files.size(path)
+  if (end === null) return null
+  let rest = new Uint8Array()
+  while (end > 0) {
+    const from = Math.max(0, end - chunk)
+    const read = await files.readRange(path, from, end - from)
+    const bytes = new Uint8Array(read.length + rest.length)
+    bytes.set(read)
+    bytes.set(rest, read.length)
+    const first = from === 0 ? -1 : bytes.indexOf(NEWLINE)
+    const whole = from === 0 || first >= 0
+    rest = whole ? bytes.slice(0, Math.max(first, 0)) : bytes
+    for (const line of whole ? linesOf(bytes.subarray(first + 1)).reverse() : []) {
+      const seen = seenIn(line, since)
+      if (seen?.kind === "opened") return seen.at
+      if (seen !== null) return null
+    }
+    end = from
+  }
+  return null
+}
+
 export const transcript = (files: Files, clock: Clock, path: string, wholesBytes: number): Transcript => {
   const wholes = `${folderOf(path)}/whole`
   const wholeAt = (n: number, part: WholePart): string => `${wholes}/${n}.${part}`

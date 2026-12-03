@@ -30,7 +30,7 @@ import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceS
 import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
-import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
+import { openedAfter, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
 export type { HandOffWhy } from "./hand-off"
@@ -140,6 +140,7 @@ export type Conversations = {
   of(tendy: TendyId): Conversation | null
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
+  openedAfter(tendy: TendyId, since: At): Promise<At | null>
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
@@ -235,7 +236,6 @@ const FYI_GONE: Withdrawn = { kind: "refused", refusal: { kind: { kind: "invalid
 
 const UNREADABLE_HELD = "What this conversation held could not be read."
 
-const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
 
 const compacted = (summary: string | null): Kept => {
   if (summary === null) return { row: { kind: "compacted", summary: { kind: "unsaid" } }, wholes: [] }
@@ -1338,6 +1338,8 @@ export const conversations = (
 
   const hub = liveHub(world.ids)
 
+  const rowsAt = (tendy: TendyId): string => `${under}/${tendy}/rows.ndjson`
+
   const heard = (tendy: TendyId, changes: readonly LiveChange[]): void => {
     hub.told(tendy, changes)
   }
@@ -1358,7 +1360,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map(), drafts: Promise.resolve(), facts: [], widgets: [], warning: null }
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, rowsAt(tendy), WHOLES_BYTES), says: new Map(), drafts: Promise.resolve(), facts: [], widgets: [], warning: null }
     owners.set(tendy, made)
     return made
   }
@@ -1462,6 +1464,7 @@ export const conversations = (
       const { transcript: kept } = ownerOf(tendy)
       return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
     },
+    openedAfter: (tendy, since) => openedAfter(world.files, rowsAt(tendy), since, TAIL_BYTES),
     live: (tendy) => (since, signal) => {
       const { transcript: kept } = ownerOf(tendy)
       return hub.next(tendy, since, () => kept.page(null), signal)
