@@ -141,7 +141,7 @@ export const spentWaitsWords = (why: string | null): string => (why === null ? `
 export const HOLD_TOOL = "upkeep.hold"
 
 export const HOLD_SAYS =
-  "When you cannot go on building your ticket, say why in a reason the keeper can act on: what the spec lacks or gets wrong, in a sentence or two, within 1000 characters. The ticket goes back to the keeper under Filed, and you are ended."
+  "When you cannot go on building your ticket, say why in a reason the keeper can act on: what the spec lacks or gets wrong, in a sentence or two, within 1000 characters. The ticket goes back to the keeper under Filed, and you stop there."
 
 export const HELD = "Held: the keeper has your reason, and you are ended now."
 
