@@ -179,7 +179,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const at = join(made.base, "fern")
     answered(await repo.addWorktree(dir, branch("fern"), at), "added")
     const started = await benchGit(["rev-parse", "HEAD"], at)
-    answered(await repo.move(at, branch("fix-gate"), "open", null), "moved")
+    answered(await repo.move(at, branch("fix-gate"), "refuse", "open", null), "moved")
     const mine = await commitIn(at, "FIXED")
     answered(await repo.push(at, { to: branchRef(branch("fix-gate")), lease: null }, null), "pushed")
 
@@ -272,7 +272,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     await oldLedger(dir)
 
     const after = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
-    const moved = await after.move(at, branch("fix-gate"), "open", null)
+    const moved = await after.move(at, branch("fix-gate"), "refuse", "open", null)
 
     expect(wasFolder).toEqual([made.folder])
     expect(moved).toEqual({ kind: "moved", from: branch("fern") })
@@ -319,7 +319,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     answered(await repo.addWorktree(dir, branch("fern"), at), "added")
     await oldLedger(dir)
     await rm(made.folder, { recursive: true, force: true })
-    const moved = await repo.move(at, branch("fix-gate"), "open", null)
+    const moved = await repo.move(at, branch("fix-gate"), "refuse", "open", null)
 
     expect(moved).toEqual({ kind: "unreachable", why: `${made.folder} could not be read, so Tend cannot tell which repository it is a checkout of: it is not there` })
     expect("origin" in (await ledgerOf(dir))).toBe(false)

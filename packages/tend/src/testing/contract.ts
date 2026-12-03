@@ -4672,7 +4672,7 @@ export const fetching = (make: MakeFetchingBench): void => {
   })
 }
 
-export type BranchingBench = { stand(role: string, remote: string): Promise<Tend> }
+export type BranchingBench = { stand(role: string, remote: string): Promise<Tend>; commit(tend: Tend): Promise<void> }
 
 export type MakeBranchingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<BranchingBench>
 
@@ -4697,6 +4697,32 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
         done("pushed", `refs/heads/${LAMP}`),
         refused("denied", `main is the default branch of ${SHED}, and a worktree is never moved onto it`),
         LAMP,
+      ])
+    })
+
+    test("onto a branch that exists, commits on no remote branch keep the worktree where it is, in words that name a way that pushes nothing; a name nobody has takes them along", async () => {
+      const b = await make([push], [builder])
+      const fern = await b.stand("builder", SHED)
+      const on = async (): Promise<string> => {
+        const here = await fern.worktree()
+        return here.kind === "worktree" ? here.branch : here.why
+      }
+      const own = await on()
+      const again = `${LAMP}-again`
+      await fern.call("push.stand", { branch: LAMP })
+      await fern.call("push.push", { branch: LAMP })
+      const back = await fern.call("push.stand", { branch: own })
+      await b.commit(fern)
+      const kept = await fern.call("push.stand", { branch: LAMP })
+      const stays = await on()
+      const fresh = await fern.call("push.stand", { branch: again })
+      const pushed = await fern.call("push.push", { branch: again })
+      expect([back, kept, stays, fresh, pushed]).toEqual([
+        done("on", own),
+        refused("denied", `${own} has 1 commit that is on no remote branch and ${LAMP} already exists, so the worktree stays on ${own}, and so does the commit: push.stand a branch name no one has, and the commit comes along`),
+        own,
+        done("on", again),
+        done("pushed", `refs/heads/${again}`),
       ])
     })
   })

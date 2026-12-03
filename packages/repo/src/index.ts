@@ -18,7 +18,14 @@ export const strandedWords = (branch: Branch, count: number): string =>
     ? `${branch} has 1 commit that is on no remote branch, so the worktree stays on ${branch}, and so does the commit`
     : `${branch} has ${count} commits that are on no remote branch, so the worktree stays on ${branch}, and so do they`
 
+export const strandedOntoWords = (branch: Branch, onto: Branch, count: number): string =>
+  count === 1
+    ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: push.stand a branch name no one has, and the commit comes along`
+    : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: push.stand a branch name no one has, and they come along`
+
 export type Leaving = "landed" | "open"
+
+export type Absent = "refuse" | "make"
 
 export type Underway = "rebase" | "merge" | "cherry-pick"
 
@@ -89,7 +96,7 @@ export type Repo = {
   push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>
   landHead(at: string, signal: AbortSignal | null): Promise<Landing | RepoFault>
   squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
-  move(at: string, to: Branch, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
+  move(at: string, to: Branch, absent: Absent, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
   read(dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault>
   readings(dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault>
   unread(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault>

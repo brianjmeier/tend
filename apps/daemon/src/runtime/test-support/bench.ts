@@ -549,6 +549,13 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       placed = text
       return wear(role)
     },
+    commit: async (tend) => {
+      const who = tend.caller.who
+      const at = who.kind === "tendy" ? up.roster.roster().entries.find((one) => one.id === who.tendy)?.worktree : undefined
+      if (typeof at !== "string") throw new Error("the Tendy has no worktree to commit in")
+      const made = working.commit(at)
+      if (made.kind !== "committed") throw new Error(`the fake repository did not commit: ${made.kind}`)
+    },
     wearUnder: async (parent, role) => {
       const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()

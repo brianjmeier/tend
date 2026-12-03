@@ -252,7 +252,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
     expect([kindOf(own), kindOf(other), whyOf(other)]).toEqual(["done", "invalid", "Fennel has no worktree"])
   })
 
-  test("is refused in words a Tendy acts on, the worktree staying where it was: changes, stranded commits, the default branch, a branch another Tendy's worktree holds", async () => {
+  test("is refused in words a Tendy acts on, the worktree staying where it was: changes, stranded commits, the default branch, a branch another Tendy's worktree holds, a branch the remote lacks", async () => {
     const m = await moves()
     m.repo.touch(FIXER_AT)
     const dirty = await m.acts.move(FIXER, onHead, "open", live())
@@ -260,14 +260,16 @@ describe("a Tendy's worktree moved onto a branch", () => {
     const stranded = await m.acts.move(FIXER, onHead, "open", live())
     await m.acts.push(FIXER, { to: ref("refs/heads/t-fixer"), lease: null }, live())
     const main = await m.acts.move(FIXER, { kind: "branch", branch: parseBranch("main") as Branch }, "open", live())
+    const absent = await m.acts.move(FIXER, { kind: "branch", branch: parseBranch("fix/nowhere") as Branch }, "open", live())
     const ensured = await m.repo.ensure(ORIGIN, null)
     if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
     await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT)
     const taken = await m.acts.move(FIXER, onHead, "open", live())
-    expect([dirty, stranded, main, taken].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+    expect([dirty, stranded, main, absent, taken].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", "Fennel's worktree has changes that are not committed, so it stays on t-fixer: commit them or drop them first"],
       ["denied", "t-fixer has 1 commit that is on no remote branch, so the worktree stays on t-fixer, and so does the commit"],
       ["denied", `main is the default branch of ${ORIGIN}, and a worktree is never moved onto it`],
+      ["denied", `${ORIGIN} has no branch fix/nowhere`],
       ["denied", "fix/shelf-7 is checked out in Sorrel's worktree, and a branch is checked out in one worktree at a time"],
     ])
     expect(await m.acts.here(FIXER)).toEqual({ kind: "worktree", remote: ORIGIN, branch: parseBranch("t-fixer") as Branch })

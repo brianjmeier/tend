@@ -291,7 +291,7 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    move: async (at, to, leaving, signal) => {
+    move: async (at, to, _absent, leaving, signal) => {
       given(signal)
       const tree = trees.get(at)
       const local = tree === undefined ? undefined : clones.get(tree.dir)

@@ -140,7 +140,7 @@ const bent = (bend: Bend): RepoSubject => {
       if (answer.kind === "refused" && bend === "squashes-onto-main") return fake.squash(at, branch("main"), message)
       return answer
     },
-    move: (at, to, leaving, signal) => fake.move(at, to, leaving, signal),
+    move: (at, to, absent, leaving, signal) => fake.move(at, to, absent, leaving, signal),
     read: (dir, at, signal) => fake.read(dir, at, signal),
     readings: (dir) => fake.readings(dir),
     unread: (at, signal) => fake.unread(at, signal),

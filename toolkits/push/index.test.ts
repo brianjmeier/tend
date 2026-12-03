@@ -123,6 +123,25 @@ describe("push.squash", () => {
   })
 })
 
+describe("push.stand", () => {
+  test("a name that is a ref, a remote's branch or git's own, not a branch, is refused in words that give the bare name, and the worktree stays", async () => {
+    const g = garden({ toolkits: [push], roles: [role("builder", ["push.stand"])] })
+    const builder = g.wear("builder")
+    if (builder.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+    g.worktree(builder.caller.who.tendy, "https://example.com/o/shed.git")
+    const names = ["refs/heads/main", "origin/main", "heads/main", "FETCH_HEAD", "refs/tags/v1"]
+    const answers = await Promise.all(names.map((branch) => builder.call("push.stand", { branch })))
+    expect(answers).toEqual([
+      refused("invalid", "refs/heads/main names a ref, not a branch: name the branch alone, as main"),
+      refused("invalid", "origin/main names a ref, not a branch: name the branch alone, as main"),
+      refused("invalid", "heads/main names a ref, not a branch: name the branch alone, as main"),
+      refused("invalid", "FETCH_HEAD is a name git keeps for itself, not a branch: name the branch alone"),
+      refused("invalid", "refs/tags/v1 names a ref, not a branch: name the branch alone, as v1"),
+    ])
+    expect(g.record().moves).toEqual([])
+  })
+})
+
 contract.branches(async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
   return {
@@ -131,6 +150,10 @@ contract.branches(async (toolkits, roles) => {
       if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
       g.worktree(tend.caller.who.tendy, remote)
       return tend
+    },
+    commit: async (tend) => {
+      if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+      g.commitIn(tend.caller.who.tendy)
     },
   }
 }, push)
