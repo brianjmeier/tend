@@ -99,7 +99,7 @@ const NEWLINE = 0x0a
 
 const isStoppedNote = (row: TurnRow): boolean => row.kind === "note" && row.words === STOPPED_NOTE.words && row.detail === null
 
-const opens = (row: TurnRow): boolean => row.kind === "person" || row.kind === "mail"
+const opens = (row: TurnRow): boolean => (row.kind === "person" && row.how.kind !== "answered") || row.kind === "mail"
 
 type Seen = { readonly kind: "opened"; readonly at: At } | { readonly kind: "settled" } | { readonly kind: "older" }
 
