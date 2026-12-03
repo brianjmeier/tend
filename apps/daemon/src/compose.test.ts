@@ -13,7 +13,7 @@ import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/p
 import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/answers"
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
-import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
+import { HOME_STANDS_IN_NO_GARDEN, TOOL_DEADLINE_MS } from "../../../packages/tend/src/tend"
 import { elsewhereWords, NO_REPOSITORY_TO_FETCH } from "../../../packages/tend/src/fetched"
 import { NAMED_BY_A_TENDY } from "../../../packages/tend/src/starting"
 import type { GatedCall, Told } from "../../../packages/tend/src/ports"
@@ -293,9 +293,9 @@ const PACE_MS = 25
 
 const paced = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PACE_MS))
 
-type LeapingClock = Clock & { leap(ms: number): void; armedFor(delayMs: number): number }
+type LeapingClock = Clock & { leap(ms: number): void; armedFor(delayMs: number): number; inFlight(): number }
 
-type Leaping = { readonly at: number; readonly delayMs: number; readonly fire: () => void; handle: unknown }
+type Leaping = { readonly at: number; readonly delayMs: number; readonly deadline: boolean; readonly fire: () => void; handle: unknown }
 
 const leapingClock = (): LeapingClock => {
   const real = realWorld().clock
@@ -318,7 +318,9 @@ const leapingClock = (): LeapingClock => {
     monotonic: () => real.monotonic() + ahead,
     setTimeout: (callback, delayMs) => {
       order += 1
-      const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), delayMs, fire: callback, handle: null }
+      const armedBy = new Error().stack ?? ""
+      const deadline = delayMs === TOOL_DEADLINE_MS && (armedBy.includes("at within (") || armedBy.includes("/daemon/src/runtime/index.ts:"))
+      const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), delayMs, deadline, fire: callback, handle: null }
       armed.set(order, timer)
       arm(order, timer)
       return order
@@ -328,6 +330,7 @@ const leapingClock = (): LeapingClock => {
       if (timer !== undefined) drop(handle as number, timer)
     },
     armedFor: (delayMs) => [...armed.values()].filter((timer) => timer.delayMs === delayMs).length,
+    inFlight: () => [...armed.values()].filter((timer) => timer.deadline).length,
     leap: (ms) => {
       ahead += ms
       const due = [...armed].filter(([, timer]) => timer.at <= now()).sort(([a, x], [b, y]) => x.at - y.at || a - b)
@@ -13701,7 +13704,9 @@ const half = {
   },
 }
 
-export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed, half } }
+const main = { says: "Answers the head of main the keeper read last, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("main", Reflect.get(Object(await tend.store.get("backlog.main")), "head") ?? null) }
+
+export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed, half } }
 `
 
   const upkeepIn = async (folder: string): Promise<void> => {
@@ -13755,12 +13760,12 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const first = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.length > 0)
     await startOn(pair.home, root, "local", "yolo")
     const onHome = await filedThrough(pair.home, lastToken(pair.home), 97, "Cannot light the lamp")
-    pair.clock.leap(MINUTE_MS)
+    await leapSettled(pair.clock, MINUTE_MS)
     const both = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows[0]?.end.startsWith("twice") === true)
     const onDevboxOnly = await rowsOn(pair.far())
     await pair.cut()
     const whileCut = await filedThrough(pair.far(), farToken, 12, "The lamp will not light")
-    pair.clock.leap(MINUTE_MS)
+    await leapSettled(pair.clock, MINUTE_MS)
     const cut = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.some((row) => row.group === "Machines not read"))
     await pair.stop()
     expect([onDevbox, onHome, whileCut]).toEqual([
@@ -13827,22 +13832,39 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     return Array.isArray(items) ? items.map((one: unknown) => ({ title: fieldOf(one, "title"), group: fieldOf(one, "group"), word: fieldOf(one, "word") })) : []
   }
 
-  const minutesUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-    for (let minutes = 0; minutes < 4; minutes += 1) {
-      clock.leap(MINUTE_MS)
+  const SETTLE_PACES = 80
+
+  const settledFor = async (clock: LeapingClock): Promise<void> => {
+    for (let paces = 0; paces < SETTLE_PACES && clock.inFlight() > 0; paces += 1) await paced()
+    if (clock.inFlight() > 0) throw new Error(`${clock.inFlight()} calls were still waiting on their answer after ${SETTLE_PACES} paces`)
+  }
+
+  const leapSettled = async (clock: LeapingClock, ms: number): Promise<void> => {
+    await settledFor(clock)
+    clock.leap(ms)
+    await paced()
+    await settledFor(clock)
+  }
+
+  const minutesWithin = async <T>(clock: LeapingClock, budget: number, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+    for (let minutes = 0; minutes < budget; minutes += 1) {
+      await leapSettled(clock, MINUTE_MS)
       for (let paces = 0; paces < 8; paces += 1) {
         await paced()
         const seen = await look()
         if (holds(seen)) return seen
       }
     }
-    throw new Error(`four minutes went by waiting for ${holds}, and the last look saw ${JSON.stringify(await look())}`)
+    throw new Error(`${budget} minutes went by waiting for ${holds}, and the last look saw ${JSON.stringify(await look())}`)
   }
+
+  const minutesUntil = <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => minutesWithin(clock, 4, look, holds)
+
+  const MAIN_READ_WITHIN_MINUTES = 6
 
   const minutesPass = async (clock: LeapingClock, minutes: number): Promise<void> => {
     for (let minute = 0; minute < minutes; minute += 1) {
-      clock.leap(MINUTE_MS)
-      await paced()
+      await leapSettled(clock, MINUTE_MS)
       await paced()
     }
   }
@@ -13867,7 +13889,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const b = await keeperBench("off")
     await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
     const keeper = await b.keeperOn(b.root)
-    b.pair.clock.leap(MINUTE_MS)
+    await leapSettled(b.pair.clock, MINUTE_MS)
     const key = nth(troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1)), 0)
     const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, trouble: key }), keeper.call("ticket", { ticket: HUM, trouble: key })])
     const facts = await b.kept(keeper)
@@ -13883,7 +13905,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await startOn(b.pair.home, b.root, "local", "yolo")
     await filedThrough(b.pair.home, lastToken(b.pair.home), 97, "Cannot light the lamp")
     const keeper = await b.keeperOn(b.root)
-    b.pair.clock.leap(MINUTE_MS)
+    await leapSettled(b.pair.clock, MINUTE_MS)
     await leapedUntil(b.pair.clock, () => rowsOn(b.pair.home), (rows) => rows[0]?.end.startsWith("twice") === true)
     const key = nth(troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1)), 0)
     const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, trouble: key }), keeper.call("ticket", { ticket: HUM, trouble: key })])
@@ -13902,7 +13924,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The moon is too bright", tried: "I looked up.", happened: "It was bright.", expected: "Less moon.", evidence: [] } })
     const first = await b.keeperOn(b.root)
     const second = await b.keeperOn(b.root)
-    b.pair.clock.leap(MINUTE_MS)
+    await leapSettled(b.pair.clock, MINUTE_MS)
     const keys = troubleKeys(await leapedUntil(b.pair.clock, () => second.call("next", {}), (answer) => troubleKeys(answer).length === 3))
     const answers = await Promise.all([first.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) }), second.call("ticket", { ticket: HUM, trouble: nth(keys, 1) }), second.call("drop", { trouble: nth(keys, 2), why: "not Tend's to fix" })])
     const facts = await b.kept(first)
@@ -13936,7 +13958,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const b = await keeperBench("off")
     await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
     const keeper = await b.keeperOn(b.root)
-    b.pair.clock.leap(MINUTE_MS)
+    await leapSettled(b.pair.clock, MINUTE_MS)
     const keys = troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1))
     const linked = await keeper.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) })
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 2)
@@ -13987,7 +14009,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
     await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The moon is too bright", tried: "I looked up.", happened: "It was bright.", expected: "Less moon.", evidence: [] } })
     const keeper = await b.keeperOn(b.root)
-    b.pair.clock.leap(MINUTE_MS)
+    await leapSettled(b.pair.clock, MINUTE_MS)
     const keys = troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 2))
     await keeper.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) })
     await keeper.call("drop", { trouble: nth(keys, 1), why: "not Tend's to fix" })
@@ -14059,19 +14081,20 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await gitOn(["init", "--quiet", "--initial-branch=main", "--", seed], folder, null)
     await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
     await Promise.all(lamps.map((lamp) => writeFile(join(seed, lamp.path), lampText(lamp, "ready-for-agent", ""))))
-    const landed = async (message: string, when: string | null): Promise<void> => {
+    const landed = async (message: string, when: string | null): Promise<string> => {
       await gitOn(["add", "-A"], seed, when)
       await gitOn(["commit", "--quiet", "-m", message], seed, when)
       await gitOn(["push", "--quiet", bare, "main"], seed, when)
+      return git(["rev-parse", "HEAD"], seed)
     }
     await landed("docs(backlog): the lamp is ready", date)
-    const changed = async (lamp: Lamp, status: string, comments: string): Promise<void> => {
+    const changed = async (lamp: Lamp, status: string, comments: string): Promise<string> => {
       await writeFile(join(seed, lamp.path), lampText(lamp, status, comments))
-      await landed(`docs(backlog): ${lamp.id} changes`, null)
+      return landed(`docs(backlog): ${lamp.id} changes`, null)
     }
-    const moved = async (lamp: Lamp, to: string): Promise<void> => {
+    const moved = async (lamp: Lamp, to: string): Promise<string> => {
       await gitOn(["mv", "--", lamp.path, to], seed, null)
-      await landed(`docs(backlog): ${lamp.id} moves`, null)
+      return landed(`docs(backlog): ${lamp.id} moves`, null)
     }
     return { url: `file://${bare}`, changed, moved }
   }
@@ -14107,7 +14130,9 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
       const seen = await minutesUntil(pair.clock, async () => ({ built: await builders(), starts: await startsOf(keeper), launches: launched() }), (look) => look.built.length === count && look.launches === launches && look.starts.every((line) => !line.endsWith(" claimed")))
       return seen.built
     }
-    return { pair, root, remote, keeperOn, builders, automate, builderToken, factsOf, startsOf, settled }
+    const mainRead = (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }, head: string) =>
+      minutesWithin(pair.clock, MAIN_READ_WITHIN_MINUTES, async () => fieldOf(Reflect.get(Object(await keeper.call("main", {})), "done"), "main"), (seen) => seen === head)
+    return { pair, root, remote, keeperOn, builders, automate, builderToken, factsOf, startsOf, settled, mainRead }
   }
 
   const rowOf = (rows: readonly DeskRow[], lamp: Lamp): readonly [string, string | null] => {
@@ -14122,10 +14147,10 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const keeper = await b.keeperOn()
     const built = await b.settled(keeper, 1, 1)
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Being built")
-    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
-    await minutesPass(b.pair.clock, 7)
+    await b.mainRead(keeper, await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n"))
+    await minutesPass(b.pair.clock, 2)
     const after = await b.builders()
-    const rowsAfter = await deskOf(b.pair.home, keeper.tendy)
+    const rowsAfter = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] !== "no row")
     const starts = await b.startsOf(keeper)
     await b.pair.stop()
     expect([built.length, built[0]?.parent, rowOf(rows, lampAt(0))[1]?.startsWith(`${built[0]?.name} builds it · `)]).toEqual([1, keeper.tendy, true])
@@ -14159,11 +14184,14 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
   test("two keepers looking at once give each ticket one Builder", async () => {
     const b = await builderBench("on", LAMPS, null, "with the Builder's role")
     const [one, other] = await Promise.all([b.keeperOn(), b.keeperOn()])
-    const threeStarted = (lines: readonly string[]): boolean => lines.filter((line) => line.endsWith(" started")).length >= 3
-    await minutesUntil(b.pair.clock, () => b.startsOf(one), threeStarted)
+    const answered = async () => ({ built: await b.builders(), starts: await b.startsOf(one) })
+    const settled = (seen: Awaited<ReturnType<typeof answered>>): boolean => {
+      const started = seen.starts.filter((line) => line.endsWith(" started"))
+      return started.length >= 3 && seen.starts.every((line) => !line.endsWith(" claimed")) && seen.built.length === started.length
+    }
+    await minutesUntil(b.pair.clock, answered, settled)
     await minutesPass(b.pair.clock, 3)
-    const built = await b.builders()
-    const starts = await b.startsOf(one)
+    const { built, starts } = await minutesUntil(b.pair.clock, answered, settled)
     await b.pair.stop()
     const started = starts.filter((line) => line.endsWith(" started"))
     expect([built.length, new Set(started.map((line) => line.split("#")[0])).size, starts.filter((line) => line.endsWith(" refused"))]).toEqual([started.length, started.length, []])
@@ -14195,9 +14223,9 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(first[0]?.id), why: "not this way" })
     const second = await b.settled(keeper, 1, 2)
     await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(second[0]?.id), why: "not this way either" })
-    await minutesPass(b.pair.clock, 4)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")
+    await minutesPass(b.pair.clock, 2)
     const after = await b.builders()
-    const rows = await deskOf(b.pair.home, keeper.tendy)
     const starts = await b.startsOf(keeper)
     await b.pair.stop()
     expect([second[0]?.id === first[0]?.id, after, starts, rowOf(rows, lampAt(0))]).toEqual([false, [], ["11-dims.md#1 started", "11-dims.md#2 started"], ["Filed", "Two Builders ended without landing it"]])
@@ -14211,7 +14239,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const starts = await b.startsOf(keeper)
     const facts = await b.factsOf(keeper)
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.some((row) => (row.word ?? "").startsWith("Tend would not start a Builder")))
-    b.pair.clock.leap(HOUR_MS)
+    await leapSettled(b.pair.clock, HOUR_MS)
     const again = await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2 && seen.every((line) => !line.endsWith(" claimed")))
     await minutesPass(b.pair.clock, 2)
     const after = await b.startsOf(keeper)
@@ -14227,10 +14255,10 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
 
   test("a ticket whose file is too long for a brief is spent after two tries, and its row says what is wrong with the file", async () => {
     const b = await builderBench("off", [lampAt(0)], null, "with the Builder's role")
-    const keeper = await b.keeperOn()
     const long = `\n${"The lamp is dim. ".repeat(2_500)}\n`
-    await b.remote.changed(lampAt(0), "ready-for-agent", long)
-    await minutesPass(b.pair.clock, 6)
+    const head = await b.remote.changed(lampAt(0), "ready-for-agent", long)
+    const keeper = await b.keeperOn()
+    await b.mainRead(keeper, head)
     await b.automate("on")
     await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2 && seen.every((line) => !line.endsWith(" claimed")))
     await minutesPass(b.pair.clock, 2)
@@ -14251,8 +14279,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const ended = await b.builders()
     await minutesPass(b.pair.clock, 2)
     const stillHeld = await b.builders()
-    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Dim is a third of full light.\n")
-    await minutesPass(b.pair.clock, 5)
+    await b.mainRead(keeper, await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Dim is a third of full light.\n"))
     const fresh = await b.settled(keeper, 1, 2)
     await b.pair.stop()
     expect([held.kind, rowOf(rows, lampAt(0)), ended, stillHeld]).toEqual(["done", ["Filed", "Held: The spec does not say how dim is dim."], [], []])
@@ -14298,14 +14325,12 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const blob = blobOf(lampText(lampAt(0), "ready-for-agent", ""))
     await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 1)
     const half = await keeper.call("half", { path: lampAt(0).path, blob })
-    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
-    await minutesPass(b.pair.clock, 6)
-    await deskOf(b.pair.home, keeper.tendy)
+    await b.mainRead(keeper, await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n"))
     await b.automate("on")
-    await minutesPass(b.pair.clock, 3)
-    const built = await b.builders()
+    const built = await b.settled(keeper, 1, 1)
+    await minutesPass(b.pair.clock, 2)
     const starts = await b.startsOf(keeper)
-    const rows = await deskOf(b.pair.home, keeper.tendy)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Being built")
     await b.pair.stop()
     expect([half.kind, built.length, starts, rowOf(rows, lampAt(0))[0], rowOf(rows, lampAt(0))[1]?.startsWith(`${built[0]?.name} builds it`)]).toEqual(["done", 1, ["11-dims.md#1 started"], "Being built", true])
   })
@@ -14315,10 +14340,10 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
   test("of three tickets being built, one written needs-info on main: its Builder is ended at the next look and the fourth ready ticket starts", async () => {
     const b = await builderBench("on", LAMPS, null, "with the Builder's role")
     const keeper = await b.keeperOn()
+    const head = await b.remote.changed(lampAt(0), "needs-info", "")
     await b.settled(keeper, 3, 3)
     const asked = startedBy(await b.factsOf(keeper), lampAt(0))
-    await b.remote.changed(lampAt(0), "needs-info", "")
-    await minutesPass(b.pair.clock, 6)
+    await b.mainRead(keeper, head)
     const after = await b.settled(keeper, 3, 4)
     const starts = await b.startsOf(keeper)
     await b.pair.stop()
@@ -14340,9 +14365,9 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
   test("a ticket moved to another path while it is built: its Builder is ended and the new path gets one fresh Builder", async () => {
     const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
+    const head = await b.remote.moved(lampAt(0), "backlog/shelf-lamp/issues/15-dims.md")
     const first = await b.settled(keeper, 1, 1)
-    await b.remote.moved(lampAt(0), "backlog/shelf-lamp/issues/15-dims.md")
-    await minutesPass(b.pair.clock, 6)
+    await b.mainRead(keeper, head)
     const after = await b.settled(keeper, 1, 2)
     const starts = await b.startsOf(keeper)
     await b.pair.stop()
@@ -14352,13 +14377,13 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
   test("a Builder that holds after its ticket's file changed on main: the hold stands, no fresh Builder starts, and upkeep.next hands its reason saying it read an earlier version", async () => {
     const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
+    const head = await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
     await b.settled(keeper, 1, 1)
-    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
-    await minutesPass(b.pair.clock, 6)
+    await b.mainRead(keeper, head)
     const held = await rpcAnswer(b.pair.home, "tools.call", b.builderToken(), { call: "upkeep.hold", input: { reason: "The spec does not say how dim is dim." } })
-    await minutesPass(b.pair.clock, 3)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")
+    await minutesPass(b.pair.clock, 2)
     const built = await b.builders()
-    const rows = await deskOf(b.pair.home, keeper.tendy)
     const next = Reflect.get(Object(Reflect.get(Object(await keeper.call("next", {})), "done")), "items")
     await b.pair.stop()
     const item = Array.isArray(next) ? next.find((one: unknown) => fieldOf(one, "ticket") === lampAt(0).path) : undefined
@@ -14389,9 +14414,9 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
   test("a Builder whose ticket is done on main is ended", async () => {
     const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
+    const head = await b.remote.changed(lampAt(0), "done", "\n2026-12-03: Built by hand.\n")
     await b.settled(keeper, 1, 1)
-    await b.remote.changed(lampAt(0), "done", "\n2026-12-03: Built by hand.\n")
-    await minutesPass(b.pair.clock, 5)
+    await b.mainRead(keeper, head)
     const after = await minutesUntil(b.pair.clock, b.builders, (seen) => seen.length === 0)
     await b.pair.stop()
     expect(after).toEqual([])
@@ -14401,7 +14426,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
     const first = await b.settled(keeper, 1, 1)
-    b.pair.clock.leap(8 * HOUR_MS)
+    await leapSettled(b.pair.clock, 8 * HOUR_MS)
     const second = await b.settled(keeper, 1, 2)
     const starts = await b.startsOf(keeper)
     await b.pair.stop()
