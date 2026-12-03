@@ -4,21 +4,21 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import type { Json } from "tend"
-import { fetchedRepo } from "../../../../apps/daemon/src/worktrees/fetched"
-import { worktrees } from "../../../../apps/daemon/src/worktrees/index"
-import { BuildId, RoleId, TendyId } from "../../../../packages/protocol/src/index"
-import { parseRemote } from "../../../../packages/repo/src/index"
-import { gitRepo } from "../../../../packages/repo/src/real"
-import { fetchedIn } from "../../../../packages/tend/src/fetched"
-import { ToolkitId } from "../../../../packages/tend/src/ids"
-import { toolkitCaller, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { openTend, type Host, type Store } from "../../../../packages/tend/src/tend"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { GITHUB } from "../../../../packages/world/src/github"
-import { localMachine, type Command } from "../../../../packages/world/src/index"
-import { realWorld } from "../../../../packages/world/src/real"
-import { backlogOf } from "./backlog"
-import type { Board } from "./fixtures"
+import { fetchedRepo } from "../../apps/daemon/src/worktrees/fetched"
+import { worktrees } from "../../apps/daemon/src/worktrees/index"
+import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index"
+import { parseRemote } from "../../packages/repo/src/index"
+import { gitRepo } from "../../packages/repo/src/real"
+import { fetchedIn } from "../../packages/tend/src/fetched"
+import { ToolkitId } from "../../packages/tend/src/ids"
+import { toolkitCaller, type RosterEntry } from "../../packages/tend/src/ports"
+import { openTend, type Host, type Store } from "../../packages/tend/src/tend"
+import { manualClock } from "../../packages/world/src/fake"
+import { GITHUB } from "../../packages/world/src/github"
+import { localMachine, type Command } from "../../packages/world/src/index"
+import { realWorld } from "../../packages/world/src/real"
+import { backlogOf } from "../own/toolkits/upkeep/backlog"
+import type { Board } from "../own/toolkits/upkeep/fixtures"
 
 const world = realWorld()
 const decoder = new TextDecoder()
@@ -111,7 +111,7 @@ const served = async () => {
   if ("kind" in kept) throw new Error(kept.why)
   const reading = await kept.read(FERN, remote, null)
   const here = localMachine()
-  const entry: RosterEntry = { id: FERN, name: "Fern", role: RoleId.spelled("keeper"), parent: null, machine: here, worktree: reading.at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
+  const entry: RosterEntry = { id: FERN, name: "Wren", role: RoleId.spelled("keeper"), parent: null, machine: here, worktree: reading.at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
   const answers: Partial<Host> = {
     roster: () => ({ entries: [entry] }),
     setting: () => ({ chosen: remote, default: "" }),
