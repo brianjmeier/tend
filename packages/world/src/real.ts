@@ -411,6 +411,15 @@ const resolved = async (path: string): Promise<string> => {
 
 const locked = new Set<FileHandle>()
 
+const flushFolder = async (folder: string): Promise<void> => {
+  const handle = await open(folder, "r")
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
 const realFiles = (): Files => {
   let written = 0
   const write = (path: string, bytes: Uint8Array, access: Access): Promise<void> =>
@@ -424,10 +433,12 @@ const realFiles = (): Files => {
         const file = await open(draft, "wx", MODES[access])
         try {
           await file.writeFile(bytes)
+          await file.datasync()
         } finally {
           await file.close()
         }
         await rename(draft, path)
+        await flushFolder(folder)
       } catch (error) {
         await rm(draft, { force: true })
         throw error

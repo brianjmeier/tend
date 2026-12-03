@@ -785,8 +785,8 @@ export const memFiles = (): MemFiles => {
       await files.rename(from, to)
       return { kind: "placed" }
     },
-    writeAtomic: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
-    writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
+    writeAtomic: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
+    writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
     appendPrivate: async (path, bytes) => {
       const there = entries.get(reach(path, true))
       const before = there !== undefined && (there.kind === "file" || there.kind === "program") ? there.bytes : new Uint8Array()
@@ -795,7 +795,7 @@ export const memFiles = (): MemFiles => {
       joined.set(bytes, before.length)
       written(path, { kind: "file", bytes: joined }, true)
     },
-    writeProgram: async (path, bytes) => { written(path, { kind: "program", bytes: bytes.slice() }, false) },
+    writeProgram: async (path, bytes) => { written(path, { kind: "program", bytes: bytes.slice() }, true) },
     isProgram: async (path) => {
       const entry = entries.get(reach(path, true))
       if (entry === undefined) throw missing(path)
