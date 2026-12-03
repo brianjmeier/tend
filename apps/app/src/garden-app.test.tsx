@@ -8,11 +8,12 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
+import type { Outside } from "./transcript/markdown"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
 import { NOWHERE, openingOf, type Opening, type OpenTab } from "./shell/tabs"
@@ -128,9 +129,11 @@ const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
   },
 })
 
-const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other", WINDOW_REACH)
+const NOWHERE_OUTSIDE: Outside = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }
 
-const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform, reach: GardenReach) => {
+const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
+
+const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform, reach: GardenReach, outside: Outside) => {
   const clock = manualClock(FIXTURE_NOW)
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
@@ -147,7 +150,7 @@ const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, up
       every={ticks.every}
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
-      outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+      outside={outside}
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
@@ -713,7 +716,7 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are left to the field and open nothing, and ⌘N still starts a Tendy", async () => {
-    mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac", WINDOW_REACH)
+    mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac", WINDOW_REACH, NOWHERE_OUTSIDE)
     const search = await body().findByRole("textbox", { name: "Search the archive" })
     search.focus()
     const tabs = body().getAllByRole("tab").length
@@ -2179,6 +2182,33 @@ describe("a machine out of reach, on the page", () => {
     await waitFor(() => expect(within(conversation).getByRole("alert").textContent).toBe("devbox is unreachable. This chat stopped updating.Retry"))
     await act(async () => void fireEvent.click(within(conversation).getByRole("button", { name: "Retry" })))
     expect(callsTo(client, "machines.press")).toEqual([{ machine: "devbox", verb: "reconnect" }])
+  })
+
+  test("a signed-out machine's Sign in, once the daemon gives the page's address, draws its link above the frame, and the link opens that address through the window", async () => {
+    const PAGE = "https://sign-in.example.test/authorize?client=box"
+    const STARTED: SignInStarted = { key: "k-box", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }
+    const signedOut = (data: Data): Data => ({
+      ...data,
+      machines: data.machines.map((one) => (one.kind === "notConnected" && one.reach.kind === "down" ? { ...one, reach: { kind: "signedOut", since: one.reach.since, cause: "its sign-in has run out", alerting: true } } : one)),
+    })
+    const opened: string[] = []
+    let open: SignInOpen | null = null
+    const script: Script = {
+      ...NO_TRANSCRIPT,
+      "machines.signIn.underWay": () => answered(open),
+      "machines.signIn.begin": () => {
+        open = { started: STARTED, standing: { step: 0, status: { kind: "waiting" } } }
+        return answered(STARTED)
+      },
+    }
+    const { clock } = mountedWith({ stream: [signedOut(linkDownFixture())], script }, HOME_OPENING, { runs: [] }, null, "other", WINDOW_REACH, { ...NOWHERE_OUTSIDE, open: (href) => void opened.push(href) })
+    await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Sign in" })))
+    await waited(clock, 2_000)
+    const link = body().queryByRole("link", { name: "Open the sign-in page" })
+    const drawn = { failed: document.querySelector("[data-could-not-draw]")?.textContent ?? null, link: link?.getAttribute("href") ?? null, frame: document.querySelector("[data-frame-host]") !== null }
+    expect(drawn).toEqual({ failed: null, link: PAGE, frame: true })
+    await act(async () => void fireEvent.click(body().getByRole("link", { name: "Open the sign-in page" })))
+    expect(opened).toEqual([PAGE])
   })
 })
 
@@ -4319,7 +4349,7 @@ describe("a window whose page is older than its daemon", () => {
 
   test("left open with its board, says the app and the daemon run two builds once the daemon comes back with a part the page does not know", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
-    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port, "other", WINDOW_REACH)
+    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
     await waitFor(() => gardenLine(MOSS))
     daemon.told.builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
     shown.client.reaches(false)
@@ -4335,7 +4365,7 @@ describe("a window whose page is older than its daemon", () => {
 
   test("with the builds the same, reads the refusal as it always has and goes on trying", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
-    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port, "other", WINDOW_REACH)
+    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
     expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line names a part, almanacs, that the document does not have")
     await waited(clock, 1_000)
     expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" }), client.dials()]).toEqual([true, true, null, 2])
@@ -4613,12 +4643,12 @@ describe("the top strip of every page the desktop window shows", () => {
   })
 
   test("Home elsewhere: the strip stands above its words", async () => {
-    mountedWith({ stream: [NO_HOME] }, HOME_OPENING, { runs: [] }, null, "other", { ...WINDOW_REACH, homeElsewhere: { title: "Home runs on another machine", words: "Open Tend there to start it." } })
+    mountedWith({ stream: [NO_HOME] }, HOME_OPENING, { runs: [] }, null, "other", { ...WINDOW_REACH, homeElsewhere: { title: "Home runs on another machine", words: "Open Tend there to start it." } }, NOWHERE_OUTSIDE)
     above(await body().findByRole("heading", { name: "Home runs on another machine" }))
   })
 
   test("two builds: the strip stands above the line that says so", async () => {
-    const { clock } = mountedWith({ stream: [fixture()] }, HOME_OPENING, { runs: [] }, differing, "other", WINDOW_REACH)
+    const { clock } = mountedWith({ stream: [fixture()] }, HOME_OPENING, { runs: [] }, differing, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
     for (const _ of [0, 1, 2, 3, 4, 5]) await waited(clock, BUILDS_EVERY_MS)
     above(await body().findByText("The garden opens once this app and the daemon run the same build."))
   })
