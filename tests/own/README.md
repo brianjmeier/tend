@@ -272,11 +272,11 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **Know before you rely on it.** The Shed is made up: the tool `shed.file` writes the tickets it holds, in place of a tracker's own. A real tracker's source reads the tracker and declares the same groups.
 
-## Upkeep: a Tendy reports trouble with Tend, from any machine
+## Upkeep: trouble reported from any machine, and the backlog a repository keeps
 
-**The situation.** A Tendy that meets a tool refusing when it should not, or words that misled it, says so in its own conversation, and the trouble is lost there. Asked to write it up, it does not know its own build or what it runs on, and the same trouble arrives many times in different words.
+**The situation.** A Tendy that meets a tool refusing when it should not, or words that misled it, says so in its own conversation, and the trouble is lost there. Asked to write it up, it does not know its own build or what it runs on, and the same trouble arrives many times in different words. Beside that, a repository that keeps its tickets as files under `backlog/` writes their state in many spellings, and nothing shows which wait on the person, which are ready and which only need a look. An agent asked to sort them reads every file each time, and reads the working tree, where a Builder's edits show before they land.
 
-**What code decides.**
+**What code decides about reports.**
 - The tool `upkeep.report` in `tests/own/toolkits/upkeep/index.ts` takes a title, what was tried, what happened, what was expected and the lines seen. An empty field is refused by name, and a field over its limit is refused in words that give the limit. It answers how many earlier filings of the same trouble on this machine it joined. Its words, in `tests/own/toolkits/upkeep/words.ts`, say when to report and when not: Tend's trouble, never the work's own bugs.
 - Code on the reporter's own machine attaches who it is, its role and garden, the machine, the build, the program and model it runs on, and its last calls with how each ended, Upkeep's own calls left out.
 - The report is kept in Upkeep's store on that machine, `tests/own/toolkits/upkeep/shelf.ts`, so a down link never refuses it.
@@ -285,39 +285,27 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - Only what the board draws crosses machines: per trouble its key, title, count, first and last time, and the latest filer's name, garden, Tend version, program, model, and the tool before with how it ended. What was tried, happened and expected, the evidence and the last calls stay on the machine the report was filed on.
 - The component `upkeep.reports` is one region showing that source.
 
-**What an agent still does.** It decides that something is Tend's trouble, and says what it tried, saw and expected.
+**What code decides about the backlog.**
+- The source `upkeep.backlog`, in `tests/own/toolkits/upkeep/backlog.ts`, reads main on the remote as last fetched in the garden's checkout, never the working tree. A ticket is a file in a folder's issues whose name starts with its number; any other file there is not listed. A read with main where it was runs one process; a new main lists the backlog once and reads only the files that changed. What it parsed is kept in Upkeep's store, so a restart reads nothing again.
+- Every 5 minutes the source asks Tend to fetch the garden's repository, and its head says how old what it shows is: "main, fetched 3 min ago". A fetch that fails keeps the rows and says so, with the age of what is shown, in Tend's words and never git's. A garden with no repository, or one that stands on another machine, says so in the head.
+- One closed table, `tests/own/toolkits/upkeep/written.ts`, turns each spelling of `Status:` into the tracker's words. A spelling it does not hold is never guessed: its row says its status cannot be read.
+- `tests/own/toolkits/upkeep/shown.ts` groups every ticket by who must act next: Waits on you, Being built, Ready, Filed, and the latest done. A ticket in review that a commit on main names, a commit changing more than the backlog, reads as landed and waiting to be confirmed; an id two tickets carry marks neither. Nothing stands before a row's title: the ticket's id is only the row's key, and its end line names the project before the age, "Render layer · filed 5 days ago". When the garden's repository is chosen as a GitHub address, a row's title opens the ticket's text on GitHub at the commit shown, built from the repository's owner and name alone.
+- The component `upkeep.desk` shows that source beside the garden's conversation.
+
+**What an agent still does.** It decides that something is Tend's trouble, and says what it tried, saw and expected. Code reads the backlog's rows.
 
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/upkeep` into the `toolkits` folder of your folder, leaving out its tests. Upkeep is a base toolkit: every role on every machine holds `upkeep.report` without picking it.
 2. Point Tend at your folder, as for Greeting.
 3. In the settings of the garden that keeps the reports, choose `upkeep.reports` under "The board each role starts from here", or ask its Gardener to show it.
+4. For the backlog, choose the garden's repository, then choose `upkeep.desk` for its Gardener under "The board each role starts from here".
 
 **Limits, each raised only when a real report meets it.**
 - A title of 120 characters, counted as a person counts them (code points); tried, happened and expected of 1000 each; evidence of 10 lines of 500 characters. Over them a filing is refused in words that give the limit, never cut.
 - 200 troubles per machine, the board's copy of each machine too; past that the one not filed for longest goes, and of two filed at the same instant the one with the later key, so both copies drop the same one.
 - 10 filings per trouble and the reporter's last 3 calls with each filing: about 2 KB of calls per filing and 20 KB per trouble at the cap, and up to about 100 KB per trouble with every word field full.
 
-**Know before you rely on it.** Nobody marks, tickets or closes a report yet: a row goes only past the 200 a machine keeps. A machine gone for good keeps being asked every minute, and its "could not be read" card and last rows stay until Upkeep's store on the machine keeping Home is cleared: retiring a machine comes with the keeper's slice. Upkeep reads its stored reports as an exact shape: the slice that changes that shape adds the fill that reads the one before it. Any toolkit's code could call `upkeep.here` on its own machine, and every Tendy is offered it, because Tend has no tool kept for its own toolkit.
-
-## Upkeep: the backlog a garden's repository keeps, read from main
-
-**The situation.** A repository that keeps its tickets as files under `backlog/` writes their state in many spellings, and nothing shows which wait on the person, which are ready and which only need a look. An agent asked to sort them reads every file each time, and reads the working tree, where a Builder's edits show before they land.
-
-**What code decides.**
-- The source `upkeep.backlog`, in `tests/own/toolkits/upkeep/backlog.ts`, reads main on the remote as last fetched in the garden's checkout, never the working tree. A ticket is a file in a folder's issues whose name starts with its number; any other file there is not listed. A read with main where it was runs one process; a new main lists the backlog once and reads only the files that changed. What it parsed is kept in Upkeep's store, so a restart reads nothing again.
-- Every 5 minutes the source asks Tend to fetch the garden's repository, and its head says how old what it shows is: "main, fetched 3 min ago". A fetch that fails keeps the rows and says so, with the age of what is shown, never git's own words.
-- One closed table, `tests/own/toolkits/upkeep/written.ts`, turns each spelling of `Status:` into the tracker's words. A spelling it does not hold is never guessed: its row says its status cannot be read.
-- `tests/own/toolkits/upkeep/shown.ts` groups every ticket by who must act next: Waits on you, Being built, Ready, Filed, Landed but not in your build, and the latest done. A ticket in review that a commit on main names, a commit changing more than the backlog, reads as landed and waiting to be confirmed. A row names its folder and number in words, never the ticket's id. When the garden's repository is chosen as a GitHub address, a row's title opens the ticket's text on GitHub at the commit shown, built from the repository's owner and name alone.
-- The component `upkeep.desk` shows that source beside the garden's conversation.
-
-**What an agent still does.** Nothing yet. Code reads the rows.
-
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/upkeep` into the `toolkits` folder of your folder, leaving out its tests.
-2. Point Tend at your folder, as for Greeting.
-3. Choose the repository for the garden, then choose `upkeep.desk` for its Gardener under "The board each role starts from here".
-
-**Know before you rely on it.** Being built stays empty until a keeper and Builders hold tickets. Landed, not in your build, fills only from a ticket's `Landed:` line, checked against the tag of the build's version.
+**Know before you rely on it.** Nobody marks, tickets or closes a report yet: a row goes only past the 200 a machine keeps. A machine gone for good keeps being asked every minute, and its "could not be read" card and last rows stay until Upkeep's store on the machine keeping Home is cleared: retiring a machine comes with the keeper's slice. Upkeep reads its stored reports as an exact shape: the slice that changes that shape adds the fill that reads the one before it. Any toolkit's code could call `upkeep.here` on its own machine, and every Tendy is offered it, because Tend has no tool kept for its own toolkit. The backlog's Being built stays empty until a keeper and Builders hold tickets. A done ticket reads as done: whether it is in the build you run waits until a build records the commit it was made from.
 
 ## The reader: comments read before the Fixer is told
 
