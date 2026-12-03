@@ -88,6 +88,8 @@ export const idOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy
 }
 
+export const SHED = "https://github.com/o/shed.git"
+
 export type Row = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: string; readonly group: string; readonly address: string | null }
 
 export type Board = { readonly from: string; readonly groups: readonly { readonly name: string; readonly waits: boolean }[]; readonly items: readonly Row[] }
@@ -97,6 +99,8 @@ export const planted = () => {
   const keeper = idOf(g.wear("keeper"))
   const checkout = `/worktrees/${keeper}`
   const at = (args: readonly string[]) => ["-C", checkout, ...args]
+  g.choose("repository", SHED)
+  g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: said("") })
   const serve = (repository: Repository, commits: readonly Commit[], after: readonly Commit[]) => {
     const blobs = [...repository.files].map(([path, text]) => ({ path, text, blob: blobOf(text) }))
     g.world.processes.scriptArgs("git", at(["rev-parse"]), { kind: "ends", output: said(`${repository.head}\n`) })
@@ -106,7 +110,8 @@ export const planted = () => {
     g.world.processes.scriptArgs("git", at(["log", "--format=%H\x1f%ct"]), { kind: "ends", output: said(after.map((one) => `${one.message}\x1f${seconds(one.at)}\n`).join("")) })
     return new Map(blobs.map((one) => [one.blob, one.path]))
   }
-  const ran = () => g.world.processes.ran().filter((one) => one.program === "git").map((one) => one.args.slice(2))
+  const ran = () => g.world.processes.ran().filter((one) => one.program === "git" && one.args[0] === "-C").map((one) => one.args.slice(2))
+  const fetches = () => g.world.processes.ran().filter((one) => one.program === "git" && one.args[0] === "fetch").length
   const asked = () => g.world.processes.ran().filter((one) => one.args[2] === "cat-file").map((one) => new TextDecoder().decode(one.stdin).trim().split("\n"))
   const board = async (): Promise<Board> => {
     await g.advance(60_000)
@@ -118,5 +123,5 @@ export const planted = () => {
     await g.advance(60_000)
     return g.reading(keeper, "upkeep.backlog", {}) as unknown as Json
   }
-  return { g, keeper, checkout, serve, ran, asked, board, failure }
+  return { g, keeper, checkout, serve, ran, fetches, asked, board, failure }
 }

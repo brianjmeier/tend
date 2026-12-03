@@ -33,7 +33,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
   test("the groups come in order, the one that waits on the person first, and the list says what it holds in all", async () => {
     const board = await served().board()
     expect([board.from, board.groups, board.groups.map((group) => board.items.filter((row) => row.group === group.name).length)]).toEqual([
-      "main, as last fetched · 32 tickets · 12 done · 2 dropped",
+      "main, fetched just now · 32 tickets · 12 done · 2 dropped",
       [
         { name: "Waits on you", waits: true },
         { name: "Being built", waits: false },
@@ -153,5 +153,45 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const held = await token.board()
     const ran = [...folder.ran(), ...token.ran()]
     expect([local.items.every((row) => row.address === null), held.items.every((row) => row.address === null), JSON.stringify(held).includes("s3cret"), ran.some((args) => args.includes("remote") || args.includes("config"))]).toEqual([true, true, false, false])
+  })
+})
+
+describe("upkeep.backlog fetches main every 5 minutes through the daemon and says how old what it shows is", () => {
+  test("the head says when main was fetched; reads in between fetch nothing, and one 5 minutes on fetches again", async () => {
+    const { g, board, fetches } = served()
+    const first = (await board()).from
+    await g.advance(2 * 60_000)
+    const later = (await board()).from
+    const between = fetches()
+    await g.advance(60_000)
+    const again = (await board()).from
+    expect([first, later, between, again, fetches()]).toEqual([
+      "main, fetched just now · 32 tickets · 12 done · 2 dropped",
+      "main, fetched 3 min ago · 32 tickets · 12 done · 2 dropped",
+      1,
+      "main, fetched just now · 32 tickets · 12 done · 2 dropped",
+      2,
+    ])
+  })
+
+  test("a fetch that fails keeps the rows and says so, with the age of what is shown", async () => {
+    const { g, board } = served()
+    const first = await board()
+    g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: could not read from remote repository") })
+    await g.advance(4 * 60_000)
+    const failed = await board()
+    expect([failed.from, failed.items]).toEqual(["main could not be fetched; shown as fetched 5 min ago · 32 tickets · 12 done · 2 dropped", first.items])
+  })
+
+  test("a fetch that has never worked since Tend started says the rows are older than that", async () => {
+    const planting = served()
+    planting.g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: unable to access") })
+    expect((await planting.board()).from).toBe("main could not be fetched; shown as last fetched before Tend started · 32 tickets · 12 done · 2 dropped")
+  })
+
+  test("git's own words about a failed fetch are never shown, as they can name the remote's stored address", async () => {
+    const planting = served()
+    planting.g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: unable to access 'https://x-access-token:s3cret@github.com/o/shed.git/'") })
+    expect(JSON.stringify(await planting.board()).includes("s3cret")).toBe(false)
   })
 })

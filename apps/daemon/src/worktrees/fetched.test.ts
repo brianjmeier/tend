@@ -73,6 +73,7 @@ describe("a garden's repository fetched over real git", () => {
     clock.advance(FETCHED_KEPT_MS)
     expect(await fetches.fetched(remote)).toEqual({ kind: "fetched", at: FAKE_START + FETCHED_KEPT_MS })
     expect(await main()).toBe(pushed)
+    expect(await git(["rev-parse", "origin/main"], reading.at, "")).toBe(pushed)
     expect(await git(["rev-parse", "HEAD"], reading.at, "")).toBe(first)
     expect(await readFile(join(reading.at, "README"), "utf8")).toBe("hours\n")
     expect(await git(["status", "--porcelain"], reading.at, "")).toBe("")
