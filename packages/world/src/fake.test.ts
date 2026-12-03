@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type Script } from "./fake"
-import { ERRORS_KEPT, KILLED, command, groupIdText, sleep, type Group, type Output } from "./index"
+import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, resting, seededRandom, seqIds, type FakeWorld, type Script } from "./fake"
+import { ERRORS_KEPT, KILLED, command, groupIdText, sleep, type Group, type Output, type World } from "./index"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
@@ -69,6 +69,64 @@ describe("a manual clock", () => {
     expect(clock.pending()).toEqual([100])
     clock.advance(100)
     await kept
+  })
+})
+
+const loopTurns = async (count: number): Promise<void> => {
+  for (let turn = 0; turn < count; turn += 1) await new Promise<void>((resolve) => setImmediate(resolve))
+}
+
+const MINUTE = 60_000
+
+const heldRead = (fake: FakeWorld, gate: Promise<void>): World => ({
+  ...fake.world,
+  files: {
+    ...fake.world.files,
+    read: async () => {
+      await gate
+      return encoded("its own value")
+    },
+  },
+})
+
+describe("a world at rest", () => {
+  test("time passes only once no call is unanswered: a read held open with no deadline round it keeps the clock still and is named, then answers its own value, a 60 s sleep fires at 60 s and the clock reads two minutes", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const gate = Promise.withResolvers<void>()
+    const bench = resting(fake.clock, fake.clock.advance)
+    const world = bench.world(heldRead(fake, gate.promise))
+    const reading = world.files.read("/held")
+    const fired: number[] = []
+    void sleep(world.clock, MINUTE, null).then(() => { fired.push(world.clock.now() - FAKE_START) })
+    let passed = false
+    const passing = bench.passes(2 * MINUTE).then(() => { passed = true })
+    await loopTurns(5)
+    const whileHeld = { moved: world.clock.now() - FAKE_START, fired: [...fired], passed, unanswered: bench.unanswered() }
+    gate.resolve()
+    const read = decoded(await reading)
+    await passing
+    expect(whileHeld).toEqual({ moved: 0, fired: [], passed: false, unanswered: ["files.read /held"] })
+    expect([read, fired, world.clock.now() - FAKE_START, bench.unanswered()]).toEqual(["its own value", [MINUTE], 2 * MINUTE, []])
+  })
+
+  test("until reads once at rest and moves straight to the next timer while the fact does not hold; with no timer left in its span it fails naming what it saw last", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance)
+    const world = bench.world(fake.world)
+    let rung = 0
+    const ring = (): void => {
+      rung += 1
+      if (rung < 3) world.clock.setTimeout(ring, 20 * 1_000)
+    }
+    world.clock.setTimeout(ring, 20 * 1_000)
+    const looks: number[] = []
+    const look = async (): Promise<number> => {
+      looks.push(world.clock.now() - FAKE_START)
+      return rung
+    }
+    const seen = await bench.until(MINUTE, look, (count) => count === 2)
+    const failed = await bench.until(MINUTE, look, (count) => count === 4).then(() => "held", (error: Error) => error.message)
+    expect([seen, looks, failed]).toEqual([2, [0, 20_000, 40_000, 40_000, 60_000], `nothing more was due within 60 s of bench time while waiting for (count) => count === 4, and the last look saw 3`])
   })
 })
 

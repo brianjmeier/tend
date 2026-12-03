@@ -94,6 +94,28 @@ export const manualClock = (startsAt: number): ManualClock => {
   }
 }
 
+export type Resting = Clock & {
+  world(world: World): World
+  counted<A extends readonly unknown[], R>(name: string, call: (...args: A) => Promise<R>): (...args: A) => Promise<R>
+  rest(): Promise<void>
+  unanswered(): readonly string[]
+  passes(spanMs: number): Promise<void>
+  until<T>(spanMs: number, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T>
+}
+
+export const resting = (clock: Clock, move: (ms: number) => void): Resting => ({
+  now: () => clock.now(),
+  monotonic: () => clock.monotonic(),
+  setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs),
+  clearTimeout: (handle) => clock.clearTimeout(handle),
+  world: (world) => world,
+  counted: (_name, call) => call,
+  rest: async () => {},
+  unanswered: () => [],
+  passes: async (spanMs) => move(spanMs),
+  until: async (_spanMs, look) => look(),
+})
+
 export type Reading = { readonly kind: "reads"; readonly value: number } | { readonly kind: "fails"; readonly why: string }
 
 export type FakeGauges = Gauges & {
