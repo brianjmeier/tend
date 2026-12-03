@@ -6,6 +6,7 @@ import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { drawnPresses, heldPress } from "../../../../packages/tend/src/press"
+import { LANDED_BY_ITS_TENDY, landedAnswer, PERSON_LANDS_NOTHING } from "../../../../packages/tend/src/land"
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -192,6 +193,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     tools: {
       push: { says: "Pushes.", input: { to: "string" }, onlyReads: false, call: async (tend, input) => tend.push({ to: ref(input.to), lease: null }) },
       squash: { says: "Squashes.", input: { base: "string" }, onlyReads: false, call: async (tend, input) => tend.squash(kept(parseBranch(input.base)), "one commit") },
+      land: { says: "Lands.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
       move: { says: "Moves a worktree.", input: { tendy: "string", branch: "string", leaving: "string" }, onlyReads: false, call: async (tend, input) => tend.moveWorktree(TendyId.spelled(input.tendy), input.branch === "" ? { kind: "own" } : { kind: "branch", branch: kept(parseBranch(input.branch)) }, input.leaving === "landed" ? "landed" : "open") },
       where: { says: "Says where the worktree stands.", input: {}, onlyReads: true, call: async (tend) => {
         const here = await tend.worktree()
@@ -239,7 +241,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     components: {},
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash", "git.move", "git.where"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash", "git.land", "git.move", "git.where"]
   return {
     toolkits: [shelf, probe, git, { ...safetyRulesToolkit, supervises: null }, watch],
     roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict", "git.move"])],
@@ -347,6 +349,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       squash: async (tendy, base, message, signal) => {
         acted.push(`squash ${tendy} onto ${base}: ${message} ${signal.aborted ? "cancelled" : "live"}`)
         return refused("invalid", "builder-1 has no commits since it left main")
+      },
+      land: async (tendy, signal) => {
+        acted.push(`land ${tendy} ${signal.aborted ? "cancelled" : "live"}`)
+        return landedAnswer("main", "0000000000000000000000000000000000000f3a")
       },
     },
     report: (what, error) => {
@@ -1006,6 +1012,26 @@ describe("where a worktree stands and moving it", () => {
   })
 })
 
+describe("land", () => {
+  test("a Tendy's land reaches the worktree port as that Tendy, with nothing else to send, and the port's answer is the tool's answer", async () => {
+    const b = await bench(asIs)
+    const landed = await call(b, "git.land", {})
+    expect([landed, b.acted]).toEqual([landedAnswer("main", "0000000000000000000000000000000000000f3a"), [`land ${BUILDER} live`]])
+  })
+
+  test("a toolkit's own hand and a supervisor have no Tendy behind the call, so their land is refused in words and never reaches the port", async () => {
+    const b = await bench(asIs)
+    const git = toolkitOf(CallName.spelled("git.land"))
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), (tend) => tend.land())
+    const supervisor = await withTend(b.calls.supervisorHand({ toolkit: ToolkitId.spelled("watch"), owner: HOME, covers: "owner" }, { kind: "caller" }), (tend) => tend.land())
+    expect([tool, supervisor].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["invalid", LANDED_BY_ITS_TENDY],
+      ["invalid", LANDED_BY_ITS_TENDY],
+    ])
+    expect(b.acted).toEqual([])
+  })
+})
+
 describe("push and squash", () => {
   test("a Tendy's push and squash reach the worktree port as that Tendy with what the tool sent, and the port's answer is the tool's answer", async () => {
     const b = await bench(asIs)
@@ -1130,6 +1156,12 @@ describe("the person's press", () => {
     const own = await call(b, "probe.end", { tendy: "t-other" })
     const pressed = await press(b, HOME, "probe.end", { tendy: "t-other" })
     expect([own, pressed, b.ends]).toEqual([done("ended", "t-other"), done("ended", "t-other"), [`${BUILDER} ended t-other: done with it`, "the person ended t-other: done with it"]])
+  })
+
+  test("the person holds no worktree, so a pressed land is refused invalid as a push is, and never reaches the repository", async () => {
+    const b = await bench(asIs)
+    const landed = await press(b, HOME, "git.land", {})
+    expect([kindOf(landed), whyOf(landed), b.acted]).toEqual(["invalid", PERSON_LANDS_NOTHING, []])
   })
 
   test("the person holds no worktree, so a pressed push or squash is refused invalid and never reaches the repository", async () => {

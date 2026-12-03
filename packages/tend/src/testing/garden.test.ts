@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 
-import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, json, LANDED_BY_ITS_TENDY, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -257,6 +257,75 @@ describe("a toolkit's own tool on a machine it names", () => {
     const pressed = await g.press(g.home).onMachine("mac", "relay.here", { item: "jam" })
     expect([own, pressed].map(why)).toEqual(["only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead", "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"])
     expect(g.record().ranOn).toEqual([])
+  })
+})
+
+describe("a toolkit's tool that calls tend.land() on the fake repository", () => {
+  const SHED = "file:///o/shed.git"
+  const shelf = defineToolkit({
+    id: "shelf",
+    name: "Shelf",
+    settings: [],
+    secrets: [],
+    tools: {
+      land: { says: "Lands your worktree's head on the default branch.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
+      send: { says: "Lands from the toolkit's own code, with no Tendy behind it.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("mac", "shelf.land", {}) },
+    },
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: null,
+    parts: {},
+    skills: [],
+    components: {},
+    ended: async () => {},
+  })
+  const builders = () => garden({ toolkits: [shelf], roles: [role("builder", ["shelf.land", "shelf.send"])] })
+  const idOf = (tend: Tend): TendyId => {
+    if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+    return tend.caller.who.tendy
+  }
+
+  test("lands the Tendy's committed head on the default branch, answers already there once it is held, and refuses a head the default branch moved past, leaving it as it was", async () => {
+    const g = builders()
+    const fern = g.wear("builder")
+    const moss = g.wear("builder")
+    g.worktree(idOf(fern), SHED)
+    g.worktree(idOf(moss), SHED)
+    const ferns = g.commitIn(idOf(fern))
+    g.worktreeChanged(idOf(fern))
+    const landed = await fern.call("shelf.land", {})
+    const again = await fern.call("shelf.land", {})
+    g.commitIn(idOf(moss))
+    const behind = await moss.call("shelf.land", {})
+    expect([landed, again, behind]).toEqual([doneAll({ landed: "main", commit: ferns }), doneAll({ already: "main", commit: ferns }), refused("invalid", "main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again")])
+    expect(g.mainOf(SHED)).toBe(ferns)
+  })
+
+  test("a head the default branch moved past after it landed is already there", async () => {
+    const g = builders()
+    const fern = g.wear("builder")
+    g.worktree(idOf(fern), SHED)
+    const ferns = g.commitIn(idOf(fern))
+    await fern.call("shelf.land", {})
+    const past = g.moveMain(SHED)
+    expect([await fern.call("shelf.land", {}), g.mainOf(SHED)]).toEqual([doneAll({ already: "main", commit: ferns }), past])
+  })
+
+  test("a toolkit's own code with no Tendy behind the call, the person, and a Tendy with no worktree are refused in words, and nothing lands", async () => {
+    const g = builders()
+    const fern = g.wear("builder")
+    const bare = g.wear("builder")
+    g.worktree(idOf(fern), SHED)
+    const before = g.mainOf(SHED)
+    g.commitIn(idOf(fern))
+    const answers = [await fern.call("shelf.send", {}), await g.press(g.home).land(), await bare.call("shelf.land", {})]
+    expect(answers.map((answer) => [kindOf(answer), why(answer)])).toEqual([
+      ["invalid", LANDED_BY_ITS_TENDY],
+      ["invalid", "the person holds no worktree: a Tendy lands its own head, through a tool its toolkit gives it"],
+      ["invalid", `${getTendy(g.roster.roster(), idOf(bare))?.name ?? ""} has no worktree`],
+    ])
+    expect(g.mainOf(SHED)).toBe(before)
   })
 })
 

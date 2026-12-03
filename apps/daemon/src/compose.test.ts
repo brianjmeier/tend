@@ -11,6 +11,7 @@ import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/answers"
+import { landedAnswer } from "../../../packages/tend/src/land"
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN, TOOL_DEADLINE_MS } from "../../../packages/tend/src/tend"
@@ -6345,8 +6346,8 @@ const git = async (args: readonly string[], cwd: string): Promise<string> => {
   return new TextDecoder().decode(output.stdout).trim()
 }
 
-const bareRemote = async (folder: string): Promise<string> => {
-  const bare = join(folder, "remote.git")
+const bareRemote = async (folder: string, name: string): Promise<string> => {
+  const bare = join(folder, name)
   await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder)
   const seed = join(folder, "seed")
   await git(["init", "--quiet", "--initial-branch=main", "--", seed], folder)
@@ -6359,17 +6360,41 @@ const bareRemote = async (folder: string): Promise<string> => {
 
 type Kept = Daemon & { readonly remote: string; readonly bare: string; readonly root: string }
 
-const keeperDaemon = (orphan: TendyId | null): Promise<Kept> => keeperDaemonOver(orphan, (repo) => repo)
+const keeperDaemon = (orphan: TendyId | null): Promise<Kept> => keeperDaemonOver(orphan, (repo) => repo, KEEPER, "remote.git")
 
-const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Repo): Promise<Kept> => {
+const LANDING = `import { defineToolkit } from "tend"
+
+export default defineToolkit({
+  id: "landing",
+  name: "Landing",
+  settings: [],
+  secrets: [],
+  tools: {
+    land: { says: "Lands your worktree's head on the default branch, as a fast-forward.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+`
+
+const LANDER = KEEPER.replace('tools: ["push.push", "push.squash"]', 'tools: ["push.push", "push.squash", "landing.land"]')
+
+const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Repo, keeper: string, bareName: string): Promise<Kept> => {
   const code = await scratch()
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(import.meta.dir, "../../../toolkits/push/index.ts"), "utf8"))
-  await writeFile(`${code}/roles/keeper.ts`, KEEPER)
+  await writeFile(`${code}/toolkits/landing.ts`, LANDING)
+  await writeFile(`${code}/roles/keeper.ts`, keeper)
   await writeFile(`${code}/roles/reader.ts`, READER)
   await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
   const folder = await scratch()
-  const bare = await bareRemote(folder)
+  const bare = await bareRemote(folder, bareName)
   const remote = `file://${bare}`
   const under = await scratch()
   const world = helperStandIn(realWorld())
@@ -6923,7 +6948,7 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
   })
 
   test("a listing of the machine's clones that fails is passed on as unreachable, never as a machine that holds none", async () => {
-    const daemon = await keeperDaemonOver(null, (repo) => ({ ...repo, clones: async () => ({ kind: "refused", why: "the record of clones cannot be read" }) }))
+    const daemon = await keeperDaemonOver(null, (repo) => ({ ...repo, clones: async () => ({ kind: "refused", why: "the record of clones cannot be read" }) }), KEEPER, "remote.git")
     const home = await homeOf(daemon)
     await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: daemon.remote })
     const lead = await startUnder(daemon, "reader", home)
@@ -7144,6 +7169,39 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
   })
 })
 
+describe("a toolkit's tool that calls tend.land(), on real git through the daemon's socket", () => {
+  test("Fern's committed head lands and the bare o/shed's default branch holds it; Moss, whose branch is behind, is refused and o/shed is unchanged", async () => {
+    const daemon = await keeperDaemonOver(null, (repo) => repo, LANDER, "o/shed.git")
+    const home = await homeOf(daemon)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: daemon.remote })
+    await startUnder(daemon, "keeper", home)
+    await startUnder(daemon, "keeper", home)
+    const [fern, moss] = daemon.program.launches().map((launch) => launch.cwd)
+    const commitIn = async (cwd: string, file: string): Promise<string> => {
+      await writeFile(join(cwd, file), "jam\n")
+      await git(["add", file], cwd)
+      await git(["commit", "--quiet", "-m", `${file} on the shelf`], cwd)
+      return git(["rev-parse", "HEAD"], cwd)
+    }
+    const ferns = await commitIn(fern ?? "", "fern.txt")
+    await writeFile(join(fern ?? "", "loose.txt"), "not committed\n")
+    const landed = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "landing.land", input: {} })
+    const held = await git(["--git-dir", daemon.bare, "rev-parse", "refs/heads/main"], daemon.under)
+    await commitIn(moss ?? "", "moss.txt")
+    const behind = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 1), { call: "landing.land", input: {} })
+    const after = await git(["--git-dir", daemon.bare, "rev-parse", "refs/heads/main"], daemon.under)
+    const landedFiles = await git(["--git-dir", daemon.bare, "ls-tree", "--name-only", "refs/heads/main"], daemon.under)
+    await daemon.stop()
+    expect(daemon.bare.endsWith("/o/shed.git")).toBe(true)
+    expect([landed, held]).toEqual([landedAnswer("main", ferns), ferns])
+    expect([behind, after, landedFiles.split("\n")]).toEqual([
+      refused("invalid", "main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again"),
+      ferns,
+      ["README", "fern.txt"],
+    ])
+  })
+})
+
 const keeperCode = async (): Promise<string> => {
   const code = await scratch()
   await cp(ACCEPTANCE, code, { recursive: true })
@@ -7168,7 +7226,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const home = await homeOf(pair.home)
     const unchosen = await startKeeper(pair, home)
     const launchedBefore = pair.far().program.launches().length
-    const remote = `file://${await bareRemote(await scratch())}`
+    const remote = `file://${await bareRemote(await scratch(), "remote.git")}`
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: remote })
     const tendy = startedBy(await startedOnceRead(pair, home))
     const cwds = pair.far().program.launches().map((plan) => plan.cwd)
@@ -7185,7 +7243,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const pair = await keeperPair()
     const home = await homeOf(pair.home)
     expect((await startKeeper(pair, home)).kind).toBe("refused")
-    const remote = `file://${await bareRemote(await scratch())}`
+    const remote = `file://${await bareRemote(await scratch(), "remote.git")}`
     const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: remote })
     const started = await startKeeper(pair, home)
     await pair.stop()
@@ -7195,7 +7253,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
   test("Home's data stream carries the repository of a garden hosted on devbox: Home's, read through it, then the one written for that garden, chosen there", async () => {
     const pair = await keeperPair()
     const home = await homeOf(pair.home)
-    const remote = `file://${await bareRemote(await scratch())}`
+    const remote = `file://${await bareRemote(await scratch(), "remote.git")}`
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: remote })
     const far = await startOn(pair.home, home, "devbox", "yolo")
     const of = (seen: Data["repositories"]) => seen.find((one) => one.garden === far) ?? null
@@ -7214,7 +7272,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const pair = await keeperPair()
     const home = await homeOf(pair.home)
     const lead = await startOn(pair.home, home, "local", "yolo")
-    const bare = await bareRemote(await scratch())
+    const bare = await bareRemote(await scratch(), "remote.git")
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "repository", path: [], value: `file://${bare}` })
     const atHome = await startKeeper(pair, home)
     const tendy = startedBy(await startedOnceRead(pair, lead))
@@ -7228,7 +7286,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
   test("a keeper on devbox pushes through its program with Home's daemon gone: devbox runs the call and its git pushes its branch to the remote, another branch is refused by devbox, a squash answers its one commit, and Home never clones", async () => {
     const pair = await keeperPair()
     const home = await homeOf(pair.home)
-    const bare = await bareRemote(await scratch())
+    const bare = await bareRemote(await scratch(), "remote.git")
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: `file://${bare}` })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
     const tendy = startedBy(await startedOnceRead(pair, home))!
@@ -7277,7 +7335,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const code = await archiveCode()
     const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, "yolo", "dialing")
     const home = await homeOf(pair.home)
-    const bare = await bareRemote(await scratch())
+    const bare = await bareRemote(await scratch(), "remote.git")
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: `file://${bare}` })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
     const keeper = startedBy(await startedOnceRead(pair, await parentOf(pair, home)))!
@@ -7483,7 +7541,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const name = await nameOn(pair.home, lead)
     const fromDevbox = async (): Promise<Answer> => await rpcAnswer(pair.far(), "tendies.start", pair.far().app, { name: null, role: "keeper", parent: lead, brief: "", machine: "devbox", route: null, once: null })
     const unchosen = await fromDevbox()
-    const bare = await bareRemote(await scratch())
+    const bare = await bareRemote(await scratch(), "remote.git")
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "repository", path: [], value: `file://${bare}` })
     const onDevbox = startedBy(await until(fromDevbox, (answer) => answer.kind === "done"))
     const throughHome = startedBy(await startedOnceRead(pair, lead))

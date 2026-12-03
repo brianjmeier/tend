@@ -14,6 +14,7 @@ export type WorktreeActs = {
   move(tendy: TendyId, to: Moving, leaving: Leaving, signal: AbortSignal): Promise<Answer>
   push(tendy: TendyId, push: Push, signal: AbortSignal): Promise<Answer>
   squash(tendy: TendyId, base: Branch, message: string, signal: AbortSignal): Promise<Answer>
+  land(tendy: TendyId, signal: AbortSignal): Promise<Answer>
 }
 
 type Found = { readonly kind: "worktree"; readonly at: string; readonly branch: Branch; readonly remote: string } | { readonly kind: "refused"; readonly answer: Answer }
@@ -87,5 +88,6 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       const squashed = await repo.squash(from.at, base, message)
       return squashed.kind === "squashed" ? done("squashed", squashed.commit) : faulted(squashed)
     },
+    land: async () => refused("invalid", "not built"),
   }
 }

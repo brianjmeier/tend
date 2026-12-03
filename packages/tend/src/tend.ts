@@ -174,6 +174,7 @@ export type Tend = {
   listeners(): readonly ListenerHeld[]
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
+  land(): Promise<Answer>
   worktree(): Promise<WorktreeHere>
   fetched(): Promise<Fetched>
   moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
@@ -236,6 +237,7 @@ export type Host = {
   listeners(tend: Tend): readonly ListenerHeld[]
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
+  land(tend: Tend): Promise<Answer>
   worktree(tend: Tend): Promise<WorktreeHere>
   fetched(tend: Tend): Promise<Fetched>
   moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
@@ -520,6 +522,7 @@ export const openTend = (opening: Opening): Opened => {
     listeners: () => host.listeners(tend),
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
+    land: () => Promise.resolve(refused("invalid", "not built")),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),

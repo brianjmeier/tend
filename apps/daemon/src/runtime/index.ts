@@ -621,6 +621,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listeners: (tend) => asTendy(tend.caller, [], (tendy) => heldBy(writer.doc(), tendy, automations(tendy) === "on")),
     push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
     squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
+    land: async () => refused("invalid", "not built"),
     worktree: async (tend) => asTendy(tend.caller, { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }, (tendy) => worktree.here(tendy)),
     fetched: (tend) => fetched(tend.caller.garden),
     moveWorktree: async (tend, tendy, to, leaving) => {

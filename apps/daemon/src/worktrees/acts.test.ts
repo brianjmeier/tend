@@ -4,6 +4,7 @@ import { RoleId, TendyId, type Answer } from "../../../../packages/protocol/src/
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../../packages/repo/src/index"
 import { done } from "../../../../packages/tend/src/answers"
+import { alreadyAnswer, landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { localMachine, parseBranch, parseRefName, type Branch, type CommitId, type RefName } from "../../../../packages/world/src/index"
 import { worktreeActs, type WorktreeActs } from "./acts"
@@ -91,6 +92,74 @@ describe("a squash in a Tendy's worktree", () => {
     stop.abort(new Error("the person cancelled it"))
     const answer = await b.acts.squash(BUILDER, "main" as Branch, "one commit", stop.signal)
     expect([kindOf(answer), whyOf(answer), squashes]).toEqual(["gone", "the call was cancelled: the person cancelled it", []])
+  })
+})
+
+describe("a landing from a Tendy's worktree", () => {
+  const MAIN = ref("refs/heads/main")
+  const MOSS = TendyId.spelled("t-moss")
+  const MOSS_AT = "/work/tendies/moss"
+  const branchOf = (text: string): Branch => {
+    const parsed = parseBranch(text)
+    if (typeof parsed !== "string") throw new Error(`${text} is no branch`)
+    return parsed
+  }
+
+  const shared = async (): Promise<{ readonly repo: FakeRepo; readonly acts: WorktreeActs }> => {
+    const b = await bench()
+    const ensured = await b.repo.ensure(ORIGIN, null)
+    if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
+    await b.repo.addWorktree(ensured.dir, branchOf("moss"), MOSS_AT)
+    b.repo.commit(MOSS_AT)
+    const moss: RosterEntry = { ...entry(MOSS_AT), id: MOSS, name: "Moss" }
+    const fern = entry(AT)
+    return { repo: b.repo, acts: worktreeActs({ get: (id) => [fern, moss].find((one) => one.id === id) ?? null }, b.repo) }
+  }
+
+  test("the caller's own worktree's head lands on the default branch and the answer names both; once there it is already there, and another Tendy's head never goes with it", async () => {
+    const { repo, acts } = await shared()
+    const fern = repo.commit(AT)
+    if (fern.kind !== "committed") throw new Error("no commit")
+    const landed = await acts.land(BUILDER, live())
+    const again = await acts.land(BUILDER, live())
+    expect([landed, again, repo.tip(ORIGIN, MAIN)]).toEqual([landedAnswer("main", fern.commit), alreadyAnswer("main", fern.commit), fern.commit])
+  })
+
+  test("a default branch that moved on refuses the landing in words that say to rebase, check and land again, and the remote stays as it was", async () => {
+    const { repo, acts } = await shared()
+    const moved = repo.advance(ORIGIN, branchOf("main"))
+    const refusedLanding = await acts.land(MOSS, live())
+    expect([refusedLanding, repo.tip(ORIGIN, MAIN)]).toEqual([movedAnswer("main"), moved.kind === "advanced" ? moved.commit : null])
+    expect(whyOf(refusedLanding)).toBe("main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again")
+  })
+
+  test("a push to the default branch is still refused in the words it had before, after a landing too", async () => {
+    const { acts } = await shared()
+    await acts.land(BUILDER, live())
+    const pushed = await acts.push(BUILDER, { to: MAIN, lease: null }, live())
+    expect([kindOf(pushed), whyOf(pushed)]).toEqual(["denied", "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main"])
+  })
+
+  test("a Tendy with no worktree, one not on the roster, and a remote cut off are refused as a push is, and nothing lands", async () => {
+    const b = await bench()
+    const before = b.repo.tip(ORIGIN, MAIN)
+    const landing = async (): Promise<readonly string[]> => {
+      const landed = await b.acts.land(BUILDER, live())
+      return [kindOf(landed), whyOf(landed)]
+    }
+    b.put(entry(null))
+    const none = await landing()
+    b.put(null)
+    const unknown = await landing()
+    b.put(entry(AT))
+    b.repo.cut(ORIGIN)
+    const cut = await landing()
+    expect([none, unknown, cut]).toEqual([
+      ["invalid", "builder 1 has no worktree"],
+      ["unknown", `no Tendy ${BUILDER} is on the roster`],
+      ["unreachable", `${ORIGIN} cannot be reached`],
+    ])
+    expect(b.repo.tip(ORIGIN, MAIN)).toBe(before)
   })
 })
 

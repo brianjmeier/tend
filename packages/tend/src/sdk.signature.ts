@@ -135,4 +135,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["FETCH_CUT_MS", 11],
   ["FETCHED_KEPT_MS", 11],
   ["OPEN_ASKS_OF_ITS_TENDY", 12],
+  ["LANDED_BY_ITS_TENDY", 13],
 ]

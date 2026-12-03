@@ -204,6 +204,9 @@ export type Garden = RoleBook & Holding & {
   wear(role: string): Tend
   worktree(tendy: TendyId, remote: string): void
   worktreeChanged(tendy: TendyId): void
+  commitIn(tendy: TendyId): string
+  moveMain(remote: string): string
+  mainOf(remote: string): string | null
   tendOf(tendy: TendyId): Tend
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
@@ -919,7 +922,23 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
-  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch; readonly changed: boolean }>()
+  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch; readonly changed: boolean; readonly head: string }>()
+  const parents = new Map<string, string | null>()
+  const mains = new Map<string, string>()
+  const commitOn = (parent: string | null): string => {
+    const commit = mint().toString(16).padStart(40, "0")
+    parents.set(commit, parent)
+    return commit
+  }
+  const lineOf = (tip: string): readonly string[] => {
+    const parent = parents.get(tip) ?? null
+    return parent === null ? [tip] : [tip, ...lineOf(parent)]
+  }
+  const mainTip = (remote: string): string => {
+    const tip = mains.get(remote) ?? commitOn(null)
+    mains.set(remote, tip)
+    return tip
+  }
   const worktreeName = (tendy: TendyId): string => getTendy(roster.roster(), tendy)?.name ?? tendy
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
@@ -1189,6 +1208,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
     },
+    land: async () => refused("invalid", "not built"),
     fetched: (tend) => fetchedIn(worksIn(tend.caller.garden), machineOf(tend.caller.garden), HOST, fetches),
     worktree: async (tend) => {
       if (tend.caller.who.kind !== "tendy") return { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }
@@ -1207,7 +1227,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (own.changed) return refused("invalid", `${worktreeName(tendy)}'s worktree has changes that are not committed, so it stays on ${own.branch}: commit them or drop them first`)
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
       if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
-      worktrees.set(tendy, { remote: own.remote, branch: target, changed: own.changed })
+      worktrees.set(tendy, { ...own, branch: target })
       kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving })
       return done("on", target)
     },
@@ -1603,8 +1623,21 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return tendOf(plant(worn.id, HOME, null, null, null))
     },
     worktree: (tendy, remote) => {
-      worktrees.set(tendy, { remote, branch: tendy as string as Branch, changed: false })
+      worktrees.set(tendy, { remote, branch: tendy as string as Branch, changed: false, head: mainTip(remote) })
     },
+    commitIn: (tendy) => {
+      const own = worktrees.get(tendy)
+      if (own === undefined) throw new Error(`${tendy} has no worktree to commit in`)
+      const head = commitOn(own.head)
+      worktrees.set(tendy, { ...own, head, changed: false })
+      return head
+    },
+    moveMain: (remote) => {
+      const tip = commitOn(mainTip(remote))
+      mains.set(remote, tip)
+      return tip
+    },
+    mainOf: (remote) => mains.get(remote) ?? null,
     worktreeChanged: (tendy) => {
       const own = worktrees.get(tendy)
       if (own === undefined) throw new Error(`${tendy} has no worktree to change`)
