@@ -997,6 +997,14 @@ flowchart TD
     Q226 ==> A226["No: the ticket branch from an earlier try is the wanted case"]
     Q226 --> B226["Only a new name or a branch Tend's own agents pushed (needs a record)"]
     Q226 --> C226["A setting per garden for a branch prefix"]
+    Q227{"3 Dec: bench tests fail by load a second time after a fix of the same family. Patch again?"}
+    Q227 ==> A227["Step back: the clock moves only when the daemon is at rest, on main before the slice"]
+    Q227 --> B227["Land the slice as it is, fix the bench next"]
+    Q227 --> C227["A third patch: count a listener's follow-up as work in flight"]
+    Q228{"3 Dec: the same hole in an agent's move a third time. Keep closing cases?"}
+    Q228 ==> A228["Rule the place once: only to itself or into its own garden"]
+    Q228 --> B228["Another case: refuse where secrets or rules differ"]
+    Q228 --> C228["Leave it: the same as his press"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
