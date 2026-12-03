@@ -4,6 +4,7 @@ import {
   KEPT,
   asideFolder,
   copyDocument,
+  documentName,
   encodeJson,
   hashOf,
   land,
@@ -41,8 +42,15 @@ export type Writer = {
 
 export type Kept = { readonly build: BuildId; readonly slot: string }
 
+export type Started =
+  | { readonly kind: "generation"; readonly document: string }
+  | { readonly kind: "before"; readonly build: BuildId; readonly slot: string }
+  | { readonly kind: "empty" }
+
+export type Aside = { readonly folder: string; readonly documents: readonly string[]; readonly started: Started }
+
 export type Opened =
-  | { readonly kind: "opened"; readonly writer: Writer; readonly setAside: string | null; readonly kept: Kept | null }
+  | { readonly kind: "opened"; readonly writer: Writer; readonly setAside: Aside | null; readonly kept: Kept | null }
   | { readonly kind: "held"; readonly holder: string }
   | { readonly kind: "newer"; readonly version: number }
 
@@ -191,13 +199,14 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, booted: B
 const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
   const found = await find(world.files, dir)
   if (found.kind === "newer") return found
-  let aside: string | null = null
+  let aside: Aside | null = null
+  const booted = found.booted
   if (found.unreadable.length > 0) {
     const folder = await asideFolder(world.files, dir, world.clock.now())
     for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
-    aside = folder
+    const started: Started = booted === null ? { kind: "empty" } : { kind: "generation", document: documentName(booted.generation) }
+    aside = { folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)), started }
   }
-  const booted = found.booted
   const kept = await keptBefore(world.files, dir, writing, booted)
   const values = booted?.values ?? new Map<PartKey, Json>()
   const writer = writerOn(world.files, dir, lock, found.slots, {
@@ -228,6 +237,14 @@ export const openWriter = (world: Place, dir: string, holder: string): Promise<O
 export const openBuildWriter = (world: Place, dir: string, holder: string, build: BuildId): Promise<Opened> => openAs(world, dir, holder, { kind: "build", build })
 
 export const keptWords = (kept: Kept): string => `Kept the state document written by build ${kept.build} as ${kept.slot}; bun run rollback:local returns to it.`
+
+const startedWords = (started: Started): string => {
+  if (started.kind === "generation") return `started on the older document ${started.document} instead`
+  if (started.kind === "before") return `started on the copy written by build ${started.build}, kept in ${started.slot}, instead; everything done after that copy was made is gone`
+  return "started on an empty document instead, as no older copy could be read"
+}
+
+export const asideWords = (aside: Aside): string => `Set aside the state that could not be read (${aside.documents.join(", ")}) in ${aside.folder}, and ${startedWords(aside.started)}.`
 
 export const generations = async (files: Files, dir: string): Promise<readonly Generation[]> => {
   const found: Generation[] = []

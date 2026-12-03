@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId, type Json } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files } from "../../../../packages/world/src/index"
-import { beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type Change, type Doc, type PartKey, type Writer } from "./index"
+import { asideWords, beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type Aside, type Change, type Doc, type PartKey, type Writer } from "./index"
 import { encodeIndex } from "./disk"
 
 const DIR = "/home/someone/tend/state"
@@ -55,7 +55,7 @@ const bench = (): Bench => {
   return { fake, recorder, place: { files: recorder.files, clock: fake.clock } }
 }
 
-const opened = async (place: Bench["place"], holder: string): Promise<{ readonly writer: Writer; readonly setAside: string | null }> => {
+const opened = async (place: Bench["place"], holder: string): Promise<{ readonly writer: Writer; readonly setAside: Aside | null }> => {
   const answer = await openWriter(place, DIR, holder)
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   return answer
@@ -262,7 +262,7 @@ describe("a document the writer cannot read", () => {
 
     const { writer, setAside } = await opened(place, "daemon 1")
 
-    expect(setAside).toBe(`${DIR}/${stamp}`)
+    expect(setAside).toEqual({ folder: `${DIR}/${stamp}`, documents: ["state.json"], started: { kind: "empty" } })
     expect(writer.doc().revision).toBe(0)
     expect(writer.doc().keys()).toEqual([])
     expect(await tree(fake.files, `${DIR}/${stamp}`)).toEqual({ [`${DIR}/${stamp}/state.json`]: "{ not json" })
@@ -279,7 +279,7 @@ describe("a document the writer cannot read", () => {
 
     const again = await opened(place, "daemon 2")
 
-    expect(again.setAside).toBe(`${DIR}/${stamp}`)
+    expect(again.setAside).toEqual({ folder: `${DIR}/${stamp}`, documents: ["state.json"], started: { kind: "empty" } })
     expect(again.writer.doc().keys()).toEqual([])
     const aside = await tree(fake.files, `${DIR}/${stamp}`)
     expect(Object.keys(aside).sort()).toEqual([`${DIR}/${stamp}/parts/${index.parts["notes/kept"]}.json`, `${DIR}/${stamp}/state.json`])
@@ -297,7 +297,7 @@ describe("a document the writer cannot read", () => {
 
     const again = await opened(place, "daemon 2")
 
-    expect(again.setAside).toBe(`${DIR}/${stamp}`)
+    expect(again.setAside).toEqual({ folder: `${DIR}/${stamp}`, documents: ["state.json"], started: { kind: "generation", document: "state.json.1" } })
     expect(again.writer.doc().revision).toBe(1)
     expect(partsOf(again.writer.doc())).toEqual({ "notes/a": 1 })
     await again.writer.close()
@@ -311,7 +311,7 @@ describe("a document the writer cannot read", () => {
 
     const again = await opened(place, "daemon 2")
 
-    expect(again.setAside).toBe(`${DIR}/${stamp}-2`)
+    expect(again.setAside?.folder).toBe(`${DIR}/${stamp}-2`)
     expect(await tree(fake.files, `${DIR}/${stamp}`)).toEqual({ [`${DIR}/${stamp}/state.json`]: "first" })
     await again.writer.close()
   })
@@ -524,5 +524,57 @@ describe("the build that wrote the document", () => {
     expect(answer.kept).toBeNull()
     await answer.writer.close()
     expect(await beforeFolders(fake.files)).toEqual([])
+  })
+
+  const emptied = async (files: Files): Promise<void> => {
+    for (const generation of ["state.json", "state.json.1", "state.json.2", "state.json.3"]) await files.writePrivate(`${DIR}/${generation}`, new Uint8Array())
+    for (const part of await files.list(`${DIR}/parts`)) await files.writePrivate(part, new Uint8Array())
+  }
+
+  const stamp = "aside-2026-01-05T09-00-00.000Z"
+
+  test("when no generation can be read and the copy kept before a newer build checks out whole, that copy boots and its slot stays", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1, 2])
+    await writtenBy(place, B, [3, 4, 5, 6])
+    const slot = await tree(fake.files, beforeSlotOf(DIR, A))
+    await emptied(fake.files)
+
+    const answer = await asBuild(place, B)
+    const aside: Aside = { folder: `${DIR}/${stamp}`, documents: ["state.json", "state.json.1", "state.json.2", "state.json.3"], started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) } }
+    expect([answer.setAside, answer.kept, partsOf(answer.writer.doc())]).toEqual([aside, null, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }])
+    expect(asideWords(aside)).toBe(
+      `Set aside the state that could not be read (state.json, state.json.1, state.json.2, state.json.3) in ${DIR}/${stamp}, and started on the copy written by build ${A}, kept in ${beforeSlotOf(DIR, A)}, instead; everything done after that copy was made is gone.`,
+    )
+    await answer.writer.commit(() => put([["notes/a", 7]]))
+    await answer.writer.close()
+    expect(await tree(fake.files, beforeSlotOf(DIR, A))).toEqual(slot)
+    const again = await asBuild(place, B)
+    expect([again.setAside, partsOf(again.writer.doc())]).toEqual([null, { "notes/a": 7, "notes/by-1": 1, "notes/by-2": 2 }])
+    await again.writer.close()
+  })
+
+  test("when no generation can be read and the kept copy fails its check, the writer opens empty and says it set the state aside", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1])
+    await writtenBy(place, B, [2])
+    const [part] = await fake.files.list(`${beforeSlotOf(DIR, A)}/parts`)
+    if (part === undefined) throw new Error("the slot holds no part")
+    await fake.files.writePrivate(part, new Uint8Array())
+    await emptied(fake.files)
+
+    const answer = await asBuild(place, B)
+    expect([answer.setAside?.started, answer.writer.doc().revision, answer.writer.doc().keys()]).toEqual([{ kind: "empty" }, 0, []])
+    expect(asideWords(answer.setAside!)).toBe(
+      `Set aside the state that could not be read (state.json, state.json.1, state.json.2, state.json.3) in ${DIR}/${stamp}, and started on an empty document instead, as no older copy could be read.`,
+    )
+    await answer.writer.close()
+  })
+
+  test("a first start with nothing on disk sets nothing aside and keeps nothing", async () => {
+    const { place } = bench()
+    const answer = await asBuild(place, B)
+    expect([answer.setAside, answer.kept]).toEqual([null, null])
+    await answer.writer.close()
   })
 })

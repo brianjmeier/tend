@@ -13,7 +13,9 @@ export type Index = {
 
 export type Slots = (Index | null)[]
 
-export const documentPath = (dir: string, generation: number): string => (generation === 0 ? `${dir}/state.json` : `${dir}/state.json.${generation}`)
+export const documentName = (generation: number): string => (generation === 0 ? "state.json" : `state.json.${generation}`)
+
+export const documentPath = (dir: string, generation: number): string => `${dir}/${documentName(generation)}`
 
 export const lockPath = (dir: string): string => `${dir}/writer.lock`
 
