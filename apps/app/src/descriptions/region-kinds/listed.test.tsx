@@ -28,7 +28,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
   return {
     from: "made up for the example",
     groups: [{ name: "Rows", waits: false }],
-    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), also: null, address: null, opens: null, asks: null, ...IN_ROWS })),
+    items: rows.map((row) => ({ id: row.id, reference: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), also: null, address: null, opens: null, asks: null, ...IN_ROWS })),
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
     here: true,
@@ -59,6 +59,19 @@ describe("a list a toolkit's source reads", () => {
     const linked = shownOn.querySelector<HTMLElement>("[data-list-row='#7']")!
     const press = [...linked.querySelectorAll("button")].find((one) => one.textContent === "Pull request #7") ?? null
     expect([(linked.textContent ?? "").includes("https://"), press?.querySelector("svg") !== null && press !== null, shownOn.querySelector<HTMLElement>("[data-list-row='#8']")!.textContent?.includes("127.0.0.1:54322")]).toEqual([false, true, true])
+  })
+
+  test("a row draws its reference before its title and never its key; with no reference its title comes first with nothing before it, a web link's press too", () => {
+    const base = listOf([{ id: "call:lamp.light:the shelf", press: null }, { id: "words:the lamp hums", press: null }, { id: "words:the lamp flickers", press: null }])
+    const [given, none, linked] = base.items
+    const shownOn = listed({ ...base, items: [{ ...given!, title: "The lamp will not light", reference: "#12" }, { ...none!, title: "The lamp hums", reference: null }, { ...linked!, title: "The lamp flickers", reference: null, address: "https://shed.example/SHD-7" }] }, {})
+    const rows = [...shownOn.querySelectorAll<HTMLElement>("[data-list-row]")]
+    expect(rows.map((row) => [row.textContent?.includes(row.getAttribute("data-list-row") ?? "") ?? true, row.firstElementChild?.textContent ?? null, row.querySelector("span.font-mono") === null])).toEqual([
+      [false, "#12", false],
+      [false, "The lamp hums", true],
+      [false, "The lamp flickers", true],
+    ])
+    expect(rows[2]!.firstElementChild?.tagName).toBe("BUTTON")
   })
 
   test("with no rows draws its heading and one line that nothing is listed yet", () => {
@@ -129,7 +142,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     }
     const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", reference: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const shownOn = listed(view, script)
     const labels = [...shownOn.querySelectorAll("[data-list-row='#12'] [data-press] bdi")].map((one) => one.textContent)
     fireEvent.click(buttonNamed(shownOn, "Keep #12"))
@@ -141,7 +154,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const asks = { question: "Close #12?", says: "It is closed on GitHub." }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks, ...IN_ROWS }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", reference: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks, ...IN_ROWS }] }
     const row = listed(view, {}).querySelector("[data-list-row='#12']")!
     const [first, second] = [...row.querySelectorAll("[data-press]")]
     expect([first?.parentElement === second?.parentElement, first?.parentElement?.className.split(" ").includes("gap-2"), row.querySelectorAll("[data-runs]").length]).toEqual([true, true, 0])
@@ -150,14 +163,14 @@ describe("a press on a row of a list a toolkit's source reads", () => {
   test("a row's second press never spells out what it runs, even beside a first press that does", () => {
     const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", reference: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const runs = [...listed(view, {}).querySelectorAll("[data-list-row='#12'] [data-runs]")].map((one) => one.textContent)
     expect(runs).toEqual(['Runs pulls.open with {"pr":12}'])
   })
 
   test("a row with only a second press draws it", () => {
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: null, also: presser("open")(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", reference: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: null, also: presser("open")(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const labels = [...listed(view, {}).querySelectorAll("[data-list-row='#12'] [data-press] bdi")].map((one) => one.textContent)
     expect(labels).toEqual(["Keep #12"])
   })
@@ -166,7 +179,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const unkeeping: Press = { label: "Stop keeping #13", tool: "pulls.keep", input: { pr: 13 }, open: [], glyph: "off" }
-    const item = (id: string, also: Press) => ({ id, title: id, end: "", word: null, tone: "plain" as const, press: null, also: numbered(also), address: null, opens: null, asks: null, ...IN_ROWS })
+    const item = (id: string, also: Press) => ({ id, reference: id, title: id, end: "", word: null, tone: "plain" as const, press: null, also: numbered(also), address: null, opens: null, asks: null, ...IN_ROWS })
     const shownOn = listed({ ...listOf([]), items: [item("#12", keeping), item("#13", unkeeping)] }, {})
     const drawn = (id: string) => shownOn.querySelector(`[data-list-row='${id}'] [data-press] svg`)?.getAttribute("class") ?? ""
     expect([drawn("#12").includes("lucide-pin "), drawn("#12").includes("check"), drawn("#13").includes("lucide-pin-off")]).toEqual([true, false, true])

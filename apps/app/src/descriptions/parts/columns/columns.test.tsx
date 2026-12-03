@@ -95,6 +95,24 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     expect(["#455", "Move invoice totals to integer cents", "by iris · +88 −61 in 4 files", "Critical code: money", "Approved before", "Approves, and holds it"].filter((one) => !said.includes(one))).toEqual([])
   })
 
+  test("a card draws its reference before its title, never its key; a card with no reference starts at its title; a card from a toolkit written before references draws its id as before", () => {
+    const held: Json = {
+      from: "Upkeep",
+      groups: [{ name: "Reported", waits: false }],
+      items: [
+        card("call:lamp.light:the shelf o/shed## is held by #", "The lamp will not light", "Reported", { reference: "#12" }),
+        card("words:the lamp hums", "The lamp hums", "Reported", { reference: null }),
+        card("#41", "The lamp flickers", "Reported", {}),
+      ],
+    }
+    const cards = [...columnNamed(drawn(held).container, "Reported").querySelectorAll("[data-card]")]
+    expect(cards.map((one) => wordsRead(one).slice(0, 2))).toEqual([
+      ["#12", "The lamp will not light"],
+      ["The lamp hums"],
+      ["#41", "The lamp flickers"],
+    ])
+  })
+
   test("a card's progress is a bar that says how far, with its words", () => {
     const bars = within(columnNamed(drawn(PROJECT).container, "In work")).getAllByRole("progressbar")
     expect(bars.map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-valuenow"), one.getAttribute("aria-valuemax")])).toEqual([
