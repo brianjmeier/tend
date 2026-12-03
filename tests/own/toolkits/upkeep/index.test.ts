@@ -75,7 +75,11 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     await g.advance(MINUTE)
     expect(answer).toEqual(done("reported", { machine: "moss", number: 1, joined: 0 }))
     expect(rowsOf(g).map((row) => row.reference)).toEqual([null])
-    expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Yarrow's garden", "on moss, running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
+    expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Yarrow's garden", "running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
+  })
+
+  test("the reports region is drawn as columns, the kind that shows each row's tags under its group", () => {
+    expect(upkeep.components["reports"]!.regions.map((region) => region.component)).toEqual(["bound-columns"])
   })
 
   test("a second filing quoting the same refusal with other ids joins it, and one from a Tendy on fern joins the same row, which then names both machines", async () => {
@@ -90,7 +94,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     await g.advance(2 * HOUR)
     expect([second, third]).toEqual([done("reported", { machine: "moss", number: 1, joined: 1 }), done("reported", { machine: "fern", number: 1, joined: 0 })])
     expect(twice.map(([, title, end]) => [title, end])).toEqual([["The lamp will not light", "twice on moss, last a minute ago"]])
-    expect(shown(g).map(([, title, end, tags]) => [title, end, tags![0]])).toEqual([["The lamp will not light", "3 times on fern and moss, last 2 hours ago", "filed last by Sorrel in Yarrow's garden"]])
+    expect(shown(g).map(([, title, end, tags]) => [title, end, tags!.slice(0, 2)])).toEqual([["The lamp will not light", "3 times on fern and moss, last 2 hours ago", ["filed last by Sorrel in Yarrow's garden", "on fern, running Tend garden.1"]]])
   })
 
   test("reports with no refusal quoted fold only when their titles match, and Upkeep's own calls are never among the calls a report quotes", async () => {
@@ -168,7 +172,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     const reading = reports.read(quietMoss, {})
     await g.advance(FAR_READ_MS)
     const read = (await reading) as { readonly items: readonly Row[] }
-    expect([FAR_READ_MS, read.items.map((row) => [row.group, row.title, row.end])]).toEqual([20_000, [["Machines not read", "moss could not be read", "since just now: moss did not answer within 20 s, so it is not read"]]])
+    expect([FAR_READ_MS, read.items.map((row) => [row.group, row.title, row.end])]).toEqual([20_000, [["Machines not read", "moss could not be read", "since just now: it did not answer within 20 s"]]])
   })
 
   test("with the link to moss down, a filing on moss is still reported, and fern names moss as not read and keeps its last-read rows until it is read again", async () => {

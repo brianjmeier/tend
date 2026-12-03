@@ -13671,7 +13671,7 @@ export default defineToolkit({
       { kind: "done", done: { reported: { machine: "local", number: 1, joined: 0 } } },
       { kind: "done", done: { reported: { machine: "devbox", number: 1, joined: 1 } } },
     ] as never)
-    expect(first.map((row) => [row.title, row.end.split(", last")[0], row.tags.map((tag) => tag.word)])).toEqual([["The lamp will not light", "once on devbox", [expect.stringMatching(/^filed last by .+ in .+'s garden$/), "on devbox, running Tend compose-test.1", "runs stand-in-devbox", "after lamp.light was refused"]]])
+    expect(first.map((row) => [row.title, row.end.split(", last")[0], row.tags.map((tag) => tag.word)])).toEqual([["The lamp will not light", "once on devbox", [expect.stringMatching(/^filed last by .+ in .+'s garden$/), "running Tend compose-test.1", "runs stand-in-devbox", "after lamp.light was refused"]]])
     expect(both.map((row) => [row.title, row.end.split(", last")[0]])).toEqual([["The lamp will not light", "twice on devbox and the machine you sit at"]])
     expect(onDevboxOnly.map((row) => [row.group, row.title, row.end.split(", last")[0]])).toEqual([["Reported", "The lamp will not light", "once on devbox"]])
     expect(cut.map((row) => [row.group, row.title, row.end.split(", last")[0]!.replace(/^since [^:]+: /, "")])).toEqual([
