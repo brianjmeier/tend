@@ -141,7 +141,7 @@ export default defineToolkit({
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.rename(id, input.name)),
     },
     move: {
-      says: "Moves a Tendy one level down in your garden to grow in another garden. of is its id or its name; to is Home, or the id or name of the Tendy whose garden it goes to, on this machine. Its worktree stays checked out where it is, and nothing is started, told or ended.",
+      says: "Moves a Tendy one level down in your garden to grow in another garden. of is its id or its name; to is you or a Tendy in your garden, by its id or its name. Its worktree stays checked out where it is, and nothing is started, told or ended.",
       input: { of: "string", to: "string" },
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => onPicked(pick(input.to, gardens(tend), GARDENS), (parent) => tend.move(id, parent))),

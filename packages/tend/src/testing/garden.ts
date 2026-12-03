@@ -780,7 +780,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
     const who = tend.caller.who
     if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", reachWords(entry, "moved"))
-    const refusing = moveRefusal({ tendy: entry, parent, here: tend.machine, seatOf: seatOf(tend.machine), live: roster.roster().entries })
+    const refusing = moveRefusal({ by: who, tendy: entry, parent, here: tend.machine, seatOf: seatOf(tend.machine), live: roster.roster().entries })
     if (refusing !== null) return refused(refusing.kind, refusing.why)
     roster.put({ ...entry, parent })
     return done("parent", parent)

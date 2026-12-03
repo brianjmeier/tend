@@ -1,4 +1,4 @@
-import { closest } from "./answer"
+import { closest, type Hand } from "./answer"
 import type { TendyId } from "./ids"
 
 export type Tree = {
@@ -20,9 +20,10 @@ export const growsFrom = (parentOf: (id: string) => string | undefined, id: stri
 
 export type Seat = { readonly name: string; readonly machine: string; readonly helping: string | null; readonly ended: boolean }
 
-export type MoveRefusal = { readonly kind: "invalid" | "gone" | { readonly kind: "unknown"; readonly closest: readonly string[] }; readonly why: string }
+export type MoveRefusal = { readonly kind: "invalid" | "gone" | "denied" | { readonly kind: "unknown"; readonly closest: readonly string[] }; readonly why: string }
 
 export type MoveAsked = {
+  readonly by: Hand
   readonly tendy: { readonly id: TendyId; readonly name: string }
   readonly parent: TendyId
   readonly here: string
@@ -30,7 +31,7 @@ export type MoveAsked = {
   readonly live: readonly { readonly id: TendyId; readonly parent: TendyId | null }[]
 }
 
-export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
+export const moveRefusal = ({ by, tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
   const where = `give ${tendy.name} Home or a Tendy outside its own garden`
   if (parent === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot grow in itself: ${where}` }
   const seat = seatOf(parent)
@@ -40,6 +41,7 @@ export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): M
   if (seat.ended) return { kind: "gone", why: `${seat.name} has ended: ${where}` }
   if (seat.helping !== null) return { kind: "invalid", why: `${seat.name} is a helper of ${seat.helping}, and a helper has no Tendies under it: ${where}` }
   if (growsFrom(parentOf, parent, tendy.id)) return { kind: "invalid", why: `${seat.name} grows inside ${tendy.name}'s garden: ${where}` }
+  if (by.kind === "tendy" && !growsFrom(parentOf, parent, by.tendy)) return { kind: "denied", why: `${seat.name} grows outside your garden: the person moves ${tendy.name} there with "Grows in"` }
   return null
 }
 

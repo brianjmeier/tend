@@ -1906,8 +1906,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return far === null ? null : { name: far.name, machine: far.machine, helping: far.helping, ended: false }
   }
 
-  const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
-    const refusing = moveRefusal({ tendy: entry, parent, here: machine, seatOf, live: alive() })
+  const placeRefusal = (entry: Live, parent: TendyId, by: Hand): Refused | null => {
+    const refusing = moveRefusal({ by, tendy: entry, parent, here: machine, seatOf, live: alive() })
     return refusing === null ? null : refusedWith(refusing.kind, refusing.why)
   }
 
@@ -1919,7 +1919,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const unreached = outOfReach(entry, by, "moved")
     if (unreached !== null) return refused("denied", unreached)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
-    const refusing = placeRefusal(entry, adopting.parent)
+    const refusing = placeRefusal(entry, adopting.parent, by)
     if (refusing !== null) return refusing
     try {
       await keep(entry.id, (was) => ({ ...was, parent: adopting.parent }))
