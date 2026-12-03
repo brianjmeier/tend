@@ -113,7 +113,7 @@ describe("the work on a ticket, derived from facts and from what is true now", (
   test("one start answered and one claimed but not answered is not spent: the ticket stays ready", async () => {
     const d = await desk(served())
     await d.refusedStart(SENSOR, 1, "the machine is busy")
-    await d.seed(startKey(SENSOR, blobAt(served(), SENSOR), 2), { kind: "claimed", path: SENSOR, blob: blobAt(served(), SENSOR), n: 2, at: d.now() })
+    await d.seed(startKey(SENSOR, blobAt(served(), SENSOR), 2), { kind: "claimed", path: SENSOR, blob: blobAt(served(), SENSOR), n: 2, at: d.now(), keeper: String(d.keeper) })
     expect(rowWords(await d.rowOf(SENSOR))).toEqual(["Ready", NO_BUILDER])
   })
 

@@ -330,3 +330,5 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const builds = await buildsKept(tend.store)
   return boardOf(read.seen, asksOf(tend), workedOf(builds, seatedOf(tend)), builds, now, linkOf(tend, read.head), fetch)
 }
+
+export const blobText = async (tend: Tend, blob: string): Promise<string> => gitText(tend, checkoutOf(tend), ["cat-file", "blob", blob], "cat-file")

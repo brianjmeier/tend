@@ -7,7 +7,8 @@ import type { Call, Facts, Words } from "./record"
 import { reportsOf } from "./reports"
 import { ask, dropTrouble, first, join, next, ticket, waitingFor } from "./keeper"
 import { file, since } from "./shelf"
-import { ASK_SAYS, BUILDING, BUILDING_WHEN, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
+import { fillThen, fillWhen, FILL_EVERY_MS, hold } from "./fill"
+import { ASK_SAYS, BUILDING, BUILDING_WHEN, HOLD_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
 
@@ -118,14 +119,22 @@ export default defineToolkit({
     drop: { says: DROP_SAYS, input: { trouble: "string", why: "string" }, onlyReads: false, call: async (tend, input) => dropTrouble(tend, input) },
     first: { says: FIRST_SAYS, input: { ticket: "string" }, onlyReads: false, call: async (tend, input) => first(tend, input) },
   },
-  listens: [],
+  listens: [{ id: "fill", every: FILL_EVERY_MS, when: fillWhen, then: fillThen }],
   publishes: {
     reports: { shape: "list", every: MINUTE, read: reportsOf },
     backlog: { shape: "list", every: MINUTE, params: [], read: backlogOf },
   },
   base: true,
   supervises: null,
-  parts: { builder: { tools: {}, fills: {}, listens: [], skills: [{ name: "building", description: BUILDING_WHEN, body: BUILDING }], owes: null } },
+  parts: {
+    builder: {
+      tools: { hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input, owner) => hold(tend, input, owner) } },
+      fills: {},
+      listens: [],
+      skills: [{ name: "building", description: BUILDING_WHEN, body: BUILDING }],
+      owes: null,
+    },
+  },
   skills: [],
   components: {
     reports: [{ id: "reports", title: REPORTS_FROM, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],

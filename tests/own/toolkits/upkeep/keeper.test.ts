@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { done, isRecord, type Answer, type AskId, type Json, type Tend } from "tend"
 
 import { askKey } from "./asked"
-import { firstKey, holdKey, startKey } from "./builds"
+import { firstKey, holdKey, seatKey, startKey } from "./builds"
 import { blobAt, idOf, planted, README_ORDER, repositoryOf, TICKETS, type Invented } from "./fixtures"
 import {
   askOpenWords,
@@ -323,7 +323,8 @@ const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> 
   const facts: readonly (readonly [string, Json])[] = [
     [startKey(SENSOR, blobAt(repository, SENSOR), 1), { kind: "started", ...spec(SENSOR), n: 1, at, tendy: fennel }],
     [startKey(BATTERY, blobAt(repository, BATTERY), 1), { kind: "refused", ...spec(BATTERY), n: 1, at, why: "the machine is busy" }],
-    [startKey(BATTERY, blobAt(repository, BATTERY), 2), { kind: "claimed", ...spec(BATTERY), n: 2, at }],
+    [startKey(BATTERY, blobAt(repository, BATTERY), 2), { kind: "claimed", ...spec(BATTERY), n: 2, at, keeper: String(d.keeper) }],
+    [seatKey(1), { ...spec(SENSOR), n: 1, keeper: String(d.keeper) }],
     [holdKey(SANDED, blobAt(repository, SANDED)), { ...spec(SANDED), tendy: fennel, reason: "The spec names no grit.", at }],
     [firstKey(BATTERY), { path: BATTERY, at }],
   ]
@@ -374,7 +375,7 @@ describe("no read writes a kept fact", () => {
     expect(answers.filter((one) => one.kind === "done").length).toBe(4)
     expect([desks.every((one) => one !== null), byToolkit, here.kind]).toEqual([true, { items: ["refused", "refused", "refused", "refused", "refused", "refused", "refused"] }, "refused"])
     expect(await d.kept()).toEqual(seeded)
-    expect(Object.keys(Object(seeded)).length).toBe(8)
+    expect(Object.keys(Object(seeded)).length).toBe(9)
   })
 })
 

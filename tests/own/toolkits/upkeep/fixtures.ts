@@ -158,6 +158,7 @@ export const planted = () => {
   const keeper = idOf(g.wear("upkeep"))
   const checkout = `/worktrees/${keeper}`
   g.choose("repository", SHED)
+  g.choose("automations", "off")
   g.clone(SHED)
   g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: said("") })
   const serveAt = (where: string, repository: Repository, commits: readonly Commit[]) => {
@@ -166,6 +167,7 @@ export const planted = () => {
     g.world.processes.scriptArgs("git", at(["rev-parse"]), { kind: "ends", output: said(`${repository.head}\n`) })
     g.world.processes.scriptArgs("git", at(["ls-tree"]), { kind: "ends", output: said(blobs.map((one) => `100644 blob ${one.blob}\t${one.path}\0`).join("")) })
     g.world.processes.scriptArgs("git", at(["cat-file"]), { kind: "ends", output: said(blobs.map((one) => `${one.blob} blob ${bytes(one.text).length}\n${one.text}\n`).join("")) })
+    blobs.forEach((one) => g.world.processes.scriptArgs("git", at(["cat-file", "blob", one.blob]), { kind: "ends", output: said(one.text) }))
     g.world.processes.scriptArgs("git", at(["log", repository.head]), { kind: "ends", output: said(commits.map((one) => `\x1e${seconds(one.at)}\x1f${one.message}\n`).join("")) })
     g.world.processes.scriptArgs("git", at(["log", repository.head, `--since=${KEEPERS_PASS}`]), { kind: "ends", output: said(blobs.filter((one) => !repository.before.includes(one.path)).map((one) => `\n${one.path}\n`).join("")) })
     return new Map(blobs.map((one) => [one.blob, one.path]))

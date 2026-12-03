@@ -1,5 +1,6 @@
 import type { Tend, TendyId } from "tend"
 
+import { STARTS_AT_MOST } from "./bounds"
 import type { Builds, Start } from "./builds"
 
 export type Work =
@@ -43,8 +44,6 @@ const refusedWhy = (starts: readonly Start[]): string | null => {
   const last = lastOf(starts.filter((one) => one.kind === "refused"))
   return last !== null && last.kind === "refused" ? last.why : null
 }
-
-export const STARTS_AT_MOST = 2
 
 export const workOf = (builds: Builds, spec: Spec, seated: Seated): Work => {
   const building = buildingOf(builds.starts.filter((one) => one.path === spec.path), seated)

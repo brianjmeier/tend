@@ -39,3 +39,11 @@ export const ANSWERS_AT_LEAST = 2
 export const ANSWERS_AT_MOST = 4
 
 export const NEXT_AT_MOST = 8
+
+export const SPEC_CHARS = 40_000
+
+export const BUILDERS_AT_MOST = 3
+
+export const STARTS_AT_MOST = 2
+
+export const BUILD_HOURS_AT_MOST = 8

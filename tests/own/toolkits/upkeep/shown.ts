@@ -3,7 +3,9 @@ import type { Json, TendyId } from "tend"
 import { groupIn, type Header } from "./parse"
 import type { Asked } from "./asked"
 import { waitsOn, type AskSeen } from "./moves"
+import { BUILDERS_AT_MOST } from "./bounds"
 import { firstAt, type Builds } from "./builds"
+import { slotsFullWords } from "./words"
 import { workOf, type Seated, type Work } from "./work"
 import { writtenOf, type Read } from "./written"
 
@@ -127,9 +129,9 @@ const inOrder = (left: Seen, right: Seen): number => {
 
 const newestFirst = (left: Seen, right: Seen): number => dayOr(right.ticket.header.created, "").localeCompare(dayOr(left.ticket.header.created, "")) || left.ticket.path.localeCompare(right.ticket.path)
 
-type Row = { readonly seen: Seen; readonly at: Placed; readonly first: number | null }
+type Row = { readonly seen: Seen; readonly at: Placed; readonly first: number | null; readonly work: Work }
 
-type Grouped = { readonly row: Row; readonly shown: Listed; readonly pressable: boolean }
+type Grouped = { readonly row: Row; readonly shown: Listed; readonly pressable: boolean; readonly word: string | null }
 
 export type Linked = (path: string) => string | null
 
@@ -159,12 +161,12 @@ const pressOf = (row: Row, pressable: boolean): Json => (pressable ? { label: FI
 const rowAsksOf = (row: Row, pressable: boolean): Json => (pressable ? { question: firstAskWords(titleOf(row.seen.ticket)), says: FIRST_ASK_SAYS } : null)
 
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: ReadonlySet<string>): readonly Json[] =>
-  grouped.map(({ row, shown, pressable }) => ({
+  grouped.map(({ row, shown, pressable, word }) => ({
     id: keyOf(row.seen.ticket, once),
     reference: null,
     title: titleOf(row.seen.ticket),
     end: endOf(row.seen.ticket, now),
-    word: row.at.word,
+    word: word === null ? row.at.word : word,
     tone: row.at.tone,
     press: pressOf(row, pressable),
     also: null,
@@ -200,8 +202,9 @@ const firstThen = (left: Row, right: Row): number => {
 const rowsIn = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number): readonly Row[] =>
   [...seen].sort(inOrder).map((one) => {
     const first = firstAt(builds, one.ticket.path)
-    const at = placed(one, asked(one.ticket.path), worked(one.ticket), first, now)
-    return { seen: one, at, first: at.shown === "ready" ? first : null }
+    const work = worked(one.ticket)
+    const at = placed(one, asked(one.ticket.path), work, first, now)
+    return { seen: one, at, first: at.shown === "ready" ? first : null, work }
   })
 
 export const readyInOrder = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number): readonly Seen[] => [...ofShown(rowsIn(seen, asked, worked, builds, now), "ready")].sort(firstThen).map((row) => row.seen)
@@ -215,7 +218,10 @@ export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, bui
     return shown === "ready" ? [...ofShown(rows, shown)].sort(firstThen) : ofShown(rows, shown)
   }
   const leads = (row: Row, at: number): boolean => at === 0 && row.first !== null
-  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at) })))
+  const builders = ofShown(rows, "being built").flatMap((row) => (row.work.kind === "building" ? [row.work.name] : []))
+  const waiting = builders.length >= BUILDERS_AT_MOST ? slotsFullWords(builders) : null
+  const wordOf = (shown: Listed, at: number): string | null => (shown === "ready" && at === 0 ? waiting : null)
+  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at), word: wordOf(shown, at) })))
   return {
     from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
