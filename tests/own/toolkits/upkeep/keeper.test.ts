@@ -94,7 +94,7 @@ describe("the keeper turns a folded report into a ticket", () => {
     const before = itemsOf(await d.call("next", {}))[0]
     const linked = await d.call("ticket", { ticket: WOBBLE, trouble: key })
     const after = itemsOf(await d.call("next", {}))
-    expect([before?.kind, before?.waits]).toEqual(["trouble", "No ticket yet: write a ticket for it and link it with upkeep.ticket, link it to the ticket of its cause, or drop it with upkeep.drop."])
+    expect([before?.kind, before?.waits]).toEqual(["trouble", "No ticket yet: write a ticket for it and link its key with upkeep.ticket, link its key to the ticket of its cause, or drop it with upkeep.drop."])
     expect(linked).toEqual(done("ticketed", TICKETED))
     expect(after.some((item) => item.kind === "trouble")).toBe(false)
     expect((await d.reportRows()).map((row) => [row.title, row.word])).toEqual([["The bench rocks", "Ticket: The bench wobbles on the left"]])

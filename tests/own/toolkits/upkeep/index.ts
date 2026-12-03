@@ -107,7 +107,7 @@ export default defineToolkit({
     },
     next: { says: NEXT_SAYS, input: {}, onlyReads: true, call: async (tend) => next(tend) },
     waiting: { says: WAITING_SAYS, input: {}, onlyReads: true, call: async (tend) => waitingFor(tend) },
-    ticket: { says: TICKET_SAYS, input: { ticket: "string", troubles: { type: "array", items: "string" } }, onlyReads: false, call: async (tend, input) => ticket(tend, input) },
+    ticket: { says: TICKET_SAYS, input: { ticket: "string", trouble: "string" }, onlyReads: false, call: async (tend, input) => ticket(tend, input) },
     join: { says: JOIN_SAYS, input: { ticket: "string", into: "string" }, onlyReads: false, call: async (tend, input) => join(tend, input) },
     ask: {
       says: ASK_SAYS,

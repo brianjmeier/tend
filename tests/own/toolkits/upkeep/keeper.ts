@@ -2,7 +2,7 @@ import { done, doneAll, placeWordsOf, refused, stampOf, thrownWords, type Answer
 
 import { askKey, asksOf, type Asked } from "./asked"
 import { mainRead } from "./backlog"
-import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_CHARS, NEXT_AT_MOST, PATH_CHARS, QUESTION_CHARS, REASON_CHARS, TROUBLES_LINKED } from "./bounds"
+import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_CHARS, NEXT_AT_MOST, PATH_CHARS, QUESTION_CHARS, REASON_CHARS } from "./bounds"
 import { drop, keptAll, link, moved, type Changed, type Kept } from "./facts"
 import { waitsOn } from "./moves"
 import { troublesKept, type Trouble } from "./reports"
@@ -22,7 +22,6 @@ import {
   joinedItselfWords,
   KEEPER_WAITS,
   linkedElsewhereWords,
-  manyTroublesWords,
   NOTHING_KEPT,
   notOnMainWords,
   notTheKeepersWords,
@@ -52,11 +51,7 @@ const textWrong = (field: string, said: string, limit: number): string | null =>
   return said.trim() === "" ? blankWords(field) : null
 }
 
-const keysWrong = (keys: readonly string[]): string | null => {
-  if (keys.length === 0) return blankWords("list of trouble keys")
-  if (keys.length > TROUBLES_LINKED) return manyTroublesWords(keys.length, TROUBLES_LINKED)
-  return keys.reduce<string | null>((found, key) => found ?? textWrong("trouble key", key, KEY_CHARS), null)
-}
+const keyWrong = (key: string): string | null => textWrong("trouble key", key, KEY_CHARS)
 
 const pathWrong = (field: string, path: string): string | null => textWrong(field, path, PATH_CHARS)
 
@@ -89,11 +84,6 @@ const factAt = (desk: Desk, key: string): Kept | null => {
 }
 
 const linkedTo = (kept: Kept | null): string | null => (kept !== null && kept.fact.kind === "ticket" ? kept.fact.path : null)
-
-const linkedBut = (desk: Desk, keys: readonly string[], but: string): string | null => {
-  const found = keys.map((key) => linkedTo(factAt(desk, key))).find((path) => path !== null && path !== but)
-  return found === undefined ? null : found
-}
 
 type Item = { readonly rank: number; readonly order: string; readonly mark: string; readonly json: Json }
 
@@ -174,10 +164,9 @@ export const waitingFor = async (tend: Tend): Promise<Answer> => {
   return done("waiting", { marks: items.map((item) => item.mark), words: handWords(items.length) })
 }
 
-const keptOr = (changed: readonly Changed[], desk: Desk, then: Answer): Answer => {
-  if (changed.some((one) => one.kind === "closed")) return refused("unreachable", NOTHING_KEPT)
-  const lost = changed.find((one) => one.kind === "linked elsewhere")
-  return lost !== undefined && lost.kind === "linked elsewhere" ? refused("invalid", linkedElsewhereWords(titleAt(desk, lost.path))) : then
+const keptOr = (changed: Changed, desk: Desk, then: Answer): Answer => {
+  if (changed.kind === "closed") return refused("unreachable", NOTHING_KEPT)
+  return changed.kind === "linked elsewhere" ? refused("invalid", linkedElsewhereWords(titleAt(desk, changed.path))) : then
 }
 
 const troubleIn = (desk: Desk, key: string): Trouble | null => {
@@ -185,20 +174,18 @@ const troubleIn = (desk: Desk, key: string): Trouble | null => {
   return found === undefined ? null : found
 }
 
-export const ticket = async (tend: Tend, input: { readonly ticket: string; readonly troubles: readonly string[] }): Promise<Answer> => {
-  const wrong = pathWrong("ticket", input.ticket) ?? keysWrong(input.troubles)
+export const ticket = async (tend: Tend, input: { readonly ticket: string; readonly trouble: string }): Promise<Answer> => {
+  const wrong = pathWrong("ticket", input.ticket) ?? keyWrong(input.trouble)
   if (wrong !== null) return refused("invalid", wrong)
   if (!isKeeper(tend)) return notKeeper("ticket")
   const read = await deskOf(tend)
   if (read.kind === "refused") return refused("unreachable", read.why)
   const desk = read.desk
   if (seenAt(desk, input.ticket) === null) return refused("invalid", notOnMainWords(input.ticket))
-  const unknown = input.troubles.find((key) => troubleIn(desk, key) === null)
-  if (unknown !== undefined) return refused("invalid", unknownTroubleWords(unknown))
-  const keys = [...new Set(input.troubles)]
-  const elsewhere = linkedBut(desk, keys, input.ticket)
-  if (elsewhere !== null) return refused("invalid", linkedElsewhereWords(titleAt(desk, elsewhere)))
-  return keptOr(await Promise.all(keys.map((key) => link(tend.store, key, input.ticket))), desk, done("ticketed", TICKETED))
+  if (troubleIn(desk, input.trouble) === null) return refused("invalid", unknownTroubleWords(input.trouble))
+  const linked = linkedTo(factAt(desk, input.trouble))
+  if (linked !== null && linked !== input.ticket) return refused("invalid", linkedElsewhereWords(titleAt(desk, linked)))
+  return keptOr(await link(tend.store, input.trouble, input.ticket), desk, done("ticketed", TICKETED))
 }
 
 export const join = async (tend: Tend, input: { readonly ticket: string; readonly into: string }): Promise<Answer> => {
@@ -212,7 +199,8 @@ export const join = async (tend: Tend, input: { readonly ticket: string; readonl
   if (seenAt(desk, input.into) === null) return refused("invalid", notOnMainWords(input.into))
   const linked = desk.kept.filter((one) => linkedTo(one) === input.ticket)
   const changed = await Promise.all(linked.map((one) => moved(tend.store, one.key, input.ticket, input.into)))
-  return keptOr(changed, desk, done("joined", ticketsJoinedWords(linked.length)))
+  if (changed.some((one) => one.kind === "closed")) return refused("unreachable", NOTHING_KEPT)
+  return done("joined", ticketsJoinedWords(linked.length))
 }
 
 type Given = { readonly label: string; readonly consequence: string }
@@ -253,7 +241,7 @@ export const ask = async (tend: Tend, input: { readonly ticket: string; readonly
 }
 
 export const dropTrouble = async (tend: Tend, input: { readonly trouble: string; readonly why: string }): Promise<Answer> => {
-  const wrong = keysWrong([input.trouble]) ?? textWrong("reason", input.why, REASON_CHARS)
+  const wrong = keyWrong(input.trouble) ?? textWrong("reason", input.why, REASON_CHARS)
   if (wrong !== null) return refused("invalid", wrong)
   if (!isKeeper(tend)) return notKeeper("drop")
   const read = await deskOf(tend)
@@ -263,5 +251,5 @@ export const dropTrouble = async (tend: Tend, input: { readonly trouble: string;
   if (trouble === null) return refused("invalid", unknownTroubleWords(input.trouble))
   const linked = linkedTo(factAt(desk, trouble.key))
   if (linked !== null) return refused("invalid", linkedElsewhereWords(titleAt(desk, linked)))
-  return keptOr([await drop(tend.store, trouble.key, input.why)], desk, done("dropped", DROPPED))
+  return keptOr(await drop(tend.store, trouble.key, input.why), desk, done("dropped", DROPPED))
 }

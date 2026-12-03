@@ -62,7 +62,7 @@ export const NEXT_SAYS =
 export const WAITING_SAYS = "The keeper role's own code calls this to know when to wake the keeper. Do not call it: upkeep.next hands you the work."
 
 export const TICKET_SAYS =
-  "Links troubles to a ticket on main: give the ticket's path, as backlog/<folder>/issues/<file>.md, and the keys upkeep.next gave the troubles. " +
+  "Links one trouble to a ticket on main: give the ticket's path, as backlog/<folder>/issues/<file>.md, and the key upkeep.next gave the trouble. " +
   "Write the ticket's file and land it on main first. A trouble stays linked when its ticket is done."
 
 export const JOIN_SAYS = "Links every trouble of one ticket to another ticket of the same cause. Then write the first ticket's file as wontfix, naming the other, and land it."
@@ -97,8 +97,6 @@ export const blankWords = (field: string): string => `the ${field} is empty: say
 
 export const overWords = (field: string, length: number, limit: number): string => `the ${field} is ${length} characters, over the ${limit} Upkeep keeps: shorten it`
 
-export const manyTroublesWords = (count: number, limit: number): string => `the list gives ${count} troubles, over the ${limit} one call takes: link the rest in another call`
-
 export const ASK_CONTEXT = "The keeper of Tend's backlog asks: what Tend should do here is yours to choose, and nothing of the ticket is built until you choose."
 
 export const askHoldsUpWords = (title: string): string => `the ticket "${title}"`
@@ -107,7 +105,7 @@ export const ASK_ASSUMES = "Nothing of the ticket is built until you answer; the
 
 export const ASKED = "Asked: the ticket waits on his answer, under Needs you and under Waits on you, and his answer reaches you as mail."
 
-export const TICKETED = "Linked: upkeep.next hands these troubles no more, and the board shows their ticket."
+export const TICKETED = "Linked: upkeep.next hands this trouble no more, and the board shows its ticket."
 
 const movedWords = (count: number): string => {
   if (count === 0) return "No trouble was linked to it, so none moved"
@@ -121,7 +119,7 @@ export const DROPPED = "Dropped: upkeep.next hands it to you no more."
 export const handWords = (count: number): string =>
   count === 1 ? "One piece of work waits for you in Tend's backlog. Call upkeep.next to see it." : `${count} pieces of work wait for you in Tend's backlog. Call upkeep.next to see them, the most pressing first.`
 
-export const TROUBLE_WAITS = "No ticket yet: write a ticket for it and link it with upkeep.ticket, link it to the ticket of its cause, or drop it with upkeep.drop."
+export const TROUBLE_WAITS = "No ticket yet: write a ticket for it and link its key with upkeep.ticket, link its key to the ticket of its cause, or drop it with upkeep.drop."
 
 export const KEEPER_WAITS = {
   "needs-triage": "Not looked at yet: read it against main, then write its status, join it to the ticket of its cause, or ask the person with upkeep.ask if what Tend should do is his to choose.",
