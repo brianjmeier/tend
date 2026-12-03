@@ -196,12 +196,21 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, booted: B
   return { build: before, slot }
 }
 
-const keptCopies = async (files: Files, dir: string): Promise<readonly { readonly slot: string; readonly build: BuildId }[]> =>
-  (await files.list(dir)).flatMap((slot) => {
-    const name = slot.slice(dir.length + 1)
-    const parsed = BuildId.parse(name.slice(BEFORE_SLOT.length))
-    return name.startsWith(BEFORE_SLOT) && parsed.kind === "id" ? [{ slot, build: parsed.id }] : []
-  })
+type KeptCopy = { readonly slot: string; readonly build: BuildId }
+
+const newestFirst = (one: KeptCopy, other: KeptCopy): number => {
+  if (newerBuild(one.build, other.build)) return -1
+  return newerBuild(other.build, one.build) ? 1 : 0
+}
+
+const keptCopies = async (files: Files, dir: string): Promise<readonly KeptCopy[]> =>
+  (await files.list(dir))
+    .flatMap((slot) => {
+      const name = slot.slice(dir.length + 1)
+      const parsed = BuildId.parse(name.slice(BEFORE_SLOT.length))
+      return name.startsWith(BEFORE_SLOT) && parsed.kind === "id" ? [{ slot, build: parsed.id }] : []
+    })
+    .sort(newestFirst)
 
 const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Booted | null): Promise<{ readonly started: Started; readonly booted: Booted | null }> => {
   if (booted !== null) return { started: { kind: "generation", document: documentName(booted.generation) }, booted }
