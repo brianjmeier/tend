@@ -13609,6 +13609,7 @@ export default defineToolkit({
 })
 `
   const UPKEEP = resolve(ROOT, "tests/own/toolkits/upkeep")
+  const MINUTE_MS = 60_000
   const HANDED_AS = "Up4Keep0S1"
   const kept = (path: string): boolean => !path.endsWith(".test.ts")
 
@@ -13651,16 +13652,18 @@ export default defineToolkit({
     return filed as unknown as Json
   }
 
-  test("filed on devbox it answers reported and Home's machine lists it naming devbox and its Tend; filed on Home's machine it joins that row, which names both; with the link cut, filing on devbox still answers and Home's machine names devbox as not read", async () => {
+  test("filed on devbox it answers reported and Home's machine lists it naming devbox and its Tend; filed on Home's machine it joins that row, which names both; devbox's own board reads devbox alone; with the link cut filing on devbox still answers and Home's machine names devbox as not read", async () => {
     const { pair, root, farToken } = await upkeepPair()
     const onDevbox = await filedThrough(pair.far(), farToken, 41, "The lamp will not light")
     const first = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.length > 0)
     await startOn(pair.home, root, "local", "yolo")
     const onHome = await filedThrough(pair.home, lastToken(pair.home), 97, "Cannot light the lamp")
+    pair.clock.leap(MINUTE_MS)
     const both = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows[0]?.end.startsWith("twice") === true)
     const onDevboxOnly = await rowsOn(pair.far())
     await pair.cut()
     const whileCut = await filedThrough(pair.far(), farToken, 12, "The lamp will not light")
+    pair.clock.leap(MINUTE_MS)
     const cut = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.some((row) => row.group === "Machines not read"))
     await pair.stop()
     expect([onDevbox, onHome, whileCut]).toEqual([
@@ -13671,9 +13674,9 @@ export default defineToolkit({
     expect(first.map((row) => [row.title, row.end.split(", last")[0], row.tags.map((tag) => tag.word)])).toEqual([["The lamp will not light", "once on devbox", [expect.stringMatching(/^filed last by .+ in .+'s garden$/), "on devbox, running Tend compose-test.1", "runs stand-in-devbox", "after lamp.light was refused"]]])
     expect(both.map((row) => [row.title, row.end.split(", last")[0]])).toEqual([["The lamp will not light", "twice on devbox and the machine you sit at"]])
     expect(onDevboxOnly.map((row) => [row.group, row.title, row.end.split(", last")[0]])).toEqual([["Reported", "The lamp will not light", "once on devbox"]])
-    expect(cut.map((row) => [row.group, row.title, row.end.split(", last")[0]!.split(": ")[0]])).toEqual([
+    expect(cut.map((row) => [row.group, row.title, row.end.split(", last")[0]!.replace(/^since [^:]+: /, "")])).toEqual([
       ["Reported", "The lamp will not light", "twice on devbox and the machine you sit at"],
-      ["Machines not read", "devbox could not be read", "since just now"],
+      ["Machines not read", "devbox could not be read", "the link to devbox is down, so it got no answer"],
     ])
   })
 })

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, getTendy, refused, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, getTendy, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import upkeep from "./index"
+import { FAR_READ_MS } from "./reports"
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -155,6 +156,18 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
       ["moss", "upkeep.here", { since: 1 }],
     ])
     expect(rowsOf(g).map((row) => row.title)).toEqual(["The lamp flickers", "The lamp hums"])
+  })
+
+  test("a machine that does not answer within 20 s reads as not read, and the machine that answers is read", async () => {
+    const { g, on } = bench()
+    on("moss", "Bracken")
+    const pressed = g.press(g.home)
+    const quietMoss: Tend = { ...pressed, onMachine: async (machine) => (machine === "moss" ? new Promise<Answer>(() => {}) : done("here", { machine, build: "garden.1", newest: 0, rows: [] })) }
+    const reports = upkeep.publishes.find((one) => one.name === "reports")!
+    const reading = reports.read(quietMoss, {})
+    await g.advance(FAR_READ_MS)
+    const read = (await reading) as { readonly items: readonly Row[] }
+    expect([FAR_READ_MS, read.items.map((row) => [row.group, row.title, row.end])]).toEqual([20_000, [["Machines not read", "moss could not be read", "since just now: moss did not answer within 20 s, so it is not read"]]])
   })
 
   test("with the link to moss down, a filing on moss is still reported, and fern names moss as not read and keeps its last-read rows until it is read again", async () => {

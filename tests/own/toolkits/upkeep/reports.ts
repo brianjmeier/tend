@@ -1,4 +1,4 @@
-import { decodeWith, nullable, placeWordsOf, struct, text, whole, list, type Answer, type Json, type Tend } from "tend"
+import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, versionOfBuild, whole, type Answer, type Json, type Tend } from "tend"
 
 import { foldedOn } from "./fold"
 import { here, kept, type Filing, type Kept } from "./record"
@@ -7,6 +7,8 @@ import { REPORTED, REPORTS_FROM, UNREAD } from "./words"
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+
+export const FAR_READ_MS = 20_000
 
 type Unread = { readonly since: string; readonly why: string }
 
@@ -39,9 +41,35 @@ const answered = (machine: string, before: Seen, answer: Answer, at: string): Se
 
 type Machine = { readonly machine: string; readonly seen: Seen }
 
+const lateWords = (machine: string): string => `${placeWordsOf(machine)} did not answer within ${FAR_READ_MS / 1000} s, so it is not read`
+
+const answerFrom = async (tend: Tend, machine: string, newest: number): Promise<Answer> => {
+  const over = new AbortController()
+  const late = sleep(tend.world.clock, FAR_READ_MS, AbortSignal.any([tend.signal, over.signal])).then(
+    (): Answer => refused("unreachable", lateWords(machine)),
+    () => new Promise<Answer>(() => {}),
+  )
+  const asked = tend.onMachine(machine, "upkeep.here", { since: newest }).then(
+    (answer) => answer,
+    (error: unknown): Answer => refused("unreachable", `${placeWordsOf(machine)} did not answer: ${thrownWords(error)}`),
+  )
+  try {
+    return await Promise.race([asked, late])
+  } finally {
+    over.abort()
+  }
+}
+
+const machinesRead = (tend: Tend): readonly string[] => {
+  const entries = tend.roster().entries
+  const home = entries.find((entry) => entry.parent === null)
+  if (home === undefined || home.machine !== tend.machine) return [tend.machine]
+  return [...new Set(entries.map((entry): string => entry.machine))].sort()
+}
+
 const readOn = async (tend: Tend, machine: string, at: string): Promise<Machine> => {
   const before = seenOf(await tend.store.get(seenKey(machine)))
-  const answer = await tend.onMachine(machine, "upkeep.here", { since: before.newest })
+  const answer = await answerFrom(tend, machine, before.newest)
   const after = answered(machine, before, answer, at)
   await tend.store.put(seenKey(machine), after as unknown as Json)
   return { machine, seen: after }
@@ -109,7 +137,7 @@ const afterWords = (filing: Filing): readonly string[] => {
 const tagsOf = (filing: Filing | null): readonly string[] => {
   if (filing === null) return []
   const facts = filing.facts
-  return [`filed last by ${facts.name} in ${facts.gardenName}'s garden`, `on ${placeWordsOf(facts.machine)} at build ${facts.build}`, ...runsWords(filing), ...afterWords(filing)]
+  return [`filed last by ${facts.name} in ${facts.gardenName}'s garden`, `on ${placeWordsOf(facts.machine)}, running Tend ${versionOfBuild(facts.build)}`, ...runsWords(filing), ...afterWords(filing)]
 }
 
 const rowOf = (trouble: Trouble, now: number): Json => ({
@@ -149,8 +177,7 @@ const unreadRows = (machines: readonly Machine[], now: number): readonly Json[] 
 export const reportsOf = async (tend: Tend): Promise<Json> => {
   const now = tend.world.clock.now()
   const at = new Date(now).toISOString()
-  const names = [...new Set(tend.roster().entries.map((entry): string => entry.machine))].sort()
-  const machines = await Promise.all(names.map((machine) => readOn(tend, machine, at)))
+  const machines = await Promise.all(machinesRead(tend).map((machine) => readOn(tend, machine, at)))
   const unread = unreadRows(machines, now)
   const groups = unread.length === 0 ? [REPORTED] : [REPORTED, UNREAD]
   return { from: REPORTS_FROM, groups: groups.map((name) => ({ name, waits: false })), items: [...troublesIn(machines).map((trouble) => rowOf(trouble, now)), ...unread] }

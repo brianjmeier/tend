@@ -281,7 +281,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - Code on the reporter's own machine attaches who it is, its role and garden, the machine, the build, the program and model it runs on, and its last calls with how each ended, Upkeep's own calls left out.
 - The report is kept in Upkeep's store on that machine, `tests/own/toolkits/upkeep/shelf.ts`, so a down link never refuses it.
 - `tests/own/toolkits/upkeep/fold.ts` folds a report into one already kept: by the last refused or failed call whose first line the report quotes, with ids, numbers and times masked; else by its title, spacing and case aside. The machine is not part of it.
-- The source `upkeep.reports`, in `tests/own/toolkits/upkeep/reports.ts`, is read on the machine keeping Home. It reads each machine in the roster through `tend.onMachine` and `upkeep.here`, only what changed since it last read there, and joins the same trouble from every machine into one row: the title, how many times, on which machines, how long ago, and who filed last with what. A machine it cannot read is named, and its last-read rows stay.
+- The source `upkeep.reports`, in `tests/own/toolkits/upkeep/reports.ts`, reads every machine in the roster on the machine keeping Home, and only its own machine anywhere else. It reads each through `tend.onMachine` and `upkeep.here`, only what changed since it last read there, and joins the same trouble from every machine into one row: the title, how many times, on which machines, how long ago, and who filed last on which machine running which Tend version. A machine that refuses, or does not answer within 20 seconds, is named as not read, and its last-read rows stay.
 - The component `upkeep.reports` is one region showing that source.
 
 **What an agent still does.** It decides that something is Tend's trouble, and says what it tried, saw and expected.
@@ -291,7 +291,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 2. Point Tend at your folder, as for Greeting.
 3. In the settings of the garden that keeps the reports, choose `upkeep.reports` under "The board each role starts from here", or ask its Gardener to show it.
 
-**Know before you rely on it.** Nobody marks, tickets or closes a report yet: every row stays. A machine that never answers is read again each minute, with no time limit of Upkeep's own.
+**Know before you rely on it.** Nobody marks, tickets or closes a report yet: every row stays.
 
 ## The reader: comments read before the Fixer is told
 
