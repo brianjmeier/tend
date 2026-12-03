@@ -4,6 +4,7 @@ import { defineRole, defineToolkit, done, getTendy, refused, type Answer, type J
 import { garden, type Garden } from "tend/testing"
 
 import upkeep from "./index"
+import { EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, TROUBLES_KEPT, WORDS_CHARS } from "./bounds"
 import { FAR_READ_MS } from "./reports"
 
 const MINUTE = 60_000
@@ -19,6 +20,14 @@ const lamp = defineToolkit({
   tools: {
     light: { says: "Lights the lamp on a shelf.", input: { shelf: "number", holder: "string" }, onlyReads: false, call: async (tend, input) => refused("denied", STUCK(input.shelf, input.holder, new Date(tend.world.clock.now()).toISOString())) },
     peek: { says: "Looks at the shelf.", input: {}, onlyReads: true, call: async () => done("peeked", "the lamp is cold") },
+    snuff: {
+      says: "Snuffs the lamp.",
+      input: {},
+      onlyReads: false,
+      call: async () => {
+        throw new Error("the snuffer slipped off the wick")
+      },
+    },
   },
   listens: [],
   publishes: {},
@@ -30,7 +39,7 @@ const lamp = defineToolkit({
   ended: async () => {},
 })
 
-const BUILDER = defineRole({ id: "builder", tools: ["lamp.light", "lamp.peek"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const BUILDER = defineRole({ id: "builder", tools: ["lamp.light", "lamp.peek", "lamp.snuff"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 type Bench = { readonly g: Garden; readonly on: (machine: "fern" | "moss", name: string) => Tend }
 
@@ -63,6 +72,12 @@ const rowsOf = (g: Garden): readonly Row[] => {
   return read.items
 }
 
+const FIRST = "the first filing of this trouble on this machine"
+
+const joinedWords = (count: number): string => `joined ${count} earlier ${count === 1 ? "filing" : "filings"} of this trouble on this machine`
+
+const reported = (machine: string, joined: string): Answer => done("reported", { machine, joined })
+
 const shown = (g: Garden) => rowsOf(g).map((row) => [row.group, row.title, row.end, row.tags.map((tag) => tag.word)])
 
 describe("upkeep.report, filed by a Tendy on its own machine", () => {
@@ -73,9 +88,9 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     await moss.call("lamp.peek", {})
     const answer = await moss.call("upkeep.report", filed("The lamp will not light", `It said: ${why}`))
     await g.advance(MINUTE)
-    expect(answer).toEqual(done("reported", { machine: "moss", number: 1, joined: 0 }))
+    expect(answer).toEqual(reported("moss", FIRST))
     expect(rowsOf(g).map((row) => row.reference)).toEqual([null])
-    expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Yarrow's garden", "running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
+    expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Home", "running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
   })
 
   test("the reports region is drawn as columns, the kind that shows each row's tags under its group", () => {
@@ -92,9 +107,9 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     const twice = shown(g)
     const third = await fern.call("upkeep.report", filed("Cannot light the lamp", await refusedThen(fern, 12, "t-0b77")))
     await g.advance(2 * HOUR)
-    expect([second, third]).toEqual([done("reported", { machine: "moss", number: 1, joined: 1 }), done("reported", { machine: "fern", number: 1, joined: 0 })])
+    expect([second, third]).toEqual([reported("moss", joinedWords(1)), reported("fern", FIRST)])
     expect(twice.map(([, title, end]) => [title, end])).toEqual([["The lamp will not light", "twice on moss, last a minute ago"]])
-    expect(shown(g).map(([, title, end, tags]) => [title, end, tags!.slice(0, 2)])).toEqual([["The lamp will not light", "3 times on fern and moss, last 2 hours ago", ["filed last by Sorrel in Yarrow's garden", "on fern, running Tend garden.1"]]])
+    expect(shown(g).map(([, title, end, tags]) => [title, end, tags!.slice(0, 2)])).toEqual([["The lamp will not light", "3 times on fern and moss, last 2 hours ago", ["filed last by Sorrel in Home", "on fern, running Tend garden.1"]]])
   })
 
   test("reports with no refusal quoted fold only when their titles match, and Upkeep's own calls are never among the calls a report quotes", async () => {
@@ -105,10 +120,10 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     const same = await moss.call("upkeep.report", filed("the lamp   HUMS", "it hums louder"))
     const other = await moss.call("upkeep.report", filed("The lamp flickers", "it flickers"))
     await g.advance(MINUTE)
-    expect([empty.kind, quoting, same, other]).toEqual(["refused", done("reported", { machine: "moss", number: 1, joined: 0 }), done("reported", { machine: "moss", number: 1, joined: 1 }), done("reported", { machine: "moss", number: 2, joined: 0 })])
-    expect(rowsOf(g).map((row) => [row.id, row.title, row.end])).toEqual([
-      ["words:the lamp hums", "The lamp hums", "twice on moss, last a minute ago"],
-      ["words:the lamp flickers", "The lamp flickers", "once on moss, last a minute ago"],
+    expect([empty.kind, quoting, same, other]).toEqual(["refused", reported("moss", FIRST), reported("moss", joinedWords(1)), reported("moss", FIRST)])
+    expect(rowsOf(g).map((row) => [row.title, row.end])).toEqual([
+      ["The lamp hums", "twice on moss, last a minute ago"],
+      ["The lamp flickers", "once on moss, last a minute ago"],
     ])
   })
 
@@ -130,6 +145,52 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
       "line 2 of the report's evidence is empty: leave it out, or give [] when you saw no lines",
     ])
     expect(rowsOf(g)).toEqual([])
+  })
+
+  test("a failed call the report quotes reads as failed, not was failed", async () => {
+    const { g, on } = bench()
+    const moss = on("moss", "Bracken")
+    const snuffed = await moss.call("lamp.snuff", {})
+    const why = snuffed.kind === "refused" ? snuffed.refusal.why.split("\n")[0]! : "it went well"
+    await moss.call("upkeep.report", filed("The snuffer slips", `It said: ${why}`))
+    await g.advance(MINUTE)
+    expect(shown(g).map(([, , , tags]) => tags!.at(-1))).toEqual(["after lamp.snuff failed"])
+  })
+
+  test("each word field over its length and evidence over its count are refused in words that give the limit, and nothing is kept", async () => {
+    const { g, on } = bench()
+    const moss = on("moss", "Bracken")
+    const overs = [{ title: "t".repeat(TITLE_CHARS + 1) }, { tried: "x".repeat(WORDS_CHARS + 1) }, { happened: "x".repeat(WORDS_CHARS + 1) }, { expected: "x".repeat(WORDS_CHARS + 1) }, { evidence: Array.from({ length: EVIDENCE_LINES + 1 }, () => "a line") }, { evidence: ["fine", "x".repeat(EVIDENCE_CHARS + 1)] }]
+    const whys = await Promise.all(
+      overs.map(async (over) => {
+        const answer = await moss.call("upkeep.report", { ...filed("The lamp hums", "x"), ...over })
+        return answer.kind === "refused" ? answer.refusal.why : answer.kind
+      }),
+    )
+    await g.advance(MINUTE)
+    expect([TITLE_CHARS, WORDS_CHARS, EVIDENCE_LINES, EVIDENCE_CHARS]).toEqual([120, 1000, 10, 500])
+    expect(whys).toEqual([
+      "the report's title is 121 characters, over the 120 Upkeep keeps: shorten it",
+      "the report's tried is 1001 characters, over the 1000 Upkeep keeps: shorten it",
+      "the report's happened is 1001 characters, over the 1000 Upkeep keeps: shorten it",
+      "the report's expected is 1001 characters, over the 1000 Upkeep keeps: shorten it",
+      "the report's evidence has 11 lines, over the 10 Upkeep keeps: give only the lines that show the trouble",
+      "line 2 of the report's evidence is 501 characters, over the 500 Upkeep keeps: shorten it",
+    ])
+    expect(rowsOf(g)).toEqual([])
+  })
+
+  test("a machine keeps 200 troubles, and past that the one not filed for longest goes", async () => {
+    const { g, on } = bench()
+    const moss = on("moss", "Bracken")
+    await Array.from({ length: TROUBLES_KEPT + 1 }, (_, at) => at).reduce(async (before, at) => {
+      await before
+      await moss.call("upkeep.report", filed(`Trouble ${at}`, "x"))
+      await g.advance(1_000)
+    }, Promise.resolve())
+    const here = await g.press(g.home).onMachine("moss" as never, "upkeep.here", { since: 0 })
+    const titles = here.kind === "done" ? (here.done["here"] as { readonly rows: readonly { readonly title: string }[] }).rows.map((row) => row.title) : []
+    expect([TROUBLES_KEPT, titles.length, titles.includes("Trouble 0"), titles.includes("Trouble 1"), titles.includes("Trouble 200")]).toEqual([200, 200, false, true, true])
   })
 
   test("the person's press and a Tendy asking for upkeep.here are refused in words, and nothing is kept", async () => {
@@ -167,7 +228,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     const { g, on } = bench()
     on("moss", "Bracken")
     const pressed = g.press(g.home)
-    const quietMoss: Tend = { ...pressed, onMachine: async (machine) => (machine === "moss" ? new Promise<Answer>(() => {}) : done("here", { machine, build: "garden.1", newest: 0, rows: [] })) }
+    const quietMoss: Tend = { ...pressed, onMachine: async (machine) => (machine === "moss" ? new Promise<Answer>(() => {}) : done("here", { newest: 0, rows: [] })) }
     const reports = upkeep.publishes.find((one) => one.name === "reports")!
     const reading = reports.read(quietMoss, {})
     await g.advance(FAR_READ_MS)
@@ -185,11 +246,57 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     await g.advance(MINUTE)
     const down = shown(g)
     await g.advance(MINUTE)
-    expect(whileDown).toEqual(done("reported", { machine: "moss", number: 1, joined: 1 }))
+    expect(whileDown).toEqual(reported("moss", joinedWords(1)))
     expect(down.map(([group, title, end]) => [group, title, end])).toEqual([
       ["Reported", "The lamp hums", "once on moss, last 2 minutes ago"],
       ["Machines not read", "moss could not be read", "since just now: the fake garden broke this once, as it was told to"],
     ])
     expect(shown(g).map(([group, title, end]) => [group, title, end])).toEqual([["Reported", "The lamp hums", "twice on moss, last 2 minutes ago"]])
+  })
+
+  test("only what the board draws crosses: per trouble its key, title, count and times, and the latest filer's name, garden, Tend version, program, model and the call before, with no words of the report and no other calls", async () => {
+    const { on, g } = bench()
+    const moss = on("moss", "Bracken")
+    const why = await refusedThen(moss, 41, "t-4f2a")
+    await moss.call("lamp.peek", {})
+    await moss.call("upkeep.report", { title: "The lamp will not light", tried: "I lit the Acme Corp lamp.", happened: `It said: ${why}`, expected: "The privileged memo lit.", evidence: ["matter ACME-2291"] })
+    const here = await g.press(g.home).onMachine("moss" as never, "upkeep.here", { since: 0 })
+    const answered = here.kind === "done" ? (here.done["here"] as { readonly newest: number; readonly rows: readonly Json[] }) : null
+    const row = answered?.rows[0] as { readonly [field: string]: Json }
+    const said = JSON.stringify(answered)
+    expect([Object.keys(answered ?? {}).sort(), Object.keys(row).sort(), row["latest"]]).toEqual([
+      ["newest", "rows"],
+      ["count", "firstAt", "key", "lastAt", "latest", "revision", "title"],
+      { name: "Bracken", garden: "Home", version: "garden.1", runs: { program: "lamp", model: "wick-2" }, after: { call: "lamp.light", outcome: "refused" } },
+    ])
+    expect(["Acme", "privileged", "ACME", "shelf", "t-4f2a", "peek"].filter((word) => said.includes(word))).toEqual([])
+  })
+
+  test("a machine whose Tendies have all left is still read, so its troubles stay on the board", async () => {
+    const { g, on } = bench()
+    const moss = on("moss", "Bracken")
+    await moss.call("upkeep.report", filed("The lamp hums", "x"))
+    await g.advance(MINUTE)
+    const left = getTendy(g.roster.roster(), moss.caller.kind === "tendy" ? moss.caller.who.tendy : g.home)!
+    g.roster.put({ ...left, machine: "fern" as never })
+    await g.advance(MINUTE)
+    expect([g.record().ranOn.at(-1)?.machine, shown(g).map(([group, title, end]) => [group, title, end])]).toEqual(["moss", [["Reported", "The lamp hums", "once on moss, last 2 minutes ago"]]])
+  })
+
+  test("a machine whose store starts its revisions again is read again from the start, and its old rows go", async () => {
+    const { g } = bench()
+    const crossing = (title: string, revision: number): Json => ({ key: "0".repeat(63) + String(revision), revision, title, count: 1, firstAt: "2026-12-02T09:00:00.000Z", lastAt: "2026-12-02T09:00:00.000Z", latest: { name: "Bracken", garden: "Home", version: "garden.1", runs: null, after: null } })
+    const answers: readonly Answer[] = [
+      done("here", { newest: 2, rows: [crossing("The lamp hums", 1), crossing("The lamp flickers", 2)] }),
+      done("here", { newest: 1, rows: [] }),
+      done("here", { newest: 1, rows: [crossing("The wick is new", 1)] }),
+    ]
+    const asked: Json[] = []
+    const pressed = g.press(g.home)
+    const scripted: Tend = { ...pressed, roster: () => ({ ...pressed.roster(), entries: pressed.roster().entries.map((entry) => ({ ...entry, machine: "fern" as never })) }), onMachine: async (machine, _call, input) => (asked.push(input as Json), machine === "fern" ? answers[asked.length - 1]! : done("here", { newest: 0, rows: [] })) }
+    const reports = upkeep.publishes.find((one) => one.name === "reports")!
+    await reports.read(scripted, {})
+    const again = (await reports.read(scripted, {})) as { readonly items: readonly Row[] }
+    expect([asked, again.items.map((row) => row.title)]).toEqual([[{ since: 0 }, { since: 2 }, { since: 0 }], ["The wick is new"]])
   })
 })

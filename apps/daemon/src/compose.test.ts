@@ -13667,11 +13667,11 @@ export default defineToolkit({
     const cut = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.some((row) => row.group === "Machines not read"))
     await pair.stop()
     expect([onDevbox, onHome, whileCut]).toEqual([
-      { kind: "done", done: { reported: { machine: "devbox", number: 1, joined: 0 } } },
-      { kind: "done", done: { reported: { machine: "local", number: 1, joined: 0 } } },
-      { kind: "done", done: { reported: { machine: "devbox", number: 1, joined: 1 } } },
+      { kind: "done", done: { reported: { machine: "devbox", joined: "the first filing of this trouble on this machine" } } },
+      { kind: "done", done: { reported: { machine: "local", joined: "the first filing of this trouble on this machine" } } },
+      { kind: "done", done: { reported: { machine: "devbox", joined: "joined 1 earlier filing of this trouble on this machine" } } },
     ] as never)
-    expect(first.map((row) => [row.title, row.end.split(", last")[0], row.tags.map((tag) => tag.word)])).toEqual([["The lamp will not light", "once on devbox", [expect.stringMatching(/^filed last by .+ in .+'s garden$/), "running Tend compose-test.1", "runs stand-in-devbox", "after lamp.light was refused"]]])
+    expect(first.map((row) => [row.title, row.end.split(", last")[0], row.tags.map((tag) => tag.word)])).toEqual([["The lamp will not light", "once on devbox", [expect.stringMatching(/^filed last by .+ in Home$/), "running Tend compose-test.1", "runs stand-in-devbox", "after lamp.light was refused"]]])
     expect(both.map((row) => [row.title, row.end.split(", last")[0]])).toEqual([["The lamp will not light", "twice on devbox and the machine you sit at"]])
     expect(onDevboxOnly.map((row) => [row.group, row.title, row.end.split(", last")[0]])).toEqual([["Reported", "The lamp will not light", "once on devbox"]])
     expect(cut.map((row) => [row.group, row.title, row.end.split(", last")[0]!.replace(/^since [^:]+: /, "")])).toEqual([

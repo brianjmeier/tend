@@ -23,7 +23,9 @@ export const foldedOn = (report: Words, calls: readonly Call[]): Call | null => 
   return [...calls].reverse().find(quotes) ?? null
 }
 
-export const foldOf = (report: Words, calls: readonly Call[]): string => {
+export const foldWords = (report: Words, calls: readonly Call[]): string => {
   const found = foldedOn(report, calls)
   return found === null ? `words:${spaced(report.title)}` : `call:${found.call}:${troubled(found)}`
 }
+
+export const foldOf = foldWords
