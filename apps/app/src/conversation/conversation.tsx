@@ -30,7 +30,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
+import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
@@ -729,6 +729,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const cutOff = (interruptedTurn && tendy.state.kind === "idle") || tendy.state.kind === "stoppedByDaemon"
   const offered = offers.continueTurns && cutOff && asks.length === 0 && boxAnswer === null && nothingOnTheWay
+  const carriedOn = carryOnOf({ going: goingOn, offered, press: () => void carryOn() })
 
   const boxed = (command: ComposerCommand) => {
     if (command.kind === "send") return send("now")
@@ -856,7 +857,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             ) : null}
             {tendy.state.kind === "stoppedByDaemon" ? (
               <p role="status" data-stopped-by-daemon="" className="m-0 pt-2 text-meta text-muted">
-                {offered && held.draft.trim() === "" && held.files.length === 0 ? STOPPED_CONTINUE : STOPPED_WRITE}
+                {continueShows(carriedOn, held.draft, held.files) ? STOPPED_CONTINUE : STOPPED_WRITE}
               </p>
             ) : null}
             <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />
@@ -892,7 +893,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               }
               routeRefusal={routeRefusal}
               stop={stopper.stop}
-              carryOn={carryOnOf({ going: goingOn, offered, press: () => void carryOn() })}
+              carryOn={carriedOn}
               commands={commandsOf(hosting, offers)}
               tendies={data.tendies.filter(isListed)}
               own={tendy.id}
