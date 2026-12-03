@@ -1013,6 +1013,14 @@ flowchart TD
     Q230 ==> A230["Three verdicts asking for changes, then Upkeep holds the ticket"]
     Q230 --> B230["Three hand-ins, whatever the verdicts"]
     Q230 --> C230["Only its eight hours"]
+    Q231{"3 Dec: a third review finds Tend acting by itself on a guessed end. Patch again?"}
+    Q231 ==> A231["Narrow the rule: a guess is read only by the walk a refused turn starts"]
+    Q231 --> B231["Bound the retries of a held conversation"]
+    Q231 --> C231["Keep the hold with no end and add a press that frees an account"]
+    Q232{"3 Dec: what ends a guess that has passed?"}
+    Q232 ==> A232["A turn that ends well on the account, as a sign-in ends a signed-out hold"]
+    Q232 --> B232["Nothing: only a newer refusal replaces it"]
+    Q232 --> C232["Time: a day after it passed"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

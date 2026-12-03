@@ -1,5 +1,6 @@
 ID: AFTER-272
-Status: ready-for-agent
+Status: done
+Landed: 086a5674e1
 Type: bug
 Created: 2026-12-03
 Project: upkeep
@@ -16,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: Failing first. In the ledger's test: a limit refusal with no reset on an account with no declared reset is held until one hour on, not without end. In the routing's test: with the first account spent and the second held that way, a refusal on the first moves to the third; an hour later the same refusal moves to the second. In Settings' test the words name the time. A reviewer reads it before it lands, since it changes what moves a Tendy.
 
 - 3 Dec, 13:09: filed on his word (FD-R535).
+- 3 Dec, 15:53 (FD-R541): on main as 086a5674e1, after seven rounds and four independent reviews. What is so now, and it is not what **What** above says: a limit that named no reset is kept as a guess, one hour on. A guess is read in one place, the walk a refused turn starts (and a pin): after the hour the map may try the account again, once per walk. Nothing Tend does by its own clock or on a warning follows a guess: a held conversation waits for the person, as before. A turn that ends well on the account ends its passed guesses, as a sign-in ends a signed-out hold. A hold kept with no end by an older build reads as ended. Settings and every hold say "no end known" where they said "checking until it answers", and name no time. Whether a conversation is held is a fact the router passes to the decision, no longer worked out from the account's holds. What is kept under `models/marks` is the shape the build before keeps; guesses sit under `models/guesses`, so a step back to that build reads everything but the guess. What is left: AFTER-274.
