@@ -185,7 +185,7 @@ const childEnv = (cmd: Command): Record<string, string> => Object.fromEntries(cm
 
 const notStarted = (why: string): Output => ({ exit: { kind: "not-started", why }, stdout: new Uint8Array(), stderr: new Uint8Array() })
 
-const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
+export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
   if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
   const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"] })
   const exit = exited(child)
@@ -202,9 +202,8 @@ const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
   return new Promise<Output>((resolve, reject) => {
     const aborted = (): void => {
       child.kill("SIGTERM")
-      const late = setTimeout(() => child.kill("SIGKILL"), RUN_STOP_GRACE_MS)
-      late.unref()
-      void exit.then(() => clearTimeout(late))
+      const late = timers.setTimeout(() => child.kill("SIGKILL"), RUN_STOP_GRACE_MS)
+      void exit.then(() => timers.clearTimeout(late))
       reject(signal.reason)
     }
     signal.addEventListener("abort", aborted, { once: true })
@@ -214,8 +213,6 @@ const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
     })
   })
 }
-
-export const realRun = (_timers: Timers): Processes["run"] => runOf
 
 const signalGroup = (pgid: number): boolean => {
   if (!Number.isSafeInteger(pgid) || pgid <= 1) return false
@@ -345,7 +342,7 @@ const realProcesses = (boot: number): Processes => {
     return { kind: "started", child, group }
   }
   return {
-    run: runOf,
+    run: realRun(realClock),
     group: async (cmd) => {
       const started = await start(cmd, false)
       if (started.kind !== "started") return started
