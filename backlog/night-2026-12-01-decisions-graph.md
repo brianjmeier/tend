@@ -839,6 +839,23 @@ flowchart TD
     Q184{"2 Dec: a closed ticket names the commit that fixed it. Where is it closed?"}
     Q184 ==> A184["In the commit after the fix, in the same push"]
     Q184 --> B184["In the fix's own commit, which cannot name itself"]
+    Q185{"2 Dec: every report crossed machines whole, with its words and its last calls. What crosses?"}
+    Q185 ==> A185["Only what the board draws, under a digest key"]
+    Q185 --> B185["Everything, masked on the way"]
+    Q185 --> C185["Everything; his window already shows the linked machine's work"]
+    Q186{"2 Dec: a refusal that names a thing by a word makes two rows of one trouble. Mask names too?"}
+    Q186 ==> A186["No: splitting is the safe side and the keeper folds"]
+    Q186 --> B186["Mask every word that looks like a name"]
+    Q187{"2 Dec: the fix for a restarted store caught half the case, the same kind of finding twice. What now?"}
+    Q187 ==> A187["The invariant: a copy belongs to one life of the store, which carries an identity"]
+    Q187 --> B187["One more comparison"]
+    Q188{"2 Dec: may a toolkit make the daemon fetch with no Safety decision?"}
+    Q188 ==> A188["Yes: it moves no file and the daemon already fetches unasked"]
+    Q188 --> B188["Safety is asked each time"]
+    Q189{"2 Dec: nothing can check whether a landing is in his build. What does the board draw?"}
+    Q189 ==> A189["No such group until a build records its commit"]
+    Q189 --> B189["Fetch release tags into the daemon's clone"]
+    Q189 --> C189["Draw it, always saying it could not be checked"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

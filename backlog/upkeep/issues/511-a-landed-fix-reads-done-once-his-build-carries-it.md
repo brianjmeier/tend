@@ -22,3 +22,7 @@ On the bench: a landed ticket stays under Landed until the build's commit holds 
 ## Ref
 
 `design.md` section 2 and slice S6; `old-backlog.md` section 5.
+
+## Comments
+
+- 2 Dec, 23:25 (FD-R509): "Landed, not in your build" was taken out of the backlog board. Nothing can check it today: the daemon's clone has no tags (`--no-tags`), and the part after `+` in a build's name is a digest of the source tree, the lockfile and the toolchain (`apps/pack/src/digest.ts`), not a commit. First piece of this slice: the pack records the commit a build was made from and the SDK gives it; then the group comes back, asked by commit. Until then a done ticket with `Landed:` reads as done.

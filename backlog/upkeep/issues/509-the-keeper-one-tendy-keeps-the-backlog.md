@@ -26,3 +26,4 @@ On the bench: a folded report becomes a ticket; an ask shows under Waits on you 
 ## Comments
 
 - 2 Dec, 22:16 (FD-R503): a ticket written from a report masks the reporter's work names: a report attaches the last calls, and their words can hold real work data from a linked machine.
+- 2 Dec, 23:25 (FD-R506): the keeper gets a report's own words by asking the reporter on its machine. Only what the board draws crosses machines; the words, the calls and the earlier filings stay where they were filed. A way to retire a machine that is gone for good belongs here or to AFTER-248.

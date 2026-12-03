@@ -374,7 +374,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-503 — A refused far call says Home's machine, not `local` or `tools.run`](upkeep/issues/503-a-refused-far-call-says-homes-machine.md) | bug | in-review |
 | [UPK-504 — Upkeep sees the window as the person does, and takes notes drawn over it](upkeep/issues/504-upkeep-sees-the-window-and-takes-notes-drawn-over-it.md) | feature | todo |
 | [UPK-505 — No procedure's name in the unread, mail and tunnels words a person reads](upkeep/issues/505-no-procedures-name-in-the-unread-mail-and-tunnels-words.md) | bug | todo |
-| [UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row](upkeep/issues/506-a-tendy-on-any-machine-reports-trouble-with-tend.md) | feature | in-review |
+| [UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row](upkeep/issues/506-a-tendy-on-any-machine-reports-trouble-with-tend.md) | feature | done |
 | [UPK-507 — He opens the Upkeep garden and sees the whole backlog, by who must act next](upkeep/issues/507-he-opens-the-upkeep-garden-and-sees-the-whole-backlog.md) | feature | in-review |
 | [UPK-508 — One commit rewrites every Status line to the tracker's seven words](upkeep/issues/508-one-commit-rewrites-every-status-line-to-the-trackers-seven-words.md) | task | ready-for-agent |
 | [UPK-509 — The keeper: one Tendy keeps the backlog, and every ticket is in one state with one mover](upkeep/issues/509-the-keeper-one-tendy-keeps-the-backlog.md) | feature | ready-for-agent |

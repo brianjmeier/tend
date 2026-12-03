@@ -1,7 +1,8 @@
 # UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row
 
 ID: UPK-506
-Status: in-review
+Status: done
+Landed: d6fb3ace0b
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -26,3 +27,4 @@ Through the loader and a two-machine bench: a Builder on the linked machine repo
 ## Comments
 
 - 2 Dec, 22:05 (FD-R500): built on `brian/upkeep` through two rounds; the crossing is proved on two real daemons. Back with its builder for a third: each row drew its key in front of its title. The fix is general, in Tend.
+- 2 Dec, 23:25 (FD-R505 to FD-R507): on main as d6fb3ace0b, 26 commits, after two cold reads and five rounds. The toolkit is in `tests/own/toolkits/upkeep/`; it is not in his folder yet, since it needs a build with SDK interface 10 installed on both machines first (UPK-496). Left on purpose: a refusal that names a thing by a word splits one trouble into two rows; the fill for a later stored shape; the program's key in a tag (AFTER-246); `upkeep.here` offered to every Tendy (AFTER-247); a machine never read, or gone for good (AFTER-248).
