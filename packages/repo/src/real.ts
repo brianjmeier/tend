@@ -704,8 +704,10 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const folderOf = (remote: Remote): string | null => {
     if (remote.startsWith("/")) return remote
-    if (!remote.startsWith("file:///")) return null
-    return decodeURIComponent(new URL(remote).pathname)
+    if (!URL.canParse(remote)) return null
+    const address = new URL(remote)
+    const here = address.protocol === "file:" && (address.hostname === "" || address.hostname === "localhost")
+    return here ? decodeURIComponent(address.pathname) : null
   }
 
   const checkedOutAt = async (remote: Remote, signal: AbortSignal | null): Promise<boolean> => {
