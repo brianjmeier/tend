@@ -91,6 +91,21 @@ describe("decide on a reason", () => {
     expect(decide(standing, { kind: "wake" }, walk([first, second], true), { at: "2026-01-05T10:00:00.000Z", marks: [spentUntil(first, "2026-01-05T15:00:00.000Z"), guessed] })).toEqual({ kind: "move", to: second, why: { kind: "tried" } })
   })
 
+  test("held where the only end is a guess, it has no time to wake at, before the guess or after it", () => {
+    const guessed = markOf(accountOf(first), spent, NOW, [])
+    if (guessed === null) throw new Error("a limit leaves a mark")
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    expect([
+      decide(standing, refused, walk([first], true), { at: "2026-01-05T09:00:01.000Z", marks: [guessed] }),
+      decide(standing, { kind: "wake" }, walk([first], true), { at: "2026-01-05T09:30:00.000Z", marks: [guessed] }),
+      decide({ ...standing, route: second }, refused, walk([first, second], true), { at: "2026-01-05T09:30:00.000Z", marks: [guessed, { ...guessed, account: accountOf(second) }] }),
+    ]).toEqual([
+      { kind: "hold", until: null },
+      { kind: "hold", until: null },
+      { kind: "hold", until: null },
+    ])
+  })
+
   test("that left its own route free stays, for its retry to ask again", () => {
     const overloaded = { kind: "refused", refusal: { kind: "overloaded" } } as const
     expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null }, overloaded, walk([first], true), ledger())).toEqual({ kind: "stay" })
@@ -151,6 +166,13 @@ describe("decide on a warning", () => {
   test("with no other free rung, a warning leaves the Tendy where it is", () => {
     const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
     expect(decide(standing, { kind: "warned" }, handingOff([first, second]), ledger(spentUntil(second, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "stay" })
+  })
+
+  test("standing on the second account, a warning does not move it to the first once a guessed end there has passed", () => {
+    const guessed = markOf(accountOf(first), spent, NOW, [])
+    if (guessed === null) throw new Error("a limit leaves a mark")
+    const standing = { route: second, wanted: null, startedHere: false, warnedOff: null }
+    expect(decide(standing, { kind: "warned" }, handingOff([first, second]), { at: "2026-01-05T10:01:00.000Z", marks: [guessed] })).toEqual({ kind: "stay" })
   })
 
   test("the account a warning moved it off is not climbed back to", () => {

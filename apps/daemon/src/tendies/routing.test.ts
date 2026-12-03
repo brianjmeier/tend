@@ -424,6 +424,72 @@ describe("a warning near a limit", () => {
 })
 
 describe("a Tendy held with every rung spent", () => {
+  const budget: ModelRefusal = { kind: "spent", window: WindowName.spelled("budget"), resets: null, reason: "Budget has been exceeded" }
+
+  const refusingAll = (b: Bench, refusal: ModelRefusal): void => {
+    for (let turn = 0; turn < 40; turn += 1) b.program.play([refusedBy(refusal)])
+  }
+
+  const tally = async (b: Bench) => {
+    const rows = await b.rows()
+    return {
+      sends: b.program.deliveries().length,
+      launches: b.program.launches().length,
+      notes: rows.filter((row) => row.kind === "note" || row.kind === "switched").length,
+      fromTend: rows.filter((row) => row.kind === "mail" && row.from.kind === "tend").length,
+    }
+  }
+
+  const quietDay = async (b: Bench): Promise<void> => {
+    for (let hour = 0; hour < 24; hour += 1) {
+      b.fake.clock.advance(HOUR_MS)
+      await settle()
+    }
+  }
+
+  const writtenThreeTimesThenADay = async (refusal: ModelRefusal) => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    refusingAll(b, refusal)
+    for (const words of ["a", "b", "c"]) {
+      await b.say(words)
+      b.fake.clock.advance(HOUR_MS)
+      await settle()
+    }
+    const written = await tally(b)
+    await quietDay(b)
+    const after = [written, await tally(b), b.held()]
+    await b.stop()
+    return after
+  }
+
+  const once = { sends: 3, launches: 1, notes: 0, fromTend: 0 }
+
+  test("on one account where every limit names no reset, each of three messages an hour apart is sent once, and a day with nothing said sends, launches and notes nothing", async () => {
+    expect(await writtenThreeTimesThenADay(unnamed)).toEqual([once, once, { kind: "checking" }])
+  })
+
+  test("on one account whose key budget is spent with no reset, the same: three sends, and nothing at all by itself through the day", async () => {
+    expect(await writtenThreeTimesThenADay(budget)).toEqual([once, once, { kind: "checking" }])
+  })
+
+  test("on two accounts, then three, all spent with only guessed ends, one message walks the map once and nothing moves, launches, is noted or sent by itself through the day", async () => {
+    const days = []
+    for (const rungs of [[ONE, TWO], [ONE, TWO, THREE]]) {
+      const b = await bench([ladder("main", rungs, [BUILDER])], setups(...rungs))
+      refusingAll(b, unnamed)
+      await b.say("build it")
+      const ended = await tally(b)
+      await quietDay(b)
+      days.push([ended, await tally(b), b.held()])
+      await b.stop()
+    }
+    const walked = (accounts: number) => ({ sends: accounts, launches: accounts, notes: accounts - 1, fromTend: accounts - 1 })
+    expect(days).toEqual([
+      [walked(2), walked(2), { kind: "checking" }],
+      [walked(3), walked(3), { kind: "checking" }],
+    ])
+  })
+
   test("is held until the first rung frees, and the hold is dropped when its turn is asked again", async () => {
     const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
     b.program.play([refusedBy(spent)])
