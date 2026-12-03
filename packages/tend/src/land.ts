@@ -1,7 +1,7 @@
 import type { Answer } from "../../protocol/src/index"
 import { doneAll, refused } from "./answers"
 
-export const LANDED_BY_ITS_TENDY = "tend.land() sends the committed head of the calling Tendy's own worktree to the default branch of its garden's repository, as a fast-forward and never forced; no tool of Tend's offers it, so a toolkit that wants its Tendies to land gives them a tool of its own around it and decides who may call it; a toolkit's own hand, a listener and a supervisor hold no worktree and land nothing"
+export const LANDED_BY_ITS_TENDY = "tend.land() lands only in a toolkit's tool, called by the Tendy whose worktree lands: it sends that worktree's HEAD to the default branch of its garden's repository as a fast-forward, never forced. No tool of Tend's offers it, so a toolkit that wants its Tendies to land gives them a tool of its own and decides who may call it. A listener, the Tend a part's hander holds, a toolkit's own hand and a supervisor land nothing"
 
 export const PERSON_LANDS_NOTHING = "the person holds no worktree: a Tendy lands its own head, through a tool its toolkit gives it"
 
