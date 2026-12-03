@@ -4,7 +4,11 @@ const FIELD = /^(ID|Status|Created):[ \t]*(.*)$/
 
 const DAY = /^\d{4}-\d{2}-\d{2}/
 
-const TICKET_LINK = /\]\(([^)\s]+\/issues\/[^)\s]+\.md)\)/g
+const LINK = /\]\(([^()[\]\s]+)\)/g
+
+const ISSUES = "/issues/"
+
+const TICKET_END = ".md"
 
 type Field = "ID" | "Status" | "Created"
 
@@ -61,4 +65,9 @@ export const headerOf = (text: string): Header => {
   return { id, title: titleIn(lines, id), status: filled(fields.get("Status")), created: dayIn(fields.get("Created")) }
 }
 
-export const readmeOrder = (text: string): readonly string[] => [...new Set([...text.matchAll(TICKET_LINK)].map((found) => `backlog/${groupIn(found, 1)}`))]
+const isTicket = (target: string): boolean => {
+  const at = target.indexOf(ISSUES)
+  return at > 0 && target.endsWith(TICKET_END) && target.length > at + ISSUES.length + TICKET_END.length
+}
+
+export const readmeOrder = (text: string): readonly string[] => [...new Set([...text.matchAll(LINK)].map((found) => groupIn(found, 1)).filter(isTicket).map((target) => `backlog/${target}`))]
