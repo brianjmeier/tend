@@ -44,15 +44,10 @@ const STATE_WORDS = { signedIn: "signed in", signedOut: "signed out", unknown: "
 
 type Clock = { readonly now: number; readonly viewer: ViewerClock }
 
-const endWords = (spent: AccountSpent, clock: Clock): readonly string[] => {
-  if (spent.until === null) return ["no end known"]
-  const at = instantWords(Date.parse(spent.until), clock.now, clock.viewer)
-  return spent.end === "guessed" ? ["no end known", `tried again after ${at}`] : [`frees at ${at}`]
-}
-
 export const spentWords = (spent: AccountSpent, clock: Clock): string => {
   if (spent.window === SIGNED_OUT) return "Signed out · until you sign in"
-  return [limitKindWords(spent.window, spent.reason), ...endWords(spent, clock), ...(spent.reason === null ? [] : [spent.reason])].join(" · ")
+  const frees = spent.until === null ? "no end known" : `frees at ${instantWords(Date.parse(spent.until), clock.now, clock.viewer)}`
+  return [limitKindWords(spent.window, spent.reason), frees, ...(spent.reason === null ? [] : [spent.reason])].join(" · ")
 }
 
 const resetWords = (reset: DailyReset | null): string => (reset === null ? "Set daily reset" : `Resets daily ${reset.at} ${reset.zone}`)

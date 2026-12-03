@@ -9,8 +9,8 @@ const NOW = "2026-10-28T13:00:00Z"
 const LA = "America/Los_Angeles"
 
 describe("where a model choice landed", () => {
-  test("Landing.until tells an at-time from \"checking until it answers\" and \"until you sign in\"; an at-time renders on the person's clock", () => {
-    expect(untilWords({ kind: "checking" }, NOW, LA)).toBe("checking until it answers")
+  test("Landing.until tells an at-time from \"no end known\" and \"until you sign in\"; an at-time renders on the person's clock", () => {
+    expect(untilWords({ kind: "checking" }, NOW, LA)).toBe("no end known")
     expect(untilWords({ kind: "signIn" }, NOW, LA)).toBe("until you sign in")
     expect(untilWords({ kind: "at", at: "2026-10-28T14:10:00Z" }, NOW, "UTC")).toBe("free again at 14:10")
     expect(untilWords({ kind: "at", at: "2026-10-28T14:10:00Z" }, NOW, LA)).toBe("free again at 07:10")

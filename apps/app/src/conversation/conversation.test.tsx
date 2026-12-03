@@ -1778,7 +1778,7 @@ describe("a Tendy held with every rung of its ladder spent", () => {
     talking(hostingScript(HOSTING), REED, fixture(), [])
     await box()
     waited.push(document.querySelector("[data-waiting-for-agent]"))
-    expect(waited).toEqual(["Waiting for an agent: free again at 21:00", "Waiting for an agent: checking until it answers", "Waiting for an agent: until you sign in", null])
+    expect(waited).toEqual(["Waiting for an agent: free again at 21:00", "Waiting for an agent: no end known", "Waiting for an agent: until you sign in", null])
   })
 })
 

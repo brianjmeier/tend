@@ -502,18 +502,6 @@ describe("a Tendy held with every rung spent", () => {
     await b.stop()
   })
 
-  test("whose only end is a guess, it is held until the guess and then asked again there", async () => {
-    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
-    b.program.play([refusedBy(unnamed)])
-    await b.say("build it")
-    const held = b.held()
-    b.program.play([{ kind: "say", text: "tried again" }])
-    b.fake.clock.advance(HOUR_MS)
-    await settle()
-    expect([held, b.held(), routes(b.program), b.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "tried", at: stampOf(FAKE_START + HOUR_MS) }, null, [ONE], ["build it", "build it"]])
-    await b.stop()
-  })
-
   test("signed out, it is held until the person signs in; a spent limit with no reset is held while Tend checks", async () => {
     const out = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
     out.program.play([refusedBy({ kind: "signed-out" })])

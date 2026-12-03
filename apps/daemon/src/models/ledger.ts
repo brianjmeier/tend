@@ -1,4 +1,4 @@
-import type { At, Ending, ProgramName, Until } from "../../../../packages/protocol/src/index"
+import type { At, ProgramName } from "../../../../packages/protocol/src/index"
 import { WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { stampOf } from "../../../../packages/world/src/index"
 
@@ -45,11 +45,13 @@ export const parseReset = (window: string, at: string, zone: string): ParsedRese
   return { kind: "reset", reset: { window: name.id, at, zone } }
 }
 
+export type Ending = "known" | "guessed"
+
 export type Mark = { readonly account: Account; readonly window: WindowName; readonly until: At | null; readonly end: Ending; readonly reason: string | null }
 
 export type Ledger = { readonly at: At; readonly marks: readonly Mark[] }
 
-export type Free = { readonly at: At; readonly end: Ending }
+type Free = { readonly at: At; readonly end: Ending }
 
 export { stampOf }
 
@@ -83,8 +85,6 @@ export const worthATry = (ledger: Ledger, account: Account): boolean => {
   const free = freeAt(ledger, account)
   return free !== null && msOf(free.at) <= msOf(ledger.at)
 }
-
-export const untilOfFree = (free: Free): Until => (free.end === "guessed" ? { kind: "tried", at: free.at } : { kind: "at", at: free.at })
 
 const wallIn = (zone: string): ((instant: number) => number) => {
   const format = new Intl.DateTimeFormat("en-US", {

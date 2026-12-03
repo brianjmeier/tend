@@ -512,7 +512,7 @@ describe("pins", () => {
     const builder = tendy("builder-1")
     await models().pin(builder, BUILDER, picked(PI, null), PERSON)
     await models().mark({ program: PI, credential: { kind: "own" } }, spentAt("2026-01-05T11:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })).toEqual({ kind: "hold", until: { at: "2026-01-05T11:00:00.000Z", end: "known" } })
+    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })).toEqual({ kind: "hold", until: "2026-01-05T11:00:00.000Z" })
     fake.clock.advance(2 * 60 * 60_000)
     expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "wake" })).toEqual({ kind: "stay" })
   })
@@ -633,7 +633,7 @@ describe("pins", () => {
     expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toMatchObject({ kind: "move", to: first, why: { kind: "pinned" } })
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T11:00:00.000Z"))
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T10:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toEqual({ kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "known" } })
+    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
   })
 
   test("pinnable lists only the ladders the role's fence lets a pin name", async () => {
@@ -758,7 +758,15 @@ describe("the spent limit a Tendy's conversation shows", () => {
     expect(await movedTo({ ...standard(), listings: [{ program: PI, models: [large] }] })).toEqual({ kind: "spent", account: "one", limit: "five-hour window", frees: "2026-01-05T11:00:00.000Z", reason: null, then: { kind: "moved", to: "pi Acme Large" } })
   })
 
-  test("a limit with no known end frees at no time and is held checking until it answers, and an own sign-in is named by its program", async () => {
+  test("a limit whose end Tend guessed frees at no time and is held with no end known", async () => {
+    const { models } = await bench(standard())
+    const one = { program: CLAUDE, credential: home("one") }
+    await models().mark(one, spentAt(null))
+    models().refusedOn(tendy("builder-1"), one, spentAt(null))
+    expect([models().limit(tendy("builder-1"), first), models().land(tendy("builder-1"), first).until]).toMatchObject([{ frees: null, then: { kind: "held", until: { kind: "checking" } } }, { kind: "checking" }])
+  })
+
+  test("a limit with no known end frees at no time and is held with no end known, and an own sign-in is named by its program", async () => {
     const { models } = await bench(standard())
     const own = { program: CLAUDE, credential: { kind: "own" } as Credential }
     const spend: ModelRefusal = { kind: "spend-limit" }

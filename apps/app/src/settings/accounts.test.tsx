@@ -43,7 +43,7 @@ const STARTING: readonly ProgramAccounts[] = [
     underWay: [],
     accounts: [
       { kind: "own", spent: null },
-      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, end: "known", reason: null } },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, reason: null } },
     ],
   },
   {
@@ -55,7 +55,7 @@ const STARTING: readonly ProgramAccounts[] = [
     accounts: [
       { kind: "own", spent: null },
       { kind: "tag", name: "team", reset: { at: "09:00", zone: "Europe/Berlin" }, spent: null },
-      { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", end: "known", reason: "budget exceeded" } },
+      { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
     ],
   },
   { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
@@ -146,12 +146,8 @@ const press = (element: HTMLElement): Promise<void> => act(async () => void fire
 const key = (element: HTMLElement, name: string): Promise<void> => act(async () => void fireEvent.keyDown(element, { key: name }))
 
 describe("a machine's accounts (from AccountSettings.tsx)", () => {
-  test("a spent account with no end says no end is known", () => {
-    expect(spentWords({ window: "spend_limit", until: null, end: "known", reason: null }, { now: 0, viewer: TEST_VIEWER })).toBe("spend-limit limit · no end known")
-  })
-
-  test("a spent account whose end Tend guessed says no end is known and when it is tried again, never that it frees", () => {
-    expect(spentWords({ window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "guessed", reason: null }, { now: NOW, viewer: TEST_VIEWER })).toBe("five-hour window · no end known · tried again after 11:00 AM")
+  test("a spent account with no end, a guessed one among them, says no end is known and names no time", () => {
+    expect([spentWords({ window: "spend_limit", until: null, reason: null }, { now: 0, viewer: TEST_VIEWER }), spentWords({ window: "five_hour", until: null, reason: null }, { now: NOW, viewer: TEST_VIEWER })]).toEqual(["spend-limit limit · no end known", "five-hour window · no end known"])
   })
 
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
@@ -293,7 +289,7 @@ describe("a machine's accounts draw each program's mark", () => {
 const PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
 const DEVICE_PAGE = "https://sign-in.example.test/codex/device"
 const CODEX = ProgramName.spelled("work-codex")
-const SIGNED_OUT: AccountSpent = { window: "signed_out", until: null, end: "known", reason: null }
+const SIGNED_OUT: AccountSpent = { window: "signed_out", until: null, reason: null }
 
 const SIGNING_IN: readonly ProgramAccounts[] = [
   {

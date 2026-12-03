@@ -1,11 +1,11 @@
 import { sameRoute, type Credential, type Route } from "../../../../../packages/programs/src/index"
-import { accountOf, freeAt, isFree, sameAccount, type Account, type Free, type Ledger } from "../ledger"
+import { accountOf, isFree, knownFreeAt, sameAccount, type Account, type Ledger } from "../ledger"
 import { fencedBy, type Fence, type Ladder, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
-import type { KeptRefusal } from "../../../../../packages/protocol/src/index"
+import type { At, KeptRefusal } from "../../../../../packages/protocol/src/index"
 
 type Standing = Omit<WalkStanding, "wanted">
 
-type Decision = { readonly kind: "stay" } | { readonly kind: "move"; readonly to: Route; readonly why: Why } | { readonly kind: "hold"; readonly until: Free | null }
+type Decision = { readonly kind: "stay" } | { readonly kind: "move"; readonly to: Route; readonly why: Why } | { readonly kind: "hold"; readonly until: At | null }
 
 type OnRefusal = KeptRefusal<Credential>
 
@@ -37,7 +37,7 @@ export const ladderWalkOf = (ladder: Ladder, fence: Fence, has: (account: Accoun
 
 const STAY: Decision = { kind: "stay" }
 
-const earliest = (ends: readonly Free[]): Free | null => ends.reduce<Free | null>((first, end) => (first === null || Date.parse(end.at) < Date.parse(first.at) ? end : first), null)
+const earliest = (ends: readonly At[]): At | null => ends.reduce<At | null>((first, end) => (first === null || Date.parse(end) < Date.parse(first) ? end : first), null)
 
 const onRefusalRoute = (walk: LadderWalk, current: Route): boolean => {
   const onRefusal = walk.onRefusal
@@ -57,7 +57,7 @@ export const decideOnLadder = (standing: Standing, event: RoutingEvent, walk: La
     const rank = walk.rungs.findIndex((rung) => sameAccount(accountOf(rung), accountOf(route)))
     return rank < 0 ? walk.rungs.length : rank
   }
-  const spentEnds = [...walk.rungs, current].filter((route) => !free(route)).map((route) => freeAt(ledger, accountOf(route))).filter((end) => end !== null)
+  const spentEnds = [...walk.rungs, current].filter((route) => !free(route)).map((route) => knownFreeAt(ledger, accountOf(route))).filter((end) => end !== null)
   const hold: Decision = { kind: "hold", until: earliest(spentEnds) }
   const best = walk.rungs.find((rung) => free(rung) && !warnedOff(rung)) ?? null
   const movedUp: Decision = best === null ? hold : { kind: "move", to: best, why: { kind: "freed" } }

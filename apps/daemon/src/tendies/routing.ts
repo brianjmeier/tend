@@ -1,7 +1,7 @@
 import type { RoleId, TendyId, Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { accountOf, RETRIES_PER_TURN, sameAccount, timer, untilOfFree, type Account, type Free, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
+import { accountOf, RETRIES_PER_TURN, sameAccount, timer, type Account, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
@@ -47,7 +47,6 @@ const because = (from: Route, to: Route, why: Why, names: RouteNames): string =>
   if (why.kind === "warned") return `${routeWords(from, names)} nearly reached its usage limit`
   if (why.kind === "returned") return "it goes back after the refusal"
   if (why.kind === "freed") return `${routeWords(to, names)} is free again`
-  if (why.kind === "tried") return `${routeWords(to, names)} is tried again, as no end of its limit is known`
   return "its pin changed"
 }
 
@@ -87,8 +86,8 @@ export const routing = (options: RoutingOptions): Routing => {
     touched()
   }
 
-  const untilOf = (tendy: TendyId, free: Free | null): Until => {
-    if (free !== null) return untilOfFree(free)
+  const untilOf = (tendy: TendyId, at: string | null): Until => {
+    if (at !== null) return { kind: "at", at }
     return lastRefusal.get(tendy)?.kind === "signed-out" ? { kind: "signIn" } : { kind: "checking" }
   }
 
@@ -171,7 +170,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const act = (tendy: TendyId, from: Route, decision: Decision): void => {
     if (decision.kind === "hold") {
       holding(tendy, untilOf(tendy, decision.until))
-      if (decision.until !== null) ticking.at(tendy, "wake", decision.until.at)
+      if (decision.until !== null) ticking.at(tendy, "wake", decision.until)
       return
     }
     holding(tendy, null)

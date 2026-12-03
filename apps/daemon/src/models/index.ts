@@ -5,7 +5,6 @@ import {
   CardId,
   CREDENTIAL_WORDS,
   decodeWith,
-  ending,
   expectRecord,
   filledSince,
   flag,
@@ -24,6 +23,7 @@ import {
   text,
   union,
   whole,
+  words as wordsOf,
   type Answer,
   type At,
   type Decoder,
@@ -52,7 +52,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, freeAt as freeAtOn, knownFreeAt, markOf, sameAccount, SIGNED_OUT, stampOf, stillHolds, untilOfFree, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, knownFreeAt, markOf, sameAccount, SIGNED_OUT, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Ending, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -144,7 +144,7 @@ const credential = union<Credential>({ home: { name: CredentialName }, tag: { na
 
 const account = struct<Account>({ program: ProgramName, credential })
 
-const mark = filledSince({ end: "known" }, struct<Mark>({ account, window: WindowName, until: nullable(at), end: ending, reason: nullable(text) }))
+const mark = filledSince({ end: "known" }, struct<Mark>({ account, window: WindowName, until: nullable(at), end: wordsOf<Ending>(["known", "guessed"]), reason: nullable(text) }))
 
 const reset = struct<Reset>({ window: WindowName, at: text, zone: text })
 
@@ -463,8 +463,8 @@ export const models = (options: ModelsOptions): Models => {
   const serving = (garden: TendyId, role: RoleId): LadderName | null => served(garden, role).accounts?.name ?? null
 
   const untilOf = (from: Route, reason: LandingReason): Until => {
-    const free = freeAtOn(ledger(), accountOf(from))
-    if (free !== null) return untilOfFree(free)
+    const free = knownFreeAt(ledger(), accountOf(from))
+    if (free !== null) return { kind: "at", at: free }
     return reason === "signedOut" ? { kind: "signIn" } : { kind: "checking" }
   }
 
@@ -503,7 +503,7 @@ export const models = (options: ModelsOptions): Models => {
     const found = marks().find((one) => sameAccount(one.account, heard.account) && one.window === window)
     if (found === undefined || (found.until !== null && Date.parse(found.until) <= world.clock.now())) return null
     const reason = heard.refusal.kind === "spent" ? heard.refusal.reason : null
-    const until: Until = found.until === null ? { kind: "checking" } : untilOfFree({ at: found.until, end: found.end })
+    const until: Until = found.until === null || found.end === "guessed" ? { kind: "checking" } : { kind: "at", at: found.until }
     return {
       kind: "spent",
       account: heard.account.credential.kind === "own" ? words.program(gardenOf(tendy), heard.account.program) : heard.account.credential.name,

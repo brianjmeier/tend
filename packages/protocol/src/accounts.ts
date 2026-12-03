@@ -3,11 +3,7 @@ import { ProgramName, SettingId } from "./ids"
 
 export type HomeState = "signedIn" | "signedOut" | "unknown"
 
-export type Ending = "known" | "guessed"
-
-export const ending = words<Ending>(["known", "guessed"])
-
-export type AccountSpent = { readonly window: string; readonly until: At | null; readonly end: Ending; readonly reason: string | null }
+export type AccountSpent = { readonly window: string; readonly until: At | null; readonly reason: string | null }
 
 export type DailyReset = { readonly at: string; readonly zone: string }
 
@@ -54,7 +50,7 @@ export type SignInUnderWay = { readonly account: SignInAccount; readonly started
 
 export type SettingOn = { readonly machine: string; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 
-const accountSpent = filledSince({ end: "known" }, struct<AccountSpent>({ window: text, until: nullable(at), end: ending, reason: nullable(text) }))
+const accountSpent = struct<AccountSpent>({ window: text, until: nullable(at), reason: nullable(text) })
 
 export const dailyReset = struct<DailyReset>({ at: text, zone: text })
 
