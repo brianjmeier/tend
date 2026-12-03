@@ -9,7 +9,7 @@ import { routeWords, type Conversations, type RouteNames, type Written } from ".
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
-  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn">
+  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn" | "answered">
   readonly turns: TurnEvents
   readonly runs: Pick<Runs, "live">
   readonly conversations: Pick<Conversations, "of" | "warning">
@@ -223,6 +223,8 @@ export const routing = (options: RoutingOptions): Routing => {
     if (event.kind !== "ended") return
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return
     settle(tendy)
+    const run = runs.live(tendy)
+    if (event.of === "work" && event.how === "itself" && run !== null) await models.answered(accountOf(run.plan.route))
     const warned = event.of === "work" && conversations.warning(tendy) !== null ? await route(tendy, WARNED) : null
     if (warned === null || warned.kind === "stay") await route(tendy, IDLE)
   }

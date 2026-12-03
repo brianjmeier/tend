@@ -52,7 +52,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, knownFreeAt, markOf, sameAccount, SIGNED_OUT, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Ending, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, knownFreeAt, markOf, sameAccount, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Ending, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -134,6 +134,7 @@ export type Models = {
   addAccount(program: ProgramName, credential: Added): Promise<Answer>
   removeAccount(account: Account): Promise<Answer>
   signedIn(account: Account): Promise<void>
+  answered(account: Account): Promise<void>
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
   accounts(): readonly CredentialSetup[]
   marksOf(account: Account): readonly Mark[]
@@ -532,8 +533,10 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ removed: credentialWords(gone.credential), program: gone.program })
   }
 
-  const signedIn = async (account: Account): Promise<void> => {
-    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, marksIn(doc).filter((one) => !(sameAccount(one.account, account) && one.window === SIGNED_OUT))]]))
+  const ended = async (evidence: Evidence, account: Account): Promise<void> => {
+    const ends = endedBy(evidence, account, now())
+    if (!marks().some(ends)) return
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, marksIn(doc).filter((one) => !ends(one))]]))
   }
 
   const marksOf = (wanted: Account): readonly Mark[] =>
@@ -593,7 +596,8 @@ export const models = (options: ModelsOptions): Models => {
     schedule,
     accounts: added,
     marksOf,
-    signedIn,
+    signedIn: (account) => ended("signedIn", account),
+    answered: (account) => ended("answered", account),
     crossings,
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { ProgramName } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type ModelRefusal } from "../../../../packages/programs/src/index"
-import { freeAt, isFree, markOf, parseReset, withMark, worthATry, type Account, type Mark, type Reset } from "./ledger"
+import { endedBy, freeAt, isFree, markOf, parseReset, withMark, worthATry, type Account, type Mark, type Reset } from "./ledger"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const claude: Account = { program: ProgramName.spelled("claude-code"), credential: { kind: "home", name: CredentialName.spelled("work") } }
@@ -68,6 +68,20 @@ describe("a mark", () => {
 describe("the ledger", () => {
   const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z", end: "known", reason: null }
   const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z", end: "known", reason: null }
+
+  test("a sign-in ends a sign-out; an answer ends only a guess that has passed, on that account", () => {
+    const other: Account = { ...claude, credential: { kind: "home", name: CredentialName.spelled("spare") } }
+    const passed: Mark = { ...fiveHour, until: "2026-01-05T08:00:00.000Z", end: "guessed" }
+    const ahead: Mark = { ...weekly, until: "2026-01-05T10:00:00.000Z", end: "guessed" }
+    const knownPassed: Mark = { ...fiveHour, window: WindowName.spelled("budget"), until: "2026-01-05T08:00:00.000Z" }
+    const signedOut: Mark = { account: claude, window: WindowName.spelled("signed_out"), until: null, end: "known", reason: null }
+    const spendLimit: Mark = { ...signedOut, window: WindowName.spelled("spend_limit") }
+    const marks = [passed, ahead, knownPassed, signedOut, spendLimit, { ...passed, account: other }]
+    expect([marks.map(endedBy("answered", claude, NOW)), marks.map(endedBy("signedIn", claude, NOW))]).toEqual([
+      [true, false, false, false, false, false],
+      [false, false, false, true, false, false],
+    ])
+  })
 
   test("free_at is the latest end over a credential's marks", () => {
     const ledger = { at: NOW, marks: [fiveHour, weekly] }

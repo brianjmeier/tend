@@ -124,6 +124,14 @@ export const SIGNED_OUT = WindowName.spelled("signed_out")
 const RATE_LIMITED = WindowName.spelled("rate_limited")
 const SPEND_LIMIT = WindowName.spelled("spend_limit")
 
+export type Evidence = "signedIn" | "answered"
+
+export const endedBy = (evidence: Evidence, account: Account, now: At) => (mark: Mark): boolean => {
+  if (!sameAccount(mark.account, account)) return false
+  if (evidence === "signedIn") return mark.window === SIGNED_OUT
+  return mark.end === "guessed" && mark.until !== null && msOf(mark.until) <= msOf(now)
+}
+
 export const stillHolds = (mark: Mark): boolean => mark.until !== null || mark.window === SIGNED_OUT || mark.window === SPEND_LIMIT
 
 export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {
