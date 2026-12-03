@@ -1,14 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, type Tend } from "tend"
+import { defineRole, defineToolkit, type Tend } from "tend"
 import { garden } from "tend/testing"
-import { BuildId, RoleId, TendyId } from "../../protocol/src/index"
-import { FAKE_START, fakeWorld, manualClock } from "../../world/src/fake"
-import { localMachine } from "../../world/src/index"
+import { FAKE_START, manualClock } from "../../world/src/fake"
 import { CUT_WORDS, elsewhereWords, FETCH_CUT_MS, fetchedIn, FETCHED_KEPT_MS, fetchesOf, NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS, QUEUE_WAIT_MS, QUEUED_WORDS, UNREACHED_WORDS, type Fetching } from "./fetched"
-import { ToolkitId } from "./ids"
-import type { Caller } from "./ports"
-import { openTend, type Host, type Store } from "./tend"
+import { TOOL_DEADLINE_MS } from "./tend"
 
 const SHED = "https://github.com/o/shed.git"
 const FETCH = ["fetch", "--quiet", "--", SHED]
@@ -166,13 +162,29 @@ describe("which garden's repository is fetched, and where", () => {
 
 describe("a call that has ended", () => {
   test("starts no fetch", async () => {
-    const asked: string[] = []
-    const host = new Proxy({} as Host, { get: (_target, name) => () => { asked.push(String(name)); return Promise.resolve({ kind: "fetched", at: 0 }) } })
-    const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
-    const fern = TendyId.spelled("t-fern")
-    const caller: Caller = { kind: "tendy", who: { kind: "tendy", tendy: fern }, role: RoleId.spelled("keeper"), garden: fern }
-    const opened = openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("upkeep") })
-    opened.end()
-    expect([await opened.tend.fetched(), asked]).toEqual([{ kind: "refused", why: "the call this was handed to has ended" }, []])
+    const kept: Tend[] = []
+    const lingering = defineToolkit({
+      id: "lingering",
+      name: "Lingering",
+      settings: [],
+      secrets: [],
+      tools: { hold: { says: "Holds on past its call's end.", input: {}, onlyReads: true, call: async (tend) => { kept.push(tend); return new Promise<never>(() => {}) } } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      skills: [],
+      components: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [lingering], roles: [defineRole({ id: "holder", tools: ["lingering.hold"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+    g.choose("repository", SHED)
+    g.clone(SHED)
+    const asking = g.wear("holder").call("lingering.hold", {})
+    await g.advance(TOOL_DEADLINE_MS)
+    await asking
+    const late = await Promise.all(kept.map((tend) => tend.fetched()))
+    expect([late, g.world.processes.ran().filter((one) => one.args[0] === "fetch").length]).toEqual([[{ kind: "refused", why: "the call this was handed to has ended" }], 0])
   })
 })
