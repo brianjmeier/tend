@@ -136,4 +136,19 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     await g.advance(60_000)
     expect(g.reading(keeper, "upkeep.backlog", {})).toMatchObject({ kind: "failed", why: NO_CHECKOUT })
   })
+
+  test("a row opens its ticket's text on GitHub at the commit shown, built from the repository's owner and name alone", async () => {
+    const planting = served()
+    planting.g.choose("repository", "https://x-access-token:s3cret@github.com/o/shed.git")
+    const board = await planting.board()
+    const wood = board.items.find((row) => row.id === "Moss bench 1")
+    expect([wood?.address, board.items.filter((row) => JSON.stringify(row).includes("s3cret")).length]).toEqual([`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/01-wood.md`, 0])
+  })
+
+  test("a repository chosen as a folder on this machine gives no address, and none is read from git", async () => {
+    const planting = served()
+    planting.g.choose("repository", "/home/fern/shed")
+    const board = await planting.board()
+    expect([board.items.every((row) => row.address === null), planting.ran().some((args) => args.includes("remote") || args.includes("config"))]).toEqual([true, false])
+  })
 })
