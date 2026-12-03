@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto"
 
-import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
+import { branchRef, parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
-import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Landing, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -475,6 +475,13 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return { kind: "unpushed", commits }
     })
 
+  const rejectedOf = (ran: Ran, to: RefName): Extract<RepoFault, { readonly kind: "rejected" }> | null => {
+    const refused = ran.stdout.split("\n").find((line) => line.startsWith("!"))
+    if (refused === undefined) return null
+    const said = ran.stderr.split("\n").filter((line) => line.startsWith("remote:")).map((line) => line.slice("remote:".length).trim())
+    return { kind: "rejected", to, why: [refused.split("\t").pop() ?? refused, ...said].filter((each) => each !== "").join("; ") }
+  }
+
   const push = (at: string, sent: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault> =>
     serially(async () => {
       const found = await find(at, "remote")
@@ -484,11 +491,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const lease = sent.lease === null ? [] : [`--force-with-lease=${sent.to}:${sent.lease}`]
       const where: Where = { kind: "clone", clone: found.clone }
       const ran = await git(where, ["push", "--porcelain", "--no-verify", ...lease, "--", found.origin, `${head}:${sent.to}`], signal, [])
-      const refused = ran.stdout.split("\n").find((line) => line.startsWith("!"))
-      if (refused !== undefined) {
-        const said = ran.stderr.split("\n").filter((line) => line.startsWith("remote:")).map((line) => line.slice("remote:".length).trim())
-        return { kind: "rejected", to: sent.to, why: [refused.split("\t").pop() ?? refused, ...said].filter((each) => each !== "").join("; ") }
-      }
+      const refused = rejectedOf(ran, sent.to)
+      if (refused !== null) return refused
       if (!ran.ok) return unreached(found.origin, ran.stderr, signal)
       const mirror = tracking(sent.to)
       if (mirror === null) return { kind: "pushed" }
@@ -613,11 +617,11 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return gone ?? { kind: "unread" }
     })
 
-  const defaultOf = async (clone: string, remote: Remote, signal: AbortSignal | null): Promise<string | RepoFault> => {
+  const defaultOf = async (clone: string, remote: Remote, signal: AbortSignal | null, so: string): Promise<string | RepoFault> => {
     const ran = await git({ kind: "clone", clone }, ["ls-remote", "--symref", "--", remote, "HEAD"], signal, [])
     if (!ran.ok) return unreached(remote, ran.stderr, signal)
-    const named = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(ran.stdout)
-    return named === null ? refusedBy(`${remote} names no default branch, so no worktree is moved`) : named[1]!
+    const named = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(ran.stdout)?.[1]
+    return named === undefined ? refusedBy(noDefaultWords(remote, so)) : named
   }
 
   const stranded = async (clone: string, branch: Branch): Promise<number | RepoFault> =>
@@ -659,7 +663,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (unfetched !== null) return unfetched
       const standing = on.stdout === `refs/heads/${to}`
       if (from === to && standing) return { kind: "moved", from }
-      const main = await defaultOf(found.clone, found.origin, signal)
+      const main = await defaultOf(found.clone, found.origin, signal, "so no worktree is moved")
       if (typeof main !== "string") return main
       if (main === to) return refusedBy(defaultWords(to, found.origin))
       const held = found.record.worktrees.find((each) => each.at !== at && each.branch === to)
@@ -692,7 +696,43 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return unfetched === null ? { kind: "fetched" } : unfetched
     })
 
-  const landHead = async (): Promise<RepoFault> => refusedBy("not built")
+  const holds = async (clone: string, held: string, by: string): Promise<boolean | RepoFault> => {
+    const ran = await git({ kind: "clone", clone }, ["merge-base", "--is-ancestor", "--end-of-options", held, by], null, [])
+    if (ran.ok) return true
+    return ran.code === 1 ? false : refusedBy(ran.stderr)
+  }
+
+  const landHead = (at: string, signal: AbortSignal | null): Promise<Landing | RepoFault> =>
+    serially(async () => {
+      const found = await find(at, "remote")
+      if ("kind" in found) return found
+      const head = await headOf(found)
+      if (typeof head !== "string") return head
+      const commit = parseCommitId(head)
+      if (typeof commit !== "string") return refusedBy(`git read ${head} as the worktree's head, which is not a commit id`)
+      const named = await defaultOf(found.clone, found.origin, signal, "so nothing lands")
+      if (typeof named !== "string") return named
+      const main = parseBranch(named)
+      if (typeof main !== "string") return refusedBy(`${found.origin} names ${named} as its default branch, which git cannot be handed as a branch`)
+      const unfetched = await fetch(found.clone, found.origin, signal)
+      if (unfetched !== null) return unfetched
+      const theirs = await resolve(found.clone, `refs/remotes/origin/${main}`)
+      if (theirs === null) return refusedBy(absentWords(main, found.origin))
+      const there = await holds(found.clone, head, theirs)
+      if (typeof there !== "boolean") return there
+      if (there) return { kind: "already", branch: main, commit }
+      const ahead = await holds(found.clone, theirs, head)
+      if (typeof ahead !== "boolean") return ahead
+      if (!ahead) return { kind: "moved", branch: main }
+      const to = branchRef(main)
+      const where: Where = { kind: "clone", clone: found.clone }
+      const ran = await git(where, ["push", "--porcelain", "--no-verify", "--", found.origin, `${head}:${to}`], signal, [])
+      const refused = rejectedOf(ran, to)
+      if (refused !== null) return /non-fast-forward|fetch first/.test(refused.why) ? { kind: "moved", branch: main } : refused
+      if (!ran.ok) return unreached(found.origin, ran.stderr, signal)
+      const kept = await done(where, ["update-ref", "--", `refs/remotes/origin/${main}`, head])
+      return typeof kept === "string" ? { kind: "landed", branch: main, commit } : kept
+    })
 
   return { ensure, fetchHeld, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, landHead, squash, move, read, readings, unread }
 }

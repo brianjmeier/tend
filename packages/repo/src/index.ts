@@ -30,6 +30,8 @@ export const underwayWords = (underway: Underway, branch: Branch): string =>
 
 export const defaultWords = (branch: Branch, remote: Remote): string => `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`
 
+export const noDefaultWords = (remote: Remote, so: string): string => `${remote} names no default branch, ${so}`
+
 export const absentWords = (branch: Branch, remote: Remote): string => `${remote} has no branch ${branch}`
 
 export type Clone = {

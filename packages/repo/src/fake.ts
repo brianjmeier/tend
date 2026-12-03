@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, strandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
+import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -24,7 +24,8 @@ type Tree = { readonly dir: string; branch: Branch; on: Branch; dirty: boolean; 
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean }
 type Head = { readonly dir: string; readonly local: Local; readonly branch: Branch; readonly tip: CommitId }
 
-const DEFAULT = "refs/heads/main" as RefName
+const MAIN = "main" as Branch
+const DEFAULT = branchRef(MAIN)
 
 const given = (signal: AbortSignal | null): void => {
   if (signal !== null && signal.aborted) throw signal.reason
@@ -258,7 +259,21 @@ export const fakeRepo = (): FakeRepo => {
       found.local.fetched.set(push.to, found.tip)
       return { kind: "pushed" }
     },
-    landHead: async () => ({ kind: "refused", why: "not built" }),
+    landHead: async (at, signal) => {
+      given(signal)
+      const found = head(at)
+      if ("kind" in found) return found
+      const reached = upstream(found.local.remote)
+      if (reached === null) return unreachable(found.local.remote)
+      const main = reached.refs.get(DEFAULT)
+      if (main === undefined) return { kind: "refused", why: noDefaultWords(found.local.remote, "so nothing lands") }
+      found.local.fetched = new Map(reached.refs)
+      if (line(main).includes(found.tip)) return { kind: "already", branch: MAIN, commit: found.tip }
+      if (!line(found.tip).includes(main)) return { kind: "moved", branch: MAIN }
+      reached.refs.set(DEFAULT, found.tip)
+      found.local.fetched.set(DEFAULT, found.tip)
+      return { kind: "landed", branch: MAIN, commit: found.tip }
+    },
     squash: async (at, base) => {
       const found = head(at)
       if ("kind" in found) return found
