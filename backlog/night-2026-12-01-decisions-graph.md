@@ -1029,6 +1029,14 @@ flowchart TD
     Q234 ==> A234["Leave it and say so: the tool is the way to main, not a gate"]
     Q234 --> B234["Refuse a change of file type on the ticket and the README"]
     Q234 --> C234["Allow only the ticket's own row to change"]
+    Q235{"3 Dec: he ruled any Reviewer may approve or ask for changes. GitHub takes neither on a pull request his own account opened. What is posted there?"}
+    Q235 ==> A235["A comment that says the verdict, and the answer says why"]
+    Q235 --> B235["Refuse there and post nothing"]
+    Q235 --> C235["Post the verdict and hand back GitHub's refusal"]
+    Q236{"3 Dec: the head of his Reviewers garden can start a Reviewer whose approval does not pass that garden's hold. Land the fix?"}
+    Q236 ==> A236["Land it and put the second way to him: he said any Reviewer"]
+    Q236 --> B236["Hold the fix until he rules"]
+    Q236 --> C236["That garden's head does not carry the tool"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

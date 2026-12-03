@@ -381,6 +381,9 @@ What follows the install.
 | [AFTER-272 — An account held as spent with no reset time is passed over for good](after-first-install/issues/272-an-account-held-as-spent-with-no-reset-time-is-passed-over-for-good.md) | bug | done |
 | [AFTER-273 — Code that still takes a Builder's branch to be its id](after-first-install/issues/273-code-that-still-takes-a-builders-branch-to-be-its-id.md) | bug | needs-triage |
 | [AFTER-274 — What is left around a limit with no end known](after-first-install/issues/274-what-is-left-around-a-limit-with-no-end-known.md) | bug | needs-triage |
+| [AFTER-275 — A Reviewer's verdict is a real verdict on GitHub](after-first-install/issues/275-a-reviewers-verdict-is-a-real-verdict-on-github.md) | bug | done |
+| [AFTER-276 — The landing act takes the commit that was checked](after-first-install/issues/276-the-landing-act-takes-the-commit-that-was-checked.md) | bug | needs-triage |
+| [AFTER-277 — What a Reviewer's real verdict leaves open](after-first-install/issues/277-what-a-reviewers-real-verdict-leaves-open.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

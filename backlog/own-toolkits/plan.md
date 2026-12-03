@@ -974,10 +974,11 @@ review-loop                       started by a call; belongs to the Tendy that c
 - **Check:** `toolkits/pr/index.test.ts`, over the fake GitHub;
   `roles/reviewer/index.test.ts`.
 - **Built on 23 November.** The tool is `pr.startReviewer`. The verdict
-  is posted on GitHub as a comment that says it, pinned to the commit the
-  Reviewer read, never as an approval or a request for changes: Tend has
-  one GitHub token, yours. A Reviewer is started only on a pull request
-  of the repository its garden works in.
+  was first posted on GitHub as a comment that said it. Since 3 December
+  (FD-R543) it is an approval or a request for changes, pinned to the
+  commit the Reviewer read; on a pull request your own account opened it
+  stays a comment, since GitHub takes no verdict there. A Reviewer is
+  started only on a pull request of the repository its garden works in.
 - **Needs:** LOOP-1. **Ticket:** OWN-04.
 
 ### LOOP-3. The check that keeps roles apart
