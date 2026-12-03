@@ -362,6 +362,7 @@ What follows the install.
 | [AFTER-255 — A desk in another garden shows a ticket with an open question by its file alone](after-first-install/issues/255-a-desk-in-another-garden-shows-an-open-question-by-the-file-alone.md) | feature | ready-for-agent |
 | [AFTER-256 — A role's listener mails its own Tendy as "another Tendy"](after-first-install/issues/256-a-roles-listener-mails-its-tendy-as-another-tendy.md) | bug | ready-for-agent |
 | [AFTER-257 — On a phone an ask's card runs past the right edge of the canvas](after-first-install/issues/257-on-a-phone-an-ask-card-runs-past-the-canvas-edge.md) | bug | ready-for-agent |
+| [AFTER-258 — A listener whose work hangs stops all its later looks](after-first-install/issues/258-a-listener-that-hangs-stops-its-later-looks.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

@@ -922,6 +922,24 @@ flowchart TD
     Q206{"3 Dec: three Builders at once, counted how?"}
     Q206 ==> A206["Over the garden, as tickets being built"]
     Q206 --> B206["Per keeper, as its children on the roster"]
+    Q207{"3 Dec: the builder added three stored seats so two keepers give three Builders. Keep them?"}
+    Q207 ==> A207["No: the limit is the count of tickets being built; he sets up one keeper"]
+    Q207 --> B207["Keep the seats"]
+    Q208{"3 Dec: Tend refuses to start a Builder. What becomes of the ticket?"}
+    Q208 ==> A208["It stays Ready; no start for an hour; the first Ready card says why"]
+    Q208 --> B208["It counts as one of the ticket's two tries"]
+    Q208 --> C208["Try again every minute"]
+    Q209{"3 Dec: a ticket leaves Ready while a Builder builds it. What then?"}
+    Q209 ==> A209["The listener ends its Builder at the next look"]
+    Q209 --> B209["The Builder finishes; the slot stays taken"]
+    Q210{"3 Dec: with no hand-in yet, a good build is built twice and reads as failed. Fix now?"}
+    Q210 ==> A210["Say it truly: Automations stay off until the landing part"]
+    Q210 --> B210["A start whose Builder left a result does not count"]
+    Q210 --> C210["Hold this part back until the landing part is built"]
+    Q211{"3 Dec: a Builder holds after its ticket's file changed. Does the hold stand?"}
+    Q211 ==> A211["Yes, for the file main holds now, saying an earlier version was read"]
+    Q211 --> B211["Refuse it: the spec changed"]
+    Q211 --> C211["Keep it under the old version, void at once (as first built)"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
