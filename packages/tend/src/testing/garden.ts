@@ -906,6 +906,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const above = [...aboveIn(garden), HOME].map(ownRepository).find((one) => one !== null) ?? null
     return above === null ? { kind: "none" } : { kind: "above", repository: above }
   }
+  const repositoryAt = (garden: TendyId): string | null => {
+    const works = worksIn(garden)
+    return works.kind === "none" ? null : works.repository
+  }
   const repositoryChosen = (): boolean => repositoryOf({ chosen: chosen.get(REPOSITORY) ?? null, default: REPOSITORY_SETTING.default }) !== ""
 
   const own = async (tendy: TendyId, gated: Gated): Promise<GateAnswer> => {
@@ -1255,9 +1259,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return doneAll({ id: `g-${mint()}`, name: path.slice(path.lastIndexOf("/") + 1), bytes })
     },
     step: (_tend, _name, work) => work(),
-    setting: (_tend, setting) => {
+    setting: (tend, setting) => {
       const declared = settings.get(setting)
       if (declared === undefined) return null
+      if (setting === REPOSITORY) return { chosen: repositoryAt(tend.caller.garden), default: declared.default }
       const own = chosen.get(setting) ?? null
       if (own === null || declared.control.kind !== "list" || !Array.isArray(own) || !Array.isArray(declared.default)) return { chosen: own, default: declared.default }
       return { chosen: [...own, ...declared.default], default: declared.default }

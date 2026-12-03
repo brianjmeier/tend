@@ -1,4 +1,4 @@
-import { actsFor, getTendy, decodeWith, defineTool, doneAll, fill, nullable, refused, REPOSITORY, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
+import { actsFor, getTendy, decodeWith, defineTool, doneAll, fill, nullable, refused, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -27,18 +27,15 @@ export const notThisGarden = (asked: string, mine: string): string => `${asked} 
 
 const STANCE: { readonly [V in Verdict]: Stance } = { approve: "approve", "ask for changes": "request-changes" }
 
-const chosenRepository = (tend: Tend): string => {
-  const read = tend.setting(REPOSITORY, text)
-  return read.kind === "value" ? read.value.trim() : ""
-}
-
 const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
   const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
   return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
 }
 
 const gardenRepository = async (tend: Tend): Promise<{ readonly kind: "mine"; readonly name: string } | Answer> => {
-  const chosen = chosenRepository(tend)
+  const works = valueOf(await tend.repositories(), "works", nullable(text))
+  if (works.kind !== "value") return works
+  const chosen = works.value?.trim() ?? ""
   if (chosen === "") return refused("invalid", unchosenWords(getTendy(tend.roster(), actsFor(tend.caller))?.parent === null))
   const name = repositoryIn(chosen) ?? (await originOf(tend, chosen))
   return name === null ? refused("invalid", `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`) : { kind: "mine", name }

@@ -2312,6 +2312,8 @@ const realRolesCode = async (): Promise<string> => {
 
 const SHELF = "file:///shelf.git"
 
+const GITHUB_SHED = "https://github.com/o/shed.git"
+
 type Builders = Posted & { readonly home: TendyId; readonly builder: TendyId }
 
 const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
@@ -2326,6 +2328,9 @@ const buildersOn = async (under: string, can: Capabilities, code: string): Promi
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
   const repo = fakeRepo()
   repo.serve(parseRemote(SHELF) as Remote)
+  const shed = parseRemote(GITHUB_SHED)
+  if (typeof shed !== "string") throw new Error(`${GITHUB_SHED} is not a remote`)
+  repo.serve(shed)
   const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   const opened = running(composed)
   const app = new TextDecoder().decode(await world.files.read(opened.credential))
@@ -6963,14 +6968,13 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
 })
 
 describe("a garden's own repository is the one its Reviewer reviews", () => {
-  const O_SHED = "https://github.com/o/shed.git"
   const of = (seen: Data["repositories"], garden: TendyId) => seen.find((one) => one.garden === garden) ?? null
 
   test("the head of a garden inside Home, its repository chosen for it by Home's Tendy and none at Home, starts a Reviewer on a pull request of that repository, inside its garden", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const shedToken = tendyToken(daemon, (await until(async () => daemon.program.launches().length, (seen) => seen > 1)) - 1)
-    await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: O_SHED })
-    const chose = await call("garden.chooseRepository", { garden: SHED, repository: O_SHED })
+    await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: GITHUB_SHED })
+    const chose = await call("garden.chooseRepository", { garden: SHED, repository: GITHUB_SHED })
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: "" })
     const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.startReviewer", input: { owner: "o", repo: "shed", number: 4 } })
     const lines = await linesOf(daemon)
