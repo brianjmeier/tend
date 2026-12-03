@@ -43,7 +43,7 @@ export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): M
   return null
 }
 
-export const holds =(tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
+export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
 
 type Planted = { readonly id: string; readonly parentId?: string; readonly role: string }
 
