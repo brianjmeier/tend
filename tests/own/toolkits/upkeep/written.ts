@@ -1,0 +1,7 @@
+export const WRITTEN = ["needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "in-review", "done", "wontfix"] as const
+
+export type Written = (typeof WRITTEN)[number]
+
+export type Read = { readonly kind: "written"; readonly written: Written } | { readonly kind: "unreadable"; readonly status: string }
+
+export const writtenOf = (status: string | null): Read => ({ kind: "unreadable", status: status ?? "" })
