@@ -900,6 +900,28 @@ flowchart TD
     Q200 ==> A200["Yes: mark them as a reporter's words, test first, before the build"]
     Q200 --> B200["File a ticket and build as it is"]
     Q200 --> C200["Keep reporters' words from the keeper altogether"]
+    Q201{"3 Dec: who reviews a Builder's work when there is no pull request?"}
+    Q201 ==> A201["A small reviewer part of Upkeep's own, filling the core review tools"]
+    Q201 --> B201["The review-loop toolkit, changed to fit"]
+    Q201 --> C201["Nobody: a Builder lands on its own word"]
+    Q202{"3 Dec: what keeps a Builder from pushing to main by git before a review?"}
+    Q202 ==> A202["Nothing in Upkeep: its words name the tool, Safety decides"]
+    Q202 --> B202["Upkeep refuses the command by its text"]
+    Q202 --> C202["Builders get no shell"]
+    Q203{"3 Dec: who runs the push that lands a Builder's commit?"}
+    Q203 ==> A203["Tend, by a general act through the daemon, fast-forward only"]
+    Q203 --> B203["Upkeep's own code runs git push"]
+    Q203 --> C203["The Builder pushes and a tool checks afterwards"]
+    Q204{"3 Dec: 218 old tickets read ready. What keeps Builders off them?"}
+    Q204 ==> A204["Code: ready since before the keeper's pass waits on the keeper"]
+    Q204 --> B204["Set-up alone: Automations stay off until the pass"]
+    Q204 --> C204["Nothing: oldest first"]
+    Q205{"3 Dec: a held spec is written again. Who builds it?"}
+    Q205 ==> A205["A fresh Builder"]
+    Q205 --> B205["The same Builder, kept waiting"]
+    Q206{"3 Dec: three Builders at once, counted how?"}
+    Q206 ==> A206["Over the garden, as tickets being built"]
+    Q206 --> B206["Per keeper, as its children on the roster"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
