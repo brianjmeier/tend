@@ -1,7 +1,8 @@
 # DK-07 — One desk: the pairing contexts go, the Worker keeps it
 
 ID: DK-07
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none

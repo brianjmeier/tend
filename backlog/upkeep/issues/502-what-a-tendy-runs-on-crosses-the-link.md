@@ -1,7 +1,8 @@
 # UPK-502 — What a Tendy runs on crosses the link
 
 ID: UPK-502
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: task
 Created: 2026-11-28
 Project: upkeep

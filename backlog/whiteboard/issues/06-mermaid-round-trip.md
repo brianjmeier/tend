@@ -1,7 +1,8 @@
 # WB-06 — Editing a drawing through Mermaid, not only creating one with it
 
 ID: WB-06
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)

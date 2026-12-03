@@ -1,5 +1,6 @@
 ID: AFTER-241
-Status: proposed
+Status: needs-triage
+Status was: proposed
 Type: bug
 Created: 2026-12-02
 Project: upkeep

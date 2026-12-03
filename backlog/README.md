@@ -116,28 +116,28 @@ What follows the install.
 | [AFTER-09 — The board names every fault of a call at once](after-first-install/issues/09-the-board-names-every-fault-of-a-call-at-once.md) | task | in-review |
 | [AFTER-10 — On the phone, a page a Tendy drew reads "This is done on the Mac."](after-first-install/issues/10-the-phone-reads-a-tendys-page.md) | bug | in-review |
 | [AFTER-11 — The phone's pairing words send the person to a place Settings no longer has](after-first-install/issues/11-the-phones-pairing-words-name-settings-as-it-is.md) | bug | in-review |
-| [AFTER-12 — The composer names the model as the Start sheet does](after-first-install/issues/12-the-composer-names-the-model-as-the-start-sheet-does.md) | bug | todo |
-| [AFTER-13 — The ask toast sits over the composer's context line](after-first-install/issues/13-the-ask-toast-sits-over-the-composers-context-line.md) | bug | todo |
+| [AFTER-12 — The composer names the model as the Start sheet does](after-first-install/issues/12-the-composer-names-the-model-as-the-start-sheet-does.md) | bug | needs-triage |
+| [AFTER-13 — The ask toast sits over the composer's context line](after-first-install/issues/13-the-ask-toast-sits-over-the-composers-context-line.md) | bug | needs-triage |
 | [AFTER-14 — A link Tend will not open is drawn as plain text](after-first-install/issues/14-a-link-tend-will-not-open-is-plain-text.md) | bug | in-review |
 | [AFTER-15 — The phone's Settings choices have room for a thumb](after-first-install/issues/15-the-phones-settings-choices-have-room-for-a-thumb.md) | bug | in-review |
 | [AFTER-16 — Settings reopens on the tab you left](after-first-install/issues/16-settings-reopens-on-the-tab-you-left.md) | improvement | in-review |
 | [AFTER-17 — Every refused setting names the setting by its title](after-first-install/issues/17-every-refused-setting-names-the-setting-by-its-title.md) | bug | in-review |
 | [AFTER-18 — A "Say…" field keeps its words when its card changes column](after-first-install/issues/18-a-say-field-keeps-its-words-when-its-card-changes-column.md) | bug | in-review |
-| [AFTER-19 — A program that cannot start is named without its whole path](after-first-install/issues/19-a-program-that-cannot-start-is-named-without-its-whole-path.md) | bug | todo |
-| [AFTER-20 — Ending a Tendy answers its name](after-first-install/issues/20-ending-a-tendy-answers-its-name.md) | improvement | todo |
+| [AFTER-19 — A program that cannot start is named without its whole path](after-first-install/issues/19-a-program-that-cannot-start-is-named-without-its-whole-path.md) | bug | needs-triage |
+| [AFTER-20 — Ending a Tendy answers its name](after-first-install/issues/20-ending-a-tendy-answers-its-name.md) | improvement | needs-triage |
 | [AFTER-21 — An Accounts map may have a space in its name](after-first-install/issues/21-an-accounts-map-may-have-a-space-in-its-name.md) | improvement | in-review |
 | [AFTER-22 — Start a Tendy offers the roles of your folder](after-first-install/issues/22-start-a-tendy-offers-the-roles-of-your-folder.md) | improvement | in-review |
-| [AFTER-23 — A Tendy's head says where it grows](after-first-install/issues/23-a-tendys-head-says-where-it-grows.md) | bug | todo |
-| [AFTER-24 — A Tendy named with an everyday word is not linked in every sentence](after-first-install/issues/24-a-tendy-named-with-an-everyday-word-is-not-linked-in-every-sentence.md) | bug | todo |
+| [AFTER-23 — A Tendy's head says where it grows](after-first-install/issues/23-a-tendys-head-says-where-it-grows.md) | bug | needs-triage |
+| [AFTER-24 — A Tendy named with an everyday word is not linked in every sentence](after-first-install/issues/24-a-tendy-named-with-an-everyday-word-is-not-linked-in-every-sentence.md) | bug | needs-triage |
 | [AFTER-25 — The archive's More press has a word](after-first-install/issues/25-the-archives-more-press-has-a-word.md) | bug | in-review |
 | [AFTER-26 — A line typed to a Tendy is never lost without a word](after-first-install/issues/26-a-line-typed-to-a-tendy-is-never-lost-without-a-word.md) | bug | in-review |
 | [AFTER-27 — The plugin sheet closes on Escape and gives focus back](after-first-install/issues/27-the-plugin-sheet-closes-on-escape-and-gives-focus-back.md) | bug | in-review |
 | [AFTER-28 — Every control in Settings has room for a thumb](after-first-install/issues/28-every-control-in-settings-has-room-for-a-thumb.md) | improvement | in-review |
-| [AFTER-29 — A board's head line is not covered by the bar above it](after-first-install/issues/29-a-boards-head-line-is-not-covered-by-the-bar-above-it.md) | bug | todo |
+| [AFTER-29 — A board's head line is not covered by the bar above it](after-first-install/issues/29-a-boards-head-line-is-not-covered-by-the-bar-above-it.md) | bug | needs-triage |
 | [AFTER-30 — First run is hosted by Tendy](after-first-install/issues/30-first-run-is-hosted-by-tendy.md) | feature | needs-info |
-| [AFTER-31 — A card's age counts from when its Tendy last acted](after-first-install/issues/31-a-cards-age-counts-from-when-its-tendy-last-acted.md) | bug | todo |
-| [AFTER-32 — An ask shows once in a garden](after-first-install/issues/32-an-ask-shows-once-in-a-garden.md) | bug | todo |
-| [AFTER-33 — What the old garden layout showed and no description does](after-first-install/issues/33-what-the-old-garden-layout-showed-and-no-description-does.md) | improvement | todo |
+| [AFTER-31 — A card's age counts from when its Tendy last acted](after-first-install/issues/31-a-cards-age-counts-from-when-its-tendy-last-acted.md) | bug | done |
+| [AFTER-32 — An ask shows once in a garden](after-first-install/issues/32-an-ask-shows-once-in-a-garden.md) | bug | done |
+| [AFTER-33 — What the old garden layout showed and no description does](after-first-install/issues/33-what-the-old-garden-layout-showed-and-no-description-does.md) | improvement | needs-triage |
 | [AFTER-34 — A sent line never comes back as a draft, and a long unbroken line never pushes Send off the edge](after-first-install/issues/34-a-sent-line-never-comes-back-as-a-draft.md) | bug | in-review |
 | [AFTER-35 — The sidebar never says a machine is in reach while Tend itself is unreachable](after-first-install/issues/35-the-sidebar-never-says-in-reach-while-tend-is-unreachable.md) | bug | in-review |
 | [AFTER-36 — Start over acts at once and nothing brings the conversation back](after-first-install/issues/36-start-over-has-no-way-back.md) | improvement | in-review |
@@ -183,26 +183,26 @@ What follows the install.
 | [AFTER-76 — A borderless field in a box of its own shows where the focus is](after-first-install/issues/76-a-borderless-field-in-a-box-shows-where-the-focus-is.md) | bug | in-review |
 | [AFTER-77 — A page is never named by its id, while it loads or where it did not cross](after-first-install/issues/77-a-page-is-never-named-by-its-id.md) | bug | ready-for-agent |
 | [AFTER-78 — After Stop, a program that is still working reads Idle](after-first-install/issues/78-after-stop-a-program-still-working-reads-idle.md) | bug | in-review |
-| [AFTER-79 — What the first look at the installed canvas found](after-first-install/issues/79-what-the-first-look-at-the-installed-canvas-found.md) | bug | in-progress |
+| [AFTER-79 — What the first look at the installed canvas found](after-first-install/issues/79-what-the-first-look-at-the-installed-canvas-found.md) | bug | in-review |
 | [AFTER-80 — A proposed card shows what it will hold, and its Tendy goes on when it is kept](after-first-install/issues/80-a-proposed-card-shows-what-it-will-hold.md) | feature | in-review |
-| [AFTER-81 — No test takes longer than 2 seconds](after-first-install/issues/81-no-test-takes-longer-than-two-seconds.md) | task | in-progress |
-| [AFTER-82 — A garden has a lifetime: a project's garden goes when the project is finished, on his word, and a stable one stays](after-first-install/issues/82-a-garden-has-a-lifetime.md) | feature | todo |
+| [AFTER-81 — No test takes longer than 2 seconds](after-first-install/issues/81-no-test-takes-longer-than-two-seconds.md) | task | in-review |
+| [AFTER-82 — A garden has a lifetime: a project's garden goes when the project is finished, on his word, and a stable one stays](after-first-install/issues/82-a-garden-has-a-lifetime.md) | feature | needs-triage |
 | [AFTER-83 — A new Tendy's garden opens in a new tab, and ⌘N and ⌘T act while typing](after-first-install/issues/83-a-new-tendys-garden-opens-in-a-new-tab.md) | feature | in-review |
 | [AFTER-84 — A machine on another build says so on its line, and an older window's sentence carries a Restart press](after-first-install/issues/84-a-machine-on-another-build-says-so-and-an-older-window-can-be-restarted.md) | feature | in-review |
 | [AFTER-85 — The phone says "the computer", never "the Mac"](after-first-install/issues/85-the-phone-says-the-computer-never-the-mac.md) | bug | in-review |
-| [AFTER-86 — Home's row for an ask carries Show, and Home's own pages get the same press](after-first-install/issues/86-homes-row-for-an-ask-carries-show.md) | feature | todo |
+| [AFTER-86 — Home's row for an ask carries Show, and Home's own pages get the same press](after-first-install/issues/86-homes-row-for-an-ask-carries-show.md) | feature | needs-triage |
 | [AFTER-87 — The seal bed's row for a comment's spot line fails one run in three](after-first-install/issues/87-the-seal-beds-row-for-a-comments-spot-line-fails-one-run-in-three.md) | bug | in-review |
-| [AFTER-88 — The linked-pair tests run on a fake pipe and the fake world, with no real-time pace](after-first-install/issues/88-the-linked-pair-tests-run-on-a-fake-pipe-and-the-fake-world.md) | chore | todo |
+| [AFTER-88 — The linked-pair tests run on a fake pipe and the fake world, with no real-time pace](after-first-install/issues/88-the-linked-pair-tests-run-on-a-fake-pipe-and-the-fake-world.md) | chore | needs-triage |
 | [AFTER-89 — The seal bed says what it was waiting on, and two of its one-off failures are found](after-first-install/issues/89-the-seal-bed-says-what-it-was-waiting-on-and-two-of-its-failures-are-found.md) | bug | in-review |
-| [AFTER-90 — Tendy's place and the map's width are measured once and never again](after-first-install/issues/90-tendys-place-and-the-maps-width-are-measured-once.md) | bug | todo |
+| [AFTER-90 — Tendy's place and the map's width are measured once and never again](after-first-install/issues/90-tendys-place-and-the-maps-width-are-measured-once.md) | bug | needs-triage |
 | [AFTER-91 — What a Tendy reads about Tend: first words, a glossary tool, tools that explain themselves, fewer skills](after-first-install/issues/91-what-a-tendy-reads-about-tend.md) | feature | in-review |
-| [AFTER-92 — A Tendy names the program, model and effort of a Tendy it starts](after-first-install/issues/92-a-tendy-names-what-a-tendy-it-starts-runs-on.md) | feature | todo |
-| [AFTER-93 — A Gardener sets up a garden with tools: its repository, its Automations, the toolkits its roles carry](after-first-install/issues/93-a-gardener-sets-up-a-garden-with-tools.md) | feature | todo |
-| [AFTER-94 — Tend's documentation is written for agents first, drawn from the texts a Tendy reads](after-first-install/issues/94-tends-documentation-is-written-for-agents-first.md) | feature | todo |
-| [AFTER-95 — A model picked in the route picker is not kept until an effort is picked too, and nothing says so](after-first-install/issues/95-a-model-picked-without-an-effort-is-not-kept.md) | bug | todo |
-| [AFTER-96 — Home's Tendy is named "Tendy", so the word for every agent is drawn as its name](after-first-install/issues/96-homes-tendy-is-named-by-the-word-for-every-agent.md) | bug | todo |
-| [AFTER-97 — A Tendy on Claude Code reads the person's whole own set-up: their instructions, skills, agent types and hooks](after-first-install/issues/97-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | decision | todo |
-| [AFTER-98 — Ending a Tendy strands work it never committed, and nothing says so](after-first-install/issues/98-ending-a-tendy-strands-work-it-never-committed.md) | bug | todo |
+| [AFTER-92 — A Tendy names the program, model and effort of a Tendy it starts](after-first-install/issues/92-a-tendy-names-what-a-tendy-it-starts-runs-on.md) | feature | needs-triage |
+| [AFTER-93 — A Gardener sets up a garden with tools: its repository, its Automations, the toolkits its roles carry](after-first-install/issues/93-a-gardener-sets-up-a-garden-with-tools.md) | feature | needs-triage |
+| [AFTER-94 — Tend's documentation is written for agents first, drawn from the texts a Tendy reads](after-first-install/issues/94-tends-documentation-is-written-for-agents-first.md) | feature | needs-triage |
+| [AFTER-95 — A model picked in the route picker is not kept until an effort is picked too, and nothing says so](after-first-install/issues/95-a-model-picked-without-an-effort-is-not-kept.md) | bug | needs-triage |
+| [AFTER-96 — Home's Tendy is named "Tendy", so the word for every agent is drawn as its name](after-first-install/issues/96-homes-tendy-is-named-by-the-word-for-every-agent.md) | bug | needs-triage |
+| [AFTER-97 — A Tendy on Claude Code reads the person's whole own set-up: their instructions, skills, agent types and hooks](after-first-install/issues/97-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | decision | needs-triage |
+| [AFTER-98 — Ending a Tendy strands work it never committed, and nothing says so](after-first-install/issues/98-ending-a-tendy-strands-work-it-never-committed.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
@@ -233,9 +233,9 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [UIA-01 — Prototype and discuss Day's settings destination and persistence](ui-audit-2026-10-04/issues/01-day-settings-prototype.md) | prototype | in-progress |
-| [UIA-02 — Complete and refresh the remaining flow evidence](ui-audit-2026-10-04/issues/02-complete-flow-evidence.md) | research | in-progress |
-| [UIA-03 — Discuss the remaining proposals through concrete prototypes](ui-audit-2026-10-04/issues/03-prototype-remaining-proposals.md) | prototype | in-progress |
+| [UIA-01 — Prototype and discuss Day's settings destination and persistence](ui-audit-2026-10-04/issues/01-day-settings-prototype.md) | prototype | in-review |
+| [UIA-02 — Complete and refresh the remaining flow evidence](ui-audit-2026-10-04/issues/02-complete-flow-evidence.md) | research | in-review |
+| [UIA-03 — Discuss the remaining proposals through concrete prototypes](ui-audit-2026-10-04/issues/03-prototype-remaining-proposals.md) | prototype | in-review |
 | [SSC-01 — Preserve settings values after prepared source replacement](station-settings-cache/issues/01-preserve-values-after-source-replacement.md) | bug | needs-triage |
 | [MR-01 — An agent mails only a session it shares a ref with](mail-reach/issues/01-send-reach-by-shared-ref.md) | task | needs-triage |
 | [CA-01 — Claude Code: account fallbacks and sign-in again when auth expires](claude-accounts/issues/01-account-fallbacks-and-relogin.md) | task | ready-for-agent |
@@ -246,12 +246,12 @@ Brian asked for model and program fallbacks (today's ladders) set up as a map he
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [FG-01 — Every kept ladder is read as a map, and `decide` walks the map](fallback-graph/issues/01-ladders-are-read-and-walked-as-maps.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
-| [FG-02 — "Stay on the fallback" stays at the reset's wake too](fallback-graph/issues/02-stay-on-the-fallback-stays-at-the-wake.md) | bug | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
-| [FG-03 — `models.ladders` takes a map, and a Tendy comes back the way it came](fallback-graph/issues/03-a-map-is-kept-and-written-as-a-map.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
-| [FG-04 — Settings › Models draws each map on a canvas, and its cards are changed from their menus](fallback-graph/issues/04-settings-draws-each-map-on-a-canvas.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
-| [FG-05 — Cards are placed by dragging or from the keyboard, and Tidy lays a map out](fallback-graph/issues/05-cards-move-by-hand-and-by-keyboard.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
-| [FG-06 — Lines are made by dragging from one card to another, or by Connect…, and changed from their label](fallback-graph/issues/06-lines-are-made-by-hand-and-by-menu.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
+| [FG-01 — Every kept ladder is read as a map, and `decide` walks the map](fallback-graph/issues/01-ladders-are-read-and-walked-as-maps.md) | task | done |
+| [FG-02 — "Stay on the fallback" stays at the reset's wake too](fallback-graph/issues/02-stay-on-the-fallback-stays-at-the-wake.md) | bug | done |
+| [FG-03 — `models.ladders` takes a map, and a Tendy comes back the way it came](fallback-graph/issues/03-a-map-is-kept-and-written-as-a-map.md) | task | done |
+| [FG-04 — Settings › Models draws each map on a canvas, and its cards are changed from their menus](fallback-graph/issues/04-settings-draws-each-map-on-a-canvas.md) | task | done |
+| [FG-05 — Cards are placed by dragging or from the keyboard, and Tidy lays a map out](fallback-graph/issues/05-cards-move-by-hand-and-by-keyboard.md) | task | done |
+| [FG-06 — Lines are made by dragging from one card to another, or by Connect…, and changed from their label](fallback-graph/issues/06-lines-are-made-by-hand-and-by-menu.md) | task | done |
 | [FG-07 — The window says "fallback map", and the code says what it is](fallback-graph/issues/07-the-word-ladder-leaves-the-code.md) | task | needs-info |
 
 ## Agent spend — 2026-10-21 budget-out
@@ -296,16 +296,16 @@ A session saves a renderer, a gather or a check once and runs it again with new 
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [SC-01 — Pi sessions are told that codemode keeps code as well as cursors](saved-code/issues/01-pi-guidance-names-saved-code.md) | task | built, on branch; superseded by SC-03 (03-code-modes-run-saved-code.md) |
-| [SC-02 — Saved code is a session resource Tend keeps, next to the session's boards](saved-code/issues/02-saved-code-is-a-session-resource.md) | task | built, on branch |
-| [SC-03 — Both code modes run saved code by name, through the session's own permission gate](saved-code/issues/03-code-modes-run-saved-code.md) | task | built, on branch |
-| [SC-04 — Brian sees what a session saved and what its monitors are doing](saved-code/issues/04-saved-code-is-visible.md) | task | built, on branch |
+| [SC-01 — Pi sessions are told that codemode keeps code as well as cursors](saved-code/issues/01-pi-guidance-names-saved-code.md) | task | in-review |
+| [SC-02 — Saved code is a session resource Tend keeps, next to the session's boards](saved-code/issues/02-saved-code-is-a-session-resource.md) | task | in-review |
+| [SC-03 — Both code modes run saved code by name, through the session's own permission gate](saved-code/issues/03-code-modes-run-saved-code.md) | task | in-review |
+| [SC-04 — Brian sees what a session saved and what its monitors are doing](saved-code/issues/04-saved-code-is-visible.md) | task | in-review |
 | [SC-05 — Locking a session's saved code copies its exact bytes into a kit, on the person's press](saved-code/issues/05-lock-saved-code-into-a-kit.md) | task | needs-triage |
 | [SC-06 — A locked render is a board component filled from station state, with no model per refresh](saved-code/issues/06-locked-render-is-a-board-component.md) | task | needs-triage |
 | [SC-07 — A locked check is a monitor the scarf gives each of its sprouts](saved-code/issues/07-locked-check-is-a-scarf-monitor.md) | task | needs-triage |
-| [SC-08 — A monitor's commands meet the same permission gate as its Worker's own](saved-code/issues/08-monitor-commands-meet-the-gate.md) | bug | built, on branch |
+| [SC-08 — A monitor's commands meet the same permission gate as its Worker's own](saved-code/issues/08-monitor-commands-meet-the-gate.md) | bug | in-review |
 | [SC-09 — tool_code's saved snippets are not a second mechanism for the same job](saved-code/issues/09-one-saved-code-mechanism.md) | task | needs-triage |
-| [SC-10 — A monitor's check runs in an isolate that reaches only api](saved-code/issues/10-monitor-checks-run-in-an-isolate.md) | bug | built, on branch |
+| [SC-10 — A monitor's check runs in an isolate that reaches only api](saved-code/issues/10-monitor-checks-run-in-an-isolate.md) | bug | in-review |
 
 ## Tendy — eleven scoped projects
 
@@ -370,10 +370,10 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-499 — A toolkit's tool on a linked machine runs one of its own tools on the machine keeping Home, and is told in words when the link is down](upkeep/issues/499-a-tool-on-a-linked-machine-runs-on-the-mac.md) | task | in-review |
 | [UPK-500 — A toolkit's code reads a Tendy's last calls with their outcomes](upkeep/issues/500-a-toolkit-reads-a-tendys-last-calls.md) | feature | in-review |
 | [UPK-501 — A toolkit's code reads Health's troubles on its machine](upkeep/issues/501-a-toolkit-reads-healths-troubles.md) | feature | in-review |
-| [UPK-502 — What a Tendy runs on crosses the link](upkeep/issues/502-what-a-tendy-runs-on-crosses-the-link.md) | task | todo |
+| [UPK-502 — What a Tendy runs on crosses the link](upkeep/issues/502-what-a-tendy-runs-on-crosses-the-link.md) | task | needs-triage |
 | [UPK-503 — A refused far call says Home's machine, not `local` or `tools.run`](upkeep/issues/503-a-refused-far-call-says-homes-machine.md) | bug | in-review |
-| [UPK-504 — Upkeep sees the window as the person does, and takes notes drawn over it](upkeep/issues/504-upkeep-sees-the-window-and-takes-notes-drawn-over-it.md) | feature | todo |
-| [UPK-505 — No procedure's name in the unread, mail and tunnels words a person reads](upkeep/issues/505-no-procedures-name-in-the-unread-mail-and-tunnels-words.md) | bug | todo |
+| [UPK-504 — Upkeep sees the window as the person does, and takes notes drawn over it](upkeep/issues/504-upkeep-sees-the-window-and-takes-notes-drawn-over-it.md) | feature | needs-triage |
+| [UPK-505 — No procedure's name in the unread, mail and tunnels words a person reads](upkeep/issues/505-no-procedures-name-in-the-unread-mail-and-tunnels-words.md) | bug | done |
 | [UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row](upkeep/issues/506-a-tendy-on-any-machine-reports-trouble-with-tend.md) | feature | done |
 | [UPK-507 — He opens the Upkeep garden and sees the whole backlog, by who must act next](upkeep/issues/507-he-opens-the-upkeep-garden-and-sees-the-whole-backlog.md) | feature | done |
 | [UPK-508 — One commit rewrites every Status line to the tracker's seven words](upkeep/issues/508-one-commit-rewrites-every-status-line-to-the-trackers-seven-words.md) | task | ready-for-agent |
@@ -1068,10 +1068,10 @@ desktop agent; mobile, Pencil, handwriting and new ink attachments are excluded.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [BA-06 — Desktop artifact view for every worker board](board-artifacts/issues/06-desktop-comment-review.md) | feature | ready-for-agent |
-| [BA-07 — Board links: a box or page element goes to another board](board-artifacts/issues/07-board-links.md) | feature | built — evidence below |
-| [BA-09 — A station board opens in its own window](board-artifacts/issues/09-station-board-windows.md) | feature | built — evidence below |
+| [BA-07 — Board links: a box or page element goes to another board](board-artifacts/issues/07-board-links.md) | feature | in-review |
+| [BA-09 — A station board opens in its own window](board-artifacts/issues/09-station-board-windows.md) | feature | in-review |
 | [BA-10 — Pages take input and can run scripts without the network](board-artifacts/issues/10-page-input.md) | feature | ready-for-agent |
-| [BA-11 — Your message shows only your words](board-artifacts/issues/11-your-words.md) | feature | built — evidence below |
+| [BA-11 — Your message shows only your words](board-artifacts/issues/11-your-words.md) | feature | in-review |
 
 ## Stations
 
@@ -1222,7 +1222,7 @@ as code, from the 2026-09-10 SDK audit.
 | [CH-06 — Remove a queued prompt](chat-surface/issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](chat-surface/issues/07-skill-trace.md) | task | done |
 | [CH-08 — An attachment sent during a run is queued, not refused](chat-surface/issues/08-attachment-during-run-queues.md) | bug | done |
-| [CH-09 — The sidebar "+" starts a conversation on a non-pi station](chat-surface/issues/09-station-plus-starts-conversation.md) | bug | done (PR #282) |
+| [CH-09 — The sidebar "+" starts a conversation on a non-pi station](chat-surface/issues/09-station-plus-starts-conversation.md) | bug | done |
 | [CH-10 — An open conversation paints new replies after a daemon restart](chat-surface/issues/10-replies-paint-after-daemon-restart.md) | bug | ready-for-agent |
 | [CH-11 — A Pi Worker can open its model catalog from chat](chat-surface/issues/11-resting-model-catalog-visible.md) | bug | ready-for-agent |
 
@@ -1234,7 +1234,7 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | --- | --- | --- |
 | [REL-01 — Configure signing credentials and verify the first release](releases/issues/01-configure-release-credentials.md) | task | ready-for-human |
 | [REL-02 — The alpha gate runs in minutes, not half an hour](releases/issues/02-fast-alpha-gate.md) | task | ready-for-agent |
-| [REL-04 — Update Tend without manually replacing the app](releases/issues/04-app-updates.md) | task | in-progress |
+| [REL-04 — Update Tend without manually replacing the app](releases/issues/04-app-updates.md) | task | in-review |
 | [REL-05 — Merge night 2026-10-01/02: QA record (alpha.60 → alpha.62)](releases/issues/05-merge-night-qa-20261002.md) | record | done |
 | [REL-06 — A station whose running build the new daemon refuses reloads itself](releases/issues/06-reload-refused-running-station.md) | task | done |
 | [REL-07 — The live Pi verification scripts work again](releases/issues/07-live-pi-verification.md) | task | done |
@@ -1364,8 +1364,8 @@ tools and author guidance for humans and the Context Builder agent.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | in-progress |
-| [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done (PR #282) |
+| [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | in-review |
+| [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done |
 | [AG-03 — Pick the agent program when a session starts](cli-first-citizen/issues/03-pick-agent-at-start.md) | feature | done |
 | [AG-04 — A revive refusal names the real cause, not "does not speak the transport"](cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md) | bug | done |
 | [AG-05 — A Worker model is checked against its selected program](cli-first-citizen/issues/05-worker-model-admission-selected-program.md) | bug | ready-for-agent |
@@ -1404,16 +1404,16 @@ artboard.
 | --- | --- | --- |
 | [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-human |
 | [DK-02 — Open a file with no board, and give every region a door](desk/issues/02-open-a-region.md) | task | ready-for-agent |
-| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | built — evidence below |
+| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | in-review |
 | [DK-04 — Drag a selection, or a whole file, onto the board](desk/issues/04-cards-are-a-drag.md) | task | ready-for-human |
 | [DK-05 — One destination from the Worker row, and the stage methods it deletes](desk/issues/05-one-destination.md) | task | ready-for-agent |
 | [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | ready-for-human |
-| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | built — evidence below |
-| [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](desk/issues/08-the-desk-remembers.md) | task | built — evidence below |
+| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | in-review |
+| [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](desk/issues/08-the-desk-remembers.md) | task | in-review |
 | [DK-09 — One way in: opening a session opens its desk, everywhere](desk/issues/09-one-way-in.md) | task | ready-for-human |
-| [DK-10 — Half the desk's classes never compile: a `\[` in code swallows the rest of the file](desk/issues/10-classes-that-never-compile.md) | bug | built — evidence below |
-| [DK-11 — The row measures its own box, so a desk that is not the screen lays out honestly](desk/issues/11-the-row-measures-itself.md) | task | built — evidence below |
-| [DK-12 — A card may name a file that is not on disk, and everyone should know it](desk/issues/12-a-card-can-name-what-is-not-there.md) | task | built — evidence below |
+| [DK-10 — Half the desk's classes never compile: a `\[` in code swallows the rest of the file](desk/issues/10-classes-that-never-compile.md) | bug | in-review |
+| [DK-11 — The row measures its own box, so a desk that is not the screen lays out honestly](desk/issues/11-the-row-measures-itself.md) | task | in-review |
+| [DK-12 — A card may name a file that is not on disk, and everyone should know it](desk/issues/12-a-card-can-name-what-is-not-there.md) | task | in-review |
 | [DK-13 — A session's desk tab leaves with the session](desk/issues/13-a-session-desk-tab-leaves-with-the-session.md) | bug | done |
 | [DK-14 — A restored `s:` or old-key tab also paints the pane's inactive tab under it](desk/issues/14-restored-old-tab-paints-its-neighbour.md) | bug | ready-for-agent |
 | [DK-15 — An old-format session tab shows the raw `worker:<slot> · goal` name](desk/issues/15-old-tab-wears-its-raw-name.md) | bug | ready-for-agent |
@@ -1440,11 +1440,11 @@ artboard.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [WB-01 — Start a session from a whiteboard shape](whiteboard/issues/01-spawn-from-shape.md) | task | ready-for-agent |
-| [WB-02 — Place shapes relative to existing shapes](whiteboard/issues/02-relative-placement.md) | task | ready-for-agent (reopened 2026-09-23 on agent discoverability: the live try-it failed) |
-| [WB-03 — Convert Mermaid diagrams into editable shapes](whiteboard/issues/03-mermaid-to-shapes.md) | task | built — evidence below |
+| [WB-02 — Place shapes relative to existing shapes](whiteboard/issues/02-relative-placement.md) | task | ready-for-agent |
+| [WB-03 — Convert Mermaid diagrams into editable shapes](whiteboard/issues/03-mermaid-to-shapes.md) | task | in-review |
 | [WB-04 — Pin file ranges onto a board](whiteboard/issues/04-file-evidence-cards.md) | task | ready-for-agent |
 | [WB-05 — Pin browser snapshots onto a board](whiteboard/issues/05-page-evidence-cards.md) | task | needs-triage |
-| [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | built — evidence below |
+| [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | in-review |
 | [WB-07 — The board helpers re-derive what the boards package already knows](whiteboard/issues/07-board-helper-reuse.md) | task | done |
 | [WB-10 — `board.patch` to an unknown board id creates a board silently](whiteboard/issues/10-unknown-board-id-refuses.md) | bug | ready-for-agent |
 | [WB-11 — An agent asked to place a shape beside another does not find `boardPlace`](whiteboard/issues/11-agents-find-board-placement.md) | bug | done |

@@ -1,7 +1,8 @@
 # REL-04 — Update Tend without manually replacing the app
 
 ID: REL-04
-Status: in-progress
+Status: in-review
+Status was: in-progress
 Type: task
 Priority: launch blocker (Brian, 2026-09-13; macOS and Linux are required launch platforms)
 Created: 2026-09-13 as REL-02 on `codex/launch-coordination`; renumbered 2026-09-16 because `main` gave REL-02 to the alpha gate

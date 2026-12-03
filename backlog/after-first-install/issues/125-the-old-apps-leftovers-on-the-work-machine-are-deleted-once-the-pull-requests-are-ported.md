@@ -1,5 +1,6 @@
 ID: AFTER-125
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: chore
 Created: 2026-11-30
 Project: upkeep

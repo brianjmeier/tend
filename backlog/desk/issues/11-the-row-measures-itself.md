@@ -1,7 +1,8 @@
 # DK-11 — The row measures its own box, so a desk that is not the screen lays out honestly
 
 ID: DK-11
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none — [DK-01](01-peer-regions.md) and [DK-06](06-ipad.md) are landed

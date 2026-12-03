@@ -1,7 +1,8 @@
 # DK-10 — Half the desk's classes never compile: a `[` in code swallows the rest of the file
 
 ID: DK-10
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: bug
 Priority: unprioritized
 Blocked by: none

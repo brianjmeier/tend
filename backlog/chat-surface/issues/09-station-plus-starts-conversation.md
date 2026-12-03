@@ -1,7 +1,8 @@
 # CH-09 — The sidebar "+" starts a conversation on a non-pi station
 
 ID: CH-09
-Status: done (PR #282)
+Status: done
+Status was: done (PR #282)
 Type: bug
 Priority: found by the live check of PR #282, 2026-09-23
 Blocked by: none (ticket dependencies)

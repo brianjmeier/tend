@@ -1,7 +1,8 @@
 # UIA-03 — Discuss the remaining proposals through concrete prototypes
 
 ID: UIA-03
-Status: in-progress
+Status: in-review
+Status was: in-progress
 Type: prototype
 Created: 2026-10-04
 Priority: P1 — after the first Day settings discussion

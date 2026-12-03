@@ -1,7 +1,8 @@
 # AG-02 — Run the Workers station on any program the menu offers
 
 ID: AG-02
-Status: done (PR #282)
+Status: done
+Status was: done (PR #282)
 Type: task
 Priority: follows AG-01 (PR #282); found by the live check of 2026-09-23
 Blocked by: none (ticket dependencies)

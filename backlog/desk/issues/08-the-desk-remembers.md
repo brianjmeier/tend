@@ -1,7 +1,8 @@
 # DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened
 
 ID: DK-08
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: [DK-01](01-peer-regions.md) — the regions and their sizes, [DK-02](02-open-a-region.md) — the doors that open one

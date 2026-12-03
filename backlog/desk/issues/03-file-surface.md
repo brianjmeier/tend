@@ -1,7 +1,8 @@
 # DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark
 
 ID: DK-03
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: [SS-04](../../session-sheets/issues/04-human-code-contributions.md) — direct editing

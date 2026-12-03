@@ -1,6 +1,7 @@
 # 05 · Updates running, Rust release pipeline
 
-Status: ready-for-agent (run sheet step 10, `03` section 5, second item)
+Status: ready-for-agent
+Status was: ready-for-agent (run sheet step 10, `03` section 5, second item)
 
 ## Why
 N3 (`tend-update`) and A16 (`tend-app/src/updater.rs`) exist and are tested, but nothing runs them:

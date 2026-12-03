@@ -1,7 +1,8 @@
 # AG-01 — Support a first agent program beyond Pi
 
 ID: AG-01
-Status: in-progress
+Status: in-review
+Status was: in-progress
 Type: task
 Priority: P0, Lane 0 (Brian, 2026-09-16); no longer excluded (2026-09-23)
 Blocked by: none (ticket dependencies)

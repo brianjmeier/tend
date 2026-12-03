@@ -1,5 +1,6 @@
 ID: AFTER-123
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: improvement
 Created: 2026-11-30
 Project: upkeep

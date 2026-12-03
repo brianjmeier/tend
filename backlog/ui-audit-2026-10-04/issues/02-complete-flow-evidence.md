@@ -1,7 +1,8 @@
 # UIA-02 — Complete and refresh the remaining flow evidence
 
 ID: UIA-02
-Status: in-progress
+Status: in-review
+Status was: in-progress
 Type: research
 Created: 2026-10-04
 Priority: P1 — alongside the flow being prototyped

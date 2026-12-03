@@ -1,7 +1,8 @@
 # WB-03 — Convert Mermaid diagrams into editable shapes
 
 ID: WB-03
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)

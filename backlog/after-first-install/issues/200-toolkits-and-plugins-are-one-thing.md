@@ -1,5 +1,6 @@
 ID: AFTER-200
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: spec
 Created: 2026-12-02
 Project: upkeep

@@ -1,6 +1,7 @@
 # 08 · The demo tour as onboarding and website material
 
-Status: needs-triage (after run sheet step 11's demo tour, once the screens are stable)
+Status: needs-triage
+Status was: needs-triage (after run sheet step 11's demo tour, once the screens are stable)
 
 ## Why
 

@@ -1,5 +1,6 @@
 ID: SC-03
-Status: built, on branch
+Status: in-review
+Status was: built, on branch
 Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)

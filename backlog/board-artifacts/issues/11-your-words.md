@@ -1,7 +1,8 @@
 # BA-11 — Your message shows only your words
 
 ID: BA-11
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: feature
 Created: 2026-10-09
 Spec: none (this ticket is the spec)

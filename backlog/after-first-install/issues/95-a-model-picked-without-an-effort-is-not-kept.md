@@ -1,5 +1,6 @@
 ID: AFTER-95
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: bug
 Created: 2026-11-30
 Project: upkeep

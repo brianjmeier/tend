@@ -1,7 +1,8 @@
 # BA-08 — Work fits a board, and closing never loses one
 
 ID: BA-08
-Status: ready-for-agent — the 2026-10-09 scope is built (evidence below); the 2026-10-11 rulings are not
+Status: ready-for-agent
+Status was: ready-for-agent — the 2026-10-09 scope is built (evidence below); the 2026-10-11 rulings are not
 Type: feature
 Created: 2026-10-08
 Re-scoped: 2026-10-09; ruled again 2026-10-11

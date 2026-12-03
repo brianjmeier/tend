@@ -1,7 +1,8 @@
 # BA-09 — A station board opens in its own window
 
 ID: BA-09
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: feature
 Created: 2026-10-09
 Spec: [Board links](../board-links-spec.md) (⌘ on a link opens its target in its own window)

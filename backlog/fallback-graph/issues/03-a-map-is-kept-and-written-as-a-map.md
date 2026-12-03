@@ -1,5 +1,6 @@
 ID: FG-03
-Status: done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12)
+Status: done
+Status was: done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12)
 Type: task
 Created: 2026-11-27
 Blocked by: FG-01

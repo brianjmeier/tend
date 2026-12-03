@@ -1,7 +1,8 @@
 # DK-12 — A card may name a file that is not on disk, and everyone should know it
 
 ID: DK-12
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none — [DK-04](04-cards-are-a-drag.md) is landed

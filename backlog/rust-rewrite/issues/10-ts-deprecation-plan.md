@@ -2,7 +2,8 @@
 
 # 10 · Moving to the Rust app, then retiring TS
 
-Status: ready-for-human (several steps wait on Brian; see "Needs Brian")
+Status: ready-for-human
+Status was: ready-for-human (several steps wait on Brian; see "Needs Brian")
 
 ## Why
 Brian's daily driver is the installed TS Tend (`/Applications/Tend.app`, bundle

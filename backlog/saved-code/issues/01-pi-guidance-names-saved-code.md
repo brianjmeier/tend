@@ -1,5 +1,6 @@
 ID: SC-01
-Status: built, on branch; superseded by SC-03 (03-code-modes-run-saved-code.md)
+Status: in-review
+Status was: built, on branch; superseded by SC-03 (03-code-modes-run-saved-code.md)
 Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)

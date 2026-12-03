@@ -1,5 +1,6 @@
 ID: AFTER-210
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: decision
 Created: 2026-12-02
 Project: upkeep

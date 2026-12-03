@@ -1,7 +1,8 @@
 # UPK-504 — Upkeep sees the window as the person does, and takes notes drawn over it
 
 ID: UPK-504
-Status: todo
+Status: needs-triage
+Status was: todo
 Type: feature
 Created: 2026-11-29
 Project: upkeep

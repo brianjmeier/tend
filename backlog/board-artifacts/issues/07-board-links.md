@@ -1,7 +1,8 @@
 # BA-07 — Board links: a box or page element goes to another board
 
 ID: BA-07
-Status: built — evidence below
+Status: in-review
+Status was: built — evidence below
 Type: feature
 Created: 2026-10-08
 Spec: [Board links](../board-links-spec.md)

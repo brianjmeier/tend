@@ -1,7 +1,8 @@
 # UIA-01 — Prototype and discuss Day's settings destination and persistence
 
 ID: UIA-01
-Status: in-progress
+Status: in-review
+Status was: in-progress
 Type: prototype
 Created: 2026-10-04
 Priority: P0 — first in the current design effort

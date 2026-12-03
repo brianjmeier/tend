@@ -1,5 +1,6 @@
 ID: AFTER-162
-Status: doing (the guard is on main; the row that sets it off is not found)
+Status: in-review
+Status was: doing (the guard is on main; the row that sets it off is not found)
 Type: bug
 Created: 2026-12-01
 Project: upkeep
