@@ -277,11 +277,12 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** A Tendy that meets a tool refusing when it should not, or words that misled it, says so in its own conversation, and the trouble is lost there. Asked to write it up, it does not know its own build or what it runs on, and the same trouble arrives many times in different words.
 
 **What code decides.**
-- The tool `upkeep.report` in `tests/own/toolkits/upkeep/index.ts` takes a title, what was tried, what happened, what was expected and the lines seen. An empty field is refused by name. Its words, in `tests/own/toolkits/upkeep/words.ts`, say when to report and when not: Tend's trouble, never the work's own bugs.
+- The tool `upkeep.report` in `tests/own/toolkits/upkeep/index.ts` takes a title, what was tried, what happened, what was expected and the lines seen. An empty field is refused by name, and a field over its limit is refused in words that give the limit. It answers how many earlier filings of the same trouble on this machine it joined. Its words, in `tests/own/toolkits/upkeep/words.ts`, say when to report and when not: Tend's trouble, never the work's own bugs.
 - Code on the reporter's own machine attaches who it is, its role and garden, the machine, the build, the program and model it runs on, and its last calls with how each ended, Upkeep's own calls left out.
 - The report is kept in Upkeep's store on that machine, `tests/own/toolkits/upkeep/shelf.ts`, so a down link never refuses it.
-- `tests/own/toolkits/upkeep/fold.ts` folds a report into one already kept: by the last refused or failed call whose first line the report quotes, with ids, numbers and times masked; else by its title, spacing and case aside. The machine is not part of it.
-- The source `upkeep.reports`, in `tests/own/toolkits/upkeep/reports.ts`, reads every machine in the roster on the machine keeping Home, and only its own machine anywhere else. It reads each through `tend.onMachine` and `upkeep.here`, only what changed since it last read there, and joins the same trouble from every machine into one row: the title, how many times, on which machines, how long ago, and who filed last on which machine running which Tend version. A machine that refuses, or does not answer within 20 seconds, is named as not read, and its last-read rows stay.
+- `tests/own/toolkits/upkeep/fold.ts` folds a report into one already kept: by the last refused or failed call whose first line the report quotes between word boundaries, with ids, numbers and times masked; else by its title, spacing and case aside. A line left with fewer than three words after masking (a `404`, a bare `closed`) never keys a fold. The machine is not part of it. The key is a SHA-256 digest of those words, so no words of the work are in it.
+- The source `upkeep.reports`, in `tests/own/toolkits/upkeep/reports.ts`, reads every machine in the roster and every machine it has read before on the machine keeping Home, and only its own machine anywhere else. A machine whose Tendies have all left keeps its rows, and if it cannot be asked it is named as not read. It reads each through `tend.onMachine` and `upkeep.here`, only what changed since it last read there, and joins the same trouble from every machine into one row: the title, how many times, on which machines, how long ago, and who filed last on which machine running which Tend version. A machine that refuses, or does not answer within 20 seconds, is named as not read, and its last-read rows stay. A machine whose store starts its revisions again is read again from the start.
+- Only what the board draws crosses machines: per trouble its key, title, count, first and last time, and the latest filer's name, garden, Tend version, program, model, and the tool before with how it ended. What was tried, happened and expected, the evidence and the last calls stay on the machine the report was filed on.
 - The component `upkeep.reports` is one region showing that source.
 
 **What an agent still does.** It decides that something is Tend's trouble, and says what it tried, saw and expected.
@@ -291,7 +292,12 @@ Code decides what code can decide; only what needs reading and judgement stays w
 2. Point Tend at your folder, as for Greeting.
 3. In the settings of the garden that keeps the reports, choose `upkeep.reports` under "The board each role starts from here", or ask its Gardener to show it.
 
-**Know before you rely on it.** Nobody marks, tickets or closes a report yet: every row stays.
+**Limits, each raised only when a real report meets it.**
+- A title of 120 characters; tried, happened and expected of 1000 each; evidence of 10 lines of 500 characters. Over them a filing is refused in words that give the limit, never cut.
+- 200 troubles per machine, the board's copy of each machine too; past that the one not filed for longest goes.
+- 10 filings per trouble and the reporter's last 3 calls with each filing: about 2 KB of calls per filing and 20 KB per trouble at the cap, and up to about 100 KB per trouble with every word field full.
+
+**Know before you rely on it.** Nobody marks, tickets or closes a report yet: a row goes only past the 200 a machine keeps. Upkeep reads its stored reports as an exact shape: the slice that changes that shape adds the fill that reads the one before it. Any toolkit's code could call `upkeep.here` on its own machine, and every Tendy is offered it, because Tend has no tool kept for its own toolkit.
 
 ## The reader: comments read before the Fixer is told
 
