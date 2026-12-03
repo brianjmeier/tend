@@ -4671,3 +4671,33 @@ export const fetching = (make: MakeFetchingBench): void => {
     })
   })
 }
+
+export type BranchingBench = { stand(role: string, remote: string): Promise<Tend> }
+
+export type MakeBranchingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<BranchingBench>
+
+export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
+  describe("a Builder puts its own worktree on a branch it names", () => {
+    const SHED = "https://example.com/o/shed.git"
+    const LAMP = "fern/thistle-2291-lamp"
+    const builder = defineRole({ id: "builder", tools: ["push.stand", "push.push"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "worktree" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+    test("a branch nobody holds is made where the worktree stands and pushed by push.push; the default branch is refused in words and the worktree stays", async () => {
+      const fern = await (await make([push], [builder])).stand("builder", SHED)
+      const on = async (): Promise<string> => {
+        const here = await fern.worktree()
+        return here.kind === "worktree" ? here.branch : here.why
+      }
+      const stood = await fern.call("push.stand", { branch: LAMP })
+      const pushed = await fern.call("push.push", { branch: LAMP })
+      const refusedMain = await fern.call("push.stand", { branch: "main" })
+      expect([stood, await on(), pushed, refusedMain, await on()]).toEqual([
+        done("on", LAMP),
+        LAMP,
+        done("pushed", `refs/heads/${LAMP}`),
+        refused("denied", `main is the default branch of ${SHED}, and a worktree is never moved onto it`),
+        LAMP,
+      ])
+    })
+  })
+}

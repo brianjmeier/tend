@@ -185,7 +185,7 @@ type DaemonBench = {
   tell(tendy: TendyId, words: string): Promise<Answer>
   delivered(): readonly string[]
   play(turn: readonly Step[]): void
-} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench
+} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench & contract.BranchingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -222,6 +222,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const ownStarts = new Map<TendyId, readonly Json[]>()
   const chosen = new Map<string, Json>()
   const cloning = fakeRepo()
+  const working = fakeRepo()
+  let placed: string | null = null
   const fetching = fetchedRepo(cloning, world.clock)
   const worksHere = (): Works => {
     const repository = chosen.get(REPOSITORY)
@@ -241,7 +243,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy) })
   const choices = models({ world, writer, ladders: () => itemsOf(SOLO), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, credentials: () => [], listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
-  const trees = worktrees(fakeRepo(), world.files, `${UNDER}/worktrees`)
+  const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
   const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
@@ -260,7 +262,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     endedElsewhere: () => null,
     homeGoes: async () => {},
     worktrees: trees,
-    setting: () => null,
+    setting: (_garden, id) => (id === REPOSITORY && placed !== null ? { chosen: placed, default: "" } : null),
     starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
@@ -339,7 +341,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     },
     heard: (heard) => refusals.heard(heard),
     writer,
-    worktree: worktreeActs(lookup, fakeRepo()),
+    worktree: worktreeActs(lookup, working),
     fetched: () => fetchedIn(worksHere(), machine, machine, fetching.fetches),
     report,
     holding: held,
@@ -516,6 +518,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     await settle()
     return looksIn(from, target)
   }
+  const wear = async (role: string): Promise<Tend> => {
+    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+    await seated()
+    return tendOf(tendy)
+  }
   return {
     home: up.home,
     http: fake.http,
@@ -534,10 +541,13 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),
     helpers: () => up.roster.roster().entries.filter((one) => one.helping !== null).map((one) => one.id),
     started: async (role) => [...up.roster.roster().entries, ...up.roster.archivedEntries()].filter((one) => one.role === role).length,
-    wear: async (role) => {
-      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
-      await seated()
-      return tendOf(tendy)
+    wear,
+    stand: async (role, text) => {
+      const remote = parseRemote(text)
+      if (typeof remote !== "string") throw new Error(`${text} is not a remote`)
+      working.serve(remote)
+      placed = text
+      return wear(role)
     },
     wearUnder: async (parent, role) => {
       const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
@@ -671,6 +681,8 @@ export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkit
 export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles, HOLDS_NONE)
 
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
+
+export const branchingDaemon: contract.MakeBranchingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
 export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, HOLDS_NONE)
 

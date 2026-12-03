@@ -118,6 +118,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([builder.tools.includes(CallName.spelled("tendy.takeRole")), fixer?.tools.includes(CallName.spelled("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
   })
 
+  test("it picks push.stand, to put its own worktree on a branch it names", () => {
+    expect(builder.tools.includes(CallName.spelled("push.stand"))).toBe(true)
+  })
+
   test("it picks tendy.compact, to compact its own conversation between pieces of work", () => {
     expect(builder.tools.includes(CallName.spelled("tendy.compact"))).toBe(true)
   })

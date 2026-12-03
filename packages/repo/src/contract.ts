@@ -277,7 +277,19 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: work }], "a worktree moved back is not listed on its own branch")
   },
 
-  "a move is refused, the worktree staying where it was, with uncommitted changes, with commits on its branch that are nowhere else, onto the default branch, onto a branch another worktree holds, or onto one the remote lacks": async (subject) => {
+  "a worktree moved onto a branch neither the clone nor the remote has makes it where the worktree stands, its commits not yet pushed coming along, and pushes it": async (subject) => {
+    const { repo, bench } = subject
+    const [work, made, at] = [branch(WORK), branch(`${WORK}-made`), `${bench.base}/made`]
+    const dir = await worktree(subject, at, work)
+    const commit = await bench.commit(at)
+    same("move", await repo.move(at, made, "open", null), { kind: "moved", from: work }, "a move onto a branch nobody has did not make it")
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: made }], "a worktree moved onto a branch it made is not listed on it")
+    same("unpushed", await unpushed(subject, at), [commit], "the branch made does not carry the commit the worktree stood on")
+    done("a push of the branch made", await repo.push(at, push(branchRef(made), null), null))
+    same("unpushed", await unpushed(subject, at), [], "the push of the branch made left commits unpushed")
+  },
+
+  "a move is refused, the worktree staying where it was, with uncommitted changes, with commits on its branch that are nowhere else, onto the default branch, or onto a branch another worktree holds": async (subject) => {
     const { repo, bench } = subject
     const [work, head, at, other] = [branch(WORK), branch(`${WORK}-head`), `${bench.base}/stay`, `${bench.base}/holder`]
     const dir = await worktree(subject, at, work)
@@ -295,7 +307,6 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     await stays("a move refused for commits nowhere else moved the worktree")
     done("a push of the worktree's own branch", await repo.push(at, push(branchRef(work), null), null))
     faulted(await repo.move(at, branch(MAIN), "open", null), "refused", "a worktree was moved onto the default branch")
-    faulted(await repo.move(at, branch(`${WORK}-nowhere`), "open", null), "refused", "a worktree was moved onto a branch the remote lacks")
     done("addWorktree", await repo.addWorktree(dir, head, other))
     same("move", await repo.move(at, head, "open", null), { kind: "taken", branch: head, at: other }, "a move onto a branch another worktree holds was not refused naming where it is held")
     await stays("a refused move onto a held branch moved the worktree")

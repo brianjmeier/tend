@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CallName, defineRole, done, refused, runTool, type Answer, type Host, type Json, type Tend } from "tend"
-import { garden } from "tend/testing"
+import { contract, garden } from "tend/testing"
 
 import push from "./index"
 
@@ -122,3 +122,15 @@ describe("push.squash", () => {
     expect(g.record().squashes).toEqual([])
   })
 })
+
+contract.branches(async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return {
+    stand: async (role, remote) => {
+      const tend = g.wear(role)
+      if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+      g.worktree(tend.caller.who.tendy, remote)
+      return tend
+    },
+  }
+}, push)
