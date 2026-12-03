@@ -30,6 +30,9 @@ export const underwayWords = (underway: Underway, branch: Branch): string =>
 
 export const defaultWords = (branch: Branch, remote: Remote): string => `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`
 
+export const switchedWords = (branch: Branch, on: string): string =>
+  `the worktree's HEAD is on ${on}, not on ${branch}, the branch it holds, so nothing lands: switch back to ${branch}, or move the worktree onto ${on}, first`
+
 export const checkoutWords = (remote: Remote): string =>
   `this garden's repository, ${remote}, is a folder with a checkout of its own: its default branch is whatever is checked out there, so nothing lands on it; push your branch with push.push`
 

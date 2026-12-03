@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { RoleId, TendyId, type Answer } from "../../../../packages/protocol/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../../packages/repo/src/index"
-import { done } from "../../../../packages/tend/src/answers"
-import { alreadyAnswer, landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
+import { done, doneAll } from "../../../../packages/tend/src/answers"
+import { landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { localMachine, parseBranch, parseRefName, type Branch, type CommitId, type RefName } from "../../../../packages/world/src/index"
 import { worktreeActs, type WorktreeActs } from "./acts"
@@ -122,7 +122,7 @@ describe("a landing from a Tendy's worktree", () => {
     if (fern.kind !== "committed") throw new Error("no commit")
     const landed = await acts.land(BUILDER, live())
     const again = await acts.land(BUILDER, live())
-    expect([landed, again, repo.tip(ORIGIN, MAIN)]).toEqual([landedAnswer("main", fern.commit), alreadyAnswer("main", fern.commit), fern.commit])
+    expect([landed, again, repo.tip(ORIGIN, MAIN)]).toEqual([landedAnswer("main", fern.commit), doneAll({ already: `main already holds ${fern.commit}, this worktree's HEAD, so nothing new landed`, commit: fern.commit }), fern.commit])
   })
 
   test("a default branch that moved on refuses the landing in words that say to rebase, check and land again, and the remote stays as it was", async () => {

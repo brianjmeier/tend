@@ -298,7 +298,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     const again = await fern.call("shelf.land", {})
     g.commitIn(idOf(moss))
     const behind = await moss.call("shelf.land", {})
-    expect([landed, again, behind]).toEqual([doneAll({ landed: "main", commit: ferns }), doneAll({ already: "main", commit: ferns }), refused("invalid", "main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again")])
+    expect([landed, again, behind]).toEqual([doneAll({ landed: "main", commit: ferns }), doneAll({ already: `main already holds ${ferns}, this worktree's HEAD, so nothing new landed`, commit: ferns }), refused("invalid", "main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again")])
     expect(g.mainOf(SHED)).toBe(ferns)
   })
 
@@ -309,7 +309,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     const ferns = g.commitIn(idOf(fern))
     await fern.call("shelf.land", {})
     const past = g.moveMain(SHED)
-    expect([await fern.call("shelf.land", {}), g.mainOf(SHED)]).toEqual([doneAll({ already: "main", commit: ferns }), past])
+    expect([await fern.call("shelf.land", {}), g.mainOf(SHED)]).toEqual([doneAll({ already: `main already holds ${ferns}, this worktree's HEAD, so nothing new landed`, commit: ferns }), past])
   })
 
   test("a toolkit's own code with no Tendy behind the call, the person, and a Tendy with no worktree are refused in words, and nothing lands", async () => {

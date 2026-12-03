@@ -1,7 +1,7 @@
 import { describe, test } from "bun:test"
 
 import { branchRef, parseBranch, parseRefName, type Branch, type CommitId, type NameRefusal, type Push, type RefName } from "../../world/src/index"
-import { detachedWords, underwayWords, type Checkout, type Remote, type Repo, type RepoDir, type RepoFault, type Underway } from "./index"
+import { detachedWords, switchedWords, underwayWords, type Checkout, type Remote, type Repo, type RepoDir, type RepoFault, type Underway } from "./index"
 
 export const WAIT_MS = 120_000
 
@@ -171,6 +171,31 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     faulted(await repo.landHead(at, null), "unreachable", "a landing on a remote that was cut off did not answer unreachable")
     await bench.mend()
     same("tip", await bench.tip(main), past, "a landing on a remote that was cut off changed the default branch")
+  },
+
+  "a landing is refused, nothing landed, from a HEAD on no branch, from a branch checked out by hand and while a rebase, a merge or a cherry-pick is under way, in words that say what to do first": async (subject) => {
+    const { repo, bench } = subject
+    const [main, head] = [branch(MAIN), branch(`${WORK}-head`)]
+    await bench.advance(head)
+    const before = await bench.tip(main)
+    const refusedOn = async (name: string, ready: (at: string) => Promise<void>, why: (from: Branch) => string): Promise<void> => {
+      const [own, at] = [branch(`${WORK}-${name}`), `${bench.base}/${name}`]
+      await worktree(subject, at, own)
+      await bench.commit(at)
+      await bench.commit(at)
+      await ready(at)
+      same("landHead", await repo.landHead(at, null), { kind: "refused", why: why(own) }, `a landing ${name} was not refused in words that say what to do first`)
+      same("tip", await bench.tip(main), before, `a landing refused ${name} moved the default branch`)
+    }
+    await refusedOn("detached", async (at) => {
+      await bench.detach(at)
+      await bench.commit(at)
+    }, detachedWords)
+    await refusedOn("by-hand", async (at) => {
+      await bench.byHand(at, head)
+      await bench.commit(at)
+    }, (from) => switchedWords(from, head))
+    for (const underway of ["rebase", "merge", "cherry-pick"] as const) await refusedOn(underway, (at) => bench.begin(at, underway), (from) => underwayWords(underway, from))
   },
 
   "a worktree with uncommitted changes stays, and a removed worktree is gone with its branch kept": async (subject) => {
