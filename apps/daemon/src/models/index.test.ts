@@ -449,6 +449,18 @@ describe("marks and resets", () => {
     await restart()
     expect([models().freeAt(one), models().marksOf(one).map((mark) => mark.until)]).toEqual(["2026-01-05T10:00:00.000Z", ["2026-01-05T10:00:00.000Z"]])
   })
+
+  test("a limit kept with no end before limits had one is read as ended; a sign-out and a spend limit with no end still hold", async () => {
+    const { models, writer, restart } = await bench(standard())
+    const two = { program: PI, credential: tag("two") }
+    const three = { program: PI, credential: tag("three") }
+    const four = { program: PI, credential: tag("four") }
+    const noEnd = (account: { program: ProgramName; credential: Added }, window: string) => ({ account, window, until: null, reason: null })
+    await writer().commit(() => new Map([[partKey(["models", "marks"]), [noEnd(two, "five_hour"), noEnd(three, "signed_out"), noEnd(four, "spend_limit")]]]))
+    await restart()
+    const left = models().decide(tendy("builder-1"), BUILDER, { route: first, startedHere: true }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    expect([models().freeAt(two), models().marksOf(two), models().freeAt(three), models().freeAt(four), left]).toMatchObject(["2026-01-05T09:00:00.000Z", [], null, null, { kind: "move", to: second }])
+  })
 })
 
 describe("a map applied to a garden", () => {

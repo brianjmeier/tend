@@ -11,7 +11,7 @@ import { manualClock, type ManualClock } from "../../../../packages/world/src/fa
 import { TimersContext } from "../kit/timers"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
-import { AccountsSection, type AccountCalls } from "../descriptions/parts/settings/accounts"
+import { AccountsSection, spentWords, type AccountCalls } from "../descriptions/parts/settings/accounts"
 
 const handed: string[] = []
 
@@ -146,6 +146,10 @@ const press = (element: HTMLElement): Promise<void> => act(async () => void fire
 const key = (element: HTMLElement, name: string): Promise<void> => act(async () => void fireEvent.keyDown(element, { key: name }))
 
 describe("a machine's accounts (from AccountSettings.tsx)", () => {
+  test("a spent account with no end says no end is known", () => {
+    expect(spentWords({ window: "spend_limit", until: null, reason: null }, { now: 0, viewer: TEST_VIEWER })).toBe("spend-limit limit · no end known")
+  })
+
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
