@@ -14283,6 +14283,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const fresh = await b.keeperOn()
     const both = await minutesUntil(b.pair.clock, b.builders, (seen) => seen.length === 2)
     const building = both.find((one) => one.id !== first[0]?.id)
+    await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, fresh.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Being built")
     const held = await rpcAnswer(b.pair.home, "tools.call", oldToken, { call: "upkeep.hold", input: { reason: "I give up." } })
     await minutesPass(b.pair.clock, 2)
     const after = await b.builders()

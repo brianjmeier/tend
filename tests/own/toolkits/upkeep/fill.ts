@@ -7,7 +7,7 @@ import { briefOf } from "./brief"
 import { buildsKept, holdKey, startKey, type Builds, type RefusedBy, type Start } from "./builds"
 import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen, type Worked } from "./shown"
 import { BUILDER_PART, BUILDER_ROLE, builderOf, KEEPER_ROLE, type BuilderOf } from "./work"
-import { blankWords, goneEndsWords, HELD, HELD_ENDS, heldNotEndedWords, holdGoneWords, HOLD_MAIN_UNREAD, noLongerWaitsWords, NOT_A_BUILDER, NOTHING_KEPT, overWords, TEND_GAVE_NOTHING, TOO_LONG_ENDS } from "./words"
+import { blankWords, goneEndsWords, HELD, HELD_ENDS, heldNotEndedWords, holdGoneWords, HOLD_MAIN_UNREAD, noLongerWaitsWords, notBuildingWords, NOT_A_BUILDER, NOTHING_KEPT, overWords, TEND_GAVE_NOTHING, TOO_LONG_ENDS } from "./words"
 
 const HOUR = 3_600_000
 
@@ -156,14 +156,11 @@ const reasonWrong = (reason: string): string | null => {
 const newestStartOf = (builds: Builds, tendy: TendyId): Start | null =>
   builds.starts.reduce<Start | null>((found, one) => (one.kind === "started" && one.tendy === String(tendy) && (found === null || one.at > found.at) ? one : found), null)
 
-type OnMain = { readonly kind: "blob"; readonly blob: string } | { readonly kind: "gone" } | { readonly kind: "unread" }
+type OnMain = { readonly kind: "read"; readonly seen: readonly Seen[] } | { readonly kind: "unread" }
 
-const onMain = (owner: Tend, path: string): Promise<OnMain> =>
+const onMain = (owner: Tend): Promise<OnMain> =>
   mainRead(owner).then(
-    (main): OnMain => {
-      const found = main.seen.find((one) => one.ticket.path === path)
-      return found === undefined ? { kind: "gone" } : { kind: "blob", blob: found.ticket.blob }
-    },
+    (main): OnMain => ({ kind: "read", seen: main.seen }),
     (): OnMain => ({ kind: "unread" }),
   )
 
@@ -172,13 +169,21 @@ export const hold = async (tend: Tend, input: { readonly reason: string }, owner
   if (wrong !== null) return refused("invalid", wrong)
   if (tend.caller.kind !== "tendy") return refused("denied", NOT_A_BUILDER)
   const builder = tend.caller.who.tendy
-  const start = newestStartOf(await buildsKept(owner.store), builder)
+  const builds = await buildsKept(owner.store)
+  const start = newestStartOf(builds, builder)
   if (start === null) return refused("denied", NOT_A_BUILDER)
-  const main = await onMain(owner, start.path)
+  const main = await onMain(owner)
   if (main.kind === "unread") return refused("unreachable", HOLD_MAIN_UNREAD)
-  if (main.kind === "gone") return refused("gone", holdGoneWords(start.path))
-  const kept = { path: start.path, blob: main.blob, briefed: start.blob, tendy: String(builder), reason: input.reason, at: tend.world.clock.now() }
-  const written = await owner.store.update(holdKey(start.path, main.blob), () => kept)
+  const found = main.seen.find((one) => one.ticket.path === start.path)
+  if (found === undefined) return refused("gone", holdGoneWords(start.path))
+  const now = tend.world.clock.now()
+  const asked = asksOf(owner)
+  const worked = workedOf(builds, builderOf(owner))
+  const building = beingBuilt(main.seen, asked, worked).some((one) => one.path === start.path && one.tendy === builder)
+  const reads = boardReads(main.seen, asked, worked, builds, now, start.path)
+  if (!building) return refused("denied", notBuildingWords(reads === null ? start.path : reads))
+  const kept = { path: start.path, blob: found.ticket.blob, briefed: start.blob, tendy: String(builder), reason: input.reason, at: now }
+  const written = await owner.store.update(holdKey(start.path, found.ticket.blob), () => kept)
   if (written.kind === "closed") return refused("unreachable", NOTHING_KEPT)
   const ended = await owner.end(builder, HELD_ENDS)
   return done("held", ended.kind === "refused" ? heldNotEndedWords(ended.refusal.why) : HELD)

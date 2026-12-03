@@ -151,6 +151,8 @@ export const HOLD_MAIN_UNREAD = "Upkeep could not read main just now, so nothing
 
 export const holdGoneWords = (path: string): string => `main holds no ticket at ${path} now, so there is nothing to hold and nothing was kept: stop here, and Upkeep ends you at its next look`
 
+export const notBuildingWords = (reads: string): string => `your ticket is not being built by you (it reads ${reads}), so there is nothing to hold and nothing was kept: stop here`
+
 export const NOT_A_BUILDER = "upkeep.hold is for a Builder Upkeep started on a ticket, and you build none: say what stops you to whoever briefed you"
 
 export const HELD_ENDS = "It held its ticket, and the keeper has its reason."
