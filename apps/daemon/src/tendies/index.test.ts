@@ -20,7 +20,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type PartKey, type Writer } from "../state/index"
 import { crossesHome, homeGated, homeWritesGate } from "./home-move"
 import { CLOSES, OPENS } from "../turns/hand-off"
-import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
+import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type Delivery, type TurnRow } from "../turns/index"
 import { followed } from "../turns/live"
 import { gardenFactsOf, gardenTreeOf } from "../../../../packages/view/src/fill"
 import type { TendyRowView } from "../../../../packages/view/src/index"
@@ -4764,6 +4764,122 @@ describe("a turn cut off by a restart", () => {
     const seen = [revived.kind, revived.kind === "refused" ? revived.why.startsWith(`${name}'s folder is gone, and Tend could not check it out again: `) : revived, again.roster.state(tendy).kind, again.program.launches().length]
     await again.stop()
     expect(seen).toEqual(["refused", true, "stoppedByDaemon", 0])
+  })
+})
+
+describe("a start carries on only a turn the conversation shows was opened", () => {
+  const CONTINUED = "Continue the interrupted work."
+  const turnOf = (b: Bench, tendy: TendyId): Json => recordOf(b, tendy).turn ?? null
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
+  }
+
+  const turned = async (b: Bench, tendy: TendyId, words: string): Promise<void> => {
+    b.program.play([{ kind: "say", text: "done" }])
+    await b.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    await until(() => (turnOf(b, tendy) as { kind: string }).kind === "resting" && recordOf(b, tendy).turns === 1)
+  }
+
+  const restingAfterATurn = async (fake: FakeWorld): Promise<{ readonly b: Bench; readonly tendy: TendyId }> => {
+    const b = await bench(fake)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await turned(b, tendy, "build the shelf")
+    return { b, tendy }
+  }
+
+  const nextStart = async (fake: FakeWorld): Promise<readonly [number, boolean]> => {
+    const b = await bench(fake)
+    const before = b.writer.doc().revision
+    const corrected = await b.roster.cutFromConversations()
+    const wrote = b.writer.doc().revision !== before
+    await b.stop()
+    return [corrected, wrote]
+  }
+
+  const fyiOf = (from: TendyId, words: string): Delivery => ({ by: { kind: "tendy", tendy: from }, words, kind: "fyi", id: sayOf(words), goes: "now", files: [], letter: { words, about: { kind: "nothing" } }, pressed: null })
+
+  test("an fyi to a resting Tendy, while its program runs and while it has none, opens no turn and is not carried on", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await restingAfterATurn(fake)
+    fake.clock.advance(60_000)
+    await first.talks.fyi(tendy, fyiOf(first.roster.root()!, "the loft is measured"))
+    await first.stop()
+    const second = await bench(fake)
+    fake.clock.advance(60_000)
+    await second.talks.fyi(tendy, fyiOf(second.roster.root()!, "the shed is measured"))
+    await second.stop()
+    expect(await nextStart(fake)).toEqual([0, false])
+  })
+
+  test("words to a Tendy whose launch is refused open no turn and are not carried on", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await restingAfterATurn(fake)
+    await first.stop()
+    const refusing = await bench(fake, { ...OPEN, launches: "none" })
+    fake.clock.advance(60_000)
+    await refusing.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
+    await refusing.stop()
+    expect(await nextStart(fake)).toEqual([0, false])
+  })
+
+  test("words that reach a Tendy while its turn runs, and go in after it, are not carried on once the turn ends", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await b.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    fake.clock.advance(60_000)
+    await b.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
+    fake.clock.advance(60_000)
+    b.program.report("helper")
+    await rested(b, tendy)
+    await until(() => (turnOf(b, tendy) as { kind: string }).kind === "resting" && b.roster.state(tendy).kind === "idle")
+    await b.stop()
+    expect(await nextStart(fake)).toEqual([0, false])
+  })
+
+  test("the continue words a revive sends open a turn that, once ended, is not carried on again at the next start", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
+    await first.stop()
+    const again = await bench(fake)
+    fake.clock.advance(60_000)
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    await again.roster.revive(tendy)
+    await rested(again, tendy)
+    await until(() => (turnOf(again, tendy) as { kind: string }).kind === "resting")
+    const told = again.program.deliveries().map((one) => one.text)
+    await again.stop()
+    expect([told, await nextStart(fake)]).toEqual([[CONTINUED], [0, false]])
+  })
+
+  test("an answer the person picked for a resting Tendy is kept as a line and is not carried on", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b, tendy } = await restingAfterATurn(fake)
+    fake.clock.advance(60_000)
+    const at = new Date(FAKE_START + 60_000).toISOString()
+    await b.talks.picked(tendy, "the loft", { kind: "answered", ask: AskId.spelled("ask-1"), context: "where the shelf goes", question: "Where?", options: [{ label: "the loft", consequence: "it goes up" }], picked: ["the loft"], page: { kind: "none" } }, at)
+    const lines = (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "person").length
+    await b.stop()
+    expect([lines, await nextStart(fake)]).toEqual([2, [0, false]])
+  })
+
+  test("a healthy start with fifty resting Tendies, each after a turn, corrects nothing and writes nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    for (let n = 0; n < 50; n += 1) {
+      const tendy = await unbriefedUnder(first, first.roster.root()!)
+      fake.clock.advance(1_000)
+      await turned(first, tendy, `build shelf ${n}`)
+    }
+    await first.stop()
+    expect(await nextStart(fake)).toEqual([0, false])
   })
 })
 
