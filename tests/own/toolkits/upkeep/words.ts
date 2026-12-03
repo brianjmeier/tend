@@ -70,7 +70,7 @@ export const JOIN_SAYS = "Links every trouble of one ticket to another ticket of
 
 export const ASK_SAYS =
   "Puts one product question about a ticket to the person, under Needs you, with two to four answers, the one you lean to first, each with what follows from it. " +
-  "Ask only what Tend should do, never what the code or a report can tell you. The ticket waits on him until he answers, and his answer reaches you as mail; work the other tickets meanwhile."
+  "Ask only what Tend should do, never what the code or a report can tell you. The ticket waits on him until he answers, and his answer reaches you as mail; work the other tickets meanwhile. Writing a ticket under Being built as anything but ready-for-agent, or asking the person about it, ends its Builder at the next look."
 
 export const DROP_SAYS = "Drops a trouble that needs no ticket, with the reason, so upkeep.next stops handing it to you. A ticket is dropped by writing wontfix in its file."
 
