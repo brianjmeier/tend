@@ -863,6 +863,13 @@ function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   )
 }
 
+type SettingUpAgain = "off" | "placing" | "starting"
+
+const againOn = (was: SettingUpAgain, starting: boolean): SettingUpAgain => {
+  if (was === "off") return was
+  return starting ? "starting" : "placing"
+}
+
 const WAITING_FRAME = "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink"
 
 export function GardenApp(props: GardenAppProps) {
@@ -885,7 +892,7 @@ export function GardenApp(props: GardenAppProps) {
   const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
   const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
   const [setUp, setSetUp] = useState<SetUpShown>("unseen")
-  const [settingUpAgain, setSettingUpAgain] = useState(false)
+  const [again, setAgain] = useState<SettingUpAgain>("off")
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
   useEffect(() => {
     if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
@@ -933,10 +940,28 @@ export function GardenApp(props: GardenAppProps) {
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
-    const first = <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
-    if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return first
+    const strayHome = known.kind === "home" && again === "placing"
+    if (strayHome) {
+      setAgain("off")
+      setSetUp("left")
+    }
+    const first = (
+      <FirstPage
+        client={props.client}
+        data={data}
+        now={now}
+        viewer={props.viewer}
+        every={props.every}
+        onStarting={(starting) => setAgain((was) => againOn(was, starting))}
+        onOpen={() => {
+          setSetUp("left")
+          setAgain("off")
+        }}
+      />
+    )
+    if (known.kind === "place" || (known.kind === "home" && setUp === "shown" && !strayHome)) return first
     if (known.kind === "away" || known.kind === "unheard")
-      return settingUpAgain ? (
+      return again !== "off" ? (
         first
       ) : (
         <HomeOutScreen
@@ -947,7 +972,7 @@ export function GardenApp(props: GardenAppProps) {
           every={props.every}
           settings={{ appearance: props.appearance, updates: props.updates, overlay: props.overlay, viewer: props.viewer, scroll: props.scroll }}
           onSetUp={() => {
-            setSettingUpAgain(true)
+            setAgain("placing")
             setSetUp("shown")
           }}
         />

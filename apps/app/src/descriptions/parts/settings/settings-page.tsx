@@ -135,12 +135,16 @@ const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANC
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
-function MachineSettings({ call, place }: { readonly call: Call; readonly place: Place }) {
+type NoneDeclared = "said" | "unsaid"
+
+function MachineSettings({ call, place, none }: { readonly call: Call; readonly place: Place; readonly none: NoneDeclared }) {
   const read = useCallback(async () => withoutShownApart(await call("settings.listHere", {})), [call])
   const write = useCallback<WriteSetting>((id, value) => call("settings.writeHere", { id, path: [], value }), [call])
+  const declared = useDeclared(call, write, THIS_MACHINE, read)
+  const unsaid = none === "unsaid" && declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
-      <DeclaredSettings settings={useDeclared(call, write, THIS_MACHINE, read)} place={place} tendIs={THIS_MACHINE} />
+      {unsaid ? null : <DeclaredSettings settings={declared} place={place} tendIs={THIS_MACHINE} />}
       <HandedFolder place={place.yourFolder} />
     </>
   )
@@ -359,7 +363,7 @@ function EverySetting({
               <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
             </Group>
           )}
-          <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere, false)} />
+          <MachineSettings call={call} none={home === null ? "unsaid" : "said"} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere, false)} />
           {linked.map((machine) => (
             <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
           ))}
@@ -413,20 +417,29 @@ function EverySetting({
       </>
     )
   }
+  const sectioned = (kind: TabKind): ReactNode => (
+    <div key={kind} data-settings-section={kind} className="flex min-w-0 flex-col gap-4">
+      {drawnOf(kind)}
+    </div>
+  )
   return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
         <PageHead title={title} />
-        <TabsFace
-          name="Settings"
-          panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: <div data-settings-section={kind} className="flex min-w-0 flex-col gap-4">{drawnOf(kind)}</div> }))}
-          open={Math.max(0, tabs.indexOf(tab))}
-          onOpen={(at) => {
-            const opened = tabs[at] ?? "appearance"
-            setTab(opened)
-            onShown(sectionOf(opened, picked, home))
-          }}
-        />
+        {tabs.length > 1 ? (
+          <TabsFace
+            name="Settings"
+            panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: sectioned(kind) }))}
+            open={Math.max(0, tabs.indexOf(tab))}
+            onOpen={(at) => {
+              const opened = tabs[at] ?? "appearance"
+              setTab(opened)
+              onShown(sectionOf(opened, picked, home))
+            }}
+          />
+        ) : (
+          tabs.map(sectioned)
+        )}
       </div>
     </div>
   )

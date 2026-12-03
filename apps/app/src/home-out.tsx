@@ -39,7 +39,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
 }) {
   const links = useMachineLinks(client.call, every, JSON.stringify(data.machines), ALWAYS)
   const [pressed, setPressed] = useState<Pressed>(READY)
-  const shown = homeOutOf(out, data, { kind: "read", links: links.links }, now)
+  const shown = homeOutOf(out, data, links.seen, now)
   const retry = async (machine: string): Promise<void> => {
     setPressed({ kind: "busy" })
     const why = noticeOf(await client.call("machines.press", { machine, verb: "restart" }))
@@ -52,6 +52,14 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
         <h1 id="home-out-title" className="m-0 text-pane-title font-semibold">
           {shown.title}
         </h1>
+        {shown.none === null ? null : (
+          <div className="flex min-h-11 items-center gap-[10px] rounded-card border border-line bg-card px-3 py-[6px]">
+            <span className="flex text-muted" aria-hidden="true">
+              <Icon name="machine" size={14} />
+            </span>
+            <p className="m-0 min-w-0 flex-1 break-words text-ui text-ink">{shown.none}</p>
+          </div>
+        )}
         {shown.rows.length === 0 ? null : (
           <div className="flex flex-col overflow-hidden rounded-card border border-line bg-card">
             {shown.rows.map((row) => (
@@ -83,7 +91,6 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
         </div>
         {shown.again === null ? null : (
           <div className="flex flex-col items-start gap-2">
-            <p className="m-0 text-meta text-muted">This starts a new, empty Home.</p>
             <button type="button" className={pressClass("primary")} onClick={onSetUp}>
               <Icon name="sprout" size={14} />
               {shown.again}

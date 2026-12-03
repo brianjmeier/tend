@@ -63,9 +63,10 @@ const linksIn = (read: LinksRead): readonly MachineLink[] => (read.kind === "rea
 
 export const homeOutOf = (out: HomeOut, data: Data, read: LinksRead, now: number): HomeOutShown => {
   const links = linksIn(read)
-  const named = out.kind === "away" && out.to.kind === "machine" ? [out.to.machine] : outCandidates(out, data, [])
-  const rows = named.map((machine) => outRowOf(machine, data, links, now))
-  return { title: outTitle(out), rows, none: null, settings: "Machine settings", again: rows.every((row) => row.stage.kind === "holdsNoHome") ? "Set up Home again" : null }
+  const rows = outCandidates(out, data, links).map((machine) => outRowOf(machine, data, links, now))
+  const none = read.kind === "read" && rows.length === 0 ? NONE_LINKED_HERE : null
+  const offered = read.kind === "read" && rows.every((row) => row.stage.kind === "holdsNoHome")
+  return { title: outTitle(out), rows, none, settings: "Machine settings", again: offered ? START_ANEW : null }
 }
 
 export type HomeElsewhere = { readonly title: string; readonly words: string }
