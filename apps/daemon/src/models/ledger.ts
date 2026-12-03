@@ -3,6 +3,7 @@ import { WindowName, type Credential, type ModelRefusal, type Route } from "../.
 import { stampOf } from "../../../../packages/world/src/index"
 
 export const SHORT_HOLD_MS = 5 * 60_000
+const NO_RESET_HOLD_MS = 60 * 60_000
 export const RESET_GRACE_MS = 10 * 60_000
 
 const MINUTE_MS = 60_000
@@ -112,7 +113,7 @@ export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets:
   const reason = refusal.kind === "spent" ? refusal.reason : null
   const marked = (window: WindowName, end: number | null): Mark => ({ account, window, until: end === null ? null : ahead(end), reason })
   if (refusal.kind === "spent" && refusal.resets !== null) return marked(refusal.window, msOf(refusal.resets))
-  if (refusal.kind === "spent") return marked(refusal.window, declaredEnd(refusal.window, nowMs, resets))
+  if (refusal.kind === "spent") return marked(refusal.window, declaredEnd(refusal.window, nowMs, resets) ?? nowMs + NO_RESET_HOLD_MS)
   if (refusal.kind === "rate-limited") return marked(RATE_LIMITED, refusal.resets === null ? nowMs + SHORT_HOLD_MS : msOf(refusal.resets))
   if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null)
   if (refusal.kind === "spend-limit") return marked(SPEND_LIMIT, null)
