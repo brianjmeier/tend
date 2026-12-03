@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
-import { LISTEN_WAIT_MS, LISTENING, startApart, type Said } from "./start"
+import { LEFT, LEFT_RUNNING, LISTEN_WAIT_MS, LISTENING, startApart, type Said } from "./start"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -67,6 +67,13 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     await daemon.says.write(encoder.encode("the far ends socket is taken\n"))
     expect(await said).toEqual({ code: 1, stdout: "", stderr: "the daemon did not start: the far ends socket is taken\n" })
     expect(fake.processes.live()).toEqual([])
+  })
+
+  test("a daemon that found its folder held and left it says so, and the job answers that it was left", async () => {
+    const { fake, said } = starting(`${CREDENTIAL}\n`)
+    const daemon = await fake.processes.piped()
+    await daemon.says.write(encoder.encode(`${LEFT_RUNNING}\n`))
+    expect(await said).toEqual({ code: 0, stdout: `${LEFT}\n`, stderr: "" })
   })
 
   test("a daemon that ends before it says anything is answered with how it ended and where its errors are", async () => {

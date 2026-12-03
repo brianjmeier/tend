@@ -19,7 +19,15 @@ export const CREDENTIAL_FLAG = "--link-credential-on-input"
 
 const WHAT = "the start"
 
-export const startScript = (machine: MachineId, far: FarCommand, credential: LinkCredential): Uint8Array => {
+export type Takes = "over" | "if-free"
+
+export type Started = Answer | { readonly kind: "left" }
+
+export const SILENT_MS = 5 * 60_000
+
+export const IF_FREE_FLAG = "--if-free"
+
+export const startScript = (machine: MachineId, far: FarCommand, credential: LinkCredential, _takes: Takes): Uint8Array => {
   const job = [...far.helper, "start", "--log", far.log, "--", ...far.daemon, MACHINE_FLAG, machine, CREDENTIAL_FLAG].map(shellWord).join(" ")
   return new TextEncoder().encode(`exec ${job} <<'TEND'\n${credential.line()}\nTEND\n`)
 }
@@ -30,9 +38,9 @@ const reasonOf = (fault: LinkFault): MachineReason => {
   return { kind: "deadline" }
 }
 
-export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, clock: Clock, signal: AbortSignal): Promise<Answer> => {
+export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, takes: Takes, clock: Clock, signal: AbortSignal): Promise<Started> => {
   const began = clock.now()
-  const ran = await pipe.run(machine, startScript(machine, far, credential), signal).catch((error: unknown) => {
+  const ran = await pipe.run(machine, startScript(machine, far, credential, takes), signal).catch((error: unknown) => {
     if (signal.aborted) return null
     throw error
   })
@@ -74,7 +82,7 @@ const until = (link: Watched, timers: Timers, waitMs: number | null, signal: Abo
     }
   })
 
-export type Starts = { start(signal: AbortSignal): Promise<Answer>; starting(): boolean }
+export type Starts = { start(takes: Takes, signal: AbortSignal): Promise<Started>; starting(): boolean }
 
 type StartedBecause = { readonly kind: "linked" } | { readonly kind: "late" } | { readonly kind: "down"; readonly leftAt: number }
 
@@ -91,7 +99,7 @@ export const keepStarted = async (machine: MachineId, link: Watched, starts: Sta
     if (parked.parked()) await parked.until(signal).catch(() => undefined)
     else if (!starts.starting()) {
       log(startedEntry(machine, because, link.state(), clock.now()))
-      const answer = await starts.start(signal)
+      const answer = await starts.start("over", signal)
       if (answer.kind === "refused" && !signal.aborted) report(`the daemon on ${machine} did not start`, new Error(answer.refusal.why))
     }
     because = { kind: "late" }

@@ -83,7 +83,7 @@ export const runHelper = async (args: readonly string[]): Promise<void> => {
     const how = howOf(told)
     if (flag !== "--state" || state === undefined || how === null) refuse(USAGE)
     else {
-      const said = await stopHere(world, state, how, SIGNALS, holderLine({ pid: process.pid, words: `the tend helper's stop with pid ${process.pid}` }))
+      const said = await stopHere(world, state, how, SIGNALS, holderLine({ pid: process.pid, words: `the tend helper's stop with pid ${process.pid}`, startedAt: null }))
       await written(process.stdout, said.stdout)
       await written(process.stderr, said.stderr)
       process.exit(said.code)

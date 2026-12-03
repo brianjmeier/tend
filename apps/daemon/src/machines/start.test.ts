@@ -5,9 +5,9 @@ import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import { stampOf, type MachineId, type Output } from "../../../../packages/world/src/index"
 import { LISTS_NOTHING, link, mintLinkCredential, PING_WAIT_MS, serveLink, type Link, type LinkCredential, type LinkState, type Served } from "../link/index"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Entry } from "../diagnostics/index"
-import { DOWN_PATIENCE_MS, keepStarted, START_PATIENCE_MS, startFar, startScript, type FarCommand } from "./start"
+import { keepStarted, SILENT_MS, START_PATIENCE_MS, startFar, startScript, type FarCommand, type Started, type Takes } from "./start"
 import { parking } from "./stop"
 
 const devbox = "devbox" as MachineId
@@ -48,10 +48,22 @@ const answering: Served = {
 describe("the script that starts a machine's daemon", () => {
   test("it runs the helper's start job with the daemon's command, telling the daemon its machine, and hands the credential only on the job's input", () => {
     const credential = mintLinkCredential({ random: seededRandom(1n) })
-    const script = decoder.decode(startScript(devbox, FAR, credential))
+    const script = decoder.decode(startScript(devbox, FAR, credential, "over"))
     const lines = script.split("\n")
     expect(lines[0]).toBe("exec '/opt/bun' '/tend/apps/helper/src/main.ts' 'start' '--log' '/home/far/.tend/daemon.log' '--' '/opt/bun' '/tend/apps/daemon/src/main.ts' '--under' '/home/far/.tend' '--machine' 'devbox' '--link-credential-on-input' <<'TEND'")
     expect(lines.slice(1)).toEqual([credential.line(), "TEND", ""])
+  })
+
+  test("a start that takes the folder only if no daemon holds it tells the daemon so", () => {
+    const credential = mintLinkCredential({ random: seededRandom(1n) })
+    const [first] = decoder.decode(startScript(devbox, FAR, credential, "if-free")).split("\n")
+    expect(first).toBe("exec '/opt/bun' '/tend/apps/helper/src/main.ts' 'start' '--log' '/home/far/.tend/daemon.log' '--' '/opt/bun' '/tend/apps/daemon/src/main.ts' '--under' '/home/far/.tend' '--machine' 'devbox' '--link-credential-on-input' '--if-free' <<'TEND'")
+  })
+
+  test("a start whose daemon found the folder held and left it answers that it was left", async () => {
+    const pipe = fakePipe()
+    pipe.shell(devbox, () => ({ exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("left\n"), stderr: new Uint8Array() }))
+    expect(await startFar(pipe, devbox, FAR, mintLinkCredential({ random: seededRandom(1n) }), "if-free", manualClock(FAKE_START), new AbortController().signal)).toEqual({ kind: "left" })
   })
 
   test("a start that ran is done; one the machine refused says what it said; a lost connection may have run", async () => {
@@ -63,18 +75,18 @@ describe("the script that starts a machine's daemon", () => {
       heard.push(decoder.decode(script))
       return ran(0, "")
     })
-    expect(await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)).toEqual(done("started", "devbox"))
-    expect(heard).toEqual([decoder.decode(startScript(devbox, FAR, credential))])
+    expect(await startFar(pipe, devbox, FAR, credential, "over", clock, new AbortController().signal)).toEqual(done("started", "devbox"))
+    expect(heard).toEqual([decoder.decode(startScript(devbox, FAR, credential, "over"))])
 
     pipe.shell(devbox, () => ran(1, "the daemon did not start: the far ends socket is taken\n"))
-    expect(await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "devbox refused the start: the daemon did not start: the far ends socket is taken" } })
+    expect(await startFar(pipe, devbox, FAR, credential, "over", clock, new AbortController().signal)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "devbox refused the start: the daemon did not start: the far ends socket is taken" } })
 
     pipe.refuse(devbox, { kind: "unreachable" })
-    const lost = await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)
+    const lost = await startFar(pipe, devbox, FAR, credential, "over", clock, new AbortController().signal)
     expect(lost).toEqual({ kind: "refused", refusal: { kind: { kind: "machine", fault: { id: "devbox", procedure: "the start", reason: { kind: "deadline" }, waited: 0 } }, why: "devbox did not answer within 0 s; it may have run" } })
 
     pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
-    const out = await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)
+    const out = await startFar(pipe, devbox, FAR, credential, "over", clock, new AbortController().signal)
     expect(out.kind === "refused" ? out.refusal.kind : null).toEqual({ kind: "machine", fault: { id: "devbox", procedure: "the start", reason: { kind: "signedOut" }, waited: 0 } })
   })
 })
@@ -99,7 +111,7 @@ const machine = (serves: () => boolean): Machine => {
   })
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
   const keeping = new AbortController()
-  void keepStarted(devbox, near, { start: (signal) => startFar(pipe, devbox, FAR, credential, clock, signal), starting: () => false }, parking(false), clock, () => {}, report, AbortSignal.any([life.signal, keeping.signal]))
+  void keepStarted(devbox, near, { start: (takes, signal) => startFar(pipe, devbox, FAR, credential, takes, clock, signal), starting: () => false }, parking(false), clock, () => {}, report, AbortSignal.any([life.signal, keeping.signal]))
   return {
     clock,
     pipe,
@@ -142,7 +154,7 @@ describe("a linked machine's daemon is kept started", () => {
     expect(near.state().kind).toBe("connected")
     kill()
     await settle()
-    await pass(clock, DOWN_PATIENCE_MS - 1_000)
+    await pass(clock, PING_WAIT_MS - 1_000)
     expect(starts()).toBe(1)
     expect(near.state().kind).not.toBe("connected")
     await pass(clock, 1_000)
@@ -195,66 +207,85 @@ const standing = (clock: ManualClock) => {
   }
 }
 
-const keptBy = (startingElsewhere: { now: boolean }) => {
+const LEFT: Started = { kind: "left" }
+
+const keptBy = (startingElsewhere: { now: boolean }, answer: (takes: Takes) => Started) => {
   const clock = manualClock(FAKE_START)
   const near = standing(clock)
   const logged: Entry[] = []
   const life = new AbortController()
-  let starts = 0
-  const start = async (): Promise<ReturnType<typeof done>> => {
-    starts += 1
-    return done("started", shed)
+  const takes: Takes[] = []
+  const start = async (asked: Takes): Promise<Started> => {
+    takes.push(asked)
+    return answer(asked)
   }
   void keepStarted(shed, near, { start, starting: () => startingElsewhere.now }, parking(false), clock, (entry) => logged.push(entry), report, life.signal)
-  return { clock, near, logged, starts: () => starts, life }
+  return { clock, near, logged, takes, life }
 }
 
+const aliveThere = (takes: Takes): Started => (takes === "if-free" ? LEFT : done("started", shed))
+
+const SILENT = "shed went silent: nothing came back within 15 s of a ping"
+
+const FIRST: Entry = { kind: "link", reason: "first start", subject: "shed", words: "Home starts the daemon on shed, as the machine you sit at links it" }
+
+const LEFT_RUNNING: Entry = { kind: "link", reason: "left running", subject: "shed", words: "the daemon on shed is alive and not answering, and was left running" }
+
+const lookAfter = (ms: number): Entry => ({ kind: "link", reason: "look", subject: "shed", words: `Home starts the daemon on shed if none runs there, as its link has not been connected for ${ms / 1_000} s; ${SILENT}` })
+
+const REPLACED_AT = PING_WAIT_MS + Math.ceil((SILENT_MS - PING_WAIT_MS) / START_PATIENCE_MS) * START_PATIENCE_MS
+
 describe("a far daemon that is only slow is not started over", () => {
-  test("Home waits longer for a link than the link waits for a dial's answer", () => {
-    expect(DOWN_PATIENCE_MS).toBeGreaterThan(PING_WAIT_MS)
+  test("a link down for a dial's allowance has Home ask for a daemon only where none runs, and a live one is left running", async () => {
+    const { clock, near, logged, takes, life } = keptBy({ now: false }, aliveThere)
+    await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, PING_WAIT_MS - 1_000)
+    expect(takes).toEqual(["over"])
+    await pass(clock, 1_000)
+    expect(takes).toEqual(["over", "if-free"])
+    expect(logged).toEqual([FIRST, lookAfter(PING_WAIT_MS), LEFT_RUNNING])
+    life.abort()
   })
 
-  test("a link that dials for as long as a dial is allowed and then connects starts nothing more", async () => {
-    const { clock, near, starts, life } = keptBy({ now: false })
+  test("a live daemon silent for five minutes is replaced once, Home's line says how long it was silent, and the next start looks again", async () => {
+    const { clock, near, logged, takes, life } = keptBy({ now: false }, aliveThere)
     await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, REPLACED_AT - 1_000)
+    expect(takes.slice(1).every((one) => one === "if-free")).toBe(true)
+    await pass(clock, 1_000)
+    expect([takes.at(-1), takes.filter((one) => one === "over").length]).toEqual(["over", 2])
+    expect(logged.at(-1)).toEqual({ kind: "link", reason: "replace", subject: "shed", words: `Home starts the daemon on shed in place of the one there, as its link has been silent for ${REPLACED_AT / 1_000} s; ${SILENT}` })
+    await pass(clock, START_PATIENCE_MS)
+    expect(takes.at(-1)).toBe("if-free")
+    life.abort()
+  })
+
+  test("a start that never started leaves nothing of this Home's there, so the next start takes the folder over", async () => {
+    const { clock, near, takes, life } = keptBy({ now: false }, () => refused("invalid", "the ssh to shed was refused"))
     near.dialing()
     await settle()
-    await pass(clock, PING_WAIT_MS)
-    near.connected()
-    await pass(clock, 10 * 60_000)
-    expect(starts()).toBe(1)
+    await pass(clock, START_PATIENCE_MS)
+    expect(takes).toEqual(["over", "over"])
     life.abort()
-  })
-
-  test("a link down past Home's patience starts the daemon once, and the log names the machine and how long its link was down", async () => {
-    const { clock, near, logged, starts, life } = keptBy({ now: false })
-    await settle()
-    near.down("shed went silent: nothing came back within 15 s of a ping")
-    await settle()
-    await pass(clock, DOWN_PATIENCE_MS - 1_000)
-    expect(starts()).toBe(1)
-    await pass(clock, 1_000)
-    expect(starts()).toBe(2)
-    expect(logged).toEqual([
-      { kind: "link", reason: "started", subject: "shed", words: "the daemon on shed is started, as it is linked to the machine you sit at" },
-      { kind: "link", reason: "started again", subject: "shed", words: `the daemon on shed is started again, as its link has not been connected for ${DOWN_PATIENCE_MS / 1_000} s; shed went silent: nothing came back within 15 s of a ping` },
-    ])
-    life.abort()
+    expect(reported.splice(0)).toEqual(["the daemon on shed did not start: the ssh to shed was refused", "the daemon on shed did not start: the ssh to shed was refused"])
   })
 
   test("while a start is in flight elsewhere, a link down past Home's patience starts nothing more", async () => {
     const elsewhere = { now: false }
-    const { clock, near, logged, starts, life } = keptBy(elsewhere)
+    const { clock, near, logged, takes, life } = keptBy(elsewhere, aliveThere)
     await settle()
     elsewhere.now = true
-    near.down("shed let the connection go before its daemon answered")
+    near.down(SILENT)
     await settle()
-    await pass(clock, DOWN_PATIENCE_MS + 2 * START_PATIENCE_MS)
-    expect([starts(), logged.length]).toEqual([1, 1])
+    await pass(clock, PING_WAIT_MS + 2 * START_PATIENCE_MS)
+    expect([takes, logged]).toEqual([["over"], [FIRST]])
     elsewhere.now = false
     await pass(clock, START_PATIENCE_MS)
-    expect(starts()).toBe(2)
-    expect(logged.at(-1)?.words).toBe(`the daemon on shed is started again, as its link did not connect within ${START_PATIENCE_MS / 1_000} s of the last start`)
+    expect([takes, logged.at(-1)]).toEqual([["over", "if-free"], LEFT_RUNNING])
     life.abort()
   })
 })

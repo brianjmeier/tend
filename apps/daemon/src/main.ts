@@ -158,7 +158,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
           report(`the daemon with pid ${pid} that holds this folder could not be asked to stop`, error)
         }
       }
-      return { kind: "linked", machine: here.machine, credential, askToStop, own: here.own }
+      return { kind: "linked", machine: here.machine, credential, askToStop, own: here.own, takes: "over" }
     }
     const { told } = here
     if (told.kind === "not-told") return { kind: "dialing", far: { kind: "not-told" } }

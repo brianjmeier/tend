@@ -109,7 +109,7 @@ const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "tend-daemon.ts"), ISOLATE_FLAG] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" }, tendy_leaveResult: { outcome: "approved", words: "The shelf holds; the jam lid is tight." } }
 const folders: string[] = []
-const HOLDER = { pid: 1, words: "the compose test" }
+const HOLDER = { pid: 1, words: "the compose test", startedAt: null }
 const UNTOLD: ThisMachine = { kind: "dialing", far: { kind: "not-told" } }
 const BUILD = BuildId.spelled("compose-test.1")
 const MADE_FROM = "5e7a9c1b3d5f70829a4b6c8d0e2f4a6b8c0d2e4f"
@@ -2608,7 +2608,7 @@ const daemonOf = async (made: Awaited<ReturnType<typeof composedWith>>, under: s
 
 const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => linkedOn(DEVBOX, credential, askToStop)
 
-const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: null })
+const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: null, takes: "over" })
 
 const socketPipe = (socket: string, sockets: Sockets): Pipe => ({
   hand: async () => ({ kind: "unreachable" }),
@@ -2931,7 +2931,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       if (handed !== null && said !== handedLast) {
         handedLast = said
         await farDaemon?.stop()
-        farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn }, farUnder, reports, clock), farUnder)
+        farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn, takes: "over" }, farUnder, reports, clock), farUnder)
       }
       return { kind: "ran", output: DONE_OUTPUT }
     }),
@@ -3021,7 +3021,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       const handed = handedLinkCredential(handedLast ?? "")
       if (handed === null) throw new Error("devbox was never handed a credential")
       await farDaemon?.stop()
-      farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn }, farUnder, reports, clock), farUnder)
+      farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn, takes: "over" }, farUnder, reports, clock), farUnder)
       return farDaemon
     },
   }
@@ -5332,7 +5332,7 @@ export default defineToolkit({
     await writeFile(`${yours}/handed`, `Hx7Qa2Lm9P\n${"a".repeat(64)}\n/named at home\n`)
     await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
     const seenOn = async (own: string | null) => {
-      const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
+      const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own, takes: "over" }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
       const listed = listedOf((await rpc(daemon, "settings.listHere", daemon.app, {})).body).map(([id]) => id)
       const words = await rpc(daemon, "roles.words", daemon.app, { role: "lighter" })

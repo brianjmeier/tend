@@ -22,7 +22,7 @@ import { installUnder } from "../../packages/world/src/install"
 
 const HELPER = { command: "/acceptance/helper", args: [] }
 const ISOLATE = { program: "/acceptance/bun", args: ["/acceptance/daemon/main.ts", "--tend-isolate"] }
-const HOLDER = { pid: 1, words: "the acceptance run" }
+const HOLDER = { pid: 1, words: "the acceptance run", startedAt: null }
 const HOME_FOLDER = "/home/person"
 const DATA_STREAM = "/v1/data/stream"
 const HANDED = /<<'TEND'\n([0-9a-f]+)\n/
@@ -212,7 +212,7 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
   const marks = new Map<string, string>()
   let unpacking: Promise<void> = Promise.resolve()
   const startOn = (credential: LinkCredential, own: string | null): Promise<Composed> =>
-    unpacking.then(() => composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {}, own })).then((composed) => {
+    unpacking.then(() => composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {}, own, takes: "over" })).then((composed) => {
       void bridged(fakes.pipe.serve(fakes.machine), world.sockets, installUnder(composed.under).linkSocket, life.signal)
       return composed
     })

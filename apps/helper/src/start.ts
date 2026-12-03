@@ -2,6 +2,10 @@ import { within, type Exit, type SpawnFault, type World } from "../../../package
 
 export const LISTENING = "tend-listening"
 
+export const LEFT_RUNNING = "tend-left-running"
+
+export const LEFT = "left"
+
 export const LISTEN_WAIT_MS = 30_000
 
 export type Said = { readonly code: number; readonly stdout: string; readonly stderr: string }
