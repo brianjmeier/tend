@@ -152,7 +152,8 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const failed = await failure()
     serve(repository, NAMING)
     const row = (await board()).items.find((one) => one.title === sensor.title)
-    expect([failed, row?.group]).toEqual([{ kind: "failed", why: gitFailedWords("cat-file", `${gone} missing`) }, "Ready"])
+    expect(failed).toMatchObject({ kind: "failed", why: gitFailedWords("cat-file", `${gone} missing`) })
+    expect(row?.group).toBe("Ready")
   })
 
   test("a garden with no checkout says it cannot read the backlog", async () => {

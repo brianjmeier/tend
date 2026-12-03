@@ -118,7 +118,10 @@ const catBlobs = async (tend: Tend, checkout: string, blobs: readonly string[]):
   if (blobs.length === 0) return new Map()
   const output = await git(tend, checkout, ["cat-file", "--batch"], new TextEncoder().encode(`${blobs.join("\n")}\n`))
   if (!succeeded(output)) throw new Error(gitFailedWords("cat-file", said(output)))
-  return blobsIn(output.stdout)
+  const texts = blobsIn(output.stdout)
+  const missing = blobs.find((blob) => !texts.has(blob))
+  if (missing !== undefined) throw new Error(gitFailedWords("cat-file", `${missing} missing`))
+  return texts
 }
 
 type Folders = ReadonlyMap<string, Readonly<Record<string, Header>>>
