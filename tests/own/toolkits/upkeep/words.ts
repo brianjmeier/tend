@@ -26,7 +26,7 @@ export const blankEvidenceWords = (line: number): string => `line ${line} of the
 
 export const NOT_A_TENDY = "only a Tendy files a report, and Tend attaches its own facts to it: a person or a toolkit's code has none to attach"
 
-export const HERE_ONLY_BY_UPKEEP = "upkeep.here is for Upkeep's own code, not for a Tendy: look at the board, under Reports of trouble with Tend"
+export const HERE_ONLY_BY_UPKEEP = "upkeep.here is for Upkeep's own code, not for a Tendy, so look at the board, under Reports of trouble with Tend"
 
 export const notOnRosterWords = (tendy: string): string => `${tendy} is not on the roster here, so there is nothing to attach to its report`
 
