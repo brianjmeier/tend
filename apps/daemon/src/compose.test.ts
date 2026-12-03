@@ -13791,7 +13791,9 @@ export default defineToolkit({
 
   const PEEKING = `import { done, type Tend } from "tend"
 
+import { buildsKept } from "./builds"
 import { askReviewer, briefedStart, claimed, reviewClaimed } from "./fill"
+import { approvedChange, patchOf } from "./review"
 import upkeep from "./toolkit"
 
 const FACTS = ["trouble:", "start:", "hold:", "first:", "handin:", "review:", "verdict:", "told:"]
@@ -13830,7 +13832,19 @@ const halfReview = {
   },
 }
 
-export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed, half, halfReview } }
+const patched = { says: "Answers the patch Upkeep hashes for a commit, for a test.", input: { commit: "string" } as const, onlyReads: true, call: async (tend: Tend, input: { readonly commit: string }) => done("patched", await patchOf(tend, input.commit)) }
+
+const approves = {
+  says: "Answers whether a commit is the change a Reviewer approved, for a test.",
+  input: { builder: "string", commit: "string" } as const,
+  onlyReads: true,
+  call: async (tend: Tend, input: { readonly builder: string; readonly commit: string }) => {
+    const one = await patchOf(tend, input.commit)
+    return one.kind === "patch" ? done("approves", approvedChange(await buildsKept(tend.store), input.builder, one.patch)) : done("approves", one.why)
+  },
+}
+
+export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed, half, halfReview, patched, approves } }
 `
 
   const upkeepIn = async (folder: string): Promise<void> => {
@@ -13981,7 +13995,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent, brief: "", machine: "local", route: null, once: null })
       const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
       const token = lastToken(pair.home)
-      return { tendy, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
+      return { tendy, token, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
     }
     const kept = async (keeper: Awaited<ReturnType<typeof keeperOn>>): Promise<unknown> => Reflect.get(Object(Reflect.get(Object(await keeper.call("peek", {})), "done")), "kept")
     const wokenWith = (): readonly string[] => pair.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("Call upkeep.next"))
@@ -14228,7 +14242,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null })
       const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
       const token = lastToken(pair.home)
-      return { tendy, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
+      return { tendy, token, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
     }
     const builders = async (): Promise<readonly Built[]> => (await linesOf(pair.home)).filter((one) => String(one.role) === "upkeep-builder").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
     const automate = (value: "on" | "off") => rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value })
@@ -14590,6 +14604,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       return git(["rev-parse", "HEAD"], launch.cwd)
     }
     const handIn = (sha: string) => rpcAnswer(b.pair.home, "tools.call", token, { call: "upkeep.handIn", input: { commit: sha } })
+    const callAs = (as: string, call: string, input: Json) => rpcAnswer(b.pair.home, "tools.call", as, { call, input })
     const reviewers = async (): Promise<readonly Built[]> => (await linesOf(b.pair.home)).filter((one) => String(one.role) === "reviewer").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
     const reviewerLaunches = () => b.pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "reviewing"))
     const post = (verdict: "approve" | "ask for changes", words: string) => {
@@ -14603,7 +14618,10 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       return reviewers()
     }
     const rowUntil = (holds: (seen: readonly [string, string | null]) => boolean) => minutesUntil(b.pair.clock, row, holds)
-    return { ...b, keeper, builder, commit, handIn, reviewers, reviewerLaunches, post, verdictMails, row, reviewersUntil, rowUntil }
+    const reviewerToken = (): string => reviewerLaunches().at(-1)?.mcp.env[TOKEN_VARIABLE] ?? ""
+    const toldUntil = (count: number) => minutesUntil(b.pair.clock, async () => ({ mails: verdictMails().length, standing: (await reviewers()).length }), (seen) => seen.mails === count && seen.standing === 0)
+    const doneOf = async (call: string, input: Json): Promise<unknown> => Reflect.get(Object(Reflect.get(Object(await keeper.call(call, input)), "done")), call)
+    return { ...b, keeper, builder, launch, token, commit, handIn, callAs, reviewers, reviewerLaunches, reviewerToken, post, verdictMails, row, reviewersUntil, rowUntil, toldUntil, doneOf }
   }
 
   test("a hand-in gets a Reviewer under the keeper at the next look and the card says so; its verdict reaches the Builder as mail and the Reviewer is ended", async () => {
@@ -14632,16 +14650,176 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     expect([second.kind, b.reviewerLaunches().length, shown[1]?.includes(" reviews ")]).toEqual(["done", 2, true])
   })
 
-  test("a Reviewer removed before its verdict is replaced once; after the second is removed the ticket is held by Upkeep with the bound's words and its Builder is ended", async () => {
+  test("a Reviewer removed before its verdict is replaced once, by a second Reviewer", async () => {
     const b = await reviewBench("on")
     await b.handIn(await b.commit("the lamp dims"))
     const [first] = await b.reviewersUntil(1)
     await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(first?.id ?? ""), why: "removed for a test" })
     const [second] = await b.reviewersUntil(2)
-    await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: String(second?.id ?? ""), why: "removed for a test" })
+    await b.pair.stop()
+    expect([first?.id === second?.id, second?.parent, b.reviewerLaunches().length]).toEqual([false, b.keeper.tendy, 2])
+  })
+
+  test("two Reviewers started on a hand-in and none living: the ticket is held by Upkeep with the bound's words and its Builder is ended", async () => {
+    const b = await reviewBench("off")
+    await b.handIn(await b.commit("the lamp dims"))
+    const at = Date.parse("2026-01-05T09:00:00Z")
+    await Promise.all([1, 2].map((n) => b.keeper.call("seed", { key: `review:${b.builder.id}#1#${n}`, value: JSON.stringify({ kind: "started", builder: String(b.builder.id), round: 1, n, at, tendy: `t-gone-${n}` }) })))
+    await b.automate("on")
     const held = await minutesUntil(b.pair.clock, async () => ({ row: await b.row(), builders: await b.builders() }), (seen) => seen.row[0] === "Filed" && seen.builders.length === 0)
     await b.pair.stop()
-    expect([first?.id === second?.id, b.reviewerLaunches().length, held.row]).toEqual([false, 2, ["Filed", "Held by Upkeep: two Reviewers ended without a verdict on its Builder's work, whose branch stands as it was handed in"]])
+    expect([b.reviewerLaunches().length, held.row]).toEqual([0, ["Filed", "Held by Upkeep: two Reviewers were started on its Builder's work and neither gave a verdict; the Builder's branch stands as it was handed in"]])
+  })
+
+  test("Reviewers asking for changes three times hold the ticket: after two verdicts asking for changes were mailed, the third is mailed as the last, the Builder is ended at the next look, and no other Reviewer starts", async () => {
+    const b = await reviewBench("on")
+    const builder = String(b.builder.id)
+    const at = Date.parse("2026-01-05T09:00:00Z")
+    const facts = [1, 2].flatMap((round): readonly (readonly [string, Json])[] => [
+      [`handin:${builder}#${round}`, { builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: String(round).repeat(40), base: "0".repeat(40), patch: String(round + 4).repeat(40), round, at }],
+      [`verdict:${builder}#${round}`, { builder, round, verdict: "changes asked", words: "The lamp still never dims below half.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: String(round).repeat(40), patch: String(round + 4).repeat(40), at }],
+      [`told:${builder}#${round}`, { builder, round, at }],
+    ])
+    await Promise.all(facts.map(([key, value]) => b.keeper.call("seed", { key, value: JSON.stringify(value) })))
+    const third = await b.handIn(await b.commit("the lamp dims to a tenth"))
+    await b.reviewersUntil(1)
+    await b.post("ask for changes", "The lamp still never dims below half.")
+    const held = await minutesUntil(b.pair.clock, async () => ({ row: await b.row(), builders: await b.builders(), standing: await b.reviewers() }), (seen) => seen.row[0] === "Filed" && seen.builders.length === 0 && seen.standing.length === 0)
+    await minutesPass(b.pair.clock, 1)
+    await b.pair.stop()
+    expect([third.kind, b.verdictMails().length, b.verdictMails().at(-1)?.includes("That was the third time changes were asked, the most a Builder gets"), b.reviewerLaunches().length]).toEqual(["done", 1, true, 1])
+    expect(held.row).toEqual(["Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands"])
+  })
+
+  test("an approval followed by a changed hand-in is a new round: it gets a Reviewer and nothing is held", async () => {
+    const b = await reviewBench("on")
+    await b.handIn(await b.commit("the lamp dims"))
+    await b.reviewersUntil(1)
+    await b.post("approve", "Checked the lamp and its tests.")
+    await b.toldUntil(1)
+    const second = await b.handIn(await b.commit("the lamp dims, rebased"))
+    const [reviewer] = await b.reviewersUntil(2)
+    const shown = await b.rowUntil((seen) => seen[1]?.endsWith("round 2") === true)
+    const holds = Object.keys(await b.factsOf(b.keeper)).filter((key) => key.startsWith("hold:"))
+    await b.pair.stop()
+    expect([second.kind, shown, holds]).toEqual(["done", ["Being built", `${reviewer?.name} reviews ${b.builder.name}'s work · round 2`], []])
+  })
+
+  test("a verdict kept and not yet mailed refuses a hand-in and keeps nothing; the look mails it once; then the hand-in is taken", async () => {
+    const b = await reviewBench("on")
+    await b.handIn(await b.commit("the lamp dims"))
+    await b.reviewersUntil(1)
+    await b.automate("off")
+    await b.post("ask for changes", "The lamp never dims below half.")
+    const kept = JSON.stringify(await b.factsOf(b.keeper))
+    const next = await b.commit("the lamp dims to a tenth")
+    const early = await b.handIn(next)
+    const after = JSON.stringify(await b.factsOf(b.keeper))
+    await b.automate("on")
+    await b.toldUntil(1)
+    const taken = await b.handIn(next)
+    await b.pair.stop()
+    expect([early.kind === "refused" ? early.refusal.why : early.kind, after === kept]).toEqual(["the verdict on round 1 comes to you by mail at Upkeep's next look: end your turn now", true])
+    expect([b.verdictMails().length, taken.kind]).toEqual([1, "done"])
+  })
+
+  test("what is approved is the patch byte for byte, hashed by real git: two changes that differ only in whitespace inside a line give two patches and the one no Reviewer read is not approved; a clean rebase of the approved change gives the same patch and is approved", async () => {
+    const b = await reviewBench("off")
+    const approved = await b.commit("the lamp dims at dusk\n")
+    await writeFile(join(b.launch.cwd, "lamp.txt"), "the lamp  dims at dusk\n")
+    await git(["commit", "--quiet", "--all", "--amend", "--no-edit"], b.launch.cwd)
+    const spaced = await git(["rev-parse", "HEAD"], b.launch.cwd)
+    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
+    await git(["fetch", "--quiet", "origin"], b.launch.cwd)
+    await git(["checkout", "--quiet", "--detach", "origin/main"], b.launch.cwd)
+    await git(["cherry-pick", approved], b.launch.cwd)
+    const rebased = await git(["rev-parse", "HEAD"], b.launch.cwd)
+    const one = await b.doneOf("patched", { commit: approved })
+    const other = await b.doneOf("patched", { commit: spaced })
+    const again = await b.doneOf("patched", { commit: rebased })
+    const patch = String(Reflect.get(Object(one), "patch"))
+    const builder = String(b.builder.id)
+    const at = Date.parse("2026-01-05T09:00:00Z")
+    await b.keeper.call("seed", { key: `handin:${builder}#1`, value: JSON.stringify({ builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: approved, base: "0".repeat(40), patch, round: 1, at }) })
+    await b.keeper.call("seed", { key: `verdict:${builder}#1`, value: JSON.stringify({ builder, round: 1, verdict: "approved", words: "Checked.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: approved, patch, at }) })
+    const ofSpaced = await b.doneOf("approves", { builder, commit: spaced })
+    const ofRebased = await b.doneOf("approves", { builder, commit: rebased })
+    await b.pair.stop()
+    expect([Reflect.get(Object(one), "kind"), Reflect.get(Object(other), "patch") === patch, Reflect.get(Object(again), "patch") === patch, rebased === approved]).toEqual(["patch", false, true, false])
+    expect([ofSpaced, ofRebased]).toEqual([{ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: hand it in again" }, { kind: "approved", round: 1 }])
+  })
+
+  const contractOf = async (b: Awaited<ReturnType<typeof reviewBench>>) => {
+    await startOn(b.pair.home, b.root, "local", "yolo")
+    const other = lastToken(b.pair.home)
+    const asOthers = async (calls: readonly (readonly [string, Json])[]): Promise<readonly (string | number)[]> => [
+      ...(await Promise.all([b.keeper.token, other, b.token].flatMap((as) => calls.map(([call, input]) => b.callAs(as, call, input))))).map((one) => one.kind),
+      ...(await Promise.all(calls.map(([call, input]) => rpc(b.pair.home, "tools.call", b.pair.home.app, { call, input })))).map((one) => one.status),
+    ]
+    const unchanged = async (calls: () => Promise<readonly (string | number)[]>) => {
+      const before = JSON.stringify(await b.factsOf(b.keeper))
+      const answers = await calls()
+      return { answers, same: JSON.stringify(await b.factsOf(b.keeper)) === before }
+    }
+    return { asOthers, unchanged }
+  }
+
+  const FINE = { verdict: "approve", words: "Fine." }
+
+  const BY_OTHERS: readonly (readonly [string, Json])[] = [["review.work", {}], ["review.post", FINE]]
+
+  const refusedBy = (count: number): readonly (string | number)[] => [...Array.from({ length: count * 3 }, () => "refused"), ...Array.from({ length: count }, () => 401)]
+
+  test("no read writes a kept fact on the daemon, for the hand-in and the review, before and under review: review.work, a refused review.post and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
+    const b = await reviewBench("on")
+    const c = await contractOf(b)
+    const main = await git(["rev-parse", "HEAD"], b.launch.cwd)
+    const building = await c.unchanged(async () => {
+      const notAhead = await b.handIn(main)
+      const format = await b.handIn("not a commit")
+      await b.commit("the lamp dims")
+      const notHead = await b.handIn(main)
+      return [notAhead.kind, format.kind, notHead.kind, ...(await c.asOthers([["upkeep.handIn", { commit: main }], ...BY_OTHERS]))]
+    })
+    await b.handIn(await git(["rev-parse", "HEAD"], b.launch.cwd))
+    await b.reviewersUntil(1)
+    const reviewer = b.reviewerToken()
+    const reviewing = await c.unchanged(async () => [
+      (await b.handIn(main)).kind,
+      (await b.callAs(reviewer, "review.work", {})).kind,
+      (await b.callAs(reviewer, "review.post", { verdict: "approve", words: " " })).kind,
+      (await b.callAs(reviewer, "upkeep.handIn", { commit: main })).kind,
+      ...(await c.asOthers([["upkeep.handIn", { commit: main }], ...BY_OTHERS])),
+    ])
+    await b.pair.stop()
+    expect(building).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(3)], same: true })
+    expect(reviewing).toEqual({ answers: ["refused", "done", "refused", "refused", ...refusedBy(3)], same: true })
+  })
+
+  test("no read writes a kept fact on the daemon, for the hand-in and the review, after the verdict, before it is mailed and after: as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
+    const b = await reviewBench("on")
+    const c = await contractOf(b)
+    const first = await b.commit("the lamp dims")
+    await b.handIn(first)
+    await b.reviewersUntil(1)
+    const reviewer = b.reviewerToken()
+    await b.automate("off")
+    await b.post("ask for changes", "The lamp never dims below half.")
+    const second = await b.commit("the lamp dims to a tenth")
+    const kept = await c.unchanged(async () => [
+      (await b.handIn(second)).kind,
+      (await b.callAs(reviewer, "review.work", {})).kind,
+      (await b.callAs(reviewer, "review.post", FINE)).kind,
+      ...(await c.asOthers([["upkeep.handIn", { commit: second }], ...BY_OTHERS])),
+    ])
+    await b.automate("on")
+    await b.toldUntil(1)
+    await git(["revert", "--quiet", "--no-edit", "HEAD"], b.launch.cwd)
+    const same = await git(["rev-parse", "HEAD"], b.launch.cwd)
+    const told = await c.unchanged(async () => [(await b.handIn(same)).kind, ...(await c.asOthers([["upkeep.handIn", { commit: same }], ...BY_OTHERS]))])
+    await b.pair.stop()
+    expect(kept).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(3)], same: true })
+    expect(told).toEqual({ answers: ["refused", ...refusedBy(3)], same: true })
   })
 
   test("with Automations off a hand-in is kept and no Reviewer starts; turned on, exactly one starts", async () => {
@@ -14671,7 +14849,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
   test("with Automations off a verdict is kept and nothing is mailed or ended; turned on, the Builder is mailed once and the Reviewer is ended", async () => {
     const b = await reviewBench("on")
     await b.handIn(await b.commit("the lamp dims"))
-    await b.reviewersUntil(1)
+    const [reviewer] = await b.reviewersUntil(1)
     await b.automate("off")
     const posted = await b.post("approve", "Checked the lamp and its tests.")
     await minutesPass(b.pair.clock, 3)
@@ -14683,7 +14861,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const row = await b.rowUntil((seen) => seen[1]?.startsWith("Approved") === true)
     await b.pair.stop()
     expect([posted.kind, off, on]).toEqual(["done", { mails: 0, standing: 1 }, { mails: 1, standing: 0 }])
-    expect([later.length, later[0]?.includes("leave your result naming the commit"), row[1]]).toEqual([1, true, `Approved; ${b.builder.name} lands it`])
+    expect([later.length, later[0]?.includes("leave your result naming the commit"), row[1]]).toEqual([1, true, `Approved by ${reviewer?.name} · round 1`])
   })
 
   test("a Builder whose ticket left Ready while its Reviewer lives is ended at the next look, and the Reviewer is ended with it", async () => {
