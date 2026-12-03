@@ -92,7 +92,7 @@ describe("approvedChange, the seam the landing calls", () => {
 
   test("a rebased commit whose patch is the one approved is approved; an amended one is not, in words", () => {
     expect(approvedChange(approved, FENNEL, "p")).toEqual({ kind: "approved", round: 1 })
-    expect(approvedChange(approved, FENNEL, "amended")).toEqual({ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: hand it in again" })
+    expect(approvedChange(approved, FENNEL, "amended")).toEqual({ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved" })
   })
 
   test("no hand-in, no verdict yet, changes asked, and an approval followed by a newer hand-in are each not approved, in words", () => {

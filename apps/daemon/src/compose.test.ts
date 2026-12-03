@@ -14772,7 +14772,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const ofRebased = await b.doneOf("approves", { builder, commit: rebased })
     await b.pair.stop()
     expect([Reflect.get(Object(one), "kind"), Reflect.get(Object(other), "patch") === patch, Reflect.get(Object(again), "patch") === patch, rebased === approved]).toEqual(["patch", false, true, false])
-    expect([ofSpaced, ofRebased]).toEqual([{ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: hand it in again" }, { kind: "approved", round: 1 }])
+    expect([ofSpaced, ofRebased]).toEqual([{ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved" }, { kind: "approved", round: 1 }])
   })
 
   test("a rebase onto a main that changed lines inside the change's context gives another patch, by real git, and the approval does not carry over to it", async () => {
@@ -14796,7 +14796,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const ofRebased = await b.doneOf("approves", { builder, commit: rebased })
     await b.pair.stop()
     expect([Reflect.get(Object(one), "kind"), Reflect.get(Object(again), "kind"), Reflect.get(Object(again), "patch") === patch]).toEqual(["patch", "patch", false])
-    expect(ofRebased).toEqual({ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: hand it in again" })
+    expect(ofRebased).toEqual({ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved" })
   })
 
   const contractOf = async (b: Awaited<ReturnType<typeof reviewBench>>) => {
@@ -15001,7 +15001,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const head = await closedOn(b, rebased, "amend")
     const landed = await landedBy(b)
     await b.pair.stop()
-    expect(whyOf(stale)).toBe(`nothing landed, as the Landed: line of your ticket names ${fix.slice(0, 10)}, not your fix ${rebased}: after a rebase the fix has a new name, so write the line again`)
+    expect(whyOf(stale)).toBe(`nothing landed, as the Landed: line of your ticket names ${fix.slice(0, 10)}, not your fix: write Landed: ${rebased}, the fix's name alone`)
     expect([landed.kind === "done" ? JSON.stringify(landed.done) : whyOf(landed), b.reviewerLaunches().length]).toEqual([JSON.stringify({ landed: "main", commit: head }), 0])
   })
 
@@ -15019,7 +15019,22 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const refused = await landedBy(b)
     const kept = await mainHolds(b)
     await b.pair.stop()
-    expect([whyOf(refused), kept]).toEqual(["nothing landed, as this change is not the one Sorrel approved in round 1: hand it in again", moved])
+    expect([whyOf(refused), kept]).toEqual(["nothing landed, as this change is not the one Sorrel approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved", moved])
+  })
+
+  test("a closing commit made as an ours merge with a main that moved: refused, saying to rebase, and main keeps its head and the file it gained", async () => {
+    const b = await reviewBench("off")
+    const fix = await b.commit("the lamp dims")
+    await approvedAs(b, fix)
+    const moved = await b.remote.added("shelf.txt", "A shelf for the lamp.\n")
+    await git(["fetch", "--quiet", "origin"], b.launch.cwd)
+    await git(["merge", "--quiet", "-s", "ours", "--no-commit", "origin/main"], b.launch.cwd)
+    const head = await closedOn(b, fix, "commit")
+    const refused = await landedBy(b)
+    const kept = await mainHolds(b)
+    const shelf = await git(["cat-file", "-t", `${kept}:shelf.txt`], b.launch.cwd)
+    await b.pair.stop()
+    expect([whyOf(refused), kept, shelf]).toEqual([`nothing landed, as your head ${head} is a merge: rebase your branch on origin/main instead, never merge it in, then land again`, moved, "blob"])
   })
 })
 

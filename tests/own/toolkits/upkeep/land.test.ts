@@ -46,8 +46,8 @@ const landing = async () => {
     const head = String(d.g.commitIn(d.builder))
     fixAt(fix, patch)
     d.headAt(head, "3")
-    script(["rev-parse", "--verify", "--quiet", `${head}^1^{commit}`], `${fix}\n`)
-    script(["diff", "--name-only", "--no-renames", "-z", fix, head], files.map((one) => `${one}\0`).join(""))
+    script(["rev-list", "--parents", "--max-count=1", head], `${head} ${fix}\n`)
+    script(["diff","--name-only", "--no-renames", "-z", fix, head], files.map((one) => `${one}\0`).join(""))
     script(["cat-file", "blob", `${head}:${SENSOR}`], text)
     return head
   }
@@ -96,7 +96,7 @@ describe("upkeep.land", () => {
     expect(d.main()).toBe(before)
   })
 
-  test("approved, then the fix amended: refused, hand it in again", async () => {
+  test("approved, then the fix amended: refused, saying to take the closing commit off, hand in the fix and close the ticket again once it is approved", async () => {
     const d = await landing()
     const fix = "4".repeat(40)
     const name = await d.approve(fix, APPROVED)
@@ -104,7 +104,39 @@ describe("upkeep.land", () => {
     d.closing(amended, "b".repeat(40), [SENSOR, README], closedText(amended))
     d.patchOnce("c".repeat(40))
     const before = d.main()
-    expect(whyOf(await d.land())).toBe(`nothing landed, as this change is not the one ${name} approved in round 1: hand it in again`)
+    expect(whyOf(await d.land())).toBe(
+      `nothing landed, as this change is not the one ${name} approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved`,
+    )
+    expect(d.main()).toBe(before)
+  })
+
+  test("a head that is a merge, whatever its first parent: refused, saying to rebase instead, and main is unchanged", async () => {
+    const d = await landing()
+    const fix = "4".repeat(40)
+    await d.approve(fix, APPROVED)
+    const head = d.closing(fix, APPROVED, [SENSOR, README], closedText(fix))
+    d.script(["rev-list", "--parents", "--max-count=1", head], `${head} ${fix} ${OTHER}\n`)
+    const before = d.main()
+    expect(whyOf(await d.land())).toBe(`nothing landed, as your head ${head} is a merge: rebase your branch on origin/main instead, never merge it in, then land again`)
+    expect(d.main()).toBe(before)
+  })
+
+  test("after the third verdict asking for changes: refused in the words upkeep.handIn gives then, saying nothing landed", async () => {
+    const d = await landing()
+    const rounds = ["4", "5", "6"].map((digit) => digit.repeat(40))
+    for (const [at, sha] of rounds.entries()) {
+      d.commit(sha, String(at + 7).repeat(40), "2")
+      await d.handIn(sha)
+      await d.g.advance(MINUTE)
+      const reviewer = d.reviewers().at(-1)
+      if (reviewer === undefined) throw new Error("no Reviewer started")
+      await d.post(reviewer, "ask for changes", "The sensor still never sleeps.")
+      if (at < 2) await d.g.advance(MINUTE)
+    }
+    d.g.choose("automations", "off")
+    d.closing(rounds[2] ?? "", "a".repeat(40), [SENSOR, README], closedText(rounds[2] ?? ""))
+    const before = d.main()
+    expect(whyOf(await d.land())).toBe("Reviewers asked for changes three times, the most a Builder gets, so nothing landed: stop here; Upkeep holds the ticket for the keeper from its first look after that verdict")
     expect(d.main()).toBe(before)
   })
 
@@ -113,7 +145,7 @@ describe("upkeep.land", () => {
     const head = String(d.g.commitIn(d.builder))
     await d.approve(head, APPROVED)
     d.headAt(head, "1")
-    d.script(["rev-parse", "--verify", "--quiet", `${head}^1^{commit}`], `${BASE}\n`)
+    d.script(["rev-list", "--parents", "--max-count=1", head], `${head} ${BASE}\n`)
     d.script(["rev-list", "--count", `origin/main..${BASE}`], "0\n")
     d.patchOnce(APPROVED)
     const before = d.main()
@@ -155,8 +187,8 @@ describe("upkeep.land", () => {
       `nothing landed, as your ticket reads in-review at your head: write Status: done and a Landed: line naming ${fix} in it, in one commit after the fix`,
       `nothing landed, as your ticket reads "finished" at your head: write Status: done and a Landed: line naming ${fix} in it, in one commit after the fix`,
       `nothing landed, as your ticket has no Landed: line under its header: write Landed: ${fix} there, naming the fix`,
-      `nothing landed, as the Landed: line of your ticket names ${OTHER.slice(0, 10)}, not your fix ${fix}: after a rebase the fix has a new name, so write the line again`,
-      `nothing landed, as the Landed: line of your ticket names 4444, not your fix ${fix}: after a rebase the fix has a new name, so write the line again`,
+      `nothing landed, as the Landed: line of your ticket names ${OTHER.slice(0, 10)}, not your fix: write Landed: ${fix}, the fix's name alone`,
+      `nothing landed, as the Landed: line of your ticket names 4444, not your fix: write Landed: ${fix}, the fix's name alone`,
     ])
     expect(d.main()).toBe(before)
   })
@@ -202,11 +234,11 @@ describe("which lines of the ticket at the head upkeep.land reads", () => {
     const noLanded = `nothing landed, as your ticket has no Landed: line under its header: write Landed: ${fix} there, naming the fix`
     expect(answers).toEqual([
       ["a Status: in the body", notDone("in-review")],
-      ["a second Landed:", `nothing landed, as the Landed: line of your ticket names ${OTHER}, not your fix ${fix}: after a rebase the fix has a new name, so write the line again`],
+      ["a second Landed:", `nothing landed, as the Landed: line of your ticket names ${OTHER}, not your fix: write Landed: ${fix}, the fix's name alone`],
       ["a Landed: only in the body", noLanded],
       ["a heading before the fields", notDone("needs-triage")],
       ["an indented field", notDone("needs-triage")],
-      ["a Landed: with words after the name", `nothing landed, as the Landed: line of your ticket names ${fix} and more, not your fix ${fix}: after a rebase the fix has a new name, so write the line again`],
+      ["a Landed: with words after the name", `nothing landed, as the Landed: line of your ticket names ${fix} and more, not your fix: write Landed: ${fix}, the fix's name alone`],
       ["a Landed: over 1,000 characters", noLanded],
       ["the fields past 16,000 characters", notDone("needs-triage")],
     ])
@@ -246,7 +278,7 @@ describe("what the Builder is told of upkeep.land", () => {
     const part = upkeep.parts["builder"]
     const offered: Json = JSON.parse(JSON.stringify(Reflect.get(Object(part === undefined ? null : part.tools), "land") ?? null))
     expect(offered).toEqual({
-      says: "Lands your approved work on main. Call it with nothing once a Reviewer approved your fix and your branch's head is one commit after it that closes your ticket: Status: done and a Landed: line naming the fix in the ticket's file, its row in backlog/README.md brought level, and nothing else changed, as docs/agents/landing.md says under Closing a ticket. It checks that, then sends your head to main as a fast-forward. When main moved, rebase on origin/main, run the checks again, write the Landed: line again and land again; a rebase that changed your change is handed in again first.",
+      says: "Lands your approved work on main. Call it with nothing once a Reviewer approved your fix and your branch's head is one commit after it that closes your ticket: Status: done and a Landed: line naming the fix in the ticket's file, its row in backlog/README.md brought level, and nothing else changed, as docs/agents/landing.md says under Closing a ticket. It checks that, then sends your head to main as a fast-forward. When main moved, rebase on origin/main, run the checks again, write the Landed: line again and land again; after a rebase that changed your change, take the closing commit off, hand in the fix, and close the ticket again once it is approved.",
       input: {},
       onlyReads: false,
     })
