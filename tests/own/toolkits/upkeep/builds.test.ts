@@ -261,7 +261,7 @@ describe("Build it next: the person's press on a ready row", () => {
     const byToolkit = d.g.reading(d.g.home, "shed.calls", {})
     const notReady = await Promise.all([WOBBLE, "backlog/moss-bench/issues/99-gone.md"].map((ticket) => d.press({ ticket })))
     expect(refusals.map(whyOf)).toEqual([FIRST_IS_HIS, FIRST_IS_HIS])
-    expect(byToolkit !== null && byToolkit.kind === "read" ? field(byToolkit.value, "items") : null).toEqual(["refused", "refused", "refused", "refused", "refused", "refused", "refused"])
+    expect(byToolkit !== null && byToolkit.kind === "read" ? field(byToolkit.value, "items") : null).toEqual(["refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"])
     expect(notReady.map(whyOf)).toEqual([notReadyWords(titled(WOBBLE)), "main holds no ticket at backlog/moss-bench/issues/99-gone.md: write the file, land it on main, then call this again"])
     expect(await d.kept()).toEqual({})
   })

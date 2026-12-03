@@ -1,4 +1,4 @@
-import { actsFor, defineRole, defineToolkit, done, getTendy, type Json, type Output, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, getTendy, type Json, type Output, type Role, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { KEEPERS_PASS } from "./backlog"
@@ -97,6 +97,27 @@ export type Board = { readonly from: string; readonly groups: readonly { readonl
 
 export const BUILDER = defineRole({ id: "upkeep-builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-3", offeredFirst: false })
 
+export const REVIEWER = defineRole({ id: "reviewer", tools: ["review.work", "review.post"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-4", offeredFirst: false })
+
+export const REVIEW = defineToolkit({
+  id: "review",
+  name: "Review",
+  settings: [],
+  secrets: [],
+  tools: {
+    work: { says: "The work you were handed to review.", input: {}, onlyReads: true, call: null },
+    post: { says: "Posts your review of the work you were handed.", input: { verdict: { type: "string", enum: ["approve", "ask for changes"] }, words: "string" }, onlyReads: false, call: null },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+
 export const REPORTER = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
 
 const FACTS = ["trouble:", ...FACT_PREFIXES]
@@ -135,6 +156,8 @@ const CALLED: readonly (readonly [string, Json])[] = [
   ["upkeep.ask", {}],
   ["upkeep.drop", {}],
   ["upkeep.first", { ticket: "backlog/shelf-lights/issues/20-motion-sensor.md" }],
+  ["upkeep.handIn", { commit: "4444444444444444444444444444444444444444" }],
+  ["review.post", { verdict: "approve", words: "Fine." }],
 ]
 
 export const shed = defineToolkit({
@@ -153,8 +176,10 @@ export const shed = defineToolkit({
   ended: async () => {},
 })
 
-export const planted = () => {
-  const g: Garden = garden({ toolkits: [peeking, shed], roles: [KEEPER, REPORTER, BUILDER] })
+export const ROLES = [KEEPER, REPORTER, BUILDER, REVIEWER] as const
+
+export const plantedWith = (roles: readonly Role[]) => {
+  const g: Garden = garden({ toolkits: [peeking, shed, REVIEW], roles: [...roles] })
   const keeper = idOf(g.wear("upkeep"))
   const checkout = `/worktrees/${keeper}`
   g.choose("repository", SHED)
@@ -205,3 +230,5 @@ export const planted = () => {
   }
   return { g, keeper, checkout, serve, serveAt, ran, fetches, asked, board, failure, reporter, reporterOn, kept }
 }
+
+export const planted = () => plantedWith(ROLES)

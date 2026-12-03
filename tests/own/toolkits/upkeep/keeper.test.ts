@@ -314,6 +314,8 @@ const SENSOR = "backlog/shelf-lights/issues/20-motion-sensor.md"
 const BATTERY = "backlog/shelf-lights/issues/21-battery-backup.md"
 const SANDED = "backlog/moss-bench/issues/05-sanded.md"
 
+const LEGS = "backlog/moss-bench/issues/06-legs.md"
+
 const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> => {
   const repository = repositoryOf(HEAD, TICKETS, README_ORDER)
   const standing = await d.call("builder", { name: "Fennel" })
@@ -326,6 +328,14 @@ const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> 
     [startKey(BATTERY, blobAt(repository, BATTERY), 2), { kind: "claimed", ...spec(BATTERY), n: 2, at, keeper: String(d.keeper) }],
     [holdKey(SANDED, blobAt(repository, SANDED)), { ...spec(SANDED), briefed: blobAt(repository, SANDED), tendy: fennel, reason: "The spec names no grit.", at }],
     [firstKey(BATTERY), { path: BATTERY, at }],
+    [holdKey(LEGS, blobAt(repository, LEGS)), { by: "upkeep", ...spec(LEGS), briefed: blobAt(repository, LEGS), tendy: fennel, bound: "rounds", at }],
+    [`handin:${fennel}#1`, { builder: fennel, path: SENSOR, briefed: blobAt(repository, SENSOR), commit: "4".repeat(40), base: "3".repeat(40), patch: "a".repeat(40), round: 1, at }],
+    [`handin:${fennel}#2`, { builder: fennel, path: SENSOR, briefed: blobAt(repository, SENSOR), commit: "5".repeat(40), base: "3".repeat(40), patch: "b".repeat(40), round: 2, at }],
+    [`review:${fennel}#1#1`, { kind: "started", builder: fennel, round: 1, n: 1, at, tendy: "sorrel" }],
+    [`review:${fennel}#2#1`, { kind: "claimed", builder: fennel, round: 2, n: 1, at, keeper: String(d.keeper) }],
+    [`review:${fennel}#2#2`, { kind: "refused", builder: fennel, round: 2, n: 2, at, why: "no role is called reviewer" }],
+    [`verdict:${fennel}#1`, { builder: fennel, round: 1, verdict: "changes asked", words: "The sensor never sleeps.", reviewer: "sorrel", reviewerName: "Sorrel", commit: "4".repeat(40), patch: "a".repeat(40), at }],
+    [`told:${fennel}#1`, { builder: fennel, round: 1, at }],
   ]
   await Promise.all(facts.map(([key, value]) => d.call("seed", { key, value: JSON.stringify(value) })))
 }
@@ -361,6 +371,8 @@ describe("no read writes a kept fact", () => {
       ["drop", { trouble: NO_ASK, why: "x" }],
       ["first", { ticket: WOBBLE }],
       ["first", { ticket: GONE }],
+      ["handIn", { commit: "4".repeat(40) }],
+      ["hold", { reason: "x" }],
     ]
     const answers = await Promise.all(callers.flatMap((caller) => [...reads, ...refusedCalls].map(([name, input]) => caller.call(`upkeep.${name}`, input))))
     await d.g.advance(MINUTE)
@@ -372,9 +384,9 @@ describe("no read writes a kept fact", () => {
     const byToolkit = read(d.g.home, "shed.calls")
     const here = await d.g.tendOf(d.keeper).call("upkeep.here", { since: 0 })
     expect(answers.filter((one) => one.kind === "done").length).toBe(4)
-    expect([desks.every((one) => one !== null), byToolkit, here.kind]).toEqual([true, { items: ["refused", "refused", "refused", "refused", "refused", "refused", "refused"] }, "refused"])
+    expect([desks.every((one) => one !== null), byToolkit, here.kind]).toEqual([true, { items: ["refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"] }, "refused"])
     expect(await d.kept()).toEqual(seeded)
-    expect(Object.keys(Object(seeded)).length).toBe(8)
+    expect(Object.keys(Object(seeded)).length).toBe(16)
   })
 })
 
