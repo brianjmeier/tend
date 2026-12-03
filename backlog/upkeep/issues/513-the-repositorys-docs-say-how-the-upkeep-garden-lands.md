@@ -1,7 +1,8 @@
 # UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules
 
 ID: UPK-513
-Status: ready-for-agent
+Status: done
+Landed: 8af4e7fdac
 Type: task
 Created: 2026-12-02
 Project: upkeep
@@ -22,3 +23,7 @@ Each rule in the lead's check (`handover/2026-12-02-the-leads-own-check.md` sect
 ## Ref
 
 `design.md` section 6; the three files in `handover/`.
+
+## Comments
+
+- 2 Dec, 22:19 (FD-R504): on main as 555b4f2243, 5113813e8e and 8af4e7fdac. `docs/agents/rules.md` holds his rules in seven groups with his words; `docs/agents/landing.md` holds how a change reaches main. Every quoted sentence was checked by a script against his recorded words: 108 quotes, none missing. Three rules are the lead's and not his, so they are in `landing.md` only and are his to confirm or strike: never `git stash`; the five kinds of change that need an independent reviewer; no real work data in code, tests, tickets or briefs. Not settled: whether `Project:` is required on every ticket.

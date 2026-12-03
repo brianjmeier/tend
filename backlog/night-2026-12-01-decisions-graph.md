@@ -826,6 +826,19 @@ flowchart TD
     Q180{"2 Dec: which tickets does Upkeep's board show?"}
     Q180 ==> A180["Every ticket in the backlog"]
     Q180 --> B180["Only the ones marked for Upkeep: 159 of 557 open"]
+    Q181{"2 Dec: the list draws a row's key in front of its title. A trouble has no key a person reads. What changes?"}
+    Q181 ==> A181["Tend: a row carries a reference beside its key, and it may be nothing"]
+    Q181 --> B181["Upkeep makes its key out of readable words"]
+    Q182{"2 Dec: the backlog board lags main, and a toolkit's own fetch can collide with the daemon's. Who fetches?"}
+    Q182 ==> A182["The daemon, on the toolkit's ask, in its own queue, and it says when"]
+    Q182 --> B182["The toolkit runs git fetch itself"]
+    Q182 --> C182["Nobody until the Builders slice; the head says as last fetched"]
+    Q183{"2 Dec: 218 tickets read as ready, many about the retired app. May Builders start on them?"}
+    Q183 ==> A183["Not until the keeper has passed over Ready"]
+    Q183 --> B183["Oldest first, as the old station did"]
+    Q184{"2 Dec: a closed ticket names the commit that fixed it. Where is it closed?"}
+    Q184 ==> A184["In the commit after the fix, in the same push"]
+    Q184 --> B184["In the fix's own commit, which cannot name itself"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

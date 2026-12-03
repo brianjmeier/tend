@@ -374,14 +374,14 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-503 — A refused far call says Home's machine, not `local` or `tools.run`](upkeep/issues/503-a-refused-far-call-says-homes-machine.md) | bug | in-review |
 | [UPK-504 — Upkeep sees the window as the person does, and takes notes drawn over it](upkeep/issues/504-upkeep-sees-the-window-and-takes-notes-drawn-over-it.md) | feature | todo |
 | [UPK-505 — No procedure's name in the unread, mail and tunnels words a person reads](upkeep/issues/505-no-procedures-name-in-the-unread-mail-and-tunnels-words.md) | bug | todo |
-| [UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row](upkeep/issues/506-a-tendy-on-any-machine-reports-trouble-with-tend.md) | feature | ready-for-agent |
-| [UPK-507 — He opens the Upkeep garden and sees the whole backlog, by who must act next](upkeep/issues/507-he-opens-the-upkeep-garden-and-sees-the-whole-backlog.md) | feature | ready-for-agent |
+| [UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row](upkeep/issues/506-a-tendy-on-any-machine-reports-trouble-with-tend.md) | feature | in-review |
+| [UPK-507 — He opens the Upkeep garden and sees the whole backlog, by who must act next](upkeep/issues/507-he-opens-the-upkeep-garden-and-sees-the-whole-backlog.md) | feature | in-review |
 | [UPK-508 — One commit rewrites every Status line to the tracker's seven words](upkeep/issues/508-one-commit-rewrites-every-status-line-to-the-trackers-seven-words.md) | task | ready-for-agent |
 | [UPK-509 — The keeper: one Tendy keeps the backlog, and every ticket is in one state with one mover](upkeep/issues/509-the-keeper-one-tendy-keeps-the-backlog.md) | feature | ready-for-agent |
 | [UPK-510 — Builders start by themselves, three at once, and land on main after review](upkeep/issues/510-builders-start-by-themselves-three-at-once-and-land.md) | feature | ready-for-agent |
 | [UPK-511 — A landed fix reads done once his installed build carries it, and its reporters hear once](upkeep/issues/511-a-landed-fix-reads-done-once-his-build-carries-it.md) | feature | ready-for-agent |
 | [UPK-512 — Tend files a report itself for a Health trouble and for a refusal hit three times](upkeep/issues/512-tend-files-a-report-itself-for-a-health-trouble-and-a-refusal-hit-three-times.md) | feature | ready-for-agent |
-| [UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules](upkeep/issues/513-the-repositorys-docs-say-how-the-upkeep-garden-lands.md) | task | ready-for-agent |
+| [UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules](upkeep/issues/513-the-repositorys-docs-say-how-the-upkeep-garden-lands.md) | task | done |
 | [UPK-514 — The hand-over is sorted: every ask the audits found unwritten or stale has a ticket or a correction](upkeep/issues/514-the-hand-over-is-sorted.md) | task | ready-for-agent |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |

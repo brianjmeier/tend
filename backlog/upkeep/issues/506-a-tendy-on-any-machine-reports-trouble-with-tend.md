@@ -1,7 +1,7 @@
 # UPK-506 — A Tendy on any machine reports trouble with Tend, and the same trouble is one row
 
 ID: UPK-506
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -22,3 +22,7 @@ Through the loader and a two-machine bench: a Builder on the linked machine repo
 ## Ref
 
 `plan-reports.md` section 3 and slice S1. Being built on `brian/upkeep`.
+
+## Comments
+
+- 2 Dec, 22:05 (FD-R500): built on `brian/upkeep` through two rounds; the crossing is proved on two real daemons. Back with its builder for a third: each row drew its key in front of its title. The fix is general, in Tend.

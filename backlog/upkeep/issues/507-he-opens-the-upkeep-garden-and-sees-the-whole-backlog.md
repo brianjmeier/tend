@@ -1,7 +1,7 @@
 # UPK-507 — He opens the Upkeep garden and sees the whole backlog, by who must act next
 
 ID: UPK-507
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -22,3 +22,7 @@ Through the loader over a git repository of thirty invented tickets in both form
 ## Ref
 
 `design.md` sections 1, 3, 4 and slice S2; `old-backlog.md` section 4 for the old page. Being built on `brian/upkeep-backlog`.
+
+## Comments
+
+- 2 Dec, 22:10 to 22:16 (FD-R501 to FD-R503): built on `brian/upkeep-backlog`; over the real backlog it reads 22 waiting on him, 218 ready, 358 filed, the newest 10 of 705 done. A row opens its ticket on GitHub. Still to build before it lands: the daemon fetches main on the toolkit's ask, and the head says when. Known and left: the kit's Again press reads again and does not fetch; the band folds at 12; two empty columns take two of five widths; Filed opened is one long scroller.

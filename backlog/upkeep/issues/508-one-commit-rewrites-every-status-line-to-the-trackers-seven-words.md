@@ -22,3 +22,7 @@ The script run on a copy of the backlog changes only Status lines, added `Status
 ## Ref
 
 `design.md` section 3. Lean taken, his to overrule: the commit is made (FD-R498).
+
+## Comments
+
+- 2 Dec, 22:16 (FD-R503): from the board over the real backlog: about 80 tickets have no `Created:` line (take the day of the file's first commit), two titles carry a ticket id in their own text, and `agent-rules.md` in an issues folder is not a ticket.

@@ -22,3 +22,7 @@ On the bench: a ready ticket gets a Builder within a minute; a fourth is refused
 ## Ref
 
 `design.md` sections 2, 5 and slice S5. Not checked by the design: whether a Builder can be handed a tool from his folder; the review loop end to end with no pull request.
+
+## Comments
+
+- 2 Dec, 22:16 (FD-R503): a gate, not a note. 218 tickets read as ready and many are 60 to 85 days old and about the retired app. No Builder starts oldest first on them: before Automations go on in Upkeep, the keeper has passed over everything under Ready, and the old projects are closed or filed again.

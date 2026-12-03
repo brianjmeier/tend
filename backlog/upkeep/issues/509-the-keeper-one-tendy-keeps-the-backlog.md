@@ -22,3 +22,7 @@ On the bench: a folded report becomes a ticket; an ask shows under Waits on you 
 ## Ref
 
 `design.md` sections 1, 2, 5 and slice S4. Ruled 28 Nov (FD-R130): "Yes, one keeper".
+
+## Comments
+
+- 2 Dec, 22:16 (FD-R503): a ticket written from a report masks the reporter's work names: a report attaches the last calls, and their words can hold real work data from a linked machine.
