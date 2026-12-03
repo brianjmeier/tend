@@ -679,7 +679,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     owing: owed,
     troubles: () => reportedGroupsOf(healthGroups()),
-    openAsks: () => [],
+    openAsks: () => asks.open(),
   })
   const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
   calls = running
