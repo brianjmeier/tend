@@ -1,4 +1,4 @@
-import { decodeWith, struct, versionOfBuild, whole, words, type Tend } from "tend"
+import { decodeWith, struct, versionOfBuild, words, type Tend } from "tend"
 
 import type { Desk } from "./desk"
 import { keptAll } from "./facts"
@@ -8,9 +8,9 @@ import { fixCarriedWords } from "./words"
 
 export const HEARD = "heard:"
 
-type Waits = { readonly kind: "waits"; readonly at: number }
+type Waits = { readonly kind: "waits" }
 
-const waits = struct<Waits>({ kind: words(["waits"]), at: whole })
+const waits = struct<Waits>({ kind: words(["waits"]) })
 
 type Landed = { readonly seen: Seen; readonly key: string; readonly carried: boolean }
 
@@ -20,14 +20,14 @@ const landedOf = (one: Seen): readonly Landed[] => {
   return landing.kind === "not in your build" ? [{ seen: one, key: `${HEARD}${one.ticket.path}@${landing.commit}`, carried: false }] : []
 }
 
-const waited = (tend: Tend, key: string, at: number) => tend.store.update(key, (stored) => stored ?? { kind: "waits", at })
+const waited = (tend: Tend, key: string) => tend.store.update(key, (stored) => stored ?? { kind: "waits" })
 
-const toldNow = async (tend: Tend, key: string, at: number): Promise<boolean> => {
+const toldNow = async (tend: Tend, key: string): Promise<boolean> => {
   const won = { now: false }
   await tend.store.update(key, (stored) => {
     if (decodeWith(waits, stored).kind !== "decoded") return stored
     won.now = true
-    return { kind: "told", build: String(tend.build), at }
+    return { kind: "told" }
   })
   return won.now
 }
@@ -47,8 +47,8 @@ const tell = async (tend: Tend, one: Landed): Promise<void> => {
 export const heard = async (tend: Tend, desk: Desk): Promise<void> => {
   const landed = desk.seen.flatMap(landedOf)
   const keys = new Set(await tend.store.keys())
-  await Promise.all(landed.filter((one) => !one.carried && !keys.has(one.key)).map((one) => waited(tend, one.key, desk.now)))
+  await Promise.all(landed.filter((one) => !one.carried && !keys.has(one.key)).map((one) => waited(tend, one.key)))
   for (const one of landed.filter((each) => each.carried && keys.has(each.key))) {
-    if (await toldNow(tend, one.key, desk.now)) await tell(tend, one)
+    if (await toldNow(tend, one.key)) await tell(tend, one)
   }
 }
