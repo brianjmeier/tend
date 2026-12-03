@@ -48,6 +48,19 @@ const refuseLoudly = (why: string): void => {
   throw new Error(why)
 }
 
+test("a banner that cannot draw costs only its own line: the other machine's banner still stands", () => {
+  const box: NotConnected = { kind: "notConnected", machine: "box", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true }, redials: false }
+  const signIn = (machine: string): MachineSignInCalls => {
+    throw new Error(`no sign-in reaches ${machine}`)
+  }
+  const view = render(
+    <TimersContext.Provider value={manualClock(NOW)}>
+      <OutOfReachBanners machines={[HERE, devbox(true, false), box]} naming={NAMING} redial={null} onRefuse={refuseLoudly} signIn={signIn} />
+    </TimersContext.Provider>,
+  )
+  expect([...view.container.querySelectorAll("[data-out-of-reach]")].map((one) => one.textContent)).toEqual([`devbox has been out of reach since 21:56: ${CAUSE}.`, "box's banner could not draw: no sign-in reaches boxTry again"])
+})
+
 test("an alerting machine draws the sentence with its name, the time and the cause, and the full date and time as its title", () => {
   const view = render(<OutOfReachBanners machines={[HERE, devbox(true, true)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />)
   const banner = view.getByRole("status")
