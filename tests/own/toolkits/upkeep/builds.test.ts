@@ -4,7 +4,7 @@ import { done, isRecord, type Answer, type Json, type TendyId } from "tend"
 
 import { firstKey, holdKey, startKey } from "./builds"
 import { blobAt, idOf, planted, README_ORDER, repositoryOf, TICKETS, type Invented, type Repository, type Row } from "./fixtures"
-import { BEFORE_THE_PASS, BUILT_NEXT, FIRST_ASK_SAYS, FIRST_PRESS, NO_BUILDER, SPENT } from "./shown"
+import { BUILT_NEXT, FIRST_ASK_SAYS, FIRST_PRESS, NO_BUILDER, SPENT } from "./shown"
 import { FIRST_IS_HIS, firstWords, HELD_WAITS, notReadyWords, spentWaitsWords } from "./words"
 
 const MINUTE = 60_000
@@ -143,7 +143,7 @@ describe("the work on a ticket, derived from facts and from what is true now", (
 
   test("a ticket whose file has not changed on main since the keeper's pass waits on the keeper and never reads ready", async () => {
     const d = await desk({ ...served(), before: [SENSOR] })
-    expect(rowWords(await d.rowOf(SENSOR))).toEqual(["Filed", BEFORE_THE_PASS])
+    expect(rowWords(await d.rowOf(SENSOR))).toEqual(["Filed", "Marked ready before there was a keeper; the keeper has not read it yet"])
   })
 
   test("an open question to him beats building", async () => {
@@ -176,8 +176,8 @@ describe("upkeep.next hands what a Builder could not finish, and the old Ready l
     const d = await desk({ ...repositoryOf(HEAD, quiet, README_ORDER), before: [SANDED, LEGS] })
     const handed = await d.handed()
     expect(handed.map((one) => [field(one, "ticket"), field(one, "waits")])).toEqual([
-      [LEGS, "Ready since before the keeper's pass, so no Builder takes it: if it is still wanted and a Builder can build it from the file alone, add a dated line under Comments saying so; if not, write it needs-triage, needs-info or wontfix with why."],
-      [SANDED, "Ready since before the keeper's pass, so no Builder takes it: if it is still wanted and a Builder can build it from the file alone, add a dated line under Comments saying so; if not, write it needs-triage, needs-info or wontfix with why."],
+      [LEGS, "Marked ready before there was a keeper and not read by one since, so no Builder takes it: read it, and if it is still wanted and a Builder can build it from the file alone, add a dated line under Comments saying so; if not, write it needs-triage, needs-info or wontfix with why."],
+      [SANDED, "Marked ready before there was a keeper and not read by one since, so no Builder takes it: read it, and if it is still wanted and a Builder can build it from the file alone, add a dated line under Comments saying so; if not, write it needs-triage, needs-info or wontfix with why."],
     ])
   })
 })
