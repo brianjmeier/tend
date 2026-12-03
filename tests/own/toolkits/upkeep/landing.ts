@@ -1,11 +1,13 @@
 import { refused, type Answer, type Tend } from "tend"
 
 import { gitRan, README } from "./backlog"
+import { CHANGES_ASKED_AT_MOST } from "./bounds"
 import type { Builds } from "./builds"
 import { headerOf, landedOf } from "./parse"
 import { approvedChange, buildingOf, headOf, patchOf } from "./review"
+import { changesAskedOf } from "./work"
 import { writtenOf } from "./written"
-import { besideWords, fixItselfWords, headUnreadWords, landedElsewhereWords, noLandedWords, notClosedWords, notLandedWords, ticketGoneWords } from "./words"
+import { besideWords, changesSpentWords, fixItselfWords, headUnreadWords, landedElsewhereWords, mergeWords, noLandedWords, notClosedWords, notLandedWords, ticketGoneWords } from "./words"
 
 const NOTHING = new Uint8Array()
 
@@ -59,9 +61,12 @@ export const land = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const read = await headOf(tend, owner, "land")
   if (read.kind === "refused") return read.answer
   const { head } = read
-  const parent = await gitRan(owner, ["rev-parse", "--verify", "--quiet", `${head}^1^{commit}`], NOTHING)
-  if (parent.kind === "failed") return refused("invalid", headUnreadWords(parent.why))
-  const fix = textOf(parent.out).trim()
+  if (changesAskedOf(desk.builds, builder) >= CHANGES_ASKED_AT_MOST) return refused("denied", changesSpentWords("land"))
+  const parents = await gitRan(owner, ["rev-list", "--parents", "--max-count=1", head], NOTHING)
+  if (parents.kind === "failed") return refused("invalid", headUnreadWords(parents.why))
+  const [, fix, ...more] = textOf(parents.out).trim().split(" ")
+  if (more.length > 0) return refused("invalid", mergeWords(head))
+  if (fix === undefined) return refused("invalid", headUnreadWords("it has no parent"))
   const notApproved = await fixRefused(owner, desk.builds, builder, head, fix)
   if (notApproved !== null) return notApproved
   const beside = await besideRefused(owner, mine.path, head, fix)

@@ -208,7 +208,7 @@ export const KEEPER_WAITS = {
 export const HAND_IN_TOOL = "upkeep.handIn"
 
 export const HAND_IN_SAYS =
-  "Hands in your work for review: the head commit of your branch, its full 40 characters, once the checks are green on the rebased head and the branch is pushed. A Reviewer who did not build it reads it, and the verdict comes to you by mail, so end your turn after handing in; do not wait idle. When changes are asked, fix them in your branch and hand in the new head; a Reviewer may ask for changes three times at most. After a rebase that changed your change, even once it was approved, hand in again."
+  "Hands in your work for review: the head commit of your branch, its full 40 characters, once the checks are green on the rebased head and the branch is pushed. A Reviewer who did not build it reads it, and the verdict comes to you by mail, so end your turn after handing in; do not wait idle. When changes are asked, fix them in your branch and hand in the new head; a Reviewer may ask for changes three times at most. After a rebase that changed your change, even once it was approved, take any closing commit off and hand in the fix again."
 
 export const COMMIT_WORDS = "the commit is not 40 hexadecimal characters: give the full name of your branch's head, as git rev-parse HEAD prints it"
 
@@ -244,7 +244,8 @@ export const unchangedWords = (round: number, verdict: "approved" | "changes ask
     ? `nothing changed since round ${round}, which ${reviewer} approved: close the ticket in one commit after it and land with upkeep.land`
     : `nothing changed since round ${round}, where ${reviewer} asked for changes: fix them in your branch, push it, and hand in the new head`
 
-export const CHANGES_SPENT = "Reviewers asked for changes three times, the most a Builder gets, so nothing was kept: stop here; Upkeep holds the ticket for the keeper from its first look after that verdict"
+export const changesSpentWords = (act: Act): string =>
+  `Reviewers asked for changes three times, the most a Builder gets, so ${ACTS[act].nothing}: stop here; Upkeep holds the ticket for the keeper from its first look after that verdict`
 
 export const notToldWords = (round: number): string => `the verdict on round ${round} comes to you by mail at Upkeep's next look: end your turn now`
 
@@ -299,10 +300,10 @@ export const noVerdictWords = (round: number): string => `round ${round} has no 
 
 export const changesAskedWords = (reviewer: string, round: number): string => `${reviewer} asked for changes in round ${round}: fix them, hand in again, and land once a Reviewer approves`
 
-export const notTheApprovedWords = (reviewer: string, round: number): string => `this change is not the one ${reviewer} approved in round ${round}: hand it in again`
+export const notTheApprovedWords = (reviewer: string, round: number): string => `this change is not the one ${reviewer} approved in round ${round}: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved`
 
 export const LAND_SAYS =
-  "Lands your approved work on main. Call it with nothing once a Reviewer approved your fix and your branch's head is one commit after it that closes your ticket: Status: done and a Landed: line naming the fix in the ticket's file, its row in backlog/README.md brought level, and nothing else changed, as docs/agents/landing.md says under Closing a ticket. It checks that, then sends your head to main as a fast-forward. When main moved, rebase on origin/main, run the checks again, write the Landed: line again and land again; a rebase that changed your change is handed in again first."
+  "Lands your approved work on main. Call it with nothing once a Reviewer approved your fix and your branch's head is one commit after it that closes your ticket: Status: done and a Landed: line naming the fix in the ticket's file, its row in backlog/README.md brought level, and nothing else changed, as docs/agents/landing.md says under Closing a ticket. It checks that, then sends your head to main as a fast-forward. When main moved, rebase on origin/main, run the checks again, write the Landed: line again and land again; after a rebase that changed your change, take the closing commit off, hand in the fix, and close the ticket again once it is approved."
 
 export const notLandedWords = (why: string): string => `nothing landed, as ${why}`
 
@@ -319,6 +320,8 @@ export const notClosedWords = (reads: string, fix: string): string => notLandedW
 export const noLandedWords = (fix: string): string => notLandedWords(`your ticket has no Landed: line under its header: write Landed: ${fix} there, naming the fix`)
 
 export const landedElsewhereWords = (named: string, fix: string): string =>
-  notLandedWords(`the Landed: line of your ticket names ${named}, not your fix ${fix}: after a rebase the fix has a new name, so write the line again`)
+  notLandedWords(`the Landed: line of your ticket names ${named}, not your fix: write Landed: ${fix}, the fix's name alone`)
+
+export const mergeWords = (head: string): string => notLandedWords(`your head ${head} is a merge: rebase your branch on origin/main instead, never merge it in, then land again`)
 
 export const headUnreadWords = (why: string): string => notLandedWords(`Upkeep could not read your head against its fix (${why.replace(/\.$/, "")}): commit and push your work, then land again`)

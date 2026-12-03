@@ -67,7 +67,7 @@ export const headerOf = (text: string): Header => {
 
 export const landedOf = (text: string): string | null => filled(fieldsIn(headLines(text)).get("Landed"))
 
-const isTicket =(target: string): boolean => {
+const isTicket = (target: string): boolean => {
   const at = target.indexOf(ISSUES)
   return at > 0 && target.endsWith(TICKET_END) && target.length > at + ISSUES.length + TICKET_END.length
 }

@@ -34,7 +34,7 @@ import {
   REVIEW_GONE,
   REVIEW_MAIN_UNREAD,
   REVIEW_READS,
-  CHANGES_SPENT,
+  changesSpentWords,
   unchangedWords,
   underReviewWords,
   type Act,
@@ -130,7 +130,7 @@ const waitsOnReview = (builds: Builds, builder: string): Answer | null => {
   if (newest === null) return null
   const verdict = verdictOn(builds, newest)
   if (verdict === null) return refused("invalid", underReviewWords(newest.round))
-  if (changesAskedOf(builds, builder) >= CHANGES_ASKED_AT_MOST) return refused("denied", CHANGES_SPENT)
+  if (changesAskedOf(builds, builder) >= CHANGES_ASKED_AT_MOST) return refused("denied", changesSpentWords("hand in"))
   return builds.told.some((one) => one.builder === builder && one.round === newest.round) ? null : refused("invalid", notToldWords(newest.round))
 }
 
