@@ -10752,10 +10752,12 @@ export default defineToolkit({
 describe("a Tendy cut off mid-turn by a restart carries on", () => {
   const CONTINUED = "Continue the interrupted work."
 
-  type Restarted = Daemon & { readonly reports: readonly string[]; readonly logged: readonly string[] }
+  type Restarted = Daemon & { readonly reports: readonly string[]; readonly logged: readonly string[]; readonly ahead: (ms: number) => void }
 
   const untouchedAt = async (under: string, home: string): Promise<Restarted> => {
-    const world = helperStandIn(realWorld())
+    const real = helperStandIn(realWorld())
+    let skew = 0
+    const world = { ...real, clock: { ...real.clock, now: () => real.clock.now() + skew } }
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
     const reports: string[] = []
@@ -10765,7 +10767,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const watched = diagnosed(world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: watched.diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, reports, logged: watched.lines, stop: () => runtime.dispose() })
+    return yolo({ under, socket: composed.socket, app, program, reports, logged: watched.lines, ahead: (ms: number) => { skew += ms }, stop: () => runtime.dispose() })
   }
 
   const daemonAt = async (under: string, home: string): Promise<Restarted> => automationsOn(await untouchedAt(under, home))
@@ -10875,7 +10877,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const cut = await startBuilder(first)
     const resting = await startBuilder(first)
     const older = await copiedAs(under, cut, "resting")
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    first.ahead(60_000)
     first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
     await rpc(first, "tendies.say", first.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
     await until(() => stateOf(first, cut), (state) => state === "working")
@@ -10905,7 +10907,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const home = await scratch()
     const { cut } = await putBackFromBefore(under, home, async (daemon) => daemon)
     const second = await untouchedAt(under, home)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await until(async () => corrections(second), (seen) => seen.length > 0)
     const left = [launchedIn(second), await stateOf(second, cut)]
     second.program.play([{ kind: "say", text: "carrying on" }])
     const carried = (await rpc(second, "tendies.continue", second.app, { tendy: cut })).body
