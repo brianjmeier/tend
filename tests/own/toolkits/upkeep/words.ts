@@ -181,7 +181,7 @@ export const BUILDING = "When you cannot go on building your ticket, call upkeep
 export const TICKET_LINES = [
   "Work on your own branch, in your own worktree. Write the test first, then the change. Rebase on origin/main, never merge it in. On the rebased head, run the checks docs/agents/landing.md lists under its step 4, all green. Commit, and push your branch with push.push.",
   "Then hand in its head with upkeep.handIn and end your turn: do not wait idle, as a Reviewer who did not build it reads your work and the verdict comes to you by mail. When it asks for changes, fix them in your branch, run the checks again, push, and hand in again.",
-  "Do not close the ticket, do not push to main, and do not build or install: those wait for the reviewed landing.",
+  "Once a Reviewer approves it, upkeep.land is your way to main: close the ticket in one commit after the fix and land, as docs/agents/landing.md says under Closing a ticket. Do not build or install.",
 ] as const
 
 export const TEND_GAVE_NOTHING = "Tend gave no Tendy and no reason"
@@ -212,15 +212,22 @@ export const HAND_IN_SAYS =
 
 export const COMMIT_WORDS = "the commit is not 40 hexadecimal characters: give the full name of your branch's head, as git rev-parse HEAD prints it"
 
-export const NOT_A_BUILDER_HAND_IN = "upkeep.handIn is for a Builder Upkeep started on a ticket, and you build none: say what you built to whoever briefed you"
+export type Act = "hand in" | "land"
 
-export const notBuildingHandInWords = (reads: string): string => `your ticket is not being built by you (it reads ${reads}), so there is nothing to hand in and nothing was kept: stop here`
+const ACTS: { readonly [One in Act]: { readonly tool: string; readonly nothing: string } } = {
+  "hand in": { tool: HAND_IN_TOOL, nothing: "nothing was kept" },
+  land: { tool: "upkeep.land", nothing: "nothing landed" },
+}
 
-export const HAND_IN_MAIN_UNREAD = "Upkeep could not read main just now, so nothing was kept: call upkeep.handIn again in a moment"
+export const notABuilderWords = (act: Act): string => `${ACTS[act].tool} is for a Builder Upkeep started on a ticket, and you build none: say what you built to whoever briefed you`
 
-export const noWorktreeWords = (why: string): string => `Upkeep cannot tell which branch is yours (${why.replace(/\.$/, "")}), so nothing was kept: hand in from your own worktree`
+export const notBuildingActWords = (act: Act, reads: string): string => `your ticket is not being built by you (it reads ${reads}), so there is nothing to ${act} and ${ACTS[act].nothing}: stop here`
 
-export const branchUnreadWords = (branch: string, why: string): string => `your branch ${branch} cannot be read in the garden's clone (${why.replace(/\.$/, "")}), so nothing was kept: commit, push it with push.push, and hand in again`
+export const actMainUnreadWords = (act: Act): string => `Upkeep could not read main just now, so ${ACTS[act].nothing}: call ${ACTS[act].tool} again in a moment`
+
+export const noWorktreeWords = (act: Act, why: string): string => `Upkeep cannot tell which branch is yours (${why.replace(/\.$/, "")}), so ${ACTS[act].nothing}: ${act} from your own worktree`
+
+export const branchUnreadWords = (act: Act, branch: string, why: string): string => `your branch ${branch} cannot be read in the garden's clone (${why.replace(/\.$/, "")}), so ${ACTS[act].nothing}: commit, push it with push.push, and ${act} again`
 
 export const notHeadWords = (branch: string, head: string): string => `that commit is not the head of your branch ${branch}, which is ${head}: commit and push all of your work, then hand in the head`
 
@@ -234,7 +241,7 @@ export const underReviewWords = (round: number): string => `your work of round $
 
 export const unchangedWords = (round: number, verdict: "approved" | "changes asked", reviewer: string): string =>
   verdict === "approved"
-    ? `nothing changed since round ${round}, which ${reviewer} approved: leave your result naming that commit, and stop`
+    ? `nothing changed since round ${round}, which ${reviewer} approved: close the ticket in one commit after it and land with upkeep.land`
     : `nothing changed since round ${round}, where ${reviewer} asked for changes: fix them in your branch, push it, and hand in the new head`
 
 export const CHANGES_SPENT = "Reviewers asked for changes three times, the most a Builder gets, so nothing was kept: stop here; Upkeep holds the ticket for the keeper from its first look after that verdict"
@@ -282,6 +289,36 @@ export const changesMail = (reviewer: string, round: number, commit: string, las
 export const approvedMail = (reviewer: string, round: number, commit: string): string =>
   [
     `${reviewer}, a Reviewer who did not build it, approved your work of round ${round} (${commit}).`,
-    `The landing is the next step, and no tool of yours lands it yet: leave your result naming the commit ${commit}, and stop.`,
+    "Close the ticket in one commit after it and land with upkeep.land, as docs/agents/landing.md says under Closing a ticket.",
     verdictMarked(reviewer),
   ].join(" ")
+
+export const NOTHING_HANDED_IN = "nothing was handed in for review: hand in your work with upkeep.handIn, and land once a Reviewer approves it"
+
+export const noVerdictWords = (round: number): string => `round ${round} has no verdict yet: end your turn, as the verdict comes by mail, and land once it approves`
+
+export const changesAskedWords = (reviewer: string, round: number): string => `${reviewer} asked for changes in round ${round}: fix them, hand in again, and land once a Reviewer approves`
+
+export const notTheApprovedWords = (reviewer: string, round: number): string => `this change is not the one ${reviewer} approved in round ${round}: hand it in again`
+
+export const LAND_SAYS =
+  "Lands your approved work on main. Call it with nothing once a Reviewer approved your fix and your branch's head is one commit after it that closes your ticket: Status: done and a Landed: line naming the fix in the ticket's file, its row in backlog/README.md brought level, and nothing else changed, as docs/agents/landing.md says under Closing a ticket. It checks that, then sends your head to main as a fast-forward. When main moved, rebase on origin/main, run the checks again, write the Landed: line again and land again; a rebase that changed your change is handed in again first."
+
+export const notLandedWords = (why: string): string => `nothing landed, as ${why}`
+
+export const fixItselfWords = (head: string): string =>
+  notLandedWords(`your head ${head} is the approved fix itself: close the ticket in one commit after it, writing Status: done and a Landed: line naming ${head} in its file and bringing its row in backlog/README.md level, then land again`)
+
+export const besideWords = (path: string): string =>
+  notLandedWords(`the commit that closes your ticket also changes ${path}: a closing commit changes only your ticket's file and backlog/README.md, so put any other change in the fix, hand it in for review again, and close the ticket after it`)
+
+export const ticketGoneWords = (path: string): string => notLandedWords(`your head holds no file at ${path}: close the ticket in its own file, where main holds it`)
+
+export const notClosedWords = (reads: string, fix: string): string => notLandedWords(`your ticket reads ${reads} at your head: write Status: done and a Landed: line naming ${fix} in it, in one commit after the fix`)
+
+export const noLandedWords = (fix: string): string => notLandedWords(`your ticket has no Landed: line under its header: write Landed: ${fix} there, naming the fix`)
+
+export const landedElsewhereWords = (named: string, fix: string): string =>
+  notLandedWords(`the Landed: line of your ticket names ${named}, not your fix ${fix}: after a rebase the fix has a new name, so write the line again`)
+
+export const headUnreadWords = (why: string): string => notLandedWords(`Upkeep could not read your head against its fix (${why.replace(/\.$/, "")}): commit and push your work, then land again`)

@@ -8,8 +8,9 @@ import { reportsOf } from "./reports"
 import { ask, dropTrouble, first, join, next, ticket, waitingFor } from "./keeper"
 import { file, since } from "./shelf"
 import { fillThen, fillWhen, FILL_EVERY_MS, hold } from "./fill"
+import { land } from "./landing"
 import { handIn, reviewPost, reviewWork } from "./review"
-import { HAND_IN_SAYS, ASK_SAYS, BUILDING, BUILDING_WHEN, HOLD_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
+import { HAND_IN_SAYS, LAND_SAYS, ASK_SAYS, BUILDING, BUILDING_WHEN, HOLD_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
 
@@ -141,6 +142,7 @@ export default defineToolkit({
       tools: {
         hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input, owner) => hold(tend, { reason: String(input.reason) }, owner) },
         handIn: { says: HAND_IN_SAYS, input: { commit: "string" }, onlyReads: false, call: (tend, input, owner) => handIn(tend, { commit: String(input.commit) }, owner) },
+        land: { says: LAND_SAYS, input: {}, onlyReads: false, call: (tend, _input, owner) => land(tend, owner) },
       },
       fills: {},
       listens: [],

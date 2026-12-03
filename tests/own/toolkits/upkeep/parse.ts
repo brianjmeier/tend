@@ -10,9 +10,9 @@ const ISSUES = "/issues/"
 
 const TICKET_END = ".md"
 
-type Field = "ID" | "Status" | "Created"
+type Field = "ID" | "Status" | "Created" | "Landed"
 
-const FIELDS: readonly Field[] = ["ID", "Status", "Created"]
+const FIELDS: readonly Field[] = ["ID", "Status", "Created", "Landed"]
 
 export const groupIn = (found: RegExpMatchArray, at: number): string => {
   const value = found[at]
@@ -65,7 +65,9 @@ export const headerOf = (text: string): Header => {
   return { id, title: titleIn(lines, id), status: filled(fields.get("Status")), created: dayIn(fields.get("Created")) }
 }
 
-const isTicket = (target: string): boolean => {
+export const landedOf = (text: string): string | null => filled(fieldsIn(headLines(text)).get("Landed"))
+
+const isTicket =(target: string): boolean => {
   const at = target.indexOf(ISSUES)
   return at > 0 && target.endsWith(TICKET_END) && target.length > at + ISSUES.length + TICKET_END.length
 }

@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import { doneAll, type Answer, type Json, type TendyId } from "tend"
 
-import { BUILDER, KEEPER, REPORTER, REVIEWER, SHED, said } from "./fixtures"
+import { holdKey } from "./builds"
+import { blobOf, BUILDER, KEEPER, REPORTER, REVIEWER, SHED, said, textOf, TICKETS } from "./fixtures"
 import upkeep from "./index"
 import { BASE, reviewedWith, SENSOR } from "./reviewing"
 
@@ -32,9 +33,10 @@ const landing = async () => {
     await d.g.advance(MINUTE)
     const reviewer = d.reviewers().at(-1)
     if (reviewer === undefined) throw new Error("no Reviewer started")
+    const name = d.g.roster.roster().entries.find((one) => one.id === reviewer)?.name ?? ""
     await d.post(reviewer, "approve", "Checked the sensor and its tests.")
     await d.g.advance(MINUTE)
-    return d.g.roster.roster().entries.find((one) => one.id === reviewer)?.name ?? ""
+    return name
   }
   const fixAt = (fix: string, patch: string) => {
     d.headAt(fix, "2")
@@ -212,7 +214,7 @@ describe("which lines of the ticket at the head upkeep.land reads", () => {
 })
 
 describe("who upkeep.land refuses", () => {
-  test("a Tendy of neither role, the keeper, a Reviewer, the person and a Builder whose ticket is held are refused, and nothing lands", async () => {
+  test("a Tendy of neither role, the keeper, a Reviewer and the person, none holding the part builder, are refused by Tend; a Builder whose ticket is held is refused saying what its ticket reads; nothing lands", async () => {
     const d = await landing()
     const fix = "4".repeat(40)
     d.commit(fix, APPROVED, "2")
@@ -224,10 +226,17 @@ describe("who upkeep.land refuses", () => {
     const others = await Promise.all([d.reporter("Moss"), d.g.tendOf(d.keeper), d.g.tendOf(reviewer), d.g.press(d.keeper)].map((one) => one.call("upkeep.land", {})))
     await d.post(reviewer, "approve", "Checked.")
     await d.g.advance(MINUTE)
-    await d.g.tendOf(d.builder).call("upkeep.hold", { reason: "The spec names no sensor." })
+    d.g.choose("automations", "off")
+    const sensor = TICKETS.find((one) => one.path === SENSOR)
+    if (sensor === undefined) throw new Error("no sensor ticket")
+    const blob = blobOf(textOf(sensor))
+    const hold = { by: "upkeep", path: SENSOR, blob, briefed: blob, tendy: String(d.builder), bound: "reviewers", at: Date.parse("2026-01-05T09:00:00Z") }
+    await d.g.tendOf(d.keeper).call("upkeep.seed", { key: holdKey(SENSOR, blob), value: JSON.stringify(hold) })
     const held = await d.land()
-    expect(others.map(whyOf)).toEqual(Array.from({ length: 4 }, () => "upkeep.land is for a Builder Upkeep started on a ticket, and you build none: say what you built to whoever briefed you"))
-    expect(whyOf(held)).toBe('your ticket is not being built by you (it reads Filed, "Held: The spec names no sensor."), so there is nothing to land and nothing landed: stop here')
+    expect(others.map((one) => one.kind)).toEqual(["refused", "refused", "refused", "refused"])
+    expect(whyOf(held)).toBe(
+      "your ticket is not being built by you (it reads Filed, \"Held by Upkeep: two Reviewers were started on its Builder's work and neither gave a verdict; the Builder's branch stands as it was handed in\"), so there is nothing to land and nothing landed: stop here",
+    )
     expect(d.main()).toBe(before)
   })
 })
