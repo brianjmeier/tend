@@ -224,6 +224,19 @@ describe("the state writer", () => {
     expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1, "notes/b": 1 })
     await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow("let go")
   })
+
+  test("a power cut after a commit leaves that commit to boot, with nothing set aside", async () => {
+    const { place, fake } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    for (const value of [1, 2, 3, 4, 5]) await writer.commit(() => put([["notes/a", value], [`notes/at-${value}`, value]]))
+    await writer.close()
+
+    fake.files.cut()
+
+    const again = await opened(place, "daemon 2")
+    expect([again.setAside, again.writer.doc().revision, partsOf(again.writer.doc())]).toEqual([null, 5, { "notes/a": 5, "notes/at-1": 1, "notes/at-2": 2, "notes/at-3": 3, "notes/at-4": 4, "notes/at-5": 5 }])
+    await again.writer.close()
+  })
 })
 
 describe("one writer per folder", () => {

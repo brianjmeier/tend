@@ -687,6 +687,7 @@ type Entry =
 export type MemFiles = Files & {
   link(original: string, link: string): void
   spare(bytes: number): void
+  cut(): void
 }
 
 export const MEM_FREE_BYTES = 64 * 1024 * 1024 * 1024
@@ -701,6 +702,7 @@ const within = (path: string, folder: string): boolean => path === folder || pat
 export const memFiles = (): MemFiles => {
   const entries = new Map<string, Entry>()
   const held = new Map<string, string>()
+  const unflushed = new Set<string>()
   let spared = MEM_FREE_BYTES
 
   const isFolder = (parts: readonly string[]): boolean => parts.length === 0 || entries.get(pathOf(parts))?.kind === "folder"
@@ -745,11 +747,25 @@ export const memFiles = (): MemFiles => {
     entries.set(at, entry)
   }
 
-  const missing = (path: string): FileError => new FileError("missing", path, "does not exist")
+  const written = (path: string, entry: Entry, flushed: boolean): void => {
+    put(path, entry)
+    const at = reach(path, false)
+    if (flushed) unflushed.delete(at)
+    else unflushed.add(at)
+  }
+
+  const missing =(path: string): FileError => new FileError("missing", path, "does not exist")
 
   const files: MemFiles = {
     link: (original, link) => { put(link, { kind: "link", to: original }) },
     spare: (bytes) => { spared = bytes },
+    cut: () => {
+      for (const at of unflushed) {
+        const entry = entries.get(at)
+        if (entry?.kind === "file" || entry?.kind === "program") entries.set(at, { kind: entry.kind, bytes: new Uint8Array() })
+      }
+      unflushed.clear()
+    },
     read: async (path) => {
       const entry = entries.get(reach(path, true))
       if (entry === undefined) throw missing(path)
@@ -760,7 +776,7 @@ export const memFiles = (): MemFiles => {
     copyPrivate: async (from, to, most) => {
       const bytes = await files.read(from)
       if (bytes.length > most) return { kind: "over", most }
-      put(to, { kind: "file", bytes })
+      written(to, { kind: "file", bytes }, false)
       return { kind: "copied", bytes: bytes.length }
     },
     placeNew: async (from, to) => {
@@ -769,17 +785,17 @@ export const memFiles = (): MemFiles => {
       await files.rename(from, to)
       return { kind: "placed" }
     },
-    writeAtomic: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
-    writePrivate: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
+    writeAtomic: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
+    writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
     appendPrivate: async (path, bytes) => {
       const there = entries.get(reach(path, true))
       const before = there !== undefined && (there.kind === "file" || there.kind === "program") ? there.bytes : new Uint8Array()
       const joined = new Uint8Array(before.length + bytes.length)
       joined.set(before)
       joined.set(bytes, before.length)
-      put(path, { kind: "file", bytes: joined })
+      written(path, { kind: "file", bytes: joined }, true)
     },
-    writeProgram: async (path, bytes) => { put(path, { kind: "program", bytes: bytes.slice() }) },
+    writeProgram: async (path, bytes) => { written(path, { kind: "program", bytes: bytes.slice() }, false) },
     isProgram: async (path) => {
       const entry = entries.get(reach(path, true))
       if (entry === undefined) throw missing(path)
@@ -804,11 +820,19 @@ export const memFiles = (): MemFiles => {
       const moving = [...entries.entries()].filter(([key]) => within(key, source))
       for (const [key] of moving) entries.delete(key)
       for (const [key, entry] of moving) entries.set(`${target}${key.slice(source.length)}`, entry)
+      const marked = [...unflushed].filter((key) => within(key, source))
+      for (const key of [...unflushed]) {
+        if (within(key, source) || within(key, target)) unflushed.delete(key)
+      }
+      for (const key of marked) unflushed.add(`${target}${key.slice(source.length)}`)
     },
     remove: async (path) => {
       const at = reach(path, false)
       for (const key of [...entries.keys()]) {
         if (within(key, at)) entries.delete(key)
+      }
+      for (const key of [...unflushed]) {
+        if (within(key, at)) unflushed.delete(key)
       }
     },
     kind: async (path): Promise<FileKind> => {

@@ -363,6 +363,22 @@ describe("files in memory", () => {
     expect(decoded(await files.read("/linked/note"))).toBe("note")
     await expect(files.read("/loop")).rejects.toThrow("too many symlinks")
   })
+
+  test("after a power cut what was written whole, appended or renamed stands, and a copy that was never flushed is empty", async () => {
+    const files = memFiles()
+    await files.writeAtomic("/shed/atomic", encoded("atomic"))
+    await files.writePrivate("/shed/private", encoded("private"))
+    await files.writeProgram("/shed/program", encoded("program"))
+    await files.appendPrivate("/shed/log", encoded("line"))
+    await files.writePrivate("/shed/moving", encoded("moved"))
+    await files.rename("/shed/moving", "/shed/moved")
+    await files.copyPrivate("/shed/private", "/shed/copy", 100)
+
+    files.cut()
+
+    const read = await Promise.all(["atomic", "private", "program", "log", "moved", "copy"].map(async (name) => decoded(await files.read(`/shed/${name}`))))
+    expect(read).toEqual(["atomic", "private", "program", "line", "moved", ""])
+  })
 })
 
 describe("scripted http", () => {
