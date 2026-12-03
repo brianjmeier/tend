@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole } from "tend"
+import { defineRole, parseCommitId, type CommitId } from "tend"
 import { garden } from "tend/testing"
 
 import { gitFailedWords, NO_CHECKOUT, mainUnreadWords } from "./backlog"
@@ -73,9 +73,11 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     ])
   })
 
-  test("a done ticket reads as done whatever its Landed line names, and Latest done holds the ten newest", async () => {
-    const board = await served().board()
-    expect([board.groups.some((group) => group.name.startsWith("Landed")), inGroup(board, "Latest done").map(([id, , word]) => [id, word])]).toEqual([
+  test("with the commit this machine's build was made from unknown, a done ticket reads as done whatever its Landed line names, git is asked nothing of it, and Latest done holds the ten newest", async () => {
+    const { board, ran } = served()
+    const read = await board()
+    expect([read.groups.some((group) => group.name.startsWith("Landed")), ran().some((args) => args.includes("--batch-check")), inGroup(read, "Latest done").map(([id, , word]) => [id, word])]).toEqual([
+      false,
       false,
       [["ticket:POT-09", null], ["ticket:POT-08", null], ["ticket:SHL-11", null], ["ticket:SHL-10", null], ["ticket:SHL-09", null], ["ticket:SHL-08", null], ["ticket:SHL-07", null], ["ticket:SHL-06", null], ["ticket:SHL-05", null], ["ticket:SHL-04", null]],
     ])
@@ -179,6 +181,84 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const held = await token.board()
     const ran = [...folder.ran(), ...token.ran()]
     expect([local.items.every((row) => row.address === null), held.items.every((row) => row.address === null), JSON.stringify(held).includes("s3cret"), ran.some((args) => args.includes("remote") || args.includes("config"))]).toEqual([true, true, false, false])
+  })
+})
+
+const HANDLES_LANDED = "aaaa1111bbbb2222cccc3333dddd4444eeee5555"
+
+const RIMS_LANDED = "ffff6666aaaa7777bbbb8888cccc9999dddd0000"
+
+const commitOf = (spelled: string): CommitId => {
+  const commit = parseCommitId(spelled)
+  if (typeof commit !== "string") throw new Error(`${spelled} is no commit`)
+  return commit
+}
+
+const BUILT_BEFORE = commitOf("3333333333333333333333333333333333333333")
+
+const BUILT_AFTER = commitOf("4444444444444444444444444444444444444444")
+
+const landedAt = (planting: ReturnType<typeof planted>, known: string, notInBuild: string) => {
+  planting.g.world.processes.scriptArgs("git", ["-C", planting.checkout, "cat-file", "--batch-check"], { kind: "ends", output: said(known) })
+  planting.g.world.processes.scriptArgs("git", ["-C", planting.checkout, "log", "--format=%H\x1f%ct"], { kind: "ends", output: said(notInBuild) })
+}
+
+const LANDED_GROUP = "Landed, not in your build"
+
+describe("a done ticket reads done once the build this machine runs carries its Landed commit", () => {
+  test("a done ticket whose Landed commit the build's commit does not hold reads under Landed, not in your build, with when it landed; the other reads done", async () => {
+    const planting = served()
+    planting.g.built({ kind: "commit", commit: BUILT_BEFORE })
+    landedAt(planting, `${HANDLES_LANDED} commit 240\n${RIMS_LANDED} commit 236\n`, `${HANDLES_LANDED}\x1f${Date.parse("2026-01-05T06:00:00Z") / 1000}\n`)
+    const board = await planting.board()
+    const asked = planting.ran().filter((args) => args[0] === "log" && args[1] === "--format=%H\x1f%ct")
+    expect([board.groups.map((group) => group.name), inGroup(board, LANDED_GROUP), inGroup(board, "Latest done").map(([id]) => id).slice(0, 2), asked]).toEqual([
+      ["Waits on you", "Being built", "Ready", "Filed", LANDED_GROUP, "Latest done"],
+      [["ticket:POT-08", "The big pots have handles", "Landed 3 h ago", "Fern pots · filed 10 days ago"]],
+      ["ticket:POT-09", "ticket:SHL-11"],
+      [["log", "--format=%H\x1f%ct", HANDLES_LANDED, RIMS_LANDED, `^${BUILT_BEFORE}`, "--"]],
+    ])
+  })
+
+  test("once the build this machine runs is made from a commit holding it, the ticket reads done and the group is not shown", async () => {
+    const planting = served()
+    planting.g.built({ kind: "commit", commit: BUILT_BEFORE })
+    landedAt(planting, `${HANDLES_LANDED} commit 240\n${RIMS_LANDED} commit 236\n`, `${HANDLES_LANDED}\x1f${Date.parse("2026-01-05T06:00:00Z") / 1000}\n`)
+    const before = await planting.board()
+    planting.g.built({ kind: "commit", commit: BUILT_AFTER })
+    landedAt(planting, `${HANDLES_LANDED} commit 240\n${RIMS_LANDED} commit 236\n`, "")
+    const after = await planting.board()
+    expect([inGroup(before, LANDED_GROUP).map(([id]) => id), after.groups.some((group) => group.name === LANDED_GROUP), inGroup(after, "Latest done").map(([id]) => id).slice(0, 2), after.from]).toEqual([
+      ["ticket:POT-08"],
+      false,
+      ["ticket:POT-09", "ticket:POT-08"],
+      "main, fetched 1 min ago · 32 tickets · 13 done · 2 dropped",
+    ])
+  })
+
+  test("a Landed commit git does not know in the garden's clone, or a build commit git cannot read, leaves the ticket reading done", async () => {
+    const missing = served()
+    missing.g.built({ kind: "commit", commit: BUILT_BEFORE })
+    landedAt(missing, `${HANDLES_LANDED} missing\n${RIMS_LANDED} missing\n`, `${HANDLES_LANDED}\x1f1\n`)
+    const unknownBuild = served()
+    unknownBuild.g.built({ kind: "commit", commit: BUILT_BEFORE })
+    landedAt(unknownBuild, `${HANDLES_LANDED} commit 240\n${RIMS_LANDED} commit 236\n`, "")
+    unknownBuild.g.world.processes.scriptArgs("git", ["-C", unknownBuild.checkout, "log", "--format=%H\x1f%ct"], { kind: "ends", output: failedWith(`fatal: bad revision '^${BUILT_BEFORE}'`) })
+    const boards = [await missing.board(), await unknownBuild.board()]
+    expect(boards.map((board) => [board.groups.some((group) => group.name === LANDED_GROUP), inGroup(board, "Latest done").map(([id]) => id).slice(0, 2)])).toEqual([
+      [false, ["ticket:POT-09", "ticket:POT-08"]],
+      [false, ["ticket:POT-09", "ticket:POT-08"]],
+    ])
+  })
+
+  test("a second read with main and the build where they were asks git nothing of the landings", async () => {
+    const planting = served()
+    planting.g.built({ kind: "commit", commit: BUILT_BEFORE })
+    landedAt(planting, `${HANDLES_LANDED} commit 240\n${RIMS_LANDED} commit 236\n`, `${HANDLES_LANDED}\x1f1\n`)
+    await planting.board()
+    const before = planting.ran().length
+    await planting.board()
+    expect(planting.ran().slice(before)).toEqual([["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]])
   })
 })
 

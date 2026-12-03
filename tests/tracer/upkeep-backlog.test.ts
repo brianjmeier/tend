@@ -15,7 +15,7 @@ import { toolkitCaller, type RosterEntry } from "../../packages/tend/src/ports"
 import { openTend, type Host, type Store } from "../../packages/tend/src/tend"
 import { manualClock } from "../../packages/world/src/fake"
 import { GITHUB } from "../../packages/world/src/github"
-import { FROM_UNKNOWN, localMachine, type Command } from "../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, parseCommitId, type BuiltFrom, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import { backlogOf } from "../own/toolkits/upkeep/backlog"
 import type { Board } from "../own/toolkits/upkeep/fixtures"
@@ -80,11 +80,22 @@ const memoryStore = (): Store => {
   }
 }
 
-const served = async () => {
-  const bare = join(ROOT, "shed.git")
-  const work = join(ROOT, "work")
-  await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], ROOT, "2026-01-01T09:00:00Z")
-  await git(["clone", "--quiet", "--", bare, work], ROOT, "2026-01-01T09:00:00Z")
+type Built = "before the wood" | "from main" | "unknown"
+
+const builtFrom = (built: Built, frame: string, main: string): BuiltFrom => {
+  if (built === "unknown") return FROM_UNKNOWN
+  const commit = parseCommitId(built === "from main" ? main : frame)
+  if (typeof commit !== "string") throw new Error("git named no commit")
+  return { kind: "commit", commit }
+}
+
+const served = async (built: Built) => {
+  const at = await mkdtemp(join(ROOT, "bench-"))
+  const bare = join(at, "shed.git")
+  const work = join(at, "work")
+  await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], at, "2026-01-01T09:00:00Z")
+  await git(["clone", "--quiet", "--", bare, work], at, "2026-01-01T09:00:00Z")
+  const frame = await commit(work, { "src/frame.txt": "a frame\n" }, "feat(bench): the frame stands", "2026-01-01T12:00:00Z")
   const wood = await commit(work, { "src/bench.txt": "a bench\n" }, "feat(bench): the bench stands", "2026-01-02T09:00:00Z")
   await commit(
     work,
@@ -101,13 +112,13 @@ const served = async () => {
     "2026-01-04T09:00:00Z",
   )
   await commit(work, { "src/oil.txt": "oiled\n" }, "feat(bench): oil the wood (MOS-02)", "2026-01-05T09:00:00Z")
-  await commit(work, { "backlog/moss-bench/issues/03-legs.md": ticket("MOS-03", "in-review", "2026-01-03", "The legs are level", null).replace("It is wanted.", "It is wanted, MOS-03.") }, "docs(backlog): MOS-03 says more", "2026-01-06T09:00:00Z")
+  const main = await commit(work, { "backlog/moss-bench/issues/03-legs.md": ticket("MOS-03", "in-review", "2026-01-03", "The legs are level", null).replace("It is wanted.", "It is wanted, MOS-03.") }, "docs(backlog): MOS-03 says more", "2026-01-06T09:00:00Z")
   await git(["push", "--quiet", "origin", "HEAD:refs/heads/main"], work, "2026-01-06T09:00:00Z")
   const remote = parseRemote(`file://${bare}`)
   if (typeof remote !== "string") throw new Error(`${bare} is not a remote`)
   const clock = manualClock(NOW)
-  const { repo, fetches } = fetchedRepo(gitRepo(world, join(ROOT, "tend"), () => PATH, GITHUB, "the bench machine"), clock)
-  const kept = worktrees(repo, world.files, join(ROOT, "tendies"))
+  const { repo, fetches } = fetchedRepo(gitRepo(world, join(at, "tend"), () => PATH, GITHUB, "the bench machine"), clock)
+  const kept = worktrees(repo, world.files, join(at, "tendies"))
   if ("kind" in kept) throw new Error(kept.why)
   const reading = await kept.read(FERN, remote, null)
   const here = localMachine()
@@ -125,13 +136,13 @@ const served = async () => {
       return answer
     },
   })
-  const tend = openTend({ host, caller: toolkitCaller(FERN), madeBy: { kind: "caller" }, machine: here, build: BuildId.spelled("0.1.6+abcdef012345"), builtFrom: FROM_UNKNOWN, world: { ...world, clock }, folders: join(ROOT, "toolkits"), store: memoryStore(), toolkit: ToolkitId.spelled("upkeep") }).tend
+  const tend = openTend({ host, caller: toolkitCaller(FERN), madeBy: { kind: "caller" }, machine: here, build: BuildId.spelled("0.1.6+abcdef012345"), builtFrom: builtFrom(built, frame, main), world: { ...world, clock }, folders: join(at, "toolkits"), store: memoryStore(), toolkit: ToolkitId.spelled("upkeep") }).tend
   return { tend }
 }
 
 describe("upkeep.backlog over a real repository, read through the daemon's own clone and reading checkout", () => {
-  test("it lists numbered tickets only, names one by a commit that changes more than the backlog, and reads a done ticket as done whatever its Landed line names", async () => {
-    const { tend } = await served()
+  test("it lists numbered tickets only, names one by a commit that changes more than the backlog, and with the build's commit unknown reads a done ticket as done whatever its Landed line names", async () => {
+    const { tend } = await served("unknown")
     const board = (await backlogOf(tend)) as unknown as Board
     const row = (title: string) => board.items.find((one) => one.title === title)
     expect([
@@ -148,6 +159,18 @@ describe("upkeep.backlog over a real repository, read through the daemon's own c
       "Built, not landed; the keeper settles it",
       "Latest done",
       "Latest done",
+    ])
+  })
+
+  test("a build made before the wood was cut shows its ticket under Landed, not in your build, and one made from main shows it done; a Landed commit the clone lacks reads done either way", async () => {
+    const groups = async (built: Built) => {
+      const board = (await backlogOf((await served(built)).tend)) as unknown as Board
+      const row = (title: string) => board.items.find((one) => one.title === title)
+      return [board.groups.map((group) => group.name).filter((name) => name.startsWith("Landed")), row("The wood is cut")?.group, row("The wood is cut")?.word, row("The paint is dry")?.group]
+    }
+    expect([await groups("before the wood"), await groups("from main")]).toEqual([
+      [["Landed, not in your build"], "Landed, not in your build", "Landed 8 days ago", "Latest done"],
+      [[], "Latest done", null, "Latest done"],
     ])
   })
 })
