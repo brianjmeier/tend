@@ -363,6 +363,7 @@ What follows the install.
 | [AFTER-256 — A role's listener mails its own Tendy as "another Tendy"](after-first-install/issues/256-a-roles-listener-mails-its-tendy-as-another-tendy.md) | bug | ready-for-agent |
 | [AFTER-257 — On a phone an ask's card runs past the right edge of the canvas](after-first-install/issues/257-on-a-phone-an-ask-card-runs-past-the-canvas-edge.md) | bug | ready-for-agent |
 | [AFTER-258 — A listener whose work hangs stops all its later looks](after-first-install/issues/258-a-listener-that-hangs-stops-its-later-looks.md) | bug | ready-for-agent |
+| [AFTER-259 — A toolkit's code can land its Tendy's head on the default branch, fast-forward only](after-first-install/issues/259-a-worktree-lands-its-head-on-the-default-branch.md) | feature | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

@@ -940,6 +940,10 @@ flowchart TD
     Q211 ==> A211["Yes, for the file main holds now, saying an earlier version was read"]
     Q211 --> B211["Refuse it: the spec changed"]
     Q211 --> C211["Keep it under the old version, void at once (as first built)"]
+    Q212{"3 Dec: the landing document has a Builder push with git; the rulings have a tool. Which?"}
+    Q212 ==> A212["The tool: it checks the review and pushes through Tend in one call"]
+    Q212 --> B212["Git, as the document says; nothing checked in code"]
+    Q212 --> C212["Wait for his answer before building either"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
