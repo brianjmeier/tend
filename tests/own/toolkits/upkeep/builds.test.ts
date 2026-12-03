@@ -123,6 +123,7 @@ describe("the work on a ticket, derived from facts and from what is true now", (
     await d.refusedStart(SENSOR, 2, NO_ROLE, "tend", 12 * MINUTE - BOARD_READS_A_MINUTE_ON)
     const rows = await d.rows()
     const ready = rows.filter((row) => row.group === "Ready").map((row) => [row.title, row.word])
+    expect(rows.filter((row) => row.group === "Ready").map((row) => row.tone)).toEqual(["warn", "plain", "plain", "plain"])
     expect(ready).toEqual([
       [titled(SENSOR), `Tend would not start a Builder 12 min ago: ${NO_ROLE}. Upkeep tries again within the hour.`],
       [titled(BATTERY), NO_BUILDER],
