@@ -37,6 +37,7 @@ import { usePageBook } from "./pages/context"
 import type { PageBook } from "./pages/book"
 import { useFolds, type Listing } from "./descriptions/listing"
 import { windowOf, WindowGiven } from "./descriptions/window"
+import { Guard, IN_PLACE } from "./descriptions/could-not-draw"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { machineSignInCalls } from "./reach/sign-in"
 import { restoreTendy } from "./archive/restore"
@@ -778,7 +779,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     <WindowGiven window={windowPorts}>
     <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
-        {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
+        {updates === null ? null : (
+          <Guard name="The update line" given={[updates]} failing={IN_PLACE}>
+            <UpdateSlot port={updates} daemon="up" />
+          </Guard>
+        )}
         {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
       </AboveTheFrame>
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">

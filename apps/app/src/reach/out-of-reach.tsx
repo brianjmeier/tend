@@ -4,6 +4,7 @@ import type { Client } from "../../../../packages/client/src/index"
 import type { At, MachineEntry } from "../../../../packages/protocol/src/index"
 import type { AskNote, AskNotifier } from "../asks/alerts"
 import { StandingBanner, type BannerPress } from "../kit/banner"
+import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { pressesOf, SignInBanner, type MachineSignInCalls } from "./sign-in"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
@@ -49,18 +50,26 @@ export function OutOfReachBanners({ machines, naming, redial, signIn, onRefuse }
     <>
       {alertingOf(machines).map((one) => (
         <div key={one.machine} data-out-of-reach={one.machine}>
-          {one.signedOut && signIn !== null ? (
-            <SignInBanner calls={signIn(one.machine)} name={naming.nameOf(one.machine)} tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} redial={tryAgainOf(one)}>
-              {outOfReachSentence(one, naming)}
-            </SignInBanner>
-          ) : (
-            <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} presses={pressesOf(tryAgainOf(one))}>
-              {outOfReachSentence(one, naming)}
-            </StandingBanner>
-          )}
+          <Guard name={`${naming.nameOf(one.machine)}'s banner`} given={[one]} failing={IN_PLACE}>
+            <OutOfReachBanner one={one} naming={naming} busy={busy.has(one.machine)} press={tryAgainOf(one)} signIn={signIn} />
+          </Guard>
         </div>
       ))}
     </>
+  )
+}
+
+function OutOfReachBanner({ one, naming, busy, press, signIn }: { readonly one: Alerting; readonly naming: Naming; readonly busy: boolean; readonly press: BannerPress | null; readonly signIn: ((machine: string) => MachineSignInCalls) | null }) {
+  if (one.signedOut && signIn !== null)
+    return (
+      <SignInBanner calls={signIn(one.machine)} name={naming.nameOf(one.machine)} tone="warn" busy={busy} title={fullTimeWords(one.since, naming.viewer)} redial={press}>
+        {outOfReachSentence(one, naming)}
+      </SignInBanner>
+    )
+  return (
+    <StandingBanner tone="warn" busy={busy} title={fullTimeWords(one.since, naming.viewer)} presses={pressesOf(press)}>
+      {outOfReachSentence(one, naming)}
+    </StandingBanner>
   )
 }
 

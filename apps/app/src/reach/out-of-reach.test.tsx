@@ -2,6 +2,7 @@ import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import type { ReactNode } from "react"
 
 import type { MachineEntry } from "../../../../packages/protocol/src/index"
 import type { AskNote, AskNotifier } from "../asks/alerts"
@@ -44,6 +45,12 @@ const redialing = (): Redials & { readonly redial: (machine: string) => Promise<
   }
 }
 
+function Timed({ children }: { readonly children: ReactNode }) {
+  return <TimersContext.Provider value={manualClock(NOW)}>{children}</TimersContext.Provider>
+}
+
+const TIMED = { wrapper: Timed }
+
 const refuseLoudly = (why: string): void => {
   throw new Error(why)
 }
@@ -62,7 +69,7 @@ test("a banner that cannot draw costs only its own line: the other machine's ban
 })
 
 test("an alerting machine draws the sentence with its name, the time and the cause, and the full date and time as its title", () => {
-  const view = render(<OutOfReachBanners machines={[HERE, devbox(true, true)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />)
+  const view = render(<OutOfReachBanners machines={[HERE, devbox(true, true)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />, TIMED)
   const banner = view.getByRole("status")
   expect(banner.textContent).toBe(`devbox has been out of reach since 21:56: ${CAUSE}.Try again now`)
   expect(banner.getAttribute("title")).toBe("Friday, 13 November 2026 at 21:56:00")
@@ -72,7 +79,7 @@ test("Try again now redials that banner's machine, is busy while it runs, ignore
   const redials = redialing()
   const refused: string[] = []
   const away: MachineEntry = { ...devbox(true, true), machine: "studio" }
-  const view = render(<OutOfReachBanners machines={[devbox(true, true), away]} naming={NAMING} redial={redials.redial} signIn={null} onRefuse={(why) => refused.push(why)} />)
+  const view = render(<OutOfReachBanners machines={[devbox(true, true), away]} naming={NAMING} redial={redials.redial} signIn={null} onRefuse={(why) => refused.push(why)} />, TIMED)
   const press = () => fireEvent.click(view.getAllByRole("button", { name: "Try again now" })[0]!)
   expect(view.getAllByRole("button", { name: "Try again now" })[0]!.querySelector("svg")).not.toBeNull()
   press()
@@ -85,18 +92,18 @@ test("Try again now redials that banner's machine, is busy while it runs, ignore
 })
 
 test("no banner under the threshold, and none for a machine that is reached", () => {
-  const view = render(<OutOfReachBanners machines={[HERE, devbox(false, true), BACK]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />)
+  const view = render(<OutOfReachBanners machines={[HERE, devbox(false, true), BACK]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />, TIMED)
   expect(view.queryByRole("status")).toBeNull()
 })
 
 test("one banner per alerting machine, each named as the page names it", () => {
   const home: MachineEntry = { ...devbox(true, false), machine: "local", reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true } }
-  const view = render(<OutOfReachBanners machines={[devbox(true, true), home]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />)
+  const view = render(<OutOfReachBanners machines={[devbox(true, true), home]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />, TIMED)
   expect(view.getAllByRole("status").map((banner) => banner.textContent)).toEqual([`devbox has been out of reach since 21:56: ${CAUSE}.Try again now`, "the machine you sit at has been out of reach since 21:56: its sign-in has run out."])
 })
 
 test("a machine whose presses are refused here still draws the banner, without the press", () => {
-  const view = render(<OutOfReachBanners machines={[devbox(true, false)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />)
+  const view = render(<OutOfReachBanners machines={[devbox(true, false)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} signIn={null} />, TIMED)
   expect(view.getByRole("status")).toBeTruthy()
   expect(view.queryByRole("button")).toBeNull()
 })
@@ -143,7 +150,7 @@ test("a machine the person stopped draws no banner and sends no notification, ho
   const stopped: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: SINCE, reach: { kind: "stopped", at: SINCE }, redials: false }
   const sent: AskNote[] = []
   const notifier: AskNotifier = { notify: async (note) => { sent.push(note) } }
-  const view = render(<OutOfReachBanners machines={[HERE, stopped]} naming={NAMING} redial={async () => null} signIn={null} onRefuse={refuseLoudly} />)
+  const view = render(<OutOfReachBanners machines={[HERE, stopped]} naming={NAMING} redial={async () => null} signIn={null} onRefuse={refuseLoudly} />, TIMED)
   const notes = render(<OutOfReachNotes machines={[HERE, BACK]} notifier={notifier} naming={NAMING} />)
   notes.rerender(<OutOfReachNotes machines={[HERE, stopped]} notifier={notifier} naming={NAMING} />)
   expect([view.container.textContent, sent]).toEqual(["", []])
