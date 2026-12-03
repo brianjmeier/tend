@@ -7,7 +7,7 @@ import { parseBranch, parseCommitId, parseRefName, type Branch, type Command, ty
 import { realWorld } from "../../world/src/real"
 import { repoContract, type Bench } from "./contract"
 import { GITHUB } from "../../world/src/github"
-import { parseRemote, type Remote, type Repo, type RepoDir, type Underway } from "./index"
+import { checkoutWords, parseRemote, type Remote, type Repo, type RepoDir, type Underway } from "./index"
 import { gitRepo } from "./real"
 
 const world = realWorld()
@@ -550,6 +550,44 @@ describe("the git repo", () => {
     expect(commands.slice(before).every((cmd) => new Map(cmd.env).get("PATH") === `/learned/later:${REACH[0][1]}`)).toBe(true)
     handed = [...REACH, ["GIT_DIR", "/elsewhere"]]
     await expect(repo.checkout(join(served.bench.base, "later"))).rejects.toThrow("GIT_DIR")
+  })
+})
+
+describe("a landing on a folder with a checkout of its own", () => {
+  const pictureOf = async (folder: string): Promise<string> =>
+    [
+      await benchGit(["for-each-ref"], folder),
+      await benchGit(["symbolic-ref", "HEAD"], folder),
+      await benchGit(["status", "--porcelain", "--untracked-files=all"], folder),
+      (await readdir(folder)).sort().join(","),
+      await readFile(join(folder, "README"), "utf8"),
+    ].join("\n")
+
+  const checkedOut = async (instead: boolean): Promise<{ readonly answer: unknown; readonly remote: Remote; readonly before: string; readonly after: string }> => {
+    const served = await serve()
+    const folder = join(served.folder, "checkout")
+    await benchGit(["clone", "--quiet", "--", served.bare, folder], served.folder)
+    await benchGit(["switch", "--quiet", "-c", "feature"], folder)
+    if (instead) await benchGit(["config", "receive.denyCurrentBranch", "updateInstead"], folder)
+    const remote = parseRemote(folder)
+    if (typeof remote !== "string") throw new Error(`${folder} is no remote`)
+    const repo = gitRepo(world, served.under, () => REACH, GITHUB, "the bench machine")
+    const at = join(served.bench.base, "work")
+    answered(await repo.addWorktree(await ensured(repo, remote), branch("work"), at), "added")
+    await served.bench.commit(at)
+    const before = await pictureOf(folder)
+    const answer = await repo.landHead(at, null)
+    return { answer, remote, before, after: await pictureOf(folder) }
+  }
+
+  test("is refused in words that say to push the branch instead, and the folder stays byte for byte as it was", async () => {
+    const landed = await checkedOut(false)
+    expect([landed.answer, landed.after]).toEqual([{ kind: "refused", why: checkoutWords(landed.remote) }, landed.before])
+  })
+
+  test("is refused the same when the folder takes pushes into its checked out branch", async () => {
+    const landed = await checkedOut(true)
+    expect([landed.answer, landed.after]).toEqual([{ kind: "refused", why: checkoutWords(landed.remote) }, landed.before])
   })
 })
 
