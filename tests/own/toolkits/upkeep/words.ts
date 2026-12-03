@@ -237,7 +237,7 @@ export const unchangedWords = (round: number, verdict: "approved" | "changes ask
     ? `nothing changed since round ${round}, which ${reviewer} approved: leave your result naming that commit, and stop`
     : `nothing changed since round ${round}, where ${reviewer} asked for changes: fix them in your branch, push it, and hand in the new head`
 
-export const CHANGES_SPENT = "Reviewers asked for changes three times, the most a Builder gets, so nothing was kept: stop here; Upkeep holds the ticket for the keeper"
+export const CHANGES_SPENT = "Reviewers asked for changes three times, the most a Builder gets, so nothing was kept: stop here; Upkeep holds the ticket for the keeper from its first look after that verdict"
 
 export const notToldWords = (round: number): string => `the verdict on round ${round} comes to you by mail at Upkeep's next look: end your turn now`
 

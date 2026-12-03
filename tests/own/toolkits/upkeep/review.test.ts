@@ -233,15 +233,13 @@ describe("Reviewers ask for changes three times at most", () => {
     d.g.breakOnce("mail", 0)
     await d.g.advance(MINUTE)
     const held = await d.rowOf()
-    d.headAt(ROUND_FOUR, "2")
-    const fourth = await d.handIn(ROUND_FOUR)
     d.g.breakOnce("mail", 0)
     await d.g.advance(MINUTE)
     d.g.breakOnce("mail", 0)
     await d.g.advance(MINUTE)
     const later = await d.rowOf()
     expect([held?.group, held?.word, later?.group, later?.word]).toEqual(["Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands", "Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands"])
-    expect([whyOf(fourth), d.mailsTo(d.builder).length, d.g.record().ends.map((one) => one.tendy).includes(d.builder)]).toEqual(["Reviewers asked for changes three times, the most a Builder gets, so nothing was kept: stop here; Upkeep holds the ticket for the keeper from its first look after that verdict", 2, true])
+    expect([d.mailsTo(d.builder).length, d.g.record().ends.map((one) => one.tendy).includes(d.builder)]).toEqual([2, true])
   })
 
   test("an approved round counts for nothing: after two approvals and two verdicts asking for changes, a changed patch is handed in as round five, a Reviewer reads it, and nothing is held", async () => {

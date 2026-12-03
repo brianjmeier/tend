@@ -158,12 +158,10 @@ const reviewerEndings = (tend: Tend, desk: Desk, keeper: TendyId): readonly Endi
   })
 }
 
-const toldOf = async (tend: Tend, desk: Desk, one: BeingBuilt, verdict: Verdict, last: boolean): Promise<boolean> => {
+const toldOf = async (tend: Tend, desk: Desk, one: BeingBuilt, verdict: Verdict, last: boolean): Promise<void> => {
   const said = verdict.verdict === "approved" ? approvedMail(verdict.reviewerName, verdict.round, verdict.commit) : changesMail(verdict.reviewerName, verdict.round, verdict.commit, last)
   const mailed = await tend.mail(one.tendy, `${said}\n\n${marked(verdict.words)}`)
-  if (mailed.kind === "refused") return false
-  const written = await tend.store.update(toldKey(verdict.builder, verdict.round), (stored) => (stored !== null ? stored : { builder: verdict.builder, round: verdict.round, at: desk.now }))
-  return written.kind === "written"
+  if (mailed.kind === "done") await tend.store.update(toldKey(verdict.builder, verdict.round), (stored) => (stored !== null ? stored : { builder: verdict.builder, round: verdict.round, at: desk.now }))
 }
 
 const told = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<void> => {
@@ -173,8 +171,8 @@ const told = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<void> => {
   if (verdict === null) return
   const last = one.stage.kind === "fixing" && one.stage.last
   const mailedBefore = desk.builds.told.some((kept) => kept.builder === verdict.builder && kept.round === verdict.round)
-  const toldNow = mailedBefore || (await toldOf(tend, desk, one, verdict, last))
-  if (last && toldNow) await heldByUpkeep(tend.store, desk, one, "changes asked")
+  if (!mailedBefore) await toldOf(tend, desk, one, verdict, last)
+  if (last) await heldByUpkeep(tend.store, desk, one, "changes asked")
 }
 
 const reviewOnce = (builder: string, round: number, n: number): string => `upkeep-review:${new Bun.CryptoHasher("sha256").update(`${builder}#${round}#${n}`).digest("hex")}`
