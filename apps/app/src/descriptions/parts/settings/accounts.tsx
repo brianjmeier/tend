@@ -46,7 +46,7 @@ type Clock = { readonly now: number; readonly viewer: ViewerClock }
 
 export const spentWords = (spent: AccountSpent, clock: Clock): string => {
   if (spent.window === SIGNED_OUT) return "Signed out · until you sign in"
-  const frees = spent.until === null ? "checking until it answers" : `frees at ${instantWords(Date.parse(spent.until), clock.now, clock.viewer)}`
+  const frees = spent.until === null ? "no end known" : `frees at ${instantWords(Date.parse(spent.until), clock.now, clock.viewer)}`
   return [limitKindWords(spent.window, spent.reason), frees, ...(spent.reason === null ? [] : [spent.reason])].join(" · ")
 }
 

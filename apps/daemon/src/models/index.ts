@@ -50,7 +50,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, freeAt as freeAtOn, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, freeAt as freeAtOn, markOf, sameAccount, SIGNED_OUT, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -241,7 +241,8 @@ export const models = (options: ModelsOptions): Models => {
 
   const now = (): At => stampOf(world.clock.now())
   const doc = (): Doc => writer.doc()
-  const marks = (): readonly Mark[] => read(doc(), MARKS, list(mark), [])
+  const marksIn = (from: Doc): readonly Mark[] => read(from, MARKS, list(mark), []).filter(stillHolds)
+  const marks = (): readonly Mark[] => marksIn(doc())
   const added = (): readonly CredentialSetup[] => read(doc(), ACCOUNTS, list(credentialSetup), [])
   const kept = (tendy: TendyId): KeptTendy => read(doc(), tendyKey(tendy), keptTendy, NOTHING_KEPT)
   const ledger = (): Ledger => ({ at: now(), marks: marks() })
@@ -398,7 +399,7 @@ export const models = (options: ModelsOptions): Models => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
     const left = markOf(marked, refused, now(), resets)
     if (left === null) return
-    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, withMark(read(doc, MARKS, list(mark), []), left)]]))
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, withMark(marksIn(doc), left)]]))
   }
 
   const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
@@ -524,13 +525,13 @@ export const models = (options: ModelsOptions): Models => {
     if (!added().some((setup) => sameAccount(setup.account, gone))) return refused("invalid", `${gone.program} has no account ${credentialWords(gone.credential)} that Tend added.`)
     await writer.commit((doc) => new Map<PartKey, Json | null>([
       [ACCOUNTS, read(doc, ACCOUNTS, list(credentialSetup), []).filter((setup) => !sameAccount(setup.account, gone))],
-      [MARKS, read(doc, MARKS, list(mark), []).filter((one) => !sameAccount(one.account, gone))],
+      [MARKS, marksIn(doc).filter((one) => !sameAccount(one.account, gone))],
     ]))
     return doneAll({ removed: credentialWords(gone.credential), program: gone.program })
   }
 
   const signedIn = async (account: Account): Promise<void> => {
-    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, read(doc, MARKS, list(mark), []).filter((one) => !(sameAccount(one.account, account) && one.window === SIGNED_OUT))]]))
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, marksIn(doc).filter((one) => !(sameAccount(one.account, account) && one.window === SIGNED_OUT))]]))
   }
 
   const marksOf = (wanted: Account): readonly Mark[] =>

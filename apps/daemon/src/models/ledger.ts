@@ -107,6 +107,8 @@ export const SIGNED_OUT = WindowName.spelled("signed_out")
 const RATE_LIMITED = WindowName.spelled("rate_limited")
 const SPEND_LIMIT = WindowName.spelled("spend_limit")
 
+export const stillHolds = (mark: Mark): boolean => mark.until !== null || mark.window === SIGNED_OUT || mark.window === SPEND_LIMIT
+
 export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {
   const nowMs = msOf(now)
   const ahead = (end: number): At => stampOf(end <= nowMs ? nowMs + SHORT_HOLD_MS : end)
