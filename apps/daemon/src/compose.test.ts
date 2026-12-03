@@ -13690,9 +13690,9 @@ const seed = { says: "Keeps a fact as a test seeds it.", input: { key: "string",
 
 const half = {
   says: "Claims a start and asks Tend for it, then stops before keeping Tend's answer, as a daemon stopped between the two would.",
-  input: { path: "string", blob: "string", title: "string" } as const,
+  input: { path: "string", blob: "string" } as const,
   onlyReads: false,
-  call: async (tend: Tend, input: { readonly path: string; readonly blob: string; readonly title: string }) => {
+  call: async (tend: Tend, input: { readonly path: string; readonly blob: string }) => {
     if (tend.caller.kind !== "tendy") return done("half", "not a Tendy")
     const keeper = tend.caller.who.tendy
     await claimed(tend, input.path, input.blob, 1, keeper, tend.world.clock.now())
@@ -14175,7 +14175,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const keeper = await b.keeperOn()
     const blob = blobOf(lampText(lampAt(0), "ready-for-agent", ""))
     await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 1)
-    const half = await keeper.call("half", { path: lampAt(0).path, blob, title: lampAt(0).title })
+    const half = await keeper.call("half", { path: lampAt(0).path, blob })
     const halfway = await b.startsOf(keeper)
     await b.automate("on")
     await b.settled(keeper, 1, 1)

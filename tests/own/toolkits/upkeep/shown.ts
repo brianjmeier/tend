@@ -65,9 +65,11 @@ export const spentWords = (why: string | null): string => (why === null ? SPENT 
 
 export const tendRefusedWords = (refused: TendRefused, now: number): string => `Tend would not start a Builder ${forTime(Math.max(0, now - refused.at))} ago: ${refused.why.replace(/\.$/, "")}. Upkeep tries again within the hour.`
 
-const waitingWords = (tendSaid: TendRefused | null, builders: readonly string[], now: number): string | null => {
-  if (tendSaid !== null) return tendRefusedWords(tendSaid, now)
-  return builders.length >= BUILDERS_AT_MOST ? slotsFullWords(builders) : null
+type Waiting = { readonly word: string; readonly tone: Tone }
+
+const waitingOf = (tendSaid: TendRefused | null, builders: readonly string[], now: number): Waiting | null => {
+  if (tendSaid !== null) return { word: tendRefusedWords(tendSaid, now), tone: "warn" }
+  return builders.length >= BUILDERS_AT_MOST ? { word: slotsFullWords(builders), tone: "plain" } : null
 }
 
 export const tendWaits = (builds: Builds, now: number): TendRefused | null => {
@@ -143,7 +145,7 @@ const newestFirst = (left: Seen, right: Seen): number => dayOr(right.ticket.head
 
 type Row = { readonly seen: Seen; readonly at: Placed; readonly first: number | null; readonly work: Work }
 
-type Grouped = { readonly row: Row; readonly shown: Listed; readonly pressable: boolean; readonly word: string | null }
+type Grouped = { readonly row: Row; readonly shown: Listed; readonly pressable: boolean; readonly waiting: Waiting | null }
 
 export type Linked = (path: string) => string | null
 
@@ -173,13 +175,13 @@ const pressOf = (row: Row, pressable: boolean): Json => (pressable ? { label: FI
 const rowAsksOf = (row: Row, pressable: boolean): Json => (pressable ? { question: firstAskWords(titleOf(row.seen.ticket)), says: FIRST_ASK_SAYS } : null)
 
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: ReadonlySet<string>): readonly Json[] =>
-  grouped.map(({ row, shown, pressable, word }) => ({
+  grouped.map(({ row, shown, pressable, waiting }) => ({
     id: keyOf(row.seen.ticket, once),
     reference: null,
     title: titleOf(row.seen.ticket),
     end: endOf(row.seen.ticket, now),
-    word: word === null ? row.at.word : word,
-    tone: row.at.tone,
+    word: waiting === null ? row.at.word : waiting.word,
+    tone: waiting === null ? row.at.tone : waiting.tone,
     press: pressOf(row, pressable),
     also: null,
     address: row.at.opens === null ? link(row.seen.ticket.path) : null,
@@ -247,9 +249,9 @@ export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, bui
   }
   const leads = (row: Row, at: number): boolean => at === 0 && row.first !== null
   const builders = beingBuilt(seen, asked, worked).map((one) => one.name)
-  const waiting = waitingWords(tendWaits(builds, now), builders, now)
-  const wordOf = (shown: Listed, at: number): string | null => (shown === "ready" && at === 0 ? waiting : null)
-  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at), word: wordOf(shown, at) })))
+  const waiting = waitingOf(tendWaits(builds, now), builders, now)
+  const waitingAt = (shown: Listed, at: number): Waiting | null => (shown === "ready" && at === 0 ? waiting : null)
+  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at), waiting: waitingAt(shown, at) })))
   return {
     from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),

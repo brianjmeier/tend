@@ -5,9 +5,9 @@ import { blobText, mainRead } from "./backlog"
 import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS } from "./bounds"
 import { briefOf } from "./brief"
 import { buildsKept, holdKey, startKey, type Builds, type RefusedBy, type Start } from "./builds"
-import { beingBuilt, boardReads, readyInOrder, tendWaits, titleOf, workedOf, type BeingBuilt, type Seen, type Worked } from "./shown"
+import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen, type Worked } from "./shown"
 import { BUILDER_PART, BUILDER_ROLE, builderOf, KEEPER_ROLE, type BuilderOf } from "./work"
-import { blankWords, goneEndsWords, HELD, HELD_ENDS, heldNotEndedWords, holdGoneWords, HOLD_MAIN_UNREAD, noLongerWaitsWords, NOT_A_BUILDER, NOTHING_KEPT, overWords, TOO_LONG_ENDS } from "./words"
+import { blankWords, goneEndsWords, HELD, HELD_ENDS, heldNotEndedWords, holdGoneWords, HOLD_MAIN_UNREAD, noLongerWaitsWords, NOT_A_BUILDER, NOTHING_KEPT, overWords, TEND_GAVE_NOTHING, TOO_LONG_ENDS } from "./words"
 
 const HOUR = 3_600_000
 
@@ -75,11 +75,11 @@ type Made = { readonly kind: "brief"; readonly brief: string } | { readonly kind
 
 const briefFor = (tend: Tend, ticket: Briefed): Promise<Made> =>
   blobText(tend, ticket.blob).then(
-    (said) => briefOf(ticket.title, ticket.path, said),
+    (said) => briefOf(ticket.path, said),
     (): Made => ({ kind: "unread" }),
   )
 
-export type Briefed = { readonly path: string; readonly blob: string; readonly title: string }
+export type Briefed = { readonly path: string; readonly blob: string }
 
 export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keeper: TendyId): Promise<Tried> => {
   const brief = await briefFor(tend, ticket)
@@ -88,12 +88,12 @@ export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keepe
   const answer = await tend.startHanded({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), from: "brief" }, [BUILDER_PART])
   const started = valueOf(answer, "started", text)
   if (started.kind === "value") return { kind: "started", tendy: started.value }
-  return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer) }
+  return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
 }
 
 const startOn = async (tend: Tend, one: Seen, n: number, keeper: TendyId, at: number): Promise<Tried> => {
   const { path, blob } = one.ticket
-  const tried = await briefedStart(tend, { path, blob, title: titleOf(one.ticket) }, n, keeper)
+  const tried = await briefedStart(tend, { path, blob }, n, keeper)
   await answered(tend, path, blob, n, at, tried)
   return tried
 }
