@@ -969,6 +969,10 @@ flowchart TD
     Q219 ==> A219["No: it was a real race at a stop; fixed in the stack, test first"]
     Q219 --> B219["Land, and file the test as flaky"]
     Q219 --> C219["Land the lanes one by one until it shows which"]
+    Q220{"3 Dec: Grows in already moves a garden. What is the new move tool then?"}
+    Q220 ==> A220["The same act opened to a Tendy, wired as rename is; the additions are cut"]
+    Q220 --> B220["A new tool beside it with its own answer and words (as first planned)"]
+    Q220 --> C220["No tool: only the person moves gardens"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
