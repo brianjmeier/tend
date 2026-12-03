@@ -45,7 +45,7 @@ const passing = async (fake: FakeWorld, ms: number, over: Promise<TakenOver>): P
 const linkedOnShed = (takes: "over" | "if-free", asked: number[]): ThisMachine => ({ kind: "linked", machine: "shed" as MachineId, credential: mintLinkCredential({ random: seededRandom(2n) }), askToStop: (pid) => { asked.push(pid) }, own: null, takes })
 
 describe("a daemon handed a credential takes its folder over from the one running there", () => {
-  test("the holder named in the lock is asked to stop once, the folder opens as soon as it lets go, and the log says whom it took over from and how long that one had run", async () => {
+  test("the holder named in the lock is asked to stop once, the folder opens as soon as it lets go, and the log says whom it took over from", async () => {
     const fake = fakeWorld(FAKE_START)
     const before = await held(fake)
     const asked: number[] = []
@@ -54,7 +54,7 @@ describe("a daemon handed a credential takes its folder over from the one runnin
     const taken = await passing(fake, TAKE_OVER_MS, over)
     expect([taken.kind, asked]).toEqual(["opened", [7]])
     expect(fake.clock.now() - FAKE_START).toBeLessThan(3_000)
-    expect(logged).toEqual(["this daemon took its folder over from the tend daemon with pid 7, which had run for 1 hour 30 minutes, and let go 2 s after it was asked to stop"])
+    expect(logged).toEqual(["this daemon took its folder over from the tend daemon with pid 7, and it let go 2 s after it was asked to stop"])
   })
 
   test("a holder that lets go within a second let go at once", async () => {
@@ -62,7 +62,7 @@ describe("a daemon handed a credential takes its folder over from the one runnin
     const before = await held(fake)
     const logged: string[] = []
     const taken = await passing(fake, TAKE_OVER_MS, taking(fake, [], logged, () => { void before.close() }))
-    expect([taken.kind, logged]).toEqual(["opened", ["this daemon took its folder over from the tend daemon with pid 7, which had run for 1 hour 30 minutes, and let go at once"]])
+    expect([taken.kind, logged]).toEqual(["opened", ["this daemon took its folder over from the tend daemon with pid 7, and it let go at once"]])
   })
 
   test("a holder that does not let go within 30 s is named, and the folder is not taken", async () => {
@@ -91,7 +91,7 @@ describe("a daemon started only if no daemon holds its folder", () => {
     const asked: number[] = []
     const logged: string[] = []
     const opened = await openHere(linkedOnShed("if-free", asked), opening(fake), (entry) => logged.push(entry.words), fake.clock)
-    expect([opened.kind, asked, logged]).toEqual(["held", [], ["a start found the folder held by the tend daemon with pid 7, which has run for 1 hour 30 minutes, and left it running"]])
+    expect([opened.kind, asked, logged]).toEqual(["held", [], ["a start found the folder held by the tend daemon with pid 7, and left it running"]])
   })
 
   test("a folder no one holds is opened at once and nothing is written", async () => {
