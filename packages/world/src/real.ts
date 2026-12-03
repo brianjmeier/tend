@@ -14,6 +14,7 @@ import {
   mintGroupId,
   outputBeforeMarker,
   sleep,
+  RUN_STOP_GRACE_MS,
   TERMINAL_STOP_GRACE_MS,
   type Timers,
   type Clock,
@@ -184,8 +185,6 @@ const childEnv = (cmd: Command): Record<string, string> => Object.fromEntries(cm
 
 const notStarted = (why: string): Output => ({ exit: { kind: "not-started", why }, stdout: new Uint8Array(), stderr: new Uint8Array() })
 
-const STOP_GRACE_MS = 2_000
-
 const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
   if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
   const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"] })
@@ -203,7 +202,7 @@ const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
   return new Promise<Output>((resolve, reject) => {
     const aborted = (): void => {
       child.kill("SIGTERM")
-      const late = setTimeout(() => child.kill("SIGKILL"), STOP_GRACE_MS)
+      const late = setTimeout(() => child.kill("SIGKILL"), RUN_STOP_GRACE_MS)
       late.unref()
       void exit.then(() => clearTimeout(late))
       reject(signal.reason)
@@ -215,6 +214,8 @@ const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
     })
   })
 }
+
+export const realRun = (_timers: Timers): Processes["run"] => runOf
 
 const signalGroup = (pgid: number): boolean => {
   if (!Number.isSafeInteger(pgid) || pgid <= 1) return false

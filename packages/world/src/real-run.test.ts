@@ -3,7 +3,9 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { realWorld } from "./real"
+import { FAKE_START, manualClock } from "./fake"
+import { RUN_STOP_GRACE_MS } from "./index"
+import { realRun, realWorld } from "./real"
 
 const world = realWorld()
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-run-")))
@@ -34,4 +36,31 @@ describe("a process run is stopped by a signal it can clean up after", () => {
     expect(await readFile(told, "utf8")).toBe("cleaned\n")
     expect(await running).toEqual(new Error("cut"))
   })
+})
+
+const turns = async (count: number): Promise<void> => {
+  for (const _ of Array.from({ length: count })) await new Promise((resolve) => setImmediate(resolve))
+}
+
+describe("a process run that ignores TERM", () => {
+  test("is killed once the grace has passed on the run's own timers, and not before", async () => {
+    const told = await fifo()
+    const held = await fifo()
+    const clock = manualClock(FAKE_START)
+    const stop = new AbortController()
+    const ended = { yet: false }
+    const closed = readFile(held, "utf8").then(() => { ended.yet = true })
+    const running = realRun(clock)({ program: "/bin/sh", args: ["-c", `trap '' TERM; exec 3>"$2"; echo ready > "$1"; while :; do sleep 0.02 3>&-; done`, "sh", told, held], cwd: ROOT, env: [["PATH", "/usr/bin:/bin"]], stdin: new Uint8Array() }, stop.signal).catch((error: unknown) => error)
+    expect(await readFile(told, "utf8")).toBe("ready\n")
+    stop.abort(new Error("cut"))
+    await running
+    await turns(200)
+    const termed = ended.yet
+    clock.advance(RUN_STOP_GRACE_MS - 1)
+    await turns(200)
+    const before = ended.yet
+    clock.advance(1)
+    await closed
+    expect([termed, before, ended.yet]).toEqual([false, false, true])
+  }, 1_000)
 })

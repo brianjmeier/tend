@@ -200,6 +200,8 @@ export type Terminal = {
 
 export const TERMINAL_STOP_GRACE_MS = 5_000
 
+export const RUN_STOP_GRACE_MS = 2_000
+
 export const endMarkerOf = (nonce: string): string => `\x1b]tend-terminal-ended;${nonce}\x07`
 
 export type Scanned = { readonly data: Uint8Array; readonly ended: boolean }
