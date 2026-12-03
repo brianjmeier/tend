@@ -131,4 +131,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["githubRepositoryOf", 7],
   ["resting", 8],
   ["FYI_SAYS_SOMETHING", 9],
+  ["versionOfBuild", 10],
 ]
