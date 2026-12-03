@@ -91,8 +91,7 @@ export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keepe
   return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
 }
 
-const startOn = async (tend: Tend, one: Seen, n: number, keeper: TendyId, at: number): Promise<Tried> => {
-  const { path, blob } = one.ticket
+const startOn = async (tend: Tend, path: string, blob: string, n: number, keeper: TendyId, at: number): Promise<Tried> => {
   const tried = await briefedStart(tend, { path, blob }, n, keeper)
   await answered(tend, path, blob, n, at, tried)
   return tried
@@ -107,13 +106,14 @@ const stepOf = (tried: Tried): Step => {
 
 const stepOn = async (tend: Tend, desk: Desk, one: Seen, keeper: TendyId): Promise<Step> => {
   const { path, blob } = one.ticket
-  const starts = desk.builds.starts.filter((start) => start.path === path && start.blob === blob)
-  const pending = starts.filter((start) => start.kind === "claimed" && isKeeper(tend, start.keeper))
+  const onPath = desk.builds.starts.filter((start) => start.path === path)
+  const pending = onPath.filter((start) => start.kind === "claimed" && isKeeper(tend, start.keeper))
   const mine = pending.find((start) => start.kind === "claimed" && start.keeper === String(keeper))
-  if (mine === undefined && pending.length > 0) return "skipped"
-  const n = mine === undefined ? starts.reduce((most, start) => Math.max(most, start.n), 0) + 1 : mine.n
-  if (mine === undefined && !(await claimed(tend, path, blob, n, keeper, desk.now))) return "skipped"
-  return stepOf(await startOn(tend, one, n, keeper, desk.now))
+  if (mine !== undefined) return stepOf(await startOn(tend, mine.path, mine.blob, mine.n, keeper, desk.now))
+  if (pending.length > 0) return "skipped"
+  const n = onPath.filter((start) => start.blob === blob).reduce((most, start) => Math.max(most, start.n), 0) + 1
+  if (!(await claimed(tend, path, blob, n, keeper, desk.now))) return "skipped"
+  return stepOf(await startOn(tend, path, blob, n, keeper, desk.now))
 }
 
 const started = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
