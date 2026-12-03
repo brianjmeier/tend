@@ -8,6 +8,7 @@ import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, Mode
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
+import type { Revived } from "../boot/revive"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, parseBranch, parseRefName, type Branch, type CommitId, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
@@ -4755,15 +4756,108 @@ describe("a turn cut off by a restart", () => {
     expect(seen).toEqual([[], { kind: "revived" }, [tendy], at, [at], [CONTINUED]])
   })
 
-  test("a cut Tendy whose worktree was swept away and cannot be checked out again is refused with words that say its folder is gone", async () => {
+  const NOT_CHECKED_OUT = (name: string): string => `${name}'s worktree is no longer checked out, and Tend could not check it out again: `
+
+  const whyOf = (revived: Revived): string => (revived.kind === "refused" ? revived.why : revived.kind)
+
+  test("a cut Tendy whose worktree was swept away and cannot be checked out again is refused with words that say its worktree is no longer checked out", async () => {
     const fake = fakeWorld(FAKE_START)
     const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
     const { tendy, name } = await sweptMidTurn(fake, setup)
     const again = await bench(fake, { ...setup, repo: fakeRepo() })
     const revived = await again.roster.revive(tendy)
-    const seen = [revived.kind, revived.kind === "refused" ? revived.why.startsWith(`${name}'s folder is gone, and Tend could not check it out again: `) : revived, again.roster.state(tendy).kind, again.program.launches().length]
+    const seen = [revived.kind, whyOf(revived).startsWith(NOT_CHECKED_OUT(name)), again.roster.state(tendy).kind, again.program.launches().length]
     await again.stop()
     expect(seen).toEqual(["refused", true, "stoppedByDaemon", 0])
+  })
+
+  test("a cut Tendy whose worktree was swept away and whose branch is gone is not checked out on another branch: nothing is checked out and the refusal says its branch is gone", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const { tendy, name } = await sweptMidTurn(fake, setup)
+    const fresh = fakeRepo()
+    fresh.serve(REMOTE)
+    const again = await bench(fake, { ...setup, repo: fresh })
+    const revived = await again.roster.revive(tendy)
+    const seen = [whyOf(revived), await heldOwners(again), again.program.launches().length]
+    await again.stop()
+    expect(seen).toEqual([`${NOT_CHECKED_OUT(name)}the branch ${tendy} is gone, so nothing was checked out in its place`, [], 0])
+  })
+
+  test("a cut Tendy whose worktree is no longer held but whose folder still stands is refused with words that say the folder is in use, not that it is gone", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const { tendy, name, at } = await sweptMidTurn(fake, setup)
+    const ensured = await setup.repo.ensure(REMOTE, null)
+    if (ensured.kind !== "ensured") throw new Error(JSON.stringify(ensured))
+    await setup.repo.read(ensured.dir, at, null)
+    const again = await bench(fake, setup)
+    const revived = await again.roster.revive(tendy)
+    await again.stop()
+    expect(whyOf(revived)).toBe(`${NOT_CHECKED_OUT(name)}${at} is already in use`)
+  })
+
+  test("a cut Tendy whose launch is refused while its worktree is still held is not checked out again", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup = worktreeSetup()
+    const first = await bench(fake, setup)
+    choose(setup, first.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    first.program.play(HELPER_HELD)
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
+    await first.stop()
+    let ensures = 0
+    const counted: FakeRepo = { ...setup.repo, ensure: (remote, signal) => { ensures += 1; return setup.repo.ensure(remote, signal) } }
+    const again = await bench(fake, { ...setup, repo: counted, launches: "none" })
+    const held = await heldOwners(again)
+    const revived = await again.roster.revive(tendy)
+    await again.stop()
+    expect([held, whyOf(revived).endsWith("the program is not installed"), ensures]).toEqual([[tendy], true, 0])
+  })
+
+  test("the pass leaves alone a Tendy of another machine whose conversation opened a turn after its record", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const devbox = "devbox" as MachineId
+    const first = await bench(fake, { ...OPEN, machine: devbox })
+    const tendy = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: first.roster.root()!, brief: "", machine: devbox, route: null, once: null }, PERSON, null, []))
+    first.program.play(HELPER_HELD)
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
+    const record = recordOf(first, tendy)
+    await first.stop()
+    await putBackResting(fake, record, tendy)
+    const here = await bench(fake)
+    const seen = [await here.roster.cutFromConversations(), (turnOf(here, tendy) as { kind: string }).kind]
+    await here.stop()
+    const there = await bench(fake, { ...OPEN, machine: devbox })
+    const corrected = await there.roster.cutFromConversations()
+    await there.stop()
+    expect([seen, corrected]).toEqual([[0, "resting"], 1])
+  })
+
+  test("a turn that starts while the pass reads the conversation keeps its own start", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await named(first, tendy)
+    const record = recordOf(first, tendy)
+    await first.stop()
+    await putBackResting(fake, record, tendy)
+    let open = (): void => {}
+    const reading = new Promise<void>((resolve) => { open = resolve })
+    const gated: FakeWorld = { ...fake, world: { ...fake.world, files: { ...fake.world.files, readRange: async (path, offset, length) => { await reading; return fake.world.files.readRange(path, offset, length) } } } }
+    const again = await bench(gated)
+    const passing = again.roster.cutFromConversations()
+    fake.clock.advance(60_000)
+    again.program.play(HELPER_HELD)
+    await again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
+    await until(() => (turnOf(again, tendy) as { kind: string }).kind === "running")
+    open()
+    await passing
+    await settle()
+    const kept = turnOf(again, tendy)
+    await again.stop()
+    expect(kept).toEqual({ kind: "running", since: new Date(FAKE_START + 60_000).toISOString() })
   })
 })
 
