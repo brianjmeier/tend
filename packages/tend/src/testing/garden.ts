@@ -438,6 +438,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   let minted = 0
 
   const now = (): number => fake.clock.now()
+  const runningSince = fake.clock.now() - fake.clock.monotonic()
+  const ticks = (): number => runningSince + fake.clock.monotonic()
   const at = (): string => stampOf(now())
   const mint = (): number => {
     minted += 1
@@ -461,7 +463,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const heldOfSource = (source: Listened, looking: boolean): ListenerHeld => {
     const key = `source:${source.by}:${source.listener.id}`
     const kept = looksOf.get(key) ?? { looks: 0, last: null }
-    const from = lastLook.get(key) ?? since.get(key) ?? now()
+    const from = lastLook.get(key) ?? since.get(key) ?? ticks()
     return { ...source.listener, looks: kept.looks, last: kept.last, next: looking ? stampOf(from + source.listener.every) : null }
   }
   const looking = (key: string, last: LastLook): void => {
@@ -595,7 +597,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
     roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
-    since.set(`tendy:${tendy}`, now())
+    since.set(`tendy:${tendy}`, ticks())
     return tendy
   }
 
@@ -1160,7 +1162,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (who.kind !== "tendy") return refused("denied", "only a Tendy adds a listener; a toolkit or a role declares its own")
       const key = `${who.tendy}:${listener.id}`
       sources.set(key, { by: who.tendy, listener })
-      since.set(`source:${key}`, now())
+      since.set(`source:${key}`, ticks())
       lastLook.delete(`source:${key}`)
       looksOf.delete(`source:${key}`)
       return automationsIn(tend.caller.garden) === "on" ? doneAll({ listening: listener.id, firstLook: stampOf(now() + listener.every) }) : doneAll({ kept: listener.id, looks: AUTOMATIONS_OFF })
@@ -1465,7 +1467,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (!shown || unit === undefined) return notShownWords(binding, entryOf(garden).name)
     const may = mayReadAgain(heldOf(unit), now())
     if (may.kind !== "read") return may
-    lastLook.set(unit.key, now())
+    lastLook.set(unit.key, ticks())
     await lookAt(unit)
     return may
   }
@@ -1522,7 +1524,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const fresh = [...reads.values()].filter((unit) => !showings.has(unit.key))
     fresh.forEach((unit) => {
       showings.set(unit.key, {})
-      lastLook.set(unit.key, now())
+      lastLook.set(unit.key, ticks())
     })
     await Promise.all(fresh.map(lookAt))
   }
@@ -1533,13 +1535,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const advance = async (ms: number): Promise<readonly Looked[]> => {
-    const target = now() + ms
+    const target = ticks() + ms
     const looked: Looked[] = []
     await showing()
     let due = units().filter((unit) => dueAt(unit) <= target)
     while (due.length > 0) {
       const next = Math.min(...due.map(dueAt))
-      fake.clock.advance(next - now())
+      fake.clock.advance(next - ticks())
       for (const unit of due.filter((one) => dueAt(one) === next)) {
         lastLook.set(unit.key, next)
         const seen = await lookAt(unit)
@@ -1548,7 +1550,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       await showing()
       due = units().filter((unit) => dueAt(unit) <= target)
     }
-    fake.clock.advance(target - now())
+    fake.clock.advance(target - ticks())
     await settle()
     return looked
   }

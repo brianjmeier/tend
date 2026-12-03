@@ -72,6 +72,17 @@ describe("a manual clock", () => {
   })
 })
 
+describe("a manual clock whose wall time is set back", () => {
+  test("now steps back while monotonic time and the timers armed run on as before", () => {
+    const clock = manualClock(FAKE_START)
+    const fired: number[] = []
+    clock.setTimeout(() => fired.push(clock.monotonic()), 1_000)
+    clock.stepWall(-3_600_000)
+    clock.advance(1_000)
+    expect([clock.now(), clock.monotonic(), fired]).toEqual([FAKE_START - 3_600_000 + 1_000, 1_000, [1_000]])
+  })
+})
+
 describe("a manual clock held", () => {
   test("moves on without running what came due, which runs late on the next advance", () => {
     const clock = manualClock(0)

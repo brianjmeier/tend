@@ -228,6 +228,24 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
   })
 })
 
+describe("upkeep.backlog asks again whenever its last answer did not fetch", () => {
+  test("a clock stepped back an hour reads what is kept as stale and asks again on its next read", async () => {
+    const { g, board, fetches } = served()
+    await board()
+    g.clock.stepWall(-3_600_000)
+    await board()
+    expect(fetches()).toBe(2)
+  })
+
+  test("an answer that did not fetch is shown, and the next read asks again, leaving how often git runs to the daemon", async () => {
+    const { g, board, fetches } = served()
+    g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: unable to access") })
+    const first = (await board()).from
+    const second = (await board()).from
+    expect([first.split(" · ")[0], second.split(" · ")[0], fetches() > 1]).toEqual(["main could not be fetched: the repository's remote could not be reached", "main could not be fetched: the repository's remote could not be reached", true])
+  })
+})
+
 describe("upkeep.backlog keeps to what it can tell apart", () => {
   test("a commit naming an id that two tickets carry marks neither as landed", async () => {
     const planting = planted()

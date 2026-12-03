@@ -47,6 +47,7 @@ export const FAKE_START = 1_767_603_600_000
 export type ManualClock = Clock & {
   advance(ms: number): void
   hold(ms: number): void
+  stepWall(ms: number): void
   pending(): number[]
 }
 
@@ -54,6 +55,7 @@ type Armed = { readonly at: number; readonly order: number; readonly fire: () =>
 
 export const manualClock = (startsAt: number): ManualClock => {
   let now = startsAt
+  let wall = 0
   let order = 0
   const armed = new Map<number, Armed>()
   const delayOf = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0)
@@ -65,7 +67,7 @@ export const manualClock = (startsAt: number): ManualClock => {
     return found
   }
   return {
-    now: () => now,
+    now: () => now + wall,
     monotonic: () => now - startsAt,
     setTimeout: (callback, delayMs) => {
       order += 1
@@ -87,6 +89,7 @@ export const manualClock = (startsAt: number): ManualClock => {
       now = target
     },
     hold: (ms) => { now += delayOf(ms) },
+    stepWall: (ms) => { wall += ms },
     pending: () => [...armed.values()].map((entry) => entry.at - now).sort((a, b) => a - b),
   }
 }
