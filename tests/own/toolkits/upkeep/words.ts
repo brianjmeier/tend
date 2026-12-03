@@ -326,4 +326,4 @@ export const mergeWords = (head: string): string => notLandedWords(`your head ${
 
 export const headUnreadWords = (why: string): string => notLandedWords(`Upkeep could not read your head against its fix (${why.replace(/\.$/, "")}): commit and push your work, then land again`)
 
-export const fixCarriedWords = (title: string, version: string): string => `The ticket "${title}", made from a trouble you reported, is done, and Tend ${version} carries its fix.`
+export const fixCarriedWords = (title: string, version: string): string => `The ticket "${title.replaceAll('"', "'")}", made from a trouble you reported, is done: Tend ${version} and later carry its fix.`
