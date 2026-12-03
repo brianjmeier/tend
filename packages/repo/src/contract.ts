@@ -190,12 +190,12 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     await refusedOn("detached", async (at) => {
       await bench.detach(at)
       await bench.commit(at)
-    }, detachedWords)
+    }, (from) => `${detachedWords(from)}; nothing landed`)
     await refusedOn("by-hand", async (at) => {
       await bench.byHand(at, head)
       await bench.commit(at)
     }, (from) => `the worktree's HEAD is on ${head}, not on ${from}, the branch it holds, so nothing lands: switch back to ${from} first`)
-    for (const underway of ["rebase", "merge", "cherry-pick"] as const) await refusedOn(underway, (at) => bench.begin(at, underway), (from) => underwayWords(underway, from))
+    for (const underway of ["rebase", "merge", "cherry-pick"] as const) await refusedOn(underway, (at) => bench.begin(at, underway), (from) => `${underwayWords(underway, from)}; nothing landed`)
   },
 
   "a worktree with uncommitted changes stays, and a removed worktree is gone with its branch kept": async (subject) => {
