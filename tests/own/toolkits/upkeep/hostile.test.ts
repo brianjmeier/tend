@@ -88,9 +88,8 @@ const SENSOR = "backlog/shelf-lights/issues/20-motion-sensor.md"
 const ANSWER = { label: "Shim the leg", consequence: "the bench is fixed today" }
 
 const hostileCalls = (shape: string): readonly (readonly [string, Json])[] => [
-  ["upkeep.ticket", { ticket: shape, troubles: ["k"] }],
-  ["upkeep.ticket", { ticket: SENSOR, troubles: [shape] }],
-  ["upkeep.ticket", { ticket: SENSOR, troubles: Array.from({ length: 21 }, () => "k") }],
+  ["upkeep.ticket", { ticket: shape, trouble: "k" }],
+  ["upkeep.ticket", { ticket: SENSOR, trouble: shape }],
   ["upkeep.join", { ticket: shape, into: SENSOR }],
   ["upkeep.join", { ticket: SENSOR, into: shape }],
   ["upkeep.ask", { ticket: shape, question: "Which leg?", answers: [ANSWER, ANSWER] }],

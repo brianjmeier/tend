@@ -13850,7 +13850,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const keeper = await b.keeperOn()
     b.pair.clock.leap(MINUTE_MS)
     const key = nth(troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1)), 0)
-    const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, troubles: [key] }), keeper.call("ticket", { ticket: HUM, troubles: [key] })])
+    const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, trouble: key }), keeper.call("ticket", { ticket: HUM, trouble: key })])
     const facts = await b.kept(keeper)
     await b.pair.stop()
     const won = one.kind === "done" ? "The lamp flickers on the shelf" : "The lamp hums on the shelf"
@@ -13867,7 +13867,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     b.pair.clock.leap(MINUTE_MS)
     await leapedUntil(b.pair.clock, () => rowsOn(b.pair.home), (rows) => rows[0]?.end.startsWith("twice") === true)
     const key = nth(troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1)), 0)
-    const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, troubles: [key] }), keeper.call("ticket", { ticket: HUM, troubles: [key] })])
+    const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, trouble: key }), keeper.call("ticket", { ticket: HUM, trouble: key })])
     const facts = await b.kept(keeper)
     await b.pair.stop()
     const won = one.kind === "done" ? { path: FLICKER, title: "The lamp flickers on the shelf" } : { path: HUM, title: "The lamp hums on the shelf" }
@@ -13885,7 +13885,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const second = await b.keeperOn()
     b.pair.clock.leap(MINUTE_MS)
     const keys = troubleKeys(await leapedUntil(b.pair.clock, () => second.call("next", {}), (answer) => troubleKeys(answer).length === 3))
-    const answers = await Promise.all([first.call("ticket", { ticket: FLICKER, troubles: [nth(keys, 0)] }), second.call("ticket", { ticket: HUM, troubles: [nth(keys, 1)] }), second.call("drop", { trouble: nth(keys, 2), why: "not Tend's to fix" })])
+    const answers = await Promise.all([first.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) }), second.call("ticket", { ticket: HUM, trouble: nth(keys, 1) }), second.call("drop", { trouble: nth(keys, 2), why: "not Tend's to fix" })])
     const facts = await b.kept(first)
     const left = [troubleKeys(await first.call("next", {})), troubleKeys(await second.call("next", {}))]
     await b.pair.stop()
@@ -13919,7 +13919,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const keeper = await b.keeperOn()
     b.pair.clock.leap(MINUTE_MS)
     const keys = troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1))
-    const linked = await keeper.call("ticket", { ticket: FLICKER, troubles: [nth(keys, 0)] })
+    const linked = await keeper.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) })
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 2)
     await minutesPass(b.pair.clock, 3)
     const woken = b.wokenWith()
@@ -13952,7 +13952,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const keeper = await b.keeperOn()
     b.pair.clock.leap(MINUTE_MS)
     const keys = troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 2))
-    await keeper.call("ticket", { ticket: FLICKER, troubles: [nth(keys, 0)] })
+    await keeper.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) })
     await keeper.call("drop", { trouble: nth(keys, 1), why: "not Tend's to fix" })
     await keeper.call("ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] })
     const seeded = await b.kept(keeper)
@@ -13961,8 +13961,8 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const calls: readonly (readonly [string, Json])[] = [
       ["upkeep.next", {}],
       ["upkeep.waiting", {}],
-      ["upkeep.ticket", { ticket: HUM, troubles: [nth(keys, 0)] }],
-      ["upkeep.ticket", { ticket: "backlog/shelf-lamp/issues/09-gone.md", troubles: [nth(keys, 0)] }],
+      ["upkeep.ticket", { ticket: HUM, trouble: nth(keys, 0) }],
+      ["upkeep.ticket", { ticket: "backlog/shelf-lamp/issues/09-gone.md", trouble: nth(keys, 0) }],
       ["upkeep.join", { ticket: FLICKER, into: FLICKER }],
       ["upkeep.ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] }],
       ["upkeep.drop", { trouble: nth(keys, 0), why: "x" }],
