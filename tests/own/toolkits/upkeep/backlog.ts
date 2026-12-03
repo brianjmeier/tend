@@ -260,9 +260,16 @@ const UNCHECKED: Landings = { landings: {}, inBuild: [] }
 
 const linesOf = (output: Output): readonly string[] => new TextDecoder().decode(output.stdout).split("\n")
 
-const knownIn = (commits: readonly string[], output: Output): readonly string[] => {
+const NAMED = /^([0-9a-f]{40,64}) commit \d+$/
+
+type Known = { readonly written: string; readonly full: string }
+
+const knownIn = (commits: readonly string[], output: Output): readonly Known[] => {
   const answers = linesOf(output)
-  return commits.filter((_commit, at) => answers.length > at && / commit \d+$/.test(answers.slice(at, at + 1).join("")))
+  return commits.flatMap((written, at) => {
+    const full = NAMED.exec(answers.slice(at, at + 1).join(""))?.[1]
+    return full !== undefined && full.startsWith(written) ? [{ written, full }] : []
+  })
 }
 
 const landingsOf = async (tend: Tend, checkout: string, from: string | null, tickets: readonly Ticket[]): Promise<Landings> => {
@@ -271,14 +278,14 @@ const landingsOf = async (tend: Tend, checkout: string, from: string | null, tic
   const asked = await git(tend, checkout, ["cat-file", "--batch-check"], new TextEncoder().encode(`${commits.join("\n")}\n`))
   const known = succeeded(asked) ? knownIn(commits, asked) : []
   if (known.length === 0) return UNCHECKED
-  const output = await git(tend, checkout, ["log", `--format=%H${FIELD}%ct`, ...known, `^${from}`, "--"], new Uint8Array())
+  const output = await git(tend, checkout, ["log", `--format=%H${FIELD}%ct`, ...new Set(known.map((one) => one.full)), `^${from}`, "--"], new Uint8Array())
   if (!succeeded(output)) return UNCHECKED
-  const after = linesOf(output).flatMap((line) => {
+  const after = new Map(linesOf(output).flatMap((line): readonly (readonly [string, number])[] => {
     const [commit, at] = line.split(FIELD)
-    return commit === undefined || at === undefined ? [] : [{ commit, at: Number(at) }]
-  })
-  const landings = Object.fromEntries(known.flatMap((commit) => after.filter((one) => one.commit.startsWith(commit)).map((one) => [commit, one.at])))
-  return { landings, inBuild: known.filter((commit) => !(commit in landings)) }
+    return commit === undefined || at === undefined ? [] : [[commit, Number(at)]]
+  }))
+  const landings = Object.fromEntries(known.flatMap((one) => { const at = after.get(one.full); return at === undefined ? [] : [[one.written, at]] }))
+  return { landings, inBuild: known.flatMap((one) => (one.written in landings ? [] : [one.written])) }
 }
 
 const landingOf = (ticket: Ticket, now: Kept): Landing => {
