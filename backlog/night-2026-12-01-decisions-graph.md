@@ -985,6 +985,10 @@ flowchart TD
     Q223 ==> A223["Hold: his to say whether the flow lives in code or in a brief"]
     Q223 --> B223["Land it: a brief may carry the flow"]
     Q223 --> C223["Land a narrower sentence: a brief may only name the next role"]
+    Q224{"3 Dec: an account held as spent with no reset time is passed over for good. What ends the hold?"}
+    Q224 ==> A224["A time of its own: one hour, then the map tries it again"]
+    Q224 --> B224["Five minutes, as a refused launch gets"]
+    Q224 --> C224["Only evidence: a turn that went well there, or a press of his"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

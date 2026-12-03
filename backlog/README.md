@@ -378,6 +378,7 @@ What follows the install.
 | [AFTER-269 — "Grows in" lists every Tendy on the machine in one flat list](after-first-install/issues/269-grows-in-lists-every-tendy-in-one-flat-list.md) | bug | needs-triage |
 | [AFTER-270 — A Builder skips what its brief asks about its pull request and asks him for words](after-first-install/issues/270-a-builder-skips-what-its-brief-asks-about-its-pull-request.md) | bug | needs-info |
 | [AFTER-271 — A Builder cannot stand on its ticket's branch](after-first-install/issues/271-a-builder-cannot-stand-on-its-tickets-branch.md) | feature | ready-for-agent |
+| [AFTER-272 — An account held as spent with no reset time is passed over for good](after-first-install/issues/272-an-account-held-as-spent-with-no-reset-time-is-passed-over-for-good.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
