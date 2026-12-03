@@ -31,8 +31,12 @@ Builders".
    - `bun run test:seal` when the change touches the window's policy, its
      navigation rule or `native/shell/src/frames.js`
 5. Close the ticket in one commit after the fix (below).
-6. Push fast-forward only: `git push origin HEAD:main`.
-7. Build (below).
+6. Land, fast-forward only. A Builder of Upkeep lands with `upkeep.land`,
+   called with nothing: it lands its worktree's head when that head closes
+   the ticket on top of the fix its Reviewer approved, and otherwise says
+   what to do. The keeper, and anyone else here, pushes:
+   `git push origin HEAD:main`.
+7. Build (below). A Builder does not: its brief says so.
 
 Never force push. Never `git reset --hard`. Never `git stash`: the stash is
 shared by every worktree. Set work aside with a commit on your branch.
@@ -52,7 +56,7 @@ shared by every worktree. Set work aside with a commit on your branch.
 A timeout is a slow test, never load: time it alone, then make it fast.
 Never raise its limit (`rules.md`, Tests).
 
-## When not to push
+## When not to land or push
 
 - Never while an install runs.
 - Never while another landing's suite runs. Its result is for the head it
@@ -66,6 +70,11 @@ Never raise its limit (`rules.md`, Tests).
 on the new head. A green run on an older head does not count. If the
 rebase conflicts, resolve it in the branch; if the resolution changes what
 the review read, the reviewer reads it again.
+
+A Builder then writes its ticket's `Landed:` line again, as the rebased fix
+has a new name, and lands again. `upkeep.land` lands a rebase that kept the
+approved patch with no new review, and refuses one that changed it until it
+is handed in again with `upkeep.handIn`.
 
 ## Who must review
 
@@ -92,13 +101,13 @@ judge later findings against it.
 
 ## Closing a ticket
 
-In one commit that follows the fix, in the same push (it changes only
+In one commit that follows the fix, in the same landing (it changes only
 `backlog/`, so the suite is not run again for it):
 
 - `Status: done` on the ticket;
 - a `Landed: <commit>` line under its header, naming the commit that
   holds the fix. If main moved and you rebased, the fix has a new name:
-  write the line again before you push;
+  write the line again before you land;
 - its row in `backlog/README.md` brought level.
 
 `in-review` means the work is handed in and a reviewer is on it. A ticket
