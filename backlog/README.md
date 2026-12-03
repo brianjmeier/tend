@@ -561,7 +561,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-507 — He opens the Upkeep garden and sees the whole backlog, by who must act next](upkeep/issues/507-he-opens-the-upkeep-garden-and-sees-the-whole-backlog.md) | feature | done |
 | [UPK-508 — One commit rewrites every Status line to the tracker's seven words](upkeep/issues/508-one-commit-rewrites-every-status-line-to-the-trackers-seven-words.md) | task | done |
 | [UPK-509 — The keeper: one Tendy keeps the backlog, and every ticket is in one state with one mover](upkeep/issues/509-the-keeper-one-tendy-keeps-the-backlog.md) | feature | done |
-| [UPK-510 — Builders start by themselves, three at once, and land on main after review](upkeep/issues/510-builders-start-by-themselves-three-at-once-and-land.md) | feature | ready-for-agent |
+| [UPK-510 — Builders start by themselves, three at once, and land on main after review](upkeep/issues/510-builders-start-by-themselves-three-at-once-and-land.md) | feature | done |
 | [UPK-511 — A landed fix reads done once his installed build carries it, and its reporters hear once](upkeep/issues/511-a-landed-fix-reads-done-once-his-build-carries-it.md) | feature | ready-for-agent |
 | [UPK-512 — Tend files a report itself for a Health trouble and for a refusal hit three times](upkeep/issues/512-tend-files-a-report-itself-for-a-health-trouble-and-a-refusal-hit-three-times.md) | feature | ready-for-agent |
 | [UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules](upkeep/issues/513-the-repositorys-docs-say-how-the-upkeep-garden-lands.md) | task | done |

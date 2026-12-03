@@ -1021,6 +1021,14 @@ flowchart TD
     Q232 ==> A232["A turn that ends well on the account, as a sign-in ends a signed-out hold"]
     Q232 --> B232["Nothing: only a newer refusal replaces it"]
     Q232 --> C232["Time: a day after it passed"]
+    Q233{"3 Dec: a Builder merged a moved main its own way and the landing tool let it through. What does the tool take?"}
+    Q233 ==> A233["A head with one parent only: a merge is refused, rebase"]
+    Q233 --> B233["Check the merge's tree against main as well"]
+    Q233 --> C233["Leave it: Tend's act saw a fast-forward"]
+    Q234{"3 Dec: the closing commit may change the backlog README in any way. Tighten?"}
+    Q234 ==> A234["Leave it and say so: the tool is the way to main, not a gate"]
+    Q234 --> B234["Refuse a change of file type on the ticket and the README"]
+    Q234 --> C234["Allow only the ticket's own row to change"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
