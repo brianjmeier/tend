@@ -3,21 +3,19 @@ import type { Json } from "tend"
 import { groupIn, type Header } from "./parse"
 import { writtenOf, type Read } from "./written"
 
-export type Shown = "waits on you" | "being built" | "ready" | "filed" | "landed" | "done" | "dropped"
+export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
 
 type Listed = Exclude<Shown, "dropped">
 
-export const GROUPS: Readonly<Record<Listed, string>> = { "waits on you": "Waits on you", "being built": "Being built", ready: "Ready", filed: "Filed", landed: "Landed, not in your build", done: "Latest done" }
+export const GROUPS: Readonly<Record<Listed, string>> = { "waits on you": "Waits on you", "being built": "Being built", ready: "Ready", filed: "Filed", done: "Latest done" }
 
-const ORDER: readonly Listed[] = ["waits on you", "being built", "ready", "filed", "landed", "done"]
+const ORDER: readonly Listed[] = ["waits on you", "being built", "ready", "filed", "done"]
 
 export const DONE_SHOWN = 10
 
 export type Ticket = { readonly path: string; readonly folder: string; readonly header: Header; readonly order: number | null }
 
-export type Landing = { readonly kind: "none" } | { readonly kind: "in your build" } | { readonly kind: "not in your build"; readonly at: number } | { readonly kind: "unchecked" } | { readonly kind: "unknown" }
-
-export type Seen = { readonly ticket: Ticket; readonly named: number | null; readonly landing: Landing }
+export type Seen = { readonly ticket: Ticket; readonly named: number | null }
 
 type Tone = "plain" | "ok" | "warn" | "waits"
 
@@ -52,18 +50,11 @@ const filedPlace = (read: Read, named: number | null, now: number): Placed => {
   return { shown: "filed", word: "Not looked at yet", tone: "plain" }
 }
 
-const doneOrLanded = (landing: Landing, now: number): Placed => {
-  if (landing.kind === "not in your build") return { shown: "landed", word: `Landed ${timeAgo(landing.at * 1000, now)}`, tone: "ok" }
-  if (landing.kind === "unchecked") return { shown: "landed", word: "Landed; your build could not be checked for it", tone: "warn" }
-  if (landing.kind === "unknown") return { shown: "landed", word: "Landed; git does not know the commit it names", tone: "warn" }
-  return { shown: "done", word: null, tone: "plain" }
-}
-
 export const placed = (seen: Seen, now: number): Placed => {
   const read = writtenOf(seen.ticket.header.status)
   if (read.kind === "written" && read.written === "ready-for-human") return { shown: "waits on you", word: "Yours to do", tone: "waits" }
   if (read.kind === "written" && read.written === "ready-for-agent") return { shown: "ready", word: "No Builder on it yet", tone: "plain" }
-  if (read.kind === "written" && read.written === "done") return doneOrLanded(seen.landing, now)
+  if (read.kind === "written" && read.written === "done") return { shown: "done", word: null, tone: "plain" }
   if (read.kind === "written" && read.written === "wontfix") return { shown: "dropped", word: null, tone: "plain" }
   return filedPlace(read, seen.named, now)
 }

@@ -2,18 +2,18 @@ import { describe, expect, test } from "bun:test"
 
 import { headerOf, readmeOrder } from "./parse"
 
-const FIELDS_FIRST = ["ID: SHL-04", "Status: ready-for-agent", "Type: task", "Created: 2025-11-04", "Landed: aaaa1111", "", "# A switch by the door", "", "## Comments", "", "Status: done", "ID: SHL-99"].join("\n")
+const FIELDS_FIRST = ["ID: SHL-04", "Status: ready-for-agent", "Type: task", "Created: 2025-11-04", "", "# A switch by the door", "", "## Comments", "", "Status: done", "ID: SHL-99"].join("\n")
 
-const TITLE_FIRST = ["# SHL-04 — A switch by the door", "", "ID: SHL-04", "Status: ready-for-agent", "Type: task", "Created: 2025-11-04 as SHL-03 on o/shed; renumbered", "Landed: aaaa1111", "", "## Why", "", "Status: done"].join("\n")
+const TITLE_FIRST = ["# SHL-04 — A switch by the door", "", "ID: SHL-04", "Status: ready-for-agent", "Type: task", "Created: 2025-11-04 as SHL-03 on o/shed; renumbered", "", "## Why", "", "Status: done"].join("\n")
 
 describe("a ticket's header reads the same from either format", () => {
-  test("lines first or the title first give the same id, title, status, day and landing, and nothing below the first section is read", () => {
-    const header = { id: "SHL-04", title: "A switch by the door", status: "ready-for-agent", created: "2025-11-04", landed: "aaaa1111" }
+  test("lines first or the title first give the same id, title, status and day, and nothing below the first section is read", () => {
+    const header = { id: "SHL-04", title: "A switch by the door", status: "ready-for-agent", created: "2025-11-04" }
     expect([headerOf(FIELDS_FIRST), headerOf(TITLE_FIRST)]).toEqual([header, header])
   })
 
   test("a file with no header lines keeps its title and reads nothing else", () => {
-    expect(headerOf("# Notes on benches\n\nSome words.\n")).toEqual({ id: null, title: "Notes on benches", status: null, created: null, landed: null })
+    expect(headerOf("# Notes on benches\n\nSome words.\n")).toEqual({ id: null, title: "Notes on benches", status: null, created: null })
   })
 
   test("the README's order is each ticket it links, first link first, once", () => {

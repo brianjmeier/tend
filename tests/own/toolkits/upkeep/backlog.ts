@@ -1,14 +1,12 @@
-import { decodeWith, dict, flag, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend } from "tend"
+import { decodeWith, dict, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend } from "tend"
 
 import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
-import { boardOf, type Fetch, type Landing, type Linked, type Seen, type Ticket } from "./shown"
+import { boardOf, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
 
 const TICKET = /^backlog\/([^/]+)\/issues\/\d[^/]*\.md$/
-
-const COMMIT = /^[0-9a-f]{7,40}$/
 
 const MAIN_KEY = "backlog.main"
 
@@ -32,28 +30,20 @@ const NO_README: Readme = { blob: null, order: [] }
 
 type Kept = {
   readonly head: string
-  readonly version: string
   readonly files: readonly File[]
   readonly readme: Readme
   readonly named: Readonly<Record<string, number>>
-  readonly landings: Readonly<Record<string, number>>
-  readonly unknown: readonly string[]
-  readonly checked: boolean
 }
 
-const header = struct<Header>({ id: nullable(text), title: nullable(text), status: nullable(text), created: nullable(text), landed: nullable(text) })
+const header = struct<Header>({ id: nullable(text), title: nullable(text), status: nullable(text), created: nullable(text) })
 
 const headers = dict(text, header)
 
 const kept = struct<Kept>({
   head: text,
-  version: text,
   files: list(struct<File>({ path: text, blob: text })),
   readme: struct<Readme>({ blob: nullable(text), order: list(text) }),
   named: dict(text, whole),
-  landings: dict(text, whole),
-  unknown: list(text),
-  checked: flag,
 })
 
 const keptOf = async (tend: Tend): Promise<Kept | null> => {
@@ -238,58 +228,11 @@ const isInReview = (ticket: Ticket): boolean => {
   return read.kind === "written" && read.written === "in-review"
 }
 
-const landedOf = (ticket: Ticket): string | null => {
-  const read = writtenOf(ticket.header.status)
-  if (read.kind !== "written" || read.written !== "done" || ticket.header.landed === null) return null
-  const landed = ticket.header.landed.toLowerCase()
-  return COMMIT.test(landed) ? landed : null
-}
-
-type Landings = { readonly landings: Readonly<Record<string, number>>; readonly unknown: readonly string[]; readonly checked: boolean }
-
-const UNCHECKED: Landings = { landings: {}, unknown: [], checked: false }
-
-const linesOf = (output: Output): readonly string[] => new TextDecoder().decode(output.stdout).split("\n")
-
-const knownIn = (commits: readonly string[], output: Output): ReadonlySet<string> => {
-  const answers = linesOf(output)
-  return new Set(commits.filter((_commit, at) => answers.length > at && / commit \d+$/.test(answers.slice(at, at + 1).join(""))))
-}
-
-const landingsOf = async (tend: Tend, checkout: string, version: string, tickets: readonly Ticket[]): Promise<Landings> => {
-  const commits = [...new Set(tickets.flatMap((one) => { const landed = landedOf(one); return landed === null ? [] : [landed] }))]
-  if (commits.length === 0) return { landings: {}, unknown: [], checked: true }
-  const asked = await git(tend, checkout, ["cat-file", "--batch-check"], new TextEncoder().encode(`${commits.join("\n")}\n`))
-  if (!succeeded(asked)) return UNCHECKED
-  const known = knownIn(commits, asked)
-  const unknown = commits.filter((commit) => !known.has(commit))
-  if (known.size === 0) return { landings: {}, unknown, checked: true }
-  const output = await git(tend, checkout, ["log", `--format=%H${FIELD}%ct`, ...known, `^v${version}`, "--"], new Uint8Array())
-  if (!succeeded(output)) return { ...UNCHECKED, unknown }
-  const after = linesOf(output).flatMap((line) => {
-    const [commit, at] = line.split(FIELD)
-    return commit === undefined || at === undefined ? [] : [{ commit, at: Number(at) }]
-  })
-  const landings = Object.fromEntries([...known].flatMap((commit) => after.filter((one) => one.commit.startsWith(commit)).map((one) => [commit, one.at])))
-  return { landings, unknown, checked: true }
-}
-
-const landingOf = (ticket: Ticket, now: Kept): Landing => {
-  const commit = landedOf(ticket)
-  if (commit === null) return { kind: "none" }
-  if (now.unknown.includes(commit)) return { kind: "unknown" }
-  if (!now.checked) return { kind: "unchecked" }
-  const at = now.landings[commit]
-  return at === undefined ? { kind: "in your build" } : { kind: "not in your build", at }
-}
-
-const keptFresh = async (tend: Tend, checkout: string, head: string, version: string, was: Kept | null): Promise<{ readonly kept: Kept; readonly folders: Folders }> => {
+const keptFresh = async (tend: Tend, checkout: string, head: string, was: Kept | null): Promise<{ readonly kept: Kept; readonly folders: Folders }> => {
   const files = filesIn(await gitText(tend, checkout, ["ls-tree", "-r", "-z", head, "--", "backlog"], "ls-tree"))
   const fresh = await headersFresh(tend, checkout, files, was === null ? NO_README : was.readme)
   const tickets = ticketsOf(files, fresh.folders, fresh.readme)
-  const named = await namedOf(tend, checkout, head, tickets)
-  const landings = await landingsOf(tend, checkout, version, tickets)
-  const now: Kept = { head, version, files, readme: fresh.readme, named, ...landings }
+  const now: Kept = { head, files, readme: fresh.readme, named: await namedOf(tend, checkout, head, tickets) }
   await tend.store.put(MAIN_KEY, now)
   return { kept: now, folders: fresh.folders }
 }
@@ -344,11 +287,6 @@ const checkoutOf = (tend: Tend): string => {
   return tendy.worktree
 }
 
-const versionOf = (build: string): string => {
-  const plus = build.indexOf("+")
-  return plus === -1 ? build : build.slice(0, plus)
-}
-
 const namedIn = (now: Kept, ticket: Ticket): number | null => {
   const at = now.named[ticket.path]
   return at === undefined ? null : at
@@ -361,9 +299,8 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const resolved = await git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array())
   if (!succeeded(resolved)) throw new Error(mainUnreadWords(said(resolved) || "git found no such branch"))
   const head = new TextDecoder().decode(resolved.stdout).trim()
-  const version = versionOf(String(tend.build))
   const was = await keptOf(tend)
-  const read = was !== null && was.head === head && was.version === version ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, version, was)
-  const seen: readonly Seen[] = ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket), landing: landingOf(ticket, read.kept) }))
+  const read = was !== null && was.head === head ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, was)
+  const seen: readonly Seen[] = ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket) }))
   return boardOf(seen, now, linkOf(tend, head), fetch)
 }

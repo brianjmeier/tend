@@ -1,14 +1,14 @@
-export type Header = { readonly id: string | null; readonly title: string | null; readonly status: string | null; readonly created: string | null; readonly landed: string | null }
+export type Header = { readonly id: string | null; readonly title: string | null; readonly status: string | null; readonly created: string | null }
 
-const FIELD = /^(ID|Status|Created|Landed):[ \t]*(.*)$/
+const FIELD = /^(ID|Status|Created):[ \t]*(.*)$/
 
 const DAY = /^\d{4}-\d{2}-\d{2}/
 
 const TICKET_LINK = /\]\(([^)\s]+\/issues\/[^)\s]+\.md)\)/g
 
-type Field = "ID" | "Status" | "Created" | "Landed"
+type Field = "ID" | "Status" | "Created"
 
-const FIELDS: readonly Field[] = ["ID", "Status", "Created", "Landed"]
+const FIELDS: readonly Field[] = ["ID", "Status", "Created"]
 
 export const groupIn = (found: RegExpMatchArray, at: number): string => {
   const value = found[at]
@@ -58,7 +58,7 @@ export const headerOf = (text: string): Header => {
   const lines = headLines(text)
   const fields = fieldsIn(lines)
   const id = filled(fields.get("ID"))
-  return { id, title: titleIn(lines, id), status: filled(fields.get("Status")), created: dayIn(fields.get("Created")), landed: filled(fields.get("Landed")) }
+  return { id, title: titleIn(lines, id), status: filled(fields.get("Status")), created: dayIn(fields.get("Created")) }
 }
 
 export const readmeOrder = (text: string): readonly string[] => [...new Set([...text.matchAll(TICKET_LINK)].map((found) => `backlog/${groupIn(found, 1)}`))]
