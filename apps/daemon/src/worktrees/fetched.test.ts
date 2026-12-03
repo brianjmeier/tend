@@ -78,4 +78,27 @@ describe("a garden's repository fetched over real git", () => {
     expect(await readFile(join(reading.at, "README"), "utf8")).toBe("hours\n")
     expect(await git(["status", "--porcelain"], reading.at, "")).toBe("")
   })
+
+  test("a toolkit's fetch takes its turn in the daemon's one queue: asked while the daemon clones another repository, it runs only once that is done", async () => {
+    const moss = join(ROOT, "moss.git")
+    const fern = join(ROOT, "fern.git")
+    await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", moss], ROOT, "")
+    await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", fern], ROOT, "")
+    await committed(moss, "moss\n", null)
+    await committed(fern, "fern\n", null)
+    const ran: Command[] = []
+    const watched = { ...world.processes, run: (cmd: Command, signal: AbortSignal | null) => { ran.push(cmd); return world.processes.run(cmd, signal) } }
+    const clock = manualClock(FAKE_START)
+    const { repo, fetches } = fetchedRepo(gitRepo({ processes: watched, files: world.files }, join(ROOT, "queued"), () => PATH, GITHUB, "the bench machine"), clock)
+    const mossRemote = parseRemote(`file://${moss}`) as Remote
+    const fernRemote = parseRemote(`file://${fern}`) as Remote
+    await repo.ensure(mossRemote, null)
+    clock.advance(FETCHED_KEPT_MS)
+    const cloning = repo.ensure(fernRemote, null)
+    const fetching = fetches.fetched(mossRemote)
+    const [cloned, fetched] = await Promise.all([cloning, fetching])
+    const fetchesOf = (remote: string) => ran.flatMap((cmd, at) => (cmd.args.includes("fetch") && cmd.args.includes(remote) ? [at] : []))
+    expect([cloned.kind, fetched.kind]).toEqual(["ensured", "fetched"])
+    expect(fetchesOf(mossRemote).at(-1)! > fetchesOf(fernRemote).at(-1)!).toBe(true)
+  })
 })

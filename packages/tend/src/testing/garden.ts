@@ -96,7 +96,7 @@ import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
-import { fetchesOf, NO_REPOSITORY_TO_FETCH, type Fetched, type Fetching } from "../fetched"
+import { fetchedIn, fetchesOf, type Fetching } from "../fetched"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -945,19 +945,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return { kind: "calls", calls: recentCalls.get(tendy) ?? [] }
   }
 
-  const fetchOnly = async (remote: string, signal: AbortSignal): Promise<Fetching> => {
+  const fetchOnly = async (remote: string, signal: AbortSignal, started: () => void): Promise<Fetching> => {
+    started()
+    if (!clones.has(remote)) return { kind: "uncloned" }
     const ran = await fake.world.processes.run({ program: "git", args: ["fetch", "--quiet", "--", remote], cwd: "/", env: [], stdin: new Uint8Array() }, signal)
-    if (ran.exit.kind === "code" && ran.exit.code === 0) return { kind: "fetched" }
-    return { kind: "failed", why: ran.exit.kind === "not-started" ? ran.exit.why : new TextDecoder().decode(ran.stderr).trim() }
+    return ran.exit.kind === "code" && ran.exit.code === 0 ? { kind: "fetched" } : { kind: "failed", why: new TextDecoder().decode(ran.stderr).trim() }
   }
   const fetches = fetchesOf(fake.world.clock, fetchOnly)
-  const fetchedFor = (garden: TendyId): Promise<Fetched> => {
-    const works = worksIn(garden)
-    if (works.kind === "none") return Promise.resolve({ kind: "refused", why: NO_REPOSITORY_TO_FETCH })
-    const on = machineOf(garden)
-    if (on !== HOST) return Promise.resolve({ kind: "not fetched", why: `this garden stands on ${on}, so its repository is fetched there, not on ${HOST}`, last: null })
-    return fetches.fetched(works.repository)
-  }
 
   const host: Host = {
     call: async (tend, call, input) => {
@@ -1193,7 +1187,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
     },
-    fetched: (tend) => fetchedFor(tend.caller.garden),
+    fetched: (tend) => fetchedIn(worksIn(tend.caller.garden), machineOf(tend.caller.garden), HOST, fetches),
     worktree: async (tend) => {
       if (tend.caller.who.kind !== "tendy") return { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }
       const own = worktrees.get(tend.caller.who.tendy)

@@ -49,6 +49,19 @@ const owning: MakeOwnCallsBench = async (toolkits, roles) => {
   return { home: g.home, choose: g.choose, wear, tendOf, own: g.own, unload: g.unload, offered: (tendy) => g.roster.roster().entries.filter((one) => one.id === tendy).flatMap((entry) => g.holds(entry).tools.map((one) => one.call)) }
 }
 
+const fetchingGarden: contract.MakeFetchingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return {
+    wear: (role) => g.wear(role),
+    choose: g.choose,
+    clone: async (remote) => {
+      g.clone(remote)
+      g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
+    },
+  }
+}
+
+contract.fetching(fetchingGarden)
 contract.programTools(owning)
 contract.refusedCalls(owning)
 contract.recentCalls(fake)

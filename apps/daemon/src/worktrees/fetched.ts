@@ -1,21 +1,22 @@
-import { parseRemote, type Repo } from "../../../../packages/repo/src/index"
-import { fetchesOf, type Fetches, type Fetching } from "../../../../packages/tend/src/fetched"
+import { parseRemote, type Repo, type RepoFault } from "../../../../packages/repo/src/index"
+import { CLONE_FAULT_WORDS, fetchesOf, SIGNED_OUT_WORDS, UNREACHED_WORDS, type Fetch, type Fetches } from "../../../../packages/tend/src/fetched"
 import type { Clock } from "../../../../packages/world/src/index"
-import { faultWords } from "./index"
 
 export type FetchedRepo = { readonly repo: Repo; readonly fetches: Fetches }
 
-const failed = (why: string): Fetching => ({ kind: "failed", why })
+const faultWordsOf = (fault: RepoFault): string => {
+  if (fault.kind === "unreachable") return UNREACHED_WORDS
+  if (fault.kind === "signed-out") return SIGNED_OUT_WORDS
+  return CLONE_FAULT_WORDS
+}
 
 export const fetchedRepo = (held: Repo, clock: Clock): FetchedRepo => {
-  const fetchOnly = async (remote: string, signal: AbortSignal): Promise<Fetching> => {
+  const fetchOnly: Fetch = async (remote, signal, started) => {
     const parsed = parseRemote(remote)
-    if (typeof parsed !== "string") return failed(`${JSON.stringify(remote)} is not a remote git can be handed`)
-    const cloned = await held.clones()
-    if (cloned.kind !== "clones") return failed(faultWords(cloned))
-    if (!cloned.clones.some((one) => one.remote === parsed)) return failed(`${remote} is not cloned on this machine yet: Tend clones it when a Tendy of this garden first works or reads in it`)
-    const ensured = await held.ensure(parsed, signal)
-    return ensured.kind === "ensured" ? { kind: "fetched" } : failed(faultWords(ensured))
+    if (typeof parsed !== "string") return { kind: "failed", why: CLONE_FAULT_WORDS }
+    const fetched = await held.fetchHeld(parsed, signal, started)
+    if (fetched.kind === "fetched" || fetched.kind === "uncloned") return fetched
+    return { kind: "failed", why: faultWordsOf(fetched) }
   }
   const fetches = fetchesOf(clock, fetchOnly)
   const ensure: Repo["ensure"] = async (remote, signal) => {

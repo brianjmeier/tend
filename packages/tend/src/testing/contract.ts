@@ -49,6 +49,7 @@ import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
 import type { Linked } from "./machines"
+import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
 
@@ -4552,6 +4553,38 @@ export const machinesRead = (make: MakeMachinesBench): void => {
           { kind: "silent", name: "resting", machine: "resting", yours: false, why: "Tend is still reaching it" },
         ],
       ])
+    })
+  })
+}
+
+export type FetchingBench = {
+  wear(role: string): Tend | Promise<Tend>
+  choose(id: string, value: Json): void
+  clone(remote: string): Promise<void>
+}
+
+export type MakeFetchingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<FetchingBench>
+
+export const fetching = (make: MakeFetchingBench): void => {
+  describe("a garden's repository fetched at a caller's ask", () => {
+    const SHED = "https://example.com/acme/shed.git"
+
+    test("a garden with no repository is refused in Tend's words", async () => {
+      const b = await make([], [reading("keeper", [])])
+      expect(await (await b.wear("keeper")).fetched()).toEqual({ kind: "refused", why: NO_REPOSITORY_TO_FETCH })
+    })
+
+    test("a repository chosen but not cloned on this machine is not fetched, says so with no address, and has no good fetch before", async () => {
+      const b = await make([], [reading("keeper", [])])
+      b.choose(REPOSITORY, SHED)
+      expect(await (await b.wear("keeper")).fetched()).toEqual({ kind: "not fetched", why: NOT_CLONED_WORDS, last: null })
+    })
+
+    test("a repository cloned on this machine is fetched", async () => {
+      const b = await make([], [reading("keeper", [])])
+      b.choose(REPOSITORY, SHED)
+      await b.clone(SHED)
+      expect((await (await b.wear("keeper")).fetched()).kind).toBe("fetched")
     })
   })
 }

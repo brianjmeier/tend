@@ -265,6 +265,8 @@ export type Opening = {
 
 export type Opened = { readonly tend: Tend; end(): void }
 
+const CALL_ENDED = "the call this was handed to has ended"
+
 export const TOOL_DEADLINE_MS = 60_000
 
 const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool would ask them, their own press has already said"
@@ -372,7 +374,7 @@ export const openTend = (opening: Opening): Opened => {
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
-    ending.signal.aborted ? Promise.resolve(refused("gone", "the call this was handed to has ended")) : verb()
+    ending.signal.aborted ? Promise.resolve(refused("gone", CALL_ENDED)) : verb()
   const spelled = <T>(kind: IdKind<T>, text: string, verb: (id: T) => Promise<Answer>): Promise<Answer> =>
     act(() => {
       const parsed = kind.parse(text)

@@ -1,10 +1,14 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
+import { parseRemote } from "../../../../../packages/repo/src/index"
+import { fetchedIn } from "../../../../../packages/tend/src/fetched"
+import type { Works } from "../../../../../packages/tend/src/repository"
+import { fetchedRepo } from "../../worktrees/fetched"
 import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../../packages/tend/src/answers"
@@ -169,6 +173,7 @@ export type KeepingBench = ValuesBench & {
 }
 
 type DaemonBench = {
+  clone(remote: string): Promise<void>
   readonly env: FakeEnv
   helpers(): readonly TendyId[]
   wearUnder(parent: TendyId, role: string): Promise<Tend>
@@ -216,6 +221,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const ownPairs = new Map<TendyId, readonly Json[]>()
   const ownStarts = new Map<TendyId, readonly Json[]>()
   const chosen = new Map<string, Json>()
+  const cloning = fakeRepo()
+  const fetching = fetchedRepo(cloning, world.clock)
+  const worksHere = (): Works => {
+    const repository = chosen.get(REPOSITORY)
+    return typeof repository === "string" && repository !== "" ? { kind: "own", repository } : { kind: "none" }
+  }
   const troubles: ReportedGroup[] = []
   const boot = async () => {
   const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
@@ -329,7 +340,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     heard: (heard) => refusals.heard(heard),
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
-    fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
+    fetched: () => fetchedIn(worksHere(), machine, machine, fetching.fetches),
     report,
     holding: held,
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
@@ -511,6 +522,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     choose: (id, value) => {
       chosen.set(id, value)
     },
+    clone: async (text) => {
+      const remote = parseRemote(text)
+      if (typeof remote !== "string") throw new Error(`${text} is not a remote`)
+      cloning.serve(remote)
+      await fetching.repo.ensure(remote, null)
+    },
     link: (on, linked) => void links.set(on, linked),
     endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),
     helpers: () => up.roster.roster().entries.filter((one) => one.helping !== null).map((one) => one.id),
@@ -656,6 +673,8 @@ export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => dae
 export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, HOLDS_NONE)
 
 export const steeringDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, { ...HOLDS_NONE, steer: true })
+
+export const fetchingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, HOLDS_NONE)
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 

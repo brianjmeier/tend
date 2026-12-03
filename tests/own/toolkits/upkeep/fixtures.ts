@@ -100,6 +100,7 @@ export const planted = () => {
   const checkout = `/worktrees/${keeper}`
   const at = (args: readonly string[]) => ["-C", checkout, ...args]
   g.choose("repository", SHED)
+  g.clone(SHED)
   g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: said("") })
   const serve = (repository: Repository, commits: readonly Commit[], after: readonly Commit[]) => {
     const blobs = [...repository.files].map(([path, text]) => ({ path, text, blob: blobOf(text) }))
