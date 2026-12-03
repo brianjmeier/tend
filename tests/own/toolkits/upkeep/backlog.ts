@@ -1,7 +1,7 @@
 import { decodeWith, dict, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend } from "tend"
 
 import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
-import { boardOf, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
+import { boardOf, carriedOnce, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
@@ -190,11 +190,6 @@ const FIELD = "\x1f"
 const escaped = (id: string): string => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 type Open = { readonly path: string; readonly id: string; readonly created: string }
-
-const carriedOnce = (tickets: readonly Ticket[]): ReadonlySet<string> => {
-  const ids = tickets.flatMap((one) => (one.header.id === null ? [] : [one.header.id]))
-  return new Set(ids.filter((id) => ids.indexOf(id) === ids.lastIndexOf(id)))
-}
 
 const openIn = (tickets: readonly Ticket[]): readonly Open[] => {
   const once = carriedOnce(tickets)

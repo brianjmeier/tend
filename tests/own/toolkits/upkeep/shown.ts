@@ -73,18 +73,6 @@ export const folderWords = (folder: string): string => {
 
 const fileOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
 
-const numberOf = (ticket: Ticket): number | null => {
-  const byId = ticket.header.id === null ? null : /(\d+)[a-z]?$/.exec(ticket.header.id)
-  const found = byId === null ? /^(\d+)/.exec(fileOf(ticket.path)) : byId
-  return found === null ? null : Number(groupIn(found, 1))
-}
-
-const standInOf = (ticket: Ticket): string => {
-  const number = numberOf(ticket)
-  const folder = folderWords(ticket.folder)
-  return number === null ? `${folder}, ${inWords(fileOf(ticket.path))}` : `${folder} ${number}`
-}
-
 const titleOf = (ticket: Ticket): string => (ticket.header.title === null ? inWords(fileOf(ticket.path).replace(/^\d+-/, "")) : ticket.header.title)
 
 const placeOf = (order: number | null): number => (order === null ? Number.MAX_SAFE_INTEGER : order)
@@ -105,17 +93,6 @@ type Row = { readonly seen: Seen; readonly at: Placed }
 
 type Grouped = { readonly row: Row; readonly shown: Listed }
 
-type Named = { readonly grouped: Grouped; readonly id: string }
-
-const unique = (grouped: readonly Grouped[]): readonly Named[] => {
-  const ids = grouped.map(({ row }) => standInOf(row.seen.ticket))
-  return grouped.map((one, at) => {
-    const id = standInOf(one.row.seen.ticket)
-    const count = ids.slice(0, at + 1).filter((other) => other === id).length
-    return { grouped: one, id: count === 1 ? id : `${id} (${count})` }
-  })
-}
-
 export type Linked = (path: string) => string | null
 
 export type Fetch =
@@ -133,11 +110,12 @@ const fetchWords = (fetch: Fetch, now: number): string => {
   return `main could not be fetched; shown as fetched ${fetchedAgo(fetch.good, now)}`
 }
 
-const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked): readonly Json[] => {
-  return unique(grouped).map(({ grouped: { row, shown }, id }) => ({
-    id,
+const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: ReadonlySet<string>): readonly Json[] =>
+  grouped.map(({ row, shown }) => ({
+    id: keyOf(row.seen.ticket, once),
+    reference: null,
     title: titleOf(row.seen.ticket),
-    end: filedWords(row.seen.ticket.header.created, now),
+    end: endOf(row.seen.ticket, now),
     word: row.at.word,
     tone: row.at.tone,
     press: null,
@@ -149,7 +127,15 @@ const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked): readonl
     tags: [],
     progress: null,
   }))
+
+export const carriedOnce = (tickets: readonly Ticket[]): ReadonlySet<string> => {
+  const ids = tickets.flatMap((one) => (one.header.id === null ? [] : [one.header.id]))
+  return new Set(ids.filter((id) => ids.indexOf(id) === ids.lastIndexOf(id)))
 }
+
+const keyOf = (ticket: Ticket, once: ReadonlySet<string>): string => (ticket.header.id !== null && once.has(ticket.header.id) ? ticket.header.id : ticket.path)
+
+const endOf = (ticket: Ticket, now: number): string => [folderWords(ticket.folder), filedWords(ticket.header.created, now)].filter((part) => part !== "").join(" · ")
 
 const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.filter((row) => row.at.shown === shown)
 
@@ -161,6 +147,6 @@ export const boardOf = (seen: readonly Seen[], now: number, link: Linked, fetch:
   return {
     from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
-    items: rowsOf(shownRows, now, link),
+    items: rowsOf(shownRows, now, link, carriedOnce(seen.map((one) => one.ticket))),
   }
 }
