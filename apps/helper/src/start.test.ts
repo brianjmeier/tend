@@ -92,7 +92,7 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     await settle()
     expect(fake.processes.live()).toHaveLength(1)
     fake.clock.advance(1)
-    expect(await said).toEqual({ code: 1, stdout: "", stderr: `the daemon did not say it listens within ${LISTEN_WAIT_MS / 1000} s, so it was stopped\n` })
+    expect(await said).toEqual({ code: 1, stdout: "", stderr: `the daemon it started did not say it listens within ${LISTEN_WAIT_MS / 1000} s, so that one was stopped\n` })
     expect(fake.processes.live()).toEqual([])
   })
 

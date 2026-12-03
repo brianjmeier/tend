@@ -2593,15 +2593,17 @@ const composedWith = async (code: string, build: (under: string) => Build, repoO
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
   const watched = diagnosed({ ...world, clock: realWorld().clock }).diagnostics
   const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: clock.counted("build", build(under)), report: (what, error) => { watched.report(what, error); reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }, repo: repoOf(world, under, machine), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: watched })
-  return { runtime, composed, program, machine }
+  return { runtime, composed, program, machine, said: () => watched.groups().map((group) => group.words) }
 }
 
-const socketOf = async (made: Awaited<ReturnType<typeof composedWith>>, under: string): Promise<Daemon> => {
+type Made = Pick<Awaited<ReturnType<typeof composedWith>>, "runtime" | "composed" | "program" | "machine">
+
+const socketOf = async (made: Made, under: string): Promise<Daemon> => {
   const opened = running(made.composed)
   return { under, socket: opened.socket, app: new TextDecoder().decode(await realWorld().files.read(opened.credential)), program: made.program, stop: () => made.runtime.dispose() }
 }
 
-const daemonOf = async (made: Awaited<ReturnType<typeof composedWith>>, under: string): Promise<Daemon> => {
+const daemonOf = async (made: Made, under: string): Promise<Daemon> => {
   const daemon = await socketOf(made, under)
   if (made.machine.kind === "dialing") await programmed(daemon)
   return daemon
@@ -2610,6 +2612,8 @@ const daemonOf = async (made: Awaited<ReturnType<typeof composedWith>>, under: s
 const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => linkedOn(DEVBOX, credential, askToStop)
 
 const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: null, takes: "over" })
+
+const lookingAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine: DEVBOX, credential, askToStop, own: null, takes: "if-free" })
 
 const socketPipe = (socket: string, sockets: Sockets): Pipe => ({
   hand: async () => ({ kind: "unreachable" }),
@@ -2749,6 +2753,18 @@ describe("the composed daemon and the machines Home links", () => {
     await home.runtime.dispose()
     expect(home.composed).toEqual({ kind: "refused", why: `${under}/state is held by the compose test: another daemon runs on this folder` })
     expect([after.composed.kind, asked]).toEqual(["running", [1]])
+  })
+
+  test("a daemon started only if no daemon holds its folder finds a live one there, asks it nothing, says it left it running, and ends without serving", async () => {
+    const under = await scratch()
+    const before = await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, [])
+    running(before.composed)
+    const asked: number[] = []
+    const look = await composedAs(lookingAs(mintLinkCredential(realWorld()), (pid) => { asked.push(pid) }), under, [])
+    await look.runtime.dispose()
+    const stillServes = await send({ socket: running(before.composed).socket }, "GET", "/v1/health", null, null)
+    await before.runtime.dispose()
+    expect([look.composed, asked, look.said().filter((words) => words.startsWith("a start found")), stillServes.status]).toEqual([{ kind: "left" }, [], ["a start found the folder held by the compose test, and left it running"], 200])
   })
 })
 

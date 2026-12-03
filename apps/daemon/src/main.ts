@@ -43,7 +43,7 @@ type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind:
 
 type Flags = { readonly under: string; readonly worktrees: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
-const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
+export const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const USAGE = usageOf(itself)
   const read = new Map<string, string>()
   let handed = false
