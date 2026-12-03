@@ -203,6 +203,160 @@ What follows the install.
 | [AFTER-96 — Home's Tendy is named "Tendy", so the word for every agent is drawn as its name](after-first-install/issues/96-homes-tendy-is-named-by-the-word-for-every-agent.md) | bug | needs-triage |
 | [AFTER-97 — A Tendy on Claude Code reads the person's whole own set-up: their instructions, skills, agent types and hooks](after-first-install/issues/97-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | decision | needs-triage |
 | [AFTER-98 — Ending a Tendy strands work it never committed, and nothing says so](after-first-install/issues/98-ending-a-tendy-strands-work-it-never-committed.md) | bug | needs-triage |
+| [AFTER-99 — A program is shown by its own name, never with its machine in it](after-first-install/issues/99-a-program-is-shown-by-its-own-name-never-with-its-machine-in-it.md) | improvement | done |
+| [AFTER-100 — The composer shows the model it runs, and its focused frame is soft](after-first-install/issues/100-the-composer-shows-the-model-it-runs.md) | improvement | done |
+| [AFTER-101 — Fallbacks can be set up without being told how](after-first-install/issues/101-fallbacks-can-be-set-up-without-being-told-how.md) | improvement | done |
+| [AFTER-102 — Small faults seen while setting up fallbacks on 0.1.22](after-first-install/issues/102-small-faults-seen-while-setting-up-fallbacks.md) | bug | needs-triage |
+| [AFTER-103 — Any Tendy can manage tickets, whatever tool holds them](after-first-install/issues/103-any-tendy-can-manage-tickets-whatever-tool-holds-them.md) | improvement | needs-triage |
+| [AFTER-104 — A thing that can be done is one tool, called by the page and by an agent](after-first-install/issues/104-a-tendy-starts-a-tendy-with-everything-the-start-form-can-set.md) | improvement | in-review |
+| [AFTER-105 — Home moves to another machine by the person's press](after-first-install/issues/105-home-moves-to-another-machine-by-the-persons-press.md) | improvement | done |
+| [AFTER-106 — A Reviewers garden that posts by itself and holds only what it cannot stand behind](after-first-install/issues/106-a-reviewers-garden-that-posts-by-itself-and-holds-only-what-it-cannot-stand-behind.md) | feature | in-review |
+| [AFTER-107 — A live board of columns that any garden can use](after-first-install/issues/107-a-live-board-of-columns-that-any-garden-can-use.md) | feature | done |
+| [AFTER-108 — Back and forward arrows on every pane, always](after-first-install/issues/108-back-and-forward-arrows-on-every-pane-always.md) | bug | done |
+| [AFTER-109 — An agent sets up an MCP server, on the person's yes](after-first-install/issues/109-an-agent-sets-up-an-mcp-server-on-the-persons-yes.md) | feature | needs-triage |
+| [AFTER-110 — Signing an account in from Settings](after-first-install/issues/110-signing-an-account-in-from-settings.md) | bug | done |
+| [AFTER-111 — A credentials module like the one before Gardens](after-first-install/issues/111-a-credentials-module-like-the-one-before-gardens.md) | feature | needs-triage |
+| [AFTER-112 — The title bar and stoplights sit inside the window again](after-first-install/issues/112-the-title-bar-and-stoplights-sit-inside-the-window-again.md) | bug | in-review |
+| [AFTER-113 — Motion across the app, by one rule](after-first-install/issues/113-motion-across-the-app-by-one-rule.md) | improvement | in-review |
+| [AFTER-114 — A Builder refuses the line its lead carries from the person](after-first-install/issues/114-a-builder-refuses-the-line-its-lead-carries-from-the-person.md) | bug | done |
+| [AFTER-115 — The trial bed has no GitHub, so a Builder's ending cannot be measured](after-first-install/issues/115-the-trial-bed-has-no-github-so-a-builders-ending-cannot-be-measured.md) | improvement | needs-triage |
+| [AFTER-116 — The person's own Claude Code setup reaches every Tendy](after-first-install/issues/116-the-persons-own-claude-code-setup-reaches-every-tendy.md) | bug | needs-triage |
+| [AFTER-117 — The chat fills an empty board, and a reveal makes room for what it shows](after-first-install/issues/117-the-chat-fills-an-empty-board-and-a-reveal-makes-room.md) | feature | needs-triage |
+| [AFTER-118 — Two programs serving one model name read alike on a Fallbacks map](after-first-install/issues/118-two-programs-serving-one-model-name-read-alike-on-a-fallbacks-map.md) | bug | needs-triage |
+| [AFTER-119 — An account card's line says when its model is refused or its account is spent](after-first-install/issues/119-an-account-cards-line-says-when-its-model-is-refused-or-its-account-is-spent.md) | bug | needs-triage |
+| [AFTER-120 — A card says where a security block moves it, by the rule routing follows](after-first-install/issues/120-a-card-says-where-a-security-block-moves-it-by-the-rule-routing-follows.md) | feature | needs-triage |
+| [AFTER-121 — A design reviewer walks the kit, by eye and by measure](after-first-install/issues/121-a-design-reviewer-walks-the-kit-by-eye-and-by-measure.md) | bug | done |
+| [AFTER-122 — The sidebar turns light in the light theme](after-first-install/issues/122-the-sidebar-turns-light-in-the-light-theme.md) | improvement | in-review |
+| [AFTER-123 — A Tendy's work folder is Tend's: given at its start and gone when it ends](after-first-install/issues/123-a-tendys-work-folder-is-tends-given-at-its-start-and-gone-when-it-ends.md) | improvement | needs-triage |
+| [AFTER-124 — The phone's own back gesture walks the trail](after-first-install/issues/124-the-phones-own-back-gesture-walks-the-trail.md) | improvement | needs-triage |
+| [AFTER-125 — The old app's leftovers on the work machine are deleted once the pull requests are ported](after-first-install/issues/125-the-old-apps-leftovers-on-the-work-machine-are-deleted-once-the-pull-requests-are-ported.md) | chore | needs-triage |
+| [AFTER-126 — Fixers and Reviewers hold the pull-request tools nobody holds](after-first-install/issues/126-fixers-and-reviewers-hold-the-pull-request-tools-nobody-holds.md) | improvement | done |
+| [AFTER-127 — A long model name fits the composer's press on a phone](after-first-install/issues/127-a-long-model-name-fits-the-composers-press-on-a-phone.md) | bug | needs-triage |
+| [AFTER-128 — The delete press on a fallbacks map says what it deletes on a phone](after-first-install/issues/128-the-delete-press-on-a-fallbacks-map-says-what-it-deletes-on-a-phone.md) | bug | needs-triage |
+| [AFTER-129 — What the review of the roles' pull-request tools left](after-first-install/issues/129-what-the-review-of-the-roles-pull-request-tools-left.md) | improvement | needs-triage |
+| [AFTER-130 — What the third review of Home's move left](after-first-install/issues/130-what-the-third-review-of-homes-move-left.md) | improvement | needs-triage |
+| [AFTER-131 — The person picks the name of Home's Tendy from a list of plant names](after-first-install/issues/131-the-person-picks-the-name-of-homes-tendy-from-a-list-of-plant-names.md) | improvement | needs-triage |
+| [AFTER-132 — A pull request the merge queue dropped for a flaky check goes back in, and the flake gets one ticket](after-first-install/issues/132-a-pull-request-the-merge-queue-dropped-for-a-flaky-check-goes-back-in-and-the-flake-gets-one-ticket.md) | feature | needs-triage |
+| [AFTER-133 — What the look at 0.1.23 in the real app found](after-first-install/issues/133-what-the-look-at-0-1-23-in-the-real-app-found.md) | bug | needs-triage |
+| [AFTER-134 — Open the sign-in page goes to the person's browser](after-first-install/issues/134-open-the-sign-in-page-goes-to-the-persons-browser.md) | bug | done |
+| [AFTER-135 — Answered asks have their own place on the board](after-first-install/issues/135-answered-asks-have-their-own-place-on-the-board.md) | feature | done |
+| [AFTER-136 — An oversized page is refused with what to drop](after-first-install/issues/136-an-oversized-page-is-refused-with-what-to-drop.md) | bug | done |
+| [AFTER-137 — What agents read about asks and pages, after the page judgment](after-first-install/issues/137-what-agents-read-about-asks-and-pages-after-the-page-judgment.md) | feature | needs-triage |
+| [AFTER-138 — A comment on an ask's page shows that ask's presses](after-first-install/issues/138-a-comment-on-an-asks-page-shows-that-asks-presses.md) | feature | needs-triage |
+| [AFTER-139 — The person takes a pull request off a Tendy's watch himself](after-first-install/issues/139-the-person-takes-a-pull-request-off-a-tendys-watch-himself.md) | feature | needs-triage |
+| [AFTER-140 — An answer does not wake a Tendy that works on an assumption](after-first-install/issues/140-an-answer-does-not-wake-a-tendy-that-works-on-an-assumption.md) | feature | needs-triage |
+| [AFTER-141 — A page changed since he last saw it is marked](after-first-install/issues/141-a-page-changed-since-he-last-saw-it-is-marked.md) | feature | needs-triage |
+| [AFTER-142 — Who joins the results when a Tendy sent out several helpers](after-first-install/issues/142-who-joins-the-results-when-a-tendy-sent-out-several-helpers.md) | feature | needs-triage |
+| [AFTER-143 — An agent calls for his attention when what he asked for is there to see](after-first-install/issues/143-an-agent-calls-for-his-attention-when-what-he-asked-for-is-there-to-see.md) | feature | needs-triage |
+| [AFTER-144 — A rename test in the compose suite fails once in a while](after-first-install/issues/144-a-rename-test-in-the-compose-suite-fails-once-in-a-while.md) | bug | needs-triage |
+| [AFTER-145 — What the Answered part leaves](after-first-install/issues/145-what-the-answered-part-leaves.md) | feature | needs-triage |
+| [AFTER-146 — Three tests of the client over real HTTP fail once beside another suite](after-first-install/issues/146-three-tests-of-the-client-over-real-http-fail-once-beside-another-suite.md) | bug | done |
+| [AFTER-147 — The real-webview bed proves the app marks a phone and a sample stays in its box](after-first-install/issues/147-the-real-webview-bed-proves-the-app-marks-a-phone-and-a-sample-stays-in-its-box.md) | task | needs-triage |
+| [AFTER-148 — What the kit samples leave](after-first-install/issues/148-what-the-kit-samples-leave.md) | task | needs-triage |
+| [AFTER-149 — What the small-fixes batch leaves](after-first-install/issues/149-what-the-small-fixes-batch-leaves.md) | task | needs-triage |
+| [AFTER-150 — Safety counts an option picked on an ask as the person's word](after-first-install/issues/150-safety-counts-an-option-picked-on-an-ask-as-the-persons-word.md) | bug | done |
+| [AFTER-151 — What the touch-sizes batch leaves](after-first-install/issues/151-what-the-touch-sizes-batch-leaves.md) | task | needs-triage |
+| [AFTER-152 — A Safety ask reads in plain words, and one yes covers the calls it was for](after-first-install/issues/152-a-safety-ask-reads-in-plain-words-and-one-yes-covers-the-calls-it-was-for.md) | bug | done |
+| [AFTER-153 — What the Safety pick fix leaves](after-first-install/issues/153-what-the-safety-pick-fix-leaves.md) | task | needs-triage |
+| [AFTER-154 — What the Reviewers garden build leaves](after-first-install/issues/154-what-the-reviewers-garden-build-leaves.md) | task | needs-triage |
+| [AFTER-155 — What the Reviewers look found in the kit](after-first-install/issues/155-what-the-reviewers-look-found-in-the-kit.md) | task | needs-triage |
+| [AFTER-156 — A person's press starts a part's Tendy at once](after-first-install/issues/156-a-persons-press-starts-a-parts-tendy-at-once.md) | feature | needs-triage |
+| [AFTER-157 — What the Safety ask's plain words leave](after-first-install/issues/157-what-the-safety-ask-words-leave.md) | task | needs-triage |
+| [AFTER-158 — A "Sign in" press where a machine's sign-in has run out](after-first-install/issues/158-a-sign-in-press-where-a-machines-sign-in-has-run-out.md) | bug | done |
+| [AFTER-159 — Old asks clear up, by a press or by themselves](after-first-install/issues/159-old-asks-clear-up-by-a-press-or-by-themselves.md) | bug | done |
+| [AFTER-160 — A Gardener's board organizes the gardens it starts](after-first-install/issues/160-a-gardeners-board-organizes-the-gardens-it-starts.md) | bug | done |
+| [AFTER-161 — The selection's ring closes on its card, and a comment is a dot in place](after-first-install/issues/161-the-selection-ring-closes-and-a-comment-is-a-dot-in-place.md) | bug | in-review |
+| [AFTER-162 — The window freezes when it opens on a garden](after-first-install/issues/162-the-window-freezes-when-it-opens-on-a-garden.md) | bug | in-review |
+| [AFTER-163 — What the machine sign-in press leaves](after-first-install/issues/163-what-the-machine-sign-in-press-leaves.md) | task | needs-triage |
+| [AFTER-164 — What clearing old asks leaves](after-first-install/issues/164-what-clearing-old-asks-leaves.md) | task | needs-triage |
+| [AFTER-165 — A comment written on an ask is lost when the ask is answered](after-first-install/issues/165-a-comment-written-on-an-ask-is-lost-when-the-ask-is-answered.md) | bug | in-review |
+| [AFTER-166 — Safety judges ordinary work the way the old Tend did](after-first-install/issues/166-safety-judges-ordinary-work-the-way-the-old-tend-did.md) | bug | done |
+| [AFTER-167 — Text on the board is selected and copied, and a comment lands on one element of a card](after-first-install/issues/167-text-on-the-board-is-selected-and-copied-and-a-comment-lands-on-one-element-of-a-card.md) | feature | in-review |
+| [AFTER-168 — Always allow on a Safety ask does nothing for a garden on a far machine](after-first-install/issues/168-always-allow-on-a-safety-ask-does-nothing-for-a-garden-on-a-far-machine.md) | bug | done |
+| [AFTER-169 — A check reaches its reviewer cut to its first 600 characters](after-first-install/issues/169-a-check-reaches-its-reviewer-cut-to-its-first-600-characters.md) | bug | done |
+| [AFTER-170 — A page a Tendy draws takes Tend's colours and nothing in it is cut](after-first-install/issues/170-a-page-a-tendy-draws-takes-tends-colours-and-nothing-in-it-is-cut.md) | bug | done |
+| [AFTER-171 — A page on a board is not an essay](after-first-install/issues/171-a-page-on-a-board-is-not-an-essay.md) | bug | done |
+| [AFTER-172 — A Tendy gives the data and Tend draws it: a table with folds, a graph and a legend](after-first-install/issues/172-a-tendy-gives-the-data-and-tend-draws-it-a-table-with-folds-lanes-and-a-legend.md) | feature | done |
+| [AFTER-173 — Safety's reviewers are not listed beside the person's Tendies](after-first-install/issues/173-safetys-reviewers-are-not-listed-beside-the-persons-tendies.md) | feature | done |
+| [AFTER-174 — Six tracer tests take four to fifteen seconds each](after-first-install/issues/174-six-tracer-tests-take-four-to-fifteen-seconds-each.md) | bug | needs-triage |
+| [AFTER-175 — A Tendy that holds a pull request cannot push its branch](after-first-install/issues/175-a-tendy-that-holds-a-pull-request-cannot-push-its-branch.md) | bug | done |
+| [AFTER-176 — Tend asks for no GitHub token: the machine's own sign-in is used](after-first-install/issues/176-tend-asks-for-no-github-token-the-machines-own-sign-in-is-used.md) | bug | done |
+| [AFTER-177 — A Tendy explains a thing to the person in one drawn shape](after-first-install/issues/177-a-tendy-explains-a-thing-to-the-person-in-one-drawn-shape.md) | feature | done |
+| [AFTER-178 — A Tendy's database works on any machine with nothing to set](after-first-install/issues/178-a-tendys-database-works-on-any-machine-with-nothing-to-set.md) | bug | done |
+| [AFTER-179 — Tests that fail now and then on timing](after-first-install/issues/179-tests-that-fail-now-and-then-on-timing.md) | bug | needs-triage |
+| [AFTER-180 — A Tendy draws a project's map from data, in the shapes he likes](after-first-install/issues/180-a-tendy-draws-a-projects-map-from-data-in-the-shapes-he-likes.md) | feature | needs-triage |
+| [AFTER-181 — Commenting on a board works as it did before Gardens](after-first-install/issues/181-commenting-on-a-board-works-as-it-did-before-gardens.md) | bug | done |
+| [AFTER-182 — A sent comment can be deleted, and resolved ones cleared, as before Gardens](after-first-install/issues/182-a-sent-comment-can-be-deleted-and-resolved-ones-cleared.md) | bug | in-review |
+| [AFTER-183 — A message steers a Tendy on Claude Code, as it did before Gardens](after-first-install/issues/183-a-message-steers-a-tendy-on-claude-code.md) | bug | done |
+| [AFTER-184 — garden.about lists the machines a start can name](after-first-install/issues/184-garden-about-lists-the-machines-a-start-can-name.md) | improvement | needs-triage |
+| [AFTER-185 — garden.startOnce's words say what is its own](after-first-install/issues/185-garden-startonce-says-what-is-its-own.md) | improvement | needs-triage |
+| [AFTER-186 — A crash between a far start and its once key starts no second Tendy](after-first-install/issues/186-a-crash-between-a-far-start-and-its-once-key-starts-no-second-tendy.md) | bug | needs-triage |
+| [AFTER-187 — The test stand-in for a garden uses the real once and helper rules](after-first-install/issues/187-the-test-garden-uses-the-real-once-and-helper-rules.md) | improvement | needs-triage |
+| [AFTER-188 — A press record crosses the link with its start](after-first-install/issues/188-a-press-record-crosses-the-link-with-its-start.md) | improvement | needs-triage |
+| [AFTER-189 — The plan-to-Fixer flow comes with a skill and a graph of its Tendies](after-first-install/issues/189-the-plan-to-fixer-flow-comes-with-a-skill-and-a-graph-of-its-tendies.md) | feature | done |
+| [AFTER-190 — On a phone a card's bar covers its head, and two cards of one page both ring](after-first-install/issues/190-on-a-phone-a-cards-bar-covers-its-head-and-two-cards-of-one-page-both-ring.md) | bug | needs-triage |
+| [AFTER-191 — A folder of toolkits written for an older Tend is refused in words when it is read](after-first-install/issues/191-a-folder-of-toolkits-written-for-an-older-tend-is-refused-in-words-when-read.md) | bug | needs-triage |
+| [AFTER-192 — The review bot is asked again after a failed answer, and told to resolve on a rate limit](after-first-install/issues/192-the-review-bot-is-asked-again-after-a-failed-answer-and-told-to-resolve-on-a-rate-limit.md) | bug | done |
+| [AFTER-193 — A merge train: pull requests wait for others in a tree, and code runs when one merges](after-first-install/issues/193-a-merge-train-pull-requests-wait-for-others-in-a-tree-and-code-runs-when-one-merges.md) | feature | in-review |
+| [AFTER-194 — Stepping back is a consideration the Fixer answers, not a forced redesign](after-first-install/issues/194-stepping-back-is-a-consideration-the-fixer-answers-not-a-forced-redesign.md) | feature | done |
+| [AFTER-195 — A garden is set up by asking its Tendy: what it could carry, and one press for the whole set](after-first-install/issues/195-a-garden-is-set-up-by-asking-its-tendy-what-it-could-carry-and-one-press-for-the-whole-set.md) | feature | needs-triage |
+| [AFTER-196 — A garden asked for from Home stands on the machine that holds its repository, and its builder starts](after-first-install/issues/196-a-garden-asked-for-from-home-stands-on-the-machine-that-holds-its-repository.md) | bug | done |
+| [AFTER-197 — An MCP server may bring its own client, so one connection serves every program](after-first-install/issues/197-an-mcp-server-may-bring-its-own-client-so-one-connection-serves-every-program.md) | feature | done |
+| [AFTER-198 — The window always draws: nothing the daemon does can leave it empty](after-first-install/issues/198-the-window-always-draws-nothing-the-daemon-does-can-leave-it-empty.md) | bug | done |
+| [AFTER-199 — A Tendy is told something without being woken, and reads it when it next wakes](after-first-install/issues/199-a-tendy-is-told-something-without-being-woken-and-reads-it-when-it-next-wakes.md) | feature | needs-triage |
+| [AFTER-200 — Toolkits and plugins are one thing](after-first-install/issues/200-toolkits-and-plugins-are-one-thing.md) | spec | needs-triage |
+| [AFTER-201 — Home keeps a default for where new gardens start](after-first-install/issues/201-home-keeps-a-default-for-where-new-gardens-start.md) | feature | needs-triage |
+| [AFTER-202 — The review bot's rule resolves at once from the bot's own status, and sweeps its records](after-first-install/issues/202-the-review-bots-rule-resolves-at-once-from-the-bots-own-status-and-sweeps-its-records.md) | improvement | needs-triage |
+| [AFTER-203 — A refused setting says why once, and keeps what was typed](after-first-install/issues/203-a-refused-setting-says-why-once-and-keeps-what-was-typed.md) | bug | needs-triage |
+| [AFTER-204 — A machine whose Home moved away never offers to place a second Home](after-first-install/issues/204-a-machine-whose-home-moved-away-never-offers-to-place-a-second-home.md) | bug | done |
+| [AFTER-205 — Only the person takes an author off the Reviewers' list](after-first-install/issues/205-only-the-person-takes-an-author-off-the-reviewers-list.md) | bug | done |
+| [AFTER-206 — The Home rule's model check takes over a minute](after-first-install/issues/206-the-home-rules-model-check-takes-over-a-minute.md) | improvement | needs-triage |
+| [AFTER-207 — Safety's credential rule judges what a command touches, not how it is written](after-first-install/issues/207-safetys-credential-rule-judges-what-a-command-touches-not-how-it-is-written.md) | improvement | needs-triage |
+| [AFTER-208 — After a night the daemon accepts calls and never answers](after-first-install/issues/208-after-a-night-the-daemon-accepts-calls-and-never-answers.md) | bug | needs-triage |
+| [AFTER-209 — A tool row's heading is a press of 40 px and carries no left-border accent](after-first-install/issues/209-a-tool-rows-heading-is-a-press-of-40-px-and-carries-no-left-border-accent.md) | improvement | needs-triage |
+| [AFTER-210 — Whether a Reviewers garden's list of authors outlives its heading Tendy](after-first-install/issues/210-whether-a-reviewers-gardens-list-of-authors-outlives-its-heading-tendy.md) | decision | needs-triage |
+| [AFTER-211 — A brought client's secret is withheld in every encoding, and two first sends record one host](after-first-install/issues/211-a-brought-clients-secret-is-withheld-in-every-encoding-and-two-first-sends-record-one-host.md) | improvement | needs-triage |
+| [AFTER-212 — The window's top: matched history arrows, a glyph to collapse, and a sidebar that comes on hover](after-first-install/issues/212-the-windows-top-matched-history-arrows-a-glyph-to-collapse-and-a-sidebar-that-comes-on-hover.md) | improvement | in-review |
+| [AFTER-213 — A build removes the builds older than the previous one, on every machine](after-first-install/issues/213-a-build-removes-the-builds-older-than-the-previous-one-on-every-machine.md) | chore | needs-triage |
+| [AFTER-214 — The person's list of reviewers is asked by code, and no Tendy asks who reviews](after-first-install/issues/214-the-persons-list-of-reviewers-is-asked-by-code-and-no-tendy-is-asked-who-reviews.md) | bug | in-review |
+| [AFTER-215 — A name in a list setting is a press of full height on a phone](after-first-install/issues/215-a-name-in-a-list-setting-is-a-press-of-full-height-on-a-phone.md) | bug | needs-triage |
+| [AFTER-216 — A forked Tendy shows the conversation it was forked from](after-first-install/issues/216-a-forked-tendy-shows-the-conversation-it-was-forked-from.md) | bug | in-review |
+| [AFTER-217 — A garden whose repository is a folder works against the repository behind it](after-first-install/issues/217-a-garden-whose-repository-is-a-folder-works-against-the-repository-behind-it.md) | bug | in-review |
+| [AFTER-218 — Only Safety decides: no tool reads Safety's record of a call](after-first-install/issues/218-only-safety-decides-no-tool-reads-safetys-record-of-a-call.md) | bug | in-review |
+| [AFTER-219 — The comments panel is where a comment is read, answered, changed and closed](after-first-install/issues/219-the-comments-panel-is-where-a-comment-is-read-answered-changed-and-closed.md) | bug | in-review |
+| [AFTER-220 — Tendy's voice: what leaves Tend for GitHub and Slack sounds like Tendy](after-first-install/issues/220-tendys-voice-what-leaves-tend-for-github-and-slack-sounds-like-tendy.md) | feature | in-review |
+| [AFTER-221 — A tall note on a garden's canvas cannot be moved to its top](after-first-install/issues/221-a-tall-note-on-a-gardens-canvas-cannot-be-moved-to-its-top.md) | bug | in-review |
+| [AFTER-222 — A garden opens with its chat open, and the chat is where it was left](after-first-install/issues/222-a-garden-opens-with-its-chat-open-and-the-chat-is-where-it-was-left.md) | feature | in-review |
+| [AFTER-223 — The window's top strip is one line, evenly spaced, without the two presses](after-first-install/issues/223-the-windows-top-strip-is-one-line-evenly-spaced-without-the-two-presses.md) | feature | in-review |
+| [AFTER-224 — The seal bed's layout part runs at nine tenths of its watchdog](after-first-install/issues/224-the-seal-beds-layout-part-runs-at-nine-tenths-of-its-watchdog.md) | bug | needs-triage |
+| [AFTER-225 — Safety: leftovers of the reviewers rule and the ban](after-first-install/issues/225-safety-leftovers-of-the-reviewers-rule-and-the-ban.md) | task | needs-triage |
+| [AFTER-226 — Comments: leftovers after the panel](after-first-install/issues/226-comments-leftovers-after-the-panel.md) | task | needs-triage |
+| [AFTER-227 — Starting a Reviewer reads the garden's recorded origin](after-first-install/issues/227-starting-a-reviewer-reads-the-gardens-recorded-origin.md) | bug | needs-triage |
+| [AFTER-228 — "Use a subagent" means a Tendy, by a line in the instructions and not by a block](after-first-install/issues/228-use-a-subagent-means-a-tendy-by-a-line-in-the-instructions-not-a-block.md) | improvement | done |
+| [AFTER-229 — A Tendy compacts its own conversation, with a note of what to keep](after-first-install/issues/229-a-tendy-compacts-its-own-conversation-with-a-note-of-what-to-keep.md) | feature | in-review |
+| [AFTER-230 — A toolkit declares the gardens it makes (cancelled)](after-first-install/issues/230-a-toolkit-declares-the-gardens-it-makes.md) | decision | done |
+| [AFTER-231 — A Tendy moved to the next rung is shown as Idle while it works](after-first-install/issues/231-a-tendy-moved-to-the-next-rung-is-shown-as-idle-while-it-works.md) | bug | in-review |
+| [AFTER-232 — The chat cannot be grown to the top of a garden](after-first-install/issues/232-the-chat-cannot-be-grown-to-the-top-of-a-garden.md) | bug | in-review |
+| [AFTER-233 — What Home's Tendy could not do on its own board](after-first-install/issues/233-what-homes-tendy-could-not-do-on-its-own-board.md) | feature | in-review |
+| [AFTER-234 — A Gardener makes a board region live](after-first-install/issues/234-a-gardener-makes-a-board-region-live.md) | feature | in-review |
+| [AFTER-235 — The sidebar's movement blinks and stutters](after-first-install/issues/235-the-sidebars-movement-blinks-and-stutters.md) | bug | in-review |
+| [AFTER-236 — A Fixer is not woken for a comment that asks nothing](after-first-install/issues/236-a-fixer-is-not-woken-for-a-comment-that-asks-nothing.md) | feature | in-review |
+| [AFTER-237 — A Fixer is told when the pull request it holds is merged](after-first-install/issues/237-a-fixer-is-told-when-the-pull-request-it-holds-is-merged.md) | feature | in-review |
+| [AFTER-238 — Tend's record of a folder's branch goes stale when a Tendy uses git](after-first-install/issues/238-tends-record-of-a-folders-branch-goes-stale-when-a-tendy-uses-git.md) | bug | in-review |
+| [AFTER-239 — A Tendy can tell whether its own listener works](after-first-install/issues/239-a-tendy-can-tell-whether-its-own-listener-works.md) | feature | in-review |
+| [AFTER-240 — Tend marks a pull request ready when its CI turns green](after-first-install/issues/240-tend-marks-a-pull-request-ready-when-its-ci-turns-green.md) | feature | in-review |
+| [AFTER-241 — A letter from Tend shows a raw ask id and a UTC time](after-first-install/issues/241-a-letter-from-tend-shows-a-raw-ask-id-and-a-utc-time.md) | bug | needs-triage |
+| [AFTER-242 — Closed sets are unions of literals, and a Tendy's code is checked against them](after-first-install/issues/242-closed-sets-are-unions-of-literals-and-a-tendys-code-is-checked-against-them.md) | feature | in-review |
+| [AFTER-243 — A Fixer rebases a conflict at once, and never asks about it](after-first-install/issues/243-a-fixer-rebases-a-conflict-at-once-and-never-asks-about-it.md) | feature | in-review |
+| [AFTER-244 — A Tendy working when Tend restarts is working again after](after-first-install/issues/244-a-tendy-working-when-tend-restarts-is-working-again-after.md) | bug | in-review |
+| [AFTER-245 — A role says when to leave words that wake nobody](after-first-install/issues/245-a-role-says-when-to-leave-words-that-wake-nobody.md) | improvement | needs-triage |
+| [AFTER-246 — A roster entry names its program as a person reads it](after-first-install/issues/246-a-roster-entry-names-its-program-as-a-person-reads-it.md) | improvement | ready-for-agent |
+| [AFTER-247 — A toolkit's own tool is not offered to Tendies, and a tool knows which toolkit calls it](after-first-install/issues/247-a-toolkits-own-tool-is-not-offered-to-tendies-and-knows-which-toolkit-calls.md) | improvement | ready-for-agent |
+| [AFTER-248 — A toolkit can list the machines linked to Home](after-first-install/issues/248-a-toolkit-can-list-the-machines-linked-to-home.md) | improvement | ready-for-agent |
+| [AFTER-249 — check-deps refuses an import that leaves tests/own](after-first-install/issues/249-check-deps-refuses-an-import-that-leaves-tests-own.md) | improvement | ready-for-agent |
+| [AFTER-250 — A cut ends everything the process started](after-first-install/issues/250-a-cut-ends-everything-the-process-started.md) | bug | ready-for-agent |
+| [AFTER-251 — A test of the idle stream waits fifteen real seconds](after-first-install/issues/251-a-test-of-the-idle-stream-waits-fifteen-real-seconds.md) | bug | ready-for-agent |
+| [AFTER-252 — A clock stepped back does not refuse the Again press](after-first-install/issues/252-a-clock-stepped-back-does-not-refuse-the-again-press.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
@@ -253,6 +407,11 @@ Brian asked for model and program fallbacks (today's ladders) set up as a map he
 | [FG-05 — Cards are placed by dragging or from the keyboard, and Tidy lays a map out](fallback-graph/issues/05-cards-move-by-hand-and-by-keyboard.md) | task | done |
 | [FG-06 — Lines are made by dragging from one card to another, or by Connect…, and changed from their label](fallback-graph/issues/06-lines-are-made-by-hand-and-by-menu.md) | task | done |
 | [FG-07 — The window says "fallback map", and the code says what it is](fallback-graph/issues/07-the-word-ladder-leaves-the-code.md) | task | needs-info |
+| [FG-08 — Fallbacks are kept as Accounts maps and Models maps, and everything kept before still reads](fallback-graph/issues/08-two-kinds-of-map-are-kept-and-read.md) | task | done |
+| [FG-09 — A Tendy walks an Accounts map and a Models map, and a security block locks its model](fallback-graph/issues/09-decide-walks-two-maps.md) | task | done |
+| [FG-10 — A map applies to roles, gardens or everything, and a role's map wins wherever it is kept](fallback-graph/issues/10-which-maps-a-tendy-gets.md) | task | done |
+| [FG-11 — Settings › Fallbacks draws Accounts maps and Models maps, with the restore mark on the card](fallback-graph/issues/11-settings-draws-accounts-and-models.md) | task | ready-for-agent |
+| [FG-12 — No line's words cover a card's words or another line's](fallback-graph/issues/12-no-label-covers-a-card.md) | task | ready-for-agent |
 
 ## Agent spend — 2026-10-21 budget-out
 
@@ -1072,6 +1231,8 @@ desktop agent; mobile, Pencil, handwriting and new ink attachments are excluded.
 | [BA-09 — A station board opens in its own window](board-artifacts/issues/09-station-board-windows.md) | feature | in-review |
 | [BA-10 — Pages take input and can run scripts without the network](board-artifacts/issues/10-page-input.md) | feature | ready-for-agent |
 | [BA-11 — Your message shows only your words](board-artifacts/issues/11-your-words.md) | feature | in-review |
+| [BA-08 — Work fits a board, and closing never loses one](board-artifacts/issues/08-page-fit.md) | feature | ready-for-agent |
+| [BA-12 — Docs on boards, with diagrams and marks drawn on them](board-artifacts/issues/12-docs-drawn-on.md) | feature | ready-for-agent |
 
 ## Stations
 
