@@ -725,7 +725,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
   const interruptedTurn = lastRead(hosting)?.interrupted ?? false
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
-  const offered = offers.continueTurns && interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
+  const cutOff = (interruptedTurn && tendy.state.kind === "idle") || tendy.state.kind === "stoppedByDaemon"
+  const offered = offers.continueTurns && cutOff && asks.length === 0 && boxAnswer === null && nothingOnTheWay
 
   const boxed = (command: ComposerCommand) => {
     if (command.kind === "send") return send("now")
