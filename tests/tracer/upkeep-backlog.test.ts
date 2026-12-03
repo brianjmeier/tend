@@ -17,7 +17,7 @@ import { manualClock } from "../../packages/world/src/fake"
 import { GITHUB } from "../../packages/world/src/github"
 import { FROM_UNKNOWN, localMachine, parseCommitId, type BuiltFrom, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
-import { backlogOf } from "../own/toolkits/upkeep/backlog"
+import { backlogOf, mainRead } from "../own/toolkits/upkeep/backlog"
 import type { Board } from "../own/toolkits/upkeep/fixtures"
 
 const world = realWorld()
@@ -89,7 +89,9 @@ const builtFrom = (built: Built, frame: string, main: string): BuiltFrom => {
   return { kind: "commit", commit }
 }
 
-const served = async (built: Built) => {
+type Landed = "whole" | "seven letters, and a branch of that name on another commit"
+
+const served = async (built: Built, landed: Landed) => {
   const at = await mkdtemp(join(ROOT, "bench-"))
   const bare = join(at, "shed.git")
   const work = join(at, "work")
@@ -101,7 +103,7 @@ const served = async (built: Built) => {
     work,
     {
       "backlog/README.md": "# Backlog\n\n- [The wood](moss-bench/issues/01-wood.md)\n- [The oil](moss-bench/issues/02-oil.md)\n",
-      "backlog/moss-bench/issues/01-wood.md": ticket("MOS-01", "done", "2026-01-01", "The wood is cut", wood),
+      "backlog/moss-bench/issues/01-wood.md": ticket("MOS-01", "done", "2026-01-01", "The wood is cut", landed === "whole" ? wood : wood.slice(0, 7)),
       "backlog/moss-bench/issues/02-oil.md": ticket("MOS-02", "in-review", "2026-01-03", "The wood is oiled", null),
       "backlog/moss-bench/issues/03-legs.md": ticket("MOS-03", "in-review", "2026-01-03", "The legs are level", null),
       "backlog/moss-bench/issues/04-paint.md": ticket("MOS-04", "done", "2026-01-03", "The paint is dry", "0123456789abcdef0123456789abcdef01234567"),
@@ -121,6 +123,7 @@ const served = async (built: Built) => {
   const kept = worktrees(repo, world.files, join(at, "tendies"))
   if ("kind" in kept) throw new Error(kept.why)
   const reading = await kept.read(FERN, remote, null)
+  if (landed !== "whole") await git(["branch", "--quiet", wood.slice(0, 7), frame], reading.at, "2026-01-06T09:00:00Z")
   const here = localMachine()
   const entry: RosterEntry = { id: FERN, name: "Wren", role: RoleId.spelled("keeper"), parent: null, machine: here, worktree: reading.at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
   const answers: Partial<Host> = {
@@ -142,7 +145,7 @@ const served = async (built: Built) => {
 
 describe("upkeep.backlog over a real repository, read through the daemon's own clone and reading checkout", () => {
   test("it lists numbered tickets only, names one by a commit that changes more than the backlog, and with the build's commit unknown reads a done ticket as done whatever its Landed line names", async () => {
-    const { tend } = await served("unknown")
+    const { tend } = await served("unknown", "whole")
     const board = (await backlogOf(tend)) as unknown as Board
     const row = (title: string) => board.items.find((one) => one.title === title)
     expect([
@@ -164,7 +167,7 @@ describe("upkeep.backlog over a real repository, read through the daemon's own c
 
   test("a build made before the wood was cut shows its ticket under Landed, not in your build, and one made from main shows it done; a Landed commit the clone lacks reads done either way", async () => {
     const groups = async (built: Built) => {
-      const board = (await backlogOf((await served(built)).tend)) as unknown as Board
+      const board = (await backlogOf((await served(built, "whole")).tend)) as unknown as Board
       const row = (title: string) => board.items.find((one) => one.title === title)
       return [board.groups.map((group) => group.name).filter((name) => name.startsWith("Landed")), row("The wood is cut")?.group, row("The wood is cut")?.word, row("The paint is dry")?.group]
     }
@@ -172,6 +175,12 @@ describe("upkeep.backlog over a real repository, read through the daemon's own c
       [["Landed, not in your build"], "Landed, not in your build", "Landed 8 days ago", "Latest done"],
       [[], "Latest done", null, "Latest done"],
     ])
+  })
+
+  test("a branch named as a ticket's seven-letter Landed commit, standing on a commit the build holds, does not make the ticket read as in the build", async () => {
+    const { tend } = await served("before the wood", "seven letters, and a branch of that name on another commit")
+    const wood = (await mainRead(tend)).seen.find((one) => one.ticket.header.title === "The wood is cut")
+    expect(wood?.landing.kind).toBe("unchecked")
   })
 })
 
