@@ -7,7 +7,7 @@ import reviewer from "../../roles/reviewer/index"
 import gardenToolkit from "../garden/index"
 import messagesToolkit from "../messages/index"
 import github from "../github/index"
-import { answer, detail, head, kindOf, ok, signedIn, why } from "../github/fixtures"
+import { answer, detail, detailOf, head, kindOf, ok, pull, signedIn, why } from "../github/fixtures"
 import review from "../review/index"
 import { ONE, planted as plantedPr, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
 import pr from "./index"
@@ -30,6 +30,18 @@ const startedOf = (answered: Answer): TendyId => {
 }
 
 const posts = (g: ReturnType<typeof garden>) => writesSent(g).filter((one) => one.method === "POST")
+
+const OWN_PULL = "posted as a comment that says the verdict, because GitHub takes no verdict on one's own pull request and this one was opened by the account Tend signs in with"
+
+const openedBy =(author: string, viewer: string) => detailOf({ ...pull(1, 1), author: { __typename: "User", login: author } }, { login: viewer })
+
+const toldOf = (answered: Answer): readonly (Json | undefined)[] => (answered.kind === "done" ? [answered.done["reviewed"], answered.done["why"] ?? null] : [answered.kind, null])
+
+const sentOf = (g: ReturnType<typeof garden>) =>
+  posts(g).map((one) => {
+    const body = one.body as { readonly event: string; readonly body: string; readonly commit_id: string }
+    return [one.method, one.url, body.event, body.commit_id, ...body.body.split("\n\n").slice(0, 2)]
+  })
 
 const shown = async (g: ReturnType<typeof garden>, as: Tend, version: number): Promise<Answer> => {
   answer(g.world.http, detail(1, version))
@@ -141,7 +153,7 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     await shown(g, as, 1)
     answer(g.world.http, detail(1, 1))
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "🌱 Tendy:" })
-    expect(asked.kind === "refused" ? asked.refusal.why : asked.kind).toBe("a comment review needs a body or line comments saying what to change")
+    expect(asked.kind === "refused" ? asked.refusal.why : asked.kind).toBe("a request-changes review needs a body or line comments saying what to change")
     expect(posts(g)).toEqual([])
   })
 
@@ -155,29 +167,53 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     expect(body.split("\n\n").slice(0, 2)).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."])
   })
 
-  test("review.post posts one review on GitHub as a comment pinned to the head the Reviewer read, never an approval or a change request: its first line says in Tendy's words the commit it read and the verdict, then its words; it starts no Tendy and changes no role", async () => {
+  test("review.post on a pull request another account opened posts approve as an approval and ask for changes as a request for changes, each pinned to the head the Reviewer read: its first line says in Tendy's words the commit it read and the verdict, then its words; the answer names the verdict posted; it starts no Tendy and changes no role", async () => {
     const { g, entry, as } = await onPull()
     await shown(g, as, 1)
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
     g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: "https://github.com/o/r/pull/1#pullrequestreview-41" }))
-    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, openedBy("robin", "olive"))
     const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
-    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, openedBy("robin", "olive"))
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
-    const sent = posts(g).map((one) => {
-      const body = one.body as { readonly event: string; readonly body: string; readonly commit_id: string }
-      return [one.method, one.url, body.event, body.commit_id, ...body.body.split("\n\n").slice(0, 2)]
-    })
-    expect([approved.kind, asked.kind, sent, g.record().starts.length, entry().role]).toEqual([
-      "done",
-      "done",
+    expect([toldOf(approved), toldOf(asked), sentOf(g), g.record().starts.length, entry().role]).toEqual([
+      ["approve", null],
+      ["request-changes", null],
       [
-        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."],
-        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."],
+        ["POST", REVIEWS, "APPROVE", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."],
+        ["POST", REVIEWS, "REQUEST_CHANGES", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."],
       ],
       1,
       "reviewer",
     ] as never)
+  })
+
+  test("review.post on a pull request the signed-in account opened, its login read in any case, posts either verdict as a comment pinned to the head read that says the verdict, and the answer says why it is a comment", async () => {
+    const { g, as } = await onPull()
+    await shown(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }))
+    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: "u" }))
+    answer(g.world.http, openedBy("Olive", "olive"))
+    const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    answer(g.world.http, openedBy("olive", "olive"))
+    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
+    expect([toldOf(approved), toldOf(asked), sentOf(g)]).toEqual([
+      ["comment", OWN_PULL],
+      ["comment", OWN_PULL],
+      [
+        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."],
+        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."],
+      ],
+    ] as never)
+  })
+
+  test("review.post when the signed-in login cannot be read posts the verdict itself, as on another account's pull request", async () => {
+    const { g, as } = await onPull()
+    await shown(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }))
+    answer(g.world.http, detailOf({ ...pull(1, 1), author: { __typename: "User", login: "olive" } }, null))
+    const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    expect([toldOf(approved), sentOf(g).map((one) => one[2])]).toEqual([["approve", null], ["APPROVE"]] as never)
   })
 
   test("a post is for the head the Reviewer was shown: once the head moved, and before any read, it is refused in words and nothing is posted on GitHub", async () => {
