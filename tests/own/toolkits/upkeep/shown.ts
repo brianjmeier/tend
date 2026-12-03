@@ -1,6 +1,8 @@
 import type { Json } from "tend"
 
 import { groupIn, type Header } from "./parse"
+import type { Asked } from "./asked"
+import { waitsOn, type AskSeen } from "./moves"
 import { writtenOf, type Read } from "./written"
 
 export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
@@ -42,7 +44,7 @@ const filedWords = (created: string | null, now: number): string => {
   return days === 1 ? "filed yesterday" : `filed ${days} days ago`
 }
 
-const filedPlace = (read: Read, named: number | null, now: number): Placed => {
+const keeperPlace = (read: Read, named: number | null, now: number): Placed => {
   if (read.kind === "unreadable") return { shown: "filed", word: "Its status cannot be read", tone: "warn" }
   if (read.written === "needs-info") return { shown: "filed", word: "Needs facts first", tone: "plain" }
   if (read.written === "in-review" && named !== null) return { shown: "filed", word: `Landed ${timeAgo(named * 1000, now)}, waits to be confirmed`, tone: "ok" }
@@ -50,13 +52,15 @@ const filedPlace = (read: Read, named: number | null, now: number): Placed => {
   return { shown: "filed", word: "Not looked at yet", tone: "plain" }
 }
 
-export const placed = (seen: Seen, now: number): Placed => {
+const closedPlace = (read: Read): Placed => (read.kind === "written" && read.written === "wontfix" ? { shown: "dropped", word: null, tone: "plain" } : { shown: "done", word: null, tone: "plain" })
+
+export const placed = (seen: Seen, ask: AskSeen, now: number): Placed => {
   const read = writtenOf(seen.ticket.header.status)
-  if (read.kind === "written" && read.written === "ready-for-human") return { shown: "waits on you", word: "Yours to do", tone: "waits" }
-  if (read.kind === "written" && read.written === "ready-for-agent") return { shown: "ready", word: "No Builder on it yet", tone: "plain" }
-  if (read.kind === "written" && read.written === "done") return { shown: "done", word: null, tone: "plain" }
-  if (read.kind === "written" && read.written === "wontfix") return { shown: "dropped", word: null, tone: "plain" }
-  return filedPlace(read, seen.named, now)
+  const waits = waitsOn(read, ask)
+  if (waits === "him") return { shown: "waits on you", word: ask === "open" ? "Waits on your answer" : "Yours to do", tone: "waits" }
+  if (waits === "ready") return { shown: "ready", word: "No Builder on it yet", tone: "plain" }
+  if (waits === "closed") return closedPlace(read)
+  return keeperPlace(read, seen.named, now)
 }
 
 const DATED = /^(.*)-(\d{4}-\d{2}-\d{2})$/
@@ -73,7 +77,9 @@ export const folderWords = (folder: string): string => {
 
 const fileOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
 
-const titleOf = (ticket: Ticket): string => (ticket.header.title === null ? inWords(fileOf(ticket.path).replace(/^\d+-/, "")) : ticket.header.title)
+export const pathTitle = (path: string): string => inWords(fileOf(path).replace(/^\d+-/, ""))
+
+export const titleOf = (ticket: Ticket): string => (ticket.header.title === null ? pathTitle(ticket.path) : ticket.header.title)
 
 const placeOf = (order: number | null): number => (order === null ? Number.MAX_SAFE_INTEGER : order)
 
@@ -139,8 +145,8 @@ const endOf = (ticket: Ticket, now: number): string => [folderWords(ticket.folde
 
 const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.filter((row) => row.at.shown === shown)
 
-export const boardOf = (seen: readonly Seen[], now: number, link: Linked, fetch: Fetch): Json => {
-  const rows = [...seen].sort(inOrder).map((one) => ({ seen: one, at: placed(one, now) }))
+export const boardOf = (seen: readonly Seen[], asked: Asked, now: number, link: Linked, fetch: Fetch): Json => {
+  const rows = [...seen].sort(inOrder).map((one) => ({ seen: one, at: placed(one, asked(one.ticket.path), now) }))
   const done = ofShown(rows, "done")
   const latest = [...done].sort((left, right) => newestFirst(left.seen, right.seen)).slice(0, DONE_SHOWN)
   const shownRows = ORDER.flatMap((shown) => (shown === "done" ? latest : ofShown(rows, shown)).map((row) => ({ row, shown })))

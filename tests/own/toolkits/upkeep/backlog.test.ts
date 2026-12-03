@@ -205,7 +205,7 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
 
   test("the head's words follow the kind of answer: fetched, failed with or without a good fetch before, fetched on another machine, or refused", () => {
     const now = Date.parse("2026-01-05T09:00:00Z")
-    const head = (fetch: Fetch) => (boardOf([], now, () => null, fetch) as { readonly from: string }).from
+    const head = (fetch: Fetch) => (boardOf([], () => "not open", now, () => null, fetch) as { readonly from: string }).from
     expect([
       head({ kind: "fetched", good: now - 3 * 60_000, why: null }),
       head({ kind: "not fetched", good: now - 7 * 60_000, why: "the repository's remote could not be reached" }),

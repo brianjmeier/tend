@@ -1,8 +1,13 @@
-import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Json, type Tend } from "tend"
+import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Json, type Store, type Tend } from "tend"
 
+import { lastRead } from "./backlog"
+import { keptAll, type Kept } from "./facts"
+import { waitsOn } from "./moves"
 import { crossing, here, type After, type Crossing, type Latest } from "./record"
+import { pathTitle, titleOf } from "./shown"
+import { writtenOf, type Read } from "./written"
 import { newestKept } from "./shelf"
-import { REPORTED, REPORTS_FROM, UNREAD } from "./words"
+import { droppedRowWords, NO_TICKET, REPORTED, REPORTS_FROM, ticketRowWords, UNREAD } from "./words"
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -83,7 +88,7 @@ const readOn = async (tend: Tend, machine: string, at: string): Promise<Machine>
 
 type Machine = { readonly machine: string; readonly seen: Seen }
 
-type Trouble = { readonly key: string; readonly title: string; readonly firstAt: string; readonly lastAt: string; readonly count: number; readonly machines: readonly string[]; readonly latest: Latest; readonly latestOn: string }
+export type Trouble = { readonly key: string; readonly title: string; readonly firstAt: string; readonly lastAt: string; readonly count: number; readonly machines: readonly string[]; readonly latest: Latest; readonly latestOn: string }
 
 const joined = (trouble: Trouble, machine: string, one: Crossing): Trouble => {
   const newer = one.lastAt > trouble.lastAt
@@ -146,13 +151,32 @@ const buildWords = (trouble: Trouble): string => {
 
 const tagsOf = (trouble: Trouble): readonly string[] => [`filed last by ${trouble.latest.name} in ${trouble.latest.garden}`, buildWords(trouble), ...runsWords(trouble.latest), ...afterWords(trouble.latest)]
 
-const rowOf = (trouble: Trouble, now: number): Json => ({
+type OnMain = ReadonlyMap<string, { readonly title: string; readonly read: Read }>
+
+type Worded = { readonly word: string; readonly tone: "plain" | "ok" }
+
+const linkedWord = (path: string, main: OnMain): Worded => {
+  const found = main.get(path)
+  if (found === undefined) return { word: ticketRowWords(pathTitle(path), "open"), tone: "plain" }
+  if (waitsOn(found.read, "not readable") !== "closed") return { word: ticketRowWords(found.title, "open"), tone: "plain" }
+  return { word: ticketRowWords(found.title, found.read.kind === "written" && found.read.written === "wontfix" ? "dropped" : "done"), tone: "ok" }
+}
+
+const ticketWord = (trouble: Trouble, kept: readonly Kept[], main: OnMain): Worded => {
+  const parts = kept.filter((one) => one.key === trouble.key)
+  const linked = parts.flatMap((one) => (one.fact.kind === "ticket" ? [one.fact.path] : [])).sort()[0]
+  if (linked !== undefined) return linkedWord(linked, main)
+  const drops = trouble.machines.map((machine) => parts.find((one) => one.machine === machine)).flatMap((one) => (one !== undefined && one.fact.kind === "dropped" ? [one.fact.why] : []))
+  return drops.length === trouble.machines.length && drops[0] !== undefined ? { word: droppedRowWords(drops[0]), tone: "plain" } : { word: NO_TICKET, tone: "plain" }
+}
+
+const rowOf = (trouble: Trouble, now: number, kept: readonly Kept[], main: OnMain): Json => ({
   id: trouble.key,
   reference: null,
   title: trouble.title,
   end: `${timesWords(trouble.count)} on ${listWords(trouble.machines.map(placeWordsOf))}, last ${agoWords(now - Date.parse(trouble.lastAt))}`,
-  word: null,
-  tone: "plain",
+  word: ticketWord(trouble, kept, main).word,
+  tone: ticketWord(trouble, kept, main).tone,
   press: null,
   also: null,
   address: null,
@@ -188,5 +212,14 @@ export const reportsOf = async (tend: Tend): Promise<Json> => {
   const machines = await Promise.all((await machinesRead(tend)).map((machine) => readOn(tend, machine, at)))
   const unread = unreadRows(machines, now)
   const groups = unread.length === 0 ? [REPORTED] : [REPORTED, UNREAD]
-  return { from: REPORTS_FROM, groups: groups.map((name) => ({ name, waits: false })), items: [...troublesIn(machines).map((trouble) => rowOf(trouble, now)), ...unread] }
+  const kept = await keptAll(tend.store)
+  const main = kept.some((one) => one.fact.kind === "ticket") ? await onMain(tend) : new Map()
+  return { from: REPORTS_FROM, groups: groups.map((name) => ({ name, waits: false })), items: [...troublesIn(machines).map((trouble) => rowOf(trouble, now, kept, main)), ...unread] }
+}
+
+const onMain = async (tend: Tend): Promise<OnMain> => new Map((await lastRead(tend)).map((one) => [one.path, { title: titleOf(one), read: writtenOf(one.header.status) }]))
+
+export const troublesKept = async (store: Store): Promise<readonly Trouble[]> => {
+  const keys = (await store.keys()).filter((key) => key.startsWith(SEEN))
+  return troublesIn(await Promise.all(keys.map(async (key): Promise<Machine> => ({ machine: key.slice(SEEN.length), seen: seenOf(await store.get(key)) }))))
 }

@@ -58,7 +58,7 @@ describe("every parser and pattern in Upkeep reads 200,000 characters of every h
 
   test("a board drawn from tickets whose path, folder, title and status are each a hostile run", () => {
     const seen = shapes(LONG / 10).map((shape) => ({ ticket: { path: `backlog/${shape}/issues/1${shape}.md`, folder: `${shape}-2026-01-01`, header: { id: shape, title: null, status: shape, created: null }, order: null }, named: null }))
-    expect((boardOf(seen, NOW, () => null, { kind: "fetched", good: NOW, why: null }) as { readonly items: readonly unknown[] }).items.length).toBeGreaterThan(0)
+    expect((boardOf(seen, () => "not open", NOW, () => null, { kind: "fetched", good: NOW, why: null }) as { readonly items: readonly unknown[] }).items.length).toBeGreaterThan(0)
   }, ASKED)
 })
 

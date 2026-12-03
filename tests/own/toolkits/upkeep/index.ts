@@ -5,12 +5,13 @@ import { backlogOf } from "./backlog"
 import { afterOf, foldOf } from "./fold"
 import type { Call, Facts, Words } from "./record"
 import { reportsOf } from "./reports"
+import { ask, dropTrouble, join, next, ticket, waitingFor } from "./keeper"
 import { file, since } from "./shelf"
-import { blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
+import { ASK_SAYS, DROP_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
 
-const DESK = ['root = Stack("stack", [head, backlog, talk])', "head = Head([strips])", "strips = Strips()", 'backlog = Columns("backlog")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
+const DESK = ['root = Stack("stack", [head, backlog, reports, talk])', "head = Head([strips])", "strips = Strips()", 'backlog = Columns("backlog")', 'reports = Columns("reports")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
 
 const FIELDS = ["title", "tried", "happened", "expected"] as const
 
@@ -104,6 +105,17 @@ export default defineToolkit({
         return done("here", await since(tend.store, input.since))
       },
     },
+    next: { says: NEXT_SAYS, input: {}, onlyReads: true, call: async (tend) => next(tend) },
+    waiting: { says: WAITING_SAYS, input: {}, onlyReads: true, call: async (tend) => waitingFor(tend) },
+    ticket: { says: TICKET_SAYS, input: { ticket: "string", troubles: { type: "array", items: "string" } }, onlyReads: false, call: async (tend, input) => ticket(tend, input) },
+    join: { says: JOIN_SAYS, input: { ticket: "string", into: "string" }, onlyReads: false, call: async (tend, input) => join(tend, input) },
+    ask: {
+      says: ASK_SAYS,
+      input: { ticket: "string", question: "string", answers: { type: "array", items: { type: "object", properties: { label: "string", consequence: "string" } } } },
+      onlyReads: false,
+      call: async (tend, input) => ask(tend, input),
+    },
+    drop: { says: DROP_SAYS, input: { trouble: "string", why: "string" }, onlyReads: false, call: async (tend, input) => dropTrouble(tend, input) },
   },
   listens: [],
   publishes: {
@@ -120,9 +132,10 @@ export default defineToolkit({
       params: [],
       regions: [
         { id: "backlog", title: "Backlog", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("upkeep.backlog") },
-        { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-        { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+        { id: "reports", title: REPORTS_FROM, area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-columns", source: own("upkeep.reports") },
+        { id: "canvas", title: null, area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
       ],
       template: DESK,
     },

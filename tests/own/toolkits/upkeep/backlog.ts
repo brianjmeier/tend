@@ -1,7 +1,8 @@
-import { decodeWith, dict, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend } from "tend"
+import { decodeWith, dict, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend, type TendyId } from "tend"
 
 import { COMMIT_CHARS, PATH_CHARS } from "./bounds"
 import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
+import { asksOf } from "./asked"
 import { boardOf, carriedOnce, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
 import { writtenOf } from "./written"
 
@@ -278,8 +279,10 @@ const linkOf = (tend: Tend, head: string): Linked => {
   return (path) => (repository === null ? null : `${GITHUB.web}/${repository.owner}/${repository.name}/blob/${head}/${pathOf(path)}`)
 }
 
+const readerOf = (tend: Tend): TendyId => (tend.caller.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden)
+
 const checkoutOf = (tend: Tend): string => {
-  const tendy = getTendy(tend.roster(), tend.caller.garden)
+  const tendy = getTendy(tend.roster(), readerOf(tend))
   if (tendy === null || tendy.worktree === null) throw new Error(NO_CHECKOUT)
   return tendy.worktree
 }
@@ -289,15 +292,27 @@ const namedIn = (now: Kept, ticket: Ticket): number | null => {
   return at === undefined ? null : at
 }
 
-export const backlogOf = async (tend: Tend): Promise<Json> => {
+export type MainRead = { readonly head: string; readonly seen: readonly Seen[] }
+
+export const mainRead = async (tend: Tend): Promise<MainRead> => {
   const checkout = checkoutOf(tend)
-  const now = tend.world.clock.now()
-  const fetch = await fetchOf(tend, now)
   const resolved = await git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array())
   if (!succeeded(resolved)) throw new Error(mainUnreadWords(said(resolved) || "git found no such branch"))
   const head = new TextDecoder().decode(resolved.stdout).trim()
   const was = await keptOf(tend)
   const read = was !== null && was.head === head ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, was)
-  const seen: readonly Seen[] = ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket) }))
-  return boardOf(seen, now, linkOf(tend, head), fetch)
+  return { head, seen: ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket) })) }
+}
+
+export const lastRead = async (tend: Tend): Promise<readonly Ticket[]> => {
+  const was = await keptOf(tend)
+  return was === null ? [] : ticketsOf(was.files, await keptFolders(tend, was.files), was.readme)
+}
+
+export const backlogOf = async (tend: Tend): Promise<Json> => {
+  checkoutOf(tend)
+  const now = tend.world.clock.now()
+  const fetch = await fetchOf(tend, now)
+  const read = await mainRead(tend)
+  return boardOf(read.seen, asksOf(tend), now, linkOf(tend, read.head), fetch)
 }
