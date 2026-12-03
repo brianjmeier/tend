@@ -19,8 +19,11 @@ const FILE_ALONE: { readonly [Word in Written]: Waits } = {
   wontfix: "closed",
 }
 
-export const waitsOn = (read: Read, ask: AskSeen, _work: Work): Waits => {
+export const waitsOn = (read: Read, ask: AskSeen, work: Work): Waits => {
   if (read.kind === "unreadable") return "unreadable"
   const alone = FILE_ALONE[read.written]
-  return ask === "open" && alone !== "closed" ? "him" : alone
+  if (alone === "closed") return alone
+  if (ask === "open") return "him"
+  if (alone !== "ready" || work.kind === "none") return alone
+  return work.kind === "building" ? "building" : "keeper"
 }
