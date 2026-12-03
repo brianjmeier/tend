@@ -365,15 +365,16 @@ What follows the install.
 | [AFTER-256 — A role's listener mails its own Tendy as "another Tendy"](after-first-install/issues/256-a-roles-listener-mails-its-tendy-as-another-tendy.md) | bug | ready-for-agent |
 | [AFTER-257 — On a phone an ask's card runs past the right edge of the canvas](after-first-install/issues/257-on-a-phone-an-ask-card-runs-past-the-canvas-edge.md) | bug | ready-for-agent |
 | [AFTER-258 — A listener whose work hangs stops all its later looks](after-first-install/issues/258-a-listener-that-hangs-stops-its-later-looks.md) | bug | ready-for-agent |
-| [AFTER-259 — A toolkit's code can land its Tendy's head on the default branch, fast-forward only](after-first-install/issues/259-a-worktree-lands-its-head-on-the-default-branch.md) | feature | ready-for-agent |
+| [AFTER-259 — A toolkit's code can land its Tendy's head on the default branch, fast-forward only](after-first-install/issues/259-a-worktree-lands-its-head-on-the-default-branch.md) | feature | done |
 | [AFTER-260 — A Backyard garden keeps gardens for later, and any garden can be moved into another](after-first-install/issues/260-a-backyard-garden-keeps-gardens-for-later.md) | feature | needs-info |
-| [AFTER-261 — The banner's "Sign in" blanks the whole window](after-first-install/issues/261-the-banners-sign-in-blanks-the-whole-window.md) | bug | ready-for-agent |
-| [AFTER-262 — A garden with its own repository cannot start a Reviewer](after-first-install/issues/262-a-garden-with-its-own-repository-cannot-start-a-reviewer.md) | bug | ready-for-agent |
+| [AFTER-261 — The banner's "Sign in" blanks the whole window](after-first-install/issues/261-the-banners-sign-in-blanks-the-whole-window.md) | bug | done |
+| [AFTER-262 — A garden with its own repository cannot start a Reviewer](after-first-install/issues/262-a-garden-with-its-own-repository-cannot-start-a-reviewer.md) | bug | done |
 | [AFTER-263 — A brief that mentions a tool is refused as if it told the Tendy to call it](after-first-install/issues/263-a-brief-that-mentions-a-tool-is-refused-as-if-it-told-the-tendy-to-call-it.md) | bug | needs-triage |
 | [AFTER-264 — A Tendy cannot read what a role is before it starts one](after-first-install/issues/264-a-tendy-cannot-read-what-a-role-is-before-it-starts-one.md) | feature | needs-triage |
 | [AFTER-265 — One rule broken in many rows is said once](after-first-install/issues/265-one-rule-broken-in-many-rows-is-said-once.md) | bug | needs-triage |
 | [AFTER-266 — The fake garden lands and moves unlike the real one](after-first-install/issues/266-the-fake-garden-lands-and-moves-unlike-the-real-one.md) | bug | needs-triage |
 | [AFTER-267 — A Tendy that heads a garden reads the settings of the garden above, not its own](after-first-install/issues/267-a-tendy-that-heads-a-garden-reads-the-settings-of-the-garden-above.md) | bug | needs-info |
+| [AFTER-268 — The bench's clock tells a call's deadline from a sleep by the code that armed it](after-first-install/issues/268-the-benchs-clock-tells-a-deadline-from-a-sleep-by-the-code-that-armed-it.md) | improvement | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

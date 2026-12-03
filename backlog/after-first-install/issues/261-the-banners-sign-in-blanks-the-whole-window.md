@@ -1,5 +1,6 @@
 ID: AFTER-261
-Status: ready-for-agent
+Status: done
+Landed: 78975a07e5
 Type: bug
 Created: 2026-12-03
 Project: upkeep
@@ -16,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: A test, failing first with the words he saw: the app as it is composed, one machine out of reach, "Sign in" pressed, the answer carrying the page's address; the link is drawn, the frame stands, and pressing the link opens that address.
 
 - 3 Dec, 10:03: filed on his word with its cause, and a builder started on it the same hour: it stops him signing in to a machine from the app, and the fix rides the next build.
+- 3 Dec, 11:58: on main, 78975a07e5. The whole window stands inside the one place that hands in its ports, and a banner or update line that cannot draw costs only its own line. No picture: no harness fakes a machine that is signed out.

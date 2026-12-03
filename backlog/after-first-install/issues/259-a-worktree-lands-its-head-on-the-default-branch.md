@@ -1,5 +1,6 @@
 ID: AFTER-259
-Status: ready-for-agent
+Status: done
+Landed: 45137eb538
 Type: feature
 Created: 2026-12-03
 Project: upkeep
@@ -16,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: On the daemon's bench with a local bare repository: a Tendy's tool call lands a commit; a branch that is behind is refused and the repository is unchanged; `push.push` to the default branch is still refused in the same words. It changes what may be pushed, so an independent reviewer reads it before it lands.
 
 - 3 Dec, 08:52: filed and started (FD-R525).
+- 3 Dec, 11:58: on main, 45137eb538, read twice by an independent reviewer and by the lead. What it left is AFTER-266. `upkeep.land` is built on it next.

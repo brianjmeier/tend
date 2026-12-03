@@ -944,6 +944,31 @@ flowchart TD
     Q212 ==> A212["The tool: it checks the review and pushes through Tend in one call"]
     Q212 --> B212["Git, as the document says; nothing checked in code"]
     Q212 --> C212["Wait for his answer before building either"]
+    Q213{"3 Dec: he asks for a Backyard garden, a subagent on it now. Plan or build?"}
+    Q213 ==> A213["A planner first; the two general pieces are built on the leans, the role waits for his answers"]
+    Q213 --> B213["Build nothing until he answers the six questions"]
+    Q213 --> C213["Build all of it at once on the leans"]
+    Q214{"3 Dec: Sign in blanks the window; he says for the backlog. File only?"}
+    Q214 ==> A214["File it and fix it the same hour: it stops him signing in to a machine"]
+    Q214 --> B214["File it and leave it to Upkeep, as he said"]
+    Q215{"3 Dec: his garden for reviews can start no Reviewer. Fix now though Upkeep is the only lane?"}
+    Q215 ==> A215["Yes, the one he is concerned by; the rest is filed"]
+    Q215 --> B215["File all of it for Upkeep"]
+    Q215 --> C215["Also change which garden every setting is read at, without asking"]
+    Q216{"3 Dec: a Tendy that heads a garden reads the settings of the garden above. Change it?"}
+    Q216 ==> A216["Ask him; the lean is its own garden first"]
+    Q216 --> B216["Keep it and say so on the board"]
+    Q217{"3 Dec: the landing suite is red on tests that pass alone. Land over it?"}
+    Q217 ==> A217["No: find the cause, fix it on main first, then land the rest together"]
+    Q217 --> B217["Run the suite again until it is green"]
+    Q217 --> C217["Land what does not touch those tests"]
+    Q218{"3 Dec: the bench tells a deadline from a sleep by reading the stack. Accept?"}
+    Q218 ==> A218["Yes with a guard test that fails if it stops working, and a ticket for the seam"]
+    Q218 --> B218["Hold the fix until the clock has a seam for it"]
+    Q219{"3 Dec: one test no lane touches fails only in the whole run on the stack. Land over it?"}
+    Q219 ==> A219["No: it was a real race at a stop; fixed in the stack, test first"]
+    Q219 --> B219["Land, and file the test as flaky"]
+    Q219 --> C219["Land the lanes one by one until it shows which"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

@@ -1,5 +1,6 @@
 ID: AFTER-262
-Status: ready-for-agent
+Status: done
+Landed: 8348bdf81f
 Type: bug
 Created: 2026-12-03
 Project: upkeep
@@ -19,3 +20,4 @@ Spec: [After the first install](../spec.md)
 - Also seen there, for the builder to report on: a garden's name ending in "s" gets "s's" in these words.
 - 3 Dec, 11:00: built on `brian/reviewer-repository` (head cf6d9704cf, the failing tests in 7077e62742): the bench test failed first with the exact words he saw. The toolkit takes `works` from `tend.repositories()`; the fake reads the repository at the garden the caller stands in, as the daemon does, under a new rule of the shared contract. An independent review is reading it, since it decides which pull requests a Reviewer may post on. The wider rule the sweep found is AFTER-267.
 - 3 Dec, 11:03: the independent review says it may land: nothing refused before is allowed now but the garden's own repository, and with the fix taken out the daemon test fails with his words. Its two follow-ups are on AFTER-267 (a narrower read) and AFTER-266 (one more drift of the fake).
+- 3 Dec, 11:58: on main, 8348bdf81f.
