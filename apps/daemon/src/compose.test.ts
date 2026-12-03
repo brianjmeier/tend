@@ -13696,7 +13696,8 @@ const half = {
     if (tend.caller.kind !== "tendy") return done("half", "not a Tendy")
     const keeper = tend.caller.who.tendy
     await claimed(tend, input.path, input.blob, 1, keeper, tend.world.clock.now())
-    return briefedStart(tend, input, 1, keeper)
+    const tried = await briefedStart(tend, input, 1, keeper)
+    return tried.kind === "started" ? done("started", tried.tendy) : done("half", tried.kind)
   },
 }
 
@@ -14201,13 +14202,13 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
   test("with the role unknown to the daemon, four ready tickets and three looks leave all four under Ready, one start Tend refused kept, and the first Ready row saying so; an hour later one more start is tried", async () => {
     const b = await builderBench("on", LAMPS, null, "without it")
     const keeper = await b.keeperOn()
-    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 1)
+    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 1 && seen.every((line) => !line.endsWith(" claimed")))
     await minutesPass(b.pair.clock, 3)
     const starts = await b.startsOf(keeper)
     const facts = await b.factsOf(keeper)
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.some((row) => (row.word ?? "").startsWith("Tend would not start a Builder")))
     b.pair.clock.leap(HOUR_MS)
-    const again = await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2)
+    const again = await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2 && seen.every((line) => !line.endsWith(" claimed")))
     await minutesPass(b.pair.clock, 2)
     const after = await b.startsOf(keeper)
     await b.pair.stop()
@@ -14227,7 +14228,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await b.remote.changed(lampAt(0), "ready-for-agent", long)
     await minutesPass(b.pair.clock, 6)
     await b.automate("on")
-    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2)
+    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2 && seen.every((line) => !line.endsWith(" claimed")))
     await minutesPass(b.pair.clock, 2)
     const starts = await b.startsOf(keeper)
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")

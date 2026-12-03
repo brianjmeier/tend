@@ -47,3 +47,5 @@ export const BUILDERS_AT_MOST = 3
 export const STARTS_AT_MOST = 2
 
 export const BUILD_HOURS_AT_MOST = 8
+
+export const TEND_REFUSED_WAIT_HOURS = 1

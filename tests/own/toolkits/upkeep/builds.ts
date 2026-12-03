@@ -3,7 +3,9 @@ import { decodeWith, struct, text, whole, words, type Json, type Store, type Wri
 export type Start =
   | { readonly kind: "claimed"; readonly path: string; readonly blob: string; readonly n: number; readonly at: number; readonly keeper: string }
   | { readonly kind: "started"; readonly path: string; readonly blob: string; readonly n: number; readonly at: number; readonly tendy: string }
-  | { readonly kind: "refused"; readonly path: string; readonly blob: string; readonly n: number; readonly at: number; readonly why: string }
+  | { readonly kind: "refused"; readonly path: string; readonly blob: string; readonly n: number; readonly at: number; readonly why: string; readonly by: RefusedBy }
+
+export type RefusedBy = "upkeep" | "tend"
 
 export type Hold = { readonly path: string; readonly blob: string; readonly tendy: string; readonly reason: string; readonly at: number }
 
@@ -31,7 +33,7 @@ const claimed = struct<Extract<Start, { readonly kind: "claimed" }>>({ kind: wor
 
 const started = struct<Extract<Start, { readonly kind: "started" }>>({ kind: words(["started"]), path: text, blob: text, n: whole, at: whole, tendy: text })
 
-const refusedStart = struct<Extract<Start, { readonly kind: "refused" }>>({ kind: words(["refused"]), path: text, blob: text, n: whole, at: whole, why: text })
+const refusedStart = struct<Extract<Start, { readonly kind: "refused" }>>({ kind: words(["refused"]), path: text, blob: text, n: whole, at: whole, why: text, by: words(["upkeep", "tend"]) })
 
 const hold = struct<Hold>({ path: text, blob: text, tendy: text, reason: text, at: whole })
 
@@ -60,6 +62,11 @@ export const buildsKept = async (store: Store): Promise<Builds> => {
 }
 
 export const madeFirst = (store: Store, path: string, at: number): Promise<Written> => store.update(firstKey(path), () => ({ path, at }))
+
+export type TendRefused = { readonly at: number; readonly why: string }
+
+export const tendRefused = (builds: Builds): TendRefused | null =>
+  builds.starts.reduce<TendRefused | null>((newest, one) => (one.kind === "refused" && one.by === "tend" && (newest === null || one.at > newest.at) ? { at: one.at, why: one.why } : newest), null)
 
 export const firstAt = (builds: Builds, path: string): number | null => {
   const found = builds.firsts.find((one) => one.path === path)

@@ -44,8 +44,10 @@ const buildingOf = (starts: readonly Start[], builder: BuilderOf): Work | null =
     return standing === null ? found : { kind: "building", tendy: standing.id, name: standing.name, since: one.at }
   }, null)
 
+const countsAgainst = (one: Start): boolean => one.kind === "started" || (one.kind === "refused" && one.by === "upkeep")
+
 const refusedWhy = (starts: readonly Start[]): string | null => {
-  const last = lastOf(starts.filter((one) => one.kind === "refused"))
+  const last = lastOf(starts.filter((one) => one.kind === "refused" && one.by === "upkeep"))
   return last !== null && last.kind === "refused" ? last.why : null
 }
 
@@ -55,6 +57,6 @@ export const workOf = (builds: Builds, spec: Spec, builder: BuilderOf): Work => 
   if (building !== null) return building
   const held = builds.holds.find((one) => one.path === spec.path && one.blob === spec.blob)
   if (held !== undefined) return { kind: "held", reason: held.reason }
-  if (starts.filter((one) => one.kind !== "claimed").length >= STARTS_AT_MOST) return { kind: "spent", why: refusedWhy(starts) }
+  if (starts.filter(countsAgainst).length >= STARTS_AT_MOST) return { kind: "spent", why: refusedWhy(starts) }
   return spec.passed ? NO_WORK : { kind: "before the pass" }
 }

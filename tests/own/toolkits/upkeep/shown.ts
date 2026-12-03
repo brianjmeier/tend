@@ -3,8 +3,8 @@ import type { Json, TendyId } from "tend"
 import { groupIn, type Header } from "./parse"
 import type { Asked } from "./asked"
 import { waitsOn, type AskSeen } from "./moves"
-import { BUILDERS_AT_MOST } from "./bounds"
-import { firstAt, type Builds } from "./builds"
+import { BUILDERS_AT_MOST, TEND_REFUSED_WAIT_HOURS } from "./bounds"
+import { firstAt, tendRefused, type Builds, type TendRefused } from "./builds"
 import { slotsFullWords } from "./words"
 import { workOf, type BuilderOf, type Work } from "./work"
 import { writtenOf, type Read } from "./written"
@@ -61,7 +61,19 @@ export const heldWords = (reason: string): string => `Held: ${reason}`
 
 export const SPENT = "Two Builders ended without landing it"
 
-export const spentWords = (why: string | null): string => (why === null ? SPENT : `Tend would not start its Builder: ${why}`)
+export const spentWords = (why: string | null): string => (why === null ? SPENT : `${why.charAt(0).toUpperCase()}${why.slice(1)}`)
+
+export const tendRefusedWords = (refused: TendRefused, now: number): string => `Tend would not start a Builder ${forTime(Math.max(0, now - refused.at))} ago: ${refused.why.replace(/\.$/, "")}. Upkeep tries again within the hour.`
+
+const waitingWords = (tendSaid: TendRefused | null, builders: readonly string[], now: number): string | null => {
+  if (tendSaid !== null) return tendRefusedWords(tendSaid, now)
+  return builders.length >= BUILDERS_AT_MOST ? slotsFullWords(builders) : null
+}
+
+export const tendWaits = (builds: Builds, now: number): TendRefused | null => {
+  const refused = tendRefused(builds)
+  return refused !== null && now - refused.at < TEND_REFUSED_WAIT_HOURS * HOUR_MS ? refused : null
+}
 
 export const BEFORE_THE_PASS = "Marked ready before there was a keeper; the keeper has not read it yet"
 
@@ -219,7 +231,7 @@ export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, bui
   }
   const leads = (row: Row, at: number): boolean => at === 0 && row.first !== null
   const builders = ofShown(rows, "being built").flatMap((row) => (row.work.kind === "building" ? [row.work.name] : []))
-  const waiting = builders.length >= BUILDERS_AT_MOST ? slotsFullWords(builders) : null
+  const waiting = waitingWords(tendWaits(builds, now), builders, now)
   const wordOf = (shown: Listed, at: number): string | null => (shown === "ready" && at === 0 ? waiting : null)
   const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at), word: wordOf(shown, at) })))
   return {

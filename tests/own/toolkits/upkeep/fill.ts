@@ -4,9 +4,9 @@ import { asksOf, type Asked } from "./asked"
 import { blobText, mainRead } from "./backlog"
 import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS } from "./bounds"
 import { briefOf } from "./brief"
-import { buildsKept, holdKey, startKey, type Builds, type Start } from "./builds"
+import { buildsKept, holdKey, startKey, type Builds, type RefusedBy, type Start } from "./builds"
 import { waitsOn } from "./moves"
-import { readyInOrder, titleOf, workedOf, type Seen } from "./shown"
+import { readyInOrder, tendWaits, titleOf, workedOf, type Seen } from "./shown"
 import { BUILDER_PART, BUILDER_ROLE, builderOf, KEEPER_ROLE, NO_WORK, type BuilderOf } from "./work"
 import { blankWords, CLOSED_ENDS, HELD, HELD_ENDS, NOT_A_BUILDER, NOTHING_KEPT, overWords, TOO_LONG_ENDS } from "./words"
 import { writtenOf } from "./written"
@@ -60,35 +60,51 @@ export const claimed = async (tend: Tend, path: string, blob: string, n: number,
 
 const onceOf = (path: string, blob: string, n: number): string => `upkeep:${new Bun.CryptoHasher("sha256").update(`${path}@${blob}#${n}`).digest("hex")}`
 
-const answered = async (tend: Tend, path: string, blob: string, n: number, at: number, answer: Answer): Promise<void> => {
-  const started = valueOf(answer, "started", text)
-  const why = answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer)
-  const value: Json = started.kind === "value" ? { kind: "started", path, blob, n, at, tendy: started.value } : { kind: "refused", path, blob, n, at, why }
-  await tend.store.update(startKey(path, blob, n), () => value)
+export type Tried = { readonly kind: "started"; readonly tendy: string } | { readonly kind: "refused"; readonly by: RefusedBy; readonly why: string } | { readonly kind: "unread" }
+
+const keptOf = (path: string, blob: string, n: number, at: number, tried: Tried): Json | null => {
+  if (tried.kind === "started") return { kind: "started", path, blob, n, at, tendy: tried.tendy }
+  return tried.kind === "refused" ? { kind: "refused", path, blob, n, at, why: tried.why, by: tried.by } : null
 }
 
-const briefFor = async (tend: Tend, ticket: Briefed): Promise<{ readonly kind: "brief"; readonly brief: string } | { readonly kind: "refused"; readonly why: string }> => {
-  const read = await blobText(tend, ticket.blob).then(
-    (said) => briefOf(ticket.title, ticket.path, said),
-    (error: unknown) => ({ kind: "too long", why: error instanceof Error ? error.message : String(error) }) as const,
-  )
-  return read.kind === "brief" ? read : { kind: "refused", why: read.why }
+const answered = async (tend: Tend, path: string, blob: string, n: number, at: number, tried: Tried): Promise<void> => {
+  const value = keptOf(path, blob, n, at, tried)
+  if (value !== null) await tend.store.update(startKey(path, blob, n), () => value)
 }
+
+type Made = { readonly kind: "brief"; readonly brief: string } | { readonly kind: "too long"; readonly why: string } | { readonly kind: "unread" }
+
+const briefFor = (tend: Tend, ticket: Briefed): Promise<Made> =>
+  blobText(tend, ticket.blob).then(
+    (said) => briefOf(ticket.title, ticket.path, said),
+    (): Made => ({ kind: "unread" }),
+  )
 
 export type Briefed = { readonly path: string; readonly blob: string; readonly title: string }
 
-export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keeper: TendyId): Promise<Answer> => {
+export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keeper: TendyId): Promise<Tried> => {
   const brief = await briefFor(tend, ticket)
-  if (brief.kind === "refused") return refused("invalid", brief.why)
-  return tend.startHanded({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), from: "brief" }, [BUILDER_PART])
+  if (brief.kind === "unread") return brief
+  if (brief.kind === "too long") return { kind: "refused", by: "upkeep", why: brief.why }
+  const answer = await tend.startHanded({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), from: "brief" }, [BUILDER_PART])
+  const started = valueOf(answer, "started", text)
+  if (started.kind === "value") return { kind: "started", tendy: started.value }
+  return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer) }
 }
 
-const startOn = async (tend: Tend, one: Seen, n: number, keeper: TendyId, at: number): Promise<void> => {
+const startOn = async (tend: Tend, one: Seen, n: number, keeper: TendyId, at: number): Promise<Tried> => {
   const { path, blob } = one.ticket
-  await answered(tend, path, blob, n, at, await briefedStart(tend, { path, blob, title: titleOf(one.ticket) }, n, keeper))
+  const tried = await briefedStart(tend, { path, blob, title: titleOf(one.ticket) }, n, keeper)
+  await answered(tend, path, blob, n, at, tried)
+  return tried
 }
 
-type Step = "started" | "skipped"
+type Step = "started" | "skipped" | "Tend refused"
+
+const stepOf = (tried: Tried): Step => {
+  if (tried.kind === "refused" && tried.by === "tend") return "Tend refused"
+  return tried.kind === "started" ? "started" : "skipped"
+}
 
 const stepOn = async (tend: Tend, desk: Desk, one: Seen, keeper: TendyId): Promise<Step> => {
   const { path, blob } = one.ticket
@@ -98,8 +114,7 @@ const stepOn = async (tend: Tend, desk: Desk, one: Seen, keeper: TendyId): Promi
   if (mine === undefined && pending.length > 0) return "skipped"
   const n = mine === undefined ? starts.reduce((most, start) => Math.max(most, start.n), 0) + 1 : mine.n
   if (mine === undefined && !(await claimed(tend, path, blob, n, keeper, desk.now))) return "skipped"
-  await startOn(tend, one, n, keeper, desk.now)
-  return "started"
+  return stepOf(await startOn(tend, one, n, keeper, desk.now))
 }
 
 const buildingCount = (desk: Desk): number => {
@@ -108,12 +123,14 @@ const buildingCount = (desk: Desk): number => {
 }
 
 const started = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
+  if (tendWaits(desk.builds, desk.now) !== null) return
   const ready = readyInOrder(desk.seen, desk.asked, workedOf(desk.builds, desk.builder), desk.builds, desk.now)
-  const left = { slots: BUILDERS_AT_MOST - buildingCount(desk) }
+  const left = { slots: BUILDERS_AT_MOST - buildingCount(desk), stopped: false }
   for (const one of ready) {
-    if (left.slots <= 0) return
+    if (left.slots <= 0 || left.stopped) return
     const step = await stepOn(tend, desk, one, keeper)
     if (step === "started") left.slots -= 1
+    if (step === "Tend refused") left.stopped = true
   }
 }
 
