@@ -213,6 +213,7 @@ export type Tendies = {
   data(): Data
   follow(signal: AbortSignal): Promise<void>
   cut(): readonly Cut[]
+  cutFromConversations(): Promise<number>
   revive(tendy: TendyId): Promise<Revived>
   release(tendy: TendyId): Promise<void>
   atWork(): number
@@ -2394,6 +2395,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], homesAway: homesAway(), machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
+    cutFromConversations: async () => 0,
     revive,
     release,
     atWork,

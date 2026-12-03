@@ -4634,6 +4634,87 @@ describe("a turn cut off by a restart", () => {
     await third.stop()
     expect([whileCut, beforeRevive, revived, later]).toEqual([0, 0, 1, [1, { kind: "untouched" }]])
   })
+
+  const OLDER = new Date(FAKE_START - 9 * 60_000).toISOString()
+
+  const putBackResting = async (fake: FakeWorld, record: { readonly [field: string]: Json }, tendy: TendyId): Promise<void> => {
+    const writer = await stateWriter(fake.world)
+    await writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, { ...record, turn: { kind: "resting", since: OLDER } }]]))
+    await writer.close()
+  }
+
+  test("a record put back as resting while its conversation shows a turn opened after it is made cut at the start, and the revive tells it once to continue", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await named(first, tendy)
+    const record = recordOf(first, tendy)
+    await first.stop()
+    await putBackResting(fake, record, tendy)
+    const again = await bench(fake)
+    const before = [again.roster.state(tendy).kind, again.roster.cut().length]
+    const corrected = await again.roster.cutFromConversations()
+    const cut = again.roster.cut().map((one) => [one.tendy, one.since])
+    const state = again.roster.state(tendy).kind
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const revived = await again.roster.revive(tendy)
+    await rested(again, tendy)
+    const told = texts(again)
+    const twice = await again.roster.cutFromConversations()
+    await again.stop()
+    expect([before, corrected, cut, state, revived, told, twice]).toEqual([["idle", 0], 1, [[tendy, new Date(FAKE_START).toISOString()]], "stoppedByDaemon", { kind: "revived" }, [CONTINUED], 0])
+  })
+
+  test("a record put back as resting whose conversation shows the person stopped the turn is left alone and hears nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurnOf(fake, OPEN, STILL_RUNNING)
+    first.program.refuseStop("the program is mid-call")
+    await first.roster.stop(tendy, PERSON)
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "resting")
+    await rested(first, tendy)
+    const record = recordOf(first, tendy)
+    await first.stop()
+    await putBackResting(fake, record, tendy)
+    const again = await bench(fake)
+    const corrected = await again.roster.cutFromConversations()
+    const seen = [corrected, again.roster.cut(), again.roster.state(tendy).kind, again.program.launches().length, texts(again)]
+    await again.stop()
+    expect(seen).toEqual([0, [], "idle", 0, []])
+  })
+
+  test("a Tendy left cut and not revived is offered Continue, and the press launches it and tells it once to continue", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await named(first, tendy)
+    const record = recordOf(first, tendy)
+    await first.stop()
+    await putBackResting(fake, record, tendy)
+    const again = await bench(fake)
+    await again.roster.cutFromConversations()
+    const state = again.roster.state(tendy).kind
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const carried = await again.roster.carryOn(tendy, PERSON)
+    await rested(again, tendy)
+    const seen = [state, kindOf(carried), again.program.launches().length, texts(again)]
+    await again.stop()
+    expect(seen).toEqual(["stoppedByDaemon", "done", 1, [CONTINUED]])
+  })
+
+  test("a resting record whose conversation shows nothing after it is not written and not cut", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    first.program.play([{ kind: "say", text: "on it" }])
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await rested(first, tendy)
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "resting")
+    await first.stop()
+    const again = await bench(fake)
+    const was = recordOf(again, tendy)
+    const corrected = await again.roster.cutFromConversations()
+    const seen = [corrected, again.roster.cut(), recordOf(again, tendy) === was]
+    await again.stop()
+    expect(seen).toEqual([0, [], true])
+  })
 })
 
 describe("an interrupted turn, offered and carried on (from conversation-host.ts's continuationStop and continue)", () => {
