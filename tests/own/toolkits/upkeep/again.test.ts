@@ -127,4 +127,42 @@ describe("a trouble reported again from a build that carries the fix of its done
     await a.g.advance(2 * MINUTE)
     expect([unknown.filter((one) => one.key === key), (await a.next()).filter((one) => one.key === key)]).toEqual([[], []])
   })
+
+  test("a build named by another machine as anything but a commit, HEAD or :/ and words, is an unknown build: nothing is handed and git is never asked about it", async () => {
+    const a = await again()
+    await a.reportedOn(a.reporter("Bracken"), WITHOUT)
+    const key = (await a.next()).find((one) => one.kind === "trouble")?.key ?? ""
+    await a.keeper.call("upkeep.ticket", { ticket: HANDLES, trouble: key })
+    const probes = ["HEAD", ":/UPK-516"]
+    probes.forEach((probe) => a.g.world.processes.scriptArgs("git", ["-C", a.checkout, "log", "--format=%H\x1f%ct", `^${probe}`], { kind: "ends", output: said("") }))
+    const sedge = await a.reporterOn("Sedge", "moss")
+    const at = "2026-01-06T08:00:00.000Z"
+    const facts = (builtFrom: string) => ({ tendy: String(sedge.caller.kind === "tendy" ? sedge.caller.who.tendy : ""), name: "Sedge", role: "builder", garden: String(a.g.home), gardenWords: "Shed", machine: "moss", build: "garden.1", builtFrom, runsOn: null, calls: [], after: null })
+    const filing = (builtFrom: string) => ({ ...filed, at, facts: facts(builtFrom) })
+    const shelf = { life: "a moss life", revision: 1, kept: [{ revision: 1, key, title: filed.title, count: 2, firstAt: at, lastAt: at, latest: filing("HEAD"), earlier: [filing(":/UPK-516")] }] }
+    await sedge.call("upkeep.seed", { key: "reports", value: JSON.stringify(shelf) })
+    await a.g.advance(2 * MINUTE)
+    const asked = a.ran().filter((args) => args[0] === "log" && probes.some((probe) => args.includes(`^${probe}`)))
+    expect([(await a.next()).filter((one) => one.key === key), asked]).toEqual([[], []])
+  })
+
+  test("one upkeep.next asks git about the landed commits once, whatever the number of builds reported from, and once per build whether it holds them", async () => {
+    const a = await again()
+    const bracken = a.reporter("Bracken")
+    const builds = [WITHOUT, WITH, "5555555555555555555555555555555555555555"]
+    const titles = ["The big pot slips", "The rim chips"]
+    for (const from of builds) {
+      a.g.built(built(from))
+      for (const title of titles) await bracken.call("upkeep.report", { ...filed, title })
+    }
+    await a.g.advance(MINUTE)
+    const [first, second] = (await a.next()).filter((one) => one.kind === "trouble").map((one) => one.key)
+    await a.keeper.call("upkeep.ticket", { ticket: HANDLES, trouble: first ?? "" })
+    await a.keeper.call("upkeep.ticket", { ticket: "backlog/fern-pots/issues/09-rims.md", trouble: second ?? "" })
+    await a.next()
+    const before = a.ran().length
+    await a.next()
+    const asked = a.ran().slice(before)
+    expect([asked.filter((args) => args[0] === "cat-file" && args[1] === "--batch-check").length, asked.filter((args) => args[0] === "log" && args[1] === "--format=%H\x1f%ct").map((args) => args[2]).sort()]).toEqual([1, builds.map((from) => `^${from}`).sort()])
+  })
 })
