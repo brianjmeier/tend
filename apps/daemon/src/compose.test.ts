@@ -60,7 +60,7 @@ import { startRelay } from "../../relay/src/program"
 import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeClients, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
-import { worktrees } from "./worktrees/index"
+import { SWEEP_HELD, worktrees } from "./worktrees/index"
 import { HIDDEN_ANSWER, IN_THEIR_WORDS } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
@@ -10914,6 +10914,46 @@ describe("the daemon's start, measured, through its socket", () => {
     expect((await startOnce(newer)).filter((line) => line === said)).toEqual([said])
     expect((await startOnce(newer)).filter((line) => line.startsWith("Kept the state document"))).toEqual([])
     expect(JSON.parse(await readFile(`${beforeSlotOf(`${under}/state`, older)}/state.json`, "utf8")).build).toBe(older)
+  })
+
+  test("a start that set the state aside says so, gives up no worktree and says that once; the next whole start gives up a gone Tendy's worktree and names it", async () => {
+    const world = helperStandIn(realWorld())
+    const under = await scratch()
+    const repo = fakeRepo()
+    const shed = parseRemote("ssh://git.example/o/shed.git") as Remote
+    repo.serve(shed)
+    const root = `${under}/worktrees`
+    const startOnce = async (until: (lines: readonly string[]) => boolean): Promise<readonly string[]> => {
+      const watched = diagnosed(world)
+      const runtime = createDaemonRuntime()
+      running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo, worktrees: root, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: watched.diagnostics }))
+      for (let tries = 0; tries < 500 && !until(watched.lines); tries += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+      await runtime.dispose()
+      return watched.lines
+    }
+    const owners = async (): Promise<readonly TendyId[]> => {
+      const trees = worktrees(repo, world.files, root)
+      if ("kind" in trees) throw new Error(trees.why)
+      const held = await trees.held()
+      if (held.kind !== "held") throw new Error(JSON.stringify(held))
+      return held.held.map((one) => one.owner)
+    }
+    await startOnce(() => true)
+    for (const name of ["state.json", "state.json.1", "state.json.2", "state.json.3"]) await writeFile(`${under}/state/${name}`, "")
+    const fern = TendyId.spelled("t-fern")
+    const trees = worktrees(repo, world.files, root)
+    if ("kind" in trees) throw new Error(trees.why)
+    const out = await trees.checkout(fern, { remote: shed, branch: parseBranch("fern-work") as Branch }, null)
+    if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
+
+    const aside = await startOnce(() => true)
+    expect(aside.filter((line) => line.startsWith("Set aside the state")).map((line) => line.endsWith("and started on an empty document instead, as no older copy could be read."))).toEqual([true])
+    expect(aside.filter((line) => line === SWEEP_HELD)).toEqual([SWEEP_HELD])
+    expect(await owners()).toEqual([fern])
+
+    const removed = `Removed the worktree ${out.worktree.at} of t-fern, who is not on the roster.`
+    const whole = await startOnce((lines) => lines.includes(removed))
+    expect([whole.filter((line) => line === removed || line === SWEEP_HELD || line.startsWith("Set aside the state")), await owners()]).toEqual([[removed], []])
   })
 
   test("a start refused while the roster opens is stamped as far as the Tendies", async () => {

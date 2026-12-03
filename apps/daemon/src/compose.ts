@@ -488,7 +488,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const roster = opening.tendies
   await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
-  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, diagnostics.log, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)

@@ -239,7 +239,7 @@ describe("worktrees", () => {
     }
     const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     fake.touch(held.at)
-    const sweeping = sweepEvery(kept, () => [], clock, (what, error) => reports.push(`${what}: ${String(error)}`), stop.signal)
+    const sweeping = sweepEvery(kept, () => [], clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, stop.signal)
     await settle()
     tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
     const afterFirst = (await heldBy(kept)).map((one) => one.owner)
@@ -255,6 +255,29 @@ describe("worktrees", () => {
     expect([SWEEP_EVERY_MS, afterFirst, beforeHour, afterHour]).toEqual([3_600_000, [ash, birch], [ash, birch], [ash]])
     const said = `the worktree ${held.at} of t-ash was kept: Error: ${held.at} has changes that are not committed`
     expect(reports).toEqual([said, said])
+  })
+
+  test("the sweep logs one line for each worktree it removes or archives, beside the report of one it kept", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
+    fake.commit(ahead.at)
+    fake.touch(dirty.at)
+    const logged: string[] = []
+    const reports: string[] = []
+    const stop = new AbortController()
+    const sweeping = sweepEvery(kept, () => [], manualClock(FAKE_START), (what) => reports.push(what), (entry) => logged.push(`${entry.kind} ${entry.reason} ${entry.subject}: ${entry.words}`), stop.signal)
+    for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
+    stop.abort()
+    await sweeping
+
+    expect(logged).toEqual([
+      `worktree removed ${clean.at}: Removed the worktree ${clean.at} of t-ash, who is not on the roster.`,
+      `worktree archived ${ahead.at}: Archived the commits of the worktree ${ahead.at} of t-birch, who is not on the roster, to refs/tend/archive/t-birch/birch-work, and removed it.`,
+    ])
+    expect(reports).toEqual([`the worktree ${dirty.at} of t-cedar was kept`])
   })
 
   test("a sweep whose reading checkouts cannot be listed still gives up the worktrees of owners that are not live, and answers why", async () => {
@@ -276,7 +299,7 @@ describe("worktrees", () => {
     const settle = async (): Promise<void> => {
       for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
     }
-    const sweeping = sweepEvery(kept, () => [], clock, (what, error) => reports.push(`${what}: ${String(error)}`), stop.signal)
+    const sweeping = sweepEvery(kept, () => [], clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, stop.signal)
     await settle()
     broken = false
     clock.advance(SWEEP_EVERY_MS)

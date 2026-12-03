@@ -1,6 +1,7 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { signedOutWords, type Remote, type Repo, type RepoFault, type Worktree } from "../../../../packages/repo/src/index"
 import { parseRefName, sleep, thrownWords, type Branch, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
+import type { Diagnostics } from "../diagnostics/index"
 import type { Report } from "../scope/task"
 
 export type CheckoutSpec = { readonly remote: Remote; readonly branch: Branch }
@@ -238,7 +239,9 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   return { checkout, release, archive, giveUp, held, sweep, read, unread }
 }
 
-export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, live: () => readonly TendyId[], clock: Timers, report: Report, signal: AbortSignal): Promise<void> => {
+export const SWEEP_HELD = "The worktree sweep gives nothing up until the daemon starts again: the state was set aside, so a Tendy missing from it may not be gone."
+
+export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, live: () => readonly TendyId[], clock: Timers, report: Report, log: Diagnostics["log"], signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
     const answer = await kept.sweep(live, signal).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind !== "swept") report("sweeping worktrees", new Error(faultWords(answer)))
