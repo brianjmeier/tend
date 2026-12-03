@@ -1,6 +1,7 @@
 import { BuildId, newerBuild, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Files, Lock, World } from "../../../../packages/world/src/index"
 import {
+  ASIDE,
   KEPT,
   asideFolder,
   copyDocument,
@@ -231,11 +232,20 @@ const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Boote
   return { kind: "fallen", started: { kind: "empty" }, booted: null }
 }
 
+const heldStateBefore = async (files: Files, dir: string): Promise<boolean> =>
+  (await files.list(dir)).some((path) => {
+    const name = path.slice(dir.length + 1)
+    return name.startsWith(BEFORE_SLOT) || name.startsWith(ASIDE)
+  })
+
 const lostOf = async (world: Place, dir: string, found: Extract<Found, { readonly kind: "found" }>): Promise<Lost | null> => {
-  if (found.unreadable.length === 0) return null
-  const folder = await asideFolder(world.files, dir, world.clock.now())
-  for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
-  return { kind: "unreadable", folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)) }
+  if (found.unreadable.length > 0) {
+    const folder = await asideFolder(world.files, dir, world.clock.now())
+    for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
+    return { kind: "unreadable", folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)) }
+  }
+  if (found.booted === null && (await heldStateBefore(world.files, dir))) return { kind: "missing", folder: dir }
+  return null
 }
 
 const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {

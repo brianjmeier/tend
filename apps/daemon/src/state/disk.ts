@@ -126,13 +126,15 @@ export const setAside = async (files: Files, dir: string, aside: string, unreada
   await files.remove(documentPath(dir, unreadable.generation))
 }
 
+export const ASIDE = "aside-"
+
 export const asideFolder = async (files: Files, dir: string, now: number): Promise<string> => {
   const stamp = stampOf(now).replaceAll(":", "-")
-  let path = `${dir}/aside-${stamp}`
+  let path = `${dir}/${ASIDE}${stamp}`
   let tries = 1
   while ((await files.kind(path)).kind !== "missing") {
     tries += 1
-    path = `${dir}/aside-${stamp}-${tries}`
+    path = `${dir}/${ASIDE}${stamp}-${tries}`
   }
   return path
 }
