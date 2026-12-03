@@ -13678,12 +13678,16 @@ export default defineToolkit({
 
 import upkeep from "./toolkit"
 
+const FACTS = ["trouble:", "start:", "hold:", "first:"]
+
 const factsIn = async (tend: Tend) => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith("trouble:"))
+  const keys = (await tend.store.keys()).filter((key) => FACTS.some((prefix) => key.startsWith(prefix)))
   return Object.fromEntries(await Promise.all(keys.map(async (key) => [key, await tend.store.get(key)] as const)))
 }
 
-export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) } } }
+const seed = { says: "Keeps a fact as a test seeds it.", input: { key: "string", value: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => done("seeded", (await tend.store.put(input.key, JSON.parse(input.value))).kind) }
+
+export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) }, seed } }
 `
 
   const upkeepIn = async (folder: string): Promise<void> => {
@@ -13945,7 +13949,25 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     ])
   })
 
-  test("no read writes a kept fact on the daemon: links and drops stay byte for byte through every source, upkeep.next, upkeep.waiting and refused calls by the keeper, a keeper whose garden has another repository, another Tendy, a Tendy on devbox and the person", async () => {
+  const blobOf = (text: string): string => {
+    const bytes = new TextEncoder().encode(text)
+    return new Bun.CryptoHasher("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex")
+  }
+
+  const seededBuilds = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }, at: number): Promise<void> => {
+    const flicker = { path: FLICKER, blob: blobOf(ticketText("SL-01", "The lamp flickers on the shelf")) }
+    const hum = { path: HUM, blob: blobOf(ticketText("SL-02", "The lamp hums on the shelf")) }
+    const facts: readonly (readonly [string, Json])[] = [
+      [`start:${FLICKER}@${flicker.blob}#1`, { kind: "started", ...flicker, n: 1, at, tendy: "t-fennel" }],
+      [`start:${FLICKER}@${flicker.blob}#2`, { kind: "refused", ...flicker, n: 2, at, why: "the machine is busy" }],
+      [`start:${HUM}@${hum.blob}#1`, { kind: "claimed", ...hum, n: 1, at }],
+      [`hold:${HUM}@${hum.blob}`, { ...hum, tendy: "t-fennel", reason: "The spec names no lamp.", at }],
+      [`first:${FLICKER}`, { path: FLICKER, at }],
+    ]
+    await Promise.all(facts.map(([key, value]) => keeper.call("seed", { key, value: JSON.stringify(value) })))
+  }
+
+  test("no read writes a kept fact on the daemon: links, drops, starts, holds and presses stay byte for byte through every source, upkeep.next, upkeep.waiting and refused calls by the keeper, a keeper whose garden has another repository, another Tendy, a Tendy on devbox and the person", async () => {
     const b = await keeperBench("on")
     await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
     await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The moon is too bright", tried: "I looked up.", happened: "It was bright.", expected: "Less moon.", evidence: [] } })
@@ -13955,6 +13977,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await keeper.call("ticket", { ticket: FLICKER, trouble: nth(keys, 0) })
     await keeper.call("drop", { trouble: nth(keys, 1), why: "not Tend's to fix" })
     await keeper.call("ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] })
+    await seededBuilds(keeper, Date.parse("2026-01-05T09:00:00Z"))
     const seeded = await b.kept(keeper)
     const lead = TendyId.spelled(fieldOf(Reflect.get(Object(await rpcAnswer(b.pair.home, "tendies.start", b.pair.home.app, { name: null, role: "builder", parent: b.root, brief: "", machine: "local", route: null, once: null })), "done"), "started"))
     await rpc(b.pair.home, "settings.write", b.pair.home.app, { tendy: lead, id: "repository", path: [], value: await backlogRemote(await scratch(), [HUM]) })
@@ -13971,6 +13994,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
       ["upkeep.join", { ticket: FLICKER, into: "backlog/shelf-lamp/issues/09-gone.md" }],
       ["upkeep.ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] }],
       ["upkeep.drop", { trouble: nth(keys, 0), why: "x" }],
+      ["upkeep.first", { ticket: FLICKER }],
     ]
     const asEach = async (daemon: Daemon, token: string | null) => Promise.all(calls.map(([call, input]) => rpcAnswer(daemon, "tools.call", token, { call, input })))
     const byKeeper = await Promise.all(calls.map(([call, input]) => keeper.call(call.slice("upkeep.".length), input)))
@@ -13981,11 +14005,11 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (rows) => rows.some((row) => row.group === "Waits on you"))
     const after = await b.kept(keeper)
     await b.pair.stop()
-    expect(byKeeper.map((one) => one.kind)).toEqual(["done", "done", "refused", "refused", "refused", "refused", "refused", "refused"])
-    expect([handedOf(elsewhereRead).some((one) => one.ticket === HUM), byElsewhere.map((one) => one.kind)]).toEqual([true, ["done", "done", "refused", "refused", "refused", "refused", "done", "refused"]])
+    expect(byKeeper.map((one) => one.kind)).toEqual(["done", "done", "refused", "refused", "refused", "refused", "refused", "refused", "refused"])
+    expect([handedOf(elsewhereRead).some((one) => one.ticket === HUM), byElsewhere.map((one) => one.kind)]).toEqual([true, ["done", "done", "refused", "refused", "refused", "refused", "done", "refused", "refused"]])
     expect([...byOther, ...byFar].filter((one) => one.kind !== "refused")).toEqual([])
     expect(byPerson.map((one) => one.status)).toEqual(calls.map(() => 401))
-    expect(Object.keys(Object(seeded)).length).toBe(2)
+    expect(Object.keys(Object(seeded)).length).toBe(7)
     expect(JSON.stringify(after)).toBe(JSON.stringify(seeded))
   })
 })
