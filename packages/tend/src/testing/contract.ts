@@ -37,6 +37,7 @@ import {
   type Ruling,
   type SupervisorDeclaration,
   type Tend,
+  type StartAsked,
   type TendyId,
   type Toolkit,
   type ToolkitDeclaration,
@@ -3321,9 +3322,28 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
   })
 }
 
-export type MakeReadingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => { readonly home: TendyId; wear(role: string): Tend | Promise<Tend> } | Promise<{ readonly home: TendyId; wear(role: string): Tend | Promise<Tend> }>
+type ReadingBench = { readonly home: TendyId; wear(role: string): Tend | Promise<Tend>; tendOf(tendy: TendyId): Tend | Promise<Tend> }
+
+export type MakeReadingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => ReadingBench | Promise<ReadingBench>
 
 export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
+  describe("a Tendy moves a Tendy one level down in its garden", () => {
+    test("garden.move gives Fern, one level down, Moss for its garden; Sorrel, two levels down, is refused in the words garden.rename gives", async () => {
+      const b = await make([garden], [plain("lead", []), plain("planner", [])])
+      const lead = await b.wear("lead")
+      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
+      const fern = startedBy(await lead.start(under(actsFor(lead.caller), "Fern")))
+      const moss = startedBy(await lead.start(under(actsFor(lead.caller), "Moss")))
+      if (fern === null || moss === null) throw new Error("the lead started no planner")
+      const sorrel = startedBy(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
+      const outOfReach = await lead.call("garden.move", { of: "Sorrel", to: "Moss" })
+      const renaming = await lead.call("garden.rename", { of: "Sorrel", name: "Sorrel" })
+      const moved = await lead.call("garden.move", { of: "Fern", to: "Moss" })
+      expect([sorrel === null, outOfReach, moved, getTendy(lead.roster(), fern)?.parent]).toEqual([false, renaming, done("parent", moss), moss])
+    })
+  })
+
+
   describe("a supervisor reads what every role reads, for the Tendy it covers", () => {
     test("garden.peers and garden.archived answer a supervisor what they answer the Tendy it covers, and not the whole roster or the garden that Tendy stands in", async () => {
       const read: Json[] = []

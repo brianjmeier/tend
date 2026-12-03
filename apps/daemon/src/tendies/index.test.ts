@@ -3434,7 +3434,7 @@ describe("the person gives a Tendy a new parent", () => {
     await again.stop()
   })
 
-  test("only the person moves a Tendy; Home's Tendy, a helper, an ended one, one never seen and one still starting are not moved; it goes under no Tendy inside its own garden, no helper, no ended or unknown Tendy and none on another machine; each says where it can go, and nothing is written", async () => {
+  test("the person and the Tendy whose garden it grows in move a Tendy, and a Tendy meets the same refusals; Home's Tendy, a helper, an ended one, one never seen and one still starting are not moved; it goes under no Tendy inside its own garden, no helper, no ended or unknown Tendy and none on another machine; each says where it can go, and nothing is written", async () => {
     const devbox = "devbox" as MachineId
     const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: helpedBySafety(REGISTRY), elsewhere: [far] })
@@ -3464,12 +3464,13 @@ describe("the person gives a Tendy a new parent", () => {
       await b.roster.adopt({ tendy: child, parent: gone }, PERSON),
       await b.roster.adopt({ tendy: child, parent: TendyId.spelled("t-nobody") }, PERSON),
       await b.roster.adopt({ tendy: child, parent: far.id }, PERSON),
+      await b.roster.adopt({ tendy: child, parent: far.id }, { kind: "tendy", tendy }),
     ]
     const where = `give ${childName} Home or a Tendy outside its own garden`
     expect([refusalOf(stillStarting), ...answers.map(refusalOf)]).toEqual([
       ["invalid", `${freshName} is still starting: give it a new parent once it has started`],
-      ["denied", `${own} is given a new parent by the person alone`],
-      ["denied", `${own} is given a new parent by the person alone`],
+      ["denied", `${own} may be moved by the person or by ${nameIn(b, home)}, the Tendy whose garden it grows in`],
+      ["denied", `${own} may be moved by the person or by ${nameIn(b, home)}, the Tendy whose garden it grows in`],
       ["denied", "Home's Tendy grows in no garden: Home is the root garden"],
       ["denied", `${helperName} is a helper of safety-review and stands under the Tendy it helps judge: it is not moved`],
       ["gone", `${endedName} has ended`],
@@ -3479,6 +3480,7 @@ describe("the person gives a Tendy a new parent", () => {
       ["invalid", `${helperName} is a helper of safety-review, and a helper has no Tendies under it: ${where}`],
       ["gone", `${endedName} has ended: ${where}`],
       ["unknown", `${childName} was given a parent local has never seen: ${where}`],
+      ["invalid", `Sorrel is on devbox, and moving a Tendy to a garden on another machine is not built: give ${childName} a parent on local`],
       ["invalid", `Sorrel is on devbox, and moving a Tendy to a garden on another machine is not built: give ${childName} a parent on local`],
     ])
     expect([b.writer.doc().revision, lineView(b).map((one) => one[3])]).toEqual([revision, [null, home, tendy, child, home, home]])
