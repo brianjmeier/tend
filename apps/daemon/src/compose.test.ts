@@ -112,6 +112,7 @@ const folders: string[] = []
 const HOLDER = { pid: 1, words: "the compose test" }
 const UNTOLD: ThisMachine = { kind: "dialing", far: { kind: "not-told" } }
 const BUILD = BuildId.spelled("compose-test.1")
+const MADE_FROM = "5e7a9c1b3d5f70829a4b6c8d0e2f4a6b8c0d2e4f"
 
 const diagnosed = (world: Pick<World, "clock" | "gauges">) => {
   const lines: string[] = []
@@ -13669,7 +13670,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    here: { says: "This machine and its build.", input: {}, onlyReads: true, call: async (tend) => done("here", { machine: tend.machine, build: tend.build }) },
+    here: { says: "This machine, its build, and the commit that build was made from.", input: {}, onlyReads: true, call: async (tend) => done("here", { machine: tend.machine, build: tend.build, builtFrom: tend.builtFrom }) },
     atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, call: async (tend) => tend.onMachine("local", "facts.here", {}) },
     runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn]) as unknown as Json) },
     troubles: {
@@ -13709,14 +13710,14 @@ export default defineToolkit({
 
   const factsCall = async (pair: Severable, token: string, call: string): Promise<Json> => (await rpc(pair.far(), "tools.call", token, { call, input: {} })).body as Json
 
-  test("a toolkit's tool on devbox reads devbox and its build, and through tend.onMachine on local reads local and its build", async () => {
+  test("a toolkit's tool on devbox reads devbox, its build and the commit the build was made from, and through tend.onMachine on local reads local's", async () => {
     const { pair, farToken } = await factsPair()
     const here = await factsCall(pair, farToken, "facts.here")
     const atHome = await factsCall(pair, farToken, "facts.atHome")
     await pair.stop()
     expect([here, atHome]).toEqual([
-      { kind: "done", done: { here: { machine: "devbox", build: String(BUILD) } } },
-      { kind: "done", done: { here: { machine: "local", build: String(BUILD) } } },
+      { kind: "done", done: { here: { machine: "devbox", build: String(BUILD), builtFrom: { kind: "commit", commit: MADE_FROM } } } },
+      { kind: "done", done: { here: { machine: "local", build: String(BUILD), builtFrom: { kind: "commit", commit: MADE_FROM } } } },
     ])
   })
 

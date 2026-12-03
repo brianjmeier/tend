@@ -14,6 +14,8 @@ const BUN = "/opt/bun/bin/bun"
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["TMPDIR", "/tmp/someone"]] as const
 const ASKED: Asked = { repo: REPO, out: OUT, bun: BUN, dirty: false }
 const NAME = `${VERSION_PIN}+${FIXED_DIGEST}`
+const HEAD = "7a3f9c1e5b2d4086a1c3e5f7092b4d6f8a0c2e4b"
+const HEAD_ASKED = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]
 
 const said = (text: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(text), stderr: new TextEncoder().encode(code === 0 ? "" : text) })
 
@@ -27,6 +29,7 @@ const benched = async (porcelain: string): Promise<FakeWorld> => {
   bench.env.set("SECRET_TOKEN", "never handed on")
   bench.processes.scriptArgs("git", ["status", "--porcelain", "--untracked-files=all", "--", ...SOURCE_FOLDERS], { kind: "ends", output: said(porcelain) })
   await scriptedDigest(bench, REPO, BUN)
+  bench.processes.scriptArgs("git", HEAD_ASKED, { kind: "ends", output: said(`${HEAD}\n`) })
   await bench.files.writeAtomic(`${REPO}/roles/builder/index.ts`, encoded("export default 1\n"))
   await bench.files.writeAtomic(`${REPO}/roles/builder/index.test.ts`, encoded("test\n"))
   await bench.files.writeAtomic(`${REPO}/toolkits/shelf.ts`, encoded("export default 2\n"))
@@ -78,20 +81,21 @@ const RELAY_PATHS = RELAY_CARRIED.map(([path]) => path)
 
 const compileOf = (target: string, folder: string, build: string, sdk: string): Command => ({
   program: BUN,
-  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--outfile", `${OUT}/${build}/${folder}/tend-daemon`, `${REPO}/apps/daemon/src/tend-daemon.ts`],
+  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(HEAD)}`, "--outfile", `${OUT}/${build}/${folder}/tend-daemon`, `${REPO}/apps/daemon/src/tend-daemon.ts`],
   cwd: REPO,
   env: ENV,
   stdin: new Uint8Array(),
 })
 
 describe("the build command's plan", () => {
-  test("a clean tree is named for its version and source digest: one compile per machine, and the code folder's files with the tests left out", async () => {
+  test("a clean tree is named for its version and source digest and knows the commit it stands on: one compile per machine, each told that commit, and the code folder's files with the tests left out", async () => {
     const bench = await benched("")
     const sdk = await sdkOf(bench)
-    expect(await planOf(bench.world, ASKED)).toEqual({
+    expect<unknown>(await planOf(bench.world, ASKED)).toEqual({
       kind: "planned",
       plan: {
         build: BuildId.spelled(NAME),
+        commit: HEAD,
         at: `${OUT}/${NAME}`,
         compiles: [
           { folder: "macos-arm64", command: compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk) },
@@ -187,6 +191,13 @@ describe("the build command's plan", () => {
     expect(await pack(compiling(bench, null), ASKED)).toEqual({ kind: "refused", why })
   })
 
+  test("a checkout whose head git cannot name as a commit is refused in git's words before anything compiles", async () => {
+    const bench = await benched("")
+    bench.processes.scriptArgs("git", HEAD_ASKED, { kind: "ends", output: said("fatal: needed a single revision", 128) })
+    expect(await pack(compiling(bench, null), ASKED)).toEqual({ kind: "refused", why: "git rev-parse --verify --quiet HEAD^{commit} failed in /checkout: fatal: needed a single revision" })
+    expect(bench.processes.ran().map((one) => one.program).filter((program) => program === BUN || program === "tar")).toEqual([])
+  })
+
   test("a checkout git cannot name a tree in is refused in git's words", async () => {
     const bench = await benched("")
     bench.processes.scriptArgs("git", ["write-tree"], { kind: "ends", output: said("fatal: not a git repository", 128) })
@@ -195,7 +206,7 @@ describe("the build command's plan", () => {
 })
 
 describe("what the build command writes", () => {
-  test("both files, the code folder and a manifest naming the build and each file's size and sha256", async () => {
+  test("both files, the code folder and a manifest naming the build, the commit it was made from, and each file's size and sha256", async () => {
     const bench = await benched("")
     const answer = await pack(compiling(bench, null), ASKED)
     const at = `${OUT}/${NAME}`
@@ -213,7 +224,7 @@ describe("what the build command writes", () => {
       const bytes = await bench.files.read(`${at}/${system}.tar.gz`)
       return { system, path: `${system}.tar.gz`, bytes: bytes.length, sha256: sha256(bytes) }
     }))
-    const manifest = { build: BuildId.spelled(NAME), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
+    const manifest = { build: BuildId.spelled(NAME), commit: HEAD, files:files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
     expect(answer).toEqual({ kind: "packed", at, manifest, failed: [] })
     expect(JSON.parse(new TextDecoder().decode(await bench.files.read(`${at}/manifest.json`)))).toEqual(manifest)
     expect(await bench.files.read(`${at}/code/toolkits/shelf.ts`)).toEqual(encoded("export default 2\n"))
