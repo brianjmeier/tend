@@ -1,0 +1,122 @@
+import { defineRole, type Json, type Output, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import upkeep from "./index"
+
+export type Invented = { readonly path: string; readonly id: string | null; readonly status: string | null; readonly created: string; readonly title: string; readonly landed: string | null; readonly first: "fields" | "title" }
+
+const landedTicket = (folder: string, file: string, id: string | null, status: string | null, created: string, title: string, first: "fields" | "title", landed: string | null): Invented => ({ path: `backlog/${folder}/issues/${file}.md`, id, status, created, title, landed, first })
+
+const ticket = (folder: string, file: string, id: string | null, status: string | null, created: string, title: string, first: "fields" | "title"): Invented => landedTicket(folder, file, id, status, created, title, first, null)
+
+const SHELF = "shelf-lights"
+const BENCH = "moss-bench"
+const POTS = "fern-pots"
+
+export const LANDED_AFTER = "aaaa1111bbbb2222cccc3333dddd4444eeee5555"
+export const LANDED_BEFORE = "ffff6666aaaa7777bbbb8888cccc9999dddd0000"
+
+export const TICKETS: readonly Invented[] = [
+  ticket(SHELF, "01-dim-at-dusk", "SHL-01", "done", "2025-11-01", "The shelf lights dim at dusk", "fields"),
+  ticket(SHELF, "02-warm-white", "SHL-02", "done (built on o/shed)", "2025-11-02", "The shelf lights are warm white", "title"),
+  ticket(SHELF, "03-timer", "SHL-03", "done", "2025-11-03", "A timer turns the shelf off at night", "fields"),
+  ticket(SHELF, "04-switch-by-door", "SHL-04", "done", "2025-11-04", "A switch by the door", "title"),
+  ticket(SHELF, "05-no-flicker", "SHL-05", "done", "2025-11-05", "The lights do not flicker", "fields"),
+  ticket(SHELF, "06-cable-hidden", "SHL-06", "done", "2025-11-06", "The cable runs behind the shelf", "title"),
+  ticket(SHELF, "07-second-shelf", "SHL-07", "done", "2025-11-07", "The second shelf has lights too", "fields"),
+  ticket(SHELF, "08-brightness", "SHL-08", "done", "2025-11-08", "Brightness is set in steps", "title"),
+  ticket(SHELF, "09-spare-bulbs", "SHL-09", "done", "2025-11-09", "Spare bulbs sit in the drawer", "fields"),
+  ticket(SHELF, "10-dust-cover", "SHL-10", "done", "2025-11-10", "A cover keeps the dust off", "title"),
+  ticket(SHELF, "11-colour-names", "SHL-11", "done", "2025-11-11", "Each colour has a name", "fields"),
+  ticket(SHELF, "20-motion-sensor", "SHL-20", "ready-for-agent", "2025-12-20", "A motion sensor wakes the lights", "title"),
+  ticket(SHELF, "21-battery-backup", "SHL-21", "ready-for-agent (after the sensor)", "2025-12-21", "The lights keep a battery for power cuts", "fields"),
+  ticket(SHELF, "30-disco-mode", "SHL-30", "wontfix", "2025-12-01", "The lights blink in time to music", "title"),
+  ticket(SHELF, "31-voice", "SHL-31", "wontfix (for now)", "2025-12-02", "The lights answer to a voice", "fields"),
+  ticket(BENCH, "01-wood", "MOS-01", "ready-for-human", "2025-12-30", "Choose the wood for the bench", "title"),
+  ticket(BENCH, "02-colour", "MOS-02", "ready-for-human (Fern picks the stain)", "2026-01-02", "Choose the stain for the bench", "fields"),
+  ticket(BENCH, "03-wobble", "MOS-03", "needs-triage", "2026-01-03", "The bench wobbles on the left", "title"),
+  ticket(BENCH, "04-cushion", "MOS-04", "todo", "2026-01-04", "The bench gets a cushion", "fields"),
+  ticket(BENCH, "05-sanded", "MOS-05", "ready-for-agent", "2025-12-10", "The bench is sanded smooth", "title"),
+  ticket(BENCH, "06-legs", "MOS-06", "ready-for-agent", "2025-12-05", "The legs are cut to one height", "fields"),
+  ticket(BENCH, "08-armrest", "MOS-08", "proposed", "2026-01-01", "The bench has an armrest", "title"),
+  ticket(BENCH, "09-notes", null, null, "2025-12-15", "Notes on benches seen elsewhere", "fields"),
+  ticket(BENCH, "10-length", "MOS-10", "needs-info", "2025-12-18", "How long the bench should be", "title"),
+  ticket(BENCH, "11-moss", "MOS-11", "sleeping", "2025-12-19", "Moss grows on the bench", "fields"),
+  ticket(POTS, "03-drainage", "POT-03", "in-review", "2025-12-28", "The pots drain through the bottom", "title"),
+  ticket(POTS, "04-saucers", "POT-04", "in-review", "2026-01-02", "Each pot sits on a saucer", "fields"),
+  ticket(POTS, "05-labels", "POT-05", "doing (the labels are printed)", "2025-12-22", "Each pot has a label", "title"),
+  ticket(POTS, "06-glaze", "POT-06", "in-progress", "2025-12-23", "The pots are glazed inside", "fields"),
+  ticket(POTS, "07-stack", "POT-07", "built — evidence below", "2025-12-24", "The pots stack when empty", "title"),
+  landedTicket(POTS, "08-handles", "POT-08", "done", "2025-12-26", "The big pots have handles", "fields", LANDED_AFTER),
+  landedTicket(POTS, "09-rims", "POT-09", "done", "2025-12-27", "The rims are rounded", "title", LANDED_BEFORE),
+]
+
+export const README_ORDER = [`backlog/${SHELF}/issues/20-motion-sensor.md`, `backlog/${SHELF}/issues/21-battery-backup.md`, `backlog/${BENCH}/issues/01-wood.md`]
+
+export const textOf = (one: Invented): string => {
+  const fields = [one.id === null ? null : `ID: ${one.id}`, one.status === null ? null : `Status: ${one.status}`, "Type: task", `Created: ${one.created}`, one.landed === null ? null : `Landed: ${one.landed}`].filter((line) => line !== null)
+  const title = one.id === null || one.first === "fields" ? `# ${one.title}` : `# ${one.id} — ${one.title}`
+  const body = "## Why\n\nFern asked for it.\n\n## Comments\n\nStatus: done\n"
+  return one.first === "fields" ? `${fields.join("\n")}\n\n${title}\n\n${body}` : `${title}\n\n${fields.join("\n")}\n\n${body}`
+}
+
+export const readmeText = (paths: readonly string[]): string => `# Backlog\n\n| Ticket | Type | Status |\n| --- | --- | --- |\n${paths.map((path) => `| [A ticket](${path.slice("backlog/".length)}) | task | open |`).join("\n")}\n`
+
+const blobOf = (text: string): string => {
+  const hashed = Bun.hash.wyhash(text).toString(16).padStart(16, "0")
+  return `${hashed}${hashed}${hashed}`.slice(0, 40)
+}
+
+export type Repository = { readonly head: string; readonly files: ReadonlyMap<string, string> }
+
+export const repositoryOf = (head: string, tickets: readonly Invented[], order: readonly string[]): Repository => ({ head, files: new Map([["backlog/README.md", readmeText(order)], ...tickets.map((one) => [one.path, textOf(one)] as const)]) })
+
+const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+export const said = (stdout: string): Output => ({ exit: { kind: "code", code: 0 }, stdout: bytes(stdout), stderr: new Uint8Array() })
+
+export const failedWith = (stderr: string): Output => ({ exit: { kind: "code", code: 128 }, stdout: new Uint8Array(), stderr: bytes(stderr) })
+
+export type Commit = { readonly at: string; readonly message: string }
+
+const seconds = (at: string): number => Date.parse(at) / 1000
+
+export const KEEPER = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "upkeep.desk", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+export const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
+  return tend.caller.who.tendy
+}
+
+export type Row = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: string; readonly group: string }
+
+export type Board = { readonly from: string; readonly groups: readonly { readonly name: string; readonly waits: boolean }[]; readonly items: readonly Row[] }
+
+export const planted = () => {
+  const g: Garden = garden({ toolkits: [upkeep], roles: [KEEPER] })
+  const keeper = idOf(g.wear("keeper"))
+  const checkout = `/worktrees/${keeper}`
+  const at = (args: readonly string[]) => ["-C", checkout, ...args]
+  const serve = (repository: Repository, commits: readonly Commit[], after: readonly Commit[]) => {
+    const blobs = [...repository.files].map(([path, text]) => ({ path, text, blob: blobOf(text) }))
+    g.world.processes.scriptArgs("git", at(["rev-parse"]), { kind: "ends", output: said(`${repository.head}\n`) })
+    g.world.processes.scriptArgs("git", at(["ls-tree"]), { kind: "ends", output: said(blobs.map((one) => `100644 blob ${one.blob}\t${one.path}\0`).join("")) })
+    g.world.processes.scriptArgs("git", at(["cat-file"]), { kind: "ends", output: said(blobs.map((one) => `${one.blob} blob ${bytes(one.text).length}\n${one.text}\n`).join("")) })
+    g.world.processes.scriptArgs("git", at(["log", repository.head]), { kind: "ends", output: said(commits.map((one) => `\x1e${seconds(one.at)}\x1f${one.message}\n`).join("")) })
+    g.world.processes.scriptArgs("git", at(["log", "--format=%H\x1f%ct"]), { kind: "ends", output: said(after.map((one) => `${one.message}\x1f${seconds(one.at)}\n`).join("")) })
+    return new Map(blobs.map((one) => [one.blob, one.path]))
+  }
+  const ran = () => g.world.processes.ran().filter((one) => one.program === "git").map((one) => one.args.slice(2))
+  const asked = () => g.world.processes.ran().filter((one) => one.args[2] === "cat-file").map((one) => new TextDecoder().decode(one.stdin).trim().split("\n"))
+  const board = async (): Promise<Board> => {
+    await g.advance(60_000)
+    const read = g.reading(keeper, "upkeep.backlog", {})
+    if (read === null || read.kind !== "read") throw new Error(`the backlog was not read: ${JSON.stringify(read)}`)
+    return read.value as unknown as Board
+  }
+  const failure = async (): Promise<Json> => {
+    await g.advance(60_000)
+    return g.reading(keeper, "upkeep.backlog", {}) as unknown as Json
+  }
+  return { g, keeper, checkout, serve, ran, asked, board, failure }
+}

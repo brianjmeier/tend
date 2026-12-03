@@ -1,6 +1,7 @@
-import { defineToolkit, done, gardenCalled, getTendy, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
+import { defineToolkit, done, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
 
 import { CALLS_KEPT, EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
+import { backlogOf } from "./backlog"
 import { afterOf, foldOf } from "./fold"
 import type { Call, Facts, Words } from "./record"
 import { reportsOf } from "./reports"
@@ -8,6 +9,8 @@ import { file, since } from "./shelf"
 import { blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
+
+const DESK = ['root = Stack("stack", [head, backlog, talk])', "head = Head([strips])", "strips = Strips()", 'backlog = Columns("backlog")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
 
 const FIELDS = ["title", "tried", "happened", "expected"] as const
 
@@ -105,6 +108,7 @@ export default defineToolkit({
   listens: [],
   publishes: {
     reports: { shape: "list", every: MINUTE, read: reportsOf },
+    backlog: { shape: "list", every: MINUTE, params: [], read: backlogOf },
   },
   base: true,
   supervises: null,
@@ -112,6 +116,16 @@ export default defineToolkit({
   skills: [],
   components: {
     reports: [{ id: "reports", title: REPORTS_FROM, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],
+    desk: {
+      params: [],
+      regions: [
+        { id: "backlog", title: "Backlog", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("upkeep.backlog") },
+        { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+      ],
+      template: DESK,
+    },
   },
   ended: async () => {},
 })

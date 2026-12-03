@@ -1,0 +1,139 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole } from "tend"
+import { garden } from "tend/testing"
+
+import { NO_CHECKOUT, mainUnreadWords } from "./backlog"
+import { failedWith, idOf, LANDED_AFTER, LANDED_BEFORE, planted, README_ORDER, repositoryOf, TICKETS, textOf, type Board, type Commit } from "./fixtures"
+import upkeep from "./index"
+
+const HEAD = "0123456789abcdef0123456789abcdef01234567"
+
+const NEXT = "89abcdef0123456789abcdef0123456789abcdef"
+
+const NAMING: readonly Commit[] = [
+  { at: "2026-01-05T07:00:00Z", message: "chore(pots): POT-030 is another ticket" },
+  { at: "2026-01-05T06:00:00Z", message: "fix(pots): the pots drain through the bottom (POT-03)" },
+  { at: "2025-12-30T10:00:00Z", message: "feat(pots): saucers, before POT-04 was filed" },
+]
+
+const AFTER_THE_BUILD: readonly Commit[] = [{ at: "2026-01-04T09:00:00Z", message: LANDED_AFTER }]
+
+const served = () => {
+  const planting = planted()
+  planting.serve(repositoryOf(HEAD, TICKETS, README_ORDER), NAMING, AFTER_THE_BUILD)
+  return planting
+}
+
+const inGroup = (board: Board, group: string) => board.items.filter((row) => row.group === group).map((row) => [row.id, row.title, row.word, row.end])
+
+const RAW_ID = /\b[A-Z]{2,}-\d+\b/
+
+describe("upkeep.backlog reads every ticket on origin/main and groups them by who must act next", () => {
+  test("the groups come in order, the one that waits on the person first, and the list says what it holds in all", async () => {
+    const board = await served().board()
+    expect([board.from, board.groups, board.groups.map((group) => board.items.filter((row) => row.group === group.name).length)]).toEqual([
+      "main, as last fetched · 32 tickets · 12 done · 2 dropped",
+      [
+        { name: "Waits on you", waits: true },
+        { name: "Being built", waits: false },
+        { name: "Ready", waits: false },
+        { name: "Filed", waits: false },
+        { name: "Landed, not in your build", waits: false },
+        { name: "Latest done", waits: false },
+      ],
+      [2, 0, 4, 11, 1, 10],
+    ])
+  })
+
+  test("Waits on you holds what is the person's to do, in the README's order and then by age", async () => {
+    expect(inGroup(await served().board(), "Waits on you")).toEqual([
+      ["Moss bench 1", "Choose the wood for the bench", "Yours to do", "filed 6 days ago"],
+      ["Moss bench 2", "Choose the stain for the bench", "Yours to do", "filed 3 days ago"],
+    ])
+  })
+
+  test("Ready is in the README's order, then the oldest first, whatever words follow its status in brackets", async () => {
+    expect(inGroup(await served().board(), "Ready").map(([id]) => id)).toEqual(["Shelf lights 20", "Shelf lights 21", "Moss bench 6", "Moss bench 5"])
+  })
+
+  test("Filed holds what the keeper must look at: built and not landed, an unknown spelling, no status, and a ticket a commit on main names since it was filed", async () => {
+    expect(inGroup(await served().board(), "Filed")).toEqual([
+      ["Moss bench 9", "Notes on benches seen elsewhere", "Not looked at yet", "filed 21 days ago"],
+      ["Moss bench 10", "How long the bench should be", "Needs facts first", "filed 18 days ago"],
+      ["Moss bench 11", "Moss grows on the bench", "Its status cannot be read", "filed 17 days ago"],
+      ["Fern pots 5", "Each pot has a label", "Built, not landed; the keeper settles it", "filed 14 days ago"],
+      ["Fern pots 6", "The pots are glazed inside", "Built, not landed; the keeper settles it", "filed 13 days ago"],
+      ["Fern pots 7", "The pots stack when empty", "Built, not landed; the keeper settles it", "filed 12 days ago"],
+      ["Fern pots 3", "The pots drain through the bottom", "Landed 3 h ago, waits to be confirmed", "filed 8 days ago"],
+      ["Moss bench 8", "The bench has an armrest", "Not looked at yet", "filed 4 days ago"],
+      ["Fern pots 4", "Each pot sits on a saucer", "Built, not landed; the keeper settles it", "filed 3 days ago"],
+      ["Moss bench 3", "The bench wobbles on the left", "Not looked at yet", "filed 2 days ago"],
+      ["Moss bench 4", "The bench gets a cushion", "Not looked at yet", "filed yesterday"],
+    ])
+  })
+
+  test("a done ticket whose Landed commit the build's tag lacks shows under Landed with the commit's age; one the build holds is done", async () => {
+    const board = await served().board()
+    expect([inGroup(board, "Landed, not in your build"), inGroup(board, "Latest done").map(([id]) => id)]).toEqual([
+      [["Fern pots 8", "The big pots have handles", "Landed yesterday", "filed 10 days ago"]],
+      ["Fern pots 9", "Shelf lights 11", "Shelf lights 10", "Shelf lights 9", "Shelf lights 8", "Shelf lights 7", "Shelf lights 6", "Shelf lights 5", "Shelf lights 4", "Shelf lights 3"],
+    ])
+  })
+
+  test("no row draws a ticket's id, and its title is the title alone, from either header format", async () => {
+    const board = await served().board()
+    const drawn = board.items.flatMap((row) => [row.id, row.title, row.word ?? "", row.end])
+    expect([drawn.filter((words) => RAW_ID.test(words)), board.items.find((row) => row.id === "Shelf lights 20")?.title, board.items.find((row) => row.id === "Shelf lights 21")?.title]).toEqual([[], "A motion sensor wakes the lights", "The lights keep a battery for power cuts"])
+  })
+
+  test("it reads origin/main as last fetched, names commits that change more than the backlog, and asks the build's tag which landings it holds", async () => {
+    const { board, ran } = served()
+    await board()
+    expect(ran().slice(0, 5)).toEqual([
+      ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
+      ["ls-tree", "-r", "-z", HEAD, "--", "backlog"],
+      ["cat-file", "--batch"],
+      ["log", HEAD, "--since=2025-12-22T00:00:00Z", "--format=\x1e%ct\x1f%B", "--", ".", ":(exclude)backlog"],
+      ["log", "--format=%H\x1f%ct", LANDED_AFTER, LANDED_BEFORE, "^vgarden.1", "--"],
+    ])
+  })
+
+  test("a second read with main where it was runs one process and reads no ticket", async () => {
+    const { board, ran, asked } = served()
+    const first = await board()
+    const before = ran().length
+    const second = await board()
+    expect([ran().slice(before), asked().length, second.items]).toEqual([[["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]], 1, first.items])
+  })
+
+  test("the parsed headers survive a restart: after it, main moving with one ticket changed reads that ticket alone", async () => {
+    const { g, board, serve, asked } = served()
+    await board()
+    g.restart()
+    const changed = TICKETS.map((one) => (one.id === "MOS-03" ? { ...one, status: "ready-for-agent" } : one))
+    const blobs = serve(repositoryOf(NEXT, changed, README_ORDER), NAMING, AFTER_THE_BUILD)
+    const after = await board()
+    const wobble = changed.find((one) => one.id === "MOS-03")!
+    expect([asked().at(-1)?.map((blob) => blobs.get(blob)), after.items.find((row) => row.id === "Moss bench 3")?.group, textOf(wobble).includes("Status: ready-for-agent")]).toEqual([[wobble.path], "Ready", true])
+  })
+
+  test("with Automations off and nobody working, it still reads", async () => {
+    const planting = served()
+    planting.g.automate(planting.keeper, "off")
+    expect((await planting.board()).items.length).toBe(28)
+  })
+
+  test("with main not fetched into the checkout the read fails saying so", async () => {
+    const { g, checkout, failure } = planted()
+    g.world.processes.scriptArgs("git", ["-C", checkout, "rev-parse"], { kind: "ends", output: failedWith("") })
+    expect(await failure()).toMatchObject({ kind: "failed", why: mainUnreadWords("git found no such branch") })
+  })
+
+  test("a garden with no checkout says it cannot read the backlog", async () => {
+    const g = garden({ toolkits: [upkeep], roles: [defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "upkeep.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+    const keeper = idOf(g.wear("keeper"))
+    await g.advance(60_000)
+    expect(g.reading(keeper, "upkeep.backlog", {})).toMatchObject({ kind: "failed", why: NO_CHECKOUT })
+  })
+})
