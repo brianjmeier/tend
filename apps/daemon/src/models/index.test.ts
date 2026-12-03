@@ -442,12 +442,22 @@ describe("marks and resets", () => {
     expect(models().freeAt(one)).toBe("2026-01-05T11:00:00.000Z")
   })
 
-  test("a limit that named no reset, on an account that declares none, frees an hour on, after a restart", async () => {
+  test("a mark kept before Tend told guessed ends apart, with an end, is read as a known end", async () => {
+    const { models, writer, restart } = await bench(standard())
+    const one = { program: CLAUDE, credential: home("one") }
+    await writer().commit(() => new Map([[partKey(["models", "marks"]), [{ account: one, window: "five_hour", until: "2026-01-05T10:00:00.000Z", reason: null }]]]))
+    await restart()
+    const kept: unknown = models().marksOf(one)
+    expect([kept, models().freeAt(one)]).toEqual([[{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "known", reason: null }], "2026-01-05T10:00:00.000Z"])
+  })
+
+  test("a limit that named no reset, on an account that declares none, is held to a guessed end an hour on, with no known time it frees, after a restart", async () => {
     const { models, restart } = await bench(standard())
     const one = { program: CLAUDE, credential: home("one") }
     await models().mark(one, spentAt(null))
     await restart()
-    expect([models().freeAt(one), models().marksOf(one).map((mark) => mark.until)]).toEqual(["2026-01-05T10:00:00.000Z", ["2026-01-05T10:00:00.000Z"]])
+    const kept: unknown = models().marksOf(one)
+    expect([models().freeAt(one), kept]).toEqual([null, [{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null }]])
   })
 
   test("a limit kept with no end before limits had one is read as ended; a sign-out and a spend limit with no end still hold", async () => {
@@ -504,7 +514,8 @@ describe("pins", () => {
     const builder = tendy("builder-1")
     await models().pin(builder, BUILDER, picked(PI, null), PERSON)
     await models().mark({ program: PI, credential: { kind: "own" } }, spentAt("2026-01-05T11:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })).toEqual({ kind: "hold", until: "2026-01-05T11:00:00.000Z" })
+    const held: unknown = models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    expect(held).toEqual({ kind: "hold", until: { at: "2026-01-05T11:00:00.000Z", end: "known" } })
     fake.clock.advance(2 * 60 * 60_000)
     expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "wake" })).toEqual({ kind: "stay" })
   })
@@ -625,7 +636,8 @@ describe("pins", () => {
     expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toMatchObject({ kind: "move", to: first, why: { kind: "pinned" } })
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T11:00:00.000Z"))
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T10:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
+    const held: unknown = models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })
+    expect(held).toEqual({ kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "known" } })
   })
 
   test("pinnable lists only the ladders the role's fence lets a pin name", async () => {

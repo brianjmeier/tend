@@ -24,10 +24,12 @@ const HOUR_MS = 60 * 60_000
 const on = (program: ProgramName, name: string): Route => ({ program, credential: { kind: "home", name: CredentialName.spelled(name) }, model: null, effort: null })
 const ONE = on(STAND_IN, "one")
 const TWO = on(STAND_IN, "two")
+const THREE = on(STAND_IN, "three")
 const OWN: Route = { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }
 const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]): Ladder => ({ name: LadderName.spelled(name), rungs, onWarning: "stay", returnOnReset: true, onRefusal: null, serves })
 const setups = (...routes: readonly Route[]): CredentialSetup[] => routes.map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] }))
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: null }
+const unnamed: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: null, reason: null }
 const refusedBy = (refusal: ModelRefusal): Step => ({ kind: "refused", refusal })
 
 const settle = async (): Promise<void> => {
@@ -152,6 +154,24 @@ describe("a Tendy is moved when its route is spent", () => {
       { kind: "person", words: "and the tests", id: null, files: [], how: { kind: "typed" } },
       { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ])
+    await b.stop()
+  })
+
+  test("a limit that named no reset moves it away once and never back by itself: one note, and each later message is sent once, where it moved", async () => {
+    const b = await bench([ladder("main", [ONE, TWO, THREE], [BUILDER])], setups(ONE, TWO, THREE))
+    b.program.play([refusedBy(unnamed)])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    for (const words of ["and the tests", "and the docs"]) {
+      b.fake.clock.advance(HOUR_MS + 1_000)
+      await settle()
+      b.program.play([{ kind: "say", text: "carried on" }])
+      await b.say(words)
+    }
+    b.fake.clock.advance(HOUR_MS + 1_000)
+    await settle()
+    const notes = (await b.rows()).filter((row) => row.kind === "switched")
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), notes.length]).toEqual([[ONE, TWO], ["build it", "build it", "and the tests", "and the docs"], 1])
     await b.stop()
   })
 
@@ -413,6 +433,19 @@ describe("a Tendy held with every rung spent", () => {
     b.fake.clock.advance(HOUR_MS)
     await settle()
     expect([held, b.held()]).toEqual([{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, null])
+    await b.stop()
+  })
+
+  test("whose only end is a guess, it is held until the guess and then asked again there", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    b.program.play([refusedBy(unnamed)])
+    await b.say("build it")
+    const held = b.held()
+    b.program.play([{ kind: "say", text: "tried again" }])
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    const seen: readonly unknown[] = [held, b.held(), routes(b.program), b.program.deliveries().map((one) => one.text)]
+    expect(seen).toEqual([{ kind: "tried", at: stampOf(FAKE_START + HOUR_MS) }, null, [ONE], ["build it", "build it"]])
     await b.stop()
   })
 

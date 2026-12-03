@@ -139,11 +139,12 @@ describe("a machine's accounts", () => {
     ])
   })
 
-  test("an account spent with no reset named or declared says it frees an hour on", async () => {
+  test("an account spent with no reset named or declared lists a guessed end an hour on", async () => {
     const { models: choices, accounts: kept } = await bench(ENTRIES)
     await kept.add(PI, "team")
     await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("seven_day"), resets: null, reason: null })
-    expect(rowsOf(await kept.list(), PI)[1]).toEqual({ kind: "tag", name: "team", reset: null, spent: { window: "seven_day", until: "2026-01-05T10:00:00.000Z", reason: null } })
+    const row: unknown = rowsOf(await kept.list(), PI)[1]
+    expect(row).toEqual({ kind: "tag", name: "team", reset: null, spent: { window: "seven_day", until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null } })
   })
 
   test("a limit kept with no end before limits had one shows no limit; a spend limit and a sign-out with no end still show", async () => {

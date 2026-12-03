@@ -150,6 +150,11 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(spentWords({ window: "spend_limit", until: null, reason: null }, { now: 0, viewer: TEST_VIEWER })).toBe("spend-limit limit · no end known")
   })
 
+  test("a spent account whose end Tend guessed says no end is known and when it is tried again, never that it frees", () => {
+    const guessed = { window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "guessed", reason: null }
+    expect(spentWords(guessed, { now: NOW, viewer: TEST_VIEWER })).toBe("five-hour window · no end known · tried again after 11:00 AM")
+  })
+
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([

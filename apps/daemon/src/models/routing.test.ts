@@ -48,7 +48,7 @@ describe("decide on a reason", () => {
       walk([first, second], true),
       ledger(spentUntil(first, "2026-01-05T12:00:00.000Z"), spentUntil(second, "2026-01-05T10:00:00.000Z")),
     )
-    expect(decision).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
+    expect(decision).toEqual({ kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "known" } })
   })
 
   test("holds with no time on a mark with no end", () => {
@@ -67,6 +67,20 @@ describe("decide on a reason", () => {
     ]).toEqual([
       { kind: "move", to: third, why: { kind: "left", refusal: spent } },
       { kind: "move", to: second, why: { kind: "left", refusal: spent } },
+    ])
+  })
+
+  test("a refusal on the third account moves to the first once the guessed end of its limit has passed, and holds until that guess before", () => {
+    const guessed = markOf(accountOf(first), spent, NOW, [])
+    if (guessed === null) throw new Error("a limit leaves a mark")
+    const marks = [guessed, spentUntil(second, "2026-01-05T15:00:00.000Z"), spentUntil(third, "2026-01-05T15:00:00.000Z")]
+    const standing = { route: third, wanted: null, startedHere: false, warnedOff: null }
+    expect([
+      decide(standing, refused, walk([first, second, third], true), { at: "2026-01-05T09:30:00.000Z", marks }),
+      decide(standing, refused, walk([first, second, third], true), { at: "2026-01-05T10:01:00.000Z", marks }),
+    ]).toEqual([
+      { kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "guessed" } },
+      { kind: "move", to: first, why: { kind: "left", refusal: spent } },
     ])
   })
 
@@ -114,7 +128,7 @@ describe("decide on a wake or an idle", () => {
 
   test("a wake with every rung still spent holds until the first frees", () => {
     const decision = decide({ route: first, ...moved }, { kind: "wake" }, walk([first], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
-    expect(decision).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
+    expect(decision).toEqual({ kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "known" } })
   })
 })
 
@@ -321,7 +335,7 @@ describe("the lines a refusal or a wake follows from a card", () => {
   test("a wake on a spent card follows the lines the refusal that spent it would: a 5h line to a card free again, a budget line for a spend limit", () => {
     const fiveHourOnly = lined([{ from: id("s"), on: "five-hour", to: id("b") }])
     const marks = [until("s", "five_hour", noon), until("b", "five_hour", ten)]
-    expect(decide(standing, refused, fiveHourOnly, { at: NOW, marks })).toEqual({ kind: "hold", until: ten })
+    expect(decide(standing, refused, fiveHourOnly, { at: NOW, marks })).toEqual({ kind: "hold", until: { at: ten, end: "known" } })
     expect(decide(standing, { kind: "wake" }, fiveHourOnly, { at: "2026-01-05T10:00:01.000Z", marks })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
     const budgetOnly = lined([{ from: id("s"), on: "budget", to: id("b") }])
     expect(decide(standing, { kind: "wake" }, budgetOnly, { at: NOW, marks: [until("s", "spend_limit", null)] })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
@@ -343,7 +357,7 @@ describe("the lines a refusal or a wake follows from a card", () => {
     expect(orderOf(joinedToB, null)).toEqual([onCard("s"), onCard("b"), onCard("c")])
     expect([decide(standing, refused, joinedToB, ledger(until("s", "five_hour", noon))), decide(standing, refused, alone, ledger(until("s", "five_hour", noon)))]).toEqual([
       { kind: "move", to: onCard("b"), why: { kind: "left", refusal: spent } },
-      { kind: "hold", until: noon },
+      { kind: "hold", until: { at: noon, end: "known" } },
     ])
   })
 
@@ -365,18 +379,18 @@ describe("the lines a refusal or a wake follows from a card", () => {
     const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }
     const stay = { kind: "stay" }
     const cases: readonly (readonly [string, unknown, unknown])[] = [
-      ["refused, its card spent", decide(at(null, true), refused, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["refused, its card spent", decide(at(null, true), refused, elsewhere, spentC), { kind: "hold", until: { at: noon, end: "known" } }],
       ["refused, its card left free", decide(at(null, true), { kind: "refused", refusal: tooMany }, elsewhere, ledger()), stay],
-      ["a wake, its card spent", decide(at(null, true), { kind: "wake" }, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["a wake, its card spent", decide(at(null, true), { kind: "wake" }, elsewhere, spentC), { kind: "hold", until: { at: noon, end: "known" } }],
       ["a restore on idle", decide(at(null, false), { kind: "idle" }, elsewhere, ledger()), stay],
       ["a restore on a wake", decide(at(null, false), { kind: "wake" }, elsewhere, ledger()), stay],
       ["a warning", decide(at(null, true), { kind: "warned" }, elsewhere, ledger()), stay],
       ["a pin or an unpin", decide(at(null, true), { kind: "pinned" }, elsewhere, ledger()), stay],
-      ["a pin, its card spent", decide(at(null, true), { kind: "pinned" }, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["a pin, its card spent", decide(at(null, true), { kind: "pinned" }, elsewhere, spentC), { kind: "hold", until: { at: noon, end: "known" } }],
       ["a model change it serves", decide(at(wanting("small", true), false), { kind: "pinned" }, elsewhere, ledger()), stay],
       ["a wanted model it cannot run, pinned", decide(at(wanting("big", true), false), { kind: "pinned" }, elsewhere, ledger()), { kind: "hold", until: null }],
       ["a wanted model it cannot run, idle", decide(at(wanting("big", true), false), { kind: "idle" }, elsewhere, ledger()), stay],
-      ["a wanted model it cannot run, refused", decide(at(wanting("big", true), false), refused, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["a wanted model it cannot run, refused", decide(at(wanting("big", true), false), refused, elsewhere, spentC), { kind: "hold", until: { at: noon, end: "known" } }],
     ]
     expect(cases.map(([event, got]) => [event, got])).toEqual(cases.map(([event, , want]) => [event, want]))
   })
@@ -464,14 +478,14 @@ describe("one map across two machines", () => {
     test(`on the mac, ${named}: nothing of the box's is chosen, and a refusal with no other card here holds`, () => {
       const walked = machineWalk(pair, onMacRuns)
       expect(orderOf(walked, null)).toEqual([routeOf("m")])
-      expect(decide({ route: routeOf("m"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("m")))).toEqual({ kind: "hold", until: noon })
+      expect(decide({ route: routeOf("m"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("m")))).toEqual({ kind: "hold", until: { at: noon, end: "known" } })
       expect(decide({ route: routeOf("m"), ...moved }, { kind: "idle" }, walked, ledger())).toEqual({ kind: "stay" })
     })
   }
 
   test("on the box, a path through the mac's card is nothing: a refusal does not reach past it, and an earlier account is not taken back through it", () => {
     const through = machineWalk(mapWith([{ from: id("b1"), on: "any-refusal", to: id("b2") }, { from: id("b2"), on: "any-refusal", to: id("m") }, { from: id("m"), on: "any-refusal", to: id("b3") }]), onBoxRuns)
-    expect(decide({ route: routeOf("b2"), ...moved, startedHere: true }, refused, through, ledger(spentAt("b2")))).toEqual({ kind: "hold", until: noon })
+    expect(decide({ route: routeOf("b2"), ...moved, startedHere: true }, refused, through, ledger(spentAt("b2")))).toEqual({ kind: "hold", until: { at: noon, end: "known" } })
     const back = machineWalk(mapWith([{ from: id("b1"), on: "any-refusal", to: id("m") }, { from: id("m"), on: "any-refusal", to: id("b2") }]), onBoxRuns)
     expect(decide({ route: routeOf("b2"), ...moved }, { kind: "idle" }, back, ledger())).toEqual({ kind: "stay" })
   })
@@ -487,7 +501,7 @@ describe("one map across two machines", () => {
     const walked = machineWalk(mapWith([{ from: id("b2"), on: "any-refusal", to: id("b3") }, { from: id("m"), on: "any-refusal", to: id("b2") }, { from: id("b1"), on: "any-refusal", to: id("m") }]), runsOnBox)
     expect(walked.accounts.start).toEqual(id("b1"))
     expect(orderOf(walked, null)[0]).toEqual(routeOf("b1"))
-    expect(decide({ route: routeOf("b1"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("b1")))).toEqual({ kind: "hold", until: noon })
+    expect(decide({ route: routeOf("b1"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("b1")))).toEqual({ kind: "hold", until: { at: noon, end: "known" } })
     const chained = machineWalk(mapWith([...chain, across]), runsOnBox)
     expect(decide({ route: routeOf("b2"), ...moved }, { kind: "idle" }, chained, ledger())).toEqual({ kind: "move", to: routeOf("b1"), why: { kind: "freed" } })
   })
