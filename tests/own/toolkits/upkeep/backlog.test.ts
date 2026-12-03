@@ -100,11 +100,12 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
   test("it reads origin/main as last fetched, names commits that change more than the backlog, and asks the build's tag which landings it holds", async () => {
     const { board, ran } = served()
     await board()
-    expect(ran().slice(0, 5)).toEqual([
+    expect(ran().slice(0, 6)).toEqual([
       ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
       ["ls-tree", "-r", "-z", HEAD, "--", "backlog"],
       ["cat-file", "--batch"],
       ["log", HEAD, "--since=2025-12-22T00:00:00Z", "--format=\x1e%ct\x1f%B", "--", ".", ":(exclude)backlog"],
+      ["cat-file", "--batch-check"],
       ["log", "--format=%H\x1f%ct", LANDED_AFTER, LANDED_BEFORE, "^vgarden.1", "--"],
     ])
   })

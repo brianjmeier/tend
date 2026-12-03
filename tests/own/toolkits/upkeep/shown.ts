@@ -1,6 +1,6 @@
 import type { Json } from "tend"
 
-import type { Header } from "./parse"
+import { groupIn, type Header } from "./parse"
 import { writtenOf, type Read } from "./written"
 
 export type Shown = "waits on you" | "being built" | "ready" | "filed" | "landed" | "done" | "dropped"
@@ -15,7 +15,7 @@ export const DONE_SHOWN = 10
 
 export type Ticket = { readonly path: string; readonly folder: string; readonly header: Header; readonly order: number | null }
 
-export type Landing = { readonly kind: "none" } | { readonly kind: "in your build" } | { readonly kind: "not in your build"; readonly at: number } | { readonly kind: "unchecked" }
+export type Landing = { readonly kind: "none" } | { readonly kind: "in your build" } | { readonly kind: "not in your build"; readonly at: number } | { readonly kind: "unchecked" } | { readonly kind: "unknown" }
 
 export type Seen = { readonly ticket: Ticket; readonly named: number | null; readonly landing: Landing }
 
@@ -55,6 +55,7 @@ const filedPlace = (read: Read, named: number | null, now: number): Placed => {
 const doneOrLanded = (landing: Landing, now: number): Placed => {
   if (landing.kind === "not in your build") return { shown: "landed", word: `Landed ${timeAgo(landing.at * 1000, now)}`, tone: "ok" }
   if (landing.kind === "unchecked") return { shown: "landed", word: "Landed; your build could not be checked for it", tone: "warn" }
+  if (landing.kind === "unknown") return { shown: "landed", word: "Landed; git does not know the commit it names", tone: "warn" }
   return { shown: "done", word: null, tone: "plain" }
 }
 
@@ -76,14 +77,15 @@ const inWords = (slug: string): string => {
 
 export const folderWords = (folder: string): string => {
   const dated = DATED.exec(folder)
-  return dated === null ? inWords(folder) : `${inWords(dated[1]!)} ${dated[2]!}`
+  return dated === null ? inWords(folder) : `${inWords(groupIn(dated, 1))} ${groupIn(dated, 2)}`
 }
 
 const fileOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
 
 const numberOf = (ticket: Ticket): number | null => {
-  const found = /(\d+)[a-z]?$/.exec(ticket.header.id ?? "") ?? /^(\d+)/.exec(fileOf(ticket.path))
-  return found === null ? null : Number(found[1])
+  const byId = ticket.header.id === null ? null : /(\d+)[a-z]?$/.exec(ticket.header.id)
+  const found = byId === null ? /^(\d+)/.exec(fileOf(ticket.path)) : byId
+  return found === null ? null : Number(groupIn(found, 1))
 }
 
 const standInOf = (ticket: Ticket): string => {
@@ -92,46 +94,57 @@ const standInOf = (ticket: Ticket): string => {
   return number === null ? `${folder}, ${inWords(fileOf(ticket.path))}` : `${folder} ${number}`
 }
 
-const titleOf = (ticket: Ticket): string => ticket.header.title ?? inWords(fileOf(ticket.path).replace(/^\d+-/, ""))
+const titleOf = (ticket: Ticket): string => (ticket.header.title === null ? inWords(fileOf(ticket.path).replace(/^\d+-/, "")) : ticket.header.title)
+
+const placeOf = (order: number | null): number => (order === null ? Number.MAX_SAFE_INTEGER : order)
+
+const dayOr = (created: string | null, none: string): string => (created === null ? none : created)
 
 const inOrder = (left: Seen, right: Seen): number => {
   const [one, other] = [left.ticket, right.ticket]
-  const byOrder = (one.order ?? Number.MAX_SAFE_INTEGER) - (other.order ?? Number.MAX_SAFE_INTEGER)
+  const byOrder = placeOf(one.order) - placeOf(other.order)
   if (byOrder !== 0) return byOrder
-  const byAge = (one.header.created ?? "9999").localeCompare(other.header.created ?? "9999")
+  const byAge = dayOr(one.header.created, "9999").localeCompare(dayOr(other.header.created, "9999"))
   return byAge !== 0 ? byAge : one.path.localeCompare(other.path)
 }
 
-const newestFirst = (left: Seen, right: Seen): number => (right.ticket.header.created ?? "").localeCompare(left.ticket.header.created ?? "") || left.ticket.path.localeCompare(right.ticket.path)
+const newestFirst = (left: Seen, right: Seen): number => dayOr(right.ticket.header.created, "").localeCompare(dayOr(left.ticket.header.created, "")) || left.ticket.path.localeCompare(right.ticket.path)
 
 type Row = { readonly seen: Seen; readonly at: Placed }
 
 type Grouped = { readonly row: Row; readonly shown: Listed }
 
-const unique = (ids: readonly string[]): readonly string[] => {
-  const counts = new Map<string, number>()
-  return ids.map((id) => {
-    const count = (counts.get(id) ?? 0) + 1
-    counts.set(id, count)
-    return count === 1 ? id : `${id} (${count})`
+type Named = { readonly grouped: Grouped; readonly id: string }
+
+const unique = (grouped: readonly Grouped[]): readonly Named[] => {
+  const ids = grouped.map(({ row }) => standInOf(row.seen.ticket))
+  return grouped.map((one, at) => {
+    const id = standInOf(one.row.seen.ticket)
+    const count = ids.slice(0, at + 1).filter((other) => other === id).length
+    return { grouped: one, id: count === 1 ? id : `${id} (${count})` }
   })
 }
 
 export type Linked = (path: string) => string | null
 
-export type Fetch = { readonly kind: "fetched" | "not fetched" | "elsewhere" | "refused"; readonly good: number | null; readonly why: string | null }
+export type Fetch =
+  | { readonly kind: "fetched"; readonly good: number; readonly why: null }
+  | { readonly kind: "not fetched"; readonly good: number | null; readonly why: string }
+  | { readonly kind: "elsewhere" | "refused"; readonly good: null; readonly why: string }
 
 const fetchedAgo = (at: number, now: number): string => (now - at < MINUTE_MS ? "just now" : timeAgo(at, now))
 
 const fetchWords = (fetch: Fetch, now: number): string => {
-  if (fetch.kind === "fetched" && fetch.good !== null) return `main, fetched ${fetchedAgo(fetch.good, now)}`
-  return fetch.good === null ? "main could not be fetched; shown as last fetched before Tend started" : `main could not be fetched; shown as fetched ${fetchedAgo(fetch.good, now)}`
+  if (fetch.kind === "fetched") return `main, fetched ${fetchedAgo(fetch.good, now)}`
+  if (fetch.kind === "elsewhere") return `main, not fetched here: ${fetch.why}`
+  if (fetch.kind === "refused") return `main, not fetched: ${fetch.why}`
+  if (fetch.good === null) return `main could not be fetched: ${fetch.why}`
+  return `main could not be fetched; shown as fetched ${fetchedAgo(fetch.good, now)}`
 }
 
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked): readonly Json[] => {
-  const ids = unique(grouped.map(({ row }) => standInOf(row.seen.ticket)))
-  return grouped.map(({ row, shown }, at) => ({
-    id: ids[at]!,
+  return unique(grouped).map(({ grouped: { row, shown }, id }) => ({
+    id,
     title: titleOf(row.seen.ticket),
     end: filedWords(row.seen.ticket.header.created, now),
     word: row.at.word,

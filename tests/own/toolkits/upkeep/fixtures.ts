@@ -107,13 +107,14 @@ export const planted = () => {
     g.world.processes.scriptArgs("git", at(["rev-parse"]), { kind: "ends", output: said(`${repository.head}\n`) })
     g.world.processes.scriptArgs("git", at(["ls-tree"]), { kind: "ends", output: said(blobs.map((one) => `100644 blob ${one.blob}\t${one.path}\0`).join("")) })
     g.world.processes.scriptArgs("git", at(["cat-file"]), { kind: "ends", output: said(blobs.map((one) => `${one.blob} blob ${bytes(one.text).length}\n${one.text}\n`).join("")) })
+    g.world.processes.scriptArgs("git", at(["cat-file", "--batch-check"]), { kind: "ends", output: said(`${LANDED_AFTER} commit 230\n${LANDED_BEFORE} commit 230\n`) })
     g.world.processes.scriptArgs("git", at(["log", repository.head]), { kind: "ends", output: said(commits.map((one) => `\x1e${seconds(one.at)}\x1f${one.message}\n`).join("")) })
     g.world.processes.scriptArgs("git", at(["log", "--format=%H\x1f%ct"]), { kind: "ends", output: said(after.map((one) => `${one.message}\x1f${seconds(one.at)}\n`).join("")) })
     return new Map(blobs.map((one) => [one.blob, one.path]))
   }
   const ran = () => g.world.processes.ran().filter((one) => one.program === "git" && one.args[0] === "-C").map((one) => one.args.slice(2))
   const fetches = () => g.world.processes.ran().filter((one) => one.program === "git" && one.args[0] === "fetch").length
-  const asked = () => g.world.processes.ran().filter((one) => one.args[2] === "cat-file").map((one) => new TextDecoder().decode(one.stdin).trim().split("\n"))
+  const asked = () => g.world.processes.ran().filter((one) => one.args[2] === "cat-file" && one.args[3] === "--batch").map((one) => new TextDecoder().decode(one.stdin).trim().split("\n"))
   const board = async (): Promise<Board> => {
     await g.advance(60_000)
     const read = g.reading(keeper, "upkeep.backlog", {})
