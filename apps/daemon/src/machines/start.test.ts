@@ -239,7 +239,11 @@ const LOOKED_ALIVE_AT = PING_WAIT_MS
 
 const reachableAt = (reachable: { now: boolean }) => (takes: Takes): Started => (reachable.now ? aliveThere(takes) : refused("invalid", "shed could not be reached"))
 
-const NOT_BACK = "Home's look at whether a daemon runs on shed did not come back, and nothing there was stopped"
+const NOT_BACK = "Home's look at whether a daemon runs on shed did not come back, and no daemon that was running there was stopped"
+
+const overs = (takes: readonly Takes[]): number => takes.filter((one) => one === "over").length
+
+const replaceAfter = (ms: number): Entry => ({ kind: "link", reason: "replace", subject: "shed", words: `Home starts the daemon on shed in place of the one there, as its looks have found it alive and not answering for ${ms / 1_000} s and its link has stayed down since; ${SILENT}` })
 
 describe("a far daemon that is only slow is not started over", () => {
   test("a link down for a dial's allowance has Home ask for a daemon only where none runs, and a live one is left running", async () => {
@@ -255,18 +259,63 @@ describe("a far daemon that is only slow is not started over", () => {
     life.abort()
   })
 
-  test("a daemon a look found alive is replaced once its link has stayed down five minutes from that look, not sooner, and the next start looks again", async () => {
+  test("a hung daemon whose looks keep finding it alive is replaced in the pass whose look has found it so for five minutes, not sooner, and the next start looks again", async () => {
     const { clock, near, logged, takes, life } = keptBy({ now: false }, aliveThere)
     await settle()
     near.down(SILENT)
     await settle()
     await pass(clock, LOOKED_ALIVE_AT + FIVE_MINUTES - 1_000)
-    expect(takes.filter((one) => one === "over")).toEqual(["over"])
+    expect(overs(takes)).toBe(1)
     await pass(clock, 1_000)
-    expect([takes.at(-1), takes.filter((one) => one === "over").length]).toEqual(["over", 2])
-    expect(logged.at(-1)).toEqual({ kind: "link", reason: "replace", subject: "shed", words: `Home starts the daemon on shed in place of the one there, as a look found it alive 300 s ago and its link has stayed down since; ${SILENT}` })
+    expect([takes.slice(-2), overs(takes)]).toEqual([["if-free", "over"], 2])
+    expect(logged.slice(-3)).toEqual([lookAfter(LOOKED_ALIVE_AT + FIVE_MINUTES), LEFT_RUNNING, replaceAfter(FIVE_MINUTES)])
     await pass(clock, START_PATIENCE_MS)
     expect(takes.at(-1)).toBe("if-free")
+    life.abort()
+  })
+
+  test("a look that found the daemon alive and then an hour Home was asleep is not silence: the first pass back looks and stops nothing, and five more minutes of looks that find it alive replace it", async () => {
+    const { clock, near, takes, life } = keptBy({ now: false }, aliveThere)
+    await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, LOOKED_ALIVE_AT)
+    expect(takes).toEqual(["over", "if-free"])
+    clock.hold(60 * 60_000)
+    await pass(clock, 1_000)
+    expect([takes.at(-1), overs(takes)]).toEqual(["if-free", 1])
+    await pass(clock, FIVE_MINUTES - START_PATIENCE_MS)
+    expect(overs(takes)).toBe(1)
+    await pass(clock, START_PATIENCE_MS)
+    expect(overs(takes)).toBe(2)
+    life.abort()
+  })
+
+  test("looks that did not come back between two that found the daemon alive start the five minutes over", async () => {
+    const reachable = { now: true }
+    const { clock, near, takes, life } = keptBy({ now: false }, reachableAt(reachable))
+    await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, LOOKED_ALIVE_AT)
+    reachable.now = false
+    await pass(clock, 2 * START_PATIENCE_MS)
+    expect(reported.splice(0)).toEqual([`${NOT_BACK}: shed could not be reached`, `${NOT_BACK}: shed could not be reached`])
+    reachable.now = true
+    await pass(clock, FIVE_MINUTES)
+    expect(overs(takes)).toBe(1)
+    await pass(clock, START_PATIENCE_MS)
+    expect(overs(takes)).toBe(2)
+    life.abort()
+  })
+
+  test("looks that never come back never replace the daemon", async () => {
+    const { clock, near, takes, life } = keptBy({ now: false }, (asked) => (asked === "if-free" ? refused("invalid", "shed could not be reached") : done("started", shed)))
+    await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, 60 * 60_000)
+    expect([overs(takes), new Set(reported.splice(0))]).toEqual([1, new Set([`${NOT_BACK}: shed could not be reached`])])
     life.abort()
   })
 
