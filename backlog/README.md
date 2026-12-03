@@ -368,6 +368,11 @@ What follows the install.
 | [AFTER-259 — A toolkit's code can land its Tendy's head on the default branch, fast-forward only](after-first-install/issues/259-a-worktree-lands-its-head-on-the-default-branch.md) | feature | ready-for-agent |
 | [AFTER-260 — A Backyard garden keeps gardens for later, and any garden can be moved into another](after-first-install/issues/260-a-backyard-garden-keeps-gardens-for-later.md) | feature | needs-info |
 | [AFTER-261 — The banner's "Sign in" blanks the whole window](after-first-install/issues/261-the-banners-sign-in-blanks-the-whole-window.md) | bug | ready-for-agent |
+| [AFTER-262 — A garden with its own repository cannot start a Reviewer](after-first-install/issues/262-a-garden-with-its-own-repository-cannot-start-a-reviewer.md) | bug | ready-for-agent |
+| [AFTER-263 — A brief that mentions a tool is refused as if it told the Tendy to call it](after-first-install/issues/263-a-brief-that-mentions-a-tool-is-refused-as-if-it-told-the-tendy-to-call-it.md) | bug | needs-triage |
+| [AFTER-264 — A Tendy cannot read what a role is before it starts one](after-first-install/issues/264-a-tendy-cannot-read-what-a-role-is-before-it-starts-one.md) | feature | needs-triage |
+| [AFTER-265 — One rule broken in many rows is said once](after-first-install/issues/265-one-rule-broken-in-many-rows-is-said-once.md) | bug | needs-triage |
+| [AFTER-266 — The fake garden lands and moves unlike the real one](after-first-install/issues/266-the-fake-garden-lands-and-moves-unlike-the-real-one.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
