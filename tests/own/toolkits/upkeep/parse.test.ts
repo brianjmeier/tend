@@ -20,4 +20,8 @@ describe("a ticket's header reads the same from either format", () => {
     const readme = ["| [Shelf](shelf-lights/issues/20-motion.md) | task |", "[the spec](shelf-lights/spec.md)", "| [Bench](moss-bench/issues/01-wood.md) | task |", "again: [Shelf](shelf-lights/issues/20-motion.md)"].join("\n")
     expect(readmeOrder(readme)).toEqual(["backlog/shelf-lights/issues/20-motion.md", "backlog/moss-bench/issues/01-wood.md"])
   })
+
+  test("a README of link openings that never close, or of issue folders with no ticket, is read in one pass and links nothing", () => {
+    expect([readmeOrder("](a".repeat(70_000)), readmeOrder(`](${"/issues/".repeat(25_000)})`), readmeOrder("[x](issues/01-a.md) [y](/issues/.md)")]).toEqual([[], [], []])
+  })
 })
