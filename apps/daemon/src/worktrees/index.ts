@@ -26,6 +26,12 @@ export type GaveUp =
 
 export type Swept = { readonly at: string; readonly owner: TendyId; readonly given: GaveUp }
 
+export type Fate = "live" | "ended" | "unknown"
+
+export type Stranger = { readonly at: string; readonly owner: TendyId }
+
+export type Sweep = { readonly kind: "swept"; readonly swept: readonly Swept[]; readonly strangers: readonly Stranger[] }
+
 export type Reading =
   | { readonly kind: "placed"; readonly at: string; readonly remote: Remote }
   | { readonly kind: "refreshed"; readonly at: string }
@@ -39,7 +45,7 @@ export type Worktrees = {
   archive(worktree: Worktree, signal: AbortSignal | null): Promise<{ readonly kind: "archived"; readonly ref: RefName } | RepoFault>
   giveUp(worktree: Worktree, signal: AbortSignal | null): Promise<GaveUp>
   held(): Promise<{ readonly kind: "held"; readonly held: readonly Held[] } | RepoFault>
-  sweep(live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault>
+  sweep(fate: (owner: TendyId) => Fate, signal: AbortSignal | null): Promise<Sweep | RepoFault>
   read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading>
   unread(owner: TendyId): Promise<GaveUp>
 }
@@ -157,21 +163,19 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   const giveUp = (worktree: Worktree, signal: AbortSignal | null): Promise<GaveUp> =>
     givingUp(worktree, signal).catch((error: unknown) => ({ kind: "failed", at: worktree.at, why: thrownWords(error) }))
 
-  const sweep = async (live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault> => {
+  const sweep = async (fate: (owner: TendyId) => Fate, signal: AbortSignal | null): Promise<Sweep | RepoFault> => {
     const all = await held()
     if (all.kind !== "held") return all
-    const keep = new Set(live())
     const swept: Swept[] = []
     for (const each of all.held) {
-      if (!keep.has(each.owner)) swept.push({ at: each.worktree.at, owner: each.owner, given: await giveUp(each.worktree, signal) })
+      if (fate(each.owner) !== "live") swept.push({ at: each.worktree.at, owner: each.owner, given: await giveUp(each.worktree, signal) })
     }
     const reading = await readers()
     if (reading.kind !== "readers") return reading
-    const reads = new Set(live())
     for (const each of reading.readers) {
-      if (!reads.has(each.owner)) swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
+      if (fate(each.owner) !== "live") swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
     }
-    return { kind: "swept", swept }
+    return { kind: "swept", swept, strangers: [] }
   }
 
   const folder = async (at: string, read: Reading): Promise<Reading> => {
@@ -241,9 +245,9 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
 
 export const SWEEP_HELD = "The worktree sweep gives nothing up until the daemon starts again: the state was set aside, so a Tendy missing from it may not be gone."
 
-export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, live: () => readonly TendyId[], clock: Timers, report: Report, log: Diagnostics["log"], signal: AbortSignal): Promise<void> => {
+export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
-    const answer = await kept.sweep(live, signal).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
+    const answer = await kept.sweep(fate, signal).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind !== "swept") report("sweeping worktrees", new Error(faultWords(answer)))
     const swept = answer.kind === "swept" ? answer.swept : []
     for (const one of swept) {
