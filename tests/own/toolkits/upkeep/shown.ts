@@ -152,7 +152,7 @@ export const FIRST_PRESS = "Build it next"
 
 export const FIRST_ASK_SAYS = "It goes to the front of Ready, and the next Builder free builds it."
 
-export const firstAskWords = (title: string): string => `Build ${title} next?`
+export const firstAskWords = (title: string): string => `Build "${title}" next?`
 
 const pressOf = (row: Row, shown: Listed): Json => (shown === "ready" ? { label: FIRST_PRESS, tool: "upkeep.first", input: { ticket: row.seen.ticket.path }, open: [], glyph: "play" } : null)
 
@@ -168,7 +168,7 @@ const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: Re
     tone: row.at.tone,
     press: pressOf(row, shown),
     also: null,
-    address: link(row.seen.ticket.path),
+    address: row.at.opens === null ? link(row.seen.ticket.path) : null,
     opens: row.at.opens,
     asks: rowAsksOf(row, shown),
     group: GROUPS[shown],

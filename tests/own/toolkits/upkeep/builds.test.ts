@@ -73,7 +73,7 @@ describe("the work on a ticket, derived from facts and from what is true now", (
     const fennel = await d.seat("Fennel")
     await d.started(SENSOR, 1, fennel, 2 * HOUR)
     const row = (await d.rows()).find((one) => one.title === titled(SENSOR))
-    expect([row?.group, row?.word, Reflect.get(Object(row), "opens"), Reflect.get(Object(row), "press")]).toEqual(["Being built", "Fennel builds it · 2 h", String(fennel), null])
+    expect([row?.group, row?.word, Reflect.get(Object(row), "opens"), row?.address, Reflect.get(Object(row), "press")]).toEqual(["Being built", "Fennel builds it · 2 h", String(fennel), null, null])
   })
 
   test("a start naming a Tendy that has ended, one not in the role, or one not holding the part counts for nothing: the ticket is ready", async () => {
@@ -183,7 +183,7 @@ describe("Build it next: the person's press on a ready row", () => {
       const press = Reflect.get(Object(row), "press")
       return press === null ? [] : [[row.title, press, Reflect.get(Object(row), "asks")]]
     })
-    expect(presses).toEqual([BATTERY, SANDED].map((path) => [titled(path), { label: FIRST_PRESS, tool: "upkeep.first", input: { ticket: path }, open: [], glyph: "play" }, { question: `Build ${titled(path)} next?`, says: FIRST_ASK_SAYS }]))
+    expect(presses).toEqual([BATTERY, SANDED].map((path) => [titled(path), { label: FIRST_PRESS, tool: "upkeep.first", input: { ticket: path }, open: [], glyph: "play" }, { question: `Build "${titled(path)}" next?`, says: FIRST_ASK_SAYS }]))
   })
 
   test("pressed, the ticket leads Ready worded built next; among several the newest press leads, then the order the board has today", async () => {
