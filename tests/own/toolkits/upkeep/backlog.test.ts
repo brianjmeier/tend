@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test"
 import { defineRole } from "tend"
 import { garden } from "tend/testing"
 
-import { NO_CHECKOUT, mainUnreadWords } from "./backlog"
+import { gitFailedWords, NO_CHECKOUT, mainUnreadWords } from "./backlog"
 import { boardOf, type Fetch } from "./shown"
 import { NO_BUILDS } from "./builds"
 import { NO_WORK } from "./work"
-import { failedWith, idOf, planted, README_ORDER, repositoryOf, TICKETS, textOf, type Board, type Commit } from "./fixtures"
+import { blobAt, failedWith, idOf, planted, README_ORDER, repositoryOf, said, TICKETS, textOf, type Board, type Commit } from "./fixtures"
 import upkeep from "./index"
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567"
@@ -139,6 +139,20 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const { g, checkout, failure } = planted()
     g.world.processes.scriptArgs("git", ["-C", checkout, "rev-parse"], { kind: "ends", output: failedWith("") })
     expect(await failure()).toMatchObject({ kind: "failed", why: mainUnreadWords("git found no such branch") })
+  })
+
+  test("a blob cat-file reports missing fails the read of main in words and keeps nothing; a read with it present reads the ticket", async () => {
+    const { g, checkout, serve, board, failure } = planted()
+    const repository = repositoryOf(HEAD, TICKETS, README_ORDER)
+    serve(repository, NAMING)
+    const sensor = TICKETS.find((one) => one.id === "SHL-20")!
+    const gone = blobAt(repository, sensor.path)
+    const batch = [...repository.files].map(([path, text]) => (blobAt(repository, path) === gone ? `${gone} missing\n` : `${blobAt(repository, path)} blob ${new TextEncoder().encode(text).length}\n${text}\n`)).join("")
+    g.world.processes.scriptArgs("git", ["-C", checkout, "cat-file"], { kind: "ends", output: said(batch) })
+    const failed = await failure()
+    serve(repository, NAMING)
+    const row = (await board()).items.find((one) => one.title === sensor.title)
+    expect([failed, row?.group]).toEqual([{ kind: "failed", why: gitFailedWords("cat-file", `${gone} missing`) }, "Ready"])
   })
 
   test("a garden with no checkout says it cannot read the backlog", async () => {

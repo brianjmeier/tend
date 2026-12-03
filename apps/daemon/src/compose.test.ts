@@ -14274,6 +14274,41 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect([both.some((one) => one.id === first[0]?.id), both.find((one) => one.id !== first[0]?.id)?.parent, rowOf(rows, lampAt(0))[1]?.startsWith(`${both.find((one) => one.id !== first[0]?.id)?.name} builds it`)]).toEqual([true, fresh.tendy, true])
   })
 
+  test("a Builder whose keeper took another role holds while the new keeper's Builder builds the ticket: refused, nothing kept, and the building Builder is not ended", async () => {
+    const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
+    const old = await b.keeperOn()
+    const first = await b.settled(old, 1, 1)
+    const oldToken = b.builderToken()
+    await rpcAnswer(b.pair.home, "tendies.takeRole", b.pair.home.app, { tendy: String(old.tendy), role: "builder" })
+    const fresh = await b.keeperOn()
+    const both = await minutesUntil(b.pair.clock, b.builders, (seen) => seen.length === 2)
+    const building = both.find((one) => one.id !== first[0]?.id)
+    const held = await rpcAnswer(b.pair.home, "tools.call", oldToken, { call: "upkeep.hold", input: { reason: "I give up." } })
+    await minutesPass(b.pair.clock, 2)
+    const after = await b.builders()
+    const facts = await b.factsOf(fresh)
+    await b.pair.stop()
+    expect([held.kind, whyOf(held).startsWith(`your ticket is not being built by you (it reads Being built, "${building?.name} builds it`), Object.keys(facts).some((key) => key.startsWith("hold:")), after.some((one) => one.id === building?.id)]).toEqual(["refused", true, false, true])
+  })
+
+  test("a daemon stopped between a claim and its answer, then the ticket's file changed on main: the next look finishes that claim, and the one Builder is counted and named on the row", async () => {
+    const b = await builderBench("off", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const blob = blobOf(lampText(lampAt(0), "ready-for-agent", ""))
+    await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 1)
+    const half = await keeper.call("half", { path: lampAt(0).path, blob })
+    await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
+    await minutesPass(b.pair.clock, 6)
+    await deskOf(b.pair.home, keeper.tendy)
+    await b.automate("on")
+    await minutesPass(b.pair.clock, 3)
+    const built = await b.builders()
+    const starts = await b.startsOf(keeper)
+    const rows = await deskOf(b.pair.home, keeper.tendy)
+    await b.pair.stop()
+    expect([half.kind, built.length, starts, rowOf(rows, lampAt(0))[0], rowOf(rows, lampAt(0))[1]?.startsWith(`${built[0]?.name} builds it`)]).toEqual(["done", 1, ["11-dims.md#1 started"], "Being built", true])
+  })
+
   const startedBy = (facts: Readonly<Record<string, Json>>, lamp: Lamp): string => fieldOf(Object.entries(facts).find(([key, value]) => key.startsWith(`start:${lamp.path}@`) && fieldOf(value, "kind") === "started")?.[1], "tendy")
 
   test("of three tickets being built, one written needs-info on main: its Builder is ended at the next look and the fourth ready ticket starts", async () => {
