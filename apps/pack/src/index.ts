@@ -20,7 +20,7 @@ export type Shipped = { readonly path: string; readonly bytes: number; readonly 
 
 export type Archive = Shipped & { readonly system: string }
 
-export type Manifest = { readonly build: BuildId; readonly commit: CommitId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[] }
+export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[] }
 
 export type Failed = { readonly folder: string; readonly why: string }
 
@@ -270,7 +270,7 @@ const shippedOf = async (files: Files, at: string, path: string): Promise<Shippe
 }
 
 export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
-  const { build, commit, at, compiles, copies } = plan
+  const { build, at, compiles, copies } = plan
   await world.files.remove(at)
   await world.files.createDirAll(at)
   const written: string[] = []
@@ -295,7 +295,7 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
     else failed.push({ folder: system, why: `its archive was not made: ${outputWords(output)}` })
   }
   const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
-  const manifest: Manifest = { build, commit, files:shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
+  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
   await world.files.writeAtomic(`${at}/${MANIFEST}`, new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`))
   return { kind: "packed", at, manifest, failed }
 }

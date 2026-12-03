@@ -210,7 +210,7 @@ describe("the build command's plan", () => {
 })
 
 describe("what the build command writes", () => {
-  test("both files, the code folder and a manifest naming the build, the commit it was made from, and each file's size and sha256", async () => {
+  test("both files, the code folder and a manifest naming the build and each file's size and sha256, with no key the placer does not read", async () => {
     const bench = await benched("")
     const answer = await pack(compiling(bench, null), ASKED)
     const at = `${OUT}/${NAME}`
@@ -228,7 +228,7 @@ describe("what the build command writes", () => {
       const bytes = await bench.files.read(`${at}/${system}.tar.gz`)
       return { system, path: `${system}.tar.gz`, bytes: bytes.length, sha256: sha256(bytes) }
     }))
-    const manifest = { build: BuildId.spelled(NAME), commit: HEAD, files:files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
+    const manifest = { build: BuildId.spelled(NAME), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
     expect(answer).toEqual({ kind: "packed", at, manifest, failed: [] })
     expect(JSON.parse(new TextDecoder().decode(await bench.files.read(`${at}/manifest.json`)))).toEqual(manifest)
     expect(await bench.files.read(`${at}/code/toolkits/shelf.ts`)).toEqual(encoded("export default 2\n"))

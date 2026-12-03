@@ -143,7 +143,7 @@ export const packApp = async (world: PackWorld, built: Built, asked: AppAsked): 
   for (const shipped of manifest.files.filter((file) => file.path.startsWith("code/"))) await files.writeAtomic(`${contents}/Resources/${shipped.path}`, await files.read(`${at}/${shipped.path}`))
   const archive = archiveName(LINUX)
   await files.writeAtomic(`${contents}/Resources/${SHIPS}/${archive}`, await files.read(`${at}/${linux.path}`))
-  const ships: Omit<Manifest, "commit"> = { build: manifest.build, files: [], archives:[{ ...linux, path: archive } satisfies Archive] }
+  const ships: Manifest = { build: manifest.build, files: [], archives: [{ ...linux, path: archive } satisfies Archive] }
   await files.writeAtomic(`${contents}/Resources/${SHIPS}/${MANIFEST}`, encoded(`${JSON.stringify(ships, null, 2)}\n`))
   const signed = await processes.run(signing(asked.codesign, app, SIGN, env), null)
   if (!succeeded(signed)) return refused(`${name} was not signed: ${wordsOf(signed)}`)

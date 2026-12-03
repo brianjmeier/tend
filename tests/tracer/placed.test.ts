@@ -59,7 +59,7 @@ const macOnly = (plan: Plan, out: string, build: BuildId): Plan => {
   const at = `${out}/${build}`
   const compile = plan.compiles.find((one) => one.folder === SYSTEM)!
   const args = compile.command.args.map((arg) => (arg.startsWith("TEND_BUILT_AS=") ? `TEND_BUILT_AS=${JSON.stringify(build)}` : arg.replace(plan.at, at)))
-  return { build, commit: plan.commit, at, compiles:[{ folder: SYSTEM, command: { ...compile.command, args } }], copies: plan.copies.map((copy) => ({ from: copy.from, to: copy.to.replace(plan.at, at) })) }
+  return { build, commit: plan.commit, at, compiles: [{ folder: SYSTEM, command: { ...compile.command, args } }], copies: plan.copies.map((copy) => ({ from: copy.from, to: copy.to.replace(plan.at, at) })) }
 }
 
 const startHome = async (packed: Extract<Packed, { readonly kind: "packed" }>, under: string): Promise<Home> => {
