@@ -133,7 +133,7 @@ export const carriedOnce = (tickets: readonly Ticket[]): ReadonlySet<string> => 
   return new Set(ids.filter((id) => ids.indexOf(id) === ids.lastIndexOf(id)))
 }
 
-const keyOf = (ticket: Ticket, once: ReadonlySet<string>): string => (ticket.header.id !== null && once.has(ticket.header.id) ? ticket.header.id : ticket.path)
+const keyOf = (ticket: Ticket, once: ReadonlySet<string>): string => (ticket.header.id !== null && once.has(ticket.header.id) ? `ticket:${ticket.header.id}` : `path:${ticket.path}`)
 
 const endOf = (ticket: Ticket, now: number): string => [folderWords(ticket.folder), filedWords(ticket.header.created, now)].filter((part) => part !== "").join(" · ")
 

@@ -46,28 +46,28 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
 
   test("Waits on you holds what is the person's to do, in the README's order and then by age", async () => {
     expect(inGroup(await served().board(), "Waits on you")).toEqual([
-      ["MOS-01", "Choose the wood for the bench", "Yours to do", "Moss bench · filed 6 days ago"],
-      ["MOS-02", "Choose the stain for the bench", "Yours to do", "Moss bench · filed 3 days ago"],
+      ["ticket:MOS-01", "Choose the wood for the bench", "Yours to do", "Moss bench · filed 6 days ago"],
+      ["ticket:MOS-02", "Choose the stain for the bench", "Yours to do", "Moss bench · filed 3 days ago"],
     ])
   })
 
   test("Ready is in the README's order, then the oldest first, whatever words follow its status in brackets", async () => {
-    expect(inGroup(await served().board(), "Ready").map(([id]) => id)).toEqual(["SHL-20", "SHL-21", "MOS-06", "MOS-05"])
+    expect(inGroup(await served().board(), "Ready").map(([id]) => id)).toEqual(["ticket:SHL-20", "ticket:SHL-21", "ticket:MOS-06", "ticket:MOS-05"])
   })
 
   test("Filed holds what the keeper must look at: built and not landed, an unknown spelling, no status, and a ticket a commit on main names since it was filed", async () => {
     expect(inGroup(await served().board(), "Filed")).toEqual([
-      ["backlog/moss-bench/issues/09-notes.md", "Notes on benches seen elsewhere", "Not looked at yet", "Moss bench · filed 21 days ago"],
-      ["MOS-10", "How long the bench should be", "Needs facts first", "Moss bench · filed 18 days ago"],
-      ["MOS-11", "Moss grows on the bench", "Its status cannot be read", "Moss bench · filed 17 days ago"],
-      ["POT-05", "Each pot has a label", "Built, not landed; the keeper settles it", "Fern pots · filed 14 days ago"],
-      ["POT-06", "The pots are glazed inside", "Built, not landed; the keeper settles it", "Fern pots · filed 13 days ago"],
-      ["POT-07", "The pots stack when empty", "Built, not landed; the keeper settles it", "Fern pots · filed 12 days ago"],
-      ["POT-03", "The pots drain through the bottom", "Landed 3 h ago, waits to be confirmed", "Fern pots · filed 8 days ago"],
-      ["MOS-08", "The bench has an armrest", "Not looked at yet", "Moss bench · filed 4 days ago"],
-      ["POT-04", "Each pot sits on a saucer", "Built, not landed; the keeper settles it", "Fern pots · filed 3 days ago"],
-      ["MOS-03", "The bench wobbles on the left", "Not looked at yet", "Moss bench · filed 2 days ago"],
-      ["MOS-04", "The bench gets a cushion", "Not looked at yet", "Moss bench · filed yesterday"],
+      ["path:backlog/moss-bench/issues/09-notes.md", "Notes on benches seen elsewhere", "Not looked at yet", "Moss bench · filed 21 days ago"],
+      ["ticket:MOS-10", "How long the bench should be", "Needs facts first", "Moss bench · filed 18 days ago"],
+      ["ticket:MOS-11", "Moss grows on the bench", "Its status cannot be read", "Moss bench · filed 17 days ago"],
+      ["ticket:POT-05", "Each pot has a label", "Built, not landed; the keeper settles it", "Fern pots · filed 14 days ago"],
+      ["ticket:POT-06", "The pots are glazed inside", "Built, not landed; the keeper settles it", "Fern pots · filed 13 days ago"],
+      ["ticket:POT-07", "The pots stack when empty", "Built, not landed; the keeper settles it", "Fern pots · filed 12 days ago"],
+      ["ticket:POT-03", "The pots drain through the bottom", "Landed 3 h ago, waits to be confirmed", "Fern pots · filed 8 days ago"],
+      ["ticket:MOS-08", "The bench has an armrest", "Not looked at yet", "Moss bench · filed 4 days ago"],
+      ["ticket:POT-04", "Each pot sits on a saucer", "Built, not landed; the keeper settles it", "Fern pots · filed 3 days ago"],
+      ["ticket:MOS-03", "The bench wobbles on the left", "Not looked at yet", "Moss bench · filed 2 days ago"],
+      ["ticket:MOS-04", "The bench gets a cushion", "Not looked at yet", "Moss bench · filed yesterday"],
     ])
   })
 
@@ -75,7 +75,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const board = await served().board()
     expect([board.groups.some((group) => group.name.startsWith("Landed")), inGroup(board, "Latest done").map(([id, , word]) => [id, word])]).toEqual([
       false,
-      [["POT-09", null], ["POT-08", null], ["SHL-11", null], ["SHL-10", null], ["SHL-09", null], ["SHL-08", null], ["SHL-07", null], ["SHL-06", null], ["SHL-05", null], ["SHL-04", null]],
+      [["ticket:POT-09", null], ["ticket:POT-08", null], ["ticket:SHL-11", null], ["ticket:SHL-10", null], ["ticket:SHL-09", null], ["ticket:SHL-08", null], ["ticket:SHL-07", null], ["ticket:SHL-06", null], ["ticket:SHL-05", null], ["ticket:SHL-04", null]],
     ])
   })
 
@@ -91,7 +91,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
   test("no row draws a ticket's id: it is the row's key alone, nothing stands before a title, and its title is the title alone, from either header format", async () => {
     const board = await served().board()
     const drawn = board.items.flatMap((row) => [row.reference ?? "", row.title, row.word ?? "", row.end])
-    expect([drawn.filter((words) => RAW_ID.test(words)), board.items.find((row) => row.id === "SHL-20")?.title, board.items.find((row) => row.id === "SHL-21")?.title]).toEqual([[], "A motion sensor wakes the lights", "The lights keep a battery for power cuts"])
+    expect([drawn.filter((words) => RAW_ID.test(words)), board.items.find((row) => row.id === "ticket:SHL-20")?.title, board.items.find((row) => row.id === "ticket:SHL-21")?.title]).toEqual([[], "A motion sensor wakes the lights", "The lights keep a battery for power cuts"])
     expect(board.items.filter((row) => row.reference !== null)).toEqual([])
   })
 
@@ -123,7 +123,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const blobs = serve(repositoryOf(NEXT, changed, README_ORDER), NAMING)
     const after = await board()
     const wobble = changed.find((one) => one.id === "MOS-03")!
-    expect([asked().at(-1)?.map((blob) => blobs.get(blob)), after.items.find((row) => row.id === "MOS-03")?.group, textOf(wobble).includes("Status: ready-for-agent")]).toEqual([[wobble.path], "Ready", true])
+    expect([asked().at(-1)?.map((blob) => blobs.get(blob)), after.items.find((row) => row.id === "ticket:MOS-03")?.group, textOf(wobble).includes("Status: ready-for-agent")]).toEqual([[wobble.path], "Ready", true])
   })
 
   test("with Automations off and nobody working, it still reads", async () => {
@@ -149,7 +149,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const planting = served()
     planting.g.choose("repository", "https://fern@github.com/o/shed.git")
     const board = await planting.board()
-    expect(board.items.find((row) => row.id === "MOS-01")?.address).toBe(`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/01-wood.md`)
+    expect(board.items.find((row) => row.id === "ticket:MOS-01")?.address).toBe(`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/01-wood.md`)
   })
 
   test("a repository chosen as a folder, or as an address holding a token, gives no address, and nothing is read from git's remote", async () => {
@@ -255,8 +255,8 @@ describe("upkeep.backlog keeps to what it can tell apart", () => {
     planting.serve(repositoryOf(HEAD, [...TICKETS, twin], README_ORDER), NAMING)
     const board = await planting.board()
     expect([pot.title, twin.title].map((title) => board.items.find((row) => row.title === title)).map((row) => [row?.id, row?.word])).toEqual([
-      [pot.path, "Built, not landed; the keeper settles it"],
-      [twin.path, "Built, not landed; the keeper settles it"],
+      [`path:${pot.path}`, "Built, not landed; the keeper settles it"],
+      [`path:${twin.path}`, "Built, not landed; the keeper settles it"],
     ])
   })
 
