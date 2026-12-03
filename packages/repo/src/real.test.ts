@@ -591,6 +591,19 @@ describe("a landing on a folder with a checkout of its own", () => {
   })
 })
 
+describe("a landing whose push went through", () => {
+  test("is answered landed though the clone's own record of the default branch could not then be written", async () => {
+    const served = await serve()
+    const mirrored = (cmd: Command): boolean => cmd.args.includes("update-ref") && cmd.args.includes("refs/remotes/origin/main")
+    const bent: Processes = { ...world.processes, run: (cmd, signal) => world.processes.run(mirrored(cmd) ? { ...cmd, args: [...cmd.args.slice(0, -1), "not-a-commit"] } : cmd, signal) }
+    const repo = gitRepo({ processes: bent, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
+    const at = join(served.bench.base, "work")
+    answered(await repo.addWorktree(await ensured(repo, served.remote), branch("work"), at), "added")
+    const made = await served.bench.commit(at)
+    expect([await repo.landHead(at, null), await served.bench.tip(branch("main"))]).toEqual([{ kind: "landed", branch: branch("main"), commit: made }, made])
+  })
+})
+
 const REACH = [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]] as const
 
 const gitsUnder = async (folder: string): Promise<string[]> => {
