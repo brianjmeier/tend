@@ -32,12 +32,12 @@ export type Spec = { readonly path: string; readonly blob: string; readonly pass
 
 const lastOf = (starts: readonly Start[]): Start | null => starts.reduce<Start | null>((last, one) => (last === null || one.n > last.n ? one : last), null)
 
-const buildingOf = (starts: readonly Start[], seated: Seated): Work | null => {
-  const last = lastOf(starts)
-  if (last === null || last.kind !== "started") return null
-  const seat = seated(last.tendy)
-  return seat === null ? null : { kind: "building", tendy: seat.id, name: seat.name, since: last.at }
-}
+const buildingOf = (starts: readonly Start[], seated: Seated): Work | null =>
+  starts.reduce<Work | null>((found, one) => {
+    if (one.kind !== "started" || (found !== null && found.kind === "building" && found.since >= one.at)) return found
+    const seat = seated(one.tendy)
+    return seat === null ? found : { kind: "building", tendy: seat.id, name: seat.name, since: one.at }
+  }, null)
 
 const refusedWhy = (starts: readonly Start[]): string | null => {
   const last = lastOf(starts.filter((one) => one.kind === "refused"))
@@ -47,8 +47,8 @@ const refusedWhy = (starts: readonly Start[]): string | null => {
 export const STARTS_AT_MOST = 2
 
 export const workOf = (builds: Builds, spec: Spec, seated: Seated): Work => {
+  const building = buildingOf(builds.starts.filter((one) => one.path === spec.path), seated)
   const starts = builds.starts.filter((one) => one.path === spec.path && one.blob === spec.blob)
-  const building = buildingOf(starts, seated)
   if (building !== null) return building
   const held = builds.holds.find((one) => one.path === spec.path && one.blob === spec.blob)
   if (held !== undefined) return { kind: "held", reason: held.reason }
