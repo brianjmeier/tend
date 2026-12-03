@@ -188,9 +188,11 @@ describe("the keeper turns a folded report into a ticket", () => {
     expect((await d.reportRows()).map((row) => row.word)).toEqual(["Ticket: The bench wobbles on the left"])
   })
 
-  test("what upkeep.next hands comes in one order: troubles, then tickets not looked at, built and not landed, unreadable, and last those that need facts; at most eight, with how many in all", async () => {
+  test("what upkeep.next hands comes in one order: troubles, then tickets not looked at, in review and named by a commit on main, unreadable, and last those that need facts with those in review that no commit names; at most eight, with how many in all", async () => {
     const d = await desk()
     await d.reported(d.reporter("Bracken"), "The bench rocks")
+    d.serve(repositoryOf(NEXT_HEAD, TICKETS, README_ORDER), [{ at: "2026-01-04T08:00:00Z", message: "feat(pots): each pot has a label (POT-05)" }])
+    await d.g.advance(MINUTE)
     const answer = await d.call("next", {})
     const items = itemsOf(answer)
     expect(items.map((item) => (item.kind === "trouble" ? item.title : item.ticket))).toEqual([
@@ -200,10 +202,23 @@ describe("the keeper turns a folded report into a ticket", () => {
       "backlog/moss-bench/issues/03-wobble.md",
       "backlog/moss-bench/issues/04-cushion.md",
       "backlog/fern-pots/issues/05-labels.md",
-      "backlog/fern-pots/issues/06-glaze.md",
-      "backlog/fern-pots/issues/07-stack.md",
+      "backlog/moss-bench/issues/11-moss.md",
+      "backlog/moss-bench/issues/10-length.md",
     ])
     expect(totalOf(answer)).toBe(12)
+    expect(items.find((item) => item.ticket === "backlog/fern-pots/issues/05-labels.md")?.waits).toBe(
+      "In review, and a commit on main names it: if that commit holds its fix, write it done with a Landed line; if not, say in the ticket what is missing.",
+    )
+  })
+
+  test("a ticket in review that no commit on main names is handed with the words for it, never that nobody is on it", async () => {
+    const d = await desk()
+    const answer = await d.call("next", {})
+    const glaze = itemsOf(answer).find((item) => item.ticket === "backlog/fern-pots/issues/06-glaze.md")
+    expect([glaze?.waits, totalOf(answer)]).toEqual([
+      "In review, and no commit on main names it: find its branch in the ticket; if the work is abandoned, write it ready-for-agent and say so in the ticket; if it waits on a decision of the person, write it ready-for-human naming the decision.",
+      11,
+    ])
   })
 })
 
