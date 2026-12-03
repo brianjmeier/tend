@@ -84,7 +84,7 @@ import {
   pressesOf,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
-import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
+import { branchRef, parseBranch, parseCommitId, parseMachineId, stampOf, type Branch, type CommitId, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
@@ -195,6 +195,12 @@ export type Recorded = {
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
 
+const FAKE_MAIN = ((): Branch => {
+  const main = parseBranch("main")
+  if (typeof main !== "string") throw new Error("main is no branch")
+  return main
+})()
+
 export type Garden = RoleBook & Holding & {
   readonly home: TendyId
   readonly clock: ManualClock
@@ -205,9 +211,9 @@ export type Garden = RoleBook & Holding & {
   wear(role: string): Tend
   worktree(tendy: TendyId, remote: string): void
   worktreeChanged(tendy: TendyId): void
-  commitIn(tendy: TendyId): string
-  moveMain(remote: string): string
-  mainOf(remote: string): string | null
+  commitIn(tendy: TendyId): CommitId
+  moveMain(remote: string): CommitId
+  mainOf(remote: string): CommitId | null
   tendOf(tendy: TendyId): Tend
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
@@ -923,19 +929,20 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
-  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch; readonly changed: boolean; readonly head: string }>()
-  const parents = new Map<string, string | null>()
-  const mains = new Map<string, string>()
-  const commitOn = (parent: string | null): string => {
-    const commit = mint().toString(16).padStart(40, "0")
+  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch; readonly changed: boolean; readonly head: CommitId }>()
+  const parents = new Map<CommitId, CommitId | null>()
+  const mains = new Map<string, CommitId>()
+  const commitOn = (parent: CommitId | null): CommitId => {
+    const commit = parseCommitId(mint().toString(16).padStart(40, "0"))
+    if (typeof commit !== "string") throw new Error(`the fake garden minted ${commit.text}, which is no commit id`)
     parents.set(commit, parent)
     return commit
   }
-  const lineOf = (tip: string): readonly string[] => {
+  const lineOf = (tip: CommitId): readonly CommitId[] => {
     const parent = parents.get(tip) ?? null
     return parent === null ? [tip] : [tip, ...lineOf(parent)]
   }
-  const mainTip = (remote: string): string => {
+  const mainTip = (remote: string): CommitId => {
     const tip = mains.get(remote) ?? commitOn(null)
     mains.set(remote, tip)
     return tip
@@ -1214,10 +1221,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const own = worktrees.get(tend.caller.who.tendy)
       if (own === undefined) return refused("invalid", `${worktreeName(tend.caller.who.tendy)} has no worktree`)
       const main = mainTip(own.remote)
-      if (lineOf(main).includes(own.head)) return alreadyAnswer("main", own.head)
-      if (!lineOf(own.head).includes(main)) return movedAnswer("main")
+      if (lineOf(main).includes(own.head)) return alreadyAnswer(FAKE_MAIN, own.head)
+      if (!lineOf(own.head).includes(main)) return movedAnswer(FAKE_MAIN)
       mains.set(own.remote, own.head)
-      return landedAnswer("main", own.head)
+      return landedAnswer(FAKE_MAIN, own.head)
     },
     fetched: (tend) => fetchedIn(worksIn(tend.caller.garden), machineOf(tend.caller.garden), HOST, fetches),
     worktree: async (tend) => {

@@ -31,7 +31,7 @@ import type { Data } from "../../../packages/view/src/index"
 import { dataReader, errorFrame, type Line } from "../../../packages/client/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
 import { FAKE_START, fakeLines, manualClock, type ManualClock } from "../../../packages/world/src/fake"
-import { parseBranch, type Branch, type Command, type MachineId, type Clock, type Output, type World } from "../../../packages/world/src/index"
+import { parseBranch, parseCommitId, type Branch, type Command, type MachineId, type Clock, type Output, type World } from "../../../packages/world/src/index"
 import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
@@ -7193,7 +7193,10 @@ describe("a toolkit's tool that calls tend.land(), on real git through the daemo
     const landedFiles = await git(["--git-dir", daemon.bare, "ls-tree", "--name-only", "refs/heads/main"], daemon.under)
     await daemon.stop()
     expect(daemon.bare.endsWith("/o/shed.git")).toBe(true)
-    expect([landed, held]).toEqual([landedAnswer("main", ferns), ferns])
+    const main = parseBranch("main")
+    const landedCommit = parseCommitId(ferns)
+    if (typeof main !== "string" || typeof landedCommit !== "string") throw new Error(`${ferns} on main is no commit on a branch`)
+    expect([landed, held]).toEqual([landedAnswer(main, landedCommit), ferns])
     expect([behind, after, landedFiles.split("\n")]).toEqual([
       refused("invalid", "main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again"),
       ferns,

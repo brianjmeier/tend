@@ -122,14 +122,14 @@ describe("a landing from a Tendy's worktree", () => {
     if (fern.kind !== "committed") throw new Error("no commit")
     const landed = await acts.land(BUILDER, live())
     const again = await acts.land(BUILDER, live())
-    expect([landed, again, repo.tip(ORIGIN, MAIN)]).toEqual([landedAnswer("main", fern.commit), doneAll({ already: `main already holds ${fern.commit}, this worktree's HEAD, so nothing new landed`, commit: fern.commit }), fern.commit])
+    expect([landed, again, repo.tip(ORIGIN, MAIN)]).toEqual([landedAnswer(branchOf("main"), fern.commit), doneAll({ already: `main already holds ${fern.commit}, this worktree's HEAD, so nothing new landed`, commit: fern.commit }), fern.commit])
   })
 
   test("a default branch that moved on refuses the landing in words that say to rebase, check and land again, and the remote stays as it was", async () => {
     const { repo, acts } = await shared()
     const moved = repo.advance(ORIGIN, branchOf("main"))
     const refusedLanding = await acts.land(MOSS, live())
-    expect([refusedLanding, repo.tip(ORIGIN, MAIN)]).toEqual([movedAnswer("main"), moved.kind === "advanced" ? moved.commit : null])
+    expect([refusedLanding, repo.tip(ORIGIN, MAIN)]).toEqual([movedAnswer(branchOf("main")), moved.kind === "advanced" ? moved.commit : null])
     expect(whyOf(refusedLanding)).toBe("main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again")
   })
 

@@ -18,7 +18,7 @@ import type { Ending } from "../../../../packages/tend/src/toolkit"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine, parseBranch, parseRefName, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
+import { localMachine, parseBranch, parseCommitId, parseRefName, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
 import { CHECK_WAIT_MS, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
@@ -352,7 +352,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       },
       land: async (tendy, signal) => {
         acted.push(`land ${tendy} ${signal.aborted ? "cancelled" : "live"}`)
-        return landedAnswer("main", "0000000000000000000000000000000000000f3a")
+        return landedAnswer(kept(parseBranch("main")), kept(parseCommitId("0000000000000000000000000000000000000f3a")))
       },
     },
     report: (what, error) => {
@@ -1016,7 +1016,7 @@ describe("land", () => {
   test("a Tendy's land reaches the worktree port as that Tendy, with nothing else to send, and the port's answer is the tool's answer", async () => {
     const b = await bench(asIs)
     const landed = await call(b, "git.land", {})
-    expect([landed, b.acted]).toEqual([landedAnswer("main", "0000000000000000000000000000000000000f3a"), [`land ${BUILDER} live`]])
+    expect([landed, b.acted]).toEqual([landedAnswer(kept(parseBranch("main")), kept(parseCommitId("0000000000000000000000000000000000000f3a"))), [`land ${BUILDER} live`]])
   })
 
   test("a toolkit's own hand and a supervisor have no Tendy behind the call, so their land is refused in words and never reaches the port", async () => {
