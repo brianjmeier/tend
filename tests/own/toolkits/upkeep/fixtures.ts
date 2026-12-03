@@ -13,9 +13,6 @@ const SHELF = "shelf-lights"
 const BENCH = "moss-bench"
 const POTS = "fern-pots"
 
-export const LANDED_AFTER = "aaaa1111bbbb2222cccc3333dddd4444eeee5555"
-export const LANDED_BEFORE = "ffff6666aaaa7777bbbb8888cccc9999dddd0000"
-
 export const TICKETS: readonly Invented[] = [
   ticket(SHELF, "01-dim-at-dusk", "SHL-01", "done", "2025-11-01", "The shelf lights dim at dusk", "fields"),
   ticket(SHELF, "02-warm-white", "SHL-02", "done (built on o/shed)", "2025-11-02", "The shelf lights are warm white", "title"),
@@ -47,8 +44,8 @@ export const TICKETS: readonly Invented[] = [
   ticket(POTS, "05-labels", "POT-05", "doing (the labels are printed)", "2025-12-22", "Each pot has a label", "title"),
   ticket(POTS, "06-glaze", "POT-06", "in-progress", "2025-12-23", "The pots are glazed inside", "fields"),
   ticket(POTS, "07-stack", "POT-07", "built — evidence below", "2025-12-24", "The pots stack when empty", "title"),
-  landedTicket(POTS, "08-handles", "POT-08", "done", "2025-12-26", "The big pots have handles", "fields", LANDED_AFTER),
-  landedTicket(POTS, "09-rims", "POT-09", "done", "2025-12-27", "The rims are rounded", "title", LANDED_BEFORE),
+  landedTicket(POTS, "08-handles", "POT-08", "done", "2025-12-26", "The big pots have handles", "fields", "aaaa1111bbbb2222cccc3333dddd4444eeee5555"),
+  landedTicket(POTS, "09-rims", "POT-09", "done", "2025-12-27", "The rims are rounded", "title", "ffff6666aaaa7777bbbb8888cccc9999dddd0000"),
 ]
 
 export const README_ORDER = [`backlog/${SHELF}/issues/20-motion-sensor.md`, `backlog/${SHELF}/issues/21-battery-backup.md`, `backlog/${BENCH}/issues/01-wood.md`]
