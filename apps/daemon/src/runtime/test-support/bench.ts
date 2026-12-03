@@ -59,7 +59,7 @@ import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
-import { gardenWrite, keptIn, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
+import { gardenWrite, keptIn, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
 
@@ -300,7 +300,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     if (entry === null || unlit.has(standsIn(entry))) return "off"
     return "on"
   }
-  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING])
+  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING, REPOSITORY_SETTING])
   if (declared.kind === "refused") throw new Error(declared.why)
   const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), hosts: () => true, far: () => null, touched: changes.touch, report })
   if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
@@ -675,7 +675,14 @@ export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role
 
 export const steeringDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, { ...HOLDS_NONE, steer: true })
 
-export const fetchingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, HOLDS_NONE)
+export const fetchingDaemon: contract.MakeFetchingBench = async (toolkits, roles) => {
+  const bench = await daemon(toolkits, roles, HOLDS_NONE)
+  const chooseFor = async (garden: TendyId, repository: string): Promise<void> => {
+    const written = await bench.write(garden, REPOSITORY, repository)
+    if (written.kind !== "done") throw new Error(JSON.stringify(written))
+  }
+  return { wear: bench.wear, tendOf: bench.tendOf, choose: bench.choose, clone: bench.clone, chooseFor }
+}
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 

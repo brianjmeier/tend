@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
+import gardener from "../../roles/gardener/index"
 import reviewer from "../../roles/reviewer/index"
+import gardenToolkit from "../garden/index"
+import messagesToolkit from "../messages/index"
 import github from "../github/index"
 import { answer, detail, head, kindOf, ok, signedIn, why } from "../github/fixtures"
 import review from "../review/index"
@@ -37,10 +40,14 @@ const shown = async (g: ReturnType<typeof garden>, as: Tend, version: number): P
 const gitRemote = (url: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(`${url}\n`), stderr: new Uint8Array() } }) as const
 
 const planted = () => {
-  const g = garden({ toolkits: [github, pr, review], roles: [LEAD, reviewer] })
+  const g = garden({ toolkits: [gardenToolkit, github, pr, review], roles: [LEAD, reviewer] })
   signedIn(g.world.processes, "t0ken")
   return g
 }
+
+const SHED = "https://github.com/o/shed.git"
+
+const SHED_PULL = { owner: "o", repo: "shed", number: 4 }
 
 const refusal = (answered: Answer): string => (answered.kind === "refused" ? `${answered.refusal.kind.kind}: ${answered.refusal.why}` : answered.kind)
 
@@ -83,6 +90,34 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
       "done",
       [0, 1, 1],
     ] as never)
+  })
+
+  test("a garden given its own repository by garden.chooseRepository, garden own, with none in Home, starts a Reviewer on a pull request of that repository, inside the garden", async () => {
+    const g = planted()
+    g.clone(SHED)
+    const lead = g.wear("lead")
+    const chose = await lead.call("garden.chooseRepository", { garden: "own", repository: SHED })
+    const started = await lead.call("pr.startReviewer", SHED_PULL)
+    const entry = g.roster.roster().entries.find((one) => started.kind === "done" && one.id === started.done["started"])
+    expect([chose.kind, refusal(started), entry?.role, entry?.parent]).toEqual(["done", "done", "reviewer", idOf(lead)] as never)
+  })
+
+  test("a garden given its own repository while Home works in another starts a Reviewer on a pull request of its own, and refuses one of Home's naming its own", async () => {
+    const g = planted()
+    g.choose("repository", "https://github.com/o/r.git")
+    g.clone(SHED)
+    const lead = g.wear("lead")
+    await lead.call("garden.chooseRepository", { garden: "own", repository: SHED })
+    const own = await lead.call("pr.startReviewer", SHED_PULL)
+    const homes = await lead.call("pr.startReviewer", ONE)
+    expect([refusal(own), refusal(homes), g.record().starts.length]).toEqual(["done", `denied: ${notThisGarden("o/r", "o/shed")}`, 1] as never)
+  })
+
+  test("Home's Tendy, with no repository chosen for Home, is refused in the words that send it to start a garden inside Home and choose for it, and starts nothing", async () => {
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: [gardener, reviewer] })
+    signedIn(g.world.processes, "t0ken")
+    const started = await g.tendOf(g.home).call("pr.startReviewer", SHED_PULL)
+    expect([refusal(started), g.record().starts.length]).toEqual([`invalid: ${unchosenWords(true)}`, 0] as never)
   })
 
   test("a Reviewer refused for want of a repository tells the Tendy the tool that chooses one and what to pass, and in Home that Home's is the person's and where to start it instead", () => {

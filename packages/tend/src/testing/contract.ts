@@ -7,6 +7,7 @@ import { endedKeyWords } from "../once"
 
 import {
   CallName,
+  text,
   defineRole,
   defineToolkit,
   resting,
@@ -4575,8 +4576,10 @@ export const machinesRead = (make: MakeMachinesBench): void => {
 
 export type FetchingBench = {
   wear(role: string): Tend | Promise<Tend>
+  tendOf(tendy: TendyId): Tend | Promise<Tend>
   choose(id: string, value: Json): void
   clone(remote: string): Promise<void>
+  chooseFor(garden: TendyId, repository: string): Promise<void>
 }
 
 export type MakeFetchingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<FetchingBench>
@@ -4594,6 +4597,20 @@ export const fetching = (make: MakeFetchingBench): void => {
       const b = await make([], [reading("keeper", [])])
       b.choose(REPOSITORY, SHED)
       expect(await (await b.wear("keeper")).fetched()).toEqual({ kind: "not fetched", why: NOT_CLONED_WORDS, last: null })
+    })
+
+    test("a read of the repository setting answers the repository of the garden the caller stands in: the garden's own for a Tendy inside it, never the one above, and the one above for the Tendy heading it", async () => {
+      const b = await make([], [reading("keeper", [])])
+      const lead = await b.wear("keeper")
+      await b.chooseFor(tendyOf(lead), SHED)
+      const started = startedBy(await lead.start({ role: "keeper", parent: tendyOf(lead), name: null, brief: "Read the shed.", machine: null, route: null, once: null }))
+      if (started === null) throw new Error("the keeper inside the lead's garden did not start")
+      const inside = await b.tendOf(started)
+      const read = (tend: Tend): string => {
+        const value = tend.setting(REPOSITORY, text)
+        return value.kind === "value" ? value.value : value.kind
+      }
+      expect([read(lead), read(inside)]).toEqual(["", SHED])
     })
 
     test("a repository cloned on this machine is fetched", async () => {

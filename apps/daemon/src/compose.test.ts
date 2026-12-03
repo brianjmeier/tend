@@ -6962,6 +6962,26 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
   })
 })
 
+describe("a garden's own repository is the one its Reviewer reviews", () => {
+  const O_SHED = "https://github.com/o/shed.git"
+  const of = (seen: Data["repositories"], garden: TendyId) => seen.find((one) => one.garden === garden) ?? null
+
+  test("the head of a garden inside Home, its repository chosen for it by Home's Tendy and none at Home, starts a Reviewer on a pull request of that repository, inside its garden", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const shedToken = tendyToken(daemon, (await until(async () => daemon.program.launches().length, (seen) => seen > 1)) - 1)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: O_SHED })
+    const chose = await call("garden.chooseRepository", { garden: SHED, repository: O_SHED })
+    await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: "" })
+    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.startReviewer", input: { owner: "o", repo: "shed", number: 4 } })
+    const lines = await linesOf(daemon)
+    const works = (await firstData(daemon)).data.repositories
+    await daemon.stop()
+    const reviewer = lines.find((one) => started.kind === "done" && one.id === started.done["started"])
+    expect([chose.kind, of(works, shed)?.from, of(works, daemon.home)?.repository]).toEqual(["done", { kind: "chosen", at: shed }, ""] as never)
+    expect([started.kind === "refused" ? started.refusal.why : started.kind, reviewer?.role, reviewer?.parent]).toEqual(["done", "reviewer", shed] as never)
+  })
+})
+
 const WORK = "file:///work/orchard.git"
 
 const holding = (onHome: boolean, onFar: boolean): RepoOf => (_world, _under, machine) => {

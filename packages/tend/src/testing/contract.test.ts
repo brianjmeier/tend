@@ -53,10 +53,16 @@ const fetchingGarden: contract.MakeFetchingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
   return {
     wear: (role) => g.wear(role),
+    tendOf: g.tendOf,
     choose: g.choose,
     clone: async (remote) => {
       g.clone(remote)
       g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
+    },
+    chooseFor: async (garden, repository) => {
+      g.clone(repository)
+      const chose = await g.tendOf(garden).chooseRepository("own", repository)
+      if (chose.kind !== "done") throw new Error(JSON.stringify(chose))
     },
   }
 }
