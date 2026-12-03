@@ -12,7 +12,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
-import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type Forks, type Route, type RouteShown, type Stop } from "./composer"
+import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Forks, type Route, type RouteShown, type Stop } from "./composer"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
@@ -251,6 +251,16 @@ describe("the composer box", () => {
 const kept = (id: string, name: string, sizeBytes: number): Slot => ({ kind: "attached", key: id, file: { id: FileId.spelled(id), name, mimeType: "text/plain", sizeBytes } })
 
 describe("files in the box", () => {
+  test("the Continue press shows only while a turn can be carried on and the box holds no words and no files", () => {
+    const offered: CarryOn = { kind: "offered", onContinue: () => undefined }
+    expect(continueShows(offered, "", [])).toBe(true)
+    expect(continueShows({ kind: "going" }, "", [])).toBe(true)
+    expect(continueShows(offered, "  \n", [])).toBe(true)
+    expect(continueShows(NO_CARRY_ON, "", [])).toBe(false)
+    expect(continueShows(offered, "Fern, look again", [])).toBe(false)
+    expect(continueShows(offered, "", [kept("f-1.md", "plan.md", 2048)])).toBe(false)
+  })
+
   test("each attached file is a chip with its name and size and a press that removes it, and one chip says attaching… while any upload runs", () => {
     const attaching: Slot = { kind: "attaching", key: "k-3", picked: { name: "c.png", mimeType: "image/png", sizeBytes: 9, bytes: async () => new Uint8Array(9) } }
     const { view, removed } = composing(false, NO_ROUTE, NOT_STOPPING, [kept("f-1.md", "plan.md", 2048), kept("f-2.txt", "notes.txt", 10), attaching])

@@ -43,6 +43,8 @@ export type CarryOn = { readonly kind: "none" } | { readonly kind: "offered"; re
 
 export const NO_CARRY_ON: CarryOn = { kind: "none" }
 
+export const continueShows = (_carryOn: CarryOn, _draft: string, _files: readonly Slot[]): boolean => false
+
 export const CONTINUE_TITLE = "Continue interrupted turn"
 
 export type Garden = { readonly name: string; readonly tend: () => void; readonly start: (() => void) | null; readonly escStops: boolean }
