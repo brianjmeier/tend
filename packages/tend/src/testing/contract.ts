@@ -3354,8 +3354,8 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
       const inside = await lead.call("garden.move", { of: "Moss", to: "Fern" })
       const itself = await mossTend.call("garden.move", { of: "Fern", to: "Fern" })
       expect([inside, itself, getTendy(lead.roster(), moss)?.parent, getTendy(lead.roster(), fern)?.parent]).toEqual([
-        refused("invalid", "Fern grows inside Moss's garden: give Moss Home or a Tendy outside its own garden"),
-        refused("invalid", "Fern cannot grow in itself: give Fern Home or a Tendy outside its own garden"),
+        refused("invalid", "Fern grows inside Moss's garden: give Moss yourself or another Tendy in your garden"),
+        refused("invalid", "Fern cannot grow in itself: give Fern yourself or another Tendy in your garden"),
         actsFor(lead.caller),
         moss,
       ])
