@@ -212,18 +212,21 @@ const keptCopies = async (files: Files, dir: string): Promise<readonly KeptCopy[
     })
     .sort(newestFirst)
 
-const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Booted | null): Promise<{ readonly started: Started; readonly booted: Booted | null }> => {
-  if (booted !== null) return { started: { kind: "generation", document: documentName(booted.generation) }, booted }
+type Fallen = { readonly kind: "fallen"; readonly started: Started; readonly booted: Booted | null } | { readonly kind: "newer"; readonly version: number }
+
+const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Booted | null): Promise<Fallen> => {
+  if (booted !== null) return { kind: "fallen", started: { kind: "generation", document: documentName(booted.generation) }, booted }
   for (const { slot, build } of await keptCopies(files, dir)) {
     const read = await readIndex(files, slot, 0)
+    if (read.kind === "index" && read.index.version > VERSION) return { kind: "newer", version: read.index.version }
     const values = read.kind === "index" ? await readParts(files, slot, read.index) : null
     if (read.kind === "index" && values !== null) {
       await copyDocument(files, slot, dir, 0, read.bytes, read.index)
       slots[0] = read.index
-      return { started: { kind: "before", build, slot }, booted: { generation: 0, bytes: read.bytes, index: read.index, values } }
+      return { kind: "fallen", started: { kind: "before", build, slot }, booted: { generation: 0, bytes: read.bytes, index: read.index, values } }
     }
   }
-  return { started: { kind: "empty" }, booted: null }
+  return { kind: "fallen", started: { kind: "empty" }, booted: null }
 }
 
 const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
@@ -235,6 +238,7 @@ const opening = async (world: Place, dir: string, lock: Lock, writing: Writing):
     const folder = await asideFolder(world.files, dir, world.clock.now())
     for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
     const fallen = await fallenBack(world.files, dir, found.slots, booted)
+    if (fallen.kind === "newer") return fallen
     booted = fallen.booted
     aside = { folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)), started: fallen.started }
   }
