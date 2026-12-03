@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, getTendy, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, getTendy, refused, type Answer, type Json, type Store, type Tend, type TendyId, type Written } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import upkeep from "./index"
-import { EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, TROUBLES_KEPT, WORDS_CHARS } from "./bounds"
+import { CALLS_KEPT, EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, TROUBLES_KEPT, WORDS_CHARS } from "./bounds"
 import { FAR_READ_MS } from "./reports"
 
 const MINUTE = 60_000
@@ -66,6 +66,23 @@ const watching = (answers: Answer[]): typeof upkeep => ({
     },
   })),
 })
+
+const memoryStore = (): Store => {
+  const kept = new Map<string, Json>()
+  const written: Written = { kind: "written" }
+  return {
+    get: async (key) => kept.get(key) ?? null,
+    put: async (key, value) => (kept.set(key, value), written),
+    remove: async (key) => (kept.delete(key), written),
+    keys: async () => [...kept.keys()],
+    update: async (key, change) => {
+      const next = change(kept.get(key) ?? null)
+      if (next === null) kept.delete(key)
+      if (next !== null) kept.set(key, next)
+      return written
+    },
+  }
+}
 
 const filed = (title: string, happened: string) => ({ title, tried: "I lit the lamp on the shelf.", happened, expected: "The lamp to light.", evidence: [] })
 
@@ -203,7 +220,42 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     await g.advance(MINUTE)
     const here = answers.at(-1)!
     const titles = here.kind === "done" ? (here.done["here"] as { readonly rows: readonly { readonly title: string }[] }).rows.map((row) => row.title) : []
+    const board = rowsOf(g).map((row) => row.title)
     expect([TROUBLES_KEPT, titles.length, titles.includes("Trouble 0"), titles.includes("Trouble 1"), titles.includes("Trouble 200")]).toEqual([200, 200, false, true, true])
+    expect([board.length, board.includes("Trouble 0"), board.includes("Trouble 200")]).toEqual([200, false, true])
+  })
+
+  test("a title of 61 emoji is 61 characters, and is kept", async () => {
+    const { g, on } = bench(upkeep)
+    const answer = await on("moss", "Bracken").call("upkeep.report", filed("🔥".repeat(61), "x"))
+    await g.advance(MINUTE)
+    expect([answer, rowsOf(g).map((row) => row.title)]).toEqual([reported("moss", FIRST), ["🔥".repeat(61)]])
+  })
+
+  test("a filing keeps the reporter's last 3 calls and no more", async () => {
+    const { on } = bench(upkeep)
+    const moss = on("moss", "Bracken")
+    await [41, 42, 43, 44].reduce(async (before, shelf) => (await before, void (await moss.call("lamp.light", { shelf, holder: "t-4f2a" }))), Promise.resolve())
+    await moss.call("lamp.peek", {})
+    const store = memoryStore()
+    await upkeep.tools.report.call({ ...moss, store }, filed("The lamp will not light", "x"))
+    const kept = (await store.get("reports")) as { readonly kept: readonly { readonly latest: { readonly facts: { readonly calls: readonly { readonly call: string; readonly outcome: string }[] } } }[] }
+    expect([CALLS_KEPT, kept.kept[0]!.latest.facts.calls.map((one) => [one.call, one.outcome])]).toEqual([
+      3,
+      [
+        ["lamp.light", "refused"],
+        ["lamp.light", "refused"],
+        ["lamp.peek", "done"],
+      ],
+    ])
+  })
+
+  test("a garden that is not on the roster refuses the filing in words that say so, and nothing is kept", async () => {
+    const { on } = bench(upkeep)
+    const moss = on("moss", "Bracken")
+    const store = memoryStore()
+    const answer = await upkeep.tools.report.call({ ...moss, store, caller: { ...moss.caller, garden: "t-gone" as never } }, filed("The lamp hums", "x"))
+    expect([answer.kind === "refused" ? answer.refusal.why : answer.kind, await store.keys()]).toEqual(["your garden t-gone is not on the roster here, so the report cannot name it: report again once your garden is listed", []])
   })
 
   test("the person's press and a Tendy asking for upkeep.here are refused in words, and nothing is kept", async () => {
@@ -213,7 +265,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     await g.advance(MINUTE)
     expect([pressed, asked].map((answer) => (answer.kind === "refused" ? answer.refusal.why : answer.kind))).toEqual([
       "only a Tendy files a report, and Tend attaches its own facts to it: a person or a toolkit's code has none to attach",
-      "upkeep.here is read by Upkeep's own code through Tend and never by a Tendy, so look at the board, under Reports of trouble with Tend",
+      "upkeep.here is for Upkeep's own code, not for a Tendy: look at the board, under Reports of trouble with Tend",
     ])
     expect(rowsOf(g)).toEqual([])
   })
@@ -241,7 +293,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     const { g, on } = bench(upkeep)
     on("moss", "Bracken")
     const pressed = g.press(g.home)
-    const quietMoss: Tend = { ...pressed, onMachine: async (machine) => (machine === "moss" ? new Promise<Answer>(() => {}) : done("here", { newest: 0, rows: [] })) }
+    const quietMoss: Tend = { ...pressed, onMachine: async (machine) => (machine === "moss" ? new Promise<Answer>(() => {}) : done("here", { life: null, newest: 0, rows: [] })) }
     const reports = upkeep.publishes.find((one) => one.name === "reports")!
     const reading = reports.read(quietMoss, {})
     await g.advance(FAR_READ_MS)
@@ -281,7 +333,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     const row = answered?.rows[0] as { readonly [field: string]: Json }
     const said = JSON.stringify(answered)
     expect([Object.keys(answered ?? {}).sort(), Object.keys(row).sort(), row["latest"]]).toEqual([
-      ["newest", "rows"],
+      ["life", "newest", "rows"],
       ["count", "firstAt", "key", "lastAt", "latest", "revision", "title"],
       { name: "Bracken", garden: "Home", version: "garden.1", runs: { program: "lamp", model: "wick-2" }, after: { call: "lamp.light", outcome: "refused" } },
     ])
@@ -299,20 +351,20 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     expect([g.record().ranOn.at(-1)?.machine, shown(g).map(([group, title, end]) => [group, title, end])]).toEqual(["moss", [["Reported", "The lamp hums", "once on moss, last 2 minutes ago"]]])
   })
 
-  test("a machine whose store starts its revisions again is read again from the start, and its old rows go", async () => {
+  test("a machine whose store was cleared and has filed again is read again from the start, and its old rows go, though its count climbed back to the one kept", async () => {
     const { g } = bench(upkeep)
     const crossing = (title: string, revision: number): Json => ({ key: "0".repeat(63) + String(revision), revision, title, count: 1, firstAt: "2026-12-02T09:00:00.000Z", lastAt: "2026-12-02T09:00:00.000Z", latest: { name: "Bracken", garden: "Home", version: "garden.1", runs: null, after: null } })
     const answers: readonly Answer[] = [
-      done("here", { newest: 2, rows: [crossing("The lamp hums", 1), crossing("The lamp flickers", 2)] }),
-      done("here", { newest: 1, rows: [] }),
-      done("here", { newest: 1, rows: [crossing("The wick is new", 1)] }),
+      done("here", { life: "id-1", newest: 1, rows: [crossing("The lamp hums", 1)] }),
+      done("here", { life: "id-2", newest: 1, rows: [] }),
+      done("here", { life: "id-2", newest: 1, rows: [crossing("The wick is new", 1)] }),
     ]
     const asked: Json[] = []
     const pressed = g.press(g.home)
-    const scripted: Tend = { ...pressed, roster: () => ({ ...pressed.roster(), entries: pressed.roster().entries.map((entry) => ({ ...entry, machine: "fern" as never })) }), onMachine: async (machine, _call, input) => (asked.push(input as Json), machine === "fern" ? answers[asked.length - 1]! : done("here", { newest: 0, rows: [] })) }
+    const scripted: Tend = { ...pressed, roster: () => ({ ...pressed.roster(), entries: pressed.roster().entries.map((entry) => ({ ...entry, machine: "fern" as never })) }), onMachine: async (machine, _call, input) => (asked.push(input as Json), machine === "fern" ? answers[asked.length - 1]! : done("here", { life: null, newest: 0, rows: [] })) }
     const reports = upkeep.publishes.find((one) => one.name === "reports")!
     await reports.read(scripted, {})
     const again = (await reports.read(scripted, {})) as { readonly items: readonly Row[] }
-    expect([asked, again.items.map((row) => row.title)]).toEqual([[{ since: 0 }, { since: 2 }, { since: 0 }], ["The wick is new"]])
+    expect([asked, again.items.map((row) => row.title)]).toEqual([[{ since: 0 }, { since: 1 }, { since: 0 }], ["The wick is new"]])
   })
 })

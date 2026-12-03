@@ -42,6 +42,10 @@ describe("foldWords, the words two filings of the same trouble share", () => {
     expect([foldWords(report("Wet", "it said the wick is wetter than before"), calls), foldWords(report("Wet", "it said: the wick is wet."), calls)]).toEqual(["words:wet", "call:lamp.light:the wick is wet"])
   })
 
+  test("a quote that leaves out the refusal's last full stop still keys the fold", () => {
+    expect(foldWords(report("Closed", "it said the pull request is closed"), [called("pr.view", "refused", "The pull request is closed.")])).toBe("call:pr.view:the pull request is closed")
+  })
+
   test("a line masked down to # or to fewer than three words never keys a fold, so a 404 or a bare closed folds by its title", () => {
     const notFound = foldWords(report("Rows went missing", "it said 3 rows"), [called("gh.api", "failed", "404")])
     const closed = foldWords(report("The window shut", "the window closed at once"), [called("pr.view", "refused", "closed")])
