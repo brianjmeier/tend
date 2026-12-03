@@ -7,7 +7,7 @@ import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } fro
 import { localMachine } from "../../../../packages/world/src/index"
 import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
+import { ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
 import { runs, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
@@ -50,9 +50,11 @@ type Bench = {
   stop(): Promise<void>
 }
 
-const bench = (ladders: readonly Ladder[], credentials: readonly CredentialSetup[]): Promise<Bench> => listing(ladders, credentials, [])
+const bench = (ladders: readonly Ladder[], credentials: readonly CredentialSetup[]): Promise<Bench> => listing(ladders.flatMap(itemsOf), credentials, [])
 
-const listing = async (ladders: readonly Ladder[], credentials: readonly CredentialSetup[], listed: readonly ProgramName[]): Promise<Bench> => {
+const mapped = (items: readonly FallbackItem[], credentials: readonly CredentialSetup[]): Promise<Bench> => listing(items, credentials, [])
+
+const listing = async (items: readonly FallbackItem[], credentials: readonly CredentialSetup[], listed: readonly ProgramName[]): Promise<Bench> => {
   const fake = fakeWorld(FAKE_START)
   const program = fakeProgram("claude-code", STAND_IN, NONE, fake.world)
   const runtime = createDaemonRuntime()
@@ -60,7 +62,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   runtime.scope("runs").own(() => life.abort())
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
@@ -280,7 +282,7 @@ describe("a move whose launch is refused", () => {
 describe("a move to another program", () => {
   test("launches it with no resume, the cut-off words reach it after the history, a note says so, and nothing is marked spent or limited for the move", async () => {
     const PI = on(ProgramName.spelled("pi"), "two")
-    const b = await listing([ladder("main", [ONE, PI], [BUILDER])], setups(ONE, PI), [PI.program])
+    const b = await listing(itemsOf(ladder("main", [ONE, PI], [BUILDER])), setups(ONE, PI), [PI.program])
     b.program.play([{ kind: "say", text: "on it" }])
     await b.say("build it")
     b.program.play([refusedBy(spent)])
@@ -316,7 +318,7 @@ describe("a pin takes effect at once", () => {
   const PICKED: Route = { program: PI, credential: { kind: "own" }, model: null, effort: null }
 
   test("a resting Tendy pinned on a picked route of another program is moved there before its next words, with the hand-off note and a note that its pin moved it", async () => {
-    const b = await listing([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO), [PI])
+    const b = await listing(itemsOf(ladder("main", [ONE, TWO], [BUILDER])), setups(ONE, TWO), [PI])
     b.program.play([{ kind: "say", text: "on it" }])
     await b.say("build it")
     await b.choices.pin(TENDY, BUILDER, { kind: "route", route: { program: PI, credential: { kind: "own" }, model: null, effort: null } }, PERSON)
@@ -549,28 +551,66 @@ describe("a turn that ends well on an account", () => {
   const accountOn = (route: Route) => ({ program: route.program, credential: route.credential })
   const windowed = (window: string, resets: string | null): ModelRefusal => ({ kind: "spent", window: WindowName.spelled(window), resets, reason: null })
 
-  const answeredOnTwoAfterItsGuess = async (): Promise<Bench> => {
-    const b = await bench([ladder("main", [ONE, TWO, THREE], [BUILDER])], setups(ONE, TWO, THREE))
+  const FIVE_MINUTES_MS = 5 * 60_000
+  const STILL_WORKING: readonly Step[] = [{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "say", text: "done" }]
+
+  const twoToThreeFirst = (items: readonly FallbackItem[]): readonly FallbackItem[] =>
+    items.map((item) => {
+      if (item.kind !== "accounts") return item
+      const [, two, three] = item.cards
+      if (two === undefined || three === undefined) return item
+      const first = (line: (typeof item.lines)[number]): boolean => line.from === two.id && line.to === three.id
+      return { ...item, lines: [...item.lines.filter(first), ...item.lines.filter((line) => !first(line))] }
+    })
+
+  const onTwoAfterItsGuess = async (turnOnTwo: readonly Step[]): Promise<Bench> => {
+    const b = await mapped(twoToThreeFirst(itemsOf(ladder("main", [ONE, TWO, THREE], [BUILDER]))), setups(ONE, TWO, THREE))
     await b.choices.mark(accountOn(TWO), unnamed)
     b.fake.clock.advance(HOUR_MS + 1_000)
-    b.program.play([refusedBy(windowed("five_hour", stampOf(FAKE_START + 2 * HOUR_MS + 1_000)))])
-    b.program.play([{ kind: "say", text: "carried on" }])
+    b.program.play([refusedBy(windowed("five_hour", stampOf(FAKE_START + HOUR_MS + 1_000 + FIVE_MINUTES_MS)))])
+    b.program.play(turnOnTwo)
     await b.say("build it")
     return b
   }
 
+  const backToOne = async (b: Bench) => {
+    const notes = (await b.rows()).filter((row) => row.kind === "switched")
+    return [routes(b.program), b.ran.live(TENDY)?.plan.route, notes.length, b.held()]
+  }
+
   test("on an account tried on a passed guess, a wake with the first account still spent is a plain stay, not a hold", async () => {
-    const b = await answeredOnTwoAfterItsGuess()
+    const b = await onTwoAfterItsGuess([{ kind: "say", text: "carried on" }])
     expect([routes(b.program), b.choices.decide(TENDY, BUILDER, { route: TWO, startedHere: false }, { kind: "wake" })]).toEqual([[ONE, TWO], { kind: "stay" }])
     await b.stop()
   })
 
-  test("on an account tried on a passed guess, the wake at the first account's named reset brings the conversation back there, not on to the third, with one note for the return", async () => {
-    const b = await answeredOnTwoAfterItsGuess()
-    b.fake.clock.advance(HOUR_MS + 1_000)
+  test("on an account tried on a passed guess and answering, the wake at the first account's named reset brings the conversation back there, never to the third, with one note for the return", async () => {
+    const b = await onTwoAfterItsGuess([{ kind: "say", text: "carried on" }])
+    b.fake.clock.advance(FIVE_MINUTES_MS + 1_000)
     await settle()
-    const notes = (await b.rows()).filter((row) => row.kind === "switched")
-    expect([routes(b.program), b.ran.live(TENDY)?.plan.route, notes.length, b.held()]).toEqual([[ONE, TWO, ONE], ONE, 2, null])
+    expect(await backToOne(b)).toEqual([[ONE, TWO, ONE], ONE, 2, null])
+    await b.stop()
+  })
+
+  test("on an account tried on a passed guess and still in its turn when the wake at the first account's named reset rings, the conversation goes back there, never to the third, with one note for the return", async () => {
+    const b = await onTwoAfterItsGuess(STILL_WORKING)
+    b.fake.clock.advance(FIVE_MINUTES_MS + 1_000)
+    await settle()
+    b.program.carryOn()
+    await settle()
+    expect(await backToOne(b)).toEqual([[ONE, TWO, ONE], ONE, 2, null])
+    await b.stop()
+  })
+
+  test("on an account tried on a passed guess whose turn the person stopped before the wake at the first account's named reset, the conversation goes back there, never to the third", async () => {
+    const b = await onTwoAfterItsGuess(STILL_WORKING)
+    const talk = b.talks.of(TENDY)
+    if (talk === null) throw new Error("the Tendy has a conversation")
+    await talk.stop(PERSON)
+    await settle()
+    b.fake.clock.advance(FIVE_MINUTES_MS + 1_000)
+    await settle()
+    expect(await backToOne(b)).toEqual([[ONE, TWO, ONE], ONE, 2, null])
     await b.stop()
   })
 
