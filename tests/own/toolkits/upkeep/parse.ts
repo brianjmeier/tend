@@ -1,6 +1,6 @@
 import { FIELD_LINE_CHARS, HEADER_CHARS, README_LINE_CHARS } from "./bounds"
 
-export type Header = { readonly id: string | null; readonly title: string | null; readonly status: string | null; readonly created: string | null }
+export type Header = { readonly id: string | null; readonly title: string | null; readonly status: string | null; readonly created: string | null; readonly landed: string | null }
 
 const DAY = /^\d{4}-\d{2}-\d{2}/
 
@@ -62,10 +62,10 @@ export const headerOf = (text: string): Header => {
   const lines = headLines(text)
   const fields = fieldsIn(lines)
   const id = filled(fields.get("ID"))
-  return { id, title: titleIn(lines, id), status: filled(fields.get("Status")), created: dayIn(fields.get("Created")) }
+  return { id, title: titleIn(lines, id), status: filled(fields.get("Status")), created: dayIn(fields.get("Created")), landed: filled(fields.get("Landed")) }
 }
 
-export const landedOf = (text: string): string | null => filled(fieldsIn(headLines(text)).get("Landed"))
+export const landedOf = (text: string): string | null => headerOf(text).landed
 
 const isTicket = (target: string): boolean => {
   const at = target.indexOf(ISSUES)

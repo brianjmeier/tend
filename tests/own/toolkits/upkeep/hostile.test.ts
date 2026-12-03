@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { Answer, Json } from "tend"
 
-import { boardOf, folderWords } from "./shown"
+import { boardOf, folderWords, type Landing } from "./shown"
 import { NO_BUILDS } from "./builds"
 import { NO_WORK } from "./work"
 import { EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
@@ -33,6 +33,8 @@ const each = (openings: readonly string[], read: (text: string) => unknown): num
 const ASKED = 2_000
 
 const NOW = Date.parse("2026-01-10T09:00:00Z")
+
+const LANDED_HERE: Landing = { kind: "not in your build", commit: "aaaa1111", at: NOW / 1000 }
 
 const called = (said: string): Call => ({ call: "lamp.light", at: "2026-01-10T09:00:00.000Z", outcome: "refused", said })
 
@@ -71,7 +73,7 @@ describe("every parser and pattern in Upkeep reads 200,000 characters of every h
   }, ASKED)
 
   test("a board drawn from tickets whose path, folder, title, status and a Builder's reason for holding are each a hostile run", () => {
-    const seen = shapes(LONG / 10).map((shape) => ({ ticket: { path: `backlog/${shape}/issues/1${shape}.md`, folder: `${shape}-2026-01-01`, header: { id: shape, title: null, status: shape, created: null }, order: null, blob: shape, passed: true }, named: null }))
+    const seen = shapes(LONG / 10).map((shape) => ({ ticket: { path: `backlog/${shape}/issues/1${shape}.md`, folder: `${shape}-2026-01-01`, header: { id: shape, title: null, status: shape, created: null, landed: shape }, order: null, blob: shape, passed: true }, named: null, landing: LANDED_HERE }))
     expect((boardOf(seen, () => "not open", (ticket) => (ticket.path.length % 2 === 0 ? NO_WORK : { kind: "held", held: { by: "builder", reason: ticket.blob, earlier: true } }), NO_BUILDS, NOW, () => null, { kind: "fetched", good: NOW, why: null }) as { readonly items: readonly unknown[] }).items.length).toBeGreaterThan(0)
   }, ASKED)
 })

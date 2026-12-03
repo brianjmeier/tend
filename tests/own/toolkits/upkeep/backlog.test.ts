@@ -232,7 +232,7 @@ describe("a done ticket reads done once the build this machine runs carries its 
       ["ticket:POT-08"],
       false,
       ["ticket:POT-09", "ticket:POT-08"],
-      "main, fetched 1 min ago · 32 tickets · 13 done · 2 dropped",
+      "main, fetched 2 min ago · 32 tickets · 13 done · 2 dropped",
     ])
   })
 

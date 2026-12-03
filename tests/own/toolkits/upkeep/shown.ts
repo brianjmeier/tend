@@ -9,19 +9,25 @@ import { slotsFullWords } from "./words"
 import { workOf, type Held, type Stage, type Standing, type Work } from "./work"
 import { writtenOf, type Read } from "./written"
 
-export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
+export type Shown = "waits on you" | "being built" | "ready" | "filed" | "landed" | "done" | "dropped"
 
 type Listed = Exclude<Shown, "dropped">
 
-export const GROUPS: Readonly<Record<Listed, string>> = { "waits on you": "Waits on you", "being built": "Being built", ready: "Ready", filed: "Filed", done: "Latest done" }
+export const GROUPS: Readonly<Record<Listed, string>> = { "waits on you": "Waits on you", "being built": "Being built", ready: "Ready", filed: "Filed", landed: "Landed, not in your build", done: "Latest done" }
 
-const ORDER: readonly Listed[] = ["waits on you", "being built", "ready", "filed", "done"]
+const ORDER: readonly Listed[] = ["waits on you", "being built", "ready", "filed", "landed", "done"]
 
 export const DONE_SHOWN = 10
 
 export type Ticket = { readonly path: string; readonly folder: string; readonly header: Header; readonly order: number | null; readonly blob: string; readonly passed: boolean }
 
-export type Seen = { readonly ticket: Ticket; readonly named: number | null }
+export type Landing =
+  | { readonly kind: "none" }
+  | { readonly kind: "in your build"; readonly commit: string }
+  | { readonly kind: "not in your build"; readonly commit: string; readonly at: number }
+  | { readonly kind: "unchecked" }
+
+export type Seen = { readonly ticket: Ticket; readonly named: number | null; readonly landing: Landing }
 
 type Tone = "plain" | "ok" | "warn" | "waits"
 
@@ -123,14 +129,18 @@ const keeperPlace = (read: Read, named: number | null, now: number): Placed => {
   return { shown: "filed", word: "Not looked at yet", tone: "plain", opens: null }
 }
 
-const closedPlace = (read: Read): Placed => (read.kind === "written" && read.written === "wontfix" ? { shown: "dropped", word: null, tone: "plain", opens: null } : { shown: "done", word: null, tone: "plain", opens: null })
+const closedPlace = (read: Read, landing: Landing, now: number): Placed => {
+  if (read.kind === "written" && read.written === "wontfix") return { shown: "dropped", word: null, tone: "plain", opens: null }
+  if (landing.kind === "not in your build") return { shown: "landed", word: `Landed ${timeAgo(landing.at * 1000, now)}`, tone: "ok", opens: null }
+  return { shown: "done", word: null, tone: "plain", opens: null }
+}
 
 export const placed = (seen: Seen, ask: AskSeen, work: Work, first: number | null, paused: TendRefused | null, now: number): Placed => {
   const read = writtenOf(seen.ticket.header.status)
   const waits = waitsOn(read, ask, work)
   if (waits === "him") return { shown: "waits on you", word: ask === "open" ? "Waits on your answer" : "Yours to do", tone: "waits", opens: null }
   if (waits === "ready") return { shown: "ready", word: first === null ? NO_BUILDER : BUILT_NEXT, tone: "plain", opens: null }
-  if (waits === "closed") return closedPlace(read)
+  if (waits === "closed") return closedPlace(read, seen.landing, now)
   if (read.kind === "written" && read.written === "ready-for-agent") return workPlace(work, paused, now)
   return keeperPlace(read, seen.named, now)
 }
@@ -278,7 +288,7 @@ export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, bui
   const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row, at) => ({ row, shown, pressable: shown === "ready" && !leads(row, at), waiting: waitingAt(shown, at) })))
   return {
     from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
-    groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
+    groups: ORDER.filter((shown) => shown !== "landed" || inGroup(shown).length > 0).map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
     items: rowsOf(shownRows, now, link, carriedOnce(seen.map((one) => one.ticket))),
   }
 }
