@@ -13973,7 +13973,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     const hum = { path: HUM, blob: blobOf(ticketText("SL-02", "The lamp hums on the shelf")) }
     const facts: readonly (readonly [string, Json])[] = [
       [`start:${FLICKER}@${flicker.blob}#1`, { kind: "started", ...flicker, n: 1, at, tendy: "t-fennel" }],
-      [`start:${FLICKER}@${flicker.blob}#2`, { kind: "refused", ...flicker, n: 2, at, why: "the machine is busy" }],
+      [`start:${FLICKER}@${flicker.blob}#2`, { kind: "refused", ...flicker, n: 2, at, why: "no role is called upkeep-builder", by: "tend" }],
       [`start:${HUM}@${hum.blob}#1`, { kind: "claimed", ...hum, n: 1, at, keeper: "t-moss" }],
       [`hold:${HUM}@${hum.blob}`, { ...hum, tendy: "t-fennel", reason: "The spec names no lamp.", at }],
       [`first:${FLICKER}`, { path: FLICKER, at }],
@@ -14198,18 +14198,43 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect([second[0]?.id === first[0]?.id, after, starts, rowOf(rows, lampAt(0))]).toEqual([false, [], ["11-dims.md#1 started", "11-dims.md#2 started"], ["Filed", "Two Builders ended without landing it"]])
   })
 
-  test("a start Tend refuses is kept with Tend's words and is not tried again every look", async () => {
-    const b = await builderBench("on", [lampAt(0)], null, "without it")
+  test("with the role unknown to the daemon, four ready tickets and three looks leave all four under Ready, one start Tend refused kept, and the first Ready row saying so; an hour later one more start is tried", async () => {
+    const b = await builderBench("on", LAMPS, null, "without it")
     const keeper = await b.keeperOn()
-    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2)
-    await minutesPass(b.pair.clock, 4)
-    const facts = await b.factsOf(keeper)
+    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 1)
+    await minutesPass(b.pair.clock, 3)
     const starts = await b.startsOf(keeper)
-    const rows = await deskOf(b.pair.home, keeper.tendy)
+    const facts = await b.factsOf(keeper)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.some((row) => (row.word ?? "").startsWith("Tend would not start a Builder")))
+    b.pair.clock.leap(HOUR_MS)
+    const again = await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2)
+    await minutesPass(b.pair.clock, 2)
+    const after = await b.startsOf(keeper)
     await b.pair.stop()
-    const why = fieldOf(Object.entries(facts).find(([key]) => key.endsWith("#2"))?.[1], "why")
-    expect([starts, why === ""]).toEqual([["11-dims.md#1 refused", "11-dims.md#2 refused"], false])
-    expect(rowOf(rows, lampAt(0))).toEqual(["Filed", `Tend would not start its Builder: ${why}`])
+    const refusal = Object.values(facts)[0]
+    const why = fieldOf(refusal, "why")
+    const ready = rows.filter((row) => row.group === "Ready")
+    expect([starts, fieldOf(refusal, "by"), why.startsWith("no role is called upkeep-builder")]).toEqual([["11-dims.md#1 refused"], "tend", true])
+    expect([ready.length, ready.slice(1).map((row) => row.word)]).toEqual([4, ["No Builder on it yet", "No Builder on it yet", "No Builder on it yet"]])
+    expect(ready[0]?.word).toMatch(new RegExp(`^Tend would not start a Builder \\d+ min ago: ${why.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\. Upkeep tries again within the hour\\.$`))
+    expect([again, after]).toEqual([["11-dims.md#1 refused", "11-dims.md#2 refused"], ["11-dims.md#1 refused", "11-dims.md#2 refused"]])
+  })
+
+  test("a ticket whose file is too long for a brief is spent after two tries, and its row says what is wrong with the file", async () => {
+    const b = await builderBench("off", [lampAt(0)], null, "with the Builder's role")
+    const keeper = await b.keeperOn()
+    const long = `\n${"The lamp is dim. ".repeat(2_500)}\n`
+    await b.remote.changed(lampAt(0), "ready-for-agent", long)
+    await minutesPass(b.pair.clock, 6)
+    await b.automate("on")
+    await minutesUntil(b.pair.clock, () => b.startsOf(keeper), (seen) => seen.length === 2)
+    await minutesPass(b.pair.clock, 2)
+    const starts = await b.startsOf(keeper)
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")
+    const built = await b.builders()
+    await b.pair.stop()
+    const chars = [...lampText(lampAt(0), "ready-for-agent", long)].length
+    expect([starts, built, rowOf(rows, lampAt(0))]).toEqual([["11-dims.md#1 refused", "11-dims.md#2 refused"], [], ["Filed", `The ticket's file is ${chars} characters, over the 40000 a Builder's brief carries: shorten it`]])
   })
 
   test("a Builder that holds puts its ticket under Filed with its reason and is ended; a new spec on main sends it back to Ready and a fresh Builder starts", async () => {

@@ -322,7 +322,7 @@ const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> 
   const spec = (path: string) => ({ path, blob: blobAt(repository, path) })
   const facts: readonly (readonly [string, Json])[] = [
     [startKey(SENSOR, blobAt(repository, SENSOR), 1), { kind: "started", ...spec(SENSOR), n: 1, at, tendy: fennel }],
-    [startKey(BATTERY, blobAt(repository, BATTERY), 1), { kind: "refused", ...spec(BATTERY), n: 1, at, why: "the machine is busy" }],
+    [startKey(BATTERY, blobAt(repository, BATTERY), 1), { kind: "refused", ...spec(BATTERY), n: 1, at, why: "no role is called upkeep-builder", by: "tend" }],
     [startKey(BATTERY, blobAt(repository, BATTERY), 2), { kind: "claimed", ...spec(BATTERY), n: 2, at, keeper: String(d.keeper) }],
     [holdKey(SANDED, blobAt(repository, SANDED)), { ...spec(SANDED), tendy: fennel, reason: "The spec names no grit.", at }],
     [firstKey(BATTERY), { path: BATTERY, at }],
