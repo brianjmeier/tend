@@ -99,7 +99,7 @@ const keptOn = (listed: Listings) => ({ asks: listed.asks(), answered: listed.an
 
 type Far = { listed: FarListing | Json; serving: boolean; held: Promise<void>; readonly asked: Hand[]; readonly moved: Pulse }
 
-type Bench = { readonly clock: ManualClock; readonly far: Far; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
+type Bench = { readonly clock: ManualClock; readonly far: Far; readonly pipe: ReturnType<typeof fakePipe>; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
 
 const writerOn = async (world: ReturnType<typeof fakeWorld>["world"]): Promise<Writer> => {
   const opened = await openWriter(world, "/home/state", "the listings test")
@@ -129,7 +129,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
   const stopping = new AbortController()
   const made = listings({ writer, clock, ids: seqIds(), report, touched: () => { touches += 1 }, stopping: stopping.signal, holdsRoot })
-  return { clock, far, writer, link: near, life, stopping, touches: () => touches, listings: made }
+  return { clock, far, pipe, writer, link: near, life, stopping, touches: () => touches, listings: made }
 }
 
 const bench = (): Promise<Bench> => benchHolding(() => true)
@@ -404,6 +404,35 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+  })
+
+  test("a machine reads as listed only once a listing is read over the link it is connected by: not before, not from the last listing kept, and not after the link drops", async () => {
+    const b = await bench()
+    b.far.serving = false
+    b.far.listed = liveOnly([])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const unread = [b.link.state().kind, b.listings.listed(devbox), b.touches()]
+    b.far.serving = true
+    b.clock.advance(READ_AGAIN_MS)
+    await settle()
+    const read = [b.listings.listed(devbox), b.touches()]
+    b.pipe.cut(devbox)
+    await settle()
+    const dropped = [b.link.state().kind === "connected", b.listings.listed(devbox)]
+    b.life.abort()
+    expect([unread, read, dropped]).toEqual([["connected", false, 0], [true, 1], [false, false]])
+  })
+
+  test("a listing read the same as the one kept still makes the machine read as listed, and says so", async () => {
+    const b = await bench()
+    b.far.listed = { ...liveOnly([tendy("t-a")]), settings: [{ garden: TendyId.spelled("t-a"), values: [] }] }
+    await b.listings.placed(devbox, { line: tendy("t-a"), settings: [] })
+    const kept = [ids(b.listings), b.listings.listed(devbox), b.touches()]
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    expect([kept, b.listings.listed(devbox), b.touches()]).toEqual([[["t-a"], false, 1], true, 2])
+    b.life.abort()
   })
 
   test("a read that fails is tried again every five seconds until one answers", async () => {

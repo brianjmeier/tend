@@ -22,7 +22,7 @@ afterEach(cleanup)
 
 const NOW = Date.parse("2026-11-19T21:50:00.000Z")
 const AT = "2026-11-19T21:40:00.000Z"
-const CONNECTED: MachineEntry = { kind: "connected", machine: "devbox" }
+const CONNECTED: MachineEntry = { kind: "connected", machine: "devbox", listed: true }
 const STOPPED: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: AT, reach: { kind: "stopped", at: AT }, redials: false }
 const DOWN: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: AT, reach: { kind: "down", since: AT, cause: "no connection could be opened", alerting: false }, redials: true }
 

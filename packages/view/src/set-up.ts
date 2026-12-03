@@ -15,6 +15,18 @@ export const homeKnownOf = (data: Data): HomeKnown => {
 
 export const homeAwayWords = (to: AwayTo): string => (to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(to.machine)}, and has not been heard from there yet.` : "Home was moved from this machine, and has not been heard from yet.")
 
+export type HomeOut = Extract<HomeKnown, { readonly kind: "away" | "unheard" }>
+
+export type HomeStage = LinkStage | { readonly kind: "holdsNoHome" }
+
+export type OutRow = { readonly machine: string; readonly stage: HomeStage; readonly words: string; readonly retry: string | null }
+
+export type SetUpAgain = { readonly words: string; readonly means: string }
+
+export type HomeOutShown = { readonly title: string; readonly rows: readonly OutRow[]; readonly settings: string; readonly again: SetUpAgain | null }
+
+export const homeOutOf = (out: HomeOut, data: Data, links: readonly MachineLink[], now: number): HomeOutShown => ({ title: "", rows: [], settings: "", again: null })
+
 export type HomeElsewhere = { readonly title: string; readonly words: string }
 
 export const homeElsewhereShown = (data: Data, elsewhere: HomeElsewhere): HomeElsewhere | null => (homeOf(data) === null ? elsewhere : null)

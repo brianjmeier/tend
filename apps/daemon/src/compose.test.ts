@@ -3373,8 +3373,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const mended = [await leapedUntil(pair.clock, () => kindsOn(pair.home), (seen) => seen[1] === "connected"), await leapedUntil(pair.clock, () => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
     await pair.stop()
     expect(linked).toEqual([
-      [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }],
-      [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }],
+      [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox", listed: true }],
+      [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local", listed: true }],
     ])
     expect(cut.map((machines) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" && one.lastConnected !== null]))).toEqual([
       [["here", "local", false], ["notConnected", "devbox", true]],

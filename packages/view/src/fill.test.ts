@@ -891,7 +891,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   })
 
   test("this machine, then each linked machine, then each ssh host not yet linked; a linked host is not offered twice", () => {
-    const data = rootless([LOCAL, { kind: "connected", machine: "devbox" }])
+    const data = rootless([LOCAL, { kind: "connected", machine: "devbox", listed: true }])
     const shown = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, hosts: hostsRead(["devbox", "studio", "attic"]), links: [linkOf("devbox", { kind: "connected" }, { kind: "steady" })] }))
     expect(shown.rows).toEqual([
       { kind: "here", machine: "local", label: "This machine" },
@@ -944,7 +944,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   })
 
   describe("once Home is started, the programs found", () => {
-    const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox" }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
+    const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox", listed: true }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
     const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi" }
     const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, called: CALLED[adapter] ?? adapter, path })
     const programsIn = (shown: SetUp): Extract<SetUp, { readonly kind: "programs" }> => {
@@ -1245,7 +1245,7 @@ describe("a region of a source or a component that takes parameters", () => {
     const header: Region = { id: "header", title: null, area: at(1, 5, 12), component: "tendy-header", source: own("garden.tendy") }
     const local = { kind: "here" as const, machine: "local" }
     expect([
-      on([local, { kind: "connected", machine: "devbox" }], [todo]),
+      on([local, { kind: "connected", machine: "devbox", listed: true }], [todo]),
       on([local, unheard(heardAt(2 * 60_000))], [todo]),
       on([local, unheard(heardAt(2 * 60_000 + 1))], [todo]),
       on([local, unheard(null)], [todo]),

@@ -388,7 +388,7 @@ export const fixture = (): Data => ({
   ],
   machines: [
     { kind: "here", machine: "local" },
-    { kind: "connected", machine: "devbox" },
+    { kind: "connected", machine: "devbox", listed: true },
   ],
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
   repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),

@@ -20,7 +20,7 @@ const SINCE = new Date(START).toISOString()
 const down = (since: string, redials: boolean): MachineEntry => ({ kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since, cause: "no connection could be opened", alerting: false }, redials })
 const trying: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "trying" }, redials: true }
 const signIn: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: false }, redials: true }
-const back: MachineEntry = { kind: "connected", machine: "devbox" }
+const back: MachineEntry = { kind: "connected", machine: "devbox", listed: true }
 const stopped: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: SINCE, reach: { kind: "stopped", at: SINCE }, redials: false }
 const HERE: MachineEntry = { kind: "here", machine: "local" }
 

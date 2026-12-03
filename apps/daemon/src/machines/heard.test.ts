@@ -16,6 +16,7 @@ const STATE = "/tend/state"
 const reported: string[] = []
 const report = (what: string, error: unknown): void => { reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }
 const lives: AbortController[] = []
+const LISTED = (): boolean => true
 
 afterEach(() => {
   lives.splice(0).forEach((life) => life.abort())
@@ -75,7 +76,7 @@ describe("the time a link was last heard is kept across a restart", () => {
     const writer = await writerOf(w.world)
     const before = lifeOf()
     const up = linkIn(connected(CONNECTED_AT))
-    const heard = heardOver(devbox, up, () => {}, before.signal, heardKept(writer, report), report, true)
+    const heard = heardOver(devbox, up, () => {}, before.signal, heardKept(writer, report), report, true, LISTED)
     up.flip(down(LOST_AT))
     await settle()
     expect(writer.doc().part(HEARD)).toEqual([{ machine: "devbox", seen: LOST_AT }])
@@ -83,7 +84,7 @@ describe("the time a link was last heard is kept across a restart", () => {
     before.abort()
     await writer.close()
     const reopened = await writerOf(w.world)
-    const after = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, heardKept(reopened, report), report, true)
+    const after = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, heardKept(reopened, report), report, true, LISTED)
     expect([after.seen(), after.entry()]).toEqual([LOST_AT, { kind: "notConnected", machine: devbox, lastConnected: LOST_AT, reach: { kind: "trying" }, redials: true }])
     expect(shownBefore).toEqual({ kind: "notConnected", machine: devbox, lastConnected: LOST_AT, reach: { kind: "down", since: LOST_AT, cause: "the pipe closed", alerting: false }, redials: true })
     await reopened.close()
@@ -103,11 +104,11 @@ describe("the time a link was last heard is kept across a restart", () => {
     const writer = await writerOf(w.world)
     const kept = heardKept(writer, report)
     const link = linkIn(down(LOST_AT))
-    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report, true)
+    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report, true, LISTED)
     expect(heard.seen()).toBeNull()
     link.flip(connected(BACK_AT))
     await settle()
-    const other = heardOver(laptop, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report, true)
+    const other = heardOver(laptop, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report, true, LISTED)
     expect([heard.seen(), kept.seen(devbox), other.entry()]).toEqual([BACK_AT, BACK_AT, { kind: "notConnected", machine: laptop, lastConnected: null, reach: { kind: "trying" }, redials: true }])
     await writer.close()
   })
@@ -140,7 +141,7 @@ describe("the time a link was last heard is kept across a restart", () => {
     const writer = await writerOf(w.world)
     const kept = heardKept(writer, report)
     const link = linkIn(connected(CONNECTED_AT))
-    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report, true)
+    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report, true, LISTED)
     await writer.close()
     link.flip(down(LOST_AT))
     await settle()
@@ -175,7 +176,7 @@ const reaching = async (first: Parameters<FakePipe["refuse"]>[1], stopped: At | 
   const kept = heardKept(writer, report)
   if (stopped !== null) await kept.markStopped(devbox, stopped)
   const told: MachineEntry[] = []
-  const heard: ReturnType<typeof heardOver> = heardOver(devbox, near, () => told.push(heard.entry()), life.signal, kept, report, true)
+  const heard: ReturnType<typeof heardOver> = heardOver(devbox, near, () => told.push(heard.entry()), life.signal, kept, report, true, LISTED)
   await ticks()
   return { clock, fake, near, heard, told }
 }
@@ -203,7 +204,7 @@ describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-r
     fake.admit(devbox)
     near.redial()
     await ticks()
-    expect(heard.entry()).toEqual({ kind: "connected", machine: devbox })
+    expect(heard.entry()).toEqual({ kind: "connected", machine: devbox, listed: true })
     const dropped = new Date(clock.now()).toISOString()
     fake.refuse(devbox, { kind: "unreachable" })
     fake.cut(devbox)
@@ -216,7 +217,7 @@ describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-r
     await pass(clock, 2 * 60_000)
     fake.admit(devbox)
     await pass(clock, 30_000)
-    expect(heard.entry()).toEqual({ kind: "connected", machine: devbox })
+    expect(heard.entry()).toEqual({ kind: "connected", machine: devbox, listed: true })
     await pass(clock, AWAY_AFTER_MS)
     expect(told.filter((entry) => entry.kind === "notConnected" && (entry.reach.kind === "down" || entry.reach.kind === "signedOut") && entry.reach.alerting)).toEqual([])
   })
@@ -238,7 +239,7 @@ describe("a machine the person stopped", () => {
     const kept = heardKept(writer, report)
     await kept.keep(devbox, LOST_AT)
     await kept.markStopped(devbox, STOPPED_AT)
-    const heard = heardOver(devbox, linkIn(down(LOST_AT)), () => {}, lifeOf().signal, kept, report, true)
+    const heard = heardOver(devbox, linkIn(down(LOST_AT)), () => {}, lifeOf().signal, kept, report, true, LISTED)
     expect([kept.stopped(devbox), heard.entry()]).toEqual([STOPPED_AT, { kind: "notConnected", machine: devbox, lastConnected: LOST_AT, reach: { kind: "stopped", at: STOPPED_AT }, redials: false }])
     await writer.close()
   })
@@ -253,7 +254,7 @@ describe("a machine the person stopped", () => {
     const kept = heardKept(reopened, report)
     expect(kept.stopped(devbox)).toBe(STOPPED_AT)
     await kept.markStopped(devbox, null)
-    const heard = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report, true)
+    const heard = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report, true, LISTED)
     expect([kept.stopped(devbox), reopened.doc().keys().includes(STOPPED), reachIn(heard.entry())]).toEqual([null, false, { kind: "trying" }])
     await reopened.close()
   })
@@ -263,7 +264,18 @@ describe("a machine the person stopped", () => {
     const writer = await writerOf(w.world)
     const kept = heardKept(writer, report)
     await kept.markStopped(devbox, STOPPED_AT)
-    expect(heardOver(devbox, linkIn(connected(CONNECTED_AT)), () => {}, lifeOf().signal, kept, report, true).entry()).toEqual({ kind: "connected", machine: devbox })
+    expect(heardOver(devbox, linkIn(connected(CONNECTED_AT)), () => {}, lifeOf().signal, kept, report, true, LISTED).entry()).toEqual({ kind: "connected", machine: devbox, listed: true })
+    await writer.close()
+  })
+
+  test("a connected machine says whether its listing has been read over this link, as the listings say at each read", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    let read = false
+    const heard = heardOver(devbox, linkIn(connected(CONNECTED_AT)), () => {}, lifeOf().signal, heardKept(writer, report), report, true, () => read)
+    const before = heard.entry()
+    read = true
+    expect([before, heard.entry()]).toEqual([{ kind: "connected", machine: devbox, listed: false }, { kind: "connected", machine: devbox, listed: true }])
     await writer.close()
   })
 

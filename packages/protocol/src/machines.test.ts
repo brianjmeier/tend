@@ -7,7 +7,7 @@ describe("a machine entry", () => {
   test("decodes the machine a daemon runs on, a connected link and a link that is not connected", () => {
     const entries = [
       { kind: "here", machine: "local" },
-      { kind: "connected", machine: "devbox" },
+      { kind: "connected", machine: "devbox", listed: true },
       { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:30:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: "2026-11-11T11:30:00.000Z", cause: "its sign-in has run out", alerting: true }, redials: false },

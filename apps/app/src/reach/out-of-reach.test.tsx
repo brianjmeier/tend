@@ -26,7 +26,7 @@ const devbox = (alerting: boolean, redials: boolean): NotConnected => ({ kind: "
 
 const HERE: MachineEntry = { kind: "here", machine: "local" }
 
-const BACK: MachineEntry = { kind: "connected", machine: "devbox" }
+const BACK: MachineEntry = { kind: "connected", machine: "devbox", listed: true }
 
 type Redials = { readonly asked: string[]; readonly answer: (refusal: string | null) => void }
 

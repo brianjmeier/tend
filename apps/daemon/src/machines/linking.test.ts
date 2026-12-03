@@ -122,7 +122,7 @@ const benchOf = (shape: Shape, stopped: ReadonlyMap<MachineId, At>): Bench => {
   const kept: (readonly string[])[] = []
   const heardKept: (readonly string[])[] = []
   const touched = { count: 0 }
-  const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
+  const listings = { follow: (machine: MachineId) => { followed.push(machine) }, listed: () => true, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
   const marks = new Map<MachineId, At>(stopped)
   const heard = { seen: () => null, keep: async () => {}, keepOnly: async (machines: readonly MachineId[]) => { heardKept.push([...machines]) }, stopped: (machine: MachineId) => marks.get(machine) ?? null, markStopped: async (machine: MachineId, at: At | null) => { if (at === null) marks.delete(machine) ; else marks.set(machine, at) } }
   const machines = linking({ credential, serves: servingNothing(devbox), reach: shape(reach), world: { clock, ids: seqIds() }, report, life: life.signal, listings, heard, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
@@ -292,7 +292,7 @@ describe("the machines Home links, as the app's data names them", () => {
     await pass(b.clock, 40_000)
     const back = [b.machines.entries(), b.touches]
     b.life.abort()
-    const connected = [{ kind: "connected", machine: "devbox" }]
+    const connected = [{ kind: "connected", machine: "devbox", listed: true }]
     const notConnected = [{ kind: "notConnected", machine: "devbox", lastConnected: at(62_000), reach: { kind: "down", since: at(62_000), cause: "no connection could be opened", alerting: false }, redials: true }]
     expect<readonly unknown[]>([up, pinged, cut, back]).toEqual([[connected, 2], [connected, 2], [notConnected, 4], [connected, 5]])
   })
@@ -624,7 +624,7 @@ describe("stopping a linked machine's daemon from its settings", () => {
     await pass(b.clock, START_PATIENCE_MS)
     expect(await b.machines.press({ machine: "devbox", verb: "start" })).toEqual(done("started", "devbox"))
     await pass(b.clock, 2_000)
-    expect([b.marks.has(devbox), b.machines.entries(), b.host("tend-devbox").scripts.length]).toEqual([false, [{ kind: "connected", machine: "devbox" }], 2])
+    expect([b.marks.has(devbox), b.machines.entries(), b.host("tend-devbox").scripts.length]).toEqual([false, [{ kind: "connected", machine: "devbox", listed: true }], 2])
     await pass(b.clock, 3 * START_PATIENCE_MS)
     expect(b.host("tend-devbox").scripts.length).toBe(2)
     b.life.abort()

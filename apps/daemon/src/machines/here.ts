@@ -45,7 +45,7 @@ export type MachinesOptions = {
   readonly own: Own
   readonly report: Report
   readonly life: AbortSignal
-  readonly listings: Pick<Listings, "follow" | "keepOnly">
+  readonly listings: Pick<Listings, "follow" | "keepOnly" | "listed">
   readonly heard: HeardKept
   readonly serves: Served
   readonly upward: () => Link | null
@@ -137,7 +137,7 @@ const elsewhere = (machine: MachineId, { upward, listings, heard, life, touched,
     start: async () => {
       const up = upward()
       if (up === null) return
-      dialing = heardOver(DIALING, up, touched, life, heard, report, false)
+      dialing = heardOver(DIALING, up, touched, life, heard, report, false, () => listings.listed(DIALING))
       let was = up.state()
       up.watch((next) => {
         if (next.kind === "connected" && was.kind !== "connected") connects.tell()

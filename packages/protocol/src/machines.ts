@@ -44,10 +44,10 @@ export const machineReach = union<MachineReach>({ trying: {}, down: { since: at,
 
 export type MachineEntry =
   | { readonly kind: "here"; readonly machine: string }
-  | { readonly kind: "connected"; readonly machine: string }
+  | { readonly kind: "connected"; readonly machine: string; readonly listed: boolean }
   | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null; readonly reach: MachineReach; readonly redials: boolean }
 
-export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } })
+export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text, listed: flag }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } })
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 
