@@ -35,3 +35,4 @@ To be written with the build.
 - 2 Dec, 19:40 (FD-R475): proposed to him with the lean.
 - 2 Dec, 19:39 (FD-R477): "yes"; a builder started.
 - 2 Dec, 20:04 (FD-R483): independent review found three blocking things (a silent drop on his Draft press, a letter lost across a stop, a ready kept where nothing looks). Fix round sent; not landed.
+- 2 Dec, 21:34 (FD-R485, FD-R495): three review rounds and a restructure (the kept ready lives on the holding, and the person keeps none); the landing suite is green on 20ef68d22a. Not pushed: held by his pause.

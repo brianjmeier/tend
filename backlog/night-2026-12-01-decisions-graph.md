@@ -797,6 +797,25 @@ flowchart TD
     Q171{"2 Dec: he is on 0.1.40 and 0.1.41 is built. Which builds stay?"}
     Q171 ==> A171["Three: the installed one, the one before it, the newest"]
     Q171 --> B171["Two: loses either the way back or the newest"]
+
+    Q172{"2 Dec: a third place keeps a ready that nothing will grant. Patch it too?"}
+    Q172 ==> A172["Stop patching: the kept ready lives on the holding and ends with it"]
+    Q172 --> B172["Patch the third writer and wait for a fourth"]
+    Q173{"2 Dec: typed answers stop his own toolkits loading until each tool declares its answer. Land now?"}
+    Q173 ==> A173["Hold it off main until he says go"]
+    Q173 --> B173["Land and edit his toolkits after"]
+    Q174{"2 Dec: a Tendy named a branch with git and Tend's push refuses it. What may be pushed?"}
+    Q174 ==> A174["A branch new to the remote and nobody else's, enforced by the push itself"]
+    Q174 --> B174["Only truer words on the refusal: the ask for plain git stays"]
+    Q175{"2 Dec: he wants reading first on. Where is it turned on?"}
+    Q175 ==> A175["He tells Home once: the value reaches every garden under it, new ones too"]
+    Q175 --> B175["Flip the default in code"]
+    Q176{"2 Dec: move Tend's own work into an Upkeep garden. Start how?"}
+    Q176 ==> A176["Build it as he ruled on 28 Nov: a toolkit and a role in his folder, the old backlog management carried over"]
+    Q176 --> B176["A reports tool inside Tend: he overruled that twice"]
+    Q177{"2 Dec: he says pause, and one lane is finished and green. Push it?"}
+    Q177 ==> A177["Hold it: pause means pause"]
+    Q177 --> B177["Push it since it is done"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

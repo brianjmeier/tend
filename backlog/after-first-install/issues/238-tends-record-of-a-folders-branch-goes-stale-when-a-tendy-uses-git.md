@@ -39,3 +39,4 @@ The repo contract holds the fake and the real repository to the
 clean-folder case. A test takes after a hand checkout and pushes.
 
 - 2 Dec, 19:40 (FD-R475): found from the devbox's records; a builder started.
+- 2 Dec, 21:20 (FD-R489, FD-R490): two independent reads, rounds 3 and 4 in the branch; round 5 added from his picture of a refused push: a Tendy pushes a branch it named when it is new to the remote and nobody else's. Not landed.

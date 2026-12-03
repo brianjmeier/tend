@@ -37,3 +37,4 @@ The first slice refuses the listener that compares `pr.view`'s CI to
 
 - 2 Dec, 19:39 (FD-R477): his ruling; a planner started.
 - 2 Dec, 19:46 (FD-R478): planned in eight slices; the plan's six questions taken by the lead; a builder on slices S0 and S1.
+- 2 Dec, 21:10 (FD-R488): slice 1 read independently, one blocking finding and ten smaller, fix round sent; held off main until he says go, since it stops his own toolkits loading until they declare their answers.
