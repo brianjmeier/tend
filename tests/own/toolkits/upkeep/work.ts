@@ -16,11 +16,11 @@ export const BUILDER_ROLE = "upkeep-builder"
 
 export const BUILDER_PART = "builder"
 
-export type Seat = { readonly id: TendyId; readonly name: string }
+export type Builder = { readonly id: TendyId; readonly name: string }
 
-export type Seated = (tendy: string) => Seat | null
+export type BuilderOf = (tendy: string) => Builder | null
 
-export const seatedOf = (tend: Tend): Seated => {
+export const builderOf = (tend: Tend): BuilderOf => {
   const roster = tend.roster()
   return (tendy) => {
     const entry = roster.entries.find((one) => String(one.id) === tendy)
@@ -33,11 +33,11 @@ export type Spec = { readonly path: string; readonly blob: string; readonly pass
 
 const lastOf = (starts: readonly Start[]): Start | null => starts.reduce<Start | null>((last, one) => (last === null || one.n > last.n ? one : last), null)
 
-const buildingOf = (starts: readonly Start[], seated: Seated): Work | null =>
+const buildingOf = (starts: readonly Start[], builder: BuilderOf): Work | null =>
   starts.reduce<Work | null>((found, one) => {
     if (one.kind !== "started" || (found !== null && found.kind === "building" && found.since >= one.at)) return found
-    const seat = seated(one.tendy)
-    return seat === null ? found : { kind: "building", tendy: seat.id, name: seat.name, since: one.at }
+    const standing = builder(one.tendy)
+    return standing === null ? found : { kind: "building", tendy: standing.id, name: standing.name, since: one.at }
   }, null)
 
 const refusedWhy = (starts: readonly Start[]): string | null => {
@@ -45,8 +45,8 @@ const refusedWhy = (starts: readonly Start[]): string | null => {
   return last !== null && last.kind === "refused" ? last.why : null
 }
 
-export const workOf = (builds: Builds, spec: Spec, seated: Seated): Work => {
-  const building = buildingOf(builds.starts.filter((one) => one.path === spec.path), seated)
+export const workOf = (builds: Builds, spec: Spec, builder: BuilderOf): Work => {
+  const building = buildingOf(builds.starts.filter((one) => one.path === spec.path), builder)
   const starts = builds.starts.filter((one) => one.path === spec.path && one.blob === spec.blob)
   if (building !== null) return building
   const held = builds.holds.find((one) => one.path === spec.path && one.blob === spec.blob)

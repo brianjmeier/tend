@@ -19,21 +19,7 @@ const FIRST = "first:"
 
 export const NO_BUILDS: Builds = { starts: [], holds: [], firsts: [] }
 
-const SEAT = "seat:"
-
-export const SEATS = [1, 2, 3] as const
-
-export const FACT_PREFIXES = [START, HOLD, FIRST, SEAT] as const
-
-export type SeatOf = { readonly path: string; readonly blob: string; readonly n: number; readonly keeper: string }
-
-const seatOf = struct<SeatOf>({ path: text, blob: text, n: whole, keeper: text })
-
-export const seatKey = (seat: number): string => `${SEAT}${seat}`
-
-export const seatIn = (stored: Json | null): SeatOf | null => decodedOr(decodeWith(seatOf, stored))
-
-export const startIn = (stored: Json | null): Start | null => startOf(stored)
+export const FACT_PREFIXES = [START, HOLD, FIRST] as const
 
 export const startKey = (path: string, blob: string, n: number): string => `${START}${path}@${blob}#${n}`
 

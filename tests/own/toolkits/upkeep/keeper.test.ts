@@ -316,8 +316,8 @@ const SANDED = "backlog/moss-bench/issues/05-sanded.md"
 
 const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> => {
   const repository = repositoryOf(HEAD, TICKETS, README_ORDER)
-  const seated = await d.call("seat", { name: "Fennel" })
-  const fennel = seated.kind === "done" ? String(seated.done["seated"]) : ""
+  const standing = await d.call("builder", { name: "Fennel" })
+  const fennel = standing.kind === "done" ? String(standing.done["builder"]) : ""
   const at = d.g.world.clock.now()
   const spec = (path: string) => ({ path, blob: blobAt(repository, path) })
   const facts: readonly (readonly [string, Json])[] = [

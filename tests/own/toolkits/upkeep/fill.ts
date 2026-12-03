@@ -4,10 +4,10 @@ import { asksOf, type Asked } from "./asked"
 import { blobText, mainRead } from "./backlog"
 import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS } from "./bounds"
 import { briefOf } from "./brief"
-import { buildsKept, holdKey, SEATS, seatIn, seatKey, startKey, type Builds, type SeatOf, type Start } from "./builds"
+import { buildsKept, holdKey, startKey, type Builds, type Start } from "./builds"
 import { waitsOn } from "./moves"
 import { readyInOrder, titleOf, workedOf, type Seen } from "./shown"
-import { BUILDER_PART, BUILDER_ROLE, NO_WORK, seatedOf, type Seated } from "./work"
+import { BUILDER_PART, BUILDER_ROLE, builderOf, NO_WORK, type BuilderOf } from "./work"
 import { blankWords, CLOSED_ENDS, HELD, HELD_ENDS, NOT_A_BUILDER, NOTHING_KEPT, overWords, TOO_LONG_ENDS } from "./words"
 import { writtenOf } from "./written"
 
@@ -21,7 +21,7 @@ export type Look = { readonly keeper: TendyId }
 
 export const fillWhen = async (tend: Tend): Promise<Look | null> => (tend.caller.kind === "tendy" && String(tend.caller.role) === KEEPER ? { keeper: tend.caller.who.tendy } : null)
 
-type Desk = { readonly seen: readonly Seen[]; readonly asked: Asked; readonly builds: Builds; readonly seated: Seated; readonly now: number }
+type Desk = { readonly seen: readonly Seen[]; readonly asked: Asked; readonly builds: Builds; readonly builder: BuilderOf; readonly now: number }
 
 const isKeeper = (tend: Tend, tendy: string): boolean => tend.roster().entries.some((one) => String(one.id) === tendy && String(one.role) === KEEPER)
 
@@ -36,10 +36,10 @@ type Ending = { readonly tendy: TendyId; readonly why: string }
 
 const endingOf = (desk: Desk, start: Start, tend: Tend, keeper: TendyId): Ending | null => {
   if (start.kind !== "started") return null
-  const seat = desk.seated(start.tendy)
-  if (seat === null || !childOf(tend, seat.id, keeper)) return null
-  if (closedAt(desk, start.path)) return { tendy: seat.id, why: CLOSED_ENDS }
-  return desk.now - start.at >= BUILD_HOURS_AT_MOST * HOUR ? { tendy: seat.id, why: TOO_LONG_ENDS } : null
+  const standing = desk.builder(start.tendy)
+  if (standing === null || !childOf(tend, standing.id, keeper)) return null
+  if (closedAt(desk, start.path)) return { tendy: standing.id, why: CLOSED_ENDS }
+  return desk.now - start.at >= BUILD_HOURS_AT_MOST * HOUR ? { tendy: standing.id, why: TOO_LONG_ENDS } : null
 }
 
 const ended = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
@@ -48,34 +48,6 @@ const ended = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => 
     return ending === null ? [] : [ending]
   })
   await Promise.all(endings.map((one) => tend.end(one.tendy, one.why)))
-}
-
-const startFor = (builds: Builds, seat: SeatOf): Start | null => builds.starts.find((one) => one.path === seat.path && one.blob === seat.blob && one.n === seat.n) ?? null
-
-const liveSeat = (tend: Tend, desk: Desk, seat: SeatOf): boolean => {
-  const start = startFor(desk.builds, seat)
-  if (start === null) return isKeeper(tend, seat.keeper)
-  if (start.kind === "claimed") return isKeeper(tend, start.keeper)
-  if (start.kind === "started") return desk.seated(start.tendy) !== null
-  return false
-}
-
-const sameStart = (one: SeatOf, other: SeatOf): boolean => one.path === other.path && one.blob === other.blob && one.n === other.n
-
-const seated = async (tend: Tend, desk: Desk, wanted: SeatOf): Promise<boolean> => {
-  const held = await Promise.all(SEATS.map(async (seat) => seatIn(await tend.store.get(seatKey(seat)))))
-  if (held.some((one) => one !== null && sameStart(one, wanted))) return true
-  const taken = { now: false }
-  for (const seat of SEATS) {
-    if (taken.now) return true
-    await tend.store.update(seatKey(seat), (stored) => {
-      const was = seatIn(stored)
-      if (was !== null && liveSeat(tend, desk, was) && !sameStart(was, wanted)) return stored
-      taken.now = true
-      return wanted
-    })
-  }
-  return taken.now
 }
 
 export const claimed = async (tend: Tend, path: string, blob: string, n: number, keeper: TendyId, at: number): Promise<boolean> => {
@@ -118,7 +90,7 @@ const startOn = async (tend: Tend, one: Seen, n: number, keeper: TendyId, at: nu
   await answered(tend, path, blob, n, at, await briefedStart(tend, { path, blob, title: titleOf(one.ticket) }, n, keeper))
 }
 
-type Step = "started" | "skipped" | "no seat"
+type Step = "started" | "skipped"
 
 const stepOn = async (tend: Tend, desk: Desk, one: Seen, keeper: TendyId): Promise<Step> => {
   const { path, blob } = one.ticket
@@ -128,30 +100,28 @@ const stepOn = async (tend: Tend, desk: Desk, one: Seen, keeper: TendyId): Promi
   if (mine === undefined && pending.length > 0) return "skipped"
   const n = mine === undefined ? starts.reduce((most, start) => Math.max(most, start.n), 0) + 1 : mine.n
   if (mine === undefined && !(await claimed(tend, path, blob, n, keeper, desk.now))) return "skipped"
-  if (!(await seated(tend, desk, { path, blob, n, keeper: String(keeper) }))) return "no seat"
   await startOn(tend, one, n, keeper, desk.now)
   return "started"
 }
 
 const buildingCount = (desk: Desk): number => {
-  const worked = workedOf(desk.builds, desk.seated)
+  const worked = workedOf(desk.builds, desk.builder)
   return desk.seen.filter((one) => worked(one.ticket).kind === "building").length
 }
 
 const started = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
-  const ready = readyInOrder(desk.seen, desk.asked, workedOf(desk.builds, desk.seated), desk.builds, desk.now)
+  const ready = readyInOrder(desk.seen, desk.asked, workedOf(desk.builds, desk.builder), desk.builds, desk.now)
   const left = { slots: BUILDERS_AT_MOST - buildingCount(desk) }
   for (const one of ready) {
     if (left.slots <= 0) return
     const step = await stepOn(tend, desk, one, keeper)
-    if (step === "no seat") return
     if (step === "started") left.slots -= 1
   }
 }
 
 const deskOf = async (tend: Tend): Promise<Desk> => {
   const main = await mainRead(tend)
-  return { seen: main.seen, asked: asksOf(tend), builds: await buildsKept(tend.store), seated: seatedOf(tend), now: tend.world.clock.now() }
+  return { seen: main.seen, asked: asksOf(tend), builds: await buildsKept(tend.store), builder: builderOf(tend), now: tend.world.clock.now() }
 }
 
 export const fillThen = async (tend: Tend, look: Look): Promise<Outcome> => {

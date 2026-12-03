@@ -6,7 +6,7 @@ import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_
 import { drop, keptAll, link, moved, type Changed, type Kept } from "./facts"
 import { waitsOn } from "./moves"
 import { buildsKept, madeFirst, type Builds } from "./builds"
-import { NO_WORK, seatedOf, type Work } from "./work"
+import { NO_WORK, builderOf, type Work } from "./work"
 import { troublesKept, type Trouble } from "./reports"
 import { titleOf, workedOf, type Seen, type Worked } from "./shown"
 import { writtenOf, type Read } from "./written"
@@ -77,7 +77,7 @@ const deskOf = async (tend: Tend): Promise<DeskRead> => {
   )
   if (main.kind === "refused") return main
   const builds: Builds = await buildsKept(tend.store)
-  return { kind: "desk", desk: { seen: main.seen, asked: asksOf(tend), troubles: await troublesKept(tend.store), kept: await keptAll(tend.store), worked: workedOf(builds, seatedOf(tend)) } }
+  return { kind: "desk", desk: { seen: main.seen, asked: asksOf(tend), troubles: await troublesKept(tend.store), kept: await keptAll(tend.store), worked: workedOf(builds, builderOf(tend)) } }
 }
 
 const seenAt = (desk: Desk, path: string): Seen | null => {

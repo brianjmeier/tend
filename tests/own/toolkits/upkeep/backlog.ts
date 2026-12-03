@@ -5,7 +5,7 @@ import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
 import { asksOf } from "./asked"
 import { buildsKept } from "./builds"
 import { boardOf, carriedOnce, workedOf, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
-import { seatedOf } from "./work"
+import { builderOf } from "./work"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
@@ -328,7 +328,7 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const fetch = await fetchOf(tend, now)
   const read = await mainRead(tend)
   const builds = await buildsKept(tend.store)
-  return boardOf(read.seen, asksOf(tend), workedOf(builds, seatedOf(tend)), builds, now, linkOf(tend, read.head), fetch)
+  return boardOf(read.seen, asksOf(tend), workedOf(builds, builderOf(tend)), builds, now, linkOf(tend, read.head), fetch)
 }
 
 export const blobText = async (tend: Tend, blob: string): Promise<string> => gitText(tend, checkoutOf(tend), ["cat-file", "blob", blob], "cat-file")

@@ -6,7 +6,7 @@ import { waitsOn, type AskSeen } from "./moves"
 import { BUILDERS_AT_MOST } from "./bounds"
 import { firstAt, type Builds } from "./builds"
 import { slotsFullWords } from "./words"
-import { workOf, type Seated, type Work } from "./work"
+import { workOf, type BuilderOf, type Work } from "./work"
 import { writtenOf, type Read } from "./written"
 
 export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
@@ -191,7 +191,7 @@ const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.fil
 
 export type Worked = (ticket: Ticket) => Work
 
-export const workedOf = (builds: Builds, seated: Seated): Worked => (ticket) => workOf(builds, { path: ticket.path, blob: ticket.blob, passed: ticket.passed }, seated)
+export const workedOf = (builds: Builds, builder: BuilderOf): Worked => (ticket) => workOf(builds, { path: ticket.path, blob: ticket.blob, passed: ticket.passed }, builder)
 
 const firstThen = (left: Row, right: Row): number => {
   if (left.first !== null && right.first !== null) return right.first - left.first

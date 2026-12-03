@@ -110,9 +110,9 @@ const PEEK_SAYS = "Answers what Upkeep keeps, for a test."
 
 const SEED_SAYS = "Keeps a fact as a test seeds it."
 
-const SEAT_SAYS = "Starts a Builder holding Upkeep's part builder, for a test."
+const BUILDER_SAYS = "Starts a Builder holding Upkeep's part builder, for a test."
 
-const seated = async (tend: Tend, name: string): Promise<Json> => {
+const builderStarted = async (tend: Tend, name: string): Promise<Json> => {
   const started = await tend.startHanded({ role: "upkeep-builder", parent: actsFor(tend.caller), name, brief: "Build the motion sensor.", machine: null, route: null, once: null, from: "brief" }, ["builder"])
   return started.kind === "done" ? (started.done["started"] ?? null) : null
 }
@@ -123,7 +123,7 @@ export const peeking = {
     ...upkeep.tools,
     peek: { says: PEEK_SAYS, input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) },
     seed: { says: SEED_SAYS, input: { key: "string", value: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => done("seeded", (await tend.store.put(input.key, JSON.parse(input.value))).kind) },
-    seat: { says: SEAT_SAYS, input: { name: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly name: string }) => done("seated", await seated(tend, input.name)) },
+    builder: { says: BUILDER_SAYS, input: { name: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly name: string }) => done("builder", await builderStarted(tend, input.name)) },
   },
 }
 

@@ -68,8 +68,8 @@ describe("upkeep.hold", () => {
     if (builder === undefined) throw new Error("no Builder started")
     const tend = d.g.tendOf(builder)
     const refusals = await Promise.all([tend.call("upkeep.hold", { reason: " " }), tend.call("upkeep.hold", { reason: "x".repeat(1001) })])
-    const seated = await d.g.tendOf(d.keeper).call("upkeep.seat", { name: "Sorrel" })
-    const other = seated.kind === "done" ? d.g.roster.roster().entries.find((one) => String(one.id) === seated.done["seated"]) : undefined
+    const standing = await d.g.tendOf(d.keeper).call("upkeep.builder", { name: "Sorrel" })
+    const other = standing.kind === "done" ? d.g.roster.roster().entries.find((one) => String(one.id) === standing.done["builder"]) : undefined
     if (other === undefined) throw new Error("no second Builder")
     const stray = await d.g.tendOf(other.id).call("upkeep.hold", { reason: "Nothing to build." })
     expect(refusals.map(whyOf)).toEqual(["the reason is empty: say it", "the reason is 1001 characters, over the 1000 Upkeep keeps: shorten it"])
