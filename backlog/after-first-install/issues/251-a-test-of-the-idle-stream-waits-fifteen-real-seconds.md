@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: The test's own time, alone and in the whole file, under 2 s.
 
 - 3 Dec, 00:24 (FD-R511): filed, not built.
+- 3 Dec, 01:29: the board's builder read it: the test sleeps through Bun's real idle limit, which is Bun's own. So the lean's first half does not hold as written; whoever takes this says whether the limit can be set where the stream is opened.

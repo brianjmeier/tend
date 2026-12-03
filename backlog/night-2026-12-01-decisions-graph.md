@@ -864,6 +864,10 @@ flowchart TD
     Q191 ==> A191["No: its own lane, since it changes how every git, gh and ssh is started"]
     Q191 --> B191["Signal the whole group now"]
     Q191 --> C191["Only a low-speed limit on git's transfers"]
+    Q192{"3 Dec: after a fetch that did not work, how long does Upkeep wait before asking again?"}
+    Q192 ==> A192["Until its next read; the daemon decides how often git runs"]
+    Q192 --> B192["Five minutes after any answer"]
+    Q192 --> C192["No wait of its own, even after a fetch that worked"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
