@@ -39,7 +39,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
 }) {
   const links = useMachineLinks(client.call, every, JSON.stringify(data.machines), ALWAYS)
   const [pressed, setPressed] = useState<Pressed>(READY)
-  const shown = homeOutOf(out, data, links.links, now)
+  const shown = homeOutOf(out, data, { kind: "read", links: links.links }, now)
   const retry = async (machine: string): Promise<void> => {
     setPressed({ kind: "busy" })
     const why = noticeOf(await client.call("machines.press", { machine, verb: "restart" }))
@@ -83,10 +83,10 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
         </div>
         {shown.again === null ? null : (
           <div className="flex flex-col items-start gap-2">
-            <p className="m-0 text-meta text-muted">{shown.again.means}</p>
+            <p className="m-0 text-meta text-muted">This starts a new, empty Home.</p>
             <button type="button" className={pressClass("primary")} onClick={onSetUp}>
               <Icon name="sprout" size={14} />
-              {shown.again.words}
+              {shown.again}
             </button>
           </div>
         )}

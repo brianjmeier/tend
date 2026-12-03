@@ -35,6 +35,10 @@ describe("a machine entry", () => {
     expect(decodeWith(machineEntry, { kind: "notConnected", machine: "devbox" }).kind).toBe("refused")
   })
 
+  test("a connected machine from a daemon built before it said whether its listing was read reads as not listed, and the other kinds take no fill", () => {
+    expect([decodeWith(machineEntry, { kind: "connected", machine: "the loft" }), decodeWith(machineEntry, { kind: "here", machine: "the shed", listed: false }).kind]).toEqual([{ kind: "decoded", value: { kind: "connected", machine: "the loft", listed: false } }, "refused"])
+  })
+
   test("refuses a field its kind does not have", () => {
     expect(decodeWith(machineEntry, { kind: "connected", machine: "devbox", lastConnected: null }).kind).toBe("refused")
     expect(decodeWith(machineEntry, { kind: "away", machine: "devbox" }).kind).toBe("refused")

@@ -19,11 +19,11 @@ export type HomeStage = LinkStage | { readonly kind: "holdsNoHome" }
 
 export type OutRow = { readonly machine: string; readonly stage: HomeStage; readonly words: string; readonly retry: string | null }
 
-export type SetUpAgain = { readonly words: string; readonly means: string }
+export type HomeOutShown = { readonly title: string; readonly rows: readonly OutRow[]; readonly none: string | null; readonly settings: string; readonly again: string | null }
 
-export type HomeOutShown = { readonly title: string; readonly rows: readonly OutRow[]; readonly settings: string; readonly again: SetUpAgain | null }
+const START_ANEW = "Start a new, empty Home"
 
-const SET_UP_AGAIN: SetUpAgain = { words: "Set up Home again", means: "This starts a new, empty Home." }
+const NONE_LINKED_HERE = "No machine is linked to this one."
 
 const TRY_AGAIN = "Try again"
 
@@ -34,9 +34,10 @@ const outTitle = (out: HomeOut): string => {
   return out.to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(out.to.machine)}.` : "Home was moved from this machine."
 }
 
-const outCandidates = (out: HomeOut, data: Data): readonly string[] => {
-  if (out.kind === "away" && out.to.kind === "machine") return [out.to.machine]
-  return data.machines.filter((one) => one.kind !== "here").map((one) => one.machine)
+const outCandidates = (out: HomeOut, data: Data, links: readonly MachineLink[]): readonly string[] => {
+  const linked = [...data.machines.filter((one) => one.kind !== "here").map((one) => one.machine), ...links.map((one) => one.machine)]
+  const named = out.kind === "away" && out.to.kind === "machine" ? [out.to.machine] : []
+  return [...new Set([...named, ...linked])]
 }
 
 const homeStageOf = (entry: MachineEntry | null, stage: LinkStage): HomeStage => (stage.kind === "connected" && entry?.kind === "connected" && entry.listed ? { kind: "holdsNoHome" } : stage)
@@ -50,14 +51,21 @@ const outWords = (named: string, entry: MachineEntry | null, stage: HomeStage): 
 
 const outRowOf = (machine: string, data: Data, links: readonly MachineLink[], now: number): OutRow => {
   const entry = data.machines.find((one) => one.machine === machine) ?? null
-  const stage = homeStageOf(entry, stageOf(machine, entry, links.find((one) => one.machine === machine) ?? null, now))
-  const retries = entry !== null && (stage.kind === "failed" || stage.kind === "notConnected")
+  const link = links.find((one) => one.machine === machine) ?? null
+  const stage = homeStageOf(entry, stageOf(machine, entry, link, now))
+  const retries = (entry !== null || link !== null) && (stage.kind === "failed" || stage.kind === "notConnected")
   return { machine, stage, words: outWords(opening(placeWordsOf(machine)), entry, stage), retry: retries ? TRY_AGAIN : null }
 }
 
-export const homeOutOf = (out: HomeOut, data: Data, links: readonly MachineLink[], now: number): HomeOutShown => {
-  const rows = outCandidates(out, data).map((machine) => outRowOf(machine, data, links, now))
-  return { title: outTitle(out), rows, settings: "Machine settings", again: rows.every((row) => row.stage.kind === "holdsNoHome") ? SET_UP_AGAIN : null }
+export type LinksRead = { readonly kind: "reading" } | { readonly kind: "read"; readonly links: readonly MachineLink[] }
+
+const linksIn = (read: LinksRead): readonly MachineLink[] => (read.kind === "read" ? read.links : [])
+
+export const homeOutOf = (out: HomeOut, data: Data, read: LinksRead, now: number): HomeOutShown => {
+  const links = linksIn(read)
+  const named = out.kind === "away" && out.to.kind === "machine" ? [out.to.machine] : outCandidates(out, data, [])
+  const rows = named.map((machine) => outRowOf(machine, data, links, now))
+  return { title: outTitle(out), rows, none: null, settings: "Machine settings", again: rows.every((row) => row.stage.kind === "holdsNoHome") ? "Set up Home again" : null }
 }
 
 export type HomeElsewhere = { readonly title: string; readonly words: string }

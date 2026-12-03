@@ -425,6 +425,40 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect([unread, read, dropped]).toEqual([["connected", false, 0], [true, 1], [false, false]])
   })
 
+  test("a machine let go no longer reads as listed", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([])
+    const linked = new AbortController()
+    b.listings.follow(devbox, b.link, linked.signal)
+    await settle()
+    const read = b.listings.listed(devbox)
+    linked.abort()
+    expect([read, b.listings.listed(devbox)]).toEqual([true, false])
+    b.life.abort()
+  })
+
+  test("a read in flight when the link drops does not make the machine read as listed once it is back, until a read over the new link lands", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([])
+    const first = Promise.withResolvers<void>()
+    b.far.held = first.promise
+    const states: string[] = []
+    b.link.watch((state) => void states.push(state.kind), b.life.signal)
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const second = Promise.withResolvers<void>()
+    b.far.held = second.promise
+    b.pipe.cut(devbox)
+    await settle()
+    first.resolve()
+    await settle()
+    const back = [b.link.state().kind, b.listings.listed(devbox)]
+    second.resolve()
+    await settle()
+    expect([states, back, b.listings.listed(devbox)]).toEqual([["connected", "dialing", "connected"], ["connected", false], true])
+    b.life.abort()
+  })
+
   test("a listing read the same as the one kept still makes the machine read as listed, and says so", async () => {
     const b = await bench()
     b.far.listed = { ...liveOnly([tendy("t-a")]), settings: [{ garden: TendyId.spelled("t-a"), values: [] }] }
