@@ -280,6 +280,8 @@ export type Files = {
   placeNew(from: string, to: string): Promise<Placed>
   writeAtomic(path: string, bytes: Uint8Array): Promise<void>
   writePrivate(path: string, bytes: Uint8Array): Promise<void>
+  writeDurable(path: string, bytes: Uint8Array): Promise<void>
+  flushFolder(path: string): Promise<void>
   appendPrivate(path: string, bytes: Uint8Array): Promise<void>
   writeProgram(path: string, bytes: Uint8Array): Promise<void>
   isProgram(path: string): Promise<boolean>

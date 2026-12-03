@@ -208,6 +208,8 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
     placeNew: (from, to) => count(`files.placeNew ${from} ${to}`, () => files.placeNew(from, to)),
     writeAtomic: (path, bytes) => count(`files.writeAtomic ${path}`, () => files.writeAtomic(path, bytes)),
     writePrivate: (path, bytes) => count(`files.writePrivate ${path}`, () => files.writePrivate(path, bytes)),
+    writeDurable: (path, bytes) => count(`files.writeDurable ${path}`, () => files.writeDurable(path, bytes)),
+    flushFolder: (path) => count(`files.flushFolder ${path}`, () => files.flushFolder(path)),
     appendPrivate: (path, bytes) => count(`files.appendPrivate ${path}`, () => files.appendPrivate(path, bytes)),
     writeProgram: (path, bytes) => count(`files.writeProgram ${path}`, () => files.writeProgram(path, bytes)),
     isProgram: (path) => count(`files.isProgram ${path}`, () => files.isProgram(path)),
@@ -787,6 +789,10 @@ export const memFiles = (): MemFiles => {
     },
     writeAtomic: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
     writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
+    writeDurable: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
+    flushFolder: async (path) => {
+      if (!isFolder(partsOf(reach(path, true)))) throw missing(path)
+    },
     appendPrivate: async (path, bytes) => {
       const there = entries.get(reach(path, true))
       const before = there !== undefined && (there.kind === "file" || there.kind === "program") ? there.bytes : new Uint8Array()

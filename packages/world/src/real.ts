@@ -523,6 +523,8 @@ const realFiles = (): Files => {
     placeNew,
     writeAtomic: (path, bytes) => write(path, bytes, "shared"),
     writePrivate: (path, bytes) => write(path, bytes, "owner"),
+    writeDurable: (path, bytes) => write(path, bytes, "owner"),
+    flushFolder: (path) => io(path, () => flushFolder(path)),
     appendPrivate: (path, bytes) =>
       io(path, async () => {
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })

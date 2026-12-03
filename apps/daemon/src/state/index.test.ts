@@ -21,7 +21,7 @@ type Handed = { readonly method: string; readonly path: string; readonly bytes: 
 type Recorded = {
   readonly files: Files
   readonly handed: Handed[]
-  failNext(method: "writePrivate" | "rename", path: string): void
+  failNext(method: "writeDurable" | "rename", path: string): void
 }
 
 const recorded = (inner: Files): Recorded => {
@@ -38,6 +38,8 @@ const recorded = (inner: Files): Recorded => {
     ...inner,
     writeAtomic: async (path, bytes) => { hand("writeAtomic", path, bytes.length); await inner.writeAtomic(path, bytes) },
     writePrivate: async (path, bytes) => { hand("writePrivate", path, bytes.length); await inner.writePrivate(path, bytes) },
+    writeDurable: async (path, bytes) => { hand("writeDurable", path, bytes.length); await inner.writeDurable(path, bytes) },
+    flushFolder: async (path) => { hand("flushFolder", path, 0); await inner.flushFolder(path) },
     writeProgram: async (path, bytes) => { hand("writeProgram", path, bytes.length); await inner.writeProgram(path, bytes) },
     createDirAll: async (path) => { hand("createDirAll", path, 0); await inner.createDirAll(path) },
     symlink: async (original, link) => { hand("symlink", link, 0); await inner.symlink(original, link) },
@@ -142,6 +144,21 @@ describe("the state writer", () => {
     await writer.close()
   })
 
+  test("a commit of three fresh parts flushes each part and the index once, the parts' folder once and the index's folder once, and writes nothing that is not flushed", async () => {
+    const { place, recorder } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    await writer.commit(() => put([["notes/a", 1]]))
+    recorder.handed.length = 0
+
+    await writer.commit(() => put([["notes/a", 2], ["notes/b", 3], ["notes/c", 4]]))
+
+    const flushed = recorder.handed.filter((handed) => handed.method === "writeDurable" || handed.method === "flushFolder").map((handed) => `${handed.method} ${handed.path.replace(/[0-9a-f]{64}/, "<hash>")}`)
+    const part = `writeDurable ${DIR}/parts/<hash>.json`
+    expect(flushed).toEqual([part, part, part, `flushFolder ${DIR}/parts`, `writeDurable ${DIR}/state.json`, `flushFolder ${DIR}`])
+    expect(recorder.handed.filter((handed) => handed.method === "writePrivate" || handed.method === "writeAtomic")).toEqual([])
+    await writer.close()
+  })
+
   test("a part whose bytes a kept document already names is not written again", async () => {
     const { place, recorder } = bench()
     const { writer } = await opened(place, "daemon 1")
@@ -151,7 +168,7 @@ describe("the state writer", () => {
 
     await writer.commit(() => put([["notes/a", "before"]]))
 
-    expect(recorder.handed.filter((handed) => handed.method === "writePrivate").map((handed) => handed.path)).toEqual([`${DIR}/state.json`])
+    expect(recorder.handed.filter((handed) => handed.method === "writeDurable").map((handed) => handed.path)).toEqual([`${DIR}/state.json`])
     await writer.close()
   })
 
@@ -181,7 +198,7 @@ describe("the state writer", () => {
     const { place, recorder } = bench()
     const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1], ["notes/b", 1]]))
-    recorder.failNext("writePrivate", ".json")
+    recorder.failNext("writeDurable", ".json")
 
     await expect(writer.commit(() => put([["notes/a", 2], ["notes/b", 2]]))).rejects.toThrow("the disk refused")
     expect(writer.doc().revision).toBe(1)
@@ -196,7 +213,7 @@ describe("the state writer", () => {
     const { place, recorder } = bench()
     const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1], ["notes/b", 1]]))
-    recorder.failNext("writePrivate", "/state.json")
+    recorder.failNext("writeDurable", "/state.json")
 
     await expect(writer.commit(() => put([["notes/a", 2], ["notes/b", 2]]))).rejects.toThrow("the disk refused")
     await writer.close()
@@ -414,7 +431,7 @@ describe("privacy", () => {
     await restore(place, DIR, "the helper", first)
 
     const methods = new Set(recorder.handed.map((handed) => handed.method))
-    expect([...methods].sort()).toEqual(["remove", "rename", "writePrivate"])
+    expect([...methods].sort()).toEqual(["flushFolder", "remove", "rename", "writeDurable"])
   })
 })
 

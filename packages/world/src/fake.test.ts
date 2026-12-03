@@ -364,20 +364,21 @@ describe("files in memory", () => {
     await expect(files.read("/loop")).rejects.toThrow("too many symlinks")
   })
 
-  test("after a power cut what was written whole, appended or renamed stands, and a copy that was never flushed is empty", async () => {
+  test("after a power cut what was written durably or appended stands, a durable write renamed stands, and every other write is empty", async () => {
     const files = memFiles()
+    await files.writeDurable("/shed/durable", encoded("durable"))
+    await files.appendPrivate("/shed/log", encoded("line"))
+    await files.writeDurable("/shed/moving", encoded("moved"))
+    await files.rename("/shed/moving", "/shed/moved")
     await files.writeAtomic("/shed/atomic", encoded("atomic"))
     await files.writePrivate("/shed/private", encoded("private"))
     await files.writeProgram("/shed/program", encoded("program"))
-    await files.appendPrivate("/shed/log", encoded("line"))
-    await files.writePrivate("/shed/moving", encoded("moved"))
-    await files.rename("/shed/moving", "/shed/moved")
-    await files.copyPrivate("/shed/private", "/shed/copy", 100)
+    await files.copyPrivate("/shed/durable", "/shed/copy", 100)
 
     files.cut()
 
-    const read = await Promise.all(["atomic", "private", "program", "log", "moved", "copy"].map(async (name) => decoded(await files.read(`/shed/${name}`))))
-    expect(read).toEqual(["atomic", "private", "program", "line", "moved", ""])
+    const read = await Promise.all(["durable", "log", "moved", "atomic", "private", "program", "copy"].map(async (name) => decoded(await files.read(`/shed/${name}`))))
+    expect(read).toEqual(["durable", "line", "moved", "", "", "", ""])
   })
 })
 
