@@ -14939,9 +14939,11 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const patch = String(Reflect.get(Object(await b.doneOf("patched", { commit: fix })), "patch"))
     const builder = String(b.builder.id)
     const at = Date.parse("2026-01-05T09:00:00Z")
-    await b.keeper.call("seed", { key: `verdict:${builder}#1`, value: JSON.stringify({ builder, round: 1, verdict: "approved", words: "Checked.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: fix, patch, at }) })
-    await b.keeper.call("seed", { key: `told:${builder}#1`, value: JSON.stringify({ builder, round: 1, at }) })
-    await b.keeper.call("seed", { key: `handin:${builder}#1`, value: JSON.stringify({ builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: fix, base: "0".repeat(40), patch, round: 1, at }) })
+    await Promise.all([
+      b.keeper.call("seed", { key: `verdict:${builder}#1`, value: JSON.stringify({ builder, round: 1, verdict: "approved", words: "Checked.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: fix, patch, at }) }),
+      b.keeper.call("seed", { key: `told:${builder}#1`, value: JSON.stringify({ builder, round: 1, at }) }),
+      b.keeper.call("seed", { key: `handin:${builder}#1`, value: JSON.stringify({ builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: fix, base: "0".repeat(40), patch, round: 1, at }) }),
+    ])
   }
 
   const closedOn = async (b: Awaited<ReturnType<typeof reviewBench>>, fix: string, how: "commit" | "amend"): Promise<string> => {
@@ -14976,7 +14978,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     expect([whyOf(again), after]).toEqual(["your ticket is not being built by you (it reads done), so there is nothing to land and nothing landed: stop here", { row: "Latest done", builders: 0 }])
   })
 
-  test("main moved: the act's refusal passes through and main keeps its head; rebased with the patch kept, the Landed: line naming the old fix is refused until written again, then it lands with no new review", async () => {
+  test("main moved: the act's refusal passes through, and main keeps its head", async () => {
     const b = await reviewBench("off")
     const fix = await b.commit("the lamp dims")
     await approvedAs(b, fix)
@@ -14984,12 +14986,21 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const moved = await b.remote.added("shelf.txt", "A shelf for the lamp.\n")
     const refused = await landedBy(b)
     const kept = await mainHolds(b)
+    await b.pair.stop()
+    expect([whyOf(refused), kept]).toEqual(["main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again", moved])
+  })
+
+  test("rebased on a main that moved with the patch kept: the Landed: line naming the old fix is refused until written again, then it lands with no new review", async () => {
+    const b = await reviewBench("off")
+    const fix = await b.commit("the lamp dims")
+    await approvedAs(b, fix)
+    await closedOn(b, fix, "commit")
+    await b.remote.added("shelf.txt", "A shelf for the lamp.\n")
     const rebased = await rebasedOnMain(b)
     const stale = await landedBy(b)
     const head = await closedOn(b, rebased, "amend")
     const landed = await landedBy(b)
     await b.pair.stop()
-    expect([whyOf(refused), kept]).toEqual(["main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again", moved])
     expect(whyOf(stale)).toBe(`nothing landed, as the Landed: line of your ticket names ${fix.slice(0, 10)}, not your fix ${rebased}: after a rebase the fix has a new name, so write the line again`)
     expect([landed.kind === "done" ? JSON.stringify(landed.done) : whyOf(landed), b.reviewerLaunches().length]).toEqual([JSON.stringify({ landed: "main", commit: head }), 0])
   })
