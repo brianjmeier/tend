@@ -631,6 +631,21 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     expect([cut.now !== null, d.reports, d.told]).toEqual([true, [], []])
   })
 
+  test("a look that answers after the daemon stopped and its state was let go keeps nothing and reports nothing", async () => {
+    const t = tallied()
+    const slow = gate()
+    t.answer = async () => {
+      await slow.wait
+      return true
+    }
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    await d.stop()
+    slow.open()
+    await settle()
+    expect([t.looks.length, d.reports, d.told]).toEqual([1, [], []])
+  })
+
   test("a then that throws is reported with the tool and the listener, and the listener looks again at its next due time", async () => {
     const t = tallied()
     t.then = async () => {
