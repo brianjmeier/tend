@@ -13674,9 +13674,23 @@ export default defineToolkit({
   const HANDED_AS = "Up4Keep0S1"
   const kept = (path: string): boolean => !path.endsWith(".test.ts")
 
+  const PEEKING = `import { done, type Tend } from "tend"
+
+import upkeep from "./toolkit"
+
+const factsIn = async (tend: Tend) => {
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith("trouble:"))
+  return Object.fromEntries(await Promise.all(keys.map(async (key) => [key, await tend.store.get(key)] as const)))
+}
+
+export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers what Upkeep keeps, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) } } }
+`
+
   const upkeepIn = async (folder: string): Promise<void> => {
     await mkdir(`${folder}/toolkits`, { recursive: true })
     await cp(UPKEEP, `${folder}/toolkits/upkeep`, { recursive: true, filter: kept })
+    await cp(`${folder}/toolkits/upkeep/index.ts`, `${folder}/toolkits/upkeep/toolkit.ts`)
+    await writeFile(`${folder}/toolkits/upkeep/index.ts`, PEEKING)
   }
 
   type Row = { readonly title: string; readonly end: string; readonly group: string; readonly tags: readonly { readonly word: string }[] }
@@ -13687,18 +13701,21 @@ export default defineToolkit({
     return read?.items ?? []
   }
 
-  const upkeepPair = async () => {
+  const upkeepPair = async (repoOf: RepoOf) => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
+    await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(ROOT, "toolkits/push/index.ts"), "utf8"))
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
     const yours = await scratch()
     await upkeepIn(yours)
+    await mkdir(`${yours}/roles`, { recursive: true })
+    await cp(resolve(ROOT, "tests/own/roles/upkeep.ts"), `${yours}/roles/upkeep.ts`)
     const place = await scratch()
     await upkeepIn(`${place}/${HANDED_AS}`)
     await writeFile(`${place}/handed`, `${HANDED_AS}\n${"a".repeat(64)}\n${yours}\n`)
-    const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing", place)
+    const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), repoOf, "yolo", "dialing", place)
     await rpc(pair.home, "settings.writeHere", pair.home.app, { id: "code.own", path: [], value: yours })
     const root = await homeOf(pair.home)
     const far = await startOn(pair.home, root, "devbox", "yolo")
@@ -13714,7 +13731,7 @@ export default defineToolkit({
   }
 
   test("filed on devbox it answers reported and Home's machine lists it naming devbox and its Tend; filed on Home's machine it joins that row, which names both; devbox's own board reads devbox alone; with the link cut filing on devbox still answers and Home's machine names devbox as not read", async () => {
-    const { pair, root, farToken } = await upkeepPair()
+    const { pair, root, farToken } = await upkeepPair(FAKE_REPO)
     const onDevbox = await filedThrough(pair.far(), farToken, 41, "The lamp will not light")
     const first = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.length > 0)
     await startOn(pair.home, root, "local", "yolo")
@@ -13739,6 +13756,212 @@ export default defineToolkit({
       ["Reported", "The lamp will not light", "twice on devbox and the machine you sit at"],
       ["Machines not read", "devbox could not be read", "the link to devbox is down, so it got no answer"],
     ])
+  })
+
+  const FLICKER = "backlog/shelf-lamp/issues/01-flicker.md"
+  const HUM = "backlog/shelf-lamp/issues/02-hum.md"
+
+  const ticketText = (id: string, title: string): string => `# ${id} — ${title}\n\nID: ${id}\nStatus: needs-triage\nCreated: 2026-01-03\n\n## What\n\nIt does.\n`
+
+  const backlogRemote = async (folder: string): Promise<string> => {
+    const bare = join(folder, "shed.git")
+    await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder)
+    const seed = join(folder, "seed")
+    await git(["init", "--quiet", "--initial-branch=main", "--", seed], folder)
+    await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
+    await writeFile(join(seed, FLICKER), ticketText("SL-01", "The lamp flickers on the shelf"))
+    await writeFile(join(seed, HUM), ticketText("SL-02", "The lamp hums on the shelf"))
+    await git(["add", "-A"], seed)
+    await git(["commit", "--quiet", "-m", "docs(backlog): file the lamp"], seed)
+    await git(["push", "--quiet", bare, "main"], seed)
+    return `file://${bare}`
+  }
+
+  type Handed = { readonly kind: string; readonly key: string; readonly ticket: string; readonly waits: string }
+
+  const fieldOf = (value: unknown, name: string): string => {
+    const found = typeof value === "object" && value !== null ? Reflect.get(value, name) : null
+    return typeof found === "string" ? found : ""
+  }
+
+  const handedOf = (answer: unknown): readonly Handed[] => {
+    const items = Reflect.get(Object(Reflect.get(Object(answer), "done")), "items")
+    return Array.isArray(items) ? items.map((one: unknown) => ({ kind: fieldOf(one, "kind"), key: fieldOf(one, "key"), ticket: fieldOf(one, "ticket"), waits: fieldOf(one, "waits") })) : []
+  }
+
+  const troubleKeys = (answer: unknown): readonly string[] => handedOf(answer).flatMap((one) => (one.kind === "trouble" ? [one.key] : []))
+
+  const nth = (keys: readonly string[], at: number): string => {
+    const key = keys[at]
+    if (key === undefined) throw new Error(`no trouble ${at + 1} was handed`)
+    return key
+  }
+
+  const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer))
+
+  type DeskRow = { readonly title: string; readonly group: string; readonly word: string | null }
+
+  const deskOf = async (daemon: Daemon, tendy: TendyId): Promise<readonly DeskRow[]> => {
+    const read = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)?.readings?.find((one) => one.source.name === "upkeep.backlog")?.read
+    const value = read !== undefined && read.kind === "read" ? read.value : null
+    const items = Reflect.get(Object(value), "items")
+    return Array.isArray(items) ? items.map((one: unknown) => ({ title: fieldOf(one, "title"), group: fieldOf(one, "group"), word: fieldOf(one, "word") })) : []
+  }
+
+  const minutesUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+    for (let minutes = 0; minutes < 4; minutes += 1) {
+      clock.leap(MINUTE_MS)
+      for (let paces = 0; paces < 8; paces += 1) {
+        await paced()
+        const seen = await look()
+        if (holds(seen)) return seen
+      }
+    }
+    throw new Error(`four minutes went by waiting for ${holds}, and the last look saw ${JSON.stringify(await look())}`)
+  }
+
+  const minutesPass = async (clock: LeapingClock, minutes: number): Promise<void> => {
+    for (let minute = 0; minute < minutes; minute += 1) {
+      clock.leap(MINUTE_MS)
+      await paced()
+      await paced()
+    }
+  }
+
+  const keeperBench = async (automations: "on" | "off") => {
+    const { pair, root, farToken } = await upkeepPair(GIT_REPOS)
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "repository", path: [], value: await backlogRemote(await scratch()) })
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: automations })
+    await leapedUntil(pair.clock, async () => JSON.stringify((await rpc(pair.home, "code.yours", pair.home.app, { machine: "local" })).body), (seen) => seen.includes('"upkeep"'))
+    const keeperOn = async () => {
+      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null })
+      const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
+      const token = lastToken(pair.home)
+      return { tendy, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
+    }
+    const kept = async (keeper: Awaited<ReturnType<typeof keeperOn>>): Promise<unknown> => Reflect.get(Object(Reflect.get(Object(await keeper.call("peek", {})), "done")), "kept")
+    const wokenWith = (): readonly string[] => pair.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("Call upkeep.next"))
+    return { pair, root, farToken, keeperOn, kept, wokenWith }
+  }
+
+  test("two upkeep.ticket calls at once link one trouble to two tickets: one wins, the other is refused naming the ticket it is linked to, and one link is kept", async () => {
+    const b = await keeperBench("off")
+    await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    const keeper = await b.keeperOn()
+    b.pair.clock.leap(MINUTE_MS)
+    const key = nth(troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1)), 0)
+    const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, troubles: [key] }), keeper.call("ticket", { ticket: HUM, troubles: [key] })])
+    const facts = await b.kept(keeper)
+    await b.pair.stop()
+    const won = one.kind === "done" ? "The lamp flickers on the shelf" : "The lamp hums on the shelf"
+    expect([[one.kind, other.kind].sort(), Object.keys(Object(facts)).length]).toEqual([["done", "refused"], 1])
+    expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the ticket "${won}" already: join the two tickets with upkeep.join instead`)
+  })
+
+  test("two Tendies in the role both keep: each links and drops at once, every fact is kept, and neither is refused", async () => {
+    const b = await keeperBench("off")
+    await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The shelf creaks", tried: "I leaned on the shelf.", happened: "It creaked under one hand.", expected: "It to stay quiet.", evidence: [] } })
+    await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The moon is too bright", tried: "I looked up.", happened: "It was bright.", expected: "Less moon.", evidence: [] } })
+    const first = await b.keeperOn()
+    const second = await b.keeperOn()
+    b.pair.clock.leap(MINUTE_MS)
+    const keys = troubleKeys(await leapedUntil(b.pair.clock, () => second.call("next", {}), (answer) => troubleKeys(answer).length === 3))
+    const answers = await Promise.all([first.call("ticket", { ticket: FLICKER, troubles: [nth(keys, 0)] }), second.call("ticket", { ticket: HUM, troubles: [nth(keys, 1)] }), second.call("drop", { trouble: nth(keys, 2), why: "not Tend's to fix" })])
+    const facts = await b.kept(first)
+    const left = [troubleKeys(await first.call("next", {})), troubleKeys(await second.call("next", {}))]
+    await b.pair.stop()
+    expect(answers.map((one) => one.kind)).toEqual(["done", "done", "done"])
+    expect(Object.values(Object(facts)).map((one) => JSON.stringify(one)).sort()).toEqual([`{"kind":"dropped","why":"not Tend's to fix"}`, `{"kind":"ticket","path":"${FLICKER}"}`, `{"kind":"ticket","path":"${HUM}"}`])
+    expect(left).toEqual([[], []])
+  })
+
+  test("a keeper ended while its ask is open: the daemon ends the ask with it, so the new keeper is handed the ticket from its file alone, its board shows it under Filed, and it may ask again", async () => {
+    const b = await keeperBench("off")
+    const old = await b.keeperOn()
+    const asked = await old.call("ask", { ticket: FLICKER, question: "Fix the flicker or replace the lamp?", answers: [{ label: "Fix it", consequence: "the lamp stays" }, { label: "Replace it", consequence: "a new lamp" }] })
+    const waiting = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, old.tendy), (rows) => rows.some((row) => row.group === "Waits on you"))
+    const openBefore = (await firstData(b.pair.home)).data.asks.filter((one) => one.from === old.tendy).length
+    await rpc(b.pair.home, "tendies.end", b.pair.home.app, { tendy: old.tendy, why: "replaced" })
+    const openAfter = (await until(() => firstData(b.pair.home), (seen) => !seen.data.asks.some((one) => one.from === old.tendy))).data.asks.length
+    const fresh = await b.keeperOn()
+    const handed = handedOf(await fresh.call("next", {})).find((one) => one.ticket === FLICKER)
+    const shown = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, fresh.tendy), (rows) => rows.some((row) => row.title === "The lamp flickers on the shelf"))
+    const again = await fresh.call("ask", { ticket: FLICKER, question: "Fix the flicker or replace the lamp?", answers: [{ label: "Fix it", consequence: "the lamp stays" }, { label: "Replace it", consequence: "a new lamp" }] })
+    await b.pair.stop()
+    const flicker = (rows: readonly DeskRow[]) => rows.find((row) => row.title === "The lamp flickers on the shelf")
+    expect([asked.kind, openBefore, openAfter]).toEqual(["done", 1, 0])
+    expect([flicker(waiting)?.group, flicker(waiting)?.word]).toEqual(["Waits on you", "Waits on your answer"])
+    expect([handed?.waits.startsWith("Not looked at yet"), flicker(shown)?.group, flicker(shown)?.word, again.kind]).toEqual([true, "Filed", "Not looked at yet", "done"])
+  })
+
+  test("with Automations off nothing mails or wakes the keeper, and its tools and board still work", async () => {
+    const b = await keeperBench("off")
+    await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    const keeper = await b.keeperOn()
+    b.pair.clock.leap(MINUTE_MS)
+    const keys = troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1))
+    const linked = await keeper.call("ticket", { ticket: FLICKER, troubles: [nth(keys, 0)] })
+    const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => seen.length === 2)
+    await minutesPass(b.pair.clock, 3)
+    const woken = b.wokenWith()
+    await b.pair.stop()
+    expect([linked.kind, rows.map((row) => row.group), woken]).toEqual(["done", ["Filed", "Filed"], []])
+  })
+
+  test("the idle keeper is woken once for new work, and not again until more comes", async () => {
+    const b = await keeperBench("on")
+    await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    await b.keeperOn()
+    const once = await minutesUntil(b.pair.clock, async () => b.wokenWith(), (seen) => seen.length === 1)
+    await minutesPass(b.pair.clock, 3)
+    const still = b.wokenWith()
+    await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The shelf creaks", tried: "I leaned on the shelf.", happened: "It creaked under one hand.", expected: "It to stay quiet.", evidence: [] } })
+    const twice = await minutesUntil(b.pair.clock, async () => b.wokenWith(), (seen) => seen.length === 2)
+    await b.pair.stop()
+    const said = (mail: string | undefined): string => (mail === undefined ? "" : mail.slice(mail.lastIndexOf("\n") + 1))
+    expect([said(once[0]), still.length, said(twice[1])]).toEqual([
+      "3 pieces of work wait for you in Tend's backlog. Call upkeep.next to see them, the most pressing first.",
+      1,
+      "4 pieces of work wait for you in Tend's backlog. Call upkeep.next to see them, the most pressing first.",
+    ])
+  })
+
+  test("no read writes a kept fact on the daemon: links and drops stay byte for byte through every source, upkeep.next, upkeep.waiting and refused calls by the keeper, another Tendy, a Tendy on devbox and the person", async () => {
+    const b = await keeperBench("on")
+    await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    await rpcAnswer(b.pair.far(), "tools.call", b.farToken, { call: "upkeep.report", input: { title: "The moon is too bright", tried: "I looked up.", happened: "It was bright.", expected: "Less moon.", evidence: [] } })
+    const keeper = await b.keeperOn()
+    b.pair.clock.leap(MINUTE_MS)
+    const keys = troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 2))
+    await keeper.call("ticket", { ticket: FLICKER, troubles: [nth(keys, 0)] })
+    await keeper.call("drop", { trouble: nth(keys, 1), why: "not Tend's to fix" })
+    await keeper.call("ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] })
+    const seeded = await b.kept(keeper)
+    await startOn(b.pair.home, b.root, "local", "yolo")
+    const otherToken = lastToken(b.pair.home)
+    const calls: readonly (readonly [string, Json])[] = [
+      ["upkeep.next", {}],
+      ["upkeep.waiting", {}],
+      ["upkeep.ticket", { ticket: HUM, troubles: [nth(keys, 0)] }],
+      ["upkeep.ticket", { ticket: "backlog/shelf-lamp/issues/09-gone.md", troubles: [nth(keys, 0)] }],
+      ["upkeep.join", { ticket: FLICKER, into: FLICKER }],
+      ["upkeep.ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] }],
+      ["upkeep.drop", { trouble: nth(keys, 0), why: "x" }],
+    ]
+    const asEach = async (daemon: Daemon, token: string | null) => Promise.all(calls.map(([call, input]) => rpcAnswer(daemon, "tools.call", token, { call, input })))
+    const byKeeper = await Promise.all(calls.map(([call, input]) => keeper.call(call.slice("upkeep.".length), input)))
+    const byOther = await asEach(b.pair.home, otherToken)
+    const byFar = await asEach(b.pair.far(), b.farToken)
+    const byPerson = await Promise.all(calls.map(([call, input]) => rpc(b.pair.home, "tools.call", b.pair.home.app, { call, input })))
+    await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (rows) => rows.some((row) => row.group === "Waits on you"))
+    const after = await b.kept(keeper)
+    await b.pair.stop()
+    expect(byKeeper.map((one) => one.kind)).toEqual(["done", "done", "refused", "refused", "refused", "refused", "refused"])
+    expect([...byOther, ...byFar].filter((one) => one.kind !== "refused")).toEqual([])
+    expect(byPerson.map((one) => one.status)).toEqual(calls.map(() => 401))
+    expect(Object.keys(Object(seeded)).length).toBe(2)
+    expect(JSON.stringify(after)).toBe(JSON.stringify(seeded))
   })
 })
 

@@ -44,3 +44,90 @@ export const joinedWords = (count: number): string => {
   if (count === 0) return "the first filing of this trouble on this machine"
   return `joined ${count} earlier ${count === 1 ? "filing" : "filings"} of this trouble on this machine`
 }
+
+export const NO_TICKET = "No ticket yet"
+
+export const ticketRowWords = (title: string, state: "open" | "done" | "dropped"): string => {
+  if (state === "done") return `Ticket done: ${title}`
+  if (state === "dropped") return `Ticket dropped: ${title}`
+  return `Ticket: ${title}`
+}
+
+export const droppedRowWords = (why: string): string => `Dropped: ${why}`
+
+export const NEXT_SAYS =
+  "The work that waits on you in Tend's backlog, at most eight, the most pressing first, and how many wait in all: troubles with no ticket, the most reported first; then tickets not looked at yet, tickets built and not landed, tickets whose status cannot be read, and last tickets that need facts. " +
+  "Each item gives its facts and says what to do. Work the first, then call this again; an item leaves once what it says is done."
+
+export const WAITING_SAYS = "The keeper role's own code calls this to know when to wake the keeper. Do not call it: upkeep.next hands you the work."
+
+export const TICKET_SAYS =
+  "Links troubles to a ticket on main: give the ticket's path, as backlog/<folder>/issues/<file>.md, and the keys upkeep.next gave the troubles. " +
+  "Write the ticket's file and land it on main first. A trouble stays linked when its ticket is done."
+
+export const JOIN_SAYS = "Links every trouble of one ticket to another ticket of the same cause. Then write the first ticket's file as wontfix, naming the other, and land it."
+
+export const ASK_SAYS =
+  "Puts one product question about a ticket to the person, under Needs you, with two to four answers, the one you lean to first, each with what follows from it. " +
+  "Ask only what Tend should do, never what the code or a report can tell you. The ticket waits on him until he answers, and his answer reaches you as mail; work the other tickets meanwhile."
+
+export const DROP_SAYS = "Drops a trouble that needs no ticket, with the reason, so upkeep.next stops handing it to you. A ticket is dropped by writing wontfix in its file."
+
+export const notTheKeepersWords = (tool: string): string => `${tool} is the keeper's tool, for a Tendy in the role upkeep, and you are not in that role: leave Tend's backlog to its keeper`
+
+export const NOTHING_KEPT = "Upkeep could not keep it, as this machine's store is closing, so nothing changed: call it again in a moment"
+
+export const notOnMainWords = (ticket: string): string => `main holds no ticket at ${ticket}: write the file, land it on main, then call this again`
+
+export const unreadableWords = (ticket: string): string => `the status of ${ticket} cannot be read: correct its Status line to one of the seven words and land that first`
+
+export const closedWords = (ticket: string): string => `${ticket} is done or wontfix on main, so it waits on nobody: there is nothing to ask about it`
+
+export const askOpenWords = (ticket: string): string => `your question about ${ticket} is open under Needs you already: work another ticket, as his answer reaches you as mail`
+
+export const unknownTroubleWords = (key: string): string => `no trouble with the key ${key} is kept: give a key upkeep.next gave`
+
+export const linkedElsewhereWords = (title: string): string => `that trouble is linked to the ticket "${title}" already: join the two tickets with upkeep.join instead`
+
+export const joinedItselfWords = "a ticket cannot be joined to itself: name the other ticket of the same cause"
+
+export const answersWords = (count: number, least: number, most: number): string => `the question gives ${count} answers: give ${least} to ${most}, the one you lean to first`
+
+export const blankWords = (field: string): string => `the ${field} is empty: say it`
+
+export const overWords = (field: string, length: number, limit: number): string => `the ${field} is ${length} characters, over the ${limit} Upkeep keeps: shorten it`
+
+export const manyTroublesWords = (count: number, limit: number): string => `the list gives ${count} troubles, over the ${limit} one call takes: link the rest in another call`
+
+export const ASK_CONTEXT = "The keeper of Tend's backlog asks: what Tend should do here is yours to choose, and nothing of the ticket is built until you choose."
+
+export const askHoldsUpWords = (title: string): string => `the ticket "${title}"`
+
+export const ASK_ASSUMES = "Nothing of the ticket is built until you answer; the keeper works the other tickets meanwhile."
+
+export const ASKED = "Asked: the ticket waits on his answer, under Needs you and under Waits on you, and his answer reaches you as mail."
+
+export const TICKETED = "Linked: upkeep.next hands these troubles no more, and the board shows their ticket."
+
+const movedWords = (count: number): string => {
+  if (count === 0) return "No trouble was linked to it, so none moved"
+  return count === 1 ? "Joined: its trouble now links to the other ticket" : `Joined: its ${count} troubles now link to the other ticket`
+}
+
+export const ticketsJoinedWords = (count: number): string => `${movedWords(count)}. Write its file as wontfix, naming the other, and land it.`
+
+export const DROPPED = "Dropped: upkeep.next hands it to you no more."
+
+export const handWords = (count: number): string =>
+  count === 1 ? "One piece of work waits for you in Tend's backlog. Call upkeep.next to see it." : `${count} pieces of work wait for you in Tend's backlog. Call upkeep.next to see them, the most pressing first.`
+
+export const TROUBLE_WAITS = "No ticket yet: write a ticket for it and link it with upkeep.ticket, link it to the ticket of its cause, or drop it with upkeep.drop."
+
+export const againWords = (ticket: string): string => `Reported again since it was linked to ${ticket}: link it to that ticket with upkeep.ticket.`
+
+export const KEEPER_WAITS = {
+  "needs-triage": "Not looked at yet: read it against main, then write its status, join it to the ticket of its cause, or ask the person with upkeep.ask if what Tend should do is his to choose.",
+  "in-review": "Built and not landed, and nobody is on it: if main holds its fix, write it done with a Landed line; if not, write it ready-for-agent.",
+  unreadable: "Its status cannot be read: correct the Status line to one of the seven words.",
+  "needs-info": "It needs a fact first, named in it: once that fact is known, write it in and settle the status.",
+} as const

@@ -1,0 +1,287 @@
+import { describe, expect, test } from "bun:test"
+
+import { done, isRecord, type Answer, type AskId, type Json, type Tend } from "tend"
+
+import { askKey } from "./asked"
+import { idOf, planted, README_ORDER, repositoryOf, TICKETS, type Invented } from "./fixtures"
+import {
+  askOpenWords,
+  ASKED,
+  closedWords,
+  DROPPED,
+  joinedItselfWords,
+  linkedElsewhereWords,
+  notOnMainWords,
+  notTheKeepersWords,
+  TICKETED,
+  ticketsJoinedWords,
+  unknownTroubleWords,
+  unreadableWords,
+} from "./words"
+
+const MINUTE = 60_000
+
+const WOBBLE = "backlog/moss-bench/issues/03-wobble.md"
+const CUSHION = "backlog/moss-bench/issues/04-cushion.md"
+const MOSS_GROWS = "backlog/moss-bench/issues/11-moss.md"
+const HANDLES = "backlog/fern-pots/issues/08-handles.md"
+const GONE = "backlog/moss-bench/issues/99-gone.md"
+
+const HEAD = "1111111111111111111111111111111111111111"
+const NEXT_HEAD = "2222222222222222222222222222222222222222"
+
+const filed = (title: string) => ({ title, tried: "I sat on the bench.", happened: "It rocked to the left.", expected: "It to stand still.", evidence: [] })
+
+const ANSWERS = [
+  { label: "Shim the leg", consequence: "the bench is fixed today" },
+  { label: "New legs", consequence: "the bench waits a week" },
+]
+
+type Item = { readonly kind: string; readonly key: string; readonly ticket: string; readonly title: string; readonly waits: string }
+
+const field = (value: Json, name: string): string => {
+  const found = isRecord(value) ? value[name] : undefined
+  return typeof found === "string" ? found : ""
+}
+
+const itemsOf = (answer: Answer): readonly Item[] => {
+  const items = answer.kind === "done" ? answer.done["items"] : null
+  if (!Array.isArray(items)) throw new Error(`upkeep.next did not answer: ${JSON.stringify(answer)}`)
+  return items.map((one) => ({ kind: field(one, "kind"), key: field(one, "key"), ticket: field(one, "ticket"), title: field(one, "title"), waits: field(one, "waits") }))
+}
+
+const totalOf = (answer: Answer): unknown => (answer.kind === "done" ? answer.done["total"] : null)
+
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer))
+
+type ReportRow = { readonly title: string; readonly word: string }
+
+const desk = async () => {
+  const bench = planted()
+  bench.serve(repositoryOf(HEAD, TICKETS, README_ORDER), [])
+  const keeper = bench.g.tendOf(bench.keeper)
+  const call = (name: string, input: Json): Promise<Answer> => keeper.call(`upkeep.${name}`, input)
+  const reported = async (reporter: Tend, title: string): Promise<string> => {
+    await reporter.call("upkeep.report", filed(title))
+    await bench.g.advance(MINUTE)
+    const trouble = itemsOf(await call("next", {})).find((item) => item.kind === "trouble" && item.title === title)
+    if (trouble === undefined) throw new Error(`no trouble ${title} was handed`)
+    return trouble.key
+  }
+  const rowOf = async (title: string) => (await bench.board()).items.find((row) => row.title === title)
+  const reportRows = async (): Promise<readonly ReportRow[]> => {
+    await bench.g.advance(MINUTE)
+    await bench.g.advance(MINUTE)
+    const read = bench.g.reading(bench.keeper, "upkeep.reports", {})
+    if (read === null || read.kind !== "read") throw new Error(`the reports were not read: ${JSON.stringify(read)}`)
+    const items = isRecord(read.value) ? read.value["items"] : null
+    return Array.isArray(items) ? items.map((one) => ({ title: field(one, "title"), word: field(one, "word") })) : []
+  }
+  const openAskOf = (path: string): AskId => {
+    const raised = bench.g.record().asks.find((one) => one.key === askKey(path))
+    if (raised === undefined) throw new Error(`no ask about ${path} was raised`)
+    return raised.id
+  }
+  return { ...bench, tend: keeper, call, reported, rowOf, reportRows, openAskOf }
+}
+
+const withStatus = (path: string, status: string): readonly Invented[] => TICKETS.map((one) => (one.path === path ? { ...one, status } : one))
+
+describe("the keeper turns a folded report into a ticket", () => {
+  test("a trouble with no ticket is handed by upkeep.next, linked to the ticket written for it, and then is handed no more; its report row names the ticket", async () => {
+    const d = await desk()
+    const key = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const before = itemsOf(await d.call("next", {}))[0]
+    const linked = await d.call("ticket", { ticket: WOBBLE, troubles: [key] })
+    const after = itemsOf(await d.call("next", {}))
+    expect([before?.kind, before?.waits]).toEqual(["trouble", "No ticket yet: write a ticket for it and link it with upkeep.ticket, link it to the ticket of its cause, or drop it with upkeep.drop."])
+    expect(linked).toEqual(done("ticketed", TICKETED))
+    expect(after.some((item) => item.kind === "trouble")).toBe(false)
+    expect((await d.reportRows()).map((row) => [row.title, row.word])).toEqual([["The bench rocks", "Ticket: The bench wobbles on the left"]])
+  })
+
+  test("a ticket done on main keeps its trouble linked: the row says the ticket is done, and the trouble is never handed as having none", async () => {
+    const d = await desk()
+    const key = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    await d.call("ticket", { ticket: WOBBLE, troubles: [key] })
+    d.serve(repositoryOf(NEXT_HEAD, withStatus(WOBBLE, "done"), README_ORDER), [])
+    const rows = await d.reportRows()
+    const handed = itemsOf(await d.call("next", {}))
+    expect(rows.map((row) => [row.title, row.word])).toEqual([["The bench rocks", "Ticket done: The bench wobbles on the left"]])
+    expect(handed.some((item) => item.key === key || item.ticket === WOBBLE)).toBe(false)
+  })
+
+  test("a trouble linked to a ticket that is done can be linked to a ticket of a new cause no more: join the tickets instead", async () => {
+    const d = await desk()
+    const key = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    await d.call("ticket", { ticket: HANDLES, troubles: [key] })
+    const again = await d.call("ticket", { ticket: WOBBLE, troubles: [key] })
+    expect(whyOf(again)).toBe(linkedElsewhereWords("The big pots have handles"))
+  })
+
+  test("joining links every trouble of one ticket to the other, and says what to write next", async () => {
+    const d = await desk()
+    const rocks = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const tips = await d.reported(d.reporter("Sorrel"), "The bench tips over")
+    await d.call("ticket", { ticket: CUSHION, troubles: [rocks, tips] })
+    const joined = await d.call("join", { ticket: CUSHION, into: WOBBLE })
+    const empty = await d.call("join", { ticket: CUSHION, into: WOBBLE })
+    expect([joined, empty]).toEqual([done("joined", ticketsJoinedWords(2)), done("joined", ticketsJoinedWords(0))])
+    expect((await d.reportRows()).map((row) => row.word)).toEqual(["Ticket: The bench wobbles on the left", "Ticket: The bench wobbles on the left"])
+  })
+
+  test("a dropped trouble is handed no more and its row says why; linking it later turns the drop into the link", async () => {
+    const d = await desk()
+    const key = await d.reported(d.reporter("Bracken"), "The moon is too bright")
+    const dropped = await d.call("drop", { trouble: key, why: "not Tend's to fix" })
+    const handed = itemsOf(await d.call("next", {}))
+    const rows = await d.reportRows()
+    await d.call("ticket", { ticket: WOBBLE, troubles: [key] })
+    expect([dropped, handed.some((item) => item.key === key)]).toEqual([done("dropped", DROPPED), false])
+    expect(rows.map((row) => row.word)).toEqual(["Dropped: not Tend's to fix"])
+    expect((await d.reportRows()).map((row) => row.word)).toEqual(["Ticket: The bench wobbles on the left"])
+  })
+
+  test("what upkeep.next hands comes in one order: troubles, then tickets not looked at, built and not landed, unreadable, and last those that need facts; at most eight, with how many in all", async () => {
+    const d = await desk()
+    await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const answer = await d.call("next", {})
+    const items = itemsOf(answer)
+    expect(items.map((item) => (item.kind === "trouble" ? item.title : item.ticket))).toEqual([
+      "The bench rocks",
+      "backlog/moss-bench/issues/09-notes.md",
+      "backlog/moss-bench/issues/08-armrest.md",
+      "backlog/moss-bench/issues/03-wobble.md",
+      "backlog/moss-bench/issues/04-cushion.md",
+      "backlog/fern-pots/issues/05-labels.md",
+      "backlog/fern-pots/issues/06-glaze.md",
+      "backlog/fern-pots/issues/07-stack.md",
+    ])
+    expect(totalOf(answer)).toBe(12)
+  })
+})
+
+describe("an ask shows under Waits on you exactly while it is open", () => {
+  test("asked, the ticket stands under Waits on you saying it waits on his answer and upkeep.next hands it no more; answered, it is back where its file puts it", async () => {
+    const d = await desk()
+    const asked = await d.call("ask", { ticket: WOBBLE, question: "Shim the leg or new legs?", answers: ANSWERS })
+    const waiting = await d.rowOf("The bench wobbles on the left")
+    const handed = itemsOf(await d.call("next", {})).some((item) => item.ticket === WOBBLE)
+    await d.g.answer(d.openAskOf(WOBBLE), "Shim the leg")
+    const answered = await d.rowOf("The bench wobbles on the left")
+    expect(asked).toEqual(done("asked", ASKED))
+    expect([waiting?.group, waiting?.word, waiting?.tone, handed]).toEqual(["Waits on you", "Waits on your answer", "waits", false])
+    expect([answered?.group, answered?.word]).toEqual(["Filed", "Not looked at yet"])
+    expect(itemsOf(await d.call("next", {})).some((item) => item.ticket === WOBBLE)).toBe(true)
+  })
+
+  test("withdrawn, the ask leaves Waits on you the same way", async () => {
+    const d = await desk()
+    await d.call("ask", { ticket: WOBBLE, question: "Shim the leg or new legs?", answers: ANSWERS })
+    await d.tend.withdraw(d.openAskOf(WOBBLE), "the code answers it")
+    const row = await d.rowOf("The bench wobbles on the left")
+    expect([row?.group, row?.word]).toEqual(["Filed", "Not looked at yet"])
+  })
+
+  test("a second ask while one is open, an ask about a done ticket, one whose status cannot be read and one main does not hold are refused, each saying what to do", async () => {
+    const d = await desk()
+    await d.call("ask", { ticket: WOBBLE, question: "Shim the leg or new legs?", answers: ANSWERS })
+    const refusals = await Promise.all([WOBBLE, HANDLES, MOSS_GROWS, GONE].map((ticket) => d.call("ask", { ticket, question: "Which?", answers: ANSWERS })))
+    const short = await d.call("ask", { ticket: CUSHION, question: "Which?", answers: ANSWERS.slice(0, 1) })
+    expect(refusals.map(whyOf)).toEqual([askOpenWords(WOBBLE), closedWords(HANDLES), unreadableWords(MOSS_GROWS), notOnMainWords(GONE)])
+    expect(whyOf(short)).toBe("the question gives 1 answers: give 2 to 4, the one you lean to first")
+    expect(d.g.record().asks.length).toBe(1)
+  })
+})
+
+describe("the keeper's tools refuse in words that say what to do next", () => {
+  test("a ticket main does not hold, an unknown trouble, a trouble linked elsewhere, a join into itself, and a drop of a linked trouble", async () => {
+    const d = await desk()
+    const key = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    await d.call("ticket", { ticket: WOBBLE, troubles: [key] })
+    const refusals = await Promise.all([
+      d.call("ticket", { ticket: GONE, troubles: [key] }),
+      d.call("ticket", { ticket: CUSHION, troubles: ["f".repeat(64)] }),
+      d.call("ticket", { ticket: CUSHION, troubles: [key] }),
+      d.call("join", { ticket: WOBBLE, into: WOBBLE }),
+      d.call("join", { ticket: WOBBLE, into: GONE }),
+      d.call("drop", { trouble: key, why: "not Tend's" }),
+    ])
+    expect(refusals.map(whyOf)).toEqual([
+      notOnMainWords(GONE),
+      unknownTroubleWords("f".repeat(64)),
+      linkedElsewhereWords("The bench wobbles on the left"),
+      joinedItselfWords,
+      notOnMainWords(GONE),
+      linkedElsewhereWords("The bench wobbles on the left"),
+    ])
+  })
+
+  test("any Tendy in the role upkeep keeps; another Tendy and the person are told whose tool it is", async () => {
+    const d = await desk()
+    const second = d.g.wear("upkeep")
+    d.serveAt(`/worktrees/${idOf(second)}`, repositoryOf(HEAD, TICKETS, README_ORDER), [])
+    const builder = d.reporter("Bracken")
+    const [own, other, refusedBuilder, pressed] = await Promise.all([d.call("next", {}), second.call("upkeep.next", {}), builder.call("upkeep.next", {}), d.g.press(d.keeper).call("upkeep.drop", { trouble: "k", why: "x" })])
+    expect([own.kind, other.kind, whyOf(refusedBuilder), whyOf(pressed)]).toEqual(["done", "done", notTheKeepersWords("upkeep.next"), notTheKeepersWords("upkeep.drop")])
+  })
+})
+
+const NO_ASK = "f".repeat(64)
+
+describe("no read writes a kept fact", () => {
+  test("seeded links and drops are byte for byte the same after every source, upkeep.next, upkeep.waiting and every refused call, as every kind of caller", async () => {
+    const d = await desk()
+    const rocks = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const moon = await d.reported(d.reporter("Sorrel"), "The moon is too bright")
+    const handle = await d.reported(d.reporter("Moss"), "The pot has no handle")
+    await d.call("ticket", { ticket: WOBBLE, troubles: [rocks] })
+    await d.call("ticket", { ticket: HANDLES, troubles: [handle] })
+    await d.call("drop", { trouble: moon, why: "not Tend's to fix" })
+    await d.call("ask", { ticket: CUSHION, question: "A cushion?", answers: ANSWERS })
+    const seeded = await d.kept()
+    const elsewhere = d.g.wear("upkeep")
+    const elsewhereId = idOf(elsewhere)
+    d.serveAt(`/worktrees/${elsewhereId}`, repositoryOf(NEXT_HEAD, TICKETS.filter((one) => one.path !== WOBBLE && one.path !== HANDLES && one.path !== CUSHION), []), [])
+    const builder = d.reporter("Fennel")
+    const person = d.g.press(d.keeper)
+    const callers: readonly Tend[] = [d.tend, elsewhere, builder, person]
+    const reads = ["next", "waiting"].map((name) => [name, {}] as const)
+    const refusedCalls: readonly (readonly [string, Json])[] = [
+      ["ticket", { ticket: GONE, troubles: [rocks] }],
+      ["ticket", { ticket: CUSHION, troubles: [rocks] }],
+      ["ticket", { ticket: CUSHION, troubles: [NO_ASK] }],
+      ["join", { ticket: WOBBLE, into: GONE }],
+      ["join", { ticket: WOBBLE, into: WOBBLE }],
+      ["ask", { ticket: CUSHION, question: "A cushion?", answers: ANSWERS }],
+      ["ask", { ticket: HANDLES, question: "Handles?", answers: ANSWERS }],
+      ["drop", { trouble: rocks, why: "x" }],
+      ["drop", { trouble: NO_ASK, why: "x" }],
+    ]
+    const answers = await Promise.all(callers.flatMap((caller) => [...reads, ...refusedCalls].map(([name, input]) => caller.call(`upkeep.${name}`, input))))
+    await d.g.advance(MINUTE)
+    const read = (garden: typeof d.keeper, source: string): Json => {
+      const one = d.g.reading(garden, source, {})
+      return one !== null && one.kind === "read" ? one.value : null
+    }
+    const desks = [read(d.keeper, "upkeep.backlog"), read(elsewhereId, "upkeep.backlog"), read(d.g.home, "upkeep.reports")]
+    const byToolkit = read(d.g.home, "shed.calls")
+    const here = await d.g.tendOf(d.keeper).call("upkeep.here", { since: 0 })
+    expect(answers.filter((one) => one.kind === "done").length).toBe(4)
+    expect([desks.every((one) => one !== null), byToolkit, here.kind]).toEqual([true, { items: ["refused", "refused", "refused", "refused", "refused", "refused"] }, "refused"])
+    expect(await d.kept()).toEqual(seeded)
+    expect(Object.keys(Object(seeded)).length).toBe(3)
+  })
+})
+
+describe("one trouble, one ticket", () => {
+  test("two calls at once that link one trouble to two tickets: one wins, the other is refused naming the ticket it is linked to", async () => {
+    const d = await desk()
+    const key = await d.reported(d.reporter("Bracken"), "The bench rocks")
+    const [one, other] = await Promise.all([d.call("ticket", { ticket: WOBBLE, troubles: [key] }), d.call("ticket", { ticket: CUSHION, troubles: [key] })])
+    const kept = Object.values(Object(await d.kept()))
+    const winner = one.kind === "done" ? "The bench wobbles on the left" : "The bench gets a cushion"
+    expect([[one.kind, other.kind].sort(), kept.length]).toEqual([["done", "refused"], 1])
+    expect(whyOf(one.kind === "done" ? other : one)).toBe(linkedElsewhereWords(winner))
+  })
+})

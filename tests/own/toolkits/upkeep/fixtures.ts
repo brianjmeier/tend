@@ -1,4 +1,4 @@
-import { defineRole, type Json, type Output, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, getTendy, type Json, type Output, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import upkeep from "./index"
@@ -78,7 +78,7 @@ export type Commit = { readonly at: string; readonly message: string }
 
 const seconds = (at: string): number => Date.parse(at) / 1000
 
-export const KEEPER = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "upkeep.desk", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
+export const KEEPER = defineRole({ id: "upkeep", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "upkeep.desk", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 export const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -91,15 +91,46 @@ export type Row = { readonly id: string; readonly reference: string | null; read
 
 export type Board = { readonly from: string; readonly groups: readonly { readonly name: string; readonly waits: boolean }[]; readonly items: readonly Row[] }
 
+export const REPORTER = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
+
+const FACT = "trouble:"
+
+const factsIn = async (tend: Tend): Promise<Json> => {
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(FACT))
+  return Object.fromEntries(await Promise.all(keys.map(async (key) => [key, await tend.store.get(key)] as const)))
+}
+
+const PEEK_SAYS = "Answers what Upkeep keeps, for a test."
+
+export const peeking = { ...upkeep, tools: { ...upkeep.tools, peek: { says: PEEK_SAYS, input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) } } }
+
+const CALLED = ["upkeep.next", "upkeep.waiting", "upkeep.ticket", "upkeep.join", "upkeep.ask", "upkeep.drop"] as const
+
+export const shed = defineToolkit({
+  id: "shed",
+  name: "Shed",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  publishes: { calls: { shape: "list", every: 60_000, read: async (tend) => ({ items: await Promise.all(CALLED.map(async (call) => (await tend.call(call, {})).kind)) }) } },
+  base: true,
+  supervises: null,
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+
 export const planted = () => {
-  const g: Garden = garden({ toolkits: [upkeep], roles: [KEEPER] })
-  const keeper = idOf(g.wear("keeper"))
+  const g: Garden = garden({ toolkits: [peeking, shed], roles: [KEEPER, REPORTER] })
+  const keeper = idOf(g.wear("upkeep"))
   const checkout = `/worktrees/${keeper}`
-  const at = (args: readonly string[]) => ["-C", checkout, ...args]
   g.choose("repository", SHED)
   g.clone(SHED)
   g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: said("") })
-  const serve = (repository: Repository, commits: readonly Commit[]) => {
+  const serveAt = (where: string, repository: Repository, commits: readonly Commit[]) => {
+    const at = (args: readonly string[]) => ["-C", where, ...args]
     const blobs = [...repository.files].map(([path, text]) => ({ path, text, blob: blobOf(text) }))
     g.world.processes.scriptArgs("git", at(["rev-parse"]), { kind: "ends", output: said(`${repository.head}\n`) })
     g.world.processes.scriptArgs("git", at(["ls-tree"]), { kind: "ends", output: said(blobs.map((one) => `100644 blob ${one.blob}\t${one.path}\0`).join("")) })
@@ -107,6 +138,7 @@ export const planted = () => {
     g.world.processes.scriptArgs("git", at(["log", repository.head]), { kind: "ends", output: said(commits.map((one) => `\x1e${seconds(one.at)}\x1f${one.message}\n`).join("")) })
     return new Map(blobs.map((one) => [one.blob, one.path]))
   }
+  const serve = (repository: Repository, commits: readonly Commit[]) => serveAt(checkout, repository, commits)
   const ran = () => g.world.processes.ran().filter((one) => one.program === "git" && one.args[0] === "-C").map((one) => one.args.slice(2))
   const fetches = () => g.world.processes.ran().filter((one) => one.program === "git" && one.args[0] === "fetch").length
   const asked = () => g.world.processes.ran().filter((one) => one.args[2] === "cat-file").map((one) => new TextDecoder().decode(one.stdin).trim().split("\n"))
@@ -120,5 +152,16 @@ export const planted = () => {
     await g.advance(60_000)
     return g.reading(keeper, "upkeep.backlog", {}) as unknown as Json
   }
-  return { g, keeper, checkout, serve, ran, fetches, asked, board, failure }
+  const reporter = (name: string): Tend => {
+    const tendy = idOf(g.wear("builder"))
+    const entry = getTendy(g.roster.roster(), tendy)
+    if (entry === null) throw new Error("the reporter is not on the roster")
+    g.roster.put({ ...entry, name })
+    return g.tendOf(tendy)
+  }
+  const kept = async (): Promise<Json> => {
+    const answer = await g.tendOf(keeper).call("upkeep.peek", {})
+    return answer.kind === "done" ? (answer.done["kept"] ?? null) : null
+  }
+  return { g, keeper, checkout, serve, serveAt, ran, fetches, asked, board, failure, reporter, kept }
 }

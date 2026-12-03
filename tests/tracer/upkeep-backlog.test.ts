@@ -116,6 +116,7 @@ const served = async () => {
     roster: () => ({ entries: [entry] }),
     setting: () => ({ chosen: remote, default: "" }),
     fetched: () => fetchedIn({ kind: "own", repository: remote }, here, here, fetches),
+    openAsks: () => [],
   }
   const host = new Proxy({} as Host, {
     get: (_target, name) => {

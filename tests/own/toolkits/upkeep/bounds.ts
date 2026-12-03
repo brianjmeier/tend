@@ -23,3 +23,21 @@ export const COMMIT_CHARS = 8_000
 export const PATH_CHARS = 1_000
 
 export const SAID_LINE_CHARS = 1_000
+
+export const KEY_CHARS = 64
+
+export const TROUBLES_LINKED = 20
+
+export const QUESTION_CHARS = 1_000
+
+export const REASON_CHARS = 1_000
+
+export const LABEL_CHARS = 80
+
+export const CONSEQUENCE_CHARS = 300
+
+export const ANSWERS_AT_LEAST = 2
+
+export const ANSWERS_AT_MOST = 4
+
+export const NEXT_AT_MOST = 8

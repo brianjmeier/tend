@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
+import type { Answer, Json } from "tend"
+
 import { boardOf, folderWords } from "./shown"
 import { EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
-import { planted } from "./fixtures"
+import { planted, README_ORDER, repositoryOf, TICKETS } from "./fixtures"
 import { foldWords, masked } from "./fold"
 import { headerOf, readmeOrder } from "./parse"
 import type { Call, Words } from "./record"
@@ -77,4 +79,39 @@ describe("the backlog read through git, with a hostile path, ticket and commit",
     )
     expect(read.every((count) => count > 0)).toBe(true)
   }, ASKED)
+})
+
+const TOOLS_ASKED = 4_000
+
+const SENSOR = "backlog/shelf-lights/issues/20-motion-sensor.md"
+
+const ANSWER = { label: "Shim the leg", consequence: "the bench is fixed today" }
+
+const hostileCalls = (shape: string): readonly (readonly [string, Json])[] => [
+  ["upkeep.ticket", { ticket: shape, troubles: ["k"] }],
+  ["upkeep.ticket", { ticket: SENSOR, troubles: [shape] }],
+  ["upkeep.ticket", { ticket: SENSOR, troubles: Array.from({ length: 21 }, () => "k") }],
+  ["upkeep.join", { ticket: shape, into: SENSOR }],
+  ["upkeep.join", { ticket: SENSOR, into: shape }],
+  ["upkeep.ask", { ticket: shape, question: "Which leg?", answers: [ANSWER, ANSWER] }],
+  ["upkeep.ask", { ticket: SENSOR, question: shape, answers: [ANSWER, ANSWER] }],
+  ["upkeep.ask", { ticket: SENSOR, question: "Which leg?", answers: [ANSWER, { label: shape, consequence: "x" }] }],
+  ["upkeep.ask", { ticket: SENSOR, question: "Which leg?", answers: [ANSWER, { label: "x", consequence: shape }] }],
+  ["upkeep.drop", { trouble: shape, why: "x" }],
+  ["upkeep.drop", { trouble: "k", why: shape }],
+]
+
+const OVER = /, over the \d+ (Upkeep keeps|one call takes)/
+
+const refusedOver = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "invalid" && OVER.test(answer.refusal.why)
+
+describe("every input of the keeper's tools is bounded before anything reads it", () => {
+  test.each(RUNS)("a run of %j, 200,000 characters long, in each text the tools take, is refused by its limit, and nothing is asked or kept", async (run) => {
+    const planting = planted()
+    planting.serve(repositoryOf("1111111111111111111111111111111111111111", TICKETS, README_ORDER), [])
+    const keeper = planting.g.tendOf(planting.keeper)
+    const shape = runOf(run, LONG)
+    const answers = await Promise.all(hostileCalls(shape).map(([name, input]) => keeper.call(name, input)))
+    expect([answers.filter((one) => !refusedOver(one)), planting.g.record().asks, await planting.kept(), planting.ran()]).toEqual([[], [], {}, []])
+  }, TOOLS_ASKED)
 })
