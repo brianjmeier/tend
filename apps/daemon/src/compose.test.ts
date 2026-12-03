@@ -2859,7 +2859,9 @@ const olderIn = (channel: Channel, older: () => boolean): Channel => {
   return { incoming, outgoing: { send, close: () => channel.outgoing.close() } }
 }
 
-const linkedPairOn = async (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety, homeOn: HomeOn): Promise<Severable> => {
+const linkedPairOn = (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety, homeOn: HomeOn): Promise<Severable> => linkedPairWith(code, build, repoOf, safety, homeOn, null)
+
+const linkedPairWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety, homeOn: HomeOn, farOwn: string | null): Promise<Severable> => {
   const homeUnder = await scratch()
   const reports: string[] = []
   const farUnder = homeOn === "both" ? await rootedFolder(code, build, repoOf, reports) : await scratch()
@@ -2906,7 +2908,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       if (handed !== null && said !== handedLast) {
         handedLast = said
         await farDaemon?.stop()
-        farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports, clock), farUnder)
+        farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn }, farUnder, reports, clock), farUnder)
       }
       return { kind: "ran", output: DONE_OUTPUT }
     },
@@ -2997,7 +2999,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const handed = handedLinkCredential(handedLast ?? "")
       if (handed === null) throw new Error("devbox was never handed a credential")
       await farDaemon?.stop()
-      farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports, clock), farUnder)
+      farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn }, farUnder, reports, clock), farUnder)
       return farDaemon
     },
   }
@@ -13582,6 +13584,97 @@ export default defineToolkit({
     expect(crashOf(groupsOf(twiceTool) as readonly { readonly subject: string }[])).toEqual(crashOf(twiceHealth.groups))
     expect((crashOf(twiceHealth.groups) as { readonly count: number } | null)?.count).toBe(2)
     expect(onceOnHome.kind === "done" ? crashOf(onceOnHome.done.groups as readonly { readonly subject: string }[]) : "refused").toBeNull()
+  })
+})
+
+describe("Upkeep from your folder on both daemons: a report filed on either machine shows on the board Home's machine reads", () => {
+  const LAMP = `import { defineToolkit, refused } from "tend"
+
+export default defineToolkit({
+  id: "lamp",
+  name: "Lamp",
+  settings: [],
+  secrets: [],
+  tools: {
+    light: { says: "Lights the lamp on a shelf.", input: { shelf: "number" }, onlyReads: true, call: async (tend, input) => refused("denied", \`the shelf o/shed#\${input.shelf} is held by t-\${input.shelf * 7}x since \${new Date(tend.world.clock.now()).toISOString()}\`) },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+`
+  const UPKEEP = resolve(ROOT, "tests/own/toolkits/upkeep")
+  const HANDED_AS = "Up4Keep0S1"
+  const kept = (path: string): boolean => !path.endsWith(".test.ts")
+
+  const upkeepIn = async (folder: string): Promise<void> => {
+    await mkdir(`${folder}/toolkits`, { recursive: true })
+    await cp(UPKEEP, `${folder}/toolkits/upkeep`, { recursive: true, filter: kept })
+  }
+
+  type Row = { readonly title: string; readonly end: string; readonly group: string; readonly tags: readonly { readonly word: string }[] }
+
+  const rowsOn = async (daemon: Daemon): Promise<readonly Row[]> => {
+    const lines = await rpcAnswer(daemon, "tools.published", daemon.app, {})
+    const read = lines.find((one) => one.name === "upkeep.reports")?.value as { readonly items: readonly Row[] } | undefined
+    return read?.items ?? []
+  }
+
+  const upkeepPair = async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
+    const yours = await scratch()
+    await upkeepIn(yours)
+    const place = await scratch()
+    await upkeepIn(`${place}/${HANDED_AS}`)
+    await writeFile(`${place}/handed`, `${HANDED_AS}\n${"a".repeat(64)}\n${yours}\n`)
+    const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing", place)
+    await rpc(pair.home, "settings.writeHere", pair.home.app, { id: "code.own", path: [], value: yours })
+    const root = await homeOf(pair.home)
+    const far = await startOn(pair.home, root, "devbox", "yolo")
+    await listedOn(pair.far(), far)
+    return { pair, root, farToken: tendyToken(pair.far(), 0) }
+  }
+
+  const filedThrough = async (daemon: Daemon, token: string, shelf: number, title: string): Promise<Json> => {
+    const lit = await rpcAnswer(daemon, "tools.call", token, { call: "lamp.light", input: { shelf } })
+    const why = lit.kind === "refused" ? lit.refusal.why : JSON.stringify(lit)
+    const filed = await rpcAnswer(daemon, "tools.call", token, { call: "upkeep.report", input: { title, tried: "I lit the lamp.", happened: `It said: ${why}`, expected: "The lamp to light.", evidence: [] } })
+    return filed as unknown as Json
+  }
+
+  test("filed on devbox it answers reported and Home's machine lists it naming devbox and its Tend; filed on Home's machine it joins that row, which names both; with the link cut, filing on devbox still answers and Home's machine names devbox as not read", async () => {
+    const { pair, root, farToken } = await upkeepPair()
+    const onDevbox = await filedThrough(pair.far(), farToken, 41, "The lamp will not light")
+    const first = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.length > 0)
+    await startOn(pair.home, root, "local", "yolo")
+    const onHome = await filedThrough(pair.home, lastToken(pair.home), 97, "Cannot light the lamp")
+    const both = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows[0]?.end.startsWith("twice") === true)
+    const onDevboxOnly = await rowsOn(pair.far())
+    await pair.cut()
+    const whileCut = await filedThrough(pair.far(), farToken, 12, "The lamp will not light")
+    const cut = await leapedUntil(pair.clock, () => rowsOn(pair.home), (rows) => rows.some((row) => row.group === "Machines not read"))
+    await pair.stop()
+    expect([onDevbox, onHome, whileCut]).toEqual([
+      { kind: "done", done: { reported: { machine: "devbox", number: 1, joined: 0 } } },
+      { kind: "done", done: { reported: { machine: "local", number: 1, joined: 0 } } },
+      { kind: "done", done: { reported: { machine: "devbox", number: 1, joined: 1 } } },
+    ] as never)
+    expect(first.map((row) => [row.title, row.end.split(", last")[0], row.tags.map((tag) => tag.word)])).toEqual([["The lamp will not light", "once on devbox", [expect.stringMatching(/^filed last by .+ in .+'s garden$/), "on devbox, running Tend compose-test.1", "runs stand-in-devbox", "after lamp.light was refused"]]])
+    expect(both.map((row) => [row.title, row.end.split(", last")[0]])).toEqual([["The lamp will not light", "twice on devbox and the machine you sit at"]])
+    expect(onDevboxOnly.map((row) => [row.group, row.title, row.end.split(", last")[0]])).toEqual([["Reported", "The lamp will not light", "once on devbox"]])
+    expect(cut.map((row) => [row.group, row.title, row.end.split(", last")[0]!.split(": ")[0]])).toEqual([
+      ["Reported", "The lamp will not light", "twice on devbox and the machine you sit at"],
+      ["Machines not read", "devbox could not be read", "since just now"],
+    ])
   })
 })
 

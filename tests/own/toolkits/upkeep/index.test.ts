@@ -73,7 +73,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     const answer = await moss.call("upkeep.report", filed("The lamp will not light", `It said: ${why}`))
     await g.advance(MINUTE)
     expect(answer).toEqual(done("reported", { machine: "moss", number: 1, joined: 0 }))
-    expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Yarrow's garden", "on moss at build garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
+    expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Yarrow's garden", "on moss, running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
   })
 
   test("a second filing quoting the same refusal with other ids joins it, and one from a Tendy on fern joins the same row, which then names both machines", async () => {
