@@ -55,7 +55,7 @@ const refusedThen = async (tendy: Tend, shelf: number, holder: string): Promise<
   return answer.refusal.why.split("\n")[0]!
 }
 
-type Row = { readonly id: string; readonly title: string; readonly end: string; readonly tone: string; readonly group: string | null; readonly tags: readonly { readonly word: string }[] }
+type Row = { readonly id: string; readonly reference: string | null; readonly title: string; readonly end: string; readonly tone: string; readonly group: string | null; readonly tags: readonly { readonly word: string }[] }
 
 const rowsOf = (g: Garden): readonly Row[] => {
   const read = g.published("upkeep.reports") as { readonly items: readonly Row[] } | null
@@ -74,6 +74,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     const answer = await moss.call("upkeep.report", filed("The lamp will not light", `It said: ${why}`))
     await g.advance(MINUTE)
     expect(answer).toEqual(done("reported", { machine: "moss", number: 1, joined: 0 }))
+    expect(rowsOf(g).map((row) => row.reference)).toEqual([null])
     expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Yarrow's garden", "on moss, running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
   })
 
