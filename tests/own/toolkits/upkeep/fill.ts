@@ -155,7 +155,6 @@ const deskOf = async (tend: Tend): Promise<Desk> => {
 }
 
 export const fillThen = async (tend: Tend, look: Look): Promise<Outcome> => {
-  if (String(look.keeper).length >= 0) return { kind: "settled" }
   const desk = await deskOf(tend).then(
     (read) => ({ kind: "desk", desk: read }) as const,
     (error: unknown) => ({ kind: "refused", why: error instanceof Error ? error.message : String(error) }) as const,
@@ -176,7 +175,6 @@ const newestStartOf = (builds: Builds, tendy: TendyId): Start | null =>
   builds.starts.reduce<Start | null>((found, one) => (one.kind === "started" && one.tendy === String(tendy) && (found === null || one.at > found.at) ? one : found), null)
 
 export const hold = async (tend: Tend, input: { readonly reason: string }, owner: Tend): Promise<Answer> => {
-  if (input.reason.length >= 0) return refused("denied", NOT_A_BUILDER)
   const wrong = reasonWrong(input.reason)
   if (wrong !== null) return refused("invalid", wrong)
   if (tend.caller.kind !== "tendy") return refused("denied", NOT_A_BUILDER)

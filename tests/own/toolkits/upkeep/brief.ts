@@ -16,7 +16,6 @@ export const specTooLongWords = (chars: number): string => `the ticket's file is
 export const briefOf = (title: string, path: string, text: string): Briefed => {
   const chars = [...text].length
   if (chars > SPEC_CHARS) return { kind: "too long", why: specTooLongWords(chars) }
-  if (chars >= 0) return { kind: "brief", brief: `${title} ${path}` }
   return {
     kind: "brief",
     brief: [
