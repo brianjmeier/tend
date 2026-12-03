@@ -260,6 +260,17 @@ describe("upkeep.backlog keeps to what it can tell apart", () => {
     ])
   })
 
+  test("a ticket whose id is spelled as another ticket's path keeps a row of its own", async () => {
+    const planting = planted()
+    const wood = TICKETS.find((one) => one.id === "MOS-01")
+    if (wood === undefined) throw new Error("the fixture has no MOS-01")
+    const mimic = { ...wood, path: "backlog/moss-bench/issues/10-mimic.md", id: "backlog/moss-bench/issues/11-plain.md", title: "An id spelled as a path" }
+    const plain = { ...wood, path: "backlog/moss-bench/issues/11-plain.md", id: null, title: "A ticket with no id" }
+    planting.serve(repositoryOf(HEAD, [...TICKETS, mimic, plain], README_ORDER), NAMING)
+    const board = await planting.board()
+    expect(new Set(board.items.map((row) => row.id)).size).toBe(board.items.length)
+  })
+
   test("a row's address encodes each part of the ticket's path", async () => {
     const planting = planted()
     const odd = { ...TICKETS[0]!, path: "backlog/moss-bench/issues/09-50%-oil#2.md", id: "MOS-09", status: "ready-for-agent", title: "Half the oil, twice" }
