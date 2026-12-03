@@ -376,7 +376,7 @@ What follows the install.
 | [AFTER-267 — A Tendy that heads a garden reads the settings of the garden above, not its own](after-first-install/issues/267-a-tendy-that-heads-a-garden-reads-the-settings-of-the-garden-above.md) | bug | needs-info |
 | [AFTER-268 — The bench's clock tells a call's deadline from a sleep by the code that armed it](after-first-install/issues/268-the-benchs-clock-tells-a-deadline-from-a-sleep-by-the-code-that-armed-it.md) | improvement | needs-triage |
 | [AFTER-269 — "Grows in" lists every Tendy on the machine in one flat list](after-first-install/issues/269-grows-in-lists-every-tendy-in-one-flat-list.md) | bug | needs-triage |
-| [AFTER-270 — A Builder skips what its brief asks about its pull request and asks him for words](after-first-install/issues/270-a-builder-skips-what-its-brief-asks-about-its-pull-request.md) | bug | ready-for-agent |
+| [AFTER-270 — A Builder skips what its brief asks about its pull request and asks him for words](after-first-install/issues/270-a-builder-skips-what-its-brief-asks-about-its-pull-request.md) | bug | needs-info |
 | [AFTER-271 — A Builder cannot stand on its ticket's branch](after-first-install/issues/271-a-builder-cannot-stand-on-its-tickets-branch.md) | feature | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket

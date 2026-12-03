@@ -981,6 +981,10 @@ flowchart TD
     Q222 ==> A222["One tool: a Builder puts its own worktree on a named branch by the move that exists"]
     Q222 --> B222["A branch field on every start"]
     Q222 --> C222["Tend reads the ticket service and picks the branch itself"]
+    Q223{"3 Dec: the review shows a brief that counts brings routing into briefs and the watch on checks back. Land the new words?"}
+    Q223 ==> A223["Hold: his to say whether the flow lives in code or in a brief"]
+    Q223 --> B223["Land it: a brief may carry the flow"]
+    Q223 --> C223["Land a narrower sentence: a brief may only name the next role"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

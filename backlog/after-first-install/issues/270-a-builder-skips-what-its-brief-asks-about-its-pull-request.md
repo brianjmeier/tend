@@ -1,5 +1,5 @@
 ID: AFTER-270
-Status: ready-for-agent
+Status: needs-info
 Type: bug
 Created: 2026-12-03
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: The role's test holds the new words. A weak-model trial, old text against new, ten runs each of three briefs: one that asks the Builder to take the Fixer role once its draft is open (new text: it does, and asks nobody); one where only a project's workflow file asks it to undraft on green checks (both texts: it skips and says which line); one that asks nothing (both: it stops after its result). Counts in the report. An independent reviewer reads the change before it lands, since it changes what a Builder does on a pull request.
 
 - 3 Dec, 12:25: filed on his word (FD-R533).
+- 3 Dec, 12:37 (FD-R534): built on `brian/brief-counts` (9ae1ed9d9a) and not landed. On a weak model the new words did what was asked: with a brief that says to take the Fixer role, 10 of 10 took it and asked nobody (old words: 7 of 10). The independent reviewer then proved what the How above got wrong: "unless the person or your brief asks you" lifts every item of the list, the timer too. A brief that says "undraft once the checks are green" made 3 of 3 set a listener on the checks; in a garden that runs the review loop a Builder could leave draft before its Reviewer approved. And the ticket's own example is routing written in a brief, which his rule of 20 Oct forbids (`docs/agents/rules.md`: "Routing state never lives in a brief"). So the sentence his Builders quote is Tend keeping that rule. His to say: the rule holds and the flow runs in code (his folder's review loop, in every garden that builds), or the rule changes and a brief may carry the flow. Until then the branch waits.
