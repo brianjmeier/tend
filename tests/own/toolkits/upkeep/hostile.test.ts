@@ -11,6 +11,8 @@ import { foldWords, masked } from "./fold"
 import { headerOf, readmeOrder } from "./parse"
 import type { Call, Words } from "./record"
 import { writtenOf } from "./written"
+import { marked } from "./brief"
+import { isCommit, patchIdOf } from "./review"
 
 const LONG = 200_000
 
@@ -37,6 +39,16 @@ const called = (said: string): Call => ({ call: "lamp.light", at: "2026-01-10T09
 const atTheLimits = (shape: string): Words => ({ title: runOf(shape, TITLE_CHARS), tried: runOf(shape, WORDS_CHARS), happened: runOf(shape, WORDS_CHARS), expected: runOf(shape, WORDS_CHARS), evidence: Array.from({ length: EVIDENCE_LINES }, () => runOf(shape, EVIDENCE_CHARS)) })
 
 describe("every parser and pattern in Upkeep reads 200,000 characters of every hostile shape in one pass", () => {
+  test("a hand-in's commit and the patch id git answers, after a commit's opening", () => {
+    const openings = ["", "a".repeat(39), "a".repeat(40), "a ".repeat(20)]
+    expect([each(openings, isCommit), each(openings, patchIdOf), openings.flatMap((opening) => shapes(LONG).map((shape) => isCommit(`${opening}${shape}`))).some(Boolean)]).toEqual([308, 308, false])
+  }, ASKED)
+
+  test("a verdict's words and a spec shown to a Reviewer: every line stands marked, whatever ends it", () => {
+    const read = ["", "| \r\n"].flatMap((opening) => shapes(LONG).map((shape) => marked(`${opening}${shape}`).split("\n").every((line) => line.startsWith("| "))))
+    expect(read.every(Boolean)).toBe(true)
+  }, ASKED)
+
   test("a ticket's header, after each field's name and the title's mark", () => {
     expect(each(["", "ID:", "ID: ", "Status: ", "Created: ", "# ", "# T-1 — "], headerOf)).toBe(539)
   }, ASKED)
