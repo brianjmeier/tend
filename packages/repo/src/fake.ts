@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
+import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedWords, switchedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -261,6 +261,10 @@ export const fakeRepo = (): FakeRepo => {
     },
     landHead: async (at, signal) => {
       given(signal)
+      const tree = trees.get(at)
+      if (tree !== undefined && tree.underway !== null) return { kind: "refused", why: underwayWords(tree.underway, tree.branch) }
+      if (tree !== undefined && tree.detached) return { kind: "refused", why: detachedWords(tree.branch) }
+      if (tree !== undefined && tree.on !== tree.branch) return { kind: "refused", why: switchedWords(tree.branch, tree.on) }
       const found = head(at)
       if ("kind" in found) return found
       const reached = upstream(found.local.remote)

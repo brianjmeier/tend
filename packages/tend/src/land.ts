@@ -7,7 +7,7 @@ export const PERSON_LANDS_NOTHING = "the person holds no worktree: a Tendy lands
 
 export const landedAnswer = (branch: string, commit: string): Answer => doneAll({ landed: branch, commit })
 
-export const alreadyAnswer = (branch: string, commit: string): Answer => doneAll({ already: branch, commit })
+export const alreadyAnswer = (branch: string, commit: string): Answer => doneAll({ already: `${branch} already holds ${commit}, this worktree's HEAD, so nothing new landed`, commit })
 
 export const movedWords = (branch: string): string =>
   `${branch} moved on since this worktree's branch left it, so its head is not a fast-forward of ${branch} and nothing landed: rebase on ${branch}, run your checks again and land again`
