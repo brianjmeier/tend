@@ -787,8 +787,8 @@ export const memFiles = (): MemFiles => {
       await files.rename(from, to)
       return { kind: "placed" }
     },
-    writeAtomic: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
-    writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
+    writeAtomic: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
+    writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
     writeDurable: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
     flushFolder: async (path) => {
       if (!isFolder(partsOf(reach(path, true)))) throw missing(path)
@@ -801,7 +801,7 @@ export const memFiles = (): MemFiles => {
       joined.set(bytes, before.length)
       written(path, { kind: "file", bytes: joined }, true)
     },
-    writeProgram: async (path, bytes) => { written(path, { kind: "program", bytes: bytes.slice() }, true) },
+    writeProgram: async (path, bytes) => { written(path, { kind: "program", bytes: bytes.slice() }, false) },
     isProgram: async (path) => {
       const entry = entries.get(reach(path, true))
       if (entry === undefined) throw missing(path)

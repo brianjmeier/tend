@@ -193,6 +193,7 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, booted: B
   await files.remove(landing)
   await copyDocument(files, dir, landing, 0, booted.bytes, booted.index)
   await files.rename(landing, slot)
+  await files.flushFolder(dir)
   for (const other of await files.list(dir)) {
     if (other !== slot && other.slice(dir.length + 1).startsWith(BEFORE_SLOT)) await files.remove(other)
   }

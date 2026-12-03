@@ -113,12 +113,24 @@ const named = (slots: Slots): ReadonlySet<string> => new Set(slots.flatMap((slot
 
 export type Unreadable = { readonly generation: number; readonly bytes: Uint8Array; readonly index: Index | null }
 
+const durableParts = async (files: Files, to: string, parts: ReadonlyMap<string, Uint8Array>): Promise<void> => {
+  for (const [hash, bytes] of parts) await files.writeDurable(partPath(to, hash), bytes)
+  if (parts.size > 0) await files.flushFolder(`${to}/parts`)
+}
+
+const durableIndex = async (files: Files, to: string, generation: number, bytes: Uint8Array): Promise<void> => {
+  await files.writeDurable(documentPath(to, generation), bytes)
+  await files.flushFolder(to)
+}
+
 export const copyDocument = async (files: Files, dir: string, to: string, generation: number, bytes: Uint8Array, index: Index | null): Promise<void> => {
-  await files.writePrivate(documentPath(to, generation), bytes)
+  const parts = new Map<string, Uint8Array>()
   for (const hash of new Set(index?.parts.values() ?? [])) {
     const part = await readOrNull(files, partPath(dir, hash))
-    if (part !== null) await files.writePrivate(partPath(to, hash), part)
+    if (part !== null) parts.set(hash, part)
   }
+  await durableParts(files, to, parts)
+  await durableIndex(files, to, generation, bytes)
 }
 
 export const setAside = async (files: Files, dir: string, aside: string, unreadable: Unreadable): Promise<void> => {
@@ -141,9 +153,7 @@ export const asideFolder = async (files: Files, dir: string, now: number): Promi
 
 export const land = async (files: Files, dir: string, slots: Slots, index: Index, fresh: ReadonlyMap<string, Uint8Array>): Promise<void> => {
   const before = named(slots)
-  for (const [hash, bytes] of fresh) {
-    if (!before.has(hash)) await files.writePrivate(partPath(dir, hash), bytes)
-  }
+  await durableParts(files, dir, new Map([...fresh].filter(([hash]) => !before.has(hash))))
   const dropped: Index[] = []
   const free = slots.slice(0, KEPT).indexOf(null)
   const gap = free === -1 ? KEPT : free
@@ -157,7 +167,7 @@ export const land = async (files: Files, dir: string, slots: Slots, index: Index
       slots[generation - 1] = null
     }
   }
-  await files.writePrivate(documentPath(dir, 0), encodeIndex(index))
+  await durableIndex(files, dir, 0, encodeIndex(index))
   slots[0] = index
   const after = named(slots)
   const gone = new Set(dropped.flatMap((slot) => [...slot.parts.values()]).filter((hash) => !after.has(hash)))

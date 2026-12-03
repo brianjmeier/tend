@@ -365,9 +365,9 @@ const heldState = (fake: FakeWorld): HeldState => {
   let open = (): void => {}
   const files: Files = {
     ...fake.files,
-    writePrivate: async (path, bytes) => {
+    writeDurable: async (path, bytes) => {
       if (path.startsWith("/under/state/")) await gate
-      return fake.files.writePrivate(path, bytes)
+      return fake.files.writeDurable(path, bytes)
     },
   }
   return {
@@ -837,6 +837,7 @@ describe("the roster", () => {
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
+    while (activeIn(b) === started) await settle()
     const busy = activeIn(b)
     fake.clock.advance(5 * 60_000)
     b.fake.processes.scriptArgs("/bun", [], ENDS)
@@ -3424,6 +3425,8 @@ describe("the person gives a Tendy a new parent", () => {
     const first = await bench(fake)
     const lead = await builderUnder(first, first.roster.root()!)
     const tendy = await builderUnder(first, lead)
+    await rested(first, lead)
+    await rested(first, tendy)
     const revision = first.writer.doc().revision
     const same = await first.roster.adopt({ tendy, parent: lead }, PERSON)
     const unwritten = first.writer.doc().revision
@@ -5229,6 +5232,7 @@ describe("a Tendy says where it stands in one line that replaces the last", () =
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
     const tendy = await builderUnder(first, first.roster.root()!)
+    await rested(first, tendy)
     await first.roster.stand(tendy, "Slice 2 is in review.")
     const { standing: _standing, ...older } = recordOf(first, tendy)
     await first.writer.commit(() => new Map([[partKey(["roster", "tendies", tendy]), older as Json]]))

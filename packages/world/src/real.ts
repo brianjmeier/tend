@@ -379,6 +379,8 @@ const io = async <T>(path: string, work: () => Promise<T>): Promise<T> => {
 
 type Access = "shared" | "owner" | "program"
 
+type Flush = "flushed" | "unflushed"
+
 const MODES: Record<Access, number> = { shared: 0o666, owner: 0o600, program: 0o755 }
 
 const COPY_PIECE = 1024 * 1024
@@ -422,7 +424,7 @@ const flushFolder = async (folder: string): Promise<void> => {
 
 const realFiles = (): Files => {
   let written = 0
-  const write = (path: string, bytes: Uint8Array, access: Access): Promise<void> =>
+  const write = (path: string, bytes: Uint8Array, access: Access, flush: Flush): Promise<void> =>
     io(path, async () => {
       const folder = dirname(path)
       await mkdir(folder, { recursive: true })
@@ -433,12 +435,11 @@ const realFiles = (): Files => {
         const file = await open(draft, "wx", MODES[access])
         try {
           await file.writeFile(bytes)
-          await file.datasync()
+          if (flush === "flushed") await file.datasync()
         } finally {
           await file.close()
         }
         await rename(draft, path)
-        await flushFolder(folder)
       } catch (error) {
         await rm(draft, { force: true })
         throw error
@@ -521,9 +522,9 @@ const realFiles = (): Files => {
       }),
     copyPrivate,
     placeNew,
-    writeAtomic: (path, bytes) => write(path, bytes, "shared"),
-    writePrivate: (path, bytes) => write(path, bytes, "owner"),
-    writeDurable: (path, bytes) => write(path, bytes, "owner"),
+    writeAtomic: (path, bytes) => write(path, bytes, "shared", "unflushed"),
+    writePrivate: (path, bytes) => write(path, bytes, "owner", "unflushed"),
+    writeDurable: (path, bytes) => write(path, bytes, "owner", "flushed"),
     flushFolder: (path) => io(path, () => flushFolder(path)),
     appendPrivate: (path, bytes) =>
       io(path, async () => {
@@ -536,7 +537,7 @@ const realFiles = (): Files => {
           await file.close()
         }
       }),
-    writeProgram: (path, bytes) => write(path, bytes, "program"),
+    writeProgram: (path, bytes) => write(path, bytes, "program", "unflushed"),
     isProgram: (path) =>
       io(path, async () => {
         const found = await stat(path)
