@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { branchRef, parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
-import { absentWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Landing, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Landing, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -702,6 +702,21 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return ran.code === 1 ? false : refusedBy(ran.stderr)
   }
 
+  const folderOf = (remote: Remote): string | null => {
+    if (remote.startsWith("/")) return remote
+    if (!remote.startsWith("file:///")) return null
+    return decodeURIComponent(new URL(remote).pathname)
+  }
+
+  const checkedOutAt = async (remote: Remote, signal: AbortSignal | null): Promise<boolean> => {
+    const named = folderOf(remote)
+    if (named === null || (await files.kind(named)).kind === "missing") return false
+    const folder = await files.canonicalize(named)
+    const ceiling: Pairs = [["GIT_CEILING_DIRECTORIES", folder.slice(0, folder.lastIndexOf("/")) || "/"]]
+    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceiling)
+    return bare.ok && bare.stdout !== "true"
+  }
+
   const landHead = (at: string, signal: AbortSignal | null): Promise<Landing | RepoFault> =>
     serially(async () => {
       const found = await find(at, "remote")
@@ -710,6 +725,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (typeof head !== "string") return head
       const commit = parseCommitId(head)
       if (typeof commit !== "string") return refusedBy(`git read ${head} as the worktree's head, which is not a commit id`)
+      if (await checkedOutAt(found.origin, signal)) return refusedBy(checkoutWords(found.origin))
       const named = await defaultOf(found.clone, found.origin, signal, "so nothing lands")
       if (typeof named !== "string") return named
       const main = parseBranch(named)
