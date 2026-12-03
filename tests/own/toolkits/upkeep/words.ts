@@ -208,7 +208,7 @@ export const KEEPER_WAITS = {
 export const HAND_IN_TOOL = "upkeep.handIn"
 
 export const HAND_IN_SAYS =
-  "Hands in your work for review: the head commit of your branch, its full 40 characters, once the checks are green on the rebased head and the branch is pushed. A Reviewer who did not build it reads it, and the verdict comes to you by mail, so end your turn after handing in; do not wait idle. When changes are asked, fix them in your branch and hand in the new head; a Reviewer may ask for changes three times at most."
+  "Hands in your work for review: the head commit of your branch, its full 40 characters, once the checks are green on the rebased head and the branch is pushed. A Reviewer who did not build it reads it, and the verdict comes to you by mail, so end your turn after handing in; do not wait idle. When changes are asked, fix them in your branch and hand in the new head; a Reviewer may ask for changes three times at most. After a rebase that changed your change, even once it was approved, hand in again."
 
 export const COMMIT_WORDS = "the commit is not 40 hexadecimal characters: give the full name of your branch's head, as git rev-parse HEAD prints it"
 
