@@ -872,6 +872,22 @@ flowchart TD
     Q193 ==> A193["Yes, each as its own commit with its own proof"]
     Q193 --> B193["Rows at the index's end, so the order holds"]
     Q193 --> C193["Neither in this slice"]
+    Q194{"3 Dec: how does the keeper learn its question to him was answered?"}
+    Q194 ==> A194["Tend gains a general read of a Tendy's own open asks"]
+    Q194 --> B194["The keeper remembers and reads its mail"]
+    Q194 --> C194["The ask's answer is copied into Upkeep's store"]
+    Q195{"3 Dec: two reviews refuse the keeper slice with the same kinds of finding. What now?"}
+    Q195 ==> A195["Step back: an advisor names the cause, then rebuild smaller here"]
+    Q195 --> B195["A third round of patches, finding by finding"]
+    Q195 --> C195["Land as it is and redesign after"]
+    Q196{"3 Dec: who is the keeper?"}
+    Q196 ==> A196["Any Tendy in the role; he sets up one, no election"]
+    Q196 --> B196["Code elects one from the roster (built, and wrong on the daemon)"]
+    Q196 --> C196["He appoints one by a press"]
+    Q197{"3 Dec: asking a reporter held eleven of nineteen findings. Where does it go?"}
+    Q197 ==> A197["Its own ticket (UPK-515), on a question that ends by itself"]
+    Q197 --> B197["Rebuilt inside the keeper slice"]
+    Q197 --> C197["Dropped: the keeper only writes needs-info"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

@@ -26,3 +26,4 @@ On the bench: a ready ticket gets a Builder within a minute; a fourth is refused
 ## Comments
 
 - 2 Dec, 22:16 (FD-R503): a gate, not a note. 218 tickets read as ready and many are 60 to 85 days old and about the retired app. No Builder starts oldest first on them: before Automations go on in Upkeep, the keeper has passed over everything under Ready, and the old projects are closed or filed again.
+- 3 Dec, 04:31 (FD-R517): this slice also brings the person's press "Build it next" (a tool only the person calls, and the row's words for a ticket made first) and the state of a ticket a Builder holds. Both were built and then taken out of the keeper slice, since without a Builder nothing a person can do reaches them. The kit draws a line "Runs <tool> with {…}" under every press (`packages/view/src/press.ts`): settle with pictures whether a board row may carry it.

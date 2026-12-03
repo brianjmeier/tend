@@ -357,6 +357,8 @@ What follows the install.
 | [AFTER-250 — A cut ends everything the process started](after-first-install/issues/250-a-cut-ends-everything-the-process-started.md) | bug | ready-for-agent |
 | [AFTER-251 — A test of the idle stream waits fifteen real seconds](after-first-install/issues/251-a-test-of-the-idle-stream-waits-fifteen-real-seconds.md) | bug | ready-for-agent |
 | [AFTER-252 — A clock stepped back does not refuse the Again press](after-first-install/issues/252-a-clock-stepped-back-does-not-refuse-the-again-press.md) | bug | ready-for-agent |
+| [AFTER-253 — The fake garden accepts a role that picks a base toolkit's tools, and the daemon refuses it](after-first-install/issues/253-the-fake-garden-accepts-a-role-that-picks-a-base-toolkits-tools.md) | bug | ready-for-agent |
+| [AFTER-254 — The fake garden's roster is not in the daemon's order](after-first-install/issues/254-the-fake-gardens-roster-is-not-in-the-daemons-order.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
@@ -542,6 +544,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-512 — Tend files a report itself for a Health trouble and for a refusal hit three times](upkeep/issues/512-tend-files-a-report-itself-for-a-health-trouble-and-a-refusal-hit-three-times.md) | feature | ready-for-agent |
 | [UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules](upkeep/issues/513-the-repositorys-docs-say-how-the-upkeep-garden-lands.md) | task | done |
 | [UPK-514 — The hand-over is sorted: every ask the audits found unwritten or stale has a ticket or a correction](upkeep/issues/514-the-hand-over-is-sorted.md) | task | ready-for-agent |
+| [UPK-515 — The keeper asks a reporter for facts, and the question needs nobody to end](upkeep/issues/515-the-keeper-asks-a-reporter-for-facts.md) | feature | ready-for-agent |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
 | [UPK-03 — A Safety verdict that arrives after the reviewer prompt failed is kept, not dropped](upkeep/issues/03-safety-keeps-verdict-after-failed-prompt.md) | bug | done |
