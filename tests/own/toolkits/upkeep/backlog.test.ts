@@ -5,7 +5,7 @@ import { garden } from "tend/testing"
 
 import { NO_CHECKOUT, mainUnreadWords } from "./backlog"
 import { boardOf, type Fetch } from "./shown"
-import { failedWith, idOf, LANDED_AFTER, LANDED_BEFORE, planted, README_ORDER, repositoryOf, TICKETS, textOf, type Board, type Commit } from "./fixtures"
+import { failedWith, idOf, planted, README_ORDER, repositoryOf, TICKETS, textOf, type Board, type Commit } from "./fixtures"
 import upkeep from "./index"
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567"
@@ -18,11 +18,9 @@ const NAMING: readonly Commit[] = [
   { at: "2025-12-30T10:00:00Z", message: "feat(pots): saucers, before POT-04 was filed" },
 ]
 
-const AFTER_THE_BUILD: readonly Commit[] = [{ at: "2026-01-04T09:00:00Z", message: LANDED_AFTER }]
-
 const served = () => {
   const planting = planted()
-  planting.serve(repositoryOf(HEAD, TICKETS, README_ORDER), NAMING, AFTER_THE_BUILD)
+  planting.serve(repositoryOf(HEAD, TICKETS, README_ORDER), NAMING)
   return planting
 }
 
@@ -34,16 +32,15 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
   test("the groups come in order, the one that waits on the person first, and the list says what it holds in all", async () => {
     const board = await served().board()
     expect([board.from, board.groups, board.groups.map((group) => board.items.filter((row) => row.group === group.name).length)]).toEqual([
-      "main, fetched 1 min ago · 32 tickets · 12 done · 2 dropped",
+      "main, fetched 1 min ago · 32 tickets · 13 done · 2 dropped",
       [
         { name: "Waits on you", waits: true },
         { name: "Being built", waits: false },
         { name: "Ready", waits: false },
         { name: "Filed", waits: false },
-        { name: "Landed, not in your build", waits: false },
         { name: "Latest done", waits: false },
       ],
-      [2, 0, 4, 11, 1, 10],
+      [2, 0, 4, 11, 10],
     ])
   })
 
@@ -74,11 +71,11 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     ])
   })
 
-  test("a done ticket whose Landed commit the build's tag lacks shows under Landed with the commit's age; one the build holds is done", async () => {
+  test("a done ticket reads as done whatever its Landed line names, and Latest done holds the ten newest", async () => {
     const board = await served().board()
-    expect([inGroup(board, "Landed, not in your build"), inGroup(board, "Latest done").map(([id]) => id)]).toEqual([
-      [["Fern pots 8", "The big pots have handles", "Landed yesterday", "filed 10 days ago"]],
-      ["Fern pots 9", "Shelf lights 11", "Shelf lights 10", "Shelf lights 9", "Shelf lights 8", "Shelf lights 7", "Shelf lights 6", "Shelf lights 5", "Shelf lights 4", "Shelf lights 3"],
+    expect([board.groups.some((group) => group.name.startsWith("Landed")), inGroup(board, "Latest done").map(([id, , word]) => [id, word])]).toEqual([
+      false,
+      [["Fern pots 9", null], ["Fern pots 8", null], ["Shelf lights 11", null], ["Shelf lights 10", null], ["Shelf lights 9", null], ["Shelf lights 8", null], ["Shelf lights 7", null], ["Shelf lights 6", null], ["Shelf lights 5", null], ["Shelf lights 4", null]],
     ])
   })
 
@@ -86,9 +83,9 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const planting = planted()
     const repository = repositoryOf(HEAD, TICKETS, README_ORDER)
     const files = new Map([...repository.files, ["backlog/moss-bench/issues/agent-rules.md", "# Rules for every agent on the bench\n\nRead the plan first.\n"], ["backlog/moss-bench/issues/04a-a-second-coat.md", "# A second coat of oil\n\nStatus: ready-for-agent\nCreated: 2026-01-02\n"]])
-    planting.serve({ head: HEAD, files }, NAMING, AFTER_THE_BUILD)
+    planting.serve({ head: HEAD, files }, NAMING)
     const board = await planting.board()
-    expect([board.from, board.items.some((row) => row.title.startsWith("Rules for every agent")), board.items.find((row) => row.title === "A second coat of oil")?.group]).toEqual(["main, fetched 1 min ago · 33 tickets · 12 done · 2 dropped", false, "Ready"])
+    expect([board.from, board.items.some((row) => row.title.startsWith("Rules for every agent")), board.items.find((row) => row.title === "A second coat of oil")?.group]).toEqual(["main, fetched 1 min ago · 33 tickets · 13 done · 2 dropped", false, "Ready"])
   })
 
   test("no row draws a ticket's id, and its title is the title alone, from either header format", async () => {
@@ -97,16 +94,14 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     expect([drawn.filter((words) => RAW_ID.test(words)), board.items.find((row) => row.id === "Shelf lights 20")?.title, board.items.find((row) => row.id === "Shelf lights 21")?.title]).toEqual([[], "A motion sensor wakes the lights", "The lights keep a battery for power cuts"])
   })
 
-  test("it reads origin/main as last fetched, names commits that change more than the backlog, and asks the build's tag which landings it holds", async () => {
+  test("it reads origin/main as last fetched and names commits that change more than the backlog, and runs nothing more", async () => {
     const { board, ran } = served()
     await board()
-    expect(ran().slice(0, 6)).toEqual([
+    expect(ran()).toEqual([
       ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
       ["ls-tree", "-r", "-z", HEAD, "--", "backlog"],
       ["cat-file", "--batch"],
       ["log", HEAD, "--since=2025-12-22T00:00:00Z", "--format=\x1e%ct\x1f%B", "--", ".", ":(exclude)backlog"],
-      ["cat-file", "--batch-check"],
-      ["log", "--format=%H\x1f%ct", LANDED_AFTER, LANDED_BEFORE, "^vgarden.1", "--"],
     ])
   })
 
@@ -123,7 +118,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     await board()
     g.restart()
     const changed = TICKETS.map((one) => (one.id === "MOS-03" ? { ...one, status: "ready-for-agent" } : one))
-    const blobs = serve(repositoryOf(NEXT, changed, README_ORDER), NAMING, AFTER_THE_BUILD)
+    const blobs = serve(repositoryOf(NEXT, changed, README_ORDER), NAMING)
     const after = await board()
     const wobble = changed.find((one) => one.id === "MOS-03")!
     expect([asked().at(-1)?.map((blob) => blobs.get(blob)), after.items.find((row) => row.id === "Moss bench 3")?.group, textOf(wobble).includes("Status: ready-for-agent")]).toEqual([[wobble.path], "Ready", true])
@@ -177,10 +172,10 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
     await g.advance(60_000)
     const again = (await board()).from
     expect([first, later, between, again, fetches()]).toEqual([
-      "main, fetched 1 min ago · 32 tickets · 12 done · 2 dropped",
-      "main, fetched 3 min ago · 32 tickets · 12 done · 2 dropped",
+      "main, fetched 1 min ago · 32 tickets · 13 done · 2 dropped",
+      "main, fetched 3 min ago · 32 tickets · 13 done · 2 dropped",
       1,
-      "main, fetched just now · 32 tickets · 12 done · 2 dropped",
+      "main, fetched just now · 32 tickets · 13 done · 2 dropped",
       2,
     ])
   })
@@ -191,19 +186,19 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
     g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: could not read from remote repository") })
     await g.advance(3 * 60_000)
     const failed = await board()
-    expect([failed.from, failed.items]).toEqual(["main could not be fetched; shown as fetched 5 min ago · 32 tickets · 12 done · 2 dropped", first.items])
+    expect([failed.from, failed.items]).toEqual(["main could not be fetched; shown as fetched 5 min ago · 32 tickets · 13 done · 2 dropped", first.items])
   })
 
   test("a fetch that has never worked says why in Tend's own words, and claims no age for what is shown", async () => {
     const planting = served()
     planting.g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: unable to access") })
-    expect((await planting.board()).from).toBe("main could not be fetched: the repository's remote could not be reached · 32 tickets · 12 done · 2 dropped")
+    expect((await planting.board()).from).toBe("main could not be fetched: the repository's remote could not be reached · 32 tickets · 13 done · 2 dropped")
   })
 
   test("a garden with no repository says it is not fetched and why, and still lists what its checkout holds", async () => {
     const planting = served()
     planting.g.choose("repository", null)
-    expect((await planting.board()).from).toBe("main, not fetched: this garden has no repository to fetch: the person chooses one on its board · 32 tickets · 12 done · 2 dropped")
+    expect((await planting.board()).from).toBe("main, not fetched: this garden has no repository to fetch: the person chooses one on its board · 32 tickets · 13 done · 2 dropped")
   })
 
   test("the head's words follow the kind of answer: fetched, failed with or without a good fetch before, fetched on another machine, or refused", () => {
@@ -237,7 +232,7 @@ describe("upkeep.backlog keeps to what it can tell apart", () => {
     const pot = TICKETS.find((one) => one.id === "POT-03")
     if (pot === undefined) throw new Error("the fixture has no POT-03")
     const twin = { ...pot, path: "backlog/moss-bench/issues/08-drain.md", title: "The bench drains too" }
-    planting.serve(repositoryOf(HEAD, [...TICKETS, twin], README_ORDER), NAMING, AFTER_THE_BUILD)
+    planting.serve(repositoryOf(HEAD, [...TICKETS, twin], README_ORDER), NAMING)
     const board = await planting.board()
     expect([pot.title, twin.title].map((title) => board.items.find((row) => row.title === title)?.word)).toEqual(["Built, not landed; the keeper settles it", "Built, not landed; the keeper settles it"])
   })
@@ -245,7 +240,7 @@ describe("upkeep.backlog keeps to what it can tell apart", () => {
   test("a row's address encodes each part of the ticket's path", async () => {
     const planting = planted()
     const odd = { ...TICKETS[0]!, path: "backlog/moss-bench/issues/09-50%-oil#2.md", id: "MOS-09", status: "ready-for-agent", title: "Half the oil, twice" }
-    planting.serve(repositoryOf(HEAD, [...TICKETS, odd], README_ORDER), NAMING, AFTER_THE_BUILD)
+    planting.serve(repositoryOf(HEAD, [...TICKETS, odd], README_ORDER), NAMING)
     const board = await planting.board()
     expect(board.items.find((row) => row.title === odd.title)?.address).toBe(`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/09-50%25-oil%232.md`)
   })

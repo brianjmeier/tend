@@ -129,7 +129,7 @@ const served = async () => {
 }
 
 describe("upkeep.backlog over a real repository, read through the daemon's own clone and reading checkout", () => {
-  test("it lists numbered tickets only, names one by a commit that changes more than the backlog, and checks each landing on its own", async () => {
+  test("it lists numbered tickets only, names one by a commit that changes more than the backlog, and reads a done ticket as done whatever its Landed line names", async () => {
     const { tend } = await served()
     const board = (await backlogOf(tend)) as unknown as Board
     const row = (title: string) => board.items.find((one) => one.title === title)
@@ -138,15 +138,15 @@ describe("upkeep.backlog over a real repository, read through the daemon's own c
       board.items.map((one) => one.title).sort(),
       row("The wood is oiled")?.word,
       row("The legs are level")?.word,
-      row("The paint is dry")?.word,
-      row("The wood is cut")?.word,
+      row("The paint is dry")?.group,
+      row("The wood is cut")?.group,
     ]).toEqual([
-      "main, fetched just now · 5 tickets · 0 done · 0 dropped",
+      "main, fetched just now · 5 tickets · 2 done · 0 dropped",
       ["Each pot has a saucer", "The legs are level", "The paint is dry", "The wood is cut", "The wood is oiled"],
       "Landed 5 days ago, waits to be confirmed",
       "Built, not landed; the keeper settles it",
-      "Landed; git does not know the commit it names",
-      "Landed; your build could not be checked for it",
+      "Latest done",
+      "Latest done",
     ])
   })
 })
