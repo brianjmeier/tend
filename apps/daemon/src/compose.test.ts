@@ -31,7 +31,7 @@ import type { Data } from "../../../packages/view/src/index"
 import { dataReader, errorFrame, type Line } from "../../../packages/client/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
 import { FAKE_START, fakeLines, manualClock, type ManualClock } from "../../../packages/world/src/fake"
-import { parseBranch, parseCommitId, type Branch, type Command, type MachineId, type Clock, type Output, type World } from "../../../packages/world/src/index"
+import { parseBranch, parseCommitId, sleep, type Branch, type Command, type MachineId, type Clock, type Output, type World } from "../../../packages/world/src/index"
 import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
@@ -298,6 +298,8 @@ type LeapingClock = Clock & { leap(ms: number): void; armedFor(delayMs: number):
 
 type Leaping = { readonly at: number; readonly delayMs: number; readonly deadline: boolean; readonly fire: () => void; handle: unknown }
 
+const armsADeadline = (delayMs: number, armedBy: string): boolean => delayMs === TOOL_DEADLINE_MS && (armedBy.includes("at within (") || armedBy.includes("/daemon/src/runtime/index.ts:"))
+
 const leapingClock = (): LeapingClock => {
   const real = realWorld().clock
   const armed = new Map<number, Leaping>()
@@ -319,8 +321,7 @@ const leapingClock = (): LeapingClock => {
     monotonic: () => real.monotonic() + ahead,
     setTimeout: (callback, delayMs) => {
       order += 1
-      const armedBy = new Error().stack ?? ""
-      const deadline = delayMs === TOOL_DEADLINE_MS && (armedBy.includes("at within (") || armedBy.includes("/daemon/src/runtime/index.ts:"))
+      const deadline = armsADeadline(delayMs, new Error().stack ?? "")
       const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), delayMs, deadline, fire: callback, handle: null }
       armed.set(order, timer)
       arm(order, timer)
@@ -399,6 +400,13 @@ describe("the leaping clock the linked daemons share", () => {
     const clock = leapingClock()
     const waited = await leapedUntil(clock, async () => "not yet", (seen) => seen === "ready").then(() => "held", (error: Error) => error.message)
     expect(waited).toBe(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for (seen) => seen === "ready", and the last look saw "not yet"`)
+  })
+
+  test("a call's deadline is told from a plain sleep by what armed it: within or the runtime's tool deadline, at 60 s only", () => {
+    const within = "Error\n    at setTimeout (/bench/compose.test.ts:1:1)\n    at sleep (/repo/packages/world/src/index.ts:29:27)\n    at within (/repo/packages/world/src/index.ts:40:17)"
+    const runtime = "Error\n    at setTimeout (/bench/compose.test.ts:1:1)\n    at sleep (/repo/packages/world/src/index.ts:29:27)\n    at <anonymous> (/repo/apps/daemon/src/runtime/index.ts:307:18)"
+    const loop = "Error\n    at setTimeout (/bench/compose.test.ts:1:1)\n    at sleep (/repo/packages/world/src/index.ts:29:27)\n    at <anonymous> (/repo/apps/daemon/src/tendies/home-move.ts:355:13)"
+    expect([armsADeadline(TOOL_DEADLINE_MS, within), armsADeadline(TOOL_DEADLINE_MS, runtime), armsADeadline(TOOL_DEADLINE_MS, loop), armsADeadline(LEAP_MS, within)]).toEqual([true, true, false, false])
   })
 
   test("a held call that leaps through the whole budget fails, saying it never answered", async () => {
@@ -13969,6 +13977,44 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const wokenWith = (): readonly string[] => pair.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("Call upkeep.next"))
     return { pair, root, farToken, keeperOn, kept, wokenWith }
   }
+
+  test("the bench clock counts a tool call held open in git as in flight until it answers, and a plain 60 s sleep never", async () => {
+    const holding = { on: false }
+    const reached = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    shaping.world = (world) => {
+      const run = async (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
+        if (holding.on && cmd.program === "git") {
+          reached.resolve()
+          await gate.promise
+        }
+        return world.processes.run(cmd, signal)
+      }
+      return { ...world, processes: { ...world.processes, run } }
+    }
+    try {
+      const b = await keeperBench("off")
+      const keeper = await b.keeperOn(b.root)
+      holding.on = true
+      const calling = keeper.call("next", {})
+      await leaping(b.pair.clock, reached.promise)
+      const open = b.pair.clock.inFlight()
+      const stop = new AbortController()
+      const slept = sleep(b.pair.clock, TOOL_DEADLINE_MS, stop.signal).catch(() => undefined)
+      const withSleep = b.pair.clock.inFlight()
+      gate.resolve()
+      const answer = await calling
+      await settledFor(b.pair.clock)
+      const answered = b.pair.clock.inFlight()
+      stop.abort()
+      await slept
+      await b.pair.stop()
+      expect([open > 0, withSleep - open, answer.kind, answered]).toEqual([true, 0, "done", 0])
+    } finally {
+      gate.resolve()
+      shaping.world = (world) => world
+    }
+  })
 
   test("two upkeep.ticket calls at once link one trouble to two tickets: one wins, the other is refused naming the ticket it is linked to, and one link is kept", async () => {
     const b = await keeperBench("off")
