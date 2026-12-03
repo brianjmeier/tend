@@ -130,7 +130,7 @@ export type TendiesOptions = {
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
-  readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp" | "read" | "unread">
+  readonly worktrees: Pick<Worktrees, "checkout" | "held" | "release" | "giveUp" | "read" | "unread">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
@@ -1262,6 +1262,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return read.at
   }
 
+  const folderGone = (entry: Live) => (_remote: Remote, why: string): string => `${entry.name}'s folder is gone, and Tend could not check it out again: ${why}`
+
+  const checkedOutAgain = async (entry: Live, role: Role, at: string): Promise<CheckedOut | null> => {
+    const place = placeIn(role, gardenOf(entry), PERSON_READS)
+    if (place.kind !== "worktree") return null
+    const held = await worktrees.held()
+    if (held.kind !== "held" || held.held.some((one) => one.worktree.at === at)) return null
+    return checkedOut(entry, place, folderGone(entry))
+  }
+
   const movedHere = (entry: Live): boolean => entry.conversation === null && writer.doc().part(movedKey(entry.id)) !== null
 
   const launchAgain = async (asked: Live, history: History): Promise<Woken> => {
@@ -1275,17 +1285,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const worktree = await readingFolder(entry, role).catch((error: unknown) => ({ kind: "asleep", why: `${entry.name} was not launched: Tend could not make its folder or record it (${thrownWords(error)})` }) as const)
     if (typeof worktree !== "string" && worktree !== null) return worktree
     const skills = skillsHeld.held(rosterEntry(entry))
-    const launched = await runs.launch({
-      tendy: entry.id,
-      tools: role.tools,
-      worktree,
-      skills,
-      brief: entry.brief,
-      route: route.routes.on,
-      home: route.routes.home,
-      resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
-      history: movedHere(entry) ? "moved" : history,
-    })
+    const launchIn = (folder: string | null): Promise<Launched> =>
+      runs.launch({
+        tendy: entry.id,
+        tools: role.tools,
+        worktree: folder,
+        skills,
+        brief: entry.brief,
+        route: route.routes.on,
+        home: route.routes.home,
+        resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
+        history: movedHere(entry) ? "moved" : history,
+      })
+    const first = await launchIn(worktree)
+    const again = first.kind === "refused" && worktree !== null ? await checkedOutAgain(entry, role, worktree) : null
+    if (again?.kind === "refused") return { kind: "asleep", why: again.refusal.why }
+    if (again !== null && again.at !== worktree) await keep(entry.id, (was) => ({ ...was, worktree: again.at }))
+    const launched = again === null ? first : await launchIn(again.at)
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
     if (writer.doc().part(movedKey(entry.id)) !== null) await writer.commit(() => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]))
     await keepHeld(entry.id)
