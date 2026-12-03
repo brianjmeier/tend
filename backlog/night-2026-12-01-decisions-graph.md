@@ -856,6 +856,14 @@ flowchart TD
     Q189 ==> A189["No such group until a build records its commit"]
     Q189 --> B189["Fetch release tags into the daemon's clone"]
     Q189 --> C189["Draw it, always saying it could not be checked"]
+    Q190{"3 Dec: a third pattern takes many seconds on odd text. What now?"}
+    Q190 ==> A190["The rule: text is bounded where it enters, and one test gives every parser every odd shape"]
+    Q190 --> B190["Fix this pattern too"]
+    Q190 --> C190["Give toolkits a pattern engine that cannot go slow"]
+    Q191{"3 Dec: a cut fetch leaves git's network helper running. Fixed in the board's slice?"}
+    Q191 ==> A191["No: its own lane, since it changes how every git, gh and ssh is started"]
+    Q191 --> B191["Signal the whole group now"]
+    Q191 --> C191["Only a low-speed limit on git's transfers"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

@@ -26,3 +26,4 @@ The script run on a copy of the backlog changes only Status lines, added `Status
 ## Comments
 
 - 2 Dec, 22:16 (FD-R503): from the board over the real backlog: about 80 tickets have no `Created:` line (take the day of the file's first commit), two titles carry a ticket id in their own text, and `agent-rules.md` in an issues folder is not a ticket.
+- 3 Dec, 00:24: counted over main by the second review: 1,309 tickets; 13 without an id, 3 without a status, 90 without `Created:`; the ids CA-01 and CS-19 are each carried by two tickets; one file in an `issues/` folder is not a ticket (`rust-rewrite/issues/agent-rules.md`).
