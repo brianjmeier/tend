@@ -1005,6 +1005,14 @@ flowchart TD
     Q228 ==> A228["Rule the place once: only to itself or into its own garden"]
     Q228 --> B228["Another case: refuse where secrets or rules differ"]
     Q228 --> C228["Leave it: the same as his press"]
+    Q229{"3 Dec: what does a Reviewer's approval in Upkeep approve?"}
+    Q229 ==> A229["The patch byte for byte: a changed patch is another round"]
+    Q229 --> B229["The patch by the looser hash that ignores whitespace in a line"]
+    Q229 --> C229["The commit handed in: any rebase is another round"]
+    Q230{"3 Dec: what bounds a Builder's rounds of review?"}
+    Q230 ==> A230["Three verdicts asking for changes, then Upkeep holds the ticket"]
+    Q230 --> B230["Three hand-ins, whatever the verdicts"]
+    Q230 --> C230["Only its eight hours"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
