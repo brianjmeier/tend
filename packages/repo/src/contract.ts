@@ -1,7 +1,7 @@
 import { describe, test } from "bun:test"
 
 import { branchRef, parseBranch, parseRefName, type Branch, type CommitId, type NameRefusal, type Push, type RefName } from "../../world/src/index"
-import { detachedWords, switchedWords, underwayWords, type Checkout, type Remote, type Repo, type RepoDir, type RepoFault, type Underway } from "./index"
+import { detachedWords, underwayWords, type Checkout, type Remote, type Repo, type RepoDir, type RepoFault, type Underway } from "./index"
 
 export const WAIT_MS = 120_000
 
@@ -194,7 +194,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     await refusedOn("by-hand", async (at) => {
       await bench.byHand(at, head)
       await bench.commit(at)
-    }, (from) => switchedWords(from, head))
+    }, (from) => `the worktree's HEAD is on ${head}, not on ${from}, the branch it holds, so nothing lands: switch back to ${from} first`)
     for (const underway of ["rebase", "merge", "cherry-pick"] as const) await refusedOn(underway, (at) => bench.begin(at, underway), (from) => underwayWords(underway, from))
   },
 
