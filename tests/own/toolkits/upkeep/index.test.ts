@@ -133,7 +133,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     await g.advance(MINUTE)
     expect([pressed, asked].map((answer) => (answer.kind === "refused" ? answer.refusal.why : answer.kind))).toEqual([
       "only a Tendy files a report, and Tend attaches its own facts to it: a person or a toolkit's code has none to attach",
-      "upkeep.here is read by Upkeep's own code through Tend, never by a Tendy: the reports are on the board, under Reports of trouble with Tend",
+      "upkeep.here is read by Upkeep's own code through Tend and never by a Tendy, so look at the board, under Reports of trouble with Tend",
     ])
     expect(rowsOf(g)).toEqual([])
   })

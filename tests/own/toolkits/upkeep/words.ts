@@ -1,6 +1,6 @@
 export const REPORT_SAYS =
   "Report a problem with Tend itself: a tool that refused when it should not have, answered done but did nothing, or said something untrue; a press that did nothing; words in a tool, a refusal or a board that misled you; a tool you needed that is missing. " +
-  "Not for your own work's bugs, a failing test or a change that is yours to fix: those go to your garden's Tendy. " +
+  "Not for your own work's bugs, a failing test or a change that is yours to fix; tell your garden's Tendy of those. " +
   "Give a short title, what you tried, what happened and what you expected, and paste the lines you saw into evidence ([] when none); quote a refusal's words as they were, so a report of the same trouble joins the one already kept. " +
   "Tend attaches your name, role, garden, machine, build, program and model, and your last calls with how each ended. It answers reported, with the report's number and how many earlier filings of the same trouble it joined."
 
@@ -25,7 +25,7 @@ export const blankEvidenceWords = (line: number): string => `line ${line} of the
 
 export const NOT_A_TENDY = "only a Tendy files a report, and Tend attaches its own facts to it: a person or a toolkit's code has none to attach"
 
-export const HERE_ONLY_BY_UPKEEP = "upkeep.here is read by Upkeep's own code through Tend, never by a Tendy: the reports are on the board, under Reports of trouble with Tend"
+export const HERE_ONLY_BY_UPKEEP = "upkeep.here is read by Upkeep's own code through Tend and never by a Tendy, so look at the board, under Reports of trouble with Tend"
 
 export const notOnRosterWords = (tendy: string): string => `${tendy} is not on the roster here, so there is nothing to attach to its report`
 
