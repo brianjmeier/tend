@@ -13,7 +13,8 @@ import {
   deletion as deletionCodec,
   flag,
   GARDENER,
-  growsFrom,
+  moveRefusal,
+  type Seat,
   hand,
   markOf,
   NO_STANDING,
@@ -1898,19 +1899,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const pinWords = (on: PinnedOn): string => (on.kind === "ladder" ? `the Accounts map ${on.ladder}` : on.route.program)
 
+  const seatOf = (id: TendyId): Seat | null => {
+    const record = find(id)
+    if (record !== null) return { name: record.name, machine, helping: record.kind === "live" ? record.helping : null, ended: record.kind === "ended" }
+    const far = elsewhere().find((one) => one.id === id) ?? null
+    return far === null ? null : { name: far.name, machine: far.machine, helping: far.helping, ended: false }
+  }
+
   const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
-    const where = `give ${entry.name} Home or a Tendy outside its own garden`
-    if (parent === entry.id) return refusedWith("invalid", `${entry.name} cannot grow in itself: ${where}`)
-    const far = elsewhere().find((one) => one.id === parent) ?? null
-    if (far !== null) return refusedWith("invalid", `${far.name} is on ${far.machine}, and moving a Tendy to a garden on another machine is not built: give ${entry.name} a parent on ${machine}`)
-    const record = find(parent)
-    if (record === null) return refusedWith({ kind: "unknown", closest: closest(parent, alive().map((one) => one.id)) }, `${entry.name} was given a parent ${machine} has never seen: ${where}`)
-    if (record.kind === "ended") return refusedWith("gone", `${record.name} has ended: ${where}`)
-    if (record.helping !== null) return refusedWith("invalid", `${record.name} is a helper of ${record.helping}, and a helper has no Tendies under it: ${where}`)
-    const tree = alive()
-    const parentOf = (id: string): string | undefined => tree.find((one) => one.id === id)?.parent ?? undefined
-    if (growsFrom(parentOf, parent, entry.id)) return refusedWith("invalid", `${record.name} grows inside ${entry.name}'s garden: ${where}`)
-    return null
+    const refusing = moveRefusal({ tendy: entry, parent, here: machine, seatOf, live: alive() })
+    return refusing === null ? null : refusedWith(refusing.kind, refusing.why)
   }
 
   const adopt = async (adopting: Adopting, by: Hand): Promise<Answer> => {

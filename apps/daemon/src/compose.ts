@@ -631,7 +631,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     stand: async (tendy, line) => roster.stand(tendy, line),
     compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
-    move: (by, tendy, parent) => roster.adopt({ tendy, parent }, by),
+    move: async (by, tendy, parent) => {
+      const entry = getTendy(roster.roster(), tendy)
+      if (by.kind !== "person" && entry !== null && gating.safety(standing(tendy)) === "reviewing" && gating.safety(parent) === "yolo") return refused("denied", `${entry.name} stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`)
+      return roster.adopt({ tendy, parent }, by)
+    },
     repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),

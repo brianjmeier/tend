@@ -10,7 +10,7 @@ import {
   decodeWith,
   givenIn,
   givenTo,
-  growsFrom,
+  moveRefusal,
   list,
   nullable,
   readingOf,
@@ -201,8 +201,8 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
-    under.helping === null && under.machine === tendy.machine && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
-  const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && under.id !== tendy.id && (under.id === tendy.parent || mayHold(tendy, under))
+    moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
+  const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [] }

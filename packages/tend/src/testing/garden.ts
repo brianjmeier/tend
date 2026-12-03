@@ -11,6 +11,8 @@ import {
   REVISE_THE_ASK,
   revised,
   closest,
+  moveRefusal,
+  type Seat,
   CORE_SOURCES,
   GARDENER,
   NOT_DESCRIBED,
@@ -748,12 +750,22 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return nameRefusal(name, goesBy, held === null ? null : { name: held.name, ended: archive.has(held.id) })
   }
 
+  const reachWords = (entry: RosterEntry, done: string): string =>
+    entry.parent === null ? `${entry.name} grows in no garden` : `${entry.name} may be ${done} by the person or by ${getTendy(roster.roster(), entry.parent)?.name ?? entry.parent}, the Tendy whose garden it grows in`
+
+  const seatOf = (here: MachineId) => (id: TendyId): Seat | null => {
+    const live = getTendy(roster.roster(), id)
+    if (live !== null) return { name: live.name, machine: live.machine, helping: live.helping, ended: false }
+    const ended = archive.get(id)
+    return ended === undefined ? null : { name: ended.entry.name, machine: here, helping: ended.helping, ended: true }
+  }
+
   const renameNow = (tend: Tend, tendy: TendyId, asked: string): Answer => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
     const who = tend.caller.who
     if (who.kind !== "person" && entry.parent === null) return refused("denied", `${entry.name} is Home's Tendy, and is renamed by the person alone`)
-    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", `${entry.name} is renamed by the person or by the Tendy whose garden it grows in`)
+    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", reachWords(entry, "renamed"))
     const name = tidiedName(asked)
     const refusing = nameRefused(name, entry.name, entry.id)
     if (refusing !== null) return refused("invalid", refusing)
@@ -764,8 +776,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const moveNow = (tend: Tend, tendy: TendyId, parent: TendyId): Answer => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
+    if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
+    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
     const who = tend.caller.who
-    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", `${entry.name} is moved by the person or by the Tendy whose garden it grows in`)
+    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", reachWords(entry, "moved"))
+    const refusing = moveRefusal({ tendy: entry, parent, here: tend.machine, seatOf: seatOf(tend.machine), live: roster.roster().entries })
+    if (refusing !== null) return refused(refusing.kind, refusing.why)
     roster.put({ ...entry, parent })
     return done("parent", parent)
   }

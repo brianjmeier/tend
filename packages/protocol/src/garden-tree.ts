@@ -1,3 +1,6 @@
+import { closest } from "./answer"
+import type { TendyId } from "./ids"
+
 export type Tree = {
   readonly parentOf: (id: string) => string | undefined
   readonly roleOf: (id: string) => string | undefined
@@ -15,7 +18,32 @@ export const growsFrom = (parentOf: (id: string) => string | undefined, id: stri
   return false
 }
 
-export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
+export type Seat = { readonly name: string; readonly machine: string; readonly helping: string | null; readonly ended: boolean }
+
+export type MoveRefusal = { readonly kind: "invalid" | "gone" | { readonly kind: "unknown"; readonly closest: readonly string[] }; readonly why: string }
+
+export type MoveAsked = {
+  readonly tendy: { readonly id: TendyId; readonly name: string }
+  readonly parent: TendyId
+  readonly here: string
+  readonly seatOf: (id: TendyId) => Seat | null
+  readonly live: readonly { readonly id: TendyId; readonly parent: TendyId | null }[]
+}
+
+export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
+  const where = `give ${tendy.name} Home or a Tendy outside its own garden`
+  if (parent === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot grow in itself: ${where}` }
+  const seat = seatOf(parent)
+  if (seat === null) return { kind: { kind: "unknown", closest: closest(parent, live.map((one) => one.id)) }, why: `${tendy.name} was given a parent ${here} has never seen: ${where}` }
+  const parentOf = (id: string): string | undefined => live.find((one) => one.id === id)?.parent ?? undefined
+  if (seat.machine !== here) return { kind: "invalid", why: `${seat.name} is on ${seat.machine}, and moving a Tendy to a garden on another machine is not built: give ${tendy.name} a parent on ${here}` }
+  if (seat.ended) return { kind: "gone", why: `${seat.name} has ended: ${where}` }
+  if (seat.helping !== null) return { kind: "invalid", why: `${seat.name} is a helper of ${seat.helping}, and a helper has no Tendies under it: ${where}` }
+  if (growsFrom(parentOf, parent, tendy.id)) return { kind: "invalid", why: `${seat.name} grows inside ${tendy.name}'s garden: ${where}` }
+  return null
+}
+
+export const holds =(tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
 
 type Planted = { readonly id: string; readonly parentId?: string; readonly role: string }
 
