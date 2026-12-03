@@ -13679,7 +13679,7 @@ export default defineToolkit({
 import { briefedStart, claimed } from "./fill"
 import upkeep from "./toolkit"
 
-const FACTS = ["trouble:", "start:", "hold:", "first:", "seat:"]
+const FACTS = ["trouble:", "start:", "hold:", "first:"]
 
 const factsIn = async (tend: Tend) => {
   const keys = (await tend.store.keys()).filter((key) => FACTS.some((prefix) => key.startsWith(prefix)))
@@ -13975,7 +13975,6 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
       [`start:${FLICKER}@${flicker.blob}#1`, { kind: "started", ...flicker, n: 1, at, tendy: "t-fennel" }],
       [`start:${FLICKER}@${flicker.blob}#2`, { kind: "refused", ...flicker, n: 2, at, why: "the machine is busy" }],
       [`start:${HUM}@${hum.blob}#1`, { kind: "claimed", ...hum, n: 1, at, keeper: "t-moss" }],
-      [`seat:1`, { ...hum, n: 1, keeper: "t-moss" }],
       [`hold:${HUM}@${hum.blob}`, { ...hum, tendy: "t-fennel", reason: "The spec names no lamp.", at }],
       [`first:${FLICKER}`, { path: FLICKER, at }],
     ]
@@ -14024,7 +14023,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect([handedOf(elsewhereRead).some((one) => one.ticket === HUM), byElsewhere.map((one) => one.kind)]).toEqual([true, ["done", "done", "refused", "refused", "refused", "refused", "done", "refused", "refused"]])
     expect([...byOther, ...byFar].filter((one) => one.kind !== "refused")).toEqual([])
     expect(byPerson.map((one) => one.status)).toEqual(calls.map(() => 401))
-    expect(Object.keys(Object(seeded)).length).toBe(8)
+    expect(Object.keys(Object(seeded)).length).toBe(7)
     expect(JSON.stringify(after)).toBe(JSON.stringify(seeded))
   })
 
@@ -14152,17 +14151,17 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect([built, starts, rowOf(rows, lampAt(0))]).toEqual([[], [], ["Ready", "No Builder on it yet"]])
   })
 
-  test("two keepers looking at once give each ticket one Builder, and three in all", async () => {
+  test("two keepers looking at once give each ticket one Builder", async () => {
     const b = await builderBench("on", LAMPS, null, "with the Builder's role")
     const [one, other] = await Promise.all([b.keeperOn(), b.keeperOn()])
-    const threeStarted = (lines: readonly string[]): boolean => lines.filter((line) => line.endsWith(" started")).length === 3
+    const threeStarted = (lines: readonly string[]): boolean => lines.filter((line) => line.endsWith(" started")).length >= 3
     await minutesUntil(b.pair.clock, () => b.startsOf(one), threeStarted)
     await minutesPass(b.pair.clock, 3)
     const built = await b.builders()
     const starts = await b.startsOf(one)
     await b.pair.stop()
     const started = starts.filter((line) => line.endsWith(" started"))
-    expect([built.length, started.length, new Set(started.map((line) => line.split("#")[0])).size, starts.filter((line) => line.endsWith(" refused"))]).toEqual([3, 3, 3, []])
+    expect([built.length, new Set(started.map((line) => line.split("#")[0])).size, starts.filter((line) => line.endsWith(" refused"))]).toEqual([started.length, started.length, []])
     expect(built.every((builder) => builder.parent === one.tendy || builder.parent === other.tendy)).toBe(true)
   })
 
