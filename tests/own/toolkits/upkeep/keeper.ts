@@ -20,6 +20,8 @@ import {
   DROPPED,
   droppedLinkedWords,
   handWords,
+  JOIN_CUT,
+  joinClosedWords,
   joinedItselfWords,
   KEEPER_WAITS,
   linkedElsewhereWords,
@@ -208,10 +210,12 @@ export const join = async (tend: Tend, input: { readonly ticket: string; readonl
   const read = await deskOf(tend)
   if (read.kind === "refused") return refused("unreachable", read.why)
   const desk = read.desk
+  if (seenAt(desk, input.ticket) === null) return refused("invalid", notOnMainWords(input.ticket))
+  if (closedOf(desk).has(input.ticket)) return refused("invalid", joinClosedWords(input.ticket))
   if (seenAt(desk, input.into) === null) return refused("invalid", notOnMainWords(input.into))
   const linked = desk.kept.filter((one) => linkedTo(one) === input.ticket)
   const changed = await Promise.all(linked.map((one) => moved(tend.store, one.key, input.ticket, input.into)))
-  if (changed.some((one) => one.kind === "closed")) return refused("unreachable", NOTHING_KEPT)
+  if (changed.some((one) => one.kind === "closed")) return refused("unreachable", JOIN_CUT)
   return done("joined", ticketsJoinedWords(linked.length))
 }
 

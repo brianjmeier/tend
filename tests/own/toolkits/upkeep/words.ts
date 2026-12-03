@@ -93,6 +93,10 @@ export const droppedLinkedWords = (title: string): string => `that trouble is li
 
 export const ticketedClosedWords = (state: "done" | "dropped"): string => `Linked to a ticket that is ${state}: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket.`
 
+export const joinClosedWords = (ticket: string): string => `${ticket} is done or wontfix on main, so its troubles stay with it: a trouble reported again is linked to its new ticket with upkeep.ticket`
+
+export const JOIN_CUT = "Upkeep's store on this machine closed partway, so some troubles may have moved and some not: call upkeep.join again in a moment, and it moves what is left"
+
 export const joinedItselfWords = "a ticket cannot be joined to itself: name the other ticket of the same cause"
 
 export const answersWords = (count: number, least: number, most: number): string => `the question gives ${count} answers: give ${least} to ${most}, the one you lean to first`
