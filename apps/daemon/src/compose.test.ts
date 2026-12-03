@@ -13485,6 +13485,66 @@ describe("only garden.start reaches a start from a toolkit's code", () => {
   })
 })
 
+const ASKING_TOOL = `import { defineToolkit, done, refused, stampOf } from "tend"
+
+const question = { question: "Which shelf?", options: [{ label: "Top", consequence: "the top shelf", lean: false, whole: null }, { label: "Low", consequence: "the low shelf", lean: false, whole: null }], several: false, ownWords: "none" }
+
+export default defineToolkit({
+  id: "asking",
+  name: "Asking",
+  settings: [],
+  secrets: [],
+  tools: {
+    raise: {
+      says: "Asks the person which shelf, under a key.",
+      input: { key: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.ask({ key: input.key, holdsUp: "the shelf", context: "Which shelf?", questions: [question], wait: { kind: "assumption", assumption: "the top shelf" }, answerBy: stampOf(tend.world.clock.now() + 3_600_000), argument: { kind: "none" }, field: { kind: "choice" } }),
+    },
+    open: {
+      says: "Reads the open asks.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const read = tend.openAsks()
+        return read.kind === "asks" ? done("open", read.asks.map((one) => ({ key: one.key, ask: one.ask }))) : refused("denied", read.why)
+      },
+    },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+`
+
+describe("a Tendy's open asks, read through the daemon's own composition", () => {
+  test("the Tendy reads both its keyed asks by key and id, and once the person answers one only the other is open", async () => {
+    const code = await realRolesCode()
+    await mkdir(`${code}/toolkits/asking`)
+    await writeFile(`${code}/toolkits/asking/index.ts`, ASKING_TOOL)
+    const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8")
+    await writeFile(`${code}/roles/builder/index.ts`, builder.replace(`"push.push",`, `"push.push",\n    "asking.raise",\n    "asking.open",`))
+    const daemon = await buildersOn(await scratch(), NONE, code)
+    const token = tendyToken(daemon, 0)
+    const askOf = (answer: Answer): string => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? String(answer.condition.on.asks[0]) : JSON.stringify(answer))
+    const shed = askOf(await rpcAnswer(daemon, "tools.call", token, { call: "asking.raise", input: { key: "shed" } }))
+    const lamp = askOf(await rpcAnswer(daemon, "tools.call", token, { call: "asking.raise", input: { key: "lamp" } }))
+    const before = await rpcAnswer(daemon, "tools.call", token, { call: "asking.open", input: {} })
+    await rpc(daemon, "asks.answer", daemon.app, { ask: shed, version: 1, replies: [{ kind: "picked", labels: ["Top"] }] })
+    const after = await rpcAnswer(daemon, "tools.call", token, { call: "asking.open", input: {} })
+    await daemon.stop()
+    expect<unknown>([before, after]).toEqual([
+      { kind: "done", done: { open: [{ key: "shed", ask: shed }, { key: "lamp", ask: lamp }] } },
+      { kind: "done", done: { open: [{ key: "lamp", ask: lamp }] } },
+    ])
+  })
+})
+
 describe("a toolkit's code reads the facts of the daemon it runs in, and runs its own tool on the machine keeping Home", () => {
   const FACTS = `import { defineToolkit, done, refused, type Json } from "tend"
 

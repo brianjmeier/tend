@@ -1248,6 +1248,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     supervises: (toolkit) => (toolkits.get(toolkit)?.supervises ?? null) !== null,
     calls: readCalls,
     troubles: () => [...troubles],
+    openAsks: () => [],
   }
 
   const heldPages = (tendy: TendyId): HeldPage[] => {

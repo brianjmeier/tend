@@ -11,6 +11,7 @@ import {
   RoleId,
   SettingId,
   type Answer,
+  type Ask,
   type AskId,
   type Raising,
   type Revision,
@@ -51,6 +52,7 @@ import type { Fetched } from "./fetched"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { aboveAnswer, pageOf } from "./forked-from"
 import { restsOf, type ReadOutcome } from "./source-reads"
+import { openAsksOf, type OpenAsksRead } from "./open-asks"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -185,6 +187,7 @@ export type Tend = {
   refused(): RefusedRead
   calls(tendy: TendyId): CallsRead
   troubles(): TroublesRead
+  openAsks(): OpenAsksRead
 }
 
 export type Host = {
@@ -249,6 +252,7 @@ export type Host = {
   supervises(toolkit: ToolkitId): boolean
   calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
+  openAsks(tend: Tend): readonly Ask[]
 }
 
 export type Opening = {
@@ -529,6 +533,7 @@ export const openTend = (opening: Opening): Opened => {
     refused: () => (toolkit !== null && host.supervises(toolkit) ? { kind: "refusals", refusals: host.refused(tend) } : { kind: "refused", why: REFUSALS_FOR_A_SUPERVISOR }),
     calls: (tendy) => host.calls(tend, tendy),
     troubles: () => (toolkit === null ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT } : { kind: "troubles", groups: host.troubles(tend) }),
+    openAsks: () => openAsksOf(tend.caller, host.openAsks(tend)),
   }
   return { tend, end: () => ending.abort(new Error("the run ended")) }
 }

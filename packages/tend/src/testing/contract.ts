@@ -1712,6 +1712,22 @@ export const asks = (make: MakeBench): void => {
       expect(accepted).toEqual(["queued", "queued", "queued", "queued"])
       expect(refusals).toEqual([ARGUMENT_WITHOUT_PAGE("canvas"), ARGUMENT_WITHOUT_PAGE("canvas"), ARGUMENT_WITHOUT_PAGE("nowhere")])
     })
+
+    test("a Tendy reads its own open asks by key and id: one the person answered or it withdrew leaves, and another Tendy's never shows", async () => {
+      const b = await make([], [plain("planner", [])])
+      const raiser = await b.wear("planner")
+      const peer = await b.wear("planner")
+      const yes = [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }], several: false, ownWords: "none" as const }]
+      const shed = raisedId(await raiser.ask({ ...askBy(raiser, yes), key: "shed" }))
+      const lamp = raisedId(await raiser.ask({ ...askBy(raiser, yes), key: "lamp" }))
+      const bench = raisedId(await raiser.ask({ ...askBy(raiser, yes), key: "bench" }))
+      await peer.ask({ ...askBy(peer, yes), key: "moss" })
+      const before = raiser.openAsks()
+      await b.answer(shed, "Yes")
+      await raiser.withdraw(bench, "found it")
+      expect(before).toEqual({ kind: "asks", asks: [{ key: "shed", ask: shed }, { key: "lamp", ask: lamp }, { key: "bench", ask: bench }] })
+      expect(raiser.openAsks()).toEqual({ kind: "asks", asks: [{ key: "lamp", ask: lamp }] })
+    })
   })
 }
 

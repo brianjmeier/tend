@@ -139,6 +139,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
     troubles: () => troubles,
+    openAsks: () => [],
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held, stopsAfterKeeping, unheard, clock: faked.clock, writer: opened.writer }
