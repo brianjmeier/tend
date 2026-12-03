@@ -1313,7 +1313,7 @@ describe("the garden shell on the daemon's data", () => {
     test("data with no root on a linked machine, before Home's first listing, says Home is not on this machine and that the machine you sit at is not connected", async () => {
       mounted({ stream: [{ ...fromDevboxFixture(), tendies: [] }] })
       expect(await body().findByRole("heading", { name: "Home is not on this machine." })).toBeDefined()
-      expect(body().getByText("The machine you sit at is not connected, last heard 5 min ago.")).toBeDefined()
+      expect(body().getByText("The machine you sit at is not connected, last heard 5m ago.")).toBeDefined()
     })
   })
 

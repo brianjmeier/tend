@@ -13,8 +13,6 @@ export const homeKnownOf = (data: Data): HomeKnown => {
   return dialing ? { kind: "place" } : { kind: "unheard" }
 }
 
-export const homeAwayWords = (to: AwayTo): string => (to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(to.machine)}, and has not been heard from there yet.` : "Home was moved from this machine, and has not been heard from yet.")
-
 export type HomeOut = Extract<HomeKnown, { readonly kind: "away" | "unheard" }>
 
 export type HomeStage = LinkStage | { readonly kind: "holdsNoHome" }
@@ -25,7 +23,42 @@ export type SetUpAgain = { readonly words: string; readonly means: string }
 
 export type HomeOutShown = { readonly title: string; readonly rows: readonly OutRow[]; readonly settings: string; readonly again: SetUpAgain | null }
 
-export const homeOutOf = (out: HomeOut, data: Data, links: readonly MachineLink[], now: number): HomeOutShown => ({ title: "", rows: [], settings: "", again: null })
+const SET_UP_AGAIN: SetUpAgain = { words: "Set up Home again", means: "This starts a new, empty Home." }
+
+const TRY_AGAIN = "Try again"
+
+const opening = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+
+const outTitle = (out: HomeOut): string => {
+  if (out.kind === "unheard") return "Home is not on this machine."
+  return out.to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(out.to.machine)}.` : "Home was moved from this machine."
+}
+
+const outCandidates = (out: HomeOut, data: Data): readonly string[] => {
+  if (out.kind === "away" && out.to.kind === "machine") return [out.to.machine]
+  return data.machines.filter((one) => one.kind !== "here").map((one) => one.machine)
+}
+
+const homeStageOf = (entry: MachineEntry | null, stage: LinkStage): HomeStage => (stage.kind === "connected" && entry?.kind === "connected" && entry.listed ? { kind: "holdsNoHome" } : stage)
+
+const outWords = (named: string, entry: MachineEntry | null, stage: HomeStage): string => {
+  if (stage.kind === "holdsNoHome") return `${named} is connected and holds no Home.`
+  if (stage.kind === "connected") return `${named} is connected and has not yet said whether it holds Home.`
+  if (stage.kind === "connecting" || stage.kind === "failed") return `${opening(stage.words)}.`
+  return entry?.kind === "notConnected" && entry.lastConnected !== null ? `${named} is not connected, ${stage.heard}.` : `${named} has not been heard from yet.`
+}
+
+const outRowOf = (machine: string, data: Data, links: readonly MachineLink[], now: number): OutRow => {
+  const entry = data.machines.find((one) => one.machine === machine) ?? null
+  const stage = homeStageOf(entry, stageOf(machine, entry, links.find((one) => one.machine === machine) ?? null, now))
+  const retries = entry !== null && (stage.kind === "failed" || stage.kind === "notConnected")
+  return { machine, stage, words: outWords(opening(placeWordsOf(machine)), entry, stage), retry: retries ? TRY_AGAIN : null }
+}
+
+export const homeOutOf = (out: HomeOut, data: Data, links: readonly MachineLink[], now: number): HomeOutShown => {
+  const rows = outCandidates(out, data).map((machine) => outRowOf(machine, data, links, now))
+  return { title: outTitle(out), rows, settings: "Machine settings", again: rows.every((row) => row.stage.kind === "holdsNoHome") ? SET_UP_AGAIN : null }
+}
 
 export type HomeElsewhere = { readonly title: string; readonly words: string }
 

@@ -417,6 +417,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.clock.advance(READ_AGAIN_MS)
     await settle()
     const read = [b.listings.listed(devbox), b.touches()]
+    b.pipe.refuse(devbox, { kind: "unreachable" })
     b.pipe.cut(devbox)
     await settle()
     const dropped = [b.link.state().kind === "connected", b.listings.listed(devbox)]

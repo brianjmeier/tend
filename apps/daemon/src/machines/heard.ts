@@ -85,7 +85,7 @@ export const heardOver = (machine: MachineId, link: Link, touched: () => void, s
   let seen: At | null = isConnected(was) ? was.since : kept.seen(machine)
   let reach = reachOf(was, TRYING, false)
   const entry = (): MachineEntry => {
-    if (isConnected(was)) return { kind: "connected", machine, listed: true }
+    if (isConnected(was)) return { kind: "connected", machine, listed: listed() }
     const stopped = kept.stopped(machine)
     return stopped === null ? { kind: "notConnected", machine, lastConnected: seen, reach, redials } : { kind: "notConnected", machine, lastConnected: seen, reach: { kind: "stopped", at: stopped }, redials: false }
   }

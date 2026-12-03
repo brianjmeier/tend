@@ -202,6 +202,8 @@ const DRAWINGS = {
 
 const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => createLibrary({ root: KIT_ROOT, components: [...components], actions: [Do] })
 
+export { SettingsPage } from "./parts/settings/settings-page"
+
 export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> = {
   garden: libraryOf(Object.values(DRAWINGS).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),
   tend: libraryOf(Object.values(DRAWINGS)),

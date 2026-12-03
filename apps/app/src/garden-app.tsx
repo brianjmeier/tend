@@ -5,7 +5,8 @@ import { isWaits, type Client, type Refused, type Waits } from "../../../package
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
-import { homeAwayWords, homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
+import { HomeOutScreen } from "./home-out"
+import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
@@ -884,6 +885,7 @@ export function GardenApp(props: GardenAppProps) {
   const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
   const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
   const [setUp, setSetUp] = useState<SetUpShown>("unseen")
+  const [settingUpAgain, setSettingUpAgain] = useState(false)
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
   useEffect(() => {
     if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
@@ -931,18 +933,24 @@ export function GardenApp(props: GardenAppProps) {
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
-    if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
-    if (known.kind === "away")
-      return (
-        <div className={WAITING_FRAME} data-app="">
-          <EmptyState icon="sprout">{homeAwayWords(known.to)}</EmptyState>
-        </div>
-      )
-    if (known.kind === "unheard")
-      return (
-        <div className={WAITING_FRAME} data-app="">
-          <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>
-        </div>
+    const first = <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
+    if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return first
+    if (known.kind === "away" || known.kind === "unheard")
+      return settingUpAgain ? (
+        first
+      ) : (
+        <HomeOutScreen
+          client={props.client}
+          data={data}
+          out={known}
+          now={now}
+          every={props.every}
+          settings={{ appearance: props.appearance, updates: props.updates, overlay: props.overlay, viewer: props.viewer, scroll: props.scroll }}
+          onSetUp={() => {
+            setSettingUpAgain(true)
+            setSetUp("shown")
+          }}
+        />
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
     return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} {...WALKING_ON[screen.kind]} />

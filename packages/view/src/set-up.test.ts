@@ -160,7 +160,7 @@ describe("the screen of a window whose Home is not on its machine", () => {
       "Home was moved from this machine.",
       [
         ["The loft is connected and holds no Home.", null],
-        ["The attic is not connected, last heard 5 min ago.", "Try again"],
+        ["The attic is not connected, last heard 5m ago.", "Try again"],
       ],
       null,
     ])

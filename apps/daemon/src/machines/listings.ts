@@ -168,6 +168,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const listenedFor = new Set<() => void>()
   const begun = new Map<MachineId, number>()
   const kept = new Map<MachineId, number>()
+  const readOver = new Set<MachineId>()
 
   const doc = writer.doc()
   doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
@@ -185,10 +186,11 @@ export const listings = (options: ListingsOptions): Listings => {
 
   const sameBut = (listing: FarListing): string => JSON.stringify({ ...listing, listed: null })
 
-  const keep = async (machine: MachineId, listing: FarListing): Promise<void> => {
+  const keep = async (machine: MachineId, listing: FarListing, firstRead: boolean): Promise<void> => {
     const was = held.get(machine)
     if (was !== undefined && sameBut(was) === sameBut(listing)) {
       held.set(machine, { ...was, listed: listing.listed })
+      if (firstRead) touched()
       heardUpTo()
       return
     }
@@ -247,7 +249,9 @@ export const listings = (options: ListingsOptions): Listings => {
     const roots = others.filter((one) => !toldRoots.has(one.id))
     roots.forEach((one) => toldRoots.add(one.id))
     roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
-    await keep(machine, rooted ? rootless(listed) : listed)
+    const firstRead = !readOver.has(machine)
+    readOver.add(machine)
+    await keep(machine, rooted ? rootless(listed) : listed, firstRead)
     kept.set(machine, mine)
     heardUpTo()
     return true
@@ -256,7 +260,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const placed = async (machine: MachineId, root: Relayed): Promise<void> => {
     const was = held.get(machine) ?? UNREAD
     const id = root.line.id
-    await keep(machine, listingOf({ ...was, live: [...was.live.filter((one) => one.id !== id), root.line], settings: [...was.settings.filter((one) => one.garden !== id), { garden: id, values: root.settings }] }))
+    await keep(machine, listingOf({ ...was, live: [...was.live.filter((one) => one.id !== id), root.line], settings: [...was.settings.filter((one) => one.garden !== id), { garden: id, values: root.settings }] }), false)
   }
 
   const follow = (machine: MachineId, link: Link, linked: AbortSignal): void => {
@@ -303,9 +307,13 @@ export const listings = (options: ListingsOptions): Listings => {
     reads.set(machine, want)
     signal.addEventListener("abort", () => {
       if (reads.get(machine) === want) reads.delete(machine)
+      readOver.delete(machine)
     }, { once: true })
     link.watch((state) => {
-      if (state.kind !== "connected") return
+      if (state.kind !== "connected") {
+        readOver.delete(machine)
+        return
+      }
       want()
       stream()
     }, signal)
@@ -351,7 +359,7 @@ export const listings = (options: ListingsOptions): Listings => {
     },
     relayable: () => all().map(relayableIn).find((one) => one !== null) ?? null,
     follow,
-    listed: () => false,
+    listed: (machine) => readOver.has(machine),
     keepOnly,
     caughtUp,
     readAfter,
