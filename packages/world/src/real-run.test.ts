@@ -64,3 +64,12 @@ describe("a process run that ignores TERM", () => {
     expect([termed, before, ended.yet]).toEqual([false, false, true])
   }, 1_000)
 })
+
+describe("a program started in a folder that does not exist", () => {
+  test("is refused with words that name the folder, not the program, whether piped or in a group", async () => {
+    const gone = join(ROOT, "shed-gone")
+    const at = { program: "/bin/sh", args: ["-c", "true"], cwd: gone, env: [["PATH", "/usr/bin:/bin"]] as [string, string][], stdin: new Uint8Array() }
+    const words = { kind: "other" as const, why: `the folder ${gone} it was to start in does not exist` }
+    expect([await world.processes.pipe(at), await world.processes.group(at)]).toEqual([words, words])
+  })
+})

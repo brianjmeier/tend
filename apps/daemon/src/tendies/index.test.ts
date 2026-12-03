@@ -137,11 +137,12 @@ type Setup = {
   readonly forksRead: "at-launch" | "when-released"
   readonly gated: boolean
   readonly carried: readonly KeptCarry[]
+  readonly folders: "made" | "refused"
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [] }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made" }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -174,18 +175,18 @@ const onceOnly = (program: FakeProgram): FakeProgram => {
   }
 }
 
-const inHeldFolders = (program: FakeProgram, trees: Worktrees): FakeProgram => ({
+const inHeldFolders = (program: FakeProgram, trees: Worktrees, files: Files, repo: FakeRepo): FakeProgram => ({
   ...program,
   launch: async (plan, signal) => {
     const held = await trees.held()
-    const there = held.kind === "held" && held.held.some((one) => one.worktree.at === plan.cwd)
+    const there = (held.kind === "held" && held.held.some((one) => one.worktree.at === plan.cwd)) || repo.reading(plan.cwd) !== null || (await files.kind(plan.cwd)).kind === "folder"
     return plan.cwd.startsWith(`${TREES}/`) && !there ? { kind: "invalid", why: "ENOENT: no such file or directory, posix_spawn '/bin/stand-in'" } : program.launch(plan, signal)
   },
 })
 
-const launchesOf = (launches: Setup["launches"], program: FakeProgram, trees: Worktrees): FakeProgram => {
+const launchesOf = (launches: Setup["launches"], program: FakeProgram, trees: Worktrees, files: Files, repo: FakeRepo): FakeProgram => {
   if (launches === "none") return refusing(program)
-  if (launches === "where-held") return inHeldFolders(program, trees)
+  if (launches === "where-held") return inHeldFolders(program, trees, files, repo)
   return launches === "first" ? onceOnly(program) : program
 }
 
@@ -273,9 +274,10 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const named = unnamed(setup.compactsInATurn ? compactingInATurn(played) : played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
   const reading = Promise.withResolvers<void>()
   const reads = setup.forksRead === "when-released" ? readsLate(named, reading.promise) : named
-  const trees = worktrees(setup.repo, fake.world.files, TREES)
+  const folders: Files = setup.folders === "made" ? fake.world.files : { ...fake.world.files, createDirAll: async () => { throw new Error("the disk is full") } }
+  const trees = worktrees(setup.repo, folders, TREES)
   if ("kind" in trees) throw new Error(trees.why)
-  const program: Program = launchesOf(setup.launches, reads, trees)
+  const program: Program = launchesOf(setup.launches, reads, trees, fake.world.files, setup.registry.role(BUILDER)?.worksIn.kind === "reading" ? setup.repo : fakeRepo())
   const runtime = createDaemonRuntime()
   const own = await stateWriter(fake.world)
   let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
@@ -4732,6 +4734,7 @@ describe("a turn cut off by a restart", () => {
     choose(setup, first.roster.root()!, REMOTE)
     const tendy = await unbriefedUnder(first, first.roster.root()!)
     const at = String(recordOf(first, tendy).worktree)
+    choose(setup, tendy, REMOTE)
     first.program.play(HELPER_HELD)
     await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
     await working(first.roster, tendy)
@@ -4814,6 +4817,33 @@ describe("a turn cut off by a restart", () => {
     const revived = await again.roster.revive(tendy)
     await again.stop()
     expect([held, whyOf(revived).endsWith("the program is not installed"), ensures]).toEqual([[tendy], true, 0])
+  })
+
+  const readingSetup = (): Setup => ({ ...worktreeSetup(), registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })), launches: "where-held" })
+
+  test("a cut Tendy whose reading folder was swept away has it made again the way its first launch made it, is launched there and told once to continue", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup = readingSetup()
+    const { tendy, at } = await sweptMidTurn(fake, setup)
+    const gone = [setup.repo.reading(at), (await fake.world.files.kind(at)).kind]
+    const again = await bench(fake, setup)
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const revived = await again.roster.revive(tendy)
+    await until(() => again.roster.state(tendy).kind === "idle")
+    const seen = [gone, revived, setup.repo.reading(at)?.changed, recordOf(again, tendy).worktree, again.program.launches().map((plan) => plan.cwd), texts(again)]
+    await again.stop()
+    expect(seen).toEqual([[null, "missing"], { kind: "revived" }, false, at, [at], [CONTINUED]])
+  })
+
+  test("a cut Tendy whose reading folder was swept away and cannot be made again is refused with words that say its folder is gone and why, not that its program did not start", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup = readingSetup()
+    const { tendy, name, at } = await sweptMidTurn(fake, setup)
+    const again = await bench(fake, { ...setup, repo: fakeRepo(), folders: "refused" })
+    const revived = await again.roster.revive(tendy)
+    const seen = [whyOf(revived), again.roster.state(tendy).kind, again.program.launches().length]
+    await again.stop()
+    expect(seen).toEqual([`${name}'s folder ${at} is gone, and Tend could not make it again: the disk is full`, "stoppedByDaemon", 0])
   })
 
   test("the pass leaves alone a Tendy of another machine whose conversation opened a turn after its record", async () => {
