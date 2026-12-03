@@ -1,4 +1,4 @@
-import { decodeWith, dict, flag, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, type Fetched, type Json, type Output, type Tend } from "tend"
+import { decodeWith, dict, flag, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, words, type Fetched, type Json, type Output, type Tend } from "tend"
 
 import { headerOf, readmeOrder, type Header } from "./parse"
 import { boardOf, type Fetch, type Landing, type Linked, type Seen, type Ticket } from "./shown"
@@ -229,12 +229,12 @@ const keptFolders = async (tend: Tend, files: readonly File[]): Promise<Folders>
 
 type Asked = Fetch & { readonly asked: number }
 
-const asked = struct<Asked>({ asked: whole, good: nullable(whole), failed: flag })
+const asked = struct<Asked>({ asked: whole, kind: words(["fetched", "not fetched", "elsewhere", "refused"]), good: nullable(whole), why: nullable(text) })
 
 const askedOf = (fetched: Fetched, was: Asked | null, now: number): Asked => {
-  if (fetched.kind === "fetched") return { asked: now, good: fetched.at, failed: false }
+  if (fetched.kind === "fetched") return { asked: now, kind: "fetched", good: fetched.at, why: null }
   const last = fetched.kind === "not fetched" ? fetched.last : null
-  return { asked: now, good: last ?? was?.good ?? null, failed: true }
+  return { asked: now, kind: fetched.kind, good: last ?? was?.good ?? null, why: fetched.why }
 }
 
 const fetchOf = async (tend: Tend, now: number): Promise<Fetch> => {

@@ -119,12 +119,12 @@ const unique = (ids: readonly string[]): readonly string[] => {
 
 export type Linked = (path: string) => string | null
 
-export type Fetch = { readonly good: number | null; readonly failed: boolean }
+export type Fetch = { readonly kind: "fetched" | "not fetched" | "elsewhere" | "refused"; readonly good: number | null; readonly why: string | null }
 
 const fetchedAgo = (at: number, now: number): string => (now - at < MINUTE_MS ? "just now" : timeAgo(at, now))
 
 const fetchWords = (fetch: Fetch, now: number): string => {
-  if (!fetch.failed && fetch.good !== null) return `main, fetched ${fetchedAgo(fetch.good, now)}`
+  if (fetch.kind === "fetched" && fetch.good !== null) return `main, fetched ${fetchedAgo(fetch.good, now)}`
   return fetch.good === null ? "main could not be fetched; shown as last fetched before Tend started" : `main could not be fetched; shown as fetched ${fetchedAgo(fetch.good, now)}`
 }
 

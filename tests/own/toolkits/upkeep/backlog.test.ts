@@ -4,6 +4,7 @@ import { defineRole } from "tend"
 import { garden } from "tend/testing"
 
 import { NO_CHECKOUT, mainUnreadWords } from "./backlog"
+import { boardOf, type Fetch } from "./shown"
 import { failedWith, idOf, LANDED_AFTER, LANDED_BEFORE, planted, README_ORDER, repositoryOf, TICKETS, textOf, type Board, type Commit } from "./fixtures"
 import upkeep from "./index"
 
@@ -192,15 +193,59 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
     expect([failed.from, failed.items]).toEqual(["main could not be fetched; shown as fetched 5 min ago · 32 tickets · 12 done · 2 dropped", first.items])
   })
 
-  test("a fetch that has never worked since Tend started says the rows are older than that", async () => {
+  test("a fetch that has never worked says why in Tend's own words, and claims no age for what is shown", async () => {
     const planting = served()
     planting.g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: unable to access") })
-    expect((await planting.board()).from).toBe("main could not be fetched; shown as last fetched before Tend started · 32 tickets · 12 done · 2 dropped")
+    expect((await planting.board()).from).toBe("main could not be fetched: the repository's remote could not be reached · 32 tickets · 12 done · 2 dropped")
+  })
+
+  test("a garden with no repository says it is not fetched and why, and still lists what its checkout holds", async () => {
+    const planting = served()
+    planting.g.choose("repository", null)
+    expect((await planting.board()).from).toBe("main, not fetched: this garden has no repository to fetch: the person chooses one on its board · 32 tickets · 12 done · 2 dropped")
+  })
+
+  test("the head's words follow the kind of answer: fetched, failed with or without a good fetch before, fetched on another machine, or refused", () => {
+    const now = Date.parse("2026-01-05T09:00:00Z")
+    const head = (fetch: Fetch) => (boardOf([], now, () => null, fetch) as { readonly from: string }).from
+    expect([
+      head({ kind: "fetched", good: now - 3 * 60_000, why: null }),
+      head({ kind: "not fetched", good: now - 7 * 60_000, why: "the repository's remote could not be reached" }),
+      head({ kind: "not fetched", good: null, why: "the repository's remote could not be reached" }),
+      head({ kind: "elsewhere", good: null, why: "this garden stands on dev-moss, so its repository is fetched there, not here" }),
+      head({ kind: "refused", good: null, why: "this garden has no repository to fetch: the person chooses one on its board" }),
+    ]).toEqual([
+      "main, fetched 3 min ago · 0 tickets · 0 done · 0 dropped",
+      "main could not be fetched; shown as fetched 7 min ago · 0 tickets · 0 done · 0 dropped",
+      "main could not be fetched: the repository's remote could not be reached · 0 tickets · 0 done · 0 dropped",
+      "main, not fetched here: this garden stands on dev-moss, so its repository is fetched there, not here · 0 tickets · 0 done · 0 dropped",
+      "main, not fetched: this garden has no repository to fetch: the person chooses one on its board · 0 tickets · 0 done · 0 dropped",
+    ])
   })
 
   test("git's own words about a failed fetch are never shown, as they can name the remote's stored address", async () => {
     const planting = served()
     planting.g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: unable to access 'https://x-access-token:s3cret@github.com/o/shed.git/'") })
     expect(JSON.stringify(await planting.board()).includes("s3cret")).toBe(false)
+  })
+})
+
+describe("upkeep.backlog keeps to what it can tell apart", () => {
+  test("a commit naming an id that two tickets carry marks neither as landed", async () => {
+    const planting = planted()
+    const pot = TICKETS.find((one) => one.id === "POT-03")
+    if (pot === undefined) throw new Error("the fixture has no POT-03")
+    const twin = { ...pot, path: "backlog/moss-bench/issues/08-drain.md", title: "The bench drains too" }
+    planting.serve(repositoryOf(HEAD, [...TICKETS, twin], README_ORDER), NAMING, AFTER_THE_BUILD)
+    const board = await planting.board()
+    expect([pot.title, twin.title].map((title) => board.items.find((row) => row.title === title)?.word)).toEqual(["Built, not landed; the keeper settles it", "Built, not landed; the keeper settles it"])
+  })
+
+  test("a row's address encodes each part of the ticket's path", async () => {
+    const planting = planted()
+    const odd = { ...TICKETS[0]!, path: "backlog/moss-bench/issues/09-50%-oil#2.md", id: "MOS-09", status: "ready-for-agent", title: "Half the oil, twice" }
+    planting.serve(repositoryOf(HEAD, [...TICKETS, odd], README_ORDER), NAMING, AFTER_THE_BUILD)
+    const board = await planting.board()
+    expect(board.items.find((row) => row.title === odd.title)?.address).toBe(`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/09-50%25-oil%232.md`)
   })
 })
