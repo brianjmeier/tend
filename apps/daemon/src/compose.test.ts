@@ -14060,6 +14060,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
   test("the idle keeper is woken once for new work, and not again until more comes", async () => {
     const b = await keeperBench("on")
     await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    await minutesUntil(b.pair.clock, () => rowsOn(b.pair.home), (rows) => rows.length === 1)
     await b.keeperOn(b.root)
     const once = await minutesUntil(b.pair.clock, async () => b.wokenWith(), (seen) => seen.length === 1)
     await minutesPass(b.pair.clock, 3)
