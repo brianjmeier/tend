@@ -130,7 +130,7 @@ export type TendiesOptions = {
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
-  readonly worktrees: Pick<Worktrees, "checkout" | "held" | "release" | "giveUp" | "read" | "unread">
+  readonly worktrees: Pick<Worktrees, "checkout" | "held" | "release" | "giveUp" | "read" | "unread" | "readers">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
@@ -1254,12 +1254,26 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return keep(tendy, (was) => (sameHeld(was.conversation, conversation) ? was : { ...was, conversation }))
   }
 
-  const readingFolder = async (entry: Live, role: Role): Promise<string | null> => {
-    if (entry.worktree !== null || entry.conversation !== null || role.worksIn.kind !== "reading") return entry.worktree
+  const placedReading = async (entry: Live, role: Role): Promise<string> => {
     const place = placeIn(role, entry.id, PERSON_READS)
     const read = await worktrees.read(entry.id, place.kind === "reading" ? place.remote : null, null)
     await keep(entry.id, (was) => ({ ...was, worktree: read.at }))
     return read.at
+  }
+
+  const readingFolder = async (entry: Live, role: Role): Promise<string | null> => {
+    if (entry.worktree !== null || entry.conversation !== null || role.worksIn.kind !== "reading") return entry.worktree
+    return placedReading(entry, role)
+  }
+
+  const readAgain = async (entry: Live, role: Role, at: string): Promise<CheckedOut | null> => {
+    if (role.worksIn.kind !== "reading") return null
+    const listed = await worktrees.readers()
+    if (listed.kind !== "readers" || listed.readers.some((one) => one.at === at)) return null
+    return placedReading(entry, role).then(
+      (made): CheckedOut => ({ kind: "checked-out", at: made }),
+      (error: unknown) => refusedWith("unreachable", `${entry.name}'s folder ${at} is gone, and Tend could not make it again: ${thrownWords(error)}`),
+    )
   }
 
   const notCheckedOut = (entry: Live) => (_remote: Remote, why: string): string => `${entry.name}'s worktree is no longer checked out, and Tend could not check it out again: ${why}`
@@ -1298,7 +1312,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         history: movedHere(entry) ? "moved" : history,
       })
     const first = await launchIn(worktree)
-    const again = first.kind === "refused" && worktree !== null ? await checkedOutAgain(entry, role, worktree) : null
+    const again = first.kind === "refused" && worktree !== null ? ((await checkedOutAgain(entry, role, worktree)) ?? (await readAgain(entry, role, worktree))) : null
     if (again?.kind === "refused") return { kind: "asleep", why: again.refusal.why }
     const launched = again === null ? first : await launchIn(again.at)
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }

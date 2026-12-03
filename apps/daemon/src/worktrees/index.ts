@@ -48,6 +48,7 @@ export type Worktrees = {
   sweep(fate: (owner: TendyId) => Fate, signal: AbortSignal | null): Promise<Sweep | RepoFault>
   read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading>
   unread(owner: TendyId): Promise<GaveUp>
+  readers(): Promise<{ readonly kind: "readers"; readonly readers: readonly { readonly at: string; readonly owner: TendyId }[] } | RepoFault>
 }
 
 export const SWEEP_EVERY_MS = 60 * 60 * 1000
@@ -246,7 +247,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return { kind: "readers", readers: found }
   }
 
-  return { checkout, release, archive, giveUp, held, sweep, read, unread }
+  return { checkout, release, archive, giveUp, held, sweep, read, unread, readers }
 }
 
 export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], signal: AbortSignal): Promise<void> => {

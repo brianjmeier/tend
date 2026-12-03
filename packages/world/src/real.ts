@@ -102,8 +102,16 @@ const bootOf = (): number => Math.round(Date.now() / 1000 - uptime())
 
 const errorCode = (error: unknown): string => String((error as NodeJS.ErrnoException).code ?? "")
 
-const faultOf = (program: string, error: unknown): SpawnFault => {
+const folderGone = (cwd: string): Promise<boolean> =>
+  stat(cwd).then(
+    (found) => !found.isDirectory(),
+    (error: unknown) => errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR",
+  )
+
+const faultOf = async (cmd: Command, error: unknown): Promise<SpawnFault> => {
   const code = errorCode(error)
+  const program = cmd.program
+  if (code === "ENOENT" && (await folderGone(cmd.cwd))) return { kind: "other", why: `the folder ${cmd.cwd} it was to start in does not exist` }
   if (code === "ENOENT") return { kind: "not-found", program }
   if (code === "EACCES") return { kind: "denied", program }
   return { kind: "other", why: `${program}: ${String(error)}` }
@@ -328,7 +336,7 @@ const realProcesses = (boot: number): Processes => {
     const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: [...stdio], detached: true })
     const exit = exited(child)
     const failed = await spawned(child)
-    if (failed !== null) return faultOf(cmd.program, failed)
+    if (failed !== null) return faultOf(cmd, failed)
     const pid = child.pid
     if (pid === undefined) return { kind: "other", why: `${cmd.program} ended before it had a pid` }
     const group: Group = {
