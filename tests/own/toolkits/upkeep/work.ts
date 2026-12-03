@@ -1,6 +1,6 @@
 import type { Tend, TendyId } from "tend"
 
-import { HAND_INS_AT_MOST, STARTS_AT_MOST } from "./bounds"
+import { CHANGES_ASKED_AT_MOST, STARTS_AT_MOST } from "./bounds"
 import type { Bound, Builds, HandIn, Start, Verdict } from "./builds"
 
 export type Stage =
@@ -8,7 +8,7 @@ export type Stage =
   | { readonly kind: "handed"; readonly round: number }
   | { readonly kind: "reviewing"; readonly round: number; readonly reviewer: TendyId; readonly reviewerName: string }
   | { readonly kind: "fixing"; readonly round: number; readonly reviewerName: string; readonly last: boolean }
-  | { readonly kind: "approved"; readonly round: number }
+  | { readonly kind: "approved"; readonly round: number; readonly reviewerName: string }
 
 export type Held = { readonly by: "builder"; readonly reason: string; readonly earlier: boolean } | { readonly by: "upkeep"; readonly bound: Bound }
 
@@ -67,14 +67,16 @@ export const reviewersStarted = (builds: Builds, handIn: HandIn): readonly strin
 const livingReviewer = (builds: Builds, handIn: HandIn, reviewer: BuilderOf): Builder | null =>
   reviewersStarted(builds, handIn).reduce<Builder | null>((found, one) => reviewer(one) ?? found, null)
 
+export const changesAskedOf = (builds: Builds, builder: string): number => builds.verdicts.filter((one) => one.builder === builder && one.verdict === "changes asked").length
+
 export const BUILDING: Stage = { kind: "building" }
 
 export const stageOf = (builds: Builds, builder: string, reviewer: BuilderOf): Stage => {
   const newest = newestHandIn(builds, builder)
   if (newest === null) return BUILDING
   const verdict = verdictOn(builds, newest)
-  if (verdict !== null && verdict.verdict === "approved") return { kind: "approved", round: verdict.round }
-  if (verdict !== null) return { kind: "fixing", round: verdict.round + 1, reviewerName: verdict.reviewerName, last: verdict.round >= HAND_INS_AT_MOST }
+  if (verdict !== null && verdict.verdict === "approved") return { kind: "approved", round: verdict.round, reviewerName: verdict.reviewerName }
+  if (verdict !== null) return { kind: "fixing", round: verdict.round + 1, reviewerName: verdict.reviewerName, last: changesAskedOf(builds, builder) >= CHANGES_ASKED_AT_MOST }
   const living = livingReviewer(builds, newest, reviewer)
   return living === null ? { kind: "handed", round: newest.round } : { kind: "reviewing", round: newest.round, reviewer: living.id, reviewerName: living.name }
 }

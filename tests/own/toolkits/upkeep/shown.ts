@@ -58,8 +58,8 @@ const forTime = (ms: number): string => {
 export const buildsWords = (name: string, since: number, now: number): string => `${name} builds it · ${forTime(Math.max(0, now - since))}`
 
 export const BOUND_HELD = {
-  reviewers: "Held by Upkeep: two Reviewers ended without a verdict on its Builder's work, whose branch stands as it was handed in",
-  rounds: "Held by Upkeep: three rounds of review ended without an approval, and its Builder's branch stands",
+  reviewers: "Held by Upkeep: two Reviewers were started on its Builder's work and neither gave a verdict; the Builder's branch stands as it was handed in",
+  "changes asked": "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands",
 } as const
 
 export const heldWords = (held: Held): string => {
@@ -70,8 +70,9 @@ export const heldWords = (held: Held): string => {
 export const stageWords = (name: string, since: number, stage: Stage, now: number): string => {
   if (stage.kind === "handed") return `Handed in by ${name}; a Reviewer is starting · round ${stage.round}`
   if (stage.kind === "reviewing") return `${stage.reviewerName} reviews ${name}'s work · round ${stage.round}`
+  if (stage.kind === "fixing" && stage.last) return `${stage.reviewerName} asked for changes a third time, the most a Builder gets`
   if (stage.kind === "fixing") return `${name} fixes what ${stage.reviewerName} asked · round ${stage.round}`
-  if (stage.kind === "approved") return `Approved; ${name} lands it`
+  if (stage.kind === "approved") return `Approved by ${stage.reviewerName} · round ${stage.round}`
   return buildsWords(name, since, now)
 }
 

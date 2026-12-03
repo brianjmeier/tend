@@ -16,7 +16,7 @@ const STAGES: readonly Stage[] = [
   { kind: "reviewing", round: 1, reviewer: FENNEL, reviewerName: "Sorrel" },
   { kind: "fixing", round: 2, reviewerName: "Sorrel", last: false },
   { kind: "fixing", round: 4, reviewerName: "Sorrel", last: true },
-  { kind: "approved", round: 1 },
+  { kind: "approved", round: 1, reviewerName: "Sorrel" },
 ]
 
 const WORKS: readonly Work[] = [
@@ -25,7 +25,7 @@ const WORKS: readonly Work[] = [
   { kind: "held", held: { by: "builder", reason: "The spec names no shelf.", earlier: false } },
   { kind: "held", held: { by: "builder", reason: "The spec names no shelf.", earlier: true } },
   { kind: "held", held: { by: "upkeep", bound: "reviewers" } },
-  { kind: "held", held: { by: "upkeep", bound: "rounds" } },
+  { kind: "held", held: { by: "upkeep", bound: "changes asked" } },
   { kind: "spent", why: null },
   { kind: "spent", why: "no role is called upkeep-builder" },
   { kind: "before the pass" },

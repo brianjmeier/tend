@@ -9,7 +9,7 @@ export type RefusedBy = "upkeep" | "tend"
 
 export type BuilderHold = { readonly path: string; readonly blob: string; readonly briefed: string; readonly tendy: string; readonly reason: string; readonly at: number }
 
-export const BOUNDS = ["reviewers", "rounds"] as const
+export const BOUNDS = ["reviewers", "changes asked"] as const
 
 export type Bound = (typeof BOUNDS)[number]
 

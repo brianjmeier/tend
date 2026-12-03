@@ -1,12 +1,12 @@
 import { done, doneAll, refused, type Answer, type Store, type Tend } from "tend"
 
 import { blobText, gitRan } from "./backlog"
-import { HAND_INS_AT_MOST, VERDICT_CHARS } from "./bounds"
+import { CHANGES_ASKED_AT_MOST, VERDICT_CHARS } from "./bounds"
 import { marked } from "./brief"
 import { handInKey, holdKey, verdictKey, type Bound, type Builds, type HandIn, type VerdictKind } from "./builds"
 import { deskRead, type Desk } from "./desk"
 import { boardReads, type BeingBuilt } from "./shown"
-import { handInsOf, newestHandIn, verdictOn } from "./work"
+import { changesAskedOf, newestHandIn, verdictOn } from "./work"
 import {
   blankWords,
   branchUnreadWords,
@@ -23,13 +23,14 @@ import {
   notBuildingHandInWords,
   notHeadWords,
   NOTHING_KEPT,
+  notToldWords,
   overWords,
   POSTED,
   POSTED_ALREADY,
   REVIEW_GONE,
   REVIEW_MAIN_UNREAD,
   REVIEW_READS,
-  ROUNDS_SPENT,
+  CHANGES_SPENT,
   unchangedWords,
   underReviewWords,
 } from "./words"
@@ -54,7 +55,7 @@ export const patchOf = async (tend: Tend, commit: string): Promise<Patched> => {
   if (base.kind === "failed") return { kind: "refused", why: commitUnreadWords(base.why) }
   const diff = await gitRan(tend, ["diff", "--binary", textOf(base.out), commit], NOTHING)
   if (diff.kind === "failed") return { kind: "refused", why: commitUnreadWords(diff.why) }
-  const id = await gitRan(tend, ["patch-id", "--stable"], diff.out)
+  const id = await gitRan(tend, ["patch-id", "--verbatim"], diff.out)
   if (id.kind === "failed") return { kind: "refused", why: commitUnreadWords(id.why) }
   const patch = patchIdOf(new TextDecoder().decode(id.out))
   return patch === "" ? { kind: "refused", why: NO_CHANGE } : { kind: "patch", base: textOf(base.out), patch }
@@ -107,16 +108,23 @@ const headOf = async (tend: Tend, owner: Tend, commit: string): Promise<Answer |
   return textOf(head.out) === commit ? null : refused("invalid", notHeadWords(branch, textOf(head.out)))
 }
 
-type Round = { readonly kind: "round"; readonly round: number } | { readonly kind: "spent" } | { readonly kind: "refused"; readonly answer: Answer }
+const waitsOnReview = (builds: Builds, builder: string): Answer | null => {
+  const newest = newestHandIn(builds, builder)
+  if (newest === null) return null
+  const verdict = verdictOn(builds, newest)
+  if (verdict === null) return refused("invalid", underReviewWords(newest.round))
+  if (changesAskedOf(builds, builder) >= CHANGES_ASKED_AT_MOST) return refused("denied", CHANGES_SPENT)
+  return builds.told.some((one) => one.builder === builder && one.round === newest.round) ? null : refused("invalid", notToldWords(newest.round))
+}
+
+type Round = { readonly kind: "round"; readonly round: number } | { readonly kind: "refused"; readonly answer: Answer }
 
 const roundOf = (builds: Builds, builder: string, patch: string): Round => {
-  const all = handInsOf(builds, builder)
-  const newest = all.at(-1)
-  if (newest === undefined) return { kind: "round", round: 1 }
+  const newest = newestHandIn(builds, builder)
+  if (newest === null) return { kind: "round", round: 1 }
   const verdict = verdictOn(builds, newest)
-  if (verdict === null) return { kind: "refused", answer: refused("invalid", underReviewWords(newest.round)) }
-  if (newest.patch === patch) return { kind: "refused", answer: refused("invalid", unchangedWords(newest.round, verdict.verdict, verdict.reviewerName)) }
-  return all.length >= HAND_INS_AT_MOST ? { kind: "spent" } : { kind: "round", round: newest.round + 1 }
+  if (verdict !== null && newest.patch === patch) return { kind: "refused", answer: refused("invalid", unchangedWords(newest.round, verdict.verdict, verdict.reviewerName)) }
+  return { kind: "round", round: newest.round + 1 }
 }
 
 export const handIn = async (tend: Tend, input: { readonly commit: string }, owner: Tend): Promise<Answer> => {
@@ -128,12 +136,13 @@ export const handIn = async (tend: Tend, input: { readonly commit: string }, own
   const desk = read.desk
   const mine = desk.building.find((one) => String(one.tendy) === builder)
   if (mine === undefined) return notBuilding(desk, builder)
+  const waits = waitsOnReview(desk.builds, builder)
+  if (waits !== null) return waits
   const notHead = await headOf(tend, owner, input.commit)
   if (notHead !== null) return notHead
   const patched = await patchOf(owner, input.commit)
   if (patched.kind === "refused") return refused("invalid", patched.why)
   const next = roundOf(desk.builds, builder, patched.patch)
-  if (next.kind === "spent") return (await heldByUpkeep(owner.store, desk, mine, "rounds")) ? refused("denied", ROUNDS_SPENT) : refused("unreachable", NOTHING_KEPT)
   if (next.kind === "refused") return next.answer
   const round = next.round
   const kept = await keptHandIn(owner.store, { builder, path: mine.path, briefed: mine.briefed, commit: input.commit, base: patched.base, patch: patched.patch, round, at: desk.now })

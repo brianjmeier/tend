@@ -328,7 +328,7 @@ const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> 
     [startKey(BATTERY, blobAt(repository, BATTERY), 2), { kind: "claimed", ...spec(BATTERY), n: 2, at, keeper: String(d.keeper) }],
     [holdKey(SANDED, blobAt(repository, SANDED)), { ...spec(SANDED), briefed: blobAt(repository, SANDED), tendy: fennel, reason: "The spec names no grit.", at }],
     [firstKey(BATTERY), { path: BATTERY, at }],
-    [holdKey(LEGS, blobAt(repository, LEGS)), { by: "upkeep", ...spec(LEGS), briefed: blobAt(repository, LEGS), tendy: fennel, bound: "rounds", at }],
+    [holdKey(LEGS, blobAt(repository, LEGS)), { by: "upkeep", ...spec(LEGS), briefed: blobAt(repository, LEGS), tendy: fennel, bound: "changes asked", at }],
     [`handin:${fennel}#1`, { builder: fennel, path: SENSOR, briefed: blobAt(repository, SENSOR), commit: "4".repeat(40), base: "3".repeat(40), patch: "a".repeat(40), round: 1, at }],
     [`handin:${fennel}#2`, { builder: fennel, path: SENSOR, briefed: blobAt(repository, SENSOR), commit: "5".repeat(40), base: "3".repeat(40), patch: "b".repeat(40), round: 2, at }],
     [`review:${fennel}#1#1`, { kind: "started", builder: fennel, round: 1, n: 1, at, tendy: "sorrel" }],

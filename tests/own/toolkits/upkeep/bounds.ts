@@ -52,6 +52,6 @@ export const TEND_REFUSED_WAIT_HOURS = 1
 
 export const REVIEWERS_PER_HAND_IN = 2
 
-export const HAND_INS_AT_MOST = 3
+export const CHANGES_ASKED_AT_MOST = 3
 
 export const VERDICT_CHARS = 4_000
