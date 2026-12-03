@@ -82,10 +82,10 @@ export default defineToolkit({
       input: { title: "string", tried: "string", happened: "string", expected: "string", evidence: { type: "array", items: "string" } },
       onlyReads: false,
       call: async (tend, input) => {
-        const gathered = factsOf(tend, input)
-        if (gathered.kind === "refused") return refused("denied", gathered.why)
         const wrong = blankIn(input) ?? overIn(input)
         if (wrong !== null) return refused("invalid", wrong)
+        const gathered = factsOf(tend, input)
+        if (gathered.kind === "refused") return refused("denied", gathered.why)
         const filing = { ...input, at: new Date(tend.world.clock.now()).toISOString(), facts: gathered.facts }
         const filed = await file(tend.store, gathered.key, filing, () => tend.world.ids.mint())
         if (filed.kind === "closed") return refused("unreachable", notKeptWords)

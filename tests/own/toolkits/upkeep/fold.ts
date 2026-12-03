@@ -2,13 +2,15 @@ import type { After, Call, Words } from "./record"
 
 const TIME = /\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?/g
 
-const WITH_A_DIGIT = /[\w./:-]*\d[\w./:-]*/g
+const RUN = /[\w./:-]+/g
+
+const numbered = (run: string): string => (/\d/.test(run) ? "#" : run)
 
 const WORDS_TO_KEY = 3
 
 const spaced = (said: string): string => said.toLowerCase().replace(/\s+/g, " ").trim()
 
-export const masked = (said: string): string => spaced(said.replace(TIME, "#").replace(WITH_A_DIGIT, "#"))
+export const masked = (said: string): string => spaced(said.replace(TIME, "#").replace(RUN, numbered))
 
 const firstLine = (said: string): string => masked(said.split("\n")[0] ?? "").replace(/[\s.,;:!?]+$/, "")
 
