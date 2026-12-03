@@ -7,11 +7,9 @@ import { briefOf } from "./brief"
 import { buildsKept, holdKey, startKey, type Builds, type Start } from "./builds"
 import { waitsOn } from "./moves"
 import { readyInOrder, titleOf, workedOf, type Seen } from "./shown"
-import { BUILDER_PART, BUILDER_ROLE, builderOf, NO_WORK, type BuilderOf } from "./work"
+import { BUILDER_PART, BUILDER_ROLE, builderOf, KEEPER_ROLE, NO_WORK, type BuilderOf } from "./work"
 import { blankWords, CLOSED_ENDS, HELD, HELD_ENDS, NOT_A_BUILDER, NOTHING_KEPT, overWords, TOO_LONG_ENDS } from "./words"
 import { writtenOf } from "./written"
-
-const KEEPER = "upkeep"
 
 const HOUR = 3_600_000
 
@@ -19,11 +17,11 @@ export const FILL_EVERY_MS = 60_000
 
 export type Look = { readonly keeper: TendyId }
 
-export const fillWhen = async (tend: Tend): Promise<Look | null> => (tend.caller.kind === "tendy" && String(tend.caller.role) === KEEPER ? { keeper: tend.caller.who.tendy } : null)
+export const fillWhen = async (tend: Tend): Promise<Look | null> => (tend.caller.kind === "tendy" && String(tend.caller.role) === KEEPER_ROLE ? { keeper: tend.caller.who.tendy } : null)
 
 type Desk = { readonly seen: readonly Seen[]; readonly asked: Asked; readonly builds: Builds; readonly builder: BuilderOf; readonly now: number }
 
-const isKeeper = (tend: Tend, tendy: string): boolean => tend.roster().entries.some((one) => String(one.id) === tendy && String(one.role) === KEEPER)
+const isKeeper = (tend: Tend, tendy: string): boolean => tend.roster().entries.some((one) => String(one.id) === tendy && String(one.role) === KEEPER_ROLE)
 
 const childOf = (tend: Tend, tendy: TendyId, keeper: TendyId): boolean => getTendy(tend.roster(), tendy)?.parent === keeper
 

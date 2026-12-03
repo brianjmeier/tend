@@ -16,6 +16,8 @@ export const BUILDER_ROLE = "upkeep-builder"
 
 export const BUILDER_PART = "builder"
 
+export const KEEPER_ROLE = "upkeep"
+
 export type Builder = { readonly id: TendyId; readonly name: string }
 
 export type BuilderOf = (tendy: string) => Builder | null
@@ -25,6 +27,8 @@ export const builderOf = (tend: Tend): BuilderOf => {
   return (tendy) => {
     const entry = roster.entries.find((one) => String(one.id) === tendy)
     if (entry === undefined || String(entry.role) !== BUILDER_ROLE) return null
+    const keeper = roster.entries.find((one) => one.id === entry.parent)
+    if (keeper === undefined || String(keeper.role) !== KEEPER_ROLE) return null
     return tend.holds(entry.id).includes(BUILDER_PART) ? { id: entry.id, name: entry.name } : null
   }
 }
