@@ -110,7 +110,7 @@ const commandWords = (cmd: Command): string => [cmd.program, ...cmd.args].join("
 
 const loopTurned = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
 
-export const resting = (clock: Clock, move: (ms: number) => void): Resting => {
+export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number): Resting => {
   const open = new Map<number, string>()
   const armed = new Map<number, Due>()
   const quiet: (() => void)[] = []
@@ -279,6 +279,7 @@ export const resting = (clock: Clock, move: (ms: number) => void): Resting => {
     return found
   }
   const movedTo = (at: number): void => move(Math.max(0, at - clock.now()))
+  const stepped = (due: number, end: number): void => movedTo(Math.min(end, Math.max(due, clock.now() + stepMs)))
   const quietened = (): Promise<void> => (idle() ? Promise.resolve() : new Promise<void>((wake) => { quiet.push(wake) }))
   const rest = async (): Promise<void> => {
     let still = false
@@ -308,8 +309,8 @@ export const resting = (clock: Clock, move: (ms: number) => void): Resting => {
       const end = clock.now() + spanMs
       await rest()
       let due = soonest()
-      while (due !== null && due <= end) {
-        movedTo(due)
+      while (due !== null && due <= end && clock.now() < end) {
+        stepped(due, end)
         await rest()
         due = soonest()
       }
@@ -322,7 +323,7 @@ export const resting = (clock: Clock, move: (ms: number) => void): Resting => {
       let seen = await look()
       let due = soonest()
       while (!holds(seen) && due !== null && due <= end) {
-        movedTo(due)
+        stepped(due, end)
         await rest()
         seen = await look()
         due = soonest()

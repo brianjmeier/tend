@@ -93,7 +93,7 @@ describe("a world at rest", () => {
   test("time passes only once no call is unanswered: a read held open with no deadline round it keeps the clock still and is named, then answers its own value, a 60 s sleep fires at 60 s and the clock reads two minutes", async () => {
     const fake = fakeWorld(FAKE_START)
     const gate = Promise.withResolvers<void>()
-    const bench = resting(fake.clock, fake.clock.advance)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
     const world = bench.world(heldRead(fake, gate.promise))
     const reading = world.files.read("/held")
     const fired: number[] = []
@@ -109,9 +109,24 @@ describe("a world at rest", () => {
     expect([read, fired, world.clock.now() - FAKE_START, bench.unanswered()]).toEqual(["its own value", [MINUTE], 2 * MINUTE, []])
   })
 
+  test("with a step of a minute, a 1 s heartbeat that reads a file before it arms again beats once a step: three minutes are three beats, not a hundred and eighty", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, MINUTE)
+    const world = bench.world(fake.world)
+    await world.files.writeAtomic("/beat", encoded("beat"))
+    const beats: number[] = []
+    const beat = (): void => {
+      beats.push(world.clock.now() - FAKE_START)
+      void world.files.read("/beat").then(() => world.clock.setTimeout(beat, 1_000))
+    }
+    world.clock.setTimeout(beat, 1_000)
+    await bench.passes(3 * MINUTE)
+    expect([beats, world.clock.now() - FAKE_START]).toEqual([[1_000, 61_000, 121_000], 3 * MINUTE])
+  })
+
   test("until reads once at rest and moves straight to the next timer while the fact does not hold; with no timer left in its span it fails naming what it saw last", async () => {
     const fake = fakeWorld(FAKE_START)
-    const bench = resting(fake.clock, fake.clock.advance)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
     const world = bench.world(fake.world)
     let rung = 0
     const ring = (): void => {
