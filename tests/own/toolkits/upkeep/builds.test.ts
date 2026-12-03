@@ -27,6 +27,8 @@ const ANSWERS = [
 
 const TOO_LONG = "the ticket's file is 41000 characters, over the 40000 a Builder's brief carries: shorten it"
 
+const BOARD_READS_A_MINUTE_ON = MINUTE
+
 const NO_ROLE = "no role is called upkeep-builder: you can start builder, fixer, gardener, reviewer or upkeep"
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer))
@@ -117,8 +119,8 @@ describe("the work on a ticket, derived from facts and from what is true now", (
   test("starts Tend refused count for nothing against the ticket, which stays under Ready, and for an hour the first Ready row says Tend would not start a Builder, with its words", async () => {
     const d = await desk(served())
     await d.refusedStart(SENSOR, 1, NO_ROLE, "tend", 40 * 60_000)
-    await d.refusedStart(SENSOR, 2, NO_ROLE, "tend", 12 * 60_000)
     await d.refusedStart(SANDED, 1, NO_ROLE, "tend", 30 * 60_000)
+    await d.refusedStart(SENSOR, 2, NO_ROLE, "tend", 12 * MINUTE - BOARD_READS_A_MINUTE_ON)
     const rows = await d.rows()
     const ready = rows.filter((row) => row.group === "Ready").map((row) => [row.title, row.word])
     expect(ready).toEqual([
