@@ -675,7 +675,22 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return { kind: "moved", from }
     })
 
-  const fetchHeld = async (): Promise<{ readonly kind: "uncloned" }> => ({ kind: "uncloned" })
+  const fetchHeld = (remote: Remote, signal: AbortSignal, started: () => void): Promise<{ readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault> =>
+    serially(async () => {
+      signal.throwIfAborted()
+      started()
+      const again = parseRemote(remote)
+      if (typeof again !== "string") return refusedBy(`${remote} is not a remote git can be handed`)
+      const clone = cloneOf(again)
+      const record = await readRecord(clone)
+      if (record === null || (await files.kind(`${clone}/HEAD`)).kind === "missing") return { kind: "uncloned" }
+      if ("kind" in record) return record
+      const now = await pinned(clone, record, signal)
+      if ("kind" in now) return now
+      await settle(clone, now.origin)
+      const unfetched = await fetch(clone, now.origin, signal)
+      return unfetched === null ? { kind: "fetched" } : unfetched
+    })
 
   return { ensure, fetchHeld, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, move, read, readings, unread }
 }

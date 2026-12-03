@@ -172,7 +172,17 @@ export const fakeRepo = (): FakeRepo => {
       return found === undefined ? null : { commit: found.tip, changed: found.dirty }
     },
 
-    fetchHeld: async () => ({ kind: "uncloned" }),
+    fetchHeld: async (remote, signal, started) => {
+      await stalled.get(remote)?.until
+      given(signal)
+      started()
+      const found = [...clones.values()].find((local) => local.remote === remote)
+      if (found === undefined) return { kind: "uncloned" }
+      const reached = upstream(remote)
+      if (reached === null) return unreachable(remote)
+      found.fetched = new Map(reached.refs)
+      return { kind: "fetched" }
+    },
     ensure: async (remote, signal) => {
       await stalled.get(remote)?.until
       given(signal)
