@@ -5,15 +5,21 @@ import { mainRead } from "./backlog"
 import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_CHARS, NEXT_AT_MOST, PATH_CHARS, QUESTION_CHARS, REASON_CHARS } from "./bounds"
 import { drop, keptAll, link, moved, type Changed, type Kept } from "./facts"
 import { waitsOn } from "./moves"
-import { NO_WORK } from "./work"
+import { buildsKept, madeFirst, type Builds } from "./builds"
+import { NO_WORK, seatedOf, type Work } from "./work"
 import { troublesKept, type Trouble } from "./reports"
-import { titleOf, type Seen } from "./shown"
+import { titleOf, workedOf, type Seen, type Worked } from "./shown"
 import { writtenOf, type Read } from "./written"
 import {
   answersWords,
   ASK_ASSUMES,
   ASK_CONTEXT,
   ASKED,
+  FIRST_IS_HIS,
+  firstWords,
+  HELD_WAITS,
+  notReadyWords,
+  spentWaitsWords,
   askHoldsUpWords,
   askOpenWords,
   blankWords,
@@ -60,7 +66,7 @@ const keyWrong = (key: string): string | null => textWrong("trouble key", key, K
 
 const pathWrong = (field: string, path: string): string | null => textWrong(field, path, PATH_CHARS)
 
-type Desk = { readonly seen: readonly Seen[]; readonly asked: Asked; readonly troubles: readonly Trouble[]; readonly kept: readonly Kept[] }
+type Desk = { readonly seen: readonly Seen[]; readonly asked: Asked; readonly troubles: readonly Trouble[]; readonly kept: readonly Kept[]; readonly worked: Worked }
 
 type DeskRead = { readonly kind: "desk"; readonly desk: Desk } | { readonly kind: "refused"; readonly why: string }
 
@@ -70,7 +76,8 @@ const deskOf = async (tend: Tend): Promise<DeskRead> => {
     (error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const,
   )
   if (main.kind === "refused") return main
-  return { kind: "desk", desk: { seen: main.seen, asked: asksOf(tend), troubles: await troublesKept(tend.store), kept: await keptAll(tend.store) } }
+  const builds: Builds = await buildsKept(tend.store)
+  return { kind: "desk", desk: { seen: main.seen, asked: asksOf(tend), troubles: await troublesKept(tend.store), kept: await keptAll(tend.store), worked: workedOf(builds, seatedOf(tend)) } }
 }
 
 const seenAt = (desk: Desk, path: string): Seen | null => {
@@ -111,31 +118,48 @@ const troubleItem = (desk: Desk, trouble: Trouble): Item | null => {
   }
 }
 
-type KeeperKind = keyof typeof KEEPER_WAITS
+type KeeperKind = keyof typeof KEEPER_WAITS | "held" | "spent"
 
-const RANKS: { readonly [Kind in KeeperKind]: number } = { "needs-triage": 1, named: 2, unreadable: 3, "needs-info": 4, "in-review": 4 }
+const RANKS: { readonly [Kind in KeeperKind]: number } = { "needs-triage": 1, held: 2, spent: 2, named: 3, unreadable: 4, "needs-info": 5, "in-review": 5, "before the pass": 6 }
 
-const keeperKindOf = (read: Read, named: number | null): KeeperKind | null => {
+const workKindOf = (work: Work): KeeperKind | null => {
+  if (work.kind === "held" || work.kind === "spent" || work.kind === "before the pass") return work.kind
+  return null
+}
+
+const keeperKindOf = (read: Read, named: number | null, work: Work): KeeperKind | null => {
   if (read.kind === "unreadable") return "unreadable"
   const written = read.written
   if (written === "in-review") return named === null ? "in-review" : "named"
+  if (written === "ready-for-agent") return workKindOf(work)
   return written === "needs-triage" || written === "needs-info" ? written : null
 }
+
+const waitsWords = (kind: KeeperKind, work: Work): string => {
+  if (kind === "spent") return spentWaitsWords(work.kind === "spent" ? work.why : null)
+  return kind === "held" ? HELD_WAITS : KEEPER_WAITS[kind]
+}
+
+const markOf = (path: string, kind: KeeperKind, blob: string): string => (kind === "held" || kind === "spent" ? `ticket:${path}:${kind}:${blob}` : `ticket:${path}:${kind}`)
+
+const builderSaid = (work: Work): { readonly [field: string]: Json } => (work.kind === "held" ? { fromItsBuilder: work.reason } : {})
 
 const linkedCount = (desk: Desk, path: string): number => desk.kept.filter((one) => linkedTo(one) === path).length
 
 const ticketItem = (desk: Desk, one: Seen): Item | null => {
   const path = one.ticket.path
   const read = writtenOf(one.ticket.header.status)
-  const waits = waitsOn(read, desk.asked(path), NO_WORK)
+  const work = desk.worked(one.ticket)
+  const waits = waitsOn(read, desk.asked(path), work)
   if (waits !== "keeper" && waits !== "unreadable") return null
-  const kind = keeperKindOf(read, one.named)
+  const kind = keeperKindOf(read, one.named, work)
   if (kind === null) return null
   return {
     rank: RANKS[kind],
     order: `${one.ticket.header.created === null ? "9999" : one.ticket.header.created}${path}`,
-    mark: `ticket:${path}:${kind}`,
+    mark: markOf(path, kind, one.ticket.blob),
     json: {
+      ...builderSaid(work),
       kind: "ticket",
       ticket: path,
       title: titleOf(one.ticket),
@@ -143,7 +167,7 @@ const ticketItem = (desk: Desk, one: Seen): Item | null => {
       created: one.ticket.header.created,
       troubles: linkedCount(desk, path),
       namedByCommitAt: one.named === null ? null : new Date(one.named * 1000).toISOString(),
-      waits: KEEPER_WAITS[kind],
+      waits: waitsWords(kind, work),
     },
   }
 }
@@ -269,4 +293,19 @@ export const dropTrouble = async (tend: Tend, input: { readonly trouble: string;
   const linked = linkedTo(factAt(desk, trouble.key))
   if (linked !== null) return refused("invalid", droppedLinkedWords(titleAt(desk, linked)))
   return keptOr(await drop(tend.store, trouble.key, input.why), desk, done("dropped", DROPPED), droppedLinkedWords)
+}
+
+export const first = async (tend: Tend, input: { readonly ticket: string }): Promise<Answer> => {
+  const wrong = pathWrong("ticket", input.ticket)
+  if (wrong !== null) return refused("invalid", wrong)
+  if (tend.caller.kind !== "person" || input.ticket !== "") return refused("denied", FIRST_IS_HIS)
+  const read = await deskOf(tend)
+  if (read.kind === "refused") return refused("unreachable", read.why)
+  const desk = read.desk
+  const found = seenAt(desk, input.ticket)
+  if (found === null) return refused("invalid", notOnMainWords(input.ticket))
+  const title = titleOf(found.ticket)
+  if (waitsOn(writtenOf(found.ticket.header.status), desk.asked(input.ticket), desk.worked(found.ticket)) !== "ready") return refused("invalid", notReadyWords(title))
+  const written = await madeFirst(tend.store, input.ticket, tend.world.clock.now())
+  return written.kind === "closed" ? refused("unreachable", NOTHING_KEPT) : done("first", firstWords(title))
 }

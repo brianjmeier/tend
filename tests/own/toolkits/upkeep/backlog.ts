@@ -3,10 +3,14 @@ import { decodeWith, dict, getTendy, GITHUB, githubRepositoryOf, handedOn, list,
 import { COMMIT_CHARS, PATH_CHARS } from "./bounds"
 import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
 import { asksOf } from "./asked"
-import { boardOf, carriedOnce, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
+import { buildsKept } from "./builds"
+import { boardOf, carriedOnce, workedOf, type Fetch, type Linked, type Seen, type Ticket } from "./shown"
+import { seatedOf } from "./work"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
+
+export const KEEPERS_PASS = "2026-12-03T08:39:55Z"
 
 const TICKET = /^backlog\/([^/]+)\/issues\/\d[^/]*\.md$/
 
@@ -35,6 +39,7 @@ type Kept = {
   readonly files: readonly File[]
   readonly readme: Readme
   readonly named: Readonly<Record<string, number>>
+  readonly passed: readonly string[]
 }
 
 const header = struct<Header>({ id: nullable(text), title: nullable(text), status: nullable(text), created: nullable(text) })
@@ -46,6 +51,7 @@ const kept = struct<Kept>({
   files: list(struct<File>({ path: text, blob: text })),
   readme: struct<Readme>({ blob: nullable(text), order: list(text) }),
   named: dict(text, whole),
+  passed: list(text),
 })
 
 const keptOf = async (tend: Tend): Promise<Kept | null> => {
@@ -176,14 +182,20 @@ const headersFresh = async (tend: Tend, checkout: string, files: readonly File[]
   return { folders, readme: readmeAt(readmeBlob, readme, texts) }
 }
 
-const ticketsOf = (files: readonly File[], folders: Folders, readme: Readme): readonly Ticket[] => {
+const ticketsOf = (files: readonly File[], folders: Folders, readme: Readme, passed: readonly string[]): readonly Ticket[] => {
   const order = new Map(readme.order.map((path, at) => [path, at]))
+  const changed = new Set(passed)
   return files.flatMap((file) => {
     const folder = folderOf(file.path)
     const found = headerIn(folders, file)
     const place = order.get(file.path)
-    return folder === null || found === null ? [] : [{ path: file.path, folder, header: found, order: place === undefined ? null : place }]
+    return folder === null || found === null ? [] : [{ path: file.path, folder, header: found, order: place === undefined ? null : place, blob: file.blob, passed: changed.has(file.path) }]
   })
+}
+
+const passedOf = async (tend: Tend, checkout: string, head: string): Promise<readonly string[]> => {
+  const log = await gitText(tend, checkout, ["log", head, `--since=${KEEPERS_PASS}`, "--format=", "--name-only", "--", "backlog"], "log")
+  return [...new Set(log.split("\n").filter((line) => folderOf(line) !== null))]
 }
 
 const RECORD = "\x1e"
@@ -229,8 +241,9 @@ const isInReview = (ticket: Ticket): boolean => {
 const keptFresh = async (tend: Tend, checkout: string, head: string, was: Kept | null): Promise<{ readonly kept: Kept; readonly folders: Folders }> => {
   const files = filesIn(await gitText(tend, checkout, ["ls-tree", "-r", "-z", head, "--", "backlog"], "ls-tree"))
   const fresh = await headersFresh(tend, checkout, files, was === null ? NO_README : was.readme)
-  const tickets = ticketsOf(files, fresh.folders, fresh.readme)
-  const now: Kept = { head, files, readme: fresh.readme, named: await namedOf(tend, checkout, head, tickets) }
+  const passed = await passedOf(tend, checkout, head)
+  const tickets = ticketsOf(files, fresh.folders, fresh.readme, passed)
+  const now: Kept = { head, files, readme: fresh.readme, named: await namedOf(tend, checkout, head, tickets), passed }
   await tend.store.put(MAIN_KEY, now)
   return { kept: now, folders: fresh.folders }
 }
@@ -301,12 +314,12 @@ export const mainRead = async (tend: Tend): Promise<MainRead> => {
   const head = new TextDecoder().decode(resolved.stdout).trim()
   const was = await keptOf(tend)
   const read = was !== null && was.head === head ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, was)
-  return { head, seen: ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket) })) }
+  return { head, seen: ticketsOf(read.kept.files, read.folders, read.kept.readme, read.kept.passed).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket) })) }
 }
 
 export const lastRead = async (tend: Tend): Promise<readonly Ticket[]> => {
   const was = await keptOf(tend)
-  return was === null ? [] : ticketsOf(was.files, await keptFolders(tend, was.files), was.readme)
+  return was === null ? [] : ticketsOf(was.files, await keptFolders(tend, was.files), was.readme, was.passed)
 }
 
 export const backlogOf = async (tend: Tend): Promise<Json> => {
@@ -314,5 +327,6 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const now = tend.world.clock.now()
   const fetch = await fetchOf(tend, now)
   const read = await mainRead(tend)
-  return boardOf(read.seen, asksOf(tend), now, linkOf(tend, read.head), fetch)
+  const builds = await buildsKept(tend.store)
+  return boardOf(read.seen, asksOf(tend), workedOf(builds, seatedOf(tend)), builds, now, linkOf(tend, read.head), fetch)
 }

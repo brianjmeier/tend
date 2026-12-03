@@ -1,6 +1,8 @@
-import { defineRole, defineToolkit, done, getTendy, type Json, type Output, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, getTendy, type Json, type Output, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
+import { KEEPERS_PASS } from "./backlog"
+import { FACT_PREFIXES } from "./builds"
 import upkeep from "./index"
 
 export type Invented = { readonly path: string; readonly id: string | null; readonly status: string | null; readonly created: string; readonly title: string; readonly landed: string | null; readonly first: "fields" | "title" }
@@ -59,14 +61,16 @@ export const textOf = (one: Invented): string => {
 
 export const readmeText = (paths: readonly string[]): string => `# Backlog\n\n| Ticket | Type | Status |\n| --- | --- | --- |\n${paths.map((path) => `| [A ticket](${path.slice("backlog/".length)}) | task | open |`).join("\n")}\n`
 
-const blobOf = (text: string): string => {
+export const blobOf = (text: string): string => {
   const hashed = Bun.hash.wyhash(text).toString(16).padStart(16, "0")
   return `${hashed}${hashed}${hashed}`.slice(0, 40)
 }
 
-export type Repository = { readonly head: string; readonly files: ReadonlyMap<string, string> }
+export type Repository = { readonly head: string; readonly files: ReadonlyMap<string, string>; readonly before: readonly string[] }
 
-export const repositoryOf = (head: string, tickets: readonly Invented[], order: readonly string[]): Repository => ({ head, files: new Map([["backlog/README.md", readmeText(order)], ...tickets.map((one) => [one.path, textOf(one)] as const)]) })
+export const repositoryOf = (head: string, tickets: readonly Invented[], order: readonly string[]): Repository => ({ head, files: new Map([["backlog/README.md", readmeText(order)], ...tickets.map((one) => [one.path, textOf(one)] as const)]), before: [] })
+
+export const blobAt = (repository: Repository, path: string): string => blobOf(repository.files.get(path) ?? "")
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -91,20 +95,47 @@ export type Row = { readonly id: string; readonly reference: string | null; read
 
 export type Board = { readonly from: string; readonly groups: readonly { readonly name: string; readonly waits: boolean }[]; readonly items: readonly Row[] }
 
+export const BUILDER = defineRole({ id: "upkeep-builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-3", offeredFirst: false })
+
 export const REPORTER = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
 
-const FACT = "trouble:"
+const FACTS = ["trouble:", ...FACT_PREFIXES]
 
 const factsIn = async (tend: Tend): Promise<Json> => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(FACT))
+  const keys = (await tend.store.keys()).filter((key) => FACTS.some((prefix) => key.startsWith(prefix)))
   return Object.fromEntries(await Promise.all(keys.map(async (key) => [key, await tend.store.get(key)] as const)))
 }
 
 const PEEK_SAYS = "Answers what Upkeep keeps, for a test."
 
-export const peeking = { ...upkeep, tools: { ...upkeep.tools, peek: { says: PEEK_SAYS, input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) } } }
+const SEED_SAYS = "Keeps a fact as a test seeds it."
 
-const CALLED = ["upkeep.next", "upkeep.waiting", "upkeep.ticket", "upkeep.join", "upkeep.ask", "upkeep.drop"] as const
+const SEAT_SAYS = "Starts a Builder holding Upkeep's part builder, for a test."
+
+const seated = async (tend: Tend, name: string): Promise<Json> => {
+  const started = await tend.startHanded({ role: "upkeep-builder", parent: actsFor(tend.caller), name, brief: "Build the motion sensor.", machine: null, route: null, once: null, from: "brief" }, ["builder"])
+  return started.kind === "done" ? (started.done["started"] ?? null) : null
+}
+
+export const peeking = {
+  ...upkeep,
+  tools: {
+    ...upkeep.tools,
+    peek: { says: PEEK_SAYS, input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) },
+    seed: { says: SEED_SAYS, input: { key: "string", value: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => done("seeded", (await tend.store.put(input.key, JSON.parse(input.value))).kind) },
+    seat: { says: SEAT_SAYS, input: { name: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly name: string }) => done("seated", await seated(tend, input.name)) },
+  },
+}
+
+const CALLED: readonly (readonly [string, Json])[] = [
+  ["upkeep.next", {}],
+  ["upkeep.waiting", {}],
+  ["upkeep.ticket", {}],
+  ["upkeep.join", {}],
+  ["upkeep.ask", {}],
+  ["upkeep.drop", {}],
+  ["upkeep.first", { ticket: "backlog/shelf-lights/issues/20-motion-sensor.md" }],
+]
 
 export const shed = defineToolkit({
   id: "shed",
@@ -113,7 +144,7 @@ export const shed = defineToolkit({
   secrets: [],
   tools: {},
   listens: [],
-  publishes: { calls: { shape: "list", every: 60_000, read: async (tend) => ({ items: await Promise.all(CALLED.map(async (call) => (await tend.call(call, {})).kind)) }) } },
+  publishes: { calls: { shape: "list", every: 60_000, read: async (tend) => ({ items: await Promise.all(CALLED.map(async ([call, input]) => (await tend.call(call, input)).kind)) }) } },
   base: true,
   supervises: null,
   parts: {},
@@ -123,7 +154,7 @@ export const shed = defineToolkit({
 })
 
 export const planted = () => {
-  const g: Garden = garden({ toolkits: [peeking, shed], roles: [KEEPER, REPORTER] })
+  const g: Garden = garden({ toolkits: [peeking, shed], roles: [KEEPER, REPORTER, BUILDER] })
   const keeper = idOf(g.wear("upkeep"))
   const checkout = `/worktrees/${keeper}`
   g.choose("repository", SHED)
@@ -136,6 +167,7 @@ export const planted = () => {
     g.world.processes.scriptArgs("git", at(["ls-tree"]), { kind: "ends", output: said(blobs.map((one) => `100644 blob ${one.blob}\t${one.path}\0`).join("")) })
     g.world.processes.scriptArgs("git", at(["cat-file"]), { kind: "ends", output: said(blobs.map((one) => `${one.blob} blob ${bytes(one.text).length}\n${one.text}\n`).join("")) })
     g.world.processes.scriptArgs("git", at(["log", repository.head]), { kind: "ends", output: said(commits.map((one) => `\x1e${seconds(one.at)}\x1f${one.message}\n`).join("")) })
+    g.world.processes.scriptArgs("git", at(["log", repository.head, `--since=${KEEPERS_PASS}`]), { kind: "ends", output: said(blobs.filter((one) => !repository.before.includes(one.path)).map((one) => `\n${one.path}\n`).join("")) })
     return new Map(blobs.map((one) => [one.blob, one.path]))
   }
   const serve = (repository: Repository, commits: readonly Commit[]) => serveAt(checkout, repository, commits)

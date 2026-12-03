@@ -1,9 +1,10 @@
-import type { Json } from "tend"
+import type { Json, TendyId } from "tend"
 
 import { groupIn, type Header } from "./parse"
 import type { Asked } from "./asked"
 import { waitsOn, type AskSeen } from "./moves"
-import { NO_WORK } from "./work"
+import { firstAt, type Builds } from "./builds"
+import { workOf, type Seated, type Work } from "./work"
 import { writtenOf, type Read } from "./written"
 
 export type Shown = "waits on you" | "being built" | "ready" | "filed" | "done" | "dropped"
@@ -16,13 +17,13 @@ const ORDER: readonly Listed[] = ["waits on you", "being built", "ready", "filed
 
 export const DONE_SHOWN = 10
 
-export type Ticket = { readonly path: string; readonly folder: string; readonly header: Header; readonly order: number | null }
+export type Ticket = { readonly path: string; readonly folder: string; readonly header: Header; readonly order: number | null; readonly blob: string; readonly passed: boolean }
 
 export type Seen = { readonly ticket: Ticket; readonly named: number | null }
 
 type Tone = "plain" | "ok" | "warn" | "waits"
 
-type Placed = { readonly shown: Shown; readonly word: string | null; readonly tone: Tone }
+type Placed = { readonly shown: Shown; readonly word: string | null; readonly tone: Tone; readonly opens: TendyId | null }
 
 const DAY_MS = 86_400_000
 
@@ -45,22 +46,52 @@ const filedWords = (created: string | null, now: number): string => {
   return days === 1 ? "filed yesterday" : `filed ${days} days ago`
 }
 
-const keeperPlace = (read: Read, named: number | null, now: number): Placed => {
-  if (read.kind === "unreadable") return { shown: "filed", word: "Its status cannot be read", tone: "warn" }
-  if (read.written === "needs-info") return { shown: "filed", word: "Needs facts first", tone: "plain" }
-  if (read.written === "in-review" && named !== null) return { shown: "filed", word: `Landed ${timeAgo(named * 1000, now)}, waits to be confirmed`, tone: "ok" }
-  if (read.written === "in-review") return { shown: "filed", word: "Built, not landed; the keeper settles it", tone: "plain" }
-  return { shown: "filed", word: "Not looked at yet", tone: "plain" }
+const forTime = (ms: number): string => {
+  if (ms < HOUR_MS) return `${Math.max(1, Math.floor(ms / MINUTE_MS))} min`
+  if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)} h`
+  const days = Math.floor(ms / DAY_MS)
+  return days === 1 ? "1 day" : `${days} days`
 }
 
-const closedPlace = (read: Read): Placed => (read.kind === "written" && read.written === "wontfix" ? { shown: "dropped", word: null, tone: "plain" } : { shown: "done", word: null, tone: "plain" })
+export const buildsWords = (name: string, since: number, now: number): string => `${name} builds it · ${forTime(Math.max(0, now - since))}`
 
-export const placed = (seen: Seen, ask: AskSeen, now: number): Placed => {
+export const heldWords = (reason: string): string => `Held: ${reason}`
+
+export const SPENT = "Two Builders ended without landing it"
+
+export const spentWords = (why: string | null): string => (why === null ? SPENT : `Tend would not start its Builder: ${why}`)
+
+export const BEFORE_THE_PASS = "Ready since before the keeper's pass"
+
+export const BUILT_NEXT = "Built next, when a Builder is free"
+
+export const NO_BUILDER = "No Builder on it yet"
+
+const workPlace = (work: Work, now: number): Placed => {
+  if (work.kind === "building") return { shown: "being built", word: buildsWords(work.name, work.since, now), tone: "ok", opens: work.tendy }
+  if (work.kind === "held") return { shown: "filed", word: heldWords(work.reason), tone: "warn", opens: null }
+  if (work.kind === "spent") return { shown: "filed", word: spentWords(work.why), tone: "warn", opens: null }
+  if (work.kind === "before the pass") return { shown: "filed", word: BEFORE_THE_PASS, tone: "plain", opens: null }
+  return { shown: "ready", word: NO_BUILDER, tone: "plain", opens: null }
+}
+
+const keeperPlace = (read: Read, named: number | null, now: number): Placed => {
+  if (read.kind === "unreadable") return { shown: "filed", word: "Its status cannot be read", tone: "warn", opens: null }
+  if (read.written === "needs-info") return { shown: "filed", word: "Needs facts first", tone: "plain", opens: null }
+  if (read.written === "in-review" && named !== null) return { shown: "filed", word: `Landed ${timeAgo(named * 1000, now)}, waits to be confirmed`, tone: "ok", opens: null }
+  if (read.written === "in-review") return { shown: "filed", word: "Built, not landed; the keeper settles it", tone: "plain", opens: null }
+  return { shown: "filed", word: "Not looked at yet", tone: "plain", opens: null }
+}
+
+const closedPlace = (read: Read): Placed => (read.kind === "written" && read.written === "wontfix" ? { shown: "dropped", word: null, tone: "plain", opens: null } : { shown: "done", word: null, tone: "plain", opens: null })
+
+export const placed = (seen: Seen, ask: AskSeen, work: Work, first: number | null, now: number): Placed => {
   const read = writtenOf(seen.ticket.header.status)
-  const waits = waitsOn(read, ask, NO_WORK)
-  if (waits === "him") return { shown: "waits on you", word: ask === "open" ? "Waits on your answer" : "Yours to do", tone: "waits" }
-  if (waits === "ready") return { shown: "ready", word: "No Builder on it yet", tone: "plain" }
+  const waits = waitsOn(read, ask, work)
+  if (waits === "him") return { shown: "waits on you", word: ask === "open" ? "Waits on your answer" : "Yours to do", tone: "waits", opens: null }
+  if (waits === "ready") return { shown: "ready", word: first === null ? NO_BUILDER : BUILT_NEXT, tone: "plain", opens: null }
   if (waits === "closed") return closedPlace(read)
+  if (read.kind === "written" && read.written === "ready-for-agent") return workPlace(work, now)
   return keeperPlace(read, seen.named, now)
 }
 
@@ -96,7 +127,7 @@ const inOrder = (left: Seen, right: Seen): number => {
 
 const newestFirst = (left: Seen, right: Seen): number => dayOr(right.ticket.header.created, "").localeCompare(dayOr(left.ticket.header.created, "")) || left.ticket.path.localeCompare(right.ticket.path)
 
-type Row = { readonly seen: Seen; readonly at: Placed }
+type Row = { readonly seen: Seen; readonly at: Placed; readonly first: number | null }
 
 type Grouped = { readonly row: Row; readonly shown: Listed }
 
@@ -117,6 +148,16 @@ const fetchWords = (fetch: Fetch, now: number): string => {
   return `main could not be fetched; shown as fetched ${fetchedAgo(fetch.good, now)}`
 }
 
+export const FIRST_PRESS = "Build it next"
+
+export const FIRST_ASK_SAYS = "It goes to the front of Ready, and the next Builder free builds it."
+
+export const firstAskWords = (title: string): string => `Build ${title} next?`
+
+const pressOf = (_row: Row, _shown: Listed): Json => null
+
+const rowAsksOf = (_row: Row, _shown: Listed): Json => null
+
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: ReadonlySet<string>): readonly Json[] =>
   grouped.map(({ row, shown }) => ({
     id: keyOf(row.seen.ticket, once),
@@ -125,11 +166,11 @@ const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: Re
     end: endOf(row.seen.ticket, now),
     word: row.at.word,
     tone: row.at.tone,
-    press: null,
+    press: pressOf(row, shown),
     also: null,
     address: link(row.seen.ticket.path),
-    opens: null,
-    asks: null,
+    opens: row.at.opens,
+    asks: rowAsksOf(row, shown),
     group: GROUPS[shown],
     tags: [],
     progress: null,
@@ -146,11 +187,34 @@ const endOf = (ticket: Ticket, now: number): string => [folderWords(ticket.folde
 
 const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.filter((row) => row.at.shown === shown)
 
-export const boardOf = (seen: readonly Seen[], asked: Asked, now: number, link: Linked, fetch: Fetch): Json => {
-  const rows = [...seen].sort(inOrder).map((one) => ({ seen: one, at: placed(one, asked(one.ticket.path), now) }))
+export type Worked = (ticket: Ticket) => Work
+
+export const workedOf = (_builds: Builds, _seated: Seated): Worked => () => ({ kind: "none" })
+
+const firstThen = (left: Row, right: Row): number => {
+  if (left.first !== null && right.first !== null) return right.first - left.first
+  if (left.first !== null || right.first !== null) return left.first === null ? 1 : -1
+  return inOrder(left.seen, right.seen)
+}
+
+const rowsIn = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number): readonly Row[] =>
+  [...seen].sort(inOrder).map((one) => {
+    const first = firstAt(builds, "")
+    const at = placed(one, asked(one.ticket.path), worked(one.ticket), first, now)
+    return { seen: one, at, first: at.shown === "ready" ? first : null }
+  })
+
+export const readyInOrder = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number): readonly Seen[] => [...ofShown(rowsIn(seen, asked, worked, builds, now), "ready")].sort(firstThen).map((row) => row.seen)
+
+export const boardOf = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number, link: Linked, fetch: Fetch): Json => {
+  const rows = rowsIn(seen, asked, worked, builds, now)
   const done = ofShown(rows, "done")
   const latest = [...done].sort((left, right) => newestFirst(left.seen, right.seen)).slice(0, DONE_SHOWN)
-  const shownRows = ORDER.flatMap((shown) => (shown === "done" ? latest : ofShown(rows, shown)).map((row) => ({ row, shown })))
+  const inGroup = (shown: Listed): readonly Row[] => {
+    if (shown === "done") return latest
+    return shown === "ready" ? [...ofShown(rows, shown)].sort(firstThen) : ofShown(rows, shown)
+  }
+  const shownRows = ORDER.flatMap((shown) => inGroup(shown).map((row) => ({ row, shown })))
   return {
     from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),

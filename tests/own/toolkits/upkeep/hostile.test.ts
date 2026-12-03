@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Json } from "tend"
 
 import { boardOf, folderWords } from "./shown"
+import { NO_BUILDS } from "./builds"
+import { NO_WORK } from "./work"
 import { EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
 import { planted, README_ORDER, repositoryOf, TICKETS } from "./fixtures"
 import { foldWords, masked } from "./fold"
@@ -56,9 +58,9 @@ describe("every parser and pattern in Upkeep reads 200,000 characters of every h
     expect(folded).toHaveLength(847)
   }, ASKED)
 
-  test("a board drawn from tickets whose path, folder, title and status are each a hostile run", () => {
-    const seen = shapes(LONG / 10).map((shape) => ({ ticket: { path: `backlog/${shape}/issues/1${shape}.md`, folder: `${shape}-2026-01-01`, header: { id: shape, title: null, status: shape, created: null }, order: null }, named: null }))
-    expect((boardOf(seen, () => "not open", NOW, () => null, { kind: "fetched", good: NOW, why: null }) as { readonly items: readonly unknown[] }).items.length).toBeGreaterThan(0)
+  test("a board drawn from tickets whose path, folder, title, status and a Builder's reason for holding are each a hostile run", () => {
+    const seen = shapes(LONG / 10).map((shape) => ({ ticket: { path: `backlog/${shape}/issues/1${shape}.md`, folder: `${shape}-2026-01-01`, header: { id: shape, title: null, status: shape, created: null }, order: null, blob: shape, passed: true }, named: null }))
+    expect((boardOf(seen, () => "not open", (ticket) => (ticket.path.length % 2 === 0 ? NO_WORK : { kind: "held", reason: ticket.blob }), NO_BUILDS, NOW, () => null, { kind: "fetched", good: NOW, why: null }) as { readonly items: readonly unknown[] }).items.length).toBeGreaterThan(0)
   }, ASKED)
 })
 
@@ -73,7 +75,7 @@ describe("the backlog read through git, with a hostile path, ticket and commit",
           ["backlog/f/issues/01-a.md", `ID: F-01\nStatus: in-review\nCreated: 2026-01-01\nID: ${shape}\n# ${shape}`],
           [`backlog/f/issues/1${runOf(run, 1_000)}${end}.md`, shape],
         ])
-        planting.serve({ head: "0123456789abcdef0123456789abcdef01234567", files }, [{ at: "2026-01-05T09:00:00Z", message: `F-01 ${shape}` }])
+        planting.serve({ head: "0123456789abcdef0123456789abcdef01234567", files, before: [] }, [{ at: "2026-01-05T09:00:00Z", message: `F-01 ${shape}` }])
         return (await planting.board()).items.length
       }),
     )
@@ -96,6 +98,7 @@ const hostileCalls = (shape: string): readonly (readonly [string, Json])[] => [
   ["upkeep.ask", { ticket: SENSOR, question: "Which leg?", answers: [ANSWER, { label: "x", consequence: shape }] }],
   ["upkeep.drop", { trouble: shape, why: "x" }],
   ["upkeep.drop", { trouble: "k", why: shape }],
+  ["upkeep.first", { ticket: shape }],
 ]
 
 const OVER = /, over the \d+ Upkeep keeps/

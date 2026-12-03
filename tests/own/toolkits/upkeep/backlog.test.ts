@@ -5,6 +5,8 @@ import { garden } from "tend/testing"
 
 import { NO_CHECKOUT, mainUnreadWords } from "./backlog"
 import { boardOf, type Fetch } from "./shown"
+import { NO_BUILDS } from "./builds"
+import { NO_WORK } from "./work"
 import { failedWith, idOf, planted, README_ORDER, repositoryOf, TICKETS, textOf, type Board, type Commit } from "./fixtures"
 import upkeep from "./index"
 
@@ -83,7 +85,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const planting = planted()
     const repository = repositoryOf(HEAD, TICKETS, README_ORDER)
     const files = new Map([...repository.files, ["backlog/moss-bench/issues/agent-rules.md", "# Rules for every agent on the bench\n\nRead the plan first.\n"], ["backlog/moss-bench/issues/04a-a-second-coat.md", "# A second coat of oil\n\nStatus: ready-for-agent\nCreated: 2026-01-02\n"]])
-    planting.serve({ head: HEAD, files }, NAMING)
+    planting.serve({ head: HEAD, files, before: [] }, NAMING)
     const board = await planting.board()
     expect([board.from, board.items.some((row) => row.title.startsWith("Rules for every agent")), board.items.find((row) => row.title === "A second coat of oil")?.group]).toEqual(["main, fetched 1 min ago · 33 tickets · 13 done · 2 dropped", false, "Ready"])
   })
@@ -95,13 +97,14 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     expect(board.items.filter((row) => row.reference !== null)).toEqual([])
   })
 
-  test("it reads origin/main as last fetched and names commits that change more than the backlog, and runs nothing more before the next read", async () => {
+  test("it reads origin/main as last fetched, which tickets changed since the keeper's pass, and names commits that change more than the backlog, and runs nothing more before the next read", async () => {
     const { board, ran } = served()
     await board()
-    expect(ran().slice(0, 5)).toEqual([
+    expect(ran().slice(0, 6)).toEqual([
       ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
       ["ls-tree", "-r", "-z", HEAD, "--", "backlog"],
       ["cat-file", "--batch"],
+      ["log", HEAD, "--since=2026-12-03T08:39:55Z", "--format=", "--name-only", "--", "backlog"],
       ["log", HEAD, "--since=2025-12-22T00:00:00Z", "--format=\x1e%ct\x1f%B", "--", ".", ":(exclude)backlog"],
       ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
     ])
@@ -205,7 +208,7 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
 
   test("the head's words follow the kind of answer: fetched, failed with or without a good fetch before, fetched on another machine, or refused", () => {
     const now = Date.parse("2026-01-05T09:00:00Z")
-    const head = (fetch: Fetch) => (boardOf([], () => "not open", now, () => null, fetch) as { readonly from: string }).from
+    const head = (fetch: Fetch) => (boardOf([], () => "not open", () => NO_WORK, NO_BUILDS, now, () => null, fetch) as { readonly from: string }).from
     expect([
       head({ kind: "fetched", good: now - 3 * 60_000, why: null }),
       head({ kind: "not fetched", good: now - 7 * 60_000, why: "the repository's remote could not be reached" }),
