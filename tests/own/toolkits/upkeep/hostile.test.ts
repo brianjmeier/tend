@@ -41,8 +41,8 @@ describe("every parser and pattern in Upkeep reads 200,000 characters of every h
     expect(each(["", "](", "[a](", "](x/issues/", "](x/issues/1"], readmeOrder)).toBe(385)
   }, ASKED)
 
-  test("a status's spelling and a folder's words", () => {
-    expect(each(["", "done (", "doing — "], writtenOf) + each(["", "a-", "a-2026-01-01"], folderWords)).toBe(462)
+  test("a status and a folder's words", () => {
+    expect(each(["", "done", "ready-for-agent"], writtenOf) + each(["", "a-", "a-2026-01-01"], folderWords)).toBe(462)
   }, ASKED)
 
   test("a refusal's masked words, after a time and an id", () => {

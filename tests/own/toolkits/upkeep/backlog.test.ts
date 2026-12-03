@@ -51,7 +51,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     ])
   })
 
-  test("Ready is in the README's order, then the oldest first, whatever words follow its status in brackets", async () => {
+  test("Ready is in the README's order, then the oldest first", async () => {
     expect(inGroup(await served().board(), "Ready").map(([id]) => id)).toEqual(["ticket:SHL-20", "ticket:SHL-21", "ticket:MOS-06", "ticket:MOS-05"])
   })
 
