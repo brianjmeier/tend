@@ -33,17 +33,17 @@ const spentUntil = (on: Route, until: string | null): Mark => ({ account: accoun
 const ledger = (...marks: Mark[]): Ledger => ({ at: NOW, marks })
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: null, reason: null }
 const refused = { kind: "refused", refusal: spent } as const
-const moved = { wanted: null, startedHere: false, warnedOff: null }
+const moved = { wanted: null, startedHere: false, warnedOff: null, held: false }
 
 describe("decide on a reason", () => {
   test("moves to the first free rung other than the current", () => {
-    const decision = decide({ route: first, wanted: null, startedHere: true, warnedOff: null }, refused, walk([first, second, third], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
+    const decision = decide({ route: first, wanted: null, startedHere: true, warnedOff: null, held: false }, refused, walk([first, second, third], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
     expect(decision).toEqual({ kind: "move", to: second, why: { kind: "left", refusal: spent } })
   })
 
   test("with no other rung free, holds until the first of them frees", () => {
     const decision = decide(
-      { route: first, wanted: null, startedHere: true, warnedOff: null },
+      { route: first, wanted: null, startedHere: true, warnedOff: null, held: false },
       refused,
       walk([first, second], true),
       ledger(spentUntil(first, "2026-01-05T12:00:00.000Z"), spentUntil(second, "2026-01-05T10:00:00.000Z")),
@@ -53,14 +53,14 @@ describe("decide on a reason", () => {
 
   test("holds with no time on a mark with no end", () => {
     const noEnd: Mark = { ...spentUntil(first, null), window: WindowName.spelled("spend_limit") }
-    expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null }, refused, walk([first], true), ledger(noEnd))).toEqual({ kind: "hold", until: null })
+    expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null, held: false }, refused, walk([first], true), ledger(noEnd))).toEqual({ kind: "hold", until: null })
   })
 
   test("passes over an account held by a limit that named no reset, and tries it again an hour on", () => {
     const held = markOf(accountOf(second), spent, NOW, [])
     if (held === null) throw new Error("a limit leaves a mark")
     const marks = [spentUntil(first, "2026-01-05T15:00:00.000Z"), held]
-    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null, held: false }
     expect([
       decide(standing, refused, walk([first, second, third], true), ledger(...marks)),
       decide(standing, refused, walk([first, second, third], true), { at: "2026-01-05T10:01:00.000Z", marks }),
@@ -74,7 +74,7 @@ describe("decide on a reason", () => {
     const guessed = markOf(accountOf(first), spent, NOW, [])
     if (guessed === null) throw new Error("a limit leaves a mark")
     const marks = [guessed, spentUntil(second, "2026-01-05T15:00:00.000Z"), spentUntil(third, "2026-01-05T15:00:00.000Z")]
-    const standing = { route: third, wanted: null, startedHere: false, warnedOff: null }
+    const standing = { route: third, wanted: null, startedHere: false, warnedOff: null, held: false }
     expect([
       decide(standing, refused, walk([first, second, third], true), { at: "2026-01-05T09:30:00.000Z", marks }),
       decide(standing, refused, walk([first, second, third], true), { at: "2026-01-05T10:01:00.000Z", marks }),
@@ -85,7 +85,7 @@ describe("decide on a reason", () => {
   })
 
   test("a held wake never moves onto a passed guess, and moves to a known end that came, even with its own account under a passed guess", () => {
-    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null, held: true }
     const secondGuessed = markOf(accountOf(second), spent, NOW, [])
     const firstGuessed = markOf(accountOf(first), spent, NOW, [])
     if (secondGuessed === null || firstGuessed === null) throw new Error("a limit leaves a mark")
@@ -101,7 +101,7 @@ describe("decide on a reason", () => {
   test("held where the only end is a guess, it has no time to wake at, before the guess or after it", () => {
     const guessed = markOf(accountOf(first), spent, NOW, [])
     if (guessed === null) throw new Error("a limit leaves a mark")
-    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null, held: true }
     expect([
       decide(standing, refused, walk([first], true), { at: "2026-01-05T09:00:01.000Z", marks: [guessed] }),
       decide(standing, { kind: "wake" }, walk([first], true), { at: "2026-01-05T09:30:00.000Z", marks: [guessed] }),
@@ -115,13 +115,13 @@ describe("decide on a reason", () => {
 
   test("that left its own route free stays, for its retry to ask again", () => {
     const overloaded = { kind: "refused", refusal: { kind: "overloaded" } } as const
-    expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null }, overloaded, walk([first], true), ledger())).toEqual({ kind: "stay" })
+    expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null, held: false }, overloaded, walk([first], true), ledger())).toEqual({ kind: "stay" })
   })
 
   test("a refused request goes to the ladder's refusal route, keeping the current credential on the same program", () => {
     const ladder: Ladder = { ...ladderOf([first, second], true), onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("careful"), effort: null, back: "nextMessage" } }
     const contentRefused: ModelRefusal = { kind: "content-refused" }
-    const decision = decide({ route: second, wanted: null, startedHere: true, warnedOff: null }, { kind: "refused", refusal: contentRefused }, walkOf(ladder, ANYTHING, everywhere), ledger())
+    const decision = decide({ route: second, wanted: null, startedHere: true, warnedOff: null, held: false }, { kind: "refused", refusal: contentRefused }, walkOf(ladder, ANYTHING, everywhere), ledger())
     expect(decision).toEqual({ kind: "move", to: { ...second, model: ModelId.spelled("careful") }, why: { kind: "left", refusal: contentRefused } })
   })
 })
@@ -148,15 +148,15 @@ describe("decide on a wake or an idle", () => {
   })
 
   test("a Tendy standing where it was started moves only off a spent account", () => {
-    const started = { route: second, wanted: null, startedHere: true, warnedOff: null }
+    const started = { route: second, wanted: null, startedHere: true, warnedOff: null, held: false }
     expect(decide(started, { kind: "idle" }, walk([first, second], true), firstFreed)).toEqual({ kind: "stay" })
     expect(decide(started, { kind: "wake" }, walk([first, second], true), firstFreed)).toEqual({ kind: "stay" })
     const secondSpent = ledger(spentUntil(second, "2026-01-05T10:00:00.000Z"))
-    expect(decide(started, { kind: "wake" }, walk([first, second], true), secondSpent)).toEqual({ kind: "move", to: first, why: { kind: "freed" } })
+    expect(decide({ ...started, held: true }, { kind: "wake" }, walk([first, second], true), secondSpent)).toEqual({ kind: "move", to: first, why: { kind: "freed" } })
   })
 
   test("a wake with every rung still spent holds until the first frees", () => {
-    const decision = decide({ route: first, ...moved }, { kind: "wake" }, walk([first], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
+    const decision = decide({ route: first, ...moved, held: true }, { kind: "wake" }, walk([first], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
     expect(decision).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
   })
 })
@@ -165,25 +165,25 @@ describe("decide on a warning", () => {
   const handingOff = (rungs: readonly Route[]): Walk => walkOf({ ...ladderOf(rungs, true), onWarning: "handOff" }, ANYTHING, everywhere)
 
   test("a ladder that writes a handoff moves to the first free rung on another account; one that stays, stays", () => {
-    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null, held: false }
     expect(decide(standing, { kind: "warned" }, handingOff([first, second]), ledger())).toEqual({ kind: "move", to: second, why: { kind: "warned" } })
     expect(decide(standing, { kind: "warned" }, walk([first, second], true), ledger())).toEqual({ kind: "stay" })
   })
 
   test("with no other free rung, a warning leaves the Tendy where it is", () => {
-    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null, held: false }
     expect(decide(standing, { kind: "warned" }, handingOff([first, second]), ledger(spentUntil(second, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "stay" })
   })
 
   test("standing on the second account, a warning does not move it to the first once a guessed end there has passed", () => {
     const guessed = markOf(accountOf(first), spent, NOW, [])
     if (guessed === null) throw new Error("a limit leaves a mark")
-    const standing = { route: second, wanted: null, startedHere: false, warnedOff: null }
+    const standing = { route: second, wanted: null, startedHere: false, warnedOff: null, held: false }
     expect(decide(standing, { kind: "warned" }, handingOff([first, second]), { at: "2026-01-05T10:01:00.000Z", marks: [guessed] })).toEqual({ kind: "stay" })
   })
 
   test("the account a warning moved it off is not climbed back to", () => {
-    const standing = { route: second, wanted: null, startedHere: false, warnedOff: accountOf(first) }
+    const standing = { route: second, wanted: null, startedHere: false, warnedOff: accountOf(first), held: false }
     expect(decide(standing, { kind: "idle" }, walk([first, second, third], true), ledger())).toEqual({ kind: "stay" })
     expect(decide({ ...standing, route: third }, { kind: "idle" }, walk([first, second, third], true), ledger())).toEqual({ kind: "move", to: second, why: { kind: "freed" } })
   })
@@ -297,7 +297,7 @@ describe("an Accounts map and a Models map", () => {
   const DRAWN = LadderName.spelled("drawn")
   const wants = (name: string, locked: boolean) => ({ map: DRAWN, target: model(name), effort: null, locked })
   const wantedBig = wants("big", false)
-  const at = (here: Route, wanted: Standing["wanted"]): Standing => ({ route: here, wanted, startedHere: false, warnedOff: null })
+  const at = (here: Route, wanted: Standing["wanted"]): Standing => ({ route: here, wanted, startedHere: false, warnedOff: null, held: false })
   const window = (name: string): ModelRefusal => ({ kind: "spent", window: WindowName.spelled(name), resets: null, reason: null })
   const later = "2026-01-05T12:00:00.000Z"
 
@@ -363,7 +363,7 @@ describe("the lines a refusal or a wake follows from a card", () => {
       everywhere,
     )
   const onCard = (name: string): Route => route(CLAUDE, home(name), null)
-  const standing: Standing = { route: onCard("s"), wanted: null, startedHere: true, warnedOff: null }
+  const standing: Standing = { route: onCard("s"), wanted: null, startedHere: true, warnedOff: null, held: false }
   const until = (name: string, window: string, end: string | null): Mark => ({ account: accountOf(onCard(name)), window: WindowName.spelled(window), until: end, end: "known", reason: null })
   const noon = "2026-01-05T12:00:00.000Z"
   const ten = "2026-01-05T10:00:00.000Z"
@@ -372,9 +372,25 @@ describe("the lines a refusal or a wake follows from a card", () => {
     const fiveHourOnly = lined([{ from: id("s"), on: "five-hour", to: id("b") }])
     const marks = [until("s", "five_hour", noon), until("b", "five_hour", ten)]
     expect(decide(standing, refused, fiveHourOnly, { at: NOW, marks })).toEqual({ kind: "hold", until: ten })
-    expect(decide(standing, { kind: "wake" }, fiveHourOnly, { at: "2026-01-05T10:00:01.000Z", marks })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
+    expect(decide({ ...standing, held: true }, { kind: "wake" }, fiveHourOnly, { at: "2026-01-05T10:00:01.000Z", marks })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
     const budgetOnly = lined([{ from: id("s"), on: "budget", to: id("b") }])
-    expect(decide(standing, { kind: "wake" }, budgetOnly, { at: NOW, marks: [until("s", "spend_limit", null)] })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
+    expect(decide({ ...standing, held: true }, { kind: "wake" }, budgetOnly, { at: NOW, marks: [until("s", "spend_limit", null)] })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
+  })
+
+  test("a wake for a conversation not held, standing on a card with a passed guess, takes the return to a card set to restore; held, it takes the walk from its own card", () => {
+    const guessed = markOf(accountOf(onCard("b")), spent, NOW, [])
+    if (guessed === null) throw new Error("a limit leaves a mark")
+    const lines = lined([
+      { from: id("s"), on: "any-refusal", to: id("b") },
+      { from: id("b"), on: "any-refusal", to: id("c") },
+      { from: id("b"), on: "any-refusal", to: id("s") },
+    ])
+    const on = { at: "2026-01-05T10:05:01.000Z", marks: [guessed, until("s", "five_hour", "2026-01-05T10:05:00.000Z")] }
+    const onB: Standing = { route: onCard("b"), wanted: null, startedHere: false, warnedOff: null, held: false }
+    expect([decide(onB, { kind: "wake" }, lines, on), decide({ ...onB, held: true }, { kind: "wake" }, lines, on)]).toEqual([
+      { kind: "move", to: onCard("s"), why: { kind: "freed" } },
+      { kind: "move", to: onCard("c"), why: { kind: "freed" } },
+    ])
   })
 
   test("a line on the exact condition wins over Usage limit reached or Any refusal listed before it", () => {
@@ -410,14 +426,14 @@ describe("the lines a refusal or a wake follows from a card", () => {
     )
     const onC = route(CLAUDE, home("c"), "small")
     const wanting = (name: string, locked: boolean) => ({ map: LadderName.spelled("drawn"), target: model(name), effort: null, locked })
-    const at = (wanted: Standing["wanted"], startedHere: boolean): Standing => ({ route: onC, wanted, startedHere, warnedOff: null })
+    const at = (wanted: Standing["wanted"], startedHere: boolean): Standing => ({ route: onC, wanted, startedHere, warnedOff: null, held: false })
     const spentC = ledger(until("c", "five_hour", noon))
     const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }
     const stay = { kind: "stay" }
     const cases: readonly (readonly [string, unknown, unknown])[] = [
       ["refused, its card spent", decide(at(null, true), refused, elsewhere, spentC), { kind: "hold", until: noon }],
       ["refused, its card left free", decide(at(null, true), { kind: "refused", refusal: tooMany }, elsewhere, ledger()), stay],
-      ["a wake, its card spent", decide(at(null, true), { kind: "wake" }, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["a wake, its card spent", decide({ ...at(null, true), held: true }, { kind: "wake" }, elsewhere, spentC), { kind: "hold", until: noon }],
       ["a restore on idle", decide(at(null, false), { kind: "idle" }, elsewhere, ledger()), stay],
       ["a restore on a wake", decide(at(null, false), { kind: "wake" }, elsewhere, ledger()), stay],
       ["a warning", decide(at(null, true), { kind: "warned" }, elsewhere, ledger()), stay],
@@ -445,7 +461,7 @@ describe("a ladder with two rungs on one account", () => {
   test("is one card serving both models: a usage limit on it moves to the next account, not to the other model (rungs of one account no longer change model within it)", () => {
     const elm = route(CLAUDE, home("one"), "elm")
     const oak = route(CLAUDE, home("one"), "oak")
-    expect(decide({ route: oak, wanted: null, startedHere: true, warnedOff: null }, refused, walk([oak, third, elm], true), ledger(spentUntil(oak, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spent } })
+    expect(decide({ route: oak, wanted: null, startedHere: true, warnedOff: null, held: false }, refused, walk([oak, third, elm], true), ledger(spentUntil(oak, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spent } })
   })
 })
 

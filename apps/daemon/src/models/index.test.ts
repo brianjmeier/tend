@@ -144,7 +144,7 @@ describe("spawn resolution", () => {
     const { models, writer } = await bench(standard())
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
     expect(writer().doc().part(writer().doc().keys().find((key) => key.endsWith("marks"))!)).toEqual([
-      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "known", reason: null },
+      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", reason: null },
     ])
   })
 
@@ -262,12 +262,12 @@ describe("an Accounts map and a Models map", () => {
     const builder = tendy("builder-1")
     const refusal = spentAt("2026-01-05T10:00:00.000Z")
     await models().mark({ program: CLAUDE, credential: home("one") }, refusal)
-    const left = models().decide(builder, BUILDER, { route: onA, startedHere: false }, { kind: "refused", refusal })
+    const left = models().decide(builder, BUILDER, { route: onA, startedHere: false, held: false }, { kind: "refused", refusal })
     expect(left).toEqual({ kind: "move", to: onB, wanted: wantsBig, why: { kind: "left", refusal } })
     if (left.kind === "move") await models().moved(builder, onA, onB, left.why, left.wanted)
     await restart()
     fake.clock.advance(90 * 60_000)
-    expect(models().decide(builder, BUILDER, { route: onB, startedHere: false }, { kind: "idle" })).toEqual({ kind: "move", to: onA, wanted: wantsBig, why: { kind: "freed" } })
+    expect(models().decide(builder, BUILDER, { route: onB, startedHere: false, held: false }, { kind: "idle" })).toEqual({ kind: "move", to: onA, wanted: wantsBig, why: { kind: "freed" } })
   })
 
   test("a locked model lasts the program session: a pin, an unpin or a session started anew clears it, and the Tendy wants the map's start again", async () => {
@@ -276,7 +276,7 @@ describe("an Accounts map and a Models map", () => {
     const lockedSmall = { map: LadderName.spelled("drawn"), target: small, effort: null, locked: true }
     const smallOnA = { ...onA, model: ModelId.spelled("small") }
     const why = { kind: "left", refusal: { kind: "content-refused" } } as const
-    const afterIdle = () => models().decide(builder, BUILDER, { route: onB, startedHere: false }, { kind: "idle" })
+    const afterIdle = () => models().decide(builder, BUILDER, { route: onB, startedHere: false, held: false }, { kind: "idle" })
     await models().moved(builder, onA, onB, why, lockedSmall)
     expect(afterIdle()).toMatchObject({ kind: "move", to: smallOnA })
     await models().startedAnew(builder)
@@ -372,6 +372,15 @@ describe("a daemon from before guessed ends, stepped back to, reading the marks 
       ],
     })
   })
+
+  test("a write of models/marks alone, as main makes, leaves the guess kept in its own part, and this daemon reads it again", async () => {
+    const { models, writer, restart } = await bench(standard())
+    const one = { program: CLAUDE, credential: home("one") }
+    await models().mark(one, spentAt(null))
+    await writer().commit(() => new Map([[partKey(["models", "marks"]), [{ account: { program: PI, credential: tag("two") }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", reason: null }]]]))
+    await restart()
+    expect([models().marksOf(one).map((mark) => [mark.until, mark.end]), models().freeAt({ program: PI, credential: tag("two") })]).toEqual([[["2026-01-05T10:00:00.000Z", "guessed"]], "2026-01-05T11:00:00.000Z"])
+  })
 })
 
 describe("marks and resets", () => {
@@ -379,12 +388,12 @@ describe("marks and resets", () => {
     const { models, fake } = await bench(standard())
     const builder = tendy("builder-1")
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
-    const left = models().decide(builder, BUILDER, { route: second, startedHere: true }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    const left = models().decide(builder, BUILDER, { route: second, startedHere: true, held: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
     expect(left).toMatchObject({ kind: "move", to: first, why: { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") } })
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T12:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: third, startedHere: false }, { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(models().decide(builder, BUILDER, { route: third, startedHere: false, held: false }, { kind: "idle" })).toEqual({ kind: "stay" })
     fake.clock.advance(2 * 60 * 60_000)
-    expect(models().decide(builder, BUILDER, { route: third, startedHere: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: second, why: { kind: "freed" } })
+    expect(models().decide(builder, BUILDER, { route: third, startedHere: false, held: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: second, why: { kind: "freed" } })
   })
 
   test("a move passes over a rung whose program cannot run the role", async () => {
@@ -392,7 +401,7 @@ describe("marks and resets", () => {
     setup.cannotRun.set(CLAUDE, "claude-code cannot run it")
     const { models } = await bench(setup)
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
-    const left = models().decide(tendy("builder-1"), BUILDER, { route: second, startedHere: true }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    const left = models().decide(tendy("builder-1"), BUILDER, { route: second, startedHere: true, held: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
     expect(left).toMatchObject({ kind: "move", to: third, why: { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") } })
   })
 
@@ -401,7 +410,7 @@ describe("marks and resets", () => {
     setup.cannotRun.set(CLAUDE, "claude-code cannot run it")
     const { models } = await bench(setup)
     const contentRefused: ModelRefusal = { kind: "content-refused" }
-    expect(models().decide(tendy("builder-1"), BUILDER, { route: second, startedHere: true }, { kind: "refused", refusal: contentRefused })).toEqual({ kind: "stay" })
+    expect(models().decide(tendy("builder-1"), BUILDER, { route: second, startedHere: true, held: false }, { kind: "refused", refusal: contentRefused })).toEqual({ kind: "stay" })
   })
 
   test("free_at is the latest end over a credential's marks, and the marks are there after a restart", async () => {
@@ -486,7 +495,7 @@ describe("marks and resets", () => {
     const noEnd = (account: { program: ProgramName; credential: Added }, window: string) => ({ account, window, until: null, reason: null })
     await writer().commit(() => new Map([[partKey(["models", "marks"]), [noEnd(two, "five_hour"), noEnd(three, "signed_out"), noEnd(four, "spend_limit")]]]))
     await restart()
-    const left = models().decide(tendy("builder-1"), BUILDER, { route: first, startedHere: true }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    const left = models().decide(tendy("builder-1"), BUILDER, { route: first, startedHere: true, held: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
     expect([models().freeAt(two), models().marksOf(two), models().freeAt(three), models().freeAt(four), left]).toMatchObject(["2026-01-05T09:00:00.000Z", [], null, null, { kind: "move", to: second }])
   })
 })
@@ -496,7 +505,7 @@ describe("a map applied to a garden", () => {
     const own = tendy("garden-own")
     const gardenMap: FallbackItem = { kind: "accounts", name: LadderName.spelled("its-own"), applies: { kind: "gardens", gardens: [own] }, start: CardId.spelled("a"), cards: [{ id: CardId.spelled("a"), program: PI, credential: tag("three"), serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }], lines: [] }
     const { models } = await bench({ ...standard(), ladders: [...standard().ladders, gardenMap] })
-    expect(models().decide(own, REVIEWER, { route: first, startedHere: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: route(PI, tag("three"), null) })
+    expect(models().decide(own, REVIEWER, { route: first, startedHere: false, held: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: route(PI, tag("three"), null) })
   })
 })
 
@@ -511,9 +520,9 @@ describe("pins", () => {
     const builder = tendy("builder-1")
     const pin = await models().pin(builder, BUILDER, onLadder("us-only"), PERSON)
     expect(pin.kind).toBe("done")
-    expect(models().decide(builder, BUILDER, { route: first, startedHere: true }, { kind: "idle" })).toMatchObject({ kind: "move", to: third, why: { kind: "freed" } })
+    expect(models().decide(builder, BUILDER, { route: first, startedHere: true, held: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: third, why: { kind: "freed" } })
     expect((await models().unpin(builder, BUILDER, PERSON)).kind).toBe("done")
-    expect(models().decide(builder, BUILDER, { route: third, startedHere: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: first, why: { kind: "freed" } })
+    expect(models().decide(builder, BUILDER, { route: third, startedHere: false, held: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: first, why: { kind: "freed" } })
     expect((await models().unpin(builder, BUILDER, PERSON)).kind).toBe("refused")
   })
 
@@ -522,8 +531,8 @@ describe("pins", () => {
     const builder = tendy("builder-1")
     const pin = await models().pin(builder, BUILDER, picked(PI, "sonnet"), PERSON)
     expect(pin.kind).toBe("done")
-    expect(models().decide(builder, BUILDER, { route: first, startedHere: true }, { kind: "idle" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "freed" } })
-    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: false }, { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(models().decide(builder, BUILDER, { route: first, startedHere: true, held: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "freed" } })
+    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: false, held: false }, { kind: "idle" })).toEqual({ kind: "stay" })
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, picked(PI, null)))).toEqual(own(PI, null))
   })
 
@@ -532,9 +541,9 @@ describe("pins", () => {
     const builder = tendy("builder-1")
     await models().pin(builder, BUILDER, picked(PI, null), PERSON)
     await models().mark({ program: PI, credential: { kind: "own" } }, spentAt("2026-01-05T11:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })).toEqual({ kind: "hold", until: "2026-01-05T11:00:00.000Z" })
+    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false, held: false }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })).toEqual({ kind: "hold", until: "2026-01-05T11:00:00.000Z" })
     fake.clock.advance(2 * 60 * 60_000)
-    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false }, { kind: "wake" })).toEqual({ kind: "stay" })
+    expect(models().decide(builder, BUILDER, { route: own(PI, null), startedHere: false, held: false }, { kind: "wake" })).toEqual({ kind: "stay" })
   })
 
   test("a pin is kept across a restart, with who pinned it and when, a ladder or a picked route alike", async () => {
@@ -545,7 +554,7 @@ describe("pins", () => {
     await restart()
     expect(models().pinned(tendy("builder-1"))).toEqual({ on: onLadder("us-only"), by, at: "2026-01-05T09:00:00.000Z" })
     expect(models().pinned(tendy("builder-2"))).toEqual({ on: picked(PI, "sonnet"), by: PERSON, at: "2026-01-05T09:00:00.000Z" })
-    expect(models().decide(tendy("builder-2"), BUILDER, { route: first, startedHere: true }, { kind: "idle" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "freed" } })
+    expect(models().decide(tendy("builder-2"), BUILDER, { route: first, startedHere: true, held: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "freed" } })
   })
 
   test("a pin kept in the old shape, a ladder's name alone, is refused when read, never taken as a ladder", async () => {
@@ -647,13 +656,13 @@ describe("pins", () => {
     const { models } = await bench(pinned())
     const builder = tendy("builder-1")
     await models().pin(builder, BUILDER, picked(PI, "sonnet"), PERSON)
-    expect(models().decide(builder, BUILDER, { route: first, startedHere: true }, { kind: "pinned" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "pinned" } })
-    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toEqual({ kind: "stay" })
+    expect(models().decide(builder, BUILDER, { route: first, startedHere: true, held: false }, { kind: "pinned" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "pinned" } })
+    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true, held: false }, { kind: "pinned" })).toEqual({ kind: "stay" })
     await models().unpin(builder, BUILDER, PERSON)
-    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toMatchObject({ kind: "move", to: first, why: { kind: "pinned" } })
+    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true, held: false }, { kind: "pinned" })).toMatchObject({ kind: "move", to: first, why: { kind: "pinned" } })
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T11:00:00.000Z"))
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T10:00:00.000Z"))
-    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
+    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true, held: false }, { kind: "pinned" })).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
   })
 
   test("pinnable lists only the ladders the role's fence lets a pin name", async () => {
@@ -670,7 +679,7 @@ describe("pins", () => {
     setup.fences.set(BUILDER, { ...ANYTHING, denyProviders: ["acme"] })
     const { models } = await bench(setup)
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T11:00:00.000Z"))
-    expect(models().decide(tendy("b"), BUILDER, { route: first, startedHere: true }, { kind: "refused", refusal: spentAt(null) })).toMatchObject({
+    expect(models().decide(tendy("b"), BUILDER, { route: first, startedHere: true, held: false }, { kind: "refused", refusal: spentAt(null) })).toMatchObject({
       kind: "move",
       to: third,
       why: { kind: "left", refusal: spentAt(null) },

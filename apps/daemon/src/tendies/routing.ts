@@ -76,7 +76,7 @@ export const routing = (options: RoutingOptions): Routing => {
     for (const one of woken) inOrder(() => rang(one))
   })
 
-  const standingOf = (run: RunRecord): Placed => ({ route: run.plan.route, startedHere: sameRoute(run.plan.route, run.built.home) })
+  const standingOf = (tendy: TendyId, run: RunRecord): Placed => ({ route: run.plan.route, startedHere: sameRoute(run.plan.route, run.built.home), held: holds.has(tendy) })
 
   const holding = (tendy: TendyId, until: Until | null): void => {
     const was = holds.get(tendy) ?? null
@@ -183,7 +183,7 @@ export const routing = (options: RoutingOptions): Routing => {
     const run = runs.live(tendy)
     const role = roleOf(tendy)
     if (run === null || role === null) return null
-    const decision = models.decide(tendy, role, standingOf(run), event)
+    const decision = models.decide(tendy, role, standingOf(tendy, run), event)
     if (decision.kind === "stay" && event.kind === "wake" && pending.has(tendy)) {
       await again(tendy)
       return decision
@@ -205,7 +205,7 @@ export const routing = (options: RoutingOptions): Routing => {
     streaks.set(tendy, retried + 1)
     refusedTurn.add(tendy)
     owe(tendy)
-    const decision = models.decide(tendy, role, standingOf(run), { kind: "refused", refusal })
+    const decision = models.decide(tendy, role, standingOf(tendy, run), { kind: "refused", refusal })
     if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
       paid(tendy)
       act(tendy, from, { kind: "stay" })

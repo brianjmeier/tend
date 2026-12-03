@@ -2867,7 +2867,7 @@ describe("a security blocker's lock on a Tendy's model lasts until the Tendy is 
   const SECOND = account("second")
   const CAREFUL = ModelId.spelled("careful")
   const GUARDED: Setup = { ...OPEN, credentials: [FIRST, SECOND].map((one) => ({ account: { program: one.program, credential: one.credential }, resets: [] })), ladders: [SOLO, { name: LadderName.spelled("guarded"), rungs: [FIRST, SECOND], onWarning: "stay", returnOnReset: true, onRefusal: { program: STAND_IN, credential: null, model: CAREFUL, effort: null, back: "nextMessage" }, serves: [BUILDER] }] }
-  const onSecond = (b: Bench, tendy: TendyId) => b.choices.decide(tendy, BUILDER, { route: { ...SECOND, model: CAREFUL }, startedHere: false }, { kind: "idle" })
+  const onSecond = (b: Bench, tendy: TendyId) => b.choices.decide(tendy, BUILDER, { route: { ...SECOND, model: CAREFUL }, startedHere: false, held: false }, { kind: "idle" })
 
   const blocked = async (b: Bench) => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
@@ -2878,7 +2878,7 @@ describe("a security blocker's lock on a Tendy's model lasts until the Tendy is 
     b.program.play([{ kind: "say", text: "second answer" }])
     await b.roster.say({ tendy, words: "two", id: sayOf("two"), goes: "now", files: [] }, [])
     await rested(b, tendy)
-    const left = b.choices.decide(tendy, BUILDER, { route: FIRST, startedHere: false }, { kind: "refused", refusal: { kind: "content-refused" } })
+    const left = b.choices.decide(tendy, BUILDER, { route: FIRST, startedHere: false, held: false }, { kind: "refused", refusal: { kind: "content-refused" } })
     if (left.kind !== "move") throw new Error(JSON.stringify(left))
     await b.choices.moved(tendy, FIRST, left.to, left.why, left.wanted)
     const rows = (await b.talks.pages(tendy).page(null)).rows
