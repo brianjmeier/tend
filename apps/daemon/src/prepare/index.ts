@@ -32,7 +32,7 @@ const openedCopy = async (world: Place, preparing: Preparing, copy: string): Pro
   if (opened.kind === "newer") return { kind: "refused", why: writtenByNewer(preparing.state, opened.version) }
   if (opened.kind === "held") return { kind: "refused", why: `the private copy of ${preparing.state} is held by ${opened.holder}` }
   await opened.writer.close()
-  if (opened.setAside !== null) return { kind: "refused", why: `${preparing.state} does not read: a start would set its unreadable writes aside` }
+  if (opened.fellBack !== null) return { kind: "refused", why: `${preparing.state} does not read: a start would set its unreadable writes aside` }
   return { kind: "opens", said: `${preparing.state} opens under build ${preparing.build} as it is.` }
 }
 

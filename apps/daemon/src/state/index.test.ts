@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId, type Json } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files } from "../../../../packages/world/src/index"
-import { asideWords, beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type Aside, type Change, type Doc, type PartKey, type Writer } from "./index"
+import { fellBackWords, beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type FellBack, type Change, type Doc, type PartKey, type Writer } from "./index"
 import { encodeIndex } from "./disk"
 
 const DIR = "/home/someone/tend/state"
@@ -55,7 +55,7 @@ const bench = (): Bench => {
   return { fake, recorder, place: { files: recorder.files, clock: fake.clock } }
 }
 
-const opened = async (place: Bench["place"], holder: string): Promise<{ readonly writer: Writer; readonly setAside: Aside | null }> => {
+const opened = async (place: Bench["place"], holder: string): Promise<{ readonly writer: Writer; readonly fellBack: FellBack | null }> => {
   const answer = await openWriter(place, DIR, holder)
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   return answer
@@ -234,7 +234,7 @@ describe("the state writer", () => {
     fake.files.cut()
 
     const again = await opened(place, "daemon 2")
-    expect([again.setAside, again.writer.doc().revision, partsOf(again.writer.doc())]).toEqual([null, 5, { "notes/a": 5, "notes/at-1": 1, "notes/at-2": 2, "notes/at-3": 3, "notes/at-4": 4, "notes/at-5": 5 }])
+    expect([again.fellBack, again.writer.doc().revision, partsOf(again.writer.doc())]).toEqual([null, 5, { "notes/a": 5, "notes/at-1": 1, "notes/at-2": 2, "notes/at-3": 3, "notes/at-4": 4, "notes/at-5": 5 }])
     await again.writer.close()
   })
 })
@@ -260,9 +260,9 @@ describe("a document the writer cannot read", () => {
     const { place, fake } = bench()
     await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("{ not json"))
 
-    const { writer, setAside } = await opened(place, "daemon 1")
+    const { writer, fellBack } = await opened(place, "daemon 1")
 
-    expect(setAside).toEqual({ folder: `${DIR}/${stamp}`, documents: ["state.json"], started: { kind: "empty" } })
+    expect(fellBack).toEqual({ lost: { kind: "unreadable", folder: `${DIR}/${stamp}`, documents: ["state.json"] }, started: { kind: "empty" } })
     expect(writer.doc().revision).toBe(0)
     expect(writer.doc().keys()).toEqual([])
     expect(await tree(fake.files, `${DIR}/${stamp}`)).toEqual({ [`${DIR}/${stamp}/state.json`]: "{ not json" })
@@ -279,7 +279,7 @@ describe("a document the writer cannot read", () => {
 
     const again = await opened(place, "daemon 2")
 
-    expect(again.setAside).toEqual({ folder: `${DIR}/${stamp}`, documents: ["state.json"], started: { kind: "empty" } })
+    expect(again.fellBack).toEqual({ lost: { kind: "unreadable", folder: `${DIR}/${stamp}`, documents: ["state.json"] }, started: { kind: "empty" } })
     expect(again.writer.doc().keys()).toEqual([])
     const aside = await tree(fake.files, `${DIR}/${stamp}`)
     expect(Object.keys(aside).sort()).toEqual([`${DIR}/${stamp}/parts/${index.parts["notes/kept"]}.json`, `${DIR}/${stamp}/state.json`])
@@ -297,7 +297,7 @@ describe("a document the writer cannot read", () => {
 
     const again = await opened(place, "daemon 2")
 
-    expect(again.setAside).toEqual({ folder: `${DIR}/${stamp}`, documents: ["state.json"], started: { kind: "generation", document: "state.json.1" } })
+    expect(again.fellBack).toEqual({ lost: { kind: "unreadable", folder: `${DIR}/${stamp}`, documents: ["state.json"] }, started: { kind: "generation", document: "state.json.1" } })
     expect(again.writer.doc().revision).toBe(1)
     expect(partsOf(again.writer.doc())).toEqual({ "notes/a": 1 })
     await again.writer.close()
@@ -311,7 +311,7 @@ describe("a document the writer cannot read", () => {
 
     const again = await opened(place, "daemon 2")
 
-    expect(again.setAside?.folder).toBe(`${DIR}/${stamp}-2`)
+    expect(again.fellBack?.lost).toEqual({ kind: "unreadable", folder: `${DIR}/${stamp}-2`, documents: ["state.json"] })
     expect(await tree(fake.files, `${DIR}/${stamp}`)).toEqual({ [`${DIR}/${stamp}/state.json`]: "first" })
     await again.writer.close()
   })
@@ -541,16 +541,16 @@ describe("the build that wrote the document", () => {
     await emptied(fake.files)
 
     const answer = await asBuild(place, B)
-    const aside: Aside = { folder: `${DIR}/${stamp}`, documents: ["state.json", "state.json.1", "state.json.2", "state.json.3"], started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) } }
-    expect([answer.setAside, answer.kept, partsOf(answer.writer.doc())]).toEqual([aside, null, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }])
-    expect(asideWords(aside)).toBe(
+    const aside: FellBack = { lost: { kind: "unreadable", folder: `${DIR}/${stamp}`, documents: ["state.json", "state.json.1", "state.json.2", "state.json.3"] }, started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) } }
+    expect([answer.fellBack, answer.kept, partsOf(answer.writer.doc())]).toEqual([aside, null, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }])
+    expect(fellBackWords(aside)).toBe(
       `Set aside the state that could not be read (state.json, state.json.1, state.json.2, state.json.3) in ${DIR}/${stamp}, and started on the copy written by build ${A}, kept in ${beforeSlotOf(DIR, A)}, instead; everything done after that copy was made is gone.`,
     )
     await answer.writer.commit(() => put([["notes/a", 7]]))
     await answer.writer.close()
     expect(await tree(fake.files, beforeSlotOf(DIR, A))).toEqual(slot)
     const again = await asBuild(place, B)
-    expect([again.setAside, partsOf(again.writer.doc())]).toEqual([null, { "notes/a": 7, "notes/by-1": 1, "notes/by-2": 2 }])
+    expect([again.fellBack, partsOf(again.writer.doc())]).toEqual([null, { "notes/a": 7, "notes/by-1": 1, "notes/by-2": 2 }])
     await again.writer.close()
   })
 
@@ -564,8 +564,8 @@ describe("the build that wrote the document", () => {
     await emptied(fake.files)
 
     const answer = await asBuild(place, B)
-    expect([answer.setAside?.started, answer.writer.doc().revision, answer.writer.doc().keys()]).toEqual([{ kind: "empty" }, 0, []])
-    expect(asideWords(answer.setAside!)).toBe(
+    expect([answer.fellBack?.started, answer.writer.doc().revision, answer.writer.doc().keys()]).toEqual([{ kind: "empty" }, 0, []])
+    expect(fellBackWords(answer.fellBack!)).toBe(
       `Set aside the state that could not be read (state.json, state.json.1, state.json.2, state.json.3) in ${DIR}/${stamp}, and started on an empty document instead, as no older copy could be read.`,
     )
     await answer.writer.close()
@@ -585,7 +585,7 @@ describe("the build that wrote the document", () => {
     await fake.files.writePrivate(`${DIR}/state.json`, new Uint8Array())
 
     const answer = await asBuild(place, C)
-    expect([answer.setAside?.started, partsOf(answer.writer.doc())]).toEqual([{ kind: "before", build: B, slot: beforeSlotOf(DIR, B) }, { "notes/a": 2 }])
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([{ kind: "before", build: B, slot: beforeSlotOf(DIR, B) }, { "notes/a": 2 }])
     await answer.writer.close()
   })
 
@@ -600,10 +600,32 @@ describe("the build that wrote the document", () => {
     expect((await fake.files.kind(`${DIR}/state.json`)).kind).toBe("missing")
   })
 
+  test("with every generation missing and a whole kept copy beside them, the start is no first run: the copy boots and the start says so", async () => {
+    const { place } = bench()
+    await keptAs(place, A, 1)
+
+    const answer = await asBuild(place, B)
+    const fell: FellBack = { lost: { kind: "missing", folder: DIR }, started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) } }
+    expect([answer.fellBack, partsOf(answer.writer.doc())]).toEqual([fell, { "notes/a": 1 }])
+    expect(fellBackWords(fell)).toBe(
+      `Found no state document in ${DIR}, though it has held one before, and started on the copy written by build ${A}, kept in ${beforeSlotOf(DIR, A)}, instead; everything done after that copy was made is gone.`,
+    )
+    await answer.writer.close()
+  })
+
+  test("with every generation missing and only a folder of set-aside state, the start opens empty and says so", async () => {
+    const { place, fake } = bench()
+    await fake.files.writePrivate(`${DIR}/${stamp}/state.json`, new Uint8Array())
+
+    const answer = await asBuild(place, B)
+    expect([answer.fellBack, answer.writer.doc().keys()]).toEqual([{ lost: { kind: "missing", folder: DIR }, started: { kind: "empty" } }, []])
+    await answer.writer.close()
+  })
+
   test("a first start with nothing on disk sets nothing aside and keeps nothing", async () => {
     const { place } = bench()
     const answer = await asBuild(place, B)
-    expect([answer.setAside, answer.kept]).toEqual([null, null])
+    expect([answer.fellBack, answer.kept]).toEqual([null, null])
     await answer.writer.close()
   })
 })

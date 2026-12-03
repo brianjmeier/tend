@@ -47,10 +47,12 @@ export type Started =
   | { readonly kind: "before"; readonly build: BuildId; readonly slot: string }
   | { readonly kind: "empty" }
 
-export type Aside = { readonly folder: string; readonly documents: readonly string[]; readonly started: Started }
+export type Lost = { readonly kind: "unreadable"; readonly folder: string; readonly documents: readonly string[] } | { readonly kind: "missing"; readonly folder: string }
+
+export type FellBack = { readonly lost: Lost; readonly started: Started }
 
 export type Opened =
-  | { readonly kind: "opened"; readonly writer: Writer; readonly setAside: Aside | null; readonly kept: Kept | null }
+  | { readonly kind: "opened"; readonly writer: Writer; readonly fellBack: FellBack | null; readonly kept: Kept | null }
   | { readonly kind: "held"; readonly holder: string }
   | { readonly kind: "newer"; readonly version: number }
 
@@ -229,18 +231,24 @@ const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Boote
   return { kind: "fallen", started: { kind: "empty" }, booted: null }
 }
 
+const lostOf = async (world: Place, dir: string, found: Extract<Found, { readonly kind: "found" }>): Promise<Lost | null> => {
+  if (found.unreadable.length === 0) return null
+  const folder = await asideFolder(world.files, dir, world.clock.now())
+  for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
+  return { kind: "unreadable", folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)) }
+}
+
 const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
   const found = await find(world.files, dir)
   if (found.kind === "newer") return found
-  let aside: Aside | null = null
+  let fell: FellBack | null = null
   let booted = found.booted
-  if (found.unreadable.length > 0) {
-    const folder = await asideFolder(world.files, dir, world.clock.now())
-    for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
+  const lost = await lostOf(world, dir, found)
+  if (lost !== null) {
     const fallen = await fallenBack(world.files, dir, found.slots, booted)
     if (fallen.kind === "newer") return fallen
     booted = fallen.booted
-    aside = { folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)), started: fallen.started }
+    fell = { lost, started: fallen.started }
   }
   const kept = await keptBefore(world.files, dir, writing, booted)
   const values = booted?.values ?? new Map<PartKey, Json>()
@@ -249,7 +257,7 @@ const opening = async (world: Place, dir: string, lock: Lock, writing: Writing):
     values,
     hashes: booted?.index.parts ?? new Map(),
   }, writtenAs(writing))
-  return { kind: "opened", writer, setAside: aside, kept }
+  return { kind: "opened", writer, fellBack: fell, kept }
 }
 
 export const writtenByNewer = (state: string, version: number): string => `${state} was written by a newer daemon (state version ${version})`
@@ -279,7 +287,12 @@ const startedWords = (started: Started): string => {
   return "started on an empty document instead, as no older copy could be read"
 }
 
-export const asideWords = (aside: Aside): string => `Set aside the state that could not be read (${aside.documents.join(", ")}) in ${aside.folder}, and ${startedWords(aside.started)}.`
+const lostWords = (lost: Lost): string => {
+  if (lost.kind === "unreadable") return `Set aside the state that could not be read (${lost.documents.join(", ")}) in ${lost.folder}`
+  return `Found no state document in ${lost.folder}, though it has held one before`
+}
+
+export const fellBackWords = (fell: FellBack): string => `${lostWords(fell.lost)}, and ${startedWords(fell.started)}.`
 
 export const generations = async (files: Files, dir: string): Promise<readonly Generation[]> => {
   const found: Generation[] = []
