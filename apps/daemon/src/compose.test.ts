@@ -10825,7 +10825,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     const later = [launchedIn(third), continues(await rowsOf(third, cut)).length, await stateOf(third, cut), third.reports]
     await third.stop()
-    expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
+    expect([launched, restingState, second.reports, corrections(second), corrections(third)]).toEqual([[cut], "idle", [], [], []])
     expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }])
     expect(later).toEqual([[], 1, "idle", []])
   })
