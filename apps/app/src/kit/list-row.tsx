@@ -15,11 +15,15 @@ const WEB = /^https?:\/\//
 
 export const webOf = (item: ListItem): string | null => (item.opens === null && item.address !== null && WEB.test(item.address) ? item.address : null)
 
+function Reference({ item }: { readonly item: ListItem }) {
+  return item.reference === null ? null : <span className={FACT}>{item.reference}</span>
+}
+
 function WebTitle({ item, web }: { readonly item: ListItem; readonly web: string }) {
   const open = useWords().open
   return (
     <>
-      <span className={FACT}>{item.id}</span>
+      <Reference item={item} />
       <button type="button" className={cx(OPENS, "-ml-2 font-semibold")} onClick={() => open(web)}>
         <Icon name="external" size={14} />
         <bdi>{item.title}</bdi>
@@ -35,7 +39,7 @@ export function Named({ item, onOpen }: { readonly item: ListItem; readonly onOp
   if (opens === null)
     return (
       <>
-        <span className={FACT}>{item.id}</span>
+        <Reference item={item} />
         <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{item.title}</span>
       </>
     )
