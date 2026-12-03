@@ -1,6 +1,7 @@
 # Sub-Tendies shaping the garden above
 
 Status: needs-triage
+Created: 2026-11-05
 
 Brian, 2026-11-05, when every agent board was set to share one board/chat split: "I think is interesting for the subtendies to be able to influence the parent garden...maybe create a tiket to revisit."
 

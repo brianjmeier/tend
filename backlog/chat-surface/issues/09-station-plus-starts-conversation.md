@@ -3,6 +3,7 @@
 ID: CH-09
 Status: done
 Status was: done (PR #282)
+Created: 2026-09-24
 Type: bug
 Priority: found by the live check of PR #282, 2026-09-23
 Blocked by: none (ticket dependencies)

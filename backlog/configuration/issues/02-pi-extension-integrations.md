@@ -2,6 +2,7 @@
 
 ID: CFG-02
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [CFG-01](01-no-fork-configuration.md)

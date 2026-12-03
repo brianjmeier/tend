@@ -2,6 +2,7 @@
 
 ID: SDK-14
 Status: needs-triage
+Created: 2026-09-24
 Type: task
 Priority: deferred improvement (Brian, 2026-09-21, #231/#242 c5758975533)
 Blocked by: a provider that offers a safe delete

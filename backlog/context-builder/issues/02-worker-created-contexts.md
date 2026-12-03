@@ -2,6 +2,7 @@
 
 ID: CB-02
 Status: ready-for-agent
+Created: 2026-09-05
 Type: task
 Priority: high (core product motivation)
 Blocked by: none

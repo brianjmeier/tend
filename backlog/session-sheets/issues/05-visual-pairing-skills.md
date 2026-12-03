@@ -2,6 +2,7 @@
 
 ID: SS-05
 Status: needs-triage
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [CFG-03](../../configuration/issues/03-user-owned-guidance.md), SS-01–04 and WB-04–05 for final integrated verification; incremental guidance starts with each primitive

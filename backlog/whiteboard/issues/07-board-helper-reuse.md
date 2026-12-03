@@ -2,6 +2,7 @@
 
 ID: WB-07
 Status: done
+Created: 2026-09-15
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)

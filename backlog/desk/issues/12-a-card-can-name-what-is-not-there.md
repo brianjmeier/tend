@@ -3,6 +3,7 @@
 ID: DK-12
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-11
 Type: task
 Priority: unprioritized
 Blocked by: none — [DK-04](04-cards-are-a-drag.md) is landed

@@ -4,6 +4,7 @@
 
 Status: ready-for-human
 Status was: ready-for-human (several steps wait on Brian; see "Needs Brian")
+Created: 2026-11-05
 
 ## Why
 Brian's daily driver is the installed TS Tend (`/Applications/Tend.app`, bundle

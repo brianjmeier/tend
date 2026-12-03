@@ -2,6 +2,7 @@
 
 ID: PERF-01
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: final phase (after retained features)
 Blocked by: none

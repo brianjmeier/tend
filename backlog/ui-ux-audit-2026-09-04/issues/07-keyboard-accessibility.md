@@ -2,6 +2,7 @@
 
 ID: UX-07
 Status: ready-for-agent
+Created: 2026-09-09
 Type: research
 Priority: unprioritized
 Blocked by: none (ticket dependencies)

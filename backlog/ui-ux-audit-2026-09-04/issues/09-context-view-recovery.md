@@ -2,6 +2,7 @@
 
 ID: UX-09
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: high (blocks understanding and recovery)
 Blocked by: none

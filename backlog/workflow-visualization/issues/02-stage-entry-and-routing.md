@@ -2,6 +2,7 @@
 
 ID: WF-02
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [WF-01](01-workflow-model.md)

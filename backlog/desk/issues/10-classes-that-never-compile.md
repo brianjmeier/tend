@@ -3,6 +3,7 @@
 ID: DK-10
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-10
 Type: bug
 Priority: unprioritized
 Blocked by: none

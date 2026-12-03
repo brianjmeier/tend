@@ -1,6 +1,7 @@
 # 05 · Dioxus, done right: a reliable UI before we judge the framework
 
 Status: ready-for-agent
+Created: 2026-11-05
 
 ## Why
 Brian, 2026-11-05: "the challenge on the rust one are ui … it is just hard to get a good

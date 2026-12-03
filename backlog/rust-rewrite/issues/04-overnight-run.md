@@ -1,6 +1,7 @@
 # 04 · Run sheet while Brian sleeps (from 2026-11-03)
 
 Status: ready-for-agent
+Created: 2026-11-02
 
 Brian: "you have all the decisions we locked on disk so you can go through all the pending work step
 by step and don't deviate". Decisions: `README.md` (The story, Gardens all the way down),

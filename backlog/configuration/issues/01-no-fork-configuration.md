@@ -2,6 +2,7 @@
 
 ID: CFG-01
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: none

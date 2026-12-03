@@ -2,6 +2,7 @@
 
 ID: EFF-02
 Status: done
+Created: 2026-09-05
 Type: task
 Priority: unprioritized
 Blocked by: [EFF-01](01-supervisor-and-decision.md)

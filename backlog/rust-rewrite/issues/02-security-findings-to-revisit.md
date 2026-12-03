@@ -2,6 +2,7 @@
 
 Status: wontfix
 Status was: wontfix (for now)
+Created: 2026-11-02
 
 ## Why
 Brian's ruling (2026-10-31, again 2026-11-02): security in Tend is a trade-off. No sandboxing

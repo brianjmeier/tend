@@ -2,6 +2,7 @@
 
 ID: CA-05
 Status: needs-triage
+Created: 2026-09-20
 Type: task
 Priority: unprioritized
 Blocked by: none

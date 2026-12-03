@@ -2,6 +2,7 @@
 
 ID: WB-05
 Status: needs-triage
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [SS-03](../../session-sheets/issues/03-browser-sheets.md)

@@ -3,6 +3,7 @@
 ID: DK-08
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-10
 Type: task
 Priority: unprioritized
 Blocked by: [DK-01](01-peer-regions.md) — the regions and their sizes, [DK-02](02-open-a-region.md) — the doors that open one

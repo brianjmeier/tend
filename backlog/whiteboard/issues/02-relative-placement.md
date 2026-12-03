@@ -3,6 +3,7 @@
 ID: WB-02
 Status: ready-for-agent
 Status was: ready-for-agent (reopened 2026-09-23 on agent discoverability: the live try-it failed)
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [WB-11](11-agents-find-board-placement.md) (agents find placement), [WB-10](10-unknown-board-id-refuses.md) (an unknown board id refuses)

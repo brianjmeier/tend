@@ -2,6 +2,7 @@
 
 ID: SS-02
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [SS-01](01-file-sheets.md)

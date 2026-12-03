@@ -2,6 +2,7 @@
 
 ID: UX-04
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)

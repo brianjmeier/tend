@@ -2,6 +2,7 @@
 
 ID: HR-03
 Status: ready-for-agent
+Created: 2026-09-27
 Type: task
 Priority: high (proposed)
 Spec: [Human requests](../spec.md)

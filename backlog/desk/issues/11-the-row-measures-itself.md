@@ -3,6 +3,7 @@
 ID: DK-11
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-11
 Type: task
 Priority: unprioritized
 Blocked by: none — [DK-01](01-peer-regions.md) and [DK-06](06-ipad.md) are landed

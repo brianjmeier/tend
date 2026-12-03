@@ -2,6 +2,7 @@
 
 ID: PERF-04
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: final phase (after retained features)
 Blocked by: [PERF-01](01-responsiveness-baseline.md)

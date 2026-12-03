@@ -2,6 +2,7 @@
 
 ID: DK-04
 Status: ready-for-human
+Created: 2026-09-10
 Type: task
 Priority: unprioritized
 Blocked by: [DK-03](03-file-surface.md) — the selection bubble

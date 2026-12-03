@@ -2,6 +2,7 @@
 
 ID: EFF-01
 Status: done
+Created: 2026-09-05
 Type: research
 Priority: unprioritized
 Blocked by: none

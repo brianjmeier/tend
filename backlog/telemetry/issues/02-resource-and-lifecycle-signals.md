@@ -2,6 +2,7 @@
 
 ID: TEL-02
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [TEL-01](01-contract-and-traced-interaction.md)

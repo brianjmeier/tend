@@ -2,6 +2,7 @@
 
 Status: ready-for-agent
 Status was: ready-for-agent (run sheet step 10, `03` section 5, second item)
+Created: 2026-11-04
 
 ## Why
 N3 (`tend-update`) and A16 (`tend-app/src/updater.rs`) exist and are tested, but nothing runs them:

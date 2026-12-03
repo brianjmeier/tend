@@ -3,6 +3,7 @@
 ID: WB-03
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)

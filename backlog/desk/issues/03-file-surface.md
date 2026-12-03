@@ -3,6 +3,7 @@
 ID: DK-03
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [SS-04](../../session-sheets/issues/04-human-code-contributions.md) — direct editing

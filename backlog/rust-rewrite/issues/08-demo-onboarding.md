@@ -2,6 +2,7 @@
 
 Status: needs-triage
 Status was: needs-triage (after run sheet step 11's demo tour, once the screens are stable)
+Created: 2026-11-04
 
 ## Why
 

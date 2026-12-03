@@ -1,6 +1,7 @@
 # 00 · Spikes before building
 
 Status: ready-for-agent
+Created: 2026-10-27
 
 ## Why
 The framework choice rests on claims nobody has measured. Settle them before Phase 1.

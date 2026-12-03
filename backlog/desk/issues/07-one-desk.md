@@ -3,6 +3,7 @@
 ID: DK-07
 Status: in-review
 Status was: built — evidence below
+Created: 2026-09-10
 Type: task
 Priority: unprioritized
 Blocked by: none

@@ -3,6 +3,7 @@
 ID: AG-02
 Status: done
 Status was: done (PR #282)
+Created: 2026-09-24
 Type: task
 Priority: follows AG-01 (PR #282); found by the live check of 2026-09-23
 Blocked by: none (ticket dependencies)

@@ -2,6 +2,7 @@
 
 ID: EFF-05
 Status: ready-for-agent
+Created: 2026-09-05
 Type: task
 Priority: unprioritized
 Blocked by: [EFF-02](02-runtime-and-supervision.md), [EFF-03](03-context-lifetimes.md), [EFF-04](04-session-and-stream-lifetimes.md)

@@ -2,6 +2,7 @@
 
 ID: DK-09
 Status: ready-for-human
+Created: 2026-09-10
 Type: task
 Priority: unprioritized
 Blocked by: [DK-08](08-the-desk-remembers.md) — the conversation-only desk this leans on

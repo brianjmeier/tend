@@ -2,6 +2,7 @@
 
 ID: DK-06
 Status: ready-for-human
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [DK-01](01-peer-regions.md), [DK-03](03-file-surface.md)

@@ -2,6 +2,7 @@
 
 ID: WF-04
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [WF-02](02-stage-entry-and-routing.md), [WF-03](03-live-workflow-map.md)

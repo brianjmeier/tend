@@ -2,6 +2,7 @@
 
 ID: HR-02
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [HR-01](01-authored-request-reply.md), [ST-04](../../stations/issues/04-quick-reply.md)

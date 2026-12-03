@@ -2,6 +2,7 @@
 
 ID: CA-04
 Status: ready-for-agent
+Created: 2026-09-09
 Type: task
 Priority: unprioritized
 Blocked by: [CA-02](02-editable-examples.md), [CA-03](03-context-preview.md)

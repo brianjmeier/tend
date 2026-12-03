@@ -2,6 +2,7 @@
 
 ID: WC-01
 Status: needs-info
+Created: 2026-09-09
 Type: research
 Priority: excluded from current delivery
 Blocked by: none (ticket dependencies)

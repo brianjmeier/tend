@@ -2,6 +2,7 @@
 
 Status: needs-triage
 Status was: doc fixes applied 2026-11-04. Rows 1–4, 5's doc half, 8–14, 16 and 17 are in the docs. The
+Created: 2026-11-04
 build items (rows 5, 6, 7, 15 and the `Board` rename) are unchecked in `03` "After the screen round",
 which step 10 builds. Open: Workers scarf or Builder renamed (run sheet, For Brian). Still owed: the
 pass over the design-page threads (Q1–Q14, D1–D9, P/S/R, F1–F7, the SDK review).

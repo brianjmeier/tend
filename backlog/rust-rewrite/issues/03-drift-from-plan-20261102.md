@@ -1,6 +1,7 @@
 # 03 · Drift from the plan, found 2026-11-02
 
 Status: ready-for-agent
+Created: 2026-11-02
 
 ## Why
 Brian found the UI was built against the TS screens instead of the Tend Gardens design, and asked
