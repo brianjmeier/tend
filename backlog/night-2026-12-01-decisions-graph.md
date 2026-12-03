@@ -896,6 +896,10 @@ flowchart TD
     Q199 ==> A199["The lead, against the three guarantees, then the landing suite"]
     Q199 --> B199["Another independent reviewer"]
     Q199 --> C199["Nobody: land on the builder's word"]
+    Q200{"3 Dec: a check flags a reporter's words reaching the keeper unmarked. Fix now?"}
+    Q200 ==> A200["Yes: mark them as a reporter's words, test first, before the build"]
+    Q200 --> B200["File a ticket and build as it is"]
+    Q200 --> C200["Keep reporters' words from the keeper altogether"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
