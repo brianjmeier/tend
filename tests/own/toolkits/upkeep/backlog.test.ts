@@ -216,7 +216,7 @@ describe("a done ticket reads done once the build this machine runs carries its 
       ["Waits on you", "Being built", "Ready", "Filed", LANDED_GROUP, "Latest done"],
       [["ticket:POT-08", "The big pots have handles", "Landed 3 h ago", "Fern pots · filed 10 days ago"]],
       ["ticket:POT-09", "ticket:SHL-11"],
-      [["log", "--format=%H\x1f%ct", HANDLES_LANDED, RIMS_LANDED, `^${BUILT_BEFORE}`, "--"]],
+      [["log", "--format=%H\x1f%ct", `^${BUILT_BEFORE}`, HANDLES_LANDED, RIMS_LANDED, "--"]],
     ])
   })
 

@@ -144,7 +144,7 @@ describe("the keeper turns a folded report into a ticket", () => {
     const relinked = await d.call("ticket", { ticket: WOBBLE, trouble: rocks })
     const replaced = await d.call("ticket", { ticket: CUSHION, trouble: rocks })
     expect([toDone, toWontfix]).toEqual([
-      done("ticketed", "Linked to a ticket that is done: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket."),
+      done("ticketed", "Linked to a ticket that is done: the trouble is closed by it, and the board shows it closed by that ticket. upkeep.next hands it to you again only when a build that carries the ticket's fix reports it."),
       done("ticketed", "Linked to a ticket that is dropped: the trouble is closed by it, upkeep.next hands it no more, and the board shows it closed by that ticket."),
     ])
     expect(closedRows.map((row) => [row.title, row.word]).sort()).toEqual([["The bench rocks", "Ticket done: The big pots have handles"], ["The moon is too bright", "Ticket dropped: The lights blink in time to music"]])

@@ -1,10 +1,10 @@
-import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Json, type Store, type Tend } from "tend"
+import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Decoder, type Json, type Store, type Tend } from "tend"
 
 import { lastRead } from "./backlog"
 import { keptAll, type Kept } from "./facts"
 import { waitsOn } from "./moves"
 import { NO_WORK } from "./work"
-import { crossing, crossingBefore, here, type After, type Crossing, type CrossingBefore, type Latest } from "./record"
+import { crossing, crossingBefore, crossingUnbuilt, here, type After, type Crossing, type CrossingBefore, type Latest } from "./record"
 import { pathTitle, titleOf } from "./shown"
 import { writtenOf, type Read } from "./written"
 import { newestKept } from "./shelf"
@@ -18,13 +18,17 @@ export const FAR_READ_MS = 20_000
 
 type Unread = { readonly since: string; readonly why: string }
 
-type Seen = { readonly life: string | null; readonly newest: number; readonly rows: readonly Crossing[]; readonly unread: Unread | null }
+type SeenOf<Row> = { readonly life: string | null; readonly newest: number; readonly rows: readonly Row[]; readonly unread: Unread | null }
 
-const seen = struct<Seen>({ life: nullable(text), newest: whole, rows: list(crossing), unread: nullable(struct<Unread>({ since: text, why: text })) })
+type Seen = SeenOf<Crossing>
 
-type SeenBefore = Omit<Seen, "rows"> & { readonly rows: readonly CrossingBefore[] }
+const seenWith = <Row>(row: Decoder<Row>): Decoder<SeenOf<Row>> => struct<SeenOf<Row>>({ life: nullable(text), newest: whole, rows: list(row), unread: nullable(struct<Unread>({ since: text, why: text })) })
 
-const seenBefore = struct<SeenBefore>({ life: nullable(text), newest: whole, rows: list(crossingBefore), unread: nullable(struct<Unread>({ since: text, why: text })) })
+const seen = seenWith(crossing)
+
+const seenUnbuilt = seenWith(crossingUnbuilt)
+
+const seenBefore = seenWith(crossingBefore)
 
 const NOTHING_SEEN: Seen = { life: null, newest: 0, rows: [], unread: null }
 
@@ -32,13 +36,17 @@ const SEEN = "seen:"
 
 const seenKey = (machine: string): string => `${SEEN}${machine}`
 
+const readAgain = <Row extends CrossingBefore>(before: SeenOf<Row>, filled: (row: Row) => Crossing): Seen => ({ ...before, newest: 0, rows: before.rows.map(filled) })
+
 const seenOf = (stored: Json | null): Seen => {
   if (stored === null) return NOTHING_SEEN
   const read = decodeWith(seen, stored)
   if (read.kind === "decoded") return read.value
+  const unbuilt = decodeWith(seenUnbuilt, stored)
+  if (unbuilt.kind === "decoded") return readAgain(unbuilt.value, (one) => ({ ...one, builtFrom: [] }))
   const before = decodeWith(seenBefore, stored)
   if (before.kind === "refused") throw new Error(`what Upkeep last read is unreadable: ${read.why}`)
-  return { ...before.value, newest: 0, rows: before.value.rows.map((one) => ({ ...one, reporters: [] })) }
+  return readAgain(before.value, (one) => ({ ...one, reporters: [], builtFrom: [] }))
 }
 
 const merged = (before: readonly Crossing[], changed: readonly Crossing[]): readonly Crossing[] => newestKept([...before.filter((one) => !changed.some((other) => other.key === one.key)), ...changed])
@@ -95,7 +103,7 @@ const readOn = async (tend: Tend, machine: string, at: string): Promise<Machine>
 
 type Machine = { readonly machine: string; readonly seen: Seen }
 
-export type Trouble = { readonly key: string; readonly title: string; readonly firstAt: string; readonly lastAt: string; readonly count: number; readonly machines: readonly string[]; readonly latest: Latest; readonly latestOn: string; readonly reporters: readonly string[] }
+export type Trouble = { readonly key: string; readonly title: string; readonly firstAt: string; readonly lastAt: string; readonly count: number; readonly machines: readonly string[]; readonly latest: Latest; readonly latestOn: string; readonly reporters: readonly string[]; readonly builtFrom: readonly string[] }
 
 const joined = (trouble: Trouble, machine: string, one: Crossing): Trouble => {
   const newer = one.lastAt > trouble.lastAt
@@ -109,10 +117,11 @@ const joined = (trouble: Trouble, machine: string, one: Crossing): Trouble => {
     latest: newer ? one.latest : trouble.latest,
     latestOn: newer ? machine : trouble.latestOn,
     reporters: [...new Set([...trouble.reporters, ...one.reporters])],
+    builtFrom: [...new Set([...trouble.builtFrom, ...one.builtFrom])],
   }
 }
 
-const firstOf = (machine: string, one: Crossing): Trouble => ({ key: one.key, title: one.title, firstAt: one.firstAt, lastAt: one.lastAt, count: one.count, machines: [machine], latest: one.latest, latestOn: machine, reporters: one.reporters })
+const firstOf = (machine: string, one: Crossing): Trouble => ({ key: one.key, title: one.title, firstAt: one.firstAt, lastAt: one.lastAt, count: one.count, machines: [machine], latest: one.latest, latestOn: machine, reporters: one.reporters, builtFrom: one.builtFrom })
 
 const troublesIn = (machines: readonly Machine[]): readonly Trouble[] => {
   const byKey = new Map<string, Trouble>()

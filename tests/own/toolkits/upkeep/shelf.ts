@@ -1,15 +1,19 @@
 import { decodeWith, versionOfBuild, type Json, type Store } from "tend"
 
 import { FILINGS_KEPT, TROUBLES_KEPT } from "./bounds"
-import { shelf, type Crossing, type Filing, type Here, type Kept, type Latest, type Shelf } from "./record"
+import { shelf, shelfBefore, type Crossing, type Filing, type FilingBefore, type Here, type Kept, type Latest, type Shelf } from "./record"
 
 const REPORTS = "reports"
+
+const filingOf = (before: FilingBefore): Filing => ({ ...before, facts: { ...before.facts, builtFrom: null } })
 
 const shelfOf = (stored: Json | null): Shelf | null => {
   if (stored === null) return null
   const read = decodeWith(shelf, stored)
-  if (read.kind === "refused") throw new Error(`Upkeep's reports on this machine are unreadable: ${read.why}`)
-  return read.value
+  if (read.kind === "decoded") return read.value
+  const before = decodeWith(shelfBefore, stored)
+  if (before.kind === "refused") throw new Error(`Upkeep's reports on this machine are unreadable: ${read.why}`)
+  return { ...before.value, kept: before.value.kept.map((one) => ({ ...one, latest: filingOf(one.latest), earlier: one.earlier.map(filingOf) })) }
 }
 
 export type Filed = { readonly kind: "filed"; readonly joined: number } | { readonly kind: "closed" }
@@ -53,16 +57,20 @@ const latestOf = (filing: Filing): Latest => {
   return { name: facts.name, garden: facts.gardenWords, version: versionOfBuild(facts.build), runs: facts.runsOn === null ? null : { program: facts.runsOn.program, model: facts.runsOn.model }, after: facts.after }
 }
 
-const crossingOf = (one: Kept): Crossing => ({
-  key: one.key,
-  revision: one.revision,
-  title: one.title,
-  count: one.count,
-  firstAt: one.firstAt,
-  lastAt: one.lastAt,
-  latest: latestOf(one.latest),
-  reporters: [...new Set([...one.earlier, one.latest].map((filing) => filing.facts.tendy))],
-})
+const crossingOf = (one: Kept): Crossing => {
+  const filings = [...one.earlier, one.latest]
+  return {
+    key: one.key,
+    revision: one.revision,
+    title: one.title,
+    count: one.count,
+    firstAt: one.firstAt,
+    lastAt: one.lastAt,
+    latest: latestOf(one.latest),
+    reporters: [...new Set(filings.map((filing) => filing.facts.tendy))],
+    builtFrom: [...new Set(filings.flatMap((filing) => (filing.facts.builtFrom === null ? [] : [filing.facts.builtFrom])))],
+  }
+}
 
 export const since = async (store: Store, revision: number): Promise<Here> => {
   const now = shelfOf(await store.get(REPORTS))

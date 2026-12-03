@@ -327,7 +327,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     expect(shown(g).map(([group, title, end]) => [group, title, end])).toEqual([["Reported", "The lamp hums", "twice on moss, last 2 minutes ago"]])
   })
 
-  test("only what the board draws and who to tell cross: per trouble its key, title, count and times, the latest filer's name, garden, Tend version, program, model and the call before, and the Tendies that filed it, with no words of the report and no other calls", async () => {
+  test("only what the board draws and who to tell cross: per trouble its key, title, count and times, the latest filer's name, garden, Tend version, program, model and the call before, the Tendies that filed it and the commits their builds were made from, with no words of the report and no other calls", async () => {
     const answers: Answer[] = []
     const { on, g } = bench(watching(answers))
     const moss = on("moss", "Bracken")
@@ -341,7 +341,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
     const said = JSON.stringify(answered)
     expect([Object.keys(answered ?? {}).sort(), Object.keys(row).sort(), row["latest"]]).toEqual([
       ["life", "newest", "rows"],
-      ["count", "firstAt", "key", "lastAt", "latest", "reporters", "revision", "title"],
+      ["builtFrom", "count", "firstAt", "key", "lastAt", "latest", "reporters", "revision", "title"],
       { name: "Bracken", garden: "Home", version: "garden.1", runs: { program: "lamp", model: "wick-2" }, after: { call: "lamp.light", outcome: "refused" } },
     ])
     expect(row["reporters"]).toEqual([String(moss.caller.kind === "tendy" ? moss.caller.who.tendy : null)])
@@ -361,7 +361,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
 
   test("a machine whose store was cleared and has filed again is read again from the start, and its old rows go, though its count climbed back to the one kept", async () => {
     const { g } = bench(upkeep)
-    const crossing = (title: string, revision: number): Json => ({ key: "0".repeat(63) + String(revision), revision, title, count: 1, firstAt: "2026-12-02T09:00:00.000Z", lastAt: "2026-12-02T09:00:00.000Z", latest: { name: "Bracken", garden: "Home", version: "garden.1", runs: null, after: null }, reporters: [] })
+    const crossing = (title: string, revision: number): Json => ({ key: "0".repeat(63) + String(revision), revision, title, count: 1, firstAt: "2026-12-02T09:00:00.000Z", lastAt: "2026-12-02T09:00:00.000Z", latest: { name: "Bracken", garden: "Home", version: "garden.1", runs: null, after: null }, reporters: [], builtFrom: [] })
     const answers: readonly Answer[] = [
       done("here", { life: "id-1", newest: 1, rows: [crossing("The lamp hums", 1)] }),
       done("here", { life: "id-2", newest: 1, rows: [] }),

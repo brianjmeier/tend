@@ -1,7 +1,7 @@
 import { done, doneAll, placeWordsOf, refused, stampOf, thrownWords, type Answer, type Json, type Tend } from "tend"
 
 import { askKey, asksOf, type Asked } from "./asked"
-import { mainRead } from "./backlog"
+import { carriedBy, landedIn, mainRead } from "./backlog"
 import { ANSWERS_AT_LEAST, ANSWERS_AT_MOST, CONSEQUENCE_CHARS, KEY_CHARS, LABEL_CHARS, NEXT_AT_MOST, PATH_CHARS, QUESTION_CHARS, REASON_CHARS } from "./bounds"
 import { drop, keptAll, link, moved, type Changed, type Kept } from "./facts"
 import { waitsOn } from "./moves"
@@ -11,6 +11,7 @@ import { troublesKept, type Trouble } from "./reports"
 import { titleOf, workedOf, type Seen, type Worked } from "./shown"
 import { writtenOf, type Read } from "./written"
 import {
+  AGAIN_WAITS,
   answersWords,
   ASK_ASSUMES,
   ASK_CONTEXT,
@@ -101,23 +102,46 @@ const linkedTo = (kept: Kept | null): string | null => (kept !== null && kept.fa
 
 type Item = { readonly rank: number; readonly order: string; readonly mark: string; readonly json: Json }
 
+const troubleOrder = (trouble: Trouble): string => `${String(1_000_000 - trouble.count).padStart(7, "0")}${trouble.firstAt}${trouble.key}`
+
+const troubleFacts = (trouble: Trouble): { readonly [field: string]: Json } => ({
+  key: trouble.key,
+  fromItsReport: { title: trouble.title, filedLast: `${trouble.latest.name} in ${trouble.latest.garden}, running Tend ${trouble.latest.version}` },
+  reported: trouble.count,
+  machines: trouble.machines.map(placeWordsOf),
+  firstAt: trouble.firstAt,
+  lastAt: trouble.lastAt,
+})
+
 const troubleItem = (desk: Desk, trouble: Trouble): Item | null => {
   if (factAt(desk, trouble.key) !== null) return null
-  return {
-    rank: 0,
-    order: `${String(1_000_000 - trouble.count).padStart(7, "0")}${trouble.firstAt}${trouble.key}`,
-    mark: `trouble:${trouble.key}`,
-    json: {
-      kind: "trouble",
-      key: trouble.key,
-      fromItsReport: { title: trouble.title, filedLast: `${trouble.latest.name} in ${trouble.latest.garden}, running Tend ${trouble.latest.version}` },
-      reported: trouble.count,
-      machines: trouble.machines.map(placeWordsOf),
-      firstAt: trouble.firstAt,
-      lastAt: trouble.lastAt,
-      waits: TROUBLE_WAITS,
-    },
-  }
+  return { rank: 0, order: troubleOrder(trouble), mark: `trouble:${trouble.key}`, json: { kind: "trouble", ...troubleFacts(trouble), waits: TROUBLE_WAITS } }
+}
+
+type Again = ReadonlySet<string>
+
+const landedOf = (desk: Desk, trouble: Trouble): { readonly seen: Seen; readonly landed: string } | null => {
+  const path = linkedTo(factAt(desk, trouble.key))
+  const found = path === null ? null : seenAt(desk, path)
+  const landed = found === null ? null : landedIn(found.ticket)
+  return found === null || landed === null ? null : { seen: found, landed }
+}
+
+const againIn = async (tend: Tend, desk: Desk): Promise<Again> => {
+  const linked = desk.troubles.flatMap((trouble) => {
+    const done = landedOf(desk, trouble)
+    return done === null ? [] : [{ key: trouble.key, landed: done.landed, builtFrom: trouble.builtFrom }]
+  })
+  const builds = [...new Set(linked.flatMap((one) => one.builtFrom))]
+  const carried = await Promise.all(builds.map(async (build) => ({ build, holds: await carriedBy(tend, build, [...new Set(linked.filter((one) => one.builtFrom.includes(build)).map((one) => one.landed))]) })))
+  return new Set(linked.filter((one) => carried.some((each) => one.builtFrom.includes(each.build) && each.holds.has(one.landed))).map((one) => one.key))
+}
+
+const againItem = (desk: Desk, again: Again, trouble: Trouble): Item | null => {
+  const done = landedOf(desk, trouble)
+  if (done === null || !again.has(trouble.key)) return null
+  const path = done.seen.ticket.path
+  return { rank: 0, order: troubleOrder(trouble), mark: `again:${trouble.key}@${path}`, json: { kind: "reported again", ...troubleFacts(trouble), ticket: path, title: titleOf(done.seen.ticket), waits: AGAIN_WAITS } }
 }
 
 type KeeperKind = keyof typeof KEEPER_WAITS | "held" | "spent"
@@ -180,16 +204,18 @@ const ticketItem = (desk: Desk, one: Seen): Item | null => {
   }
 }
 
-const waitingIn = (desk: Desk): readonly Item[] =>
-  [...desk.troubles.map((trouble) => troubleItem(desk, trouble)), ...desk.seen.map((one) => ticketItem(desk, one))]
+const waitingIn = async (tend: Tend, desk: Desk): Promise<readonly Item[]> => {
+  const again = await againIn(tend, desk)
+  return [...desk.troubles.flatMap((trouble) => [troubleItem(desk, trouble), againItem(desk, again, trouble)]), ...desk.seen.map((one) => ticketItem(desk, one))]
     .flatMap((item) => (item === null ? [] : [item]))
     .sort((one, other) => one.rank - other.rank || one.order.localeCompare(other.order))
+}
 
 export const next = async (tend: Tend): Promise<Answer> => {
   if (!isKeeper(tend)) return notKeeper("next")
   const read = await deskOf(tend)
   if (read.kind === "refused") return refused("unreachable", read.why)
-  const items = waitingIn(read.desk)
+  const items = await waitingIn(tend, read.desk)
   return doneAll({ items: items.slice(0, NEXT_AT_MOST).map((item) => item.json), total: items.length })
 }
 
@@ -197,7 +223,7 @@ export const waitingFor = async (tend: Tend): Promise<Answer> => {
   if (!isKeeper(tend)) return notKeeper("waiting")
   const read = await deskOf(tend)
   if (read.kind === "refused") return refused("unreachable", read.why)
-  const items = waitingIn(read.desk)
+  const items = await waitingIn(tend, read.desk)
   return done("waiting", { marks: items.map((item) => item.mark), words: handWords(items.length) })
 }
 

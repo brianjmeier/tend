@@ -249,7 +249,7 @@ const isInReview = (ticket: Ticket): boolean => {
 
 const COMMIT = /^[0-9a-f]{7,40}$/
 
-const landedIn = (ticket: Ticket): string | null => {
+export const landedIn = (ticket: Ticket): string | null => {
   const read = writtenOf(ticket.header.status)
   if (read.kind !== "written" || read.written !== "done" || ticket.header.landed === null) return null
   const landed = ticket.header.landed.toLowerCase()
@@ -272,13 +272,12 @@ const knownIn = (commits: readonly string[], output: Output): readonly Known[] =
   })
 }
 
-const landingsOf = async (tend: Tend, checkout: string, from: string | null, tickets: readonly Ticket[]): Promise<Landings> => {
-  const commits = [...new Set(tickets.flatMap((one) => { const landed = landedIn(one); return landed === null ? [] : [landed] }))]
+const landingsOf = async (tend: Tend, checkout: string, from: string | null, commits: readonly string[]): Promise<Landings> => {
   if (from === null || commits.length === 0) return UNCHECKED
   const asked = await git(tend, checkout, ["cat-file", "--batch-check"], new TextEncoder().encode(`${commits.join("\n")}\n`))
   const known = succeeded(asked) ? knownIn(commits, asked) : []
   if (known.length === 0) return UNCHECKED
-  const output = await git(tend, checkout, ["log", `--format=%H${FIELD}%ct`, ...new Set(known.map((one) => one.full)), `^${from}`, "--"], new Uint8Array())
+  const output = await git(tend, checkout, ["log", `--format=%H${FIELD}%ct`, `^${from}`, ...new Set(known.map((one) => one.full)), "--"], new Uint8Array())
   if (!succeeded(output)) return UNCHECKED
   const after = new Map(linesOf(output).flatMap((line): readonly (readonly [string, number])[] => {
     const [commit, at] = line.split(FIELD)
@@ -304,7 +303,8 @@ const keptFresh = async (tend: Tend, checkout: string, head: string, from: strin
   const passed = await passedOf(tend, checkout, head)
   const tickets = ticketsOf(files, fresh.folders, fresh.readme, passed)
   const named = await namedOf(tend, checkout, head, tickets)
-  const now: Kept = { head, from, files, readme: fresh.readme, named, passed, ...(await landingsOf(tend, checkout, from, tickets)) }
+  const landed = [...new Set(tickets.flatMap((one) => { const commit = landedIn(one); return commit === null ? [] : [commit] }))]
+  const now: Kept = { head, from, files, readme: fresh.readme, named, passed, ...(await landingsOf(tend, checkout, from, landed)) }
   await tend.store.put(MAIN_KEY, now)
   return { kept: now, folders: fresh.folders }
 }
@@ -378,6 +378,8 @@ export const mainRead = async (tend: Tend): Promise<MainRead> => {
   const read = was !== null && was.head === head && was.from === from ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, from, was)
   return { head, seen: ticketsOf(read.kept.files, read.folders, read.kept.readme, read.kept.passed).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket), landing: landingOf(ticket, read.kept) })) }
 }
+
+export const carriedBy = async (tend: Tend, from: string, landed: readonly string[]): Promise<ReadonlySet<string>> => new Set((await landingsOf(tend, checkoutOf(tend), from, landed)).inBuild)
 
 export const lastRead = async (tend: Tend): Promise<readonly Ticket[]> => {
   const was = await keptOf(tend)

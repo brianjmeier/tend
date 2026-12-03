@@ -79,6 +79,7 @@ const factsOf = (tend: Tend, words: Words): Gathered => {
       gardenWords: gardenCalled(garden),
       machine: tend.machine,
       build: tend.build,
+      builtFrom: tend.builtFrom.kind === "commit" ? tend.builtFrom.commit : null,
       runsOn: entry.runsOn,
       calls: made.slice(-CALLS_KEPT),
       after: afterOf(words, made),
