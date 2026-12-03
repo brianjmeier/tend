@@ -8,14 +8,14 @@ import { stopHere, type Said, type Signals } from "./stop"
 
 const STATE = "/far/state"
 const LOCK = `${STATE}/writer.lock`
-const HELPER = holderLine({ pid: 99, words: "the tend helper's stop with pid 99", startedAt: null })
+const HELPER = holderLine({ pid: 99, words: "the tend helper's stop with pid 99" })
 
 const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 50; tick += 1) await Promise.resolve()
 }
 
 const holding = async (fake: FakeWorld, pid: number): Promise<Lock> => {
-  const taken = await fake.world.files.lock(LOCK, holderLine({ pid, words: `the tend daemon with pid ${pid}`, startedAt: null }))
+  const taken = await fake.world.files.lock(LOCK, holderLine({ pid, words: `the tend daemon with pid ${pid}` }))
   if (taken.kind !== "locked") throw new Error("the lock was held already")
   return taken.lock
 }

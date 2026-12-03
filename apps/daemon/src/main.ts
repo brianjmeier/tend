@@ -205,7 +205,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       report,
       repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env), GITHUB, placeWordsOf(machineOf(machine))),
       worktrees: resolve(flags.worktrees),
-      holder: daemonHolder(process.pid, world.clock.now()),
+      holder: daemonHolder(process.pid),
       machine,
       under: resolve(flags.under),
       code: resolve(flags.code),

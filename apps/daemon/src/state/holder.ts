@@ -1,10 +1,10 @@
-import { decodeWith, filledSince, nullable, struct, text, whole } from "../../../../packages/protocol/src/index"
+import { decodeWith, struct, text, whole } from "../../../../packages/protocol/src/index"
 
-export type Holder = { readonly pid: number; readonly words: string; readonly startedAt: number | null }
+export type Holder = { readonly pid: number; readonly words: string }
 
-export const daemonHolder = (pid: number, startedAt: number): Holder => ({ pid, words: `the tend daemon with pid ${pid}`, startedAt })
+export const daemonHolder = (pid: number): Holder => ({ pid, words: `the tend daemon with pid ${pid}` })
 
-const holderCodec = filledSince({ startedAt: null }, struct<Holder>({ pid: whole, words: text, startedAt: nullable(whole) }))
+const holderCodec = struct<Holder>({ pid: whole, words: text })
 
 export const holderLine = (holder: Holder): string => JSON.stringify(holder)
 

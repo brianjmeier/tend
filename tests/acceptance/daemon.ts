@@ -22,7 +22,7 @@ import { installUnder } from "../../packages/world/src/install"
 
 const HELPER = { command: "/acceptance/helper", args: [] }
 const ISOLATE = { program: "/acceptance/bun", args: ["/acceptance/daemon/main.ts", "--tend-isolate"] }
-const HOLDER = { pid: 1, words: "the acceptance run", startedAt: null }
+const HOLDER = { pid: 1, words: "the acceptance run" }
 const HOME_FOLDER = "/home/person"
 const DATA_STREAM = "/v1/data/stream"
 const HANDED = /<<'TEND'\n([0-9a-f]+)\n/

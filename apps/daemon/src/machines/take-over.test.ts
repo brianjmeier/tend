@@ -10,7 +10,7 @@ import { openHere, TAKE_OVER_MS, takeOver, type TakenOver } from "./take-over"
 
 const STATE = "/far/state"
 
-const BEFORE = daemonHolder(7, FAKE_START - 90 * 60_000)
+const BEFORE = daemonHolder(7)
 
 const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 50; tick += 1) await Promise.resolve()
@@ -22,7 +22,7 @@ const held = async (fake: FakeWorld): Promise<Writer> => {
   return opened.writer
 }
 
-const opening = (fake: FakeWorld) => (): Promise<Opened> => openWriter(fake.world, STATE, holderLine(daemonHolder(8, FAKE_START)))
+const opening = (fake: FakeWorld) => (): Promise<Opened> => openWriter(fake.world, STATE, holderLine(daemonHolder(8)))
 
 const taking = (fake: FakeWorld, asked: number[], logged: string[], stops: (pid: number) => void): Promise<TakenOver> =>
   takeOver(opening(fake), (pid) => {
