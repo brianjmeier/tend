@@ -571,6 +571,24 @@ describe("the build that wrote the document", () => {
     await answer.writer.close()
   })
 
+  const keptAs = async (place: Bench["place"], build: BuildId, value: number): Promise<void> => {
+    const answer = await openBuildWriter(place, beforeSlotOf(DIR, build), `the keeper of ${build}`, build)
+    if (answer.kind !== "opened") throw new Error(`the slot of ${build} did not open`)
+    await answer.writer.commit(() => put([["notes/a", value]]))
+    await answer.writer.close()
+  }
+
+  test("with two kept copies whole, the copy of the newest build boots, though its name sorts last", async () => {
+    const { place, fake } = bench()
+    await keptAs(place, A, 1)
+    await keptAs(place, B, 2)
+    await fake.files.writePrivate(`${DIR}/state.json`, new Uint8Array())
+
+    const answer = await asBuild(place, C)
+    expect([answer.setAside?.started, partsOf(answer.writer.doc())]).toEqual([{ kind: "before", build: B, slot: beforeSlotOf(DIR, B) }, { "notes/a": 2 }])
+    await answer.writer.close()
+  })
+
   test("a first start with nothing on disk sets nothing aside and keeps nothing", async () => {
     const { place } = bench()
     const answer = await asBuild(place, B)
