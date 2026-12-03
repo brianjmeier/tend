@@ -48,7 +48,9 @@ export type Runs = { readonly program: string; readonly model: string | null }
 
 export type Latest = { readonly name: string; readonly garden: string; readonly version: string; readonly runs: Runs | null; readonly after: After | null }
 
-export type Crossing = { readonly key: string; readonly revision: number; readonly title: string; readonly count: number; readonly firstAt: string; readonly lastAt: string; readonly latest: Latest }
+export type CrossingBefore = { readonly key: string; readonly revision: number; readonly title: string; readonly count: number; readonly firstAt: string; readonly lastAt: string; readonly latest: Latest }
+
+export type Crossing = CrossingBefore & { readonly reporters: readonly string[] }
 
 export type Here = { readonly life: string | null; readonly newest: number; readonly rows: readonly Crossing[] }
 
@@ -70,6 +72,8 @@ const runs = struct<Runs>({ program: text, model: nullable(text) })
 
 const latest = struct<Latest>({ name: text, garden: text, version: text, runs: nullable(runs), after: nullable(after) })
 
-export const crossing = struct<Crossing>({ key: text, revision: whole, title: text, count: whole, firstAt: text, lastAt: text, latest })
+export const crossingBefore = struct<CrossingBefore>({ key: text, revision: whole, title: text, count: whole, firstAt: text, lastAt: text, latest })
+
+export const crossing = struct<Crossing>({ key: text, revision: whole, title: text, count: whole, firstAt: text, lastAt: text, latest, reporters: list(text) })
 
 export const here = struct<Here>({ life: nullable(text), newest: whole, rows: list(crossing) })

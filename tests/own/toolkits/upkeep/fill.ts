@@ -6,6 +6,7 @@ import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS, REVIEWERS_PER_HAND
 import { briefOf, marked } from "./brief"
 import { buildsKept, holdKey, reviewKey, startKey, toldKey, type Builds, type RefusedBy, type Start, type Verdict } from "./builds"
 import { deskRead, type Desk } from "./desk"
+import { heard } from "./heard"
 import { heldByUpkeep } from "./review"
 import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen } from "./shown"
 import { BUILDER_PART, BUILDER_ROLE, KEEPER_ROLE, newestHandIn, REVIEWER_PART, REVIEWER_ROLE, standingOf, verdictOn, type BuilderOf } from "./work"
@@ -236,6 +237,7 @@ export const fillThen = async (tend: Tend, look: Look): Promise<Outcome> => {
   await ended(tend, read.desk, look.keeper)
   await reviewed(tend, read.desk, look.keeper)
   await started(tend, read.desk, look.keeper)
+  await heard(tend, read.desk)
   return { kind: "settled" }
 }
 

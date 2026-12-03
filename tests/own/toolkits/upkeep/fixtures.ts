@@ -3,6 +3,7 @@ import { garden, type Garden } from "tend/testing"
 
 import { KEEPERS_PASS } from "./backlog"
 import { FACT_PREFIXES } from "./builds"
+import { HEARD } from "./heard"
 import upkeep from "./index"
 
 export type Invented = { readonly path: string; readonly id: string | null; readonly status: string | null; readonly created: string; readonly title: string; readonly landed: string | null; readonly first: "fields" | "title" }
@@ -120,7 +121,7 @@ export const REVIEW = defineToolkit({
 
 export const REPORTER = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
 
-const FACTS = ["trouble:", ...FACT_PREFIXES]
+const FACTS = ["trouble:", HEARD, ...FACT_PREFIXES]
 
 const factsIn = async (tend: Tend): Promise<Json> => {
   const keys = (await tend.store.keys()).filter((key) => FACTS.some((prefix) => key.startsWith(prefix)))

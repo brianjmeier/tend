@@ -53,7 +53,16 @@ const latestOf = (filing: Filing): Latest => {
   return { name: facts.name, garden: facts.gardenWords, version: versionOfBuild(facts.build), runs: facts.runsOn === null ? null : { program: facts.runsOn.program, model: facts.runsOn.model }, after: facts.after }
 }
 
-const crossingOf = (one: Kept): Crossing => ({ key: one.key, revision: one.revision, title: one.title, count: one.count, firstAt: one.firstAt, lastAt: one.lastAt, latest: latestOf(one.latest) })
+const crossingOf = (one: Kept): Crossing => ({
+  key: one.key,
+  revision: one.revision,
+  title: one.title,
+  count: one.count,
+  firstAt: one.firstAt,
+  lastAt: one.lastAt,
+  latest: latestOf(one.latest),
+  reporters: [...new Set([...one.earlier, one.latest].map((filing) => filing.facts.tendy))],
+})
 
 export const since = async (store: Store, revision: number): Promise<Here> => {
   const now = shelfOf(await store.get(REPORTS))
