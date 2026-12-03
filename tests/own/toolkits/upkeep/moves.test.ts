@@ -11,7 +11,8 @@ const READS: readonly Read[] = [...WRITTEN.map((written): Read => ({ kind: "writ
 const WORKS: readonly Work[] = [
   NO_WORK,
   { kind: "building", tendy: garden({ toolkits: [], roles: [] }).home, name: "Fennel", since: 0 },
-  { kind: "held", reason: "The spec names no shelf." },
+  { kind: "held", reason: "The spec names no shelf.", earlier: false },
+  { kind: "held", reason: "The spec names no shelf.", earlier: true },
   { kind: "spent", why: null },
   { kind: "spent", why: "no role is called upkeep-builder" },
   { kind: "before the pass" },
@@ -65,7 +66,7 @@ describe("what a ticket waits on is one pure function of its written status, whe
 
   test("a ready ticket with no ask open is being built while its Builder builds, waits on the keeper when held, spent or ready since before the pass, and is ready with no work", () => {
     const shown = (ask: AskSeen) => WORKS.map((work) => readyFor(work, ask))
-    const expected: Waits[] = ["ready", "building", "keeper", "keeper", "keeper", "keeper"]
+    const expected: Waits[] = ["ready", "building", "keeper", "keeper", "keeper", "keeper", "keeper"]
     expect([shown("not open"), shown("not readable")]).toEqual([expected, expected])
   })
 

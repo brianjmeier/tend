@@ -7,7 +7,7 @@ export type Start =
 
 export type RefusedBy = "upkeep" | "tend"
 
-export type Hold = { readonly path: string; readonly blob: string; readonly tendy: string; readonly reason: string; readonly at: number }
+export type Hold = { readonly path: string; readonly blob: string; readonly briefed: string; readonly tendy: string; readonly reason: string; readonly at: number }
 
 export type First = { readonly path: string; readonly at: number }
 
@@ -35,7 +35,7 @@ const started = struct<Extract<Start, { readonly kind: "started" }>>({ kind: wor
 
 const refusedStart = struct<Extract<Start, { readonly kind: "refused" }>>({ kind: words(["refused"]), path: text, blob: text, n: whole, at: whole, why: text, by: words(["upkeep", "tend"]) })
 
-const hold = struct<Hold>({ path: text, blob: text, tendy: text, reason: text, at: whole })
+const hold = struct<Hold>({ path: text, blob: text, briefed: text, tendy: text, reason: text, at: whole })
 
 const first = struct<First>({ path: text, at: whole })
 

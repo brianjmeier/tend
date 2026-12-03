@@ -57,7 +57,7 @@ const forTime = (ms: number): string => {
 
 export const buildsWords = (name: string, since: number, now: number): string => `${name} builds it · ${forTime(Math.max(0, now - since))}`
 
-export const heldWords = (reason: string): string => `Held: ${reason}`
+export const heldWords = (reason: string, earlier: boolean): string => (earlier ? `Held on an earlier version of the file: ${reason}` : `Held: ${reason}`)
 
 export const SPENT = "Two Builders ended without landing it"
 
@@ -83,7 +83,7 @@ export const NO_BUILDER = "No Builder on it yet"
 
 const workPlace = (work: Work, now: number): Placed => {
   if (work.kind === "building") return { shown: "being built", word: buildsWords(work.name, work.since, now), tone: "ok", opens: work.tendy }
-  if (work.kind === "held") return { shown: "filed", word: heldWords(work.reason), tone: "warn", opens: null }
+  if (work.kind === "held") return { shown: "filed", word: heldWords(work.reason, work.earlier), tone: "warn", opens: null }
   if (work.kind === "spent") return { shown: "filed", word: spentWords(work.why), tone: "warn", opens: null }
   if (work.kind === "before the pass") return { shown: "filed", word: BEFORE_THE_PASS, tone: "plain", opens: null }
   return { shown: "ready", word: NO_BUILDER, tone: "plain", opens: null }

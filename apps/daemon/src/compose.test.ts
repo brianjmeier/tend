@@ -13976,7 +13976,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
       [`start:${FLICKER}@${flicker.blob}#1`, { kind: "started", ...flicker, n: 1, at, tendy: "t-fennel" }],
       [`start:${FLICKER}@${flicker.blob}#2`, { kind: "refused", ...flicker, n: 2, at, why: "no role is called upkeep-builder", by: "tend" }],
       [`start:${HUM}@${hum.blob}#1`, { kind: "claimed", ...hum, n: 1, at, keeper: "t-moss" }],
-      [`hold:${HUM}@${hum.blob}`, { ...hum, tendy: "t-fennel", reason: "The spec names no lamp.", at }],
+      [`hold:${HUM}@${hum.blob}`, { ...hum, briefed: hum.blob, tendy: "t-fennel", reason: "The spec names no lamp.", at }],
       [`first:${FLICKER}`, { path: FLICKER, at }],
     ]
     await Promise.all(facts.map(([key, value]) => keeper.call("seed", { key, value: JSON.stringify(value) })))

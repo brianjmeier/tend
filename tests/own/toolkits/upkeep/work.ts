@@ -6,7 +6,7 @@ import type { Builds, Start } from "./builds"
 export type Work =
   | { readonly kind: "none" }
   | { readonly kind: "building"; readonly tendy: TendyId; readonly name: string; readonly since: number }
-  | { readonly kind: "held"; readonly reason: string }
+  | { readonly kind: "held"; readonly reason: string; readonly earlier: boolean }
   | { readonly kind: "spent"; readonly why: string | null }
   | { readonly kind: "before the pass" }
 
@@ -52,11 +52,11 @@ const refusedWhy = (starts: readonly Start[]): string | null => {
 }
 
 export const workOf = (builds: Builds, spec: Spec, builder: BuilderOf): Work => {
-  const building = buildingOf(builds.starts.filter((one) => one.path === spec.path), builder)
-  const starts = builds.starts.filter((one) => one.path === spec.path && one.blob === spec.blob)
-  if (building !== null) return building
   const held = builds.holds.find((one) => one.path === spec.path && one.blob === spec.blob)
-  if (held !== undefined) return { kind: "held", reason: held.reason }
+  if (held !== undefined) return { kind: "held", reason: held.reason, earlier: held.briefed !== held.blob }
+  const building = buildingOf(builds.starts.filter((one) => one.path === spec.path), builder)
+  if (building !== null) return building
+  const starts = builds.starts.filter((one) => one.path === spec.path && one.blob === spec.blob)
   if (starts.filter(countsAgainst).length >= STARTS_AT_MOST) return { kind: "spent", why: refusedWhy(starts) }
   return spec.passed ? NO_WORK : { kind: "before the pass" }
 }

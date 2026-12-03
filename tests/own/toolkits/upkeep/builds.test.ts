@@ -53,7 +53,7 @@ const desk = async (repository: Repository) => {
   const now = (): number => bench.g.world.clock.now()
   const started = async (path: string, n: number, tendy: TendyId, ago: number): Promise<void> => seed(startKey(path, blobAt(repository, path), n), { kind: "started", path, blob: blobAt(repository, path), n, at: now() - ago, tendy: String(tendy) })
   const refusedStart = async (path: string, n: number, why: string, by: "upkeep" | "tend", ago: number): Promise<void> => seed(startKey(path, blobAt(repository, path), n), { kind: "refused", path, blob: blobAt(repository, path), n, at: now() - ago, why, by })
-  const held = async (path: string, tendy: TendyId, reason: string): Promise<void> => seed(holdKey(path, blobAt(repository, path)), { path, blob: blobAt(repository, path), tendy: String(tendy), reason, at: now() })
+  const held = async (path: string, tendy: TendyId, reason: string): Promise<void> => seed(holdKey(path, blobAt(repository, path)), { path, blob: blobAt(repository, path), briefed: blobAt(repository, path), tendy: String(tendy), reason, at: now() })
   const rows = async (): Promise<readonly Row[]> => (await bench.board()).items
   const rowOf = async (path: string): Promise<Row | undefined> => (await rows()).find((row) => row.id.endsWith(path) || row.title === TICKETS.find((one) => one.path === path)?.title)
   const press = (input: Json): Promise<Answer> => bench.g.press(bench.keeper).call("upkeep.first", input)

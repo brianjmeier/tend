@@ -17,6 +17,7 @@ import {
   ASKED,
   FIRST_IS_HIS,
   firstWords,
+  HELD_EARLIER_WAITS,
   HELD_WAITS,
   notReadyWords,
   spentWaitsWords,
@@ -137,7 +138,8 @@ const keeperKindOf = (read: Read, named: number | null, work: Work): KeeperKind 
 
 const waitsWords = (kind: KeeperKind, work: Work): string => {
   if (kind === "spent") return spentWaitsWords(work.kind === "spent" ? work.why : null)
-  return kind === "held" ? HELD_WAITS : KEEPER_WAITS[kind]
+  if (kind === "held") return work.kind === "held" && work.earlier ? HELD_EARLIER_WAITS : HELD_WAITS
+  return KEEPER_WAITS[kind]
 }
 
 const markOf = (path: string, kind: KeeperKind, blob: string): string => (kind === "held" || kind === "spent" ? `ticket:${path}:${kind}:${blob}` : `ticket:${path}:${kind}`)
