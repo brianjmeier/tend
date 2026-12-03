@@ -95,7 +95,7 @@ export default defineToolkit({
   parts: {},
   skills: [],
   components: {
-    reports: [{ id: "reports", title: REPORTS_FROM, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "upkeep.reports", params: {} } }],
+    reports: [{ id: "reports", title: REPORTS_FROM, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],
   },
   ended: async () => {},
 })

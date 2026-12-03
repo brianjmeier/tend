@@ -31,27 +31,27 @@ const merged = (before: readonly Kept[], changed: readonly Kept[]): readonly Kep
 
 const unreadSince = (before: Seen, why: string, at: string): Seen => ({ ...before, unread: { since: before.unread?.since ?? at, why } })
 
-const answered = (machine: string, before: Seen, answer: Answer, at: string): Seen => {
+const answered = (before: Seen, answer: Answer, at: string): Seen => {
   if (answer.kind === "refused") return unreadSince(before, answer.refusal.why, at)
   if (answer.kind === "queued") return unreadSince(before, `it waits on ${answer.condition.waitsFor}`, at)
   const read = decodeWith(here, answer.done["here"] ?? null)
-  if (read.kind === "refused") return unreadSince(before, `${placeWordsOf(machine)} answered in a shape this Upkeep does not read, ${read.why}: update Upkeep there or here`, at)
+  if (read.kind === "refused") return unreadSince(before, `it answered in a shape this Upkeep does not read, ${read.why}: update Upkeep there or here`, at)
   return { newest: read.value.newest, rows: merged(before.rows, read.value.rows), unread: null }
 }
 
 type Machine = { readonly machine: string; readonly seen: Seen }
 
-const lateWords = (machine: string): string => `${placeWordsOf(machine)} did not answer within ${FAR_READ_MS / 1000} s, so it is not read`
+const LATE_WORDS = `it did not answer within ${FAR_READ_MS / 1000} s`
 
 const answerFrom = async (tend: Tend, machine: string, newest: number): Promise<Answer> => {
   const over = new AbortController()
   const late = sleep(tend.world.clock, FAR_READ_MS, AbortSignal.any([tend.signal, over.signal])).then(
-    (): Answer => refused("unreachable", lateWords(machine)),
+    (): Answer => refused("unreachable", LATE_WORDS),
     () => new Promise<Answer>(() => {}),
   )
   const asked = tend.onMachine(machine, "upkeep.here", { since: newest }).then(
     (answer) => answer,
-    (error: unknown): Answer => refused("unreachable", `${placeWordsOf(machine)} did not answer: ${thrownWords(error)}`),
+    (error: unknown): Answer => refused("unreachable", `it did not answer: ${thrownWords(error)}`),
   )
   try {
     return await Promise.race([asked, late])
@@ -70,7 +70,7 @@ const machinesRead = (tend: Tend): readonly string[] => {
 const readOn = async (tend: Tend, machine: string, at: string): Promise<Machine> => {
   const before = seenOf(await tend.store.get(seenKey(machine)))
   const answer = await answerFrom(tend, machine, before.newest)
-  const after = answered(machine, before, answer, at)
+  const after = answered(before, answer, at)
   await tend.store.put(seenKey(machine), after as unknown as Json)
   return { machine, seen: after }
 }
@@ -134,10 +134,16 @@ const afterWords = (filing: Filing): readonly string[] => {
   return call === null ? [] : [`after ${call.call} was ${call.outcome}`]
 }
 
-const tagsOf = (filing: Filing | null): readonly string[] => {
+const buildWords = (trouble: Trouble, facts: Filing["facts"]): string => {
+  const running = `running Tend ${versionOfBuild(facts.build)}`
+  return trouble.machines.length === 1 ? running : `on ${placeWordsOf(facts.machine)}, ${running}`
+}
+
+const tagsOf = (trouble: Trouble): readonly string[] => {
+  const filing = trouble.latest
   if (filing === null) return []
   const facts = filing.facts
-  return [`filed last by ${facts.name} in ${facts.gardenName}'s garden`, `on ${placeWordsOf(facts.machine)}, running Tend ${versionOfBuild(facts.build)}`, ...runsWords(filing), ...afterWords(filing)]
+  return [`filed last by ${facts.name} in ${facts.gardenName}'s garden`, buildWords(trouble, facts), ...runsWords(filing), ...afterWords(filing)]
 }
 
 const rowOf = (trouble: Trouble, now: number): Json => ({
@@ -153,7 +159,7 @@ const rowOf = (trouble: Trouble, now: number): Json => ({
   opens: null,
   asks: null,
   group: REPORTED,
-  tags: tagsOf(trouble.latest).map((word) => ({ word, tone: "plain" })),
+  tags: tagsOf(trouble).map((word) => ({ word, tone: "plain" })),
   progress: null,
 })
 
