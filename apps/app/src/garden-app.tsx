@@ -36,7 +36,7 @@ import { answersOn } from "./answers"
 import { usePageBook } from "./pages/context"
 import type { PageBook } from "./pages/book"
 import { useFolds, type Listing } from "./descriptions/listing"
-import { windowOf } from "./descriptions/window"
+import { windowOf, WindowGiven } from "./descriptions/window"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { machineSignInCalls } from "./reach/sign-in"
 import { restoreTendy } from "./archive/restore"
@@ -775,6 +775,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   })
 
   return (
+    <WindowGiven window={windowPorts}>
     <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
         {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
@@ -830,6 +831,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
     </div>
+    </WindowGiven>
   )
 }
 
