@@ -589,6 +589,17 @@ describe("the build that wrote the document", () => {
     await answer.writer.close()
   })
 
+  test("a kept copy written in a newer document version is refused as newer, as a generation is, and nothing is copied in", async () => {
+    const { place, fake } = bench()
+    await keptAs(place, A, 1)
+    const index = await indexOf(fake.files, `${beforeSlotOf(DIR, A)}/state.json`)
+    await fake.files.writePrivate(`${beforeSlotOf(DIR, A)}/state.json`, new TextEncoder().encode(JSON.stringify({ ...index, version: 2 })))
+    await fake.files.writePrivate(`${DIR}/state.json`, new Uint8Array())
+
+    expect(await openBuildWriter(place, DIR, "build C", C)).toEqual({ kind: "newer", version: 2 })
+    expect((await fake.files.kind(`${DIR}/state.json`)).kind).toBe("missing")
+  })
+
   test("a first start with nothing on disk sets nothing aside and keeps nothing", async () => {
     const { place } = bench()
     const answer = await asBuild(place, B)
