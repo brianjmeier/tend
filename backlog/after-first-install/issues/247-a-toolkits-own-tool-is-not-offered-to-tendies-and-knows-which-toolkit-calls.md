@@ -16,3 +16,7 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: A test through `garden`: the tool is absent from a Tendy's tools and from the words it is handed; another toolkit's call is refused in words; the toolkit's own call across two machines is answered.
 
 - 2 Dec, 23:25 (FD-R507): filed, not built.
+
+## Comments
+
+- 3 Dec, 05:54 (FD-R518): Upkeep is the case in hand. It is a base toolkit, so every Tendy is offered its eight tools; six are the keeper's (`next`, `waiting`, `ticket`, `join`, `ask`, `drop`) and refuse a Tendy outside the role `upkeep`, and `upkeep.here` is for Upkeep's own code and admits any toolkit's code on the machine through `tend.call`. A role cannot pick a base toolkit's tools (the daemon refuses it), so the gate is one `if` on the caller's role inside each tool. Wanted: a tool offered to one role, and a tool only its own toolkit calls.

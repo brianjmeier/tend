@@ -15,6 +15,8 @@ Read on `main` (21fd1cc255) and the backup branch; `OLD §n` cites `upkeep-OLD-B
 
 ## 1. The record
 
+**As built on 3 Dec (UPK-509, FD-R517, FD-R518), this section and the next are not what is on main.** A first build kept, per ticket, who holds it and its news, settled on every read; two independent reviews refused it, because a stored conclusion needs an event for every way its facts change. On main Upkeep keeps one fact per trouble (its ticket, or that it was dropped) and no read writes one. What a ticket waits on is derived by one function in `moves.ts` from its written status and whether a question about it is open. There is no table of moves and no election of a keeper: any Tendy in the role `upkeep` keeps. Read the rest of sections 1 and 2 as the history of that choice.
+
 **Two records, linked.** A *report* (S1's `Kept`, per machine) and a *ticket* (a file in o/shed).
 Reports fold many-to-one onto troubles, live on every machine, and most never need a file; a ticket
 must be reviewable with the code, readable from any checkout with no daemon, and close in the same

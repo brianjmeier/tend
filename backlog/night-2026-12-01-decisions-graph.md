@@ -888,6 +888,14 @@ flowchart TD
     Q197 ==> A197["Its own ticket (UPK-515), on a question that ends by itself"]
     Q197 --> B197["Rebuilt inside the keeper slice"]
     Q197 --> C197["Dropped: the keeper only writes needs-info"]
+    Q198{"3 Dec: may a trouble be linked to a ticket that is already done?"}
+    Q198 ==> A198["Yes, and that link may be replaced by a new ticket"]
+    Q198 --> B198["No: refuse it (the reviewer)"]
+    Q198 --> C198["Yes, and it stays for good"]
+    Q199{"3 Dec: the rebuilt slice's review asks small fixes. Who reads the round?"}
+    Q199 ==> A199["The lead, against the three guarantees, then the landing suite"]
+    Q199 --> B199["Another independent reviewer"]
+    Q199 --> C199["Nobody: land on the builder's word"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
