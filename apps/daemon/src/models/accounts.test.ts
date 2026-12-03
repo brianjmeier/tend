@@ -137,6 +137,13 @@ describe("a machine's accounts", () => {
       { kind: "tag", name: "team", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
     ])
   })
+
+  test("an account spent with no reset named or declared says it frees an hour on", async () => {
+    const { models: choices, accounts: kept } = await bench(ENTRIES)
+    await kept.add(PI, "team")
+    await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("seven_day"), resets: null, reason: null })
+    expect(rowsOf(await kept.list(), PI)[1]).toEqual({ kind: "tag", name: "team", reset: null, spent: { window: "seven_day", until: "2026-01-05T10:00:00.000Z", reason: null } })
+  })
 })
 
 const MERGED = 'exec "$0" "$@" 2>&1'

@@ -441,6 +441,14 @@ describe("marks and resets", () => {
     await models().mark(one, spentAt(null))
     expect(models().freeAt(one)).toBe("2026-01-05T11:00:00.000Z")
   })
+
+  test("a limit that named no reset, on an account that declares none, frees an hour on, after a restart", async () => {
+    const { models, restart } = await bench(standard())
+    const one = { program: CLAUDE, credential: home("one") }
+    await models().mark(one, spentAt(null))
+    await restart()
+    expect([models().freeAt(one), models().marksOf(one).map((mark) => mark.until)]).toEqual(["2026-01-05T10:00:00.000Z", ["2026-01-05T10:00:00.000Z"]])
+  })
 })
 
 describe("a map applied to a garden", () => {

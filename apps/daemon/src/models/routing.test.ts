@@ -3,7 +3,7 @@ import { CardId, ModelId, ProgramName, RoleId, securityMoveOf, TendyId } from ".
 import { chosenEntry, entriesIn } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
-import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
+import { accountOf, markOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, LadderName, malformed, onMachine, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type AccountCard, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
 
 const NOW = "2026-01-05T09:00:00.000Z"
@@ -51,8 +51,23 @@ describe("decide on a reason", () => {
     expect(decision).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
   })
 
-  test("holds with no time when only a probe or a sign-in can tell", () => {
-    expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null }, refused, walk([first], true), ledger(spentUntil(first, null)))).toEqual({ kind: "hold", until: null })
+  test("holds with no time on a mark with no end", () => {
+    const noEnd: Mark = { ...spentUntil(first, null), window: WindowName.spelled("spend_limit") }
+    expect(decide({ route: first, wanted: null, startedHere: true, warnedOff: null }, refused, walk([first], true), ledger(noEnd))).toEqual({ kind: "hold", until: null })
+  })
+
+  test("passes over an account held by a limit that named no reset, and tries it again an hour on", () => {
+    const held = markOf(accountOf(second), spent, NOW, [])
+    if (held === null) throw new Error("a limit leaves a mark")
+    const marks = [spentUntil(first, "2026-01-05T15:00:00.000Z"), held]
+    const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
+    expect([
+      decide(standing, refused, walk([first, second, third], true), ledger(...marks)),
+      decide(standing, refused, walk([first, second, third], true), { at: "2026-01-05T10:01:00.000Z", marks }),
+    ]).toEqual([
+      { kind: "move", to: third, why: { kind: "left", refusal: spent } },
+      { kind: "move", to: second, why: { kind: "left", refusal: spent } },
+    ])
   })
 
   test("that left its own route free stays, for its retry to ask again", () => {
