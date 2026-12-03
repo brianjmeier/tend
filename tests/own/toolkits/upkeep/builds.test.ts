@@ -132,6 +132,15 @@ describe("the work on a ticket, derived from facts and from what is true now", (
     ])
   })
 
+  test("a ticket being built whose file then changes on main stays being built by the same Builder", async () => {
+    const d = await desk(served())
+    const fennel = await d.seat("Fennel")
+    await d.started(SENSOR, 1, fennel, HOUR)
+    d.serve(repositoryOf(NEXT_HEAD, TICKETS.map((one) => (one.path === SENSOR ? { ...one, title: `${one.title}, with a comment` } : one)), README_ORDER), [])
+    const row = (await d.rows()).find((one) => one.title === `${titled(SENSOR)}, with a comment`)
+    expect([row?.group, row?.word, Reflect.get(Object(row), "opens")]).toEqual(["Being built", "Fennel builds it · 1 h", String(fennel)])
+  })
+
   test("a ticket whose file has not changed on main since the keeper's pass waits on the keeper and never reads ready", async () => {
     const d = await desk({ ...served(), before: [SENSOR] })
     expect(rowWords(await d.rowOf(SENSOR))).toEqual(["Filed", BEFORE_THE_PASS])
