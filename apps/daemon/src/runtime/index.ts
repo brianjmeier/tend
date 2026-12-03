@@ -1,6 +1,7 @@
 import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
+import { LANDED_BY_ITS_TENDY } from "../../../../packages/tend/src/land"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
@@ -621,7 +622,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listeners: (tend) => asTendy(tend.caller, [], (tendy) => heldBy(writer.doc(), tendy, automations(tendy) === "on")),
     push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
     squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
-    land: async () => refused("invalid", "not built"),
+    land: async (tend) => asTendy(tend.caller, refused("invalid", LANDED_BY_ITS_TENDY), (tendy) => worktree.land(tendy, tend.signal)),
     worktree: async (tend) => asTendy(tend.caller, { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }, (tendy) => worktree.here(tendy)),
     fetched: (tend) => fetched(tend.caller.garden),
     moveWorktree: async (tend, tendy, to, leaving) => {

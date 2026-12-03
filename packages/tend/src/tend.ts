@@ -53,6 +53,7 @@ import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { aboveAnswer, pageOf } from "./forked-from"
 import { restsOf, type ReadOutcome } from "./source-reads"
 import { openAsksOf, type OpenAsksRead } from "./open-asks"
+import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -522,7 +523,7 @@ export const openTend = (opening: Opening): Opened => {
     listeners: () => host.listeners(tend),
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
-    land: () => Promise.resolve(refused("invalid", "not built")),
+    land: () => notThePerson(PERSON_LANDS_NOTHING, () => (caller.kind === "tendy" ? act(() => host.land(tend)) : Promise.resolve(refused("invalid", LANDED_BY_ITS_TENDY)))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),

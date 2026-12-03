@@ -96,6 +96,7 @@ import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
+import { alreadyAnswer, LANDED_BY_ITS_TENDY, landedAnswer, movedAnswer } from "../land"
 import { fetchedIn, fetchesOf, UNREACHED_WORDS, type Fetching } from "../fetched"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
@@ -1208,7 +1209,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
     },
-    land: async () => refused("invalid", "not built"),
+    land: async (tend) => {
+      if (tend.caller.who.kind !== "tendy") return refused("invalid", LANDED_BY_ITS_TENDY)
+      const own = worktrees.get(tend.caller.who.tendy)
+      if (own === undefined) return refused("invalid", `${worktreeName(tend.caller.who.tendy)} has no worktree`)
+      const main = mainTip(own.remote)
+      if (lineOf(main).includes(own.head)) return alreadyAnswer("main", own.head)
+      if (!lineOf(own.head).includes(main)) return movedAnswer("main")
+      mains.set(own.remote, own.head)
+      return landedAnswer("main", own.head)
+    },
     fetched: (tend) => fetchedIn(worksIn(tend.caller.garden), machineOf(tend.caller.garden), HOST, fetches),
     worktree: async (tend) => {
       if (tend.caller.who.kind !== "tendy") return { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }

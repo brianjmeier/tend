@@ -1,6 +1,7 @@
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
 import { signedOutWords, type Leaving, type Repo, type RepoFault } from "../../../../packages/repo/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
+import { alreadyAnswer, landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
 import type { TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { branchRef, parseBranch, type Branch, type Push } from "../../../../packages/world/src/index"
@@ -88,6 +89,14 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       const squashed = await repo.squash(from.at, base, message)
       return squashed.kind === "squashed" ? done("squashed", squashed.commit) : faulted(squashed)
     },
-    land: async () => refused("invalid", "not built"),
+    land: async (tendy, signal) => {
+      const from = await worktreeOf(tendy)
+      if (from.kind === "refused") return from.answer
+      const landed = await repo.landHead(from.at, signal)
+      if (landed.kind === "landed") return landedAnswer(landed.branch, landed.commit)
+      if (landed.kind === "already") return alreadyAnswer(landed.branch, landed.commit)
+      if (landed.kind === "moved") return movedAnswer(landed.branch)
+      return faulted(landed)
+    },
   }
 }
