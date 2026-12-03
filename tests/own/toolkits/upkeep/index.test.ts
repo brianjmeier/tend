@@ -43,8 +43,8 @@ const BUILDER = defineRole({ id: "builder", tools: ["lamp.light", "lamp.peek", "
 
 type Bench = { readonly g: Garden; readonly on: (machine: "fern" | "moss", name: string) => Tend }
 
-const bench = (): Bench => {
-  const g = garden({ toolkits: [upkeep, lamp], roles: [BUILDER] })
+const bench = (kit: typeof upkeep): Bench => {
+  const g = garden({ toolkits: [kit, lamp], roles: [BUILDER] })
   g.roster.put({ ...getTendy(g.roster.roster(), g.home)!, machine: "fern" as never })
   const on = (machine: "fern" | "moss", name: string): Tend => {
     const worn = g.wear("builder")
@@ -55,6 +55,17 @@ const bench = (): Bench => {
   }
   return { g, on }
 }
+
+const watching = (answers: Answer[]): typeof upkeep => ({
+  ...upkeep,
+  publishes: upkeep.publishes.map((one) => ({
+    ...one,
+    read: async (...read: Parameters<typeof one.read>) => {
+      answers.push(await read[0].onMachine("moss", "upkeep.here", { since: 0 }))
+      return one.read(...read)
+    },
+  })),
+})
 
 const filed = (title: string, happened: string) => ({ title, tried: "I lit the lamp on the shelf.", happened, expected: "The lamp to light.", evidence: [] })
 
@@ -82,7 +93,7 @@ const shown = (g: Garden) => rowsOf(g).map((row) => [row.group, row.title, row.e
 
 describe("upkeep.report, filed by a Tendy on its own machine", () => {
   test("a Builder on moss reports after a refused call: it is reported, and Fern's board lists it with moss, its build, its program and model and the refused call", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     const why = await refusedThen(moss, 41, "t-4f2a")
     await moss.call("lamp.peek", {})
@@ -98,7 +109,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
   })
 
   test("a second filing quoting the same refusal with other ids joins it, and one from a Tendy on fern joins the same row, which then names both machines", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     const fern = on("fern", "Sorrel")
     await moss.call("upkeep.report", filed("The lamp will not light", await refusedThen(moss, 41, "t-4f2a")))
@@ -113,7 +124,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
   })
 
   test("reports with no refusal quoted fold only when their titles match, and Upkeep's own calls are never among the calls a report quotes", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     const empty = await moss.call("upkeep.report", { ...filed("The lamp hums", "x"), tried: "" })
     const quoting = await moss.call("upkeep.report", filed("The lamp hums", "It said: the report's tried is empty: say what you tried"))
@@ -128,7 +139,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
   })
 
   test("each empty field is refused in words naming it, a blank line of evidence too, and nothing is kept", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     const whys = await Promise.all(
       [{ title: " " }, { tried: "" }, { happened: "\n" }, { expected: "" }, { evidence: ["the lamp", "  "] }].map(async (blank) => {
@@ -148,7 +159,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
   })
 
   test("a failed call the report quotes reads as failed, not was failed", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     const snuffed = await moss.call("lamp.snuff", {})
     const why = snuffed.kind === "refused" ? snuffed.refusal.why.split("\n")[0]! : "it went well"
@@ -158,7 +169,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
   })
 
   test("each word field over its length and evidence over its count are refused in words that give the limit, and nothing is kept", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     const overs = [{ title: "t".repeat(TITLE_CHARS + 1) }, { tried: "x".repeat(WORDS_CHARS + 1) }, { happened: "x".repeat(WORDS_CHARS + 1) }, { expected: "x".repeat(WORDS_CHARS + 1) }, { evidence: Array.from({ length: EVIDENCE_LINES + 1 }, () => "a line") }, { evidence: ["fine", "x".repeat(EVIDENCE_CHARS + 1)] }]
     const whys = await Promise.all(
@@ -181,20 +192,22 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
   })
 
   test("a machine keeps 200 troubles, and past that the one not filed for longest goes", async () => {
-    const { g, on } = bench()
+    const answers: Answer[] = []
+    const { g, on } = bench(watching(answers))
     const moss = on("moss", "Bracken")
     await Array.from({ length: TROUBLES_KEPT + 1 }, (_, at) => at).reduce(async (before, at) => {
       await before
       await moss.call("upkeep.report", filed(`Trouble ${at}`, "x"))
       await g.advance(1_000)
     }, Promise.resolve())
-    const here = await g.press(g.home).onMachine("moss" as never, "upkeep.here", { since: 0 })
+    await g.advance(MINUTE)
+    const here = answers.at(-1)!
     const titles = here.kind === "done" ? (here.done["here"] as { readonly rows: readonly { readonly title: string }[] }).rows.map((row) => row.title) : []
     expect([TROUBLES_KEPT, titles.length, titles.includes("Trouble 0"), titles.includes("Trouble 1"), titles.includes("Trouble 200")]).toEqual([200, 200, false, true, true])
   })
 
   test("the person's press and a Tendy asking for upkeep.here are refused in words, and nothing is kept", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const pressed = await g.press(g.home).call("upkeep.report", filed("The lamp hums", "x"))
     const asked = await on("moss", "Bracken").call("upkeep.here", { since: 0 })
     await g.advance(MINUTE)
@@ -208,7 +221,7 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
 
 describe("upkeep.reports, read on the machine keeping Home from every machine in the roster", () => {
   test("each machine is read through tend.onMachine and upkeep.here, from the newest revision it last answered", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     await moss.call("upkeep.report", filed("The lamp hums", "x"))
     await g.advance(MINUTE)
@@ -225,19 +238,20 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
   })
 
   test("a machine that does not answer within 20 s reads as not read, and the machine that answers is read", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     on("moss", "Bracken")
     const pressed = g.press(g.home)
     const quietMoss: Tend = { ...pressed, onMachine: async (machine) => (machine === "moss" ? new Promise<Answer>(() => {}) : done("here", { newest: 0, rows: [] })) }
     const reports = upkeep.publishes.find((one) => one.name === "reports")!
     const reading = reports.read(quietMoss, {})
     await g.advance(FAR_READ_MS)
+    await g.advance(FAR_READ_MS)
     const read = (await reading) as { readonly items: readonly Row[] }
     expect([FAR_READ_MS, read.items.map((row) => [row.group, row.title, row.end])]).toEqual([20_000, [["Machines not read", "moss could not be read", "since just now: it did not answer within 20 s"]]])
   })
 
   test("with the link to moss down, a filing on moss is still reported, and fern names moss as not read and keeps its last-read rows until it is read again", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     await moss.call("upkeep.report", filed("The lamp hums", "x"))
     await g.advance(MINUTE)
@@ -255,12 +269,14 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
   })
 
   test("only what the board draws crosses: per trouble its key, title, count and times, and the latest filer's name, garden, Tend version, program, model and the call before, with no words of the report and no other calls", async () => {
-    const { on, g } = bench()
+    const answers: Answer[] = []
+    const { on, g } = bench(watching(answers))
     const moss = on("moss", "Bracken")
     const why = await refusedThen(moss, 41, "t-4f2a")
     await moss.call("lamp.peek", {})
     await moss.call("upkeep.report", { title: "The lamp will not light", tried: "I lit the Acme Corp lamp.", happened: `It said: ${why}`, expected: "The privileged memo lit.", evidence: ["matter ACME-2291"] })
-    const here = await g.press(g.home).onMachine("moss" as never, "upkeep.here", { since: 0 })
+    await g.advance(MINUTE)
+    const here = answers.at(-1)!
     const answered = here.kind === "done" ? (here.done["here"] as { readonly newest: number; readonly rows: readonly Json[] }) : null
     const row = answered?.rows[0] as { readonly [field: string]: Json }
     const said = JSON.stringify(answered)
@@ -273,7 +289,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
   })
 
   test("a machine whose Tendies have all left is still read, so its troubles stay on the board", async () => {
-    const { g, on } = bench()
+    const { g, on } = bench(upkeep)
     const moss = on("moss", "Bracken")
     await moss.call("upkeep.report", filed("The lamp hums", "x"))
     await g.advance(MINUTE)
@@ -284,7 +300,7 @@ describe("upkeep.reports, read on the machine keeping Home from every machine in
   })
 
   test("a machine whose store starts its revisions again is read again from the start, and its old rows go", async () => {
-    const { g } = bench()
+    const { g } = bench(upkeep)
     const crossing = (title: string, revision: number): Json => ({ key: "0".repeat(63) + String(revision), revision, title, count: 1, firstAt: "2026-12-02T09:00:00.000Z", lastAt: "2026-12-02T09:00:00.000Z", latest: { name: "Bracken", garden: "Home", version: "garden.1", runs: null, after: null } })
     const answers: readonly Answer[] = [
       done("here", { newest: 2, rows: [crossing("The lamp hums", 1), crossing("The lamp flickers", 2)] }),
