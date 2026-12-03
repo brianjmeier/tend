@@ -119,6 +119,15 @@ const unique = (ids: readonly string[]): readonly string[] => {
 
 export type Linked = (path: string) => string | null
 
+export type Fetch = { readonly good: number | null; readonly failed: boolean }
+
+const fetchedAgo = (at: number, now: number): string => (now - at < MINUTE_MS ? "just now" : timeAgo(at, now))
+
+const fetchWords = (fetch: Fetch, now: number): string => {
+  if (!fetch.failed && fetch.good !== null) return `main, fetched ${fetchedAgo(fetch.good, now)}`
+  return fetch.good === null ? "main could not be fetched; shown as last fetched before Tend started" : `main could not be fetched; shown as fetched ${fetchedAgo(fetch.good, now)}`
+}
+
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked): readonly Json[] => {
   const ids = unique(grouped.map(({ row }) => standInOf(row.seen.ticket)))
   return grouped.map(({ row, shown }, at) => ({
@@ -140,13 +149,13 @@ const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked): readonl
 
 const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.filter((row) => row.at.shown === shown)
 
-export const boardOf = (seen: readonly Seen[], now: number, link: Linked): Json => {
+export const boardOf = (seen: readonly Seen[], now: number, link: Linked, fetch: Fetch): Json => {
   const rows = [...seen].sort(inOrder).map((one) => ({ seen: one, at: placed(one, now) }))
   const done = ofShown(rows, "done")
   const latest = [...done].sort((left, right) => newestFirst(left.seen, right.seen)).slice(0, DONE_SHOWN)
   const shownRows = ORDER.flatMap((shown) => (shown === "done" ? latest : ofShown(rows, shown)).map((row) => ({ row, shown })))
   return {
-    from: `main, as last fetched · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
+    from: `${fetchWords(fetch, now)} · ${seen.length} tickets · ${done.length} done · ${ofShown(rows, "dropped").length} dropped`,
     groups: ORDER.map((shown) => ({ name: GROUPS[shown], waits: shown === "waits on you" })),
     items: rowsOf(shownRows, now, link),
   }

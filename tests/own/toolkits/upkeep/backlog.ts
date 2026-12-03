@@ -1,7 +1,7 @@
-import { decodeWith, dict, flag, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, type Json, type Output, type Tend } from "tend"
+import { decodeWith, dict, flag, getTendy, GITHUB, githubRepositoryOf, handedOn, list, nullable, REPOSITORY, struct, succeeded, text, whole, type Fetched, type Json, type Output, type Tend } from "tend"
 
 import { headerOf, readmeOrder, type Header } from "./parse"
-import { boardOf, type Landing, type Linked, type Seen, type Ticket } from "./shown"
+import { boardOf, type Fetch, type Landing, type Linked, type Seen, type Ticket } from "./shown"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
@@ -11,6 +11,10 @@ const TICKET = /^backlog\/([^/]+)\/issues\/[^/]+\.md$/
 const COMMIT = /^[0-9a-f]{7,40}$/
 
 const MAIN_KEY = "backlog.main"
+
+const FETCH_KEY = "backlog.fetched"
+
+const FETCH_EVERY_MS = 5 * 60_000
 
 const folderKey = (folder: string): string => `backlog.folder.${folder}`
 
@@ -223,6 +227,25 @@ const keptFresh = async (tend: Tend, checkout: string, head: string, version: st
 
 const keptFolders = async (tend: Tend, files: readonly File[]): Promise<Folders> => new Map(await Promise.all([...byFolder(files).keys()].map(async (folder) => [folder, await headersIn(tend, folder)] as const)))
 
+type Asked = Fetch & { readonly asked: number }
+
+const asked = struct<Asked>({ asked: whole, good: nullable(whole), failed: flag })
+
+const askedOf = (fetched: Fetched, was: Asked | null, now: number): Asked => {
+  if (fetched.kind === "fetched") return { asked: now, good: fetched.at, failed: false }
+  const last = fetched.kind === "not fetched" ? fetched.last : null
+  return { asked: now, good: last ?? was?.good ?? null, failed: true }
+}
+
+const fetchOf = async (tend: Tend, now: number): Promise<Fetch> => {
+  const read = decodeWith(asked, await tend.store.get(FETCH_KEY))
+  const was = read.kind === "decoded" ? read.value : null
+  if (was !== null && now - was.asked < FETCH_EVERY_MS) return was
+  const fresh = askedOf(await tend.fetched(), was, now)
+  await tend.store.put(FETCH_KEY, fresh)
+  return fresh
+}
+
 const linkOf = (tend: Tend, head: string): Linked => {
   const chosen = tend.setting(REPOSITORY, text)
   const repository = chosen.kind === "value" ? githubRepositoryOf(GITHUB, chosen.value) : null
@@ -232,6 +255,8 @@ const linkOf = (tend: Tend, head: string): Linked => {
 export const backlogOf = async (tend: Tend): Promise<Json> => {
   const checkout = getTendy(tend.roster(), tend.caller.garden)?.worktree ?? null
   if (checkout === null) throw new Error(NO_CHECKOUT)
+  const now = tend.world.clock.now()
+  const fetch = await fetchOf(tend, now)
   const resolved = await git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array())
   if (!succeeded(resolved)) throw new Error(mainUnreadWords(said(resolved) || "git found no such branch"))
   const head = new TextDecoder().decode(resolved.stdout).trim()
@@ -239,5 +264,5 @@ export const backlogOf = async (tend: Tend): Promise<Json> => {
   const was = await keptOf(tend)
   const read = was !== null && was.head === head && was.version === version ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, version, was)
   const seen: readonly Seen[] = ticketsOf(read.kept.files, read.folders, read.kept.readme).map((ticket) => ({ ticket, named: read.kept.named[ticket.path] ?? null, landing: landingOf(ticket, read.kept) }))
-  return boardOf(seen, tend.world.clock.now(), linkOf(tend, head))
+  return boardOf(seen, now, linkOf(tend, head), fetch)
 }

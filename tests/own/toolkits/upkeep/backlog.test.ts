@@ -33,7 +33,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
   test("the groups come in order, the one that waits on the person first, and the list says what it holds in all", async () => {
     const board = await served().board()
     expect([board.from, board.groups, board.groups.map((group) => board.items.filter((row) => row.group === group.name).length)]).toEqual([
-      "main, fetched just now · 32 tickets · 12 done · 2 dropped",
+      "main, fetched 1 min ago · 32 tickets · 12 done · 2 dropped",
       [
         { name: "Waits on you", waits: true },
         { name: "Being built", waits: false },
@@ -160,13 +160,13 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
   test("the head says when main was fetched; reads in between fetch nothing, and one 5 minutes on fetches again", async () => {
     const { g, board, fetches } = served()
     const first = (await board()).from
-    await g.advance(2 * 60_000)
+    await g.advance(60_000)
     const later = (await board()).from
     const between = fetches()
     await g.advance(60_000)
     const again = (await board()).from
     expect([first, later, between, again, fetches()]).toEqual([
-      "main, fetched just now · 32 tickets · 12 done · 2 dropped",
+      "main, fetched 1 min ago · 32 tickets · 12 done · 2 dropped",
       "main, fetched 3 min ago · 32 tickets · 12 done · 2 dropped",
       1,
       "main, fetched just now · 32 tickets · 12 done · 2 dropped",
@@ -178,7 +178,7 @@ describe("upkeep.backlog fetches main every 5 minutes through the daemon and say
     const { g, board } = served()
     const first = await board()
     g.world.processes.scriptArgs("git", ["fetch"], { kind: "ends", output: failedWith("fatal: could not read from remote repository") })
-    await g.advance(4 * 60_000)
+    await g.advance(3 * 60_000)
     const failed = await board()
     expect([failed.from, failed.items]).toEqual(["main could not be fetched; shown as fetched 5 min ago · 32 tickets · 12 done · 2 dropped", first.items])
   })
