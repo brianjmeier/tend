@@ -126,6 +126,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     stand: absent("stand"),
     compact: absent("compact"),
     rename: absent("rename"),
+    move: absent("move"),
     repositories: absent("repositories"),
     chooseRepository: absent("chooseRepository"),
     proposeDeletion: absent("proposeDeletion"),

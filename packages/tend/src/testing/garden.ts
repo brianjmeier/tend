@@ -761,6 +761,15 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("name", name)
   }
 
+  const moveNow = (tend: Tend, tendy: TendyId, parent: TendyId): Answer => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (entry === null) return refused("gone", `${tendy} has ended or never was`)
+    const who = tend.caller.who
+    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", `${entry.name} is moved by the person or by the Tendy whose garden it grows in`)
+    roster.put({ ...entry, parent })
+    return done("parent", parent)
+  }
+
   const proposeDeletionNow = (tend: Tend, tendy: TendyId, why: string): Answer => {
     const who = tend.caller.who
     const found = archive.get(tendy)
@@ -1026,6 +1035,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
+    move: async (tend, tendy, parent) => moveNow(tend, tendy, parent),
     repositories: async (tend) => {
       if (tend.caller.kind !== "tendy") return refused("denied", REPOSITORY_BY_A_TENDY)
       const held = heldOn(tend.machine)

@@ -216,6 +216,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     stand: async () => refused("unreachable", "no standing is set on the listeners bench"),
     compactItself: async () => refused("unreachable", "nothing compacts on the listeners bench"),
     rename: async () => refused("unreachable", "no Tendy is renamed on the listeners bench"),
+    move: async () => refused("unreachable", "no Tendy is moved on the listeners bench"),
     repositories: async () => refused("unreachable", "no repository is listed on the listeners bench"),
     chooseRepository: async () => refused("unreachable", "no repository is chosen on the listeners bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on the listeners bench"),

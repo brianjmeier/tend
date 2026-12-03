@@ -385,6 +385,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     stand: async () => refused("unreachable", "no standing is set on this bench"),
     compactItself: async () => refused("unreachable", "nothing compacts on this bench"),
     rename: async () => refused("unreachable", "no Tendy is renamed on this bench"),
+    move: async () => refused("unreachable", "no Tendy is moved on this bench"),
     repositories: async () => refused("unreachable", "no repository is listed on this bench"),
     chooseRepository: async () => refused("unreachable", "no repository is chosen on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),

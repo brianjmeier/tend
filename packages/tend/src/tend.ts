@@ -134,6 +134,7 @@ export type Tend = {
   holds(tendy: TendyId): readonly string[]
   end(tendy: TendyId, why: string): Promise<Answer>
   rename(tendy: TendyId, name: string): Promise<Answer>
+  move(tendy: TendyId, parent: TendyId): Promise<Answer>
   repositories(): Promise<Answer>
   chooseRepository(garden: TendyId | "own", repository: string): Promise<Answer>
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
@@ -202,6 +203,7 @@ export type Host = {
   holds(tend: Tend, toolkit: ToolkitId, tendy: TendyId): readonly PartName[]
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   rename(tend: Tend, tendy: TendyId, name: string): Promise<Answer>
+  move(tend: Tend, tendy: TendyId, parent: TendyId): Promise<Answer>
   repositories(tend: Tend): Promise<Answer>
   chooseRepository(tend: Tend, garden: TendyId, repository: string): Promise<Answer>
   proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
@@ -463,6 +465,7 @@ export const openTend = (opening: Opening): Opened => {
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
+    move: (tendy, parent) => act(() => host.move(tend, tendy, parent)),
     repositories: () => act(() => host.repositories(tend)),
     chooseRepository: (garden, repository) => {
       const chosen = garden === "own" ? ownGarden : garden

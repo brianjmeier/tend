@@ -352,6 +352,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     handedTo: (tendy) => roster.handedTo(tendy),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
+    move: (by, tendy, parent) => roster.adopt({ tendy, parent }, by),
     repositories: async () => doneAll({ held: [], works: null, from: "none" }),
     chooseRepository: async (_garden, repository) => refused("invalid", heldRefusal(repository, [], HERE)!),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),

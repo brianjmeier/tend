@@ -1365,24 +1365,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const parentName = (parent: TendyId): string => find(parent)?.name ?? elsewhere().find((one) => one.id === parent)?.name ?? parent
 
-  const oneLevelUp = (target: { readonly name: string; readonly parent: TendyId | null }, done: string): string =>
-    target.parent === null ? `${target.name} grows in no garden` : `${target.name} may be ${done} by the person or by ${parentName(target.parent)}, the Tendy whose garden it grows in`
+  const outOfReach = (entry: Live, by: Hand, done: string): string | null => {
+    if (by.kind === "person" || (by.kind === "tendy" && entry.parent === by.tendy)) return null
+    return entry.parent === null ? `${entry.name} grows in no garden` : `${entry.name} may be ${done} by the person or by ${parentName(entry.parent)}, the Tendy whose garden it grows in`
+  }
 
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended"
-    if (by.kind === "person") return null
     if (by.kind === "tend" && (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)) return null
     if (by.kind === "tendy" && entry.helping !== null) return `${entry.name} is a helper of ${entry.helping}, and ${entry.helping} ends its own helpers`
-    if (by.kind === "tendy" && entry.parent === by.tendy) return null
-    return oneLevelUp(entry, "ended")
+    return outOfReach(entry, by, "ended")
   }
 
   const mayRename = (entry: Live, by: Hand): string | null => {
     if (by.kind === "person") return null
     if (entry.parent === null) return `${entry.name} is Home's Tendy, and is renamed by the person alone`
     if (by.kind === "tendy" && entry.helping !== null) return `${entry.name} is a helper of ${entry.helping}, and keeps the name ${entry.helping} gave it`
-    if (by.kind === "tendy" && entry.parent === by.tendy) return null
-    return oneLevelUp(entry, "renamed")
+    return outOfReach(entry, by, "renamed")
   }
 
   const end = async (tendy: TendyId, by: Hand, why: string): Promise<Answer> => {
@@ -1917,9 +1916,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const adopt = async (adopting: Adopting, by: Hand): Promise<Answer> => {
     const entry = live(adopting.tendy)
     if (!isLive(entry)) return entry
-    if (by.kind !== "person") return refused("denied", `${entry.name} is given a new parent by the person alone`)
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
+    const unreached = outOfReach(entry, by, "moved")
+    if (unreached !== null) return refused("denied", unreached)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
     const refusing = placeRefusal(entry, adopting.parent)
     if (refusing !== null) return refusing

@@ -17,6 +17,8 @@ const ownLive = (tend: Tend): readonly Own[] => tend.roster().entries.filter((en
 
 const ownEnded = (tend: Tend): readonly Own[] => tend.archived()
 
+const gardens = (tend: Tend): readonly Own[] => tend.roster().entries.map((entry) => ({ id: entry.id, name: entry.parent === null && entry.machine === tend.machine ? gardenCalled(entry) : entry.name }))
+
 const each = (own: readonly Own[]): string => {
   const named = own.map((one) => `${one.name} (${one.id})`)
   return named.length < 2 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`
@@ -33,6 +35,8 @@ const pick = (of: string, own: readonly Own[], what: string): Picked => {
 const LIVE = "Tendies one level down in your garden"
 
 const ENDED = "ended Tendies one level down in your garden"
+
+const GARDENS = "gardens"
 
 const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
 
@@ -135,6 +139,12 @@ export default defineToolkit({
       input: { of: "string", name: "string" },
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.rename(id, input.name)),
+    },
+    move: {
+      says: "Moves a Tendy one level down in your garden to grow in another garden. of is its id or its name; to is Home, or the id or name of the Tendy whose garden it goes to, on this machine. Its worktree stays checked out where it is, and nothing is started, told or ended.",
+      input: { of: "string", to: "string" },
+      onlyReads: false,
+      call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => onPicked(pick(input.to, gardens(tend), GARDENS), (parent) => tend.move(id, parent))),
     },
     changeRole: {
       says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills. Nobody else is told: `garden.peers` shows its new role. It may move to another program.",
