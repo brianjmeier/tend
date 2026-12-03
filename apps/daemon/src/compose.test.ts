@@ -9771,6 +9771,27 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     expect([answer.kind === "refused" && answer.refusal.kind.kind, answer.kind === "refused" && answer.refusal.why.split("\n\n")[0], role, toldWords]).toEqual(["denied", "safety-review refused tendy.takeRole: A Builder stays a Builder today.", "builder", []])
   })
 
+  test("a Builder whose garden has Safety review each call, its garden.move allowed by Safety, does not move Fern from that garden to Home, which lets every call through; the person still does", async () => {
+    const daemon = await opened()
+    const home = await homeOf(daemon)
+    const builder = await startUnder(daemon, "builder", home)
+    const builderToken = tendyToken(daemon, 0)
+    const fern = startedBy(await tool(daemon, builderToken, "garden.start", { role: "builder", parent: builder, name: "Fern", brief: "Check the second shelf.", machine: null, route: null, once: null }))
+    if (fern === null) throw new Error("the Builder started no Tendy")
+    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: builder, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
+    const parentNow = async (): Promise<TendyId | null | undefined> => (await linesOf(daemon)).find((one) => one.id === fern)?.parent
+    const moving = tool(daemon, builderToken, "garden.move", { of: "Fern", to: "Home" })
+    const asked = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => CHECK.test(text)), (seen) => seen.length > 0)
+    const verdict = await tool(daemon, lastToken(daemon), "safety-review.verdict", { check: CHECK.exec(asked[0] ?? "")?.[1] ?? "", verdict: "allow", reason: "Moving Fern is fine." })
+    const byBuilder = await moving
+    const stayed = await parentNow()
+    const byPerson = await rpcAnswer(daemon, "tendies.adopt", daemon.app, { tendy: fern, parent: home })
+    const moved = await parentNow()
+    await daemon.stop()
+    expect([verdict, byBuilder, byPerson]).toEqual([done("kept", CHECK.exec(asked[0] ?? "")?.[1] ?? ""), refused("denied", `Fern stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`), done("parent", home)])
+    expect([stayed, moved]).toEqual([builder, home])
+  })
+
   test("a Builder on devbox asking for the Fixer's role by its own call takes it on devbox: Home shows the new role, and its next turn there calls what a Fixer picks", async () => {
     const pair = await linkedPair("yolo")
     const home = await homeOf(pair.home)
