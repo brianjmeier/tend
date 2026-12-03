@@ -18,7 +18,7 @@ import type { Ending } from "../../../../packages/tend/src/toolkit"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine, parseBranch, parseCommitId, parseRefName, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, parseBranch, parseCommitId, parseRefName, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
 import { CHECK_WAIT_MS, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
@@ -324,6 +324,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     folders: "/under/toolkits",
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
+    builtFrom: FROM_UNKNOWN,
     registry,
     lookup: fakeLookup(roster),
     admit: wrap(admission(roster.roster, () => codeHolding(registry, () => [], () => [])), c),

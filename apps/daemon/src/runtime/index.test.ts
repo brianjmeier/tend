@@ -13,7 +13,7 @@ import { openTend, withTend, type Tend } from "../../../../packages/tend/src/ten
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
-import { localMachine } from "../../../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry } from "../registry/index"
 import { openWriter, PART_KEY_LONGEST, type Writer } from "../state/index"
@@ -64,6 +64,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     folders: "/under/toolkits",
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
+    builtFrom: FROM_UNKNOWN,
     registry: () => registry,
     lookup: fakeLookup(roster),
     admit: admission(roster.roster, () => codeHolding(() => registry, () => [], () => [])),

@@ -14,7 +14,7 @@ import { diagnostics } from "./diagnostics/index"
 import { gitReach } from "./git-reach"
 import { ISOLATE_FLAG } from "./isolate/index"
 import { launchEnv } from "./launch-path/index"
-import { BUILD_FLAG, buildOf, HELPER_MODE, runsAgain, type Itself } from "./itself"
+import { BUILD_FLAG, buildOf, builtFromOf, HELPER_MODE, runsAgain, type Itself } from "./itself"
 import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile, shellOver } from "./machines/far-file"
 import { machineOf, type ThisMachine } from "./machines/here"
@@ -209,6 +209,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       models: NO_MODEL_SETTINGS,
       secrets: fileSecretStore(world.files, `${resolve(flags.under)}/secrets`),
       buildId: flags.build,
+      builtFrom: builtFromOf(itself),
       diagnostics: diagnosing,
     }),
   ).catch(interrupted)

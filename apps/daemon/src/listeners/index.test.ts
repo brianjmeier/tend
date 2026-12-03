@@ -15,7 +15,7 @@ import { tendyCaller, type Caller, type GatedCall, type MadeBy, type RosterEntry
 import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine, stampOf, type MachineId } from "../../../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, stampOf, type MachineId } from "../../../../packages/world/src/index"
 import gardener from "../../../../tests/acceptance/code/roles/gardener"
 import pantry from "../../../../tests/acceptance/code/toolkits/pantry"
 import type { Registry } from "../registry/index"
@@ -188,6 +188,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     folders: "/under/toolkits",
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
+    builtFrom: FROM_UNKNOWN,
     registry: () => code,
     lookup: fakeLookup(roster),
     admit: admission(roster.roster, () => codeHolding(() => code, () => setup.carried, () => [])),

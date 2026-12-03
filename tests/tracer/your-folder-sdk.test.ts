@@ -3,7 +3,7 @@ import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeF
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { daemonCompile, sdkDigest, sdkFilesIn, TARGETS, TSC } from "../../apps/pack/src/index"
+import { daemonCompile, headOf, sdkDigest, sdkFilesIn, TARGETS, TSC } from "../../apps/pack/src/index"
 import { POINTER_TEXT } from "../../apps/daemon/src/loader/sdk"
 import { lines } from "../../packages/programs/src/lines"
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install"
@@ -93,7 +93,10 @@ const told = async (root: string): Promise<Seen> => {
   if (carried.kind === "refused" || digested.kind === "refused") throw new Error("the tree's SDK is not whole")
   for (const path of carried.paths) await files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))
   const target = TARGETS.find((one) => one.folder === (process.platform === "darwin" ? "macos-arm64" : "linux-x64"))!.target
-  const compiled = await realWorld().processes.run(daemonCompile(REPO, process.execPath, [["PATH", process.env.PATH ?? ""], ["HOME", root]], `${VERSION_PIN}+sdkproof`, digested.digest, target, `${app}/tend-daemon`), null)
+  const env: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? ""], ["HOME", root]]
+  const head = await headOf(realWorld().processes, env, REPO)
+  if (head.kind === "refused") throw new Error(head.why)
+  const compiled = await realWorld().processes.run(daemonCompile(REPO, process.execPath, env, `${VERSION_PIN}+sdkproof`, digested.digest, head.value, target, `${app}/tend-daemon`), null)
   if (compiled.exit.kind !== "code" || compiled.exit.code !== 0) throw new Error(`the daemon did not compile: ${new TextDecoder().decode(compiled.stderr)}`)
   await mkdir(`${own}/toolkits/lamp`, { recursive: true })
   await mkdir(`${own}/roles`, { recursive: true })

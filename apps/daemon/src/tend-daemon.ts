@@ -4,7 +4,15 @@ declare const TEND_BUILT_AS: string | undefined
 
 declare const TEND_SDK_AS: string | undefined
 
-const itself = itselfOf({ execPath: process.execPath, main: Bun.main, built: typeof TEND_BUILT_AS === "string" ? TEND_BUILT_AS : null, sdk: typeof TEND_SDK_AS === "string" ? TEND_SDK_AS : null })
+declare const TEND_FROM_AS: string | undefined
+
+const itself = itselfOf({
+  execPath: process.execPath,
+  main: Bun.main,
+  built: typeof TEND_BUILT_AS === "string" ? TEND_BUILT_AS : null,
+  sdk: typeof TEND_SDK_AS === "string" ? TEND_SDK_AS : null,
+  from: typeof TEND_FROM_AS === "string" ? TEND_FROM_AS : null,
+})
 if (typeof itself === "string") {
   process.stderr.write(`${itself}\n`)
   process.exit(2)

@@ -1,6 +1,6 @@
 import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
-import { handedOn, outputWords, succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { handedOn, outputWords, parseCommitId, succeeded, type CommitId, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
 import { sourceDigest } from "./digest"
 import { relayFilesIn } from "./relay"
 
@@ -12,7 +12,7 @@ export type Compile = { readonly folder: string; readonly command: Command }
 
 export type Copy = { readonly from: string; readonly to: string }
 
-export type Plan = { readonly build: BuildId; readonly at: string; readonly compiles: readonly Compile[]; readonly copies: readonly Copy[] }
+export type Plan = { readonly build: BuildId; readonly commit: CommitId; readonly at: string; readonly compiles: readonly Compile[]; readonly copies: readonly Copy[] }
 
 export type Planned = { readonly kind: "planned"; readonly plan: Plan } | { readonly kind: "refused"; readonly why: string }
 
@@ -20,7 +20,7 @@ export type Shipped = { readonly path: string; readonly bytes: number; readonly 
 
 export type Archive = Shipped & { readonly system: string }
 
-export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[] }
+export type Manifest = { readonly build: BuildId; readonly commit: CommitId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[] }
 
 export type Failed = { readonly folder: string; readonly why: string }
 
@@ -203,9 +203,19 @@ export const changedOf = async (processes: Processes, env: readonly (readonly [s
   return { kind: "read", value: changed }
 }
 
-export const daemonCompile = (repo: string, bun: string, env: readonly (readonly [string, string])[], build: string, sdk: string, target: string, outfile: string): Command => ({
+const HEAD = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"] as const
+
+export const headOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<CommitId>> => {
+  const asked = await gitIn(processes, env, repo)(HEAD)
+  const said = new TextDecoder().decode(asked.stdout).trim()
+  const commit = parseCommitId(said)
+  if (!succeeded(asked) || typeof commit !== "string") return { kind: "refused", why: `git ${HEAD.join(" ")} failed in ${repo}: ${outputWords(asked)}` }
+  return { kind: "read", value: commit }
+}
+
+export const daemonCompile = (repo: string, bun: string, env: readonly (readonly [string, string])[], build: string, sdk: string, commit: CommitId, target: string, outfile: string): Command => ({
   program: bun,
-  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--outfile", outfile, `${repo}/${ENTRY}`],
+  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(commit)}`, "--outfile", outfile, `${repo}/${ENTRY}`],
   cwd: repo,
   env,
   stdin: new Uint8Array(),
@@ -238,6 +248,8 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   const changed = await changedOf(world.processes, env, asked.repo)
   if (changed.kind === "refused") return changed
   if (changed.value.length > 0 && !asked.dirty) return { kind: "refused", why: `The source has changes not committed (${changed.value.join(", ")}): commit them, or build with --dirty` }
+  const head = await headOf(world.processes, env, asked.repo)
+  if (head.kind === "refused") return head
   const digested = await sourceDigest(world, env, asked.repo, asked.bun, `${asked.out}/${DIGEST_SCRATCH}`)
   if (digested.kind === "refused") return digested
   const named = buildNamed(VERSION_PIN, digested.digest, asked.dirty)
@@ -247,9 +259,9 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   const code = await codeFilesIn(world.files, asked.repo)
   if (code.kind === "refused") return code
   const sdk = await digestOf(world.files, asked.repo, code.sdk)
-  const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, target, `${at}/${folder}/${PROGRAM}`) }))
+  const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, head.value, target, `${at}/${folder}/${PROGRAM}`) }))
   const copies = code.paths.map((path): Copy => ({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` }))
-  return { kind: "planned", plan: { build, at, compiles, copies } }
+  return { kind: "planned", plan: { build, commit: head.value, at, compiles, copies } }
 }
 
 const shippedOf = async (files: Files, at: string, path: string): Promise<Shipped> => {
@@ -258,7 +270,7 @@ const shippedOf = async (files: Files, at: string, path: string): Promise<Shippe
 }
 
 export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
-  const { build, at, compiles, copies } = plan
+  const { build, commit, at, compiles, copies } = plan
   await world.files.remove(at)
   await world.files.createDirAll(at)
   const written: string[] = []
@@ -283,7 +295,7 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
     else failed.push({ folder: system, why: `its archive was not made: ${outputWords(output)}` })
   }
   const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
-  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
+  const manifest: Manifest = { build, commit, files:shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
   await world.files.writeAtomic(`${at}/${MANIFEST}`, new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`))
   return { kind: "packed", at, manifest, failed }
 }

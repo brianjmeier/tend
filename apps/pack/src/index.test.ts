@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
-import type { Command, Output, Processes } from "../../../packages/world/src/index"
+import { parseCommitId, type CommitId, type Command, type Output, type Processes } from "../../../packages/world/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { FIXED_DIGEST, scriptedDigest } from "./digest-fixture"
 import { filesUnder, mtreeOf, pack, planOf, sdkDigest, SOURCE_FOLDERS, type Asked, type PackWorld } from "./index"
@@ -14,7 +14,11 @@ const BUN = "/opt/bun/bin/bun"
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["TMPDIR", "/tmp/someone"]] as const
 const ASKED: Asked = { repo: REPO, out: OUT, bun: BUN, dirty: false }
 const NAME = `${VERSION_PIN}+${FIXED_DIGEST}`
-const HEAD = "7a3f9c1e5b2d4086a1c3e5f7092b4d6f8a0c2e4b"
+const HEAD = ((): CommitId => {
+  const head = parseCommitId("7a3f9c1e5b2d4086a1c3e5f7092b4d6f8a0c2e4b")
+  if (typeof head !== "string") throw new Error("the head is no commit")
+  return head
+})()
 const HEAD_ASKED = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]
 
 const said = (text: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(text), stderr: new TextEncoder().encode(code === 0 ? "" : text) })
@@ -91,7 +95,7 @@ describe("the build command's plan", () => {
   test("a clean tree is named for its version and source digest and knows the commit it stands on: one compile per machine, each told that commit, and the code folder's files with the tests left out", async () => {
     const bench = await benched("")
     const sdk = await sdkOf(bench)
-    expect<unknown>(await planOf(bench.world, ASKED)).toEqual({
+    expect(await planOf(bench.world, ASKED)).toEqual({
       kind: "planned",
       plan: {
         build: BuildId.spelled(NAME),

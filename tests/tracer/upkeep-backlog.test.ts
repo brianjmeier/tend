@@ -15,7 +15,7 @@ import { toolkitCaller, type RosterEntry } from "../../packages/tend/src/ports"
 import { openTend, type Host, type Store } from "../../packages/tend/src/tend"
 import { manualClock } from "../../packages/world/src/fake"
 import { GITHUB } from "../../packages/world/src/github"
-import { localMachine, type Command } from "../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import { backlogOf } from "../own/toolkits/upkeep/backlog"
 import type { Board } from "../own/toolkits/upkeep/fixtures"
@@ -125,7 +125,7 @@ const served = async () => {
       return answer
     },
   })
-  const tend = openTend({ host, caller: toolkitCaller(FERN), madeBy: { kind: "caller" }, machine: here, build: BuildId.spelled("0.1.6+abcdef012345"), world: { ...world, clock }, folders: join(ROOT, "toolkits"), store: memoryStore(), toolkit: ToolkitId.spelled("upkeep") }).tend
+  const tend = openTend({ host, caller: toolkitCaller(FERN), madeBy: { kind: "caller" }, machine: here, build: BuildId.spelled("0.1.6+abcdef012345"), builtFrom: FROM_UNKNOWN, world: { ...world, clock }, folders: join(ROOT, "toolkits"), store: memoryStore(), toolkit: ToolkitId.spelled("upkeep") }).tend
   return { tend }
 }
 

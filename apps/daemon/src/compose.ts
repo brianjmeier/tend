@@ -14,7 +14,7 @@ import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
-import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
+import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
 import { alwaysAllowing, DECISIONS, HOME_STOPPED, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
@@ -128,6 +128,7 @@ export type Composition = {
   readonly secrets: SecretStore
   readonly mcpSecretCarrier: SecretCarrier
   readonly buildId: BuildId
+  readonly builtFrom: BuiltFrom
   readonly diagnostics: Pick<Diagnostics, "phase" | "held" | "stamps" | "log" | "groups">
 }
 
@@ -246,7 +247,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 }
 
 const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
-  const { world, runtime, adapters, helper, build, report, repo: heldRepo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, diagnostics } = composition
+  const { world, runtime, adapters, helper, build, report, repo: heldRepo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, builtFrom, diagnostics } = composition
   const machine = machineOf(here)
   const { repo, fetches } = fetchedRepo(heldRepo, world.clock)
   await steps.next("the folder")
@@ -600,6 +601,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     folders: `${under}/toolkits`,
     machine,
     build: buildId,
+    builtFrom,
     registry,
     lookup,
     admit: admission(showing.roster, () => held),

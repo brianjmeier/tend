@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId, RoleId, TendyId, type Answer, type Json, type ReportedGroup } from "../../protocol/src/index"
 import { fakeWorld } from "../../world/src/fake"
-import { localMachine } from "../../world/src/index"
+import { FROM_UNKNOWN, localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
 import { LANDED_BY_ITS_TENDY } from "./land"
 import { ListenerId, ToolkitId } from "./ids"
@@ -68,7 +68,7 @@ describe("a give", () => {
     },
   })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
-  const opened = (caller: Caller, madeBy: MadeBy): Tend => openTend({ host, caller, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: null }).tend
+  const opened = (caller: Caller, madeBy: MadeBy): Tend => openTend({ host, caller, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: null }).tend
 
   test("is a Tendy's own call: a listener's hand, the person and a toolkit's own hand are refused in words, and only the Tendy's reaches the daemon", async () => {
     const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
@@ -94,7 +94,7 @@ describe("a landing", () => {
     },
   })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
-  const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend
+  const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend
 
   test("is a Tendy's own call: a listener's, a written listener's and a part hander's are refused in words, and only the Tendy's own reaches the daemon", async () => {
     const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
@@ -118,7 +118,7 @@ describe("a handed start from the conversation", () => {
     },
   })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
-  const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("desk") }).tend
+  const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("desk") }).tend
   const start = { role: "builder", parent: TENDY, name: null, brief: "Build the shelf.", machine: null, route: null, once: "shelf" } as const
   const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
 
@@ -149,7 +149,7 @@ describe("troubles", () => {
   const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
   const host = new Proxy({} as Host, { get: () => () => [GROUP] })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
-  const opened = (caller: Caller, toolkit: ToolkitId | null): Tend => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit }).tend
+  const opened = (caller: Caller, toolkit: ToolkitId | null): Tend => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit }).tend
 
   test("only a toolkit's own code reads Health's troubles: a Tendy's own hand and the person are refused in words", () => {
     expect(opened(tendy, null).troubles()).toEqual({ kind: "refused", why: TROUBLES_BY_A_TOOLKIT })

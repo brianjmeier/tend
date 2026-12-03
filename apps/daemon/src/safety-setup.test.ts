@@ -8,7 +8,7 @@ import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/p
 import { NONE } from "../../../packages/programs/src/index"
 import { reviewerLadders } from "../../../packages/view/src/safety-setup"
 import { realWorld } from "../../../packages/world/src/real"
-import type { World } from "../../../packages/world/src/index"
+import { FROM_UNKNOWN, type World } from "../../../packages/world/src/index"
 import { compose, NO_MODEL_SETTINGS } from "./compose"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { diagnostics } from "./diagnostics/index"
@@ -52,7 +52,7 @@ const openedOn = async (under: string): Promise<Daemon> => {
   const world: World = realWorld()
   const runtime = createDaemonRuntime()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, mcpSecretCarrier: NO_SECRET_CARRIED, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: { pid: 1, words: "the safety set-up test" }, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BuildId.spelled("safety-test.1"), diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }) })
+  const composed = await compose({ world, mcpSecretCarrier: NO_SECRET_CARRIED, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: { pid: 1, words: "the safety set-up test" }, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BuildId.spelled("safety-test.1"), builtFrom: FROM_UNKNOWN,diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }) })
   if (composed.kind === "refused") throw new Error(composed.why)
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }

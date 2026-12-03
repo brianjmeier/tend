@@ -32,7 +32,7 @@ import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
-import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check } from "../../gate/index"
@@ -330,6 +330,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     folders: "/under/toolkits",
     machine,
     build: BuildId.spelled("test.1"),
+    builtFrom: FROM_UNKNOWN,
     registry: () => registry,
     lookup,
     admit: admission(roster.roster, () => held),

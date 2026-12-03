@@ -430,6 +430,10 @@ export type Branch = Named<"Branch">
 export type RefName = Named<"RefName">
 export type CommitId = Named<"CommitId">
 
+export type BuiltFrom = { readonly kind: "commit"; readonly commit: CommitId } | { readonly kind: "unknown" }
+
+export const FROM_UNKNOWN: BuiltFrom = { kind: "unknown" }
+
 export type Push = {
   readonly to: RefName
   readonly lease: CommitId | null

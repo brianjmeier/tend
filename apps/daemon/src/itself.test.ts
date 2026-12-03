@@ -2,10 +2,17 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId } from "../../../packages/protocol/src/index"
 import { ISOLATE_FLAG } from "./isolate/index"
-import { buildOf, itselfOf, modeOf, runsAgain, versionOf, type Itself } from "./itself"
+import { parseCommitId, type CommitId } from "../../../packages/world/src/index"
+import { buildOf, builtFromOf, itselfOf, modeOf, runsAgain, versionOf, type Itself } from "./itself"
 
 const SDK = "5d41402abc4b2a76b9719d911017c592"
-const COMPILED: Itself = { kind: "compiled", file: "/opt/tend/builds/abc1234/tend-daemon", build: BuildId.spelled("abc1234"), sdk: SDK }
+const FROM = "7a3f9c1e5b2d4086a1c3e5f7092b4d6f8a0c2e4b"
+const MADE_FROM = ((): CommitId => {
+  const commit = parseCommitId(FROM)
+  if (typeof commit !== "string") throw new Error("the commit is no commit")
+  return commit
+})()
+const COMPILED: Itself = { kind: "compiled", file: "/opt/tend/builds/abc1234/tend-daemon", build: BuildId.spelled("abc1234"), sdk: SDK, from: MADE_FROM }
 const SOURCE: Itself = { kind: "source", runtime: "/usr/local/bin/bun", entry: "/checkout/apps/daemon/src/tend-daemon.ts" }
 
 describe("how this program runs itself again", () => {
@@ -23,23 +30,31 @@ describe("how this program runs itself again", () => {
     ])
   })
 
-  test("a program whose main module sits in the compiled file's own folder is compiled, and carries the build and the digest of the SDK compiled into it", () => {
-    expect(itselfOf({ execPath: "/opt/tend/builds/abc1234/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: SDK })).toEqual(COMPILED)
+  test("a program whose main module sits in the compiled file's own folder is compiled, and carries the build, the digest of the SDK and the commit compiled into it", () => {
+    expect(itselfOf({ execPath: "/opt/tend/builds/abc1234/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: SDK, from: FROM })).toEqual(COMPILED)
   })
 
   test("a program run by bun from a file on disk is from source, and its entry is that file", () => {
-    expect(itselfOf({ execPath: "/usr/local/bin/bun", main: "/checkout/apps/daemon/src/tend-daemon.ts", built: null, sdk: null })).toEqual(SOURCE)
+    expect(itselfOf({ execPath: "/usr/local/bin/bun", main: "/checkout/apps/daemon/src/tend-daemon.ts", built: null, sdk: null, from: null })).toEqual(SOURCE)
   })
 
-  test("a compiled file with no build name, a name that is not a build's, or no digest of the SDK it carries, is refused in words", () => {
+  test("a compiled file knows the commit it was made from; a run from source knows none", () => {
+    expect([builtFromOf(COMPILED), builtFromOf(SOURCE)]).toEqual([{ kind: "commit", commit: MADE_FROM }, { kind: "unknown" }])
+  })
+
+  test("a compiled file with no build name, a name that is not a build's, no digest of the SDK it carries, or no commit it was made from, is refused in words", () => {
     expect([
-      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: null, sdk: SDK }),
-      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "next 7", sdk: SDK }),
-      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: null }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: null, sdk: SDK, from: FROM }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "next 7", sdk: SDK, from: FROM }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: null, from: FROM }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: SDK, from: null }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: SDK, from: "HEAD" }),
     ]).toEqual([
       "/x/tend-daemon was compiled without a build name: build it with bun run build",
       "/x/tend-daemon was compiled as next 7, which is not a build's name: 1 to 64 letters, digits, '.', '-', '_' or '+'",
       "/x/tend-daemon was compiled without the digest of the SDK it carries: build it with bun run build",
+      "/x/tend-daemon was compiled without the commit it was made from: build it with bun run build",
+      "/x/tend-daemon was compiled without the commit it was made from: build it with bun run build",
     ])
   })
 })

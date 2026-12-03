@@ -114,7 +114,7 @@ export type {
   YourFolder,
 } from "../../protocol/src/index"
 export { branchRef, folderOf, handedOn, hexOf, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, shellWord, sleep, stampOf, succeeded, thrownWords } from "../../world/src/index"
-export type { Branch, CommitId, NameRefusal, Output, Push, RefName, World } from "../../world/src/index"
+export type { Branch, BuiltFrom, CommitId, NameRefusal, Output, Push, RefName, World } from "../../world/src/index"
 export { daemonPlace } from "../../world/src/install"
 export { GITHUB, githubRepositoryOf } from "../../world/src/github"
 export { FETCH_CUT_MS, FETCHED_KEPT_MS } from "./fetched"

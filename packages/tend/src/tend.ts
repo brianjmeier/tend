@@ -35,7 +35,7 @@ import {
   type YourFolder,
 } from "../../protocol/src/index"
 import { inReach, rulingOf, settledAnswer, tendiesNamed, type Settled, type TendyRef } from "./ports"
-import { thrownWords as wordsOf, within, type Branch, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
+import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
@@ -120,6 +120,7 @@ export type Tend = {
   readonly madeBy: MadeBy
   readonly machine: MachineId
   readonly build: BuildId
+  readonly builtFrom: BuiltFrom
   readonly world: World
   readonly folder: OwnFolder
   readonly store: Store
@@ -266,6 +267,7 @@ export type Opening = {
   readonly madeBy: MadeBy
   readonly machine: MachineId
   readonly build: BuildId
+  readonly builtFrom: BuiltFrom
   readonly world: World
   readonly folders: string
   readonly store: Store
@@ -446,6 +448,7 @@ export const openTend = (opening: Opening): Opened => {
     madeBy,
     machine: opening.machine,
     build: opening.build,
+    builtFrom: opening.builtFrom,
     world,
     folder: toolkit === null ? { kind: "refused", why: FOLDER_KEPT_BY_A_TOOLKIT } : { kind: "folder", path: `${opening.folders}/${toolkit}` },
     store,

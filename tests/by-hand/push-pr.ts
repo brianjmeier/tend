@@ -9,7 +9,7 @@ import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index"
 import { parseRemote, type Remote, type Worktree } from "../../packages/repo/src/index"
 import { GITHUB } from "../../packages/world/src/github"
 import { gitRepo } from "../../packages/repo/src/real"
-import { localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import pr from "../../toolkits/pr/index"
@@ -214,7 +214,7 @@ const check = async (given: Given): Promise<number> => {
   const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
   const host = hostFor(entry, acts)
-  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), world, folders: `${tmp}/toolkits`, store, toolkit })
+  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), builtFrom: FROM_UNKNOWN, world, folders: `${tmp}/toolkits`, store, toolkit })
   const pushing = opening(push.id, memoryStore())
   const asking = opening(pr.id, memoryStore())
   const pushCall = (name: "push" | "squash", tool: Tool, input: Json): Promise<Answer> => runTool(pushing, CallName.spelled(`push.${name}`), tool, input)

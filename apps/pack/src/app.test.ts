@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
-import type { Command, Output, Processes } from "../../../packages/world/src/index"
+import { parseCommitId, type CommitId, type Command, type Output, type Processes } from "../../../packages/world/src/index"
 import { appName, BUILD_KEY, infoPlist, packApp, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built } from "./app"
 import type { Manifest, PackWorld } from "./index"
 
@@ -28,8 +28,15 @@ const LINUX_ARCHIVE = encoded("the Linux archive")
 const ROLE = encoded("export default 1\n")
 const RELAY = encoded('import { startRelay } from "./program"\n')
 
+const MADE_FROM = ((): CommitId => {
+  const commit = parseCommitId("9b1d3f5a7c9e0b2d4f6a8c0e2b4d6f8a0c2e4b6d")
+  if (typeof commit !== "string") throw new Error("the commit is no commit")
+  return commit
+})()
+
 const MANIFEST: Manifest = {
   build: BuildId.spelled("abc1234"),
+  commit: MADE_FROM,
   files: [shipped("code/apps/relay/src/main.ts", RELAY), shipped("code/roles/builder/index.ts", ROLE), shipped("linux-x64/tend-daemon", encoded("linux")), shipped("macos-arm64/tend-daemon", MAC_DAEMON)],
   archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", encoded("mac archive")) }],
 }

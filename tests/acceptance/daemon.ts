@@ -13,7 +13,7 @@ import { BuildId, pairOfChain, samePicked, DIALING_MACHINE, LadderName, ProgramN
 import { fakeAdapters, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
-import type { Files, Output, Serve, Sockets, World } from "../../packages/world/src/index"
+import { FROM_UNKNOWN, type Files, type Output, type Serve, type Sockets, type World } from "../../packages/world/src/index"
 import { filesBuild } from "./build"
 import { PROGRAM } from "./harness"
 import type { Code, Daemon, Fakes, Harness } from "./harness"
@@ -114,6 +114,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),
     buildId: BUILD,
+    builtFrom: FROM_UNKNOWN,
     diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }),
   })
   if (composed.kind === "refused") {

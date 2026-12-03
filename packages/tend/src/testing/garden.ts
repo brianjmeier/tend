@@ -86,7 +86,7 @@ import {
   pressesOf,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
-import { branchRef, parseBranch, parseCommitId, parseMachineId, stampOf, type Branch, type CommitId, type MachineId, type Push } from "../../../world/src/index"
+import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
@@ -246,6 +246,7 @@ export type Garden = RoleBook & Holding & {
   leave(tendy: TendyId, by: Hand): Promise<void>
   endTurn(tendy: TendyId): void
   restart(): void
+  built(from: BuiltFrom): void
   breakOnce(what: Breakable, after: number): void
   carry(garden: TendyId, role: string, toolkit: string): Answer
   startFrom(garden: TendyId, role: string, component: string): Answer
@@ -369,6 +370,7 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
+  const daemonBuilt: { from: BuiltFrom } = { from: FROM_UNKNOWN }
   const starts = derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
   const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(planted.toolkits, starts), machinesRead))) as Map<ToolkitId, Toolkit>
@@ -568,7 +570,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     )
 
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, builtFrom: daemonBuilt.from, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
   const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit, machineOf(holder)), one.toolkit, machineOf(holder))
   const toolFor = (caller: Caller, call: CallName): ToolFound | null => {
     const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null
@@ -1783,6 +1785,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       refusals.length = 0
       running.clear()
       made.clear()
+    },
+    built: (from) => {
+      daemonBuilt.from = from
     },
     breakOnce: (what, after) => {
       if (typeof what !== "string" && !toolkits.has(what.keep as ToolkitId)) throw new Error(`the garden holds no toolkit ${what.keep} whose store could break`)

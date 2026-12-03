@@ -1,4 +1,5 @@
 import { BuildId, BUILD_GRAMMAR } from "../../../packages/protocol/src/index"
+import { FROM_UNKNOWN, parseCommitId, type BuiltFrom, type CommitId } from "../../../packages/world/src/index"
 import { ISOLATE_FLAG } from "./isolate/index"
 import { PREPARE_FLAG } from "./prepare/index"
 
@@ -11,10 +12,10 @@ export const VERSION_FLAG = "--version"
 export const BUILD_FLAG = "--build"
 
 export type Itself =
-  | { readonly kind: "compiled"; readonly file: string; readonly build: BuildId; readonly sdk: string }
+  | { readonly kind: "compiled"; readonly file: string; readonly build: BuildId; readonly sdk: string; readonly from: CommitId }
   | { readonly kind: "source"; readonly runtime: string; readonly entry: string }
 
-export type Seen = { readonly execPath: string; readonly main: string; readonly built: string | null; readonly sdk: string | null }
+export type Seen = { readonly execPath: string; readonly main: string; readonly built: string | null; readonly sdk: string | null; readonly from: string | null }
 
 export type Again = { readonly program: string; readonly args: readonly string[] }
 
@@ -33,8 +34,12 @@ export const itselfOf = (seen: Seen): Itself | string => {
   const build = BuildId.parse(seen.built)
   if (build.kind === "refused") return `${seen.execPath} was compiled as ${seen.built}, which is not a build's name: ${BUILD_GRAMMAR}`
   if (seen.sdk === null) return `${seen.execPath} was compiled without the digest of the SDK it carries: build it with bun run build`
-  return { kind: "compiled", file: seen.execPath, build: build.id, sdk: seen.sdk }
+  const from = parseCommitId(seen.from === null ? "" : seen.from)
+  if (typeof from !== "string") return `${seen.execPath} was compiled without the commit it was made from: build it with bun run build`
+  return { kind: "compiled", file: seen.execPath, build: build.id, sdk: seen.sdk, from }
 }
+
+export const builtFromOf = (itself: Itself): BuiltFrom => (itself.kind === "compiled" ? { kind: "commit", commit: itself.from } : FROM_UNKNOWN)
 
 export const runsAgain = (itself: Itself, mode: readonly string[]): Again =>
   itself.kind === "compiled" ? { program: itself.file, args: [...mode] } : { program: itself.runtime, args: [itself.entry, ...mode] }
