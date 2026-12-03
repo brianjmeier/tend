@@ -32,7 +32,7 @@ export type MoveAsked = {
 }
 
 export const moveRefusal = ({ by, tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
-  const where = `give ${tendy.name} Home or a Tendy outside its own garden`
+  const where = by.kind === "tendy" ? `give ${tendy.name} yourself or another Tendy in your garden` : `give ${tendy.name} Home or a Tendy outside its own garden`
   if (parent === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot grow in itself: ${where}` }
   const seat = seatOf(parent)
   if (seat === null) return { kind: { kind: "unknown", closest: closest(parent, live.map((one) => one.id)) }, why: `${tendy.name} was given a parent ${here} has never seen: ${where}` }
