@@ -61,7 +61,7 @@ export const SPENT = "Two Builders ended without landing it"
 
 export const spentWords = (why: string | null): string => (why === null ? SPENT : `Tend would not start its Builder: ${why}`)
 
-export const BEFORE_THE_PASS = "Ready since before the keeper's pass"
+export const BEFORE_THE_PASS = "Marked ready before there was a keeper; the keeper has not read it yet"
 
 export const BUILT_NEXT = "Built next, when a Builder is free"
 
