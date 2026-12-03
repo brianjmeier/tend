@@ -96,7 +96,7 @@ import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
-import { fetchedIn, fetchesOf, type Fetching } from "../fetched"
+import { fetchedIn, fetchesOf, UNREACHED_WORDS, type Fetching } from "../fetched"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -949,7 +949,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     started()
     if (!clones.has(remote)) return { kind: "uncloned" }
     const ran = await fake.world.processes.run({ program: "git", args: ["fetch", "--quiet", "--", remote], cwd: "/", env: [], stdin: new Uint8Array() }, signal)
-    return ran.exit.kind === "code" && ran.exit.code === 0 ? { kind: "fetched" } : { kind: "failed", why: new TextDecoder().decode(ran.stderr).trim() }
+    return ran.exit.kind === "code" && ran.exit.code === 0 ? { kind: "fetched" } : { kind: "failed", why: UNREACHED_WORDS }
   }
   const fetches = fetchesOf(fake.world.clock, fetchOnly)
 

@@ -517,7 +517,7 @@ export const openTend = (opening: Opening): Opened => {
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
-    fetched: () => host.fetched(tend),
+    fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
     give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),

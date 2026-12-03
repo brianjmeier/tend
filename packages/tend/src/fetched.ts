@@ -45,7 +45,7 @@ type Ended = Fetching | { readonly kind: "queued" } | { readonly kind: "cut" }
 
 type Tried = { readonly at: number; readonly answer: Fetched }
 
-const fresh = (now: number, then: number): boolean => now - then < FETCHED_KEPT_MS
+const fresh = (now: number, then: number): boolean => now - then >= 0 && now - then < FETCHED_KEPT_MS
 
 export const fetchesOf = (clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">, fetch: Fetch): Fetches => {
   const good = new Map<string, number>()
@@ -75,8 +75,11 @@ export const fetchesOf = (clock: Pick<Clock, "now" | "setTimeout" | "clearTimeou
   const run = async (remote: string): Promise<Fetched> => {
     const stop = new AbortController()
     const ended = Promise.withResolvers<Ended>()
-    const timer = { handle: clock.setTimeout(() => ended.resolve({ kind: "cut" }), FETCH_CUT_MS) }
-    const started = (): void => {}
+    const timer = { handle: clock.setTimeout(() => ended.resolve({ kind: "queued" }), QUEUE_WAIT_MS) }
+    const started = (): void => {
+      clock.clearTimeout(timer.handle)
+      timer.handle = clock.setTimeout(() => ended.resolve({ kind: "cut" }), FETCH_CUT_MS)
+    }
     fetch(remote, stop.signal, started).then(ended.resolve, () => ended.resolve({ kind: "failed", why: THREW_WORDS }))
     const outcome = await ended.promise
     clock.clearTimeout(timer.handle)
