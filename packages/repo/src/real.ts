@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { branchRef, parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
-import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type BranchFrom, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -372,7 +372,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     })
   }
 
-  const addWorktree = (dir: RepoDir, branch: Branch, at: string): Promise<{ readonly kind: "added" } | RepoFault> =>
+  const addWorktree = (dir: RepoDir, branch: Branch, at: string, from: BranchFrom): Promise<{ readonly kind: "added" } | RepoFault> =>
     serially(async () => {
       const clone = dir.path
       const record = await readRecord(clone)
@@ -393,7 +393,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const pruned = await done(where, ["worktree", "prune"])
       if (typeof pruned !== "string") return pruned
       const local = await resolve(clone, `refs/heads/${branch}`)
-      const start = local === null ? ((await resolve(clone, `refs/remotes/origin/${branch}`)) ?? (await resolve(clone, DEFAULT))) : null
+      const start = local === null ? ((await resolve(clone, `refs/remotes/origin/${branch}`)) ?? (from === "kept-or-default" ? await resolve(clone, DEFAULT) : null)) : null
+      if (local === null && start === null && from === "kept") return { kind: "no-branch", branch }
       if (local === null && start === null) return refusedBy(`${origin} has no branch ${branch} and no default branch`)
       const args = start === null ? ["worktree", "add", "--quiet", "--", at, branch] : ["worktree", "add", "--quiet", "--no-track", "-b", branch, "--", at, start]
       const added = await done(where, args)

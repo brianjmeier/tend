@@ -25,6 +25,7 @@ const faulted = (fault: RepoFault): Answer => {
   if (fault.kind === "rejected") return refused("invalid", `${fault.to} was rejected: ${fault.why}`)
   if (fault.kind === "dirty") return refused("invalid", `${fault.path} has changes that are not committed`)
   if (fault.kind === "signed-out") return refused("unreachable", signedOutWords(fault))
+  if (fault.kind === "no-branch") return refused("gone", `the branch ${fault.branch} is gone`)
   return refused("denied", fault.why)
 }
 

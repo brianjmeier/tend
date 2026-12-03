@@ -193,14 +193,15 @@ export const fakeRepo = (): FakeRepo => {
       kind: "clones",
       clones: [...clones.entries()].map(([path, local]) => ({ remote: local.remote, dir: { path } })),
     }),
-    addWorktree: async (dir, branch, at) => {
+    addWorktree: async (dir, branch, at, from) => {
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
       if (trees.has(at) || readings.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
       const held = [...trees.entries()].find(([, tree]) => tree.dir === dir.path && tree.branch === branch)
       if (held !== undefined) return { kind: "taken", branch, at: held[0] }
       if (!local.branches.has(branch)) {
-        const start = local.fetched.get(branchRef(branch)) ?? local.fetched.get(DEFAULT)
+        const start = local.fetched.get(branchRef(branch)) ?? (from === "kept-or-default" ? local.fetched.get(DEFAULT) : undefined)
+        if (start === undefined && from === "kept") return { kind: "no-branch", branch }
         if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${branch} and no default branch` }
         local.branches.set(branch, start)
       }

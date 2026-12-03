@@ -91,7 +91,7 @@ import type { Missed } from "../../../../packages/tend/src/owing"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
-import type { Remote, Worktree } from "../../../../packages/repo/src/index"
+import type { BranchFrom, Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
 import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/index"
@@ -759,12 +759,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const reads = (role: RoleId): boolean => registry().role(role)?.worksIn.kind === "reading"
 
-  const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string): Promise<CheckedOut> => {
+  const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string, from: BranchFrom): Promise<CheckedOut> => {
     if (place.kind === "reading") return { kind: "checked-out", at: (await worktrees.read(entry.id, place.remote, null)).at }
     if (place.kind !== "worktree") return { kind: "checked-out", at: null }
     const branch = parseBranch(entry.id)
     if (typeof branch !== "string") return refusedWith("invalid", failed(place.remote, `its id ${entry.id} cannot name a branch`))
-    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch }, null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
+    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch, from }, null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind === "checked-out") return { kind: "checked-out", at: answer.worktree.at }
     const why = answer.kind === "branch-held" ? `its branch is checked out for ${answer.by}` : faultWords(answer)
     return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", failed(place.remote, why))
@@ -831,7 +831,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     launching.set(entry.id, entry)
     if (asked.fork !== null) calledFork(asked.fork.starter, entry.id)
-    const checkout = await checkedOut(entry, place, notStarted(entry))
+    const checkout = await checkedOut(entry, place, notStarted(entry), "kept-or-default")
     if (checkout.kind === "refused") {
       launching.delete(entry.id)
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id)
@@ -1262,14 +1262,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return read.at
   }
 
-  const folderGone = (entry: Live) => (_remote: Remote, why: string): string => `${entry.name}'s folder is gone, and Tend could not check it out again: ${why}`
+  const notCheckedOut = (entry: Live) => (_remote: Remote, why: string): string => `${entry.name}'s worktree is no longer checked out, and Tend could not check it out again: ${why}`
 
   const checkedOutAgain = async (entry: Live, role: Role, at: string): Promise<CheckedOut | null> => {
     const place = placeIn(role, gardenOf(entry), PERSON_READS)
     if (place.kind !== "worktree") return null
     const held = await worktrees.held()
     if (held.kind !== "held" || held.held.some((one) => one.worktree.at === at)) return null
-    return checkedOut(entry, place, folderGone(entry))
+    return checkedOut(entry, place, notCheckedOut(entry), "kept")
   }
 
   const movedHere = (entry: Live): boolean => entry.conversation === null && writer.doc().part(movedKey(entry.id)) !== null
@@ -1300,7 +1300,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const first = await launchIn(worktree)
     const again = first.kind === "refused" && worktree !== null ? await checkedOutAgain(entry, role, worktree) : null
     if (again?.kind === "refused") return { kind: "asleep", why: again.refusal.why }
-    if (again !== null && again.at !== worktree) await keep(entry.id, (was) => ({ ...was, worktree: again.at }))
     const launched = again === null ? first : await launchIn(again.at)
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
     if (writer.doc().part(movedKey(entry.id)) !== null) await writer.commit(() => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]))
@@ -1519,7 +1518,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(placed.parent, record.role, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const checkout = await checkedOut(record, place, notRestored(record))
+    const checkout = await checkedOut(record, place, notRestored(record), "kept-or-default")
     if (checkout.kind === "refused") return checkout
     const { kind: _kept, why: _why, ...was } = life
     const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turn: restingNow(), turns: record.turns, interrupted: false, result: record.result, proposedName: record.proposedName, standing: record.standing, generation: record.generation }
