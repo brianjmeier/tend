@@ -19,6 +19,7 @@ export type Bench = {
   detach(at: string): Promise<void>
   begin(at: string, underway: Underway): Promise<void>
   land(branch: Branch): Promise<void>
+  tip(branch: Branch): Promise<CommitId | null>
 }
 
 export type RepoSubject = {
@@ -149,6 +150,27 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("a push repeated once it landed", await repo.push(at, push(ours, null), null))
     await bench.commit(at)
     done("a fast-forward push", await repo.push(at, push(ours, null), null))
+  },
+
+  "a worktree's committed head lands on the default branch as a fast-forward, its uncommitted changes left behind; once the default branch holds it, it is already there; a default branch that moved on refuses it and stays as it was; and a remote cut off is unreachable": async (subject) => {
+    const { repo, bench } = subject
+    const [work, at, main] = [branch(WORK), `${bench.base}/work`, branch(MAIN)]
+    await worktree(subject, at, work)
+    const made = await bench.commit(at)
+    await bench.touch(at)
+    same("landHead", await repo.landHead(at, null), { kind: "landed", branch: main, commit: made }, "a head ahead of the default branch did not land")
+    same("tip", await bench.tip(main), made, "the default branch does not hold the landed head")
+    same("checkout", (await checkedOut(subject, at)).changed, true, "a landing threw away the worktree's uncommitted changes")
+    const past = await bench.advance(main)
+    same("landHead", await repo.landHead(at, null), { kind: "already", branch: main, commit: made }, "a head the default branch holds did not answer already there")
+    same("tip", await bench.tip(main), past, "a head already there moved the default branch")
+    await bench.commit(at)
+    same("landHead", await repo.landHead(at, null), { kind: "moved", branch: main }, "a head the default branch moved past did not answer moved")
+    same("tip", await bench.tip(main), past, "a refused landing changed the default branch")
+    await bench.cut()
+    faulted(await repo.landHead(at, null), "unreachable", "a landing on a remote that was cut off did not answer unreachable")
+    await bench.mend()
+    same("tip", await bench.tip(main), past, "a landing on a remote that was cut off changed the default branch")
   },
 
   "a worktree with uncommitted changes stays, and a removed worktree is gone with its branch kept": async (subject) => {

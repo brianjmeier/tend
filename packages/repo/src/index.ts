@@ -62,6 +62,11 @@ export type RepoFault =
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "signed-out"; readonly remote: Remote; readonly cli: string; readonly state: SignedOut; readonly where: string }
 
+export type Landing =
+  | { readonly kind: "landed"; readonly branch: Branch; readonly commit: CommitId }
+  | { readonly kind: "already"; readonly branch: Branch; readonly commit: CommitId }
+  | { readonly kind: "moved"; readonly branch: Branch }
+
 export type Repo = {
   ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
   fetchHeld(remote: Remote, signal: AbortSignal, started: () => void): Promise<{ readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault>
@@ -72,6 +77,7 @@ export type Repo = {
   removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>
   unpushed(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault>
   push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>
+  landHead(at: string, signal: AbortSignal | null): Promise<Landing | RepoFault>
   squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
   move(at: string, to: Branch, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
   read(dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault>

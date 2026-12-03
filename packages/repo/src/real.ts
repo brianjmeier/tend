@@ -692,5 +692,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return unfetched === null ? { kind: "fetched" } : unfetched
     })
 
-  return { ensure, fetchHeld, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, move, read, readings, unread }
+  const landHead = async (): Promise<RepoFault> => refusedBy("not built")
+
+  return { ensure, fetchHeld, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, landHead, squash, move, read, readings, unread }
 }

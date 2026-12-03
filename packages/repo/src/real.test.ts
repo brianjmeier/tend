@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } fro
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { parseBranch, parseRefName, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
+import { parseBranch, parseCommitId, parseRefName, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
 import { realWorld } from "../../world/src/real"
 import { repoContract, type Bench } from "./contract"
 import { GITHUB } from "../../world/src/github"
@@ -116,6 +116,11 @@ const serve = async (): Promise<Served> => {
       const squashed = await benchGit(["--git-dir", bare, "commit-tree", `refs/heads/${on}^{tree}`, "-p", main, "-m", `squashed ${on}`], folder)
       await benchGit(["--git-dir", bare, "update-ref", "refs/heads/main", squashed], folder)
       await benchGit(["--git-dir", bare, "update-ref", "-d", `refs/heads/${on}`], folder)
+    },
+    tip: async (on) => {
+      const read = await sh(["--git-dir", bare, "rev-parse", "--verify", "--quiet", `refs/heads/${on}`], folder, "").catch(() => "")
+      const id = parseCommitId(read)
+      return typeof id === "string" ? id : null
     },
   }
   return { folder, remote: bench.remote, bare, under: join(folder, "tend"), bench }

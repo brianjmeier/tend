@@ -258,6 +258,7 @@ export const fakeRepo = (): FakeRepo => {
       found.local.fetched.set(push.to, found.tip)
       return { kind: "pushed" }
     },
+    landHead: async () => ({ kind: "refused", why: "not built" }),
     squash: async (at, base) => {
       const found = head(at)
       if ("kind" in found) return found

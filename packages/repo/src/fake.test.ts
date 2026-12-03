@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { parseBranch, parseRefName, type Branch, type Push, type RefName } from "../../world/src/index"
+import { branchRef, parseBranch, parseRefName, type Branch, type Push, type RefName } from "../../world/src/index"
 import { repoClauses, repoContract, type Bench, type RepoSubject } from "./contract"
 import { fakeRepo, type FakeRepo } from "./fake"
 import { parseRemote, type Remote, type Repo, type RepoFault } from "./index"
@@ -35,6 +35,7 @@ const benchOf = (repo: FakeRepo): Bench => ({
   detach: async (at) => { answered(repo.detach(at), "detached") },
   begin: async (at, underway) => { answered(repo.begin(at, underway), "begun") },
   land: async (on) => { answered(repo.land(remote, on), "landed") },
+  tip: async (on) => repo.tip(remote, branchRef(on)),
   head: async (at) => {
     const read = repo.reading(at)
     if (read === null) throw new Error(`no reading checkout at ${at}`)
@@ -129,6 +130,7 @@ const bent = (bend: Bend): RepoSubject => {
       const forced: Push = bend === "forces-pushes" ? { to: sent.to, lease: held } : sent
       return fake.push(at, forced, signal)
     },
+    landHead: (at, signal) => fake.landHead(at, signal),
     squash: async (at, base, message) => {
       const before = await fake.unpushed(at, null)
       const answer = await fake.squash(at, base, message)
