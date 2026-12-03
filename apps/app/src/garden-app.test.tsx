@@ -1374,13 +1374,17 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     test("the old Home coming back while the place page is up ends the setup and shows Home, never its programs step", async () => {
-      const { client } = mounted({ stream: [awayTo(LOFT_EMPTY)], script: LINKS_READ })
+      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY)], script: LINKS_READ })
       const anew = await body().findByRole("button", { name: "Start a new, empty Home" })
       await act(async () => void fireEvent.click(anew))
       await question()
       await act(async () => client.show(homeBack()))
-      expect(await waitFor(() => gardenLine(MOSS))).toBeDefined()
-      expect([body().queryByRole("heading", { name: "Where should Home run?" }), body().queryByRole("heading", { name: "Which programs should Tendies use?" })]).toEqual([null, null])
+      await waited(clock, 0)
+      expect([
+        body().queryAllByRole("tree", { name: "Gardens" }).length > 0,
+        body().queryByRole("heading", { name: "Where should Home run?" }),
+        body().queryByRole("heading", { name: "Which programs should Tendies use?" }),
+      ]).toEqual([true, null, null])
     })
 
     test("the Home this setup started goes on to its programs step", async () => {
@@ -1391,6 +1395,30 @@ describe("the garden shell on the daemon's data", () => {
       await act(async () => void fireEvent.click(mainPress()))
       await act(async () => client.show(homeBack()))
       expect(await programsQuestion()).toBeDefined()
+    })
+
+    test("a Start refused in words leaves the setup placing, so the old Home coming back afterwards ends it and shows Home", async () => {
+      const why = "The loft could not start Home."
+      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY)], script: { ...LINKS_READ, "tendies.startHome": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+      const anew = await body().findByRole("button", { name: "Start a new, empty Home" })
+      await act(async () => void fireEvent.click(anew))
+      await question()
+      await act(async () => void fireEvent.click(mainPress()))
+      expect((await body().findByRole("alert")).textContent).toBe(why)
+      await act(async () => client.show(homeBack()))
+      await waited(clock, 0)
+      expect([
+        body().queryAllByRole("tree", { name: "Gardens" }).length > 0,
+        body().queryByRole("heading", { name: "Where should Home run?" }),
+        body().queryByRole("heading", { name: "Which programs should Tendies use?" }),
+      ]).toEqual([true, null, null])
+    })
+
+    test("a machine only the links name, whose start failed, has Try again on its row", async () => {
+      const shed = linkOf("the shed", DOWN, { kind: "failed", why: "the ssh host the shed did not answer" })
+      mounted({ stream: [awayTo(LOFT_EMPTY)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([shed]) } })
+      const row = await waitFor(() => document.querySelector<HTMLElement>('[data-out-row="the shed"]') ?? Promise.reject(new Error("no row for the shed")))
+      expect(within(row).queryByRole("button", { name: "Try again" })?.textContent ?? null).toBe("Try again")
     })
 
     test("Machine settings opens the machines' settings with no Home, with no bar of one tab and nothing said of this machine's absent settings, and Back comes back to the screen", async () => {
