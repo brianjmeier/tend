@@ -159,9 +159,15 @@ export const planted = () => {
     g.roster.put({ ...entry, name })
     return g.tendOf(tendy)
   }
+  const reporterOn = async (name: string, machine: string): Promise<Tend> => {
+    const started = await g.press(g.home).start({ name, role: "builder", parent: g.home, brief: "", machine, route: null, once: null })
+    const entry = g.roster.roster().entries.find((one) => started.kind === "done" && String(one.id) === started.done["started"])
+    if (entry === undefined) throw new Error(`the reporter was not started: ${JSON.stringify(started)}`)
+    return g.tendOf(entry.id)
+  }
   const kept = async (): Promise<Json> => {
     const answer = await g.tendOf(keeper).call("upkeep.peek", {})
     return answer.kind === "done" ? (answer.done["kept"] ?? null) : null
   }
-  return { g, keeper, checkout, serve, serveAt, ran, fetches, asked, board, failure, reporter, kept }
+  return { g, keeper, checkout, serve, serveAt, ran, fetches, asked, board, failure, reporter, reporterOn, kept }
 }

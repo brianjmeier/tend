@@ -13858,6 +13858,24 @@ export default { ...upkeep, tools: { ...upkeep.tools, peek: { says: "Answers wha
     expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the ticket "${won}" already: join the two tickets with upkeep.join instead`)
   })
 
+  test("one trouble reported on both machines and two upkeep.ticket calls at once to two tickets: exactly one ticket holds it, under one key, and the other call is refused naming that ticket", async () => {
+    const b = await keeperBench("off")
+    await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
+    await startOn(b.pair.home, b.root, "local", "yolo")
+    await filedThrough(b.pair.home, lastToken(b.pair.home), 97, "Cannot light the lamp")
+    const keeper = await b.keeperOn()
+    b.pair.clock.leap(MINUTE_MS)
+    await leapedUntil(b.pair.clock, () => rowsOn(b.pair.home), (rows) => rows[0]?.end.startsWith("twice") === true)
+    const key = nth(troubleKeys(await leapedUntil(b.pair.clock, () => keeper.call("next", {}), (answer) => troubleKeys(answer).length === 1)), 0)
+    const [one, other] = await Promise.all([keeper.call("ticket", { ticket: FLICKER, troubles: [key] }), keeper.call("ticket", { ticket: HUM, troubles: [key] })])
+    const facts = await b.kept(keeper)
+    await b.pair.stop()
+    const won = one.kind === "done" ? { path: FLICKER, title: "The lamp flickers on the shelf" } : { path: HUM, title: "The lamp hums on the shelf" }
+    expect([one.kind, other.kind].sort()).toEqual(["done", "refused"])
+    expect(facts).toEqual({ [`trouble:${key}`]: { kind: "ticket", path: won.path } })
+    expect(whyOf(one.kind === "done" ? other : one)).toBe(`that trouble is linked to the ticket "${won.title}" already: join the two tickets with upkeep.join instead`)
+  })
+
   test("two Tendies in the role both keep: each links and drops at once, every fact is kept, and neither is refused", async () => {
     const b = await keeperBench("off")
     await filedThrough(b.pair.far(), b.farToken, 41, "The lamp will not light")
