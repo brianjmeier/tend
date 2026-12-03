@@ -264,7 +264,7 @@ const storedOf = async (tend: Tend): Promise<{ readonly asked: number; readonly 
 
 const fetchOf = async (tend: Tend, now: number): Promise<Fetch> => {
   const was = await storedOf(tend)
-  if (was !== null && now - was.asked < FETCH_EVERY_MS) return was.fetch
+  if (was !== null && was.fetch.kind === "fetched" && now - was.asked >= 0 && now - was.asked < FETCH_EVERY_MS) return was.fetch
   const fresh = fetchFrom(await tend.fetched(), was === null ? null : was.fetch)
   await tend.store.put(FETCH_KEY, { ...fresh, asked: now })
   return fresh
