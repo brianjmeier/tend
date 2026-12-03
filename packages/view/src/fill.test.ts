@@ -174,8 +174,8 @@ describe("the board filled for Home", () => {
   })
 
   test("a region bound to a value a toolkit publishes draws what its Tendy's daemon lists it reads of that source", () => {
-    const leases = LEASES_VALUE as { readonly from: string; readonly groups: readonly unknown[]; readonly items: readonly { readonly press: { readonly label: string; readonly tool: string; readonly input: object } }[] }
-    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, groups: leases.groups, items: leases.items.map((item, at) => ({ ...item, press: expect.objectContaining({ at, label: item.press.label, tool: item.press.tool, input: item.press.input }) })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null, here: true, read: { source: { name: "databases.leases", params: {} }, at: FIXTURE_AT, failed: null, quiet: null } } })
+    const leases = LEASES_VALUE as { readonly from: string; readonly groups: readonly unknown[]; readonly items: readonly { readonly id: string; readonly press: { readonly label: string; readonly tool: string; readonly input: object } }[] }
+    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, groups: leases.groups, items: leases.items.map((item, at) => ({ reference: item.id, ...item, press: expect.objectContaining({ at, label: item.press.label, tool: item.press.tool, input: item.press.input }) })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null, here: true, read: { source: { name: "databases.leases", params: {} }, at: FIXTURE_AT, failed: null, quiet: null } } })
   })
 
   test("Home's resting pose presents while anything waits on you and is quiet otherwise", () => {
@@ -1096,7 +1096,7 @@ describe("a region of a source or a component that takes parameters", () => {
   const pairRegions: readonly Region[] = [{ id: "low", title: null, area: at(1, 2, 12), component: KIND, params: { kind: "low" } } as Region, { id: "top", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "top" } } as Region]
   const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
   const rows = (from: string): Json => ({ from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null }] })
-  const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: null, also: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind: from } }, at: READ_AT, failed: null, quiet: null } } })
+  const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, reference: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: null, also: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind: from } }, at: READ_AT, failed: null, quiet: null } } })
   const READ_AT = "2026-11-11T11:30:00.000Z"
   const timed = (read: { readonly kind: "read"; readonly value: Json } | { readonly kind: "kept"; readonly value: Json; readonly why: string } | { readonly kind: "failed"; readonly why: string }): SourceRead => {
     if (read.kind === "read") return { ...read, at: READ_AT }
