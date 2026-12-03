@@ -100,12 +100,11 @@ const troubleItem = (desk: Desk, trouble: Trouble): Item | null => {
     json: {
       kind: "trouble",
       key: trouble.key,
-      title: trouble.title,
+      fromItsReport: { title: trouble.title, filedLast: `${trouble.latest.name} in ${trouble.latest.garden}, running Tend ${trouble.latest.version}` },
       reported: trouble.count,
       machines: trouble.machines.map(placeWordsOf),
       firstAt: trouble.firstAt,
       lastAt: trouble.lastAt,
-      filedLast: `${trouble.latest.name} in ${trouble.latest.garden}, running Tend ${trouble.latest.version}`,
       waits: TROUBLE_WAITS,
     },
   }
