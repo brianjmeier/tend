@@ -272,10 +272,24 @@ const knownIn = (commits: readonly string[], output: Output): readonly Known[] =
   })
 }
 
+const knownOf = async (tend: Tend, checkout: string, commits: readonly string[]): Promise<readonly Known[]> => {
+  const asked = await git(tend, checkout, ["cat-file", "--batch-check"], new TextEncoder().encode(`${commits.join("\n")}\n`))
+  return succeeded(asked) ? knownIn(commits, asked) : []
+}
+
 const landingsOf = async (tend: Tend, checkout: string, from: string | null, commits: readonly string[]): Promise<Landings> => {
   if (from === null || commits.length === 0) return UNCHECKED
-  const asked = await git(tend, checkout, ["cat-file", "--batch-check"], new TextEncoder().encode(`${commits.join("\n")}\n`))
-  const known = succeeded(asked) ? knownIn(commits, asked) : []
+  return landingsFrom(tend, checkout, from, await knownOf(tend, checkout, commits))
+}
+
+export const carriedBy = async (tend: Tend, builds: readonly string[], landed: readonly string[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> => {
+  if (builds.length === 0 || landed.length === 0) return new Map()
+  const checkout = checkoutOf(tend)
+  const known = await knownOf(tend, checkout, [...landed].sort())
+  return new Map(await Promise.all(builds.map(async (from) => [from, new Set((await landingsFrom(tend, checkout, from, known)).inBuild)] as const)))
+}
+
+const landingsFrom = async (tend: Tend, checkout: string, from: string, known: readonly Known[]): Promise<Landings> => {
   if (known.length === 0) return UNCHECKED
   const output = await git(tend, checkout, ["log", `--format=%H${FIELD}%ct`, `^${from}`, ...new Set(known.map((one) => one.full)), "--"], new Uint8Array())
   if (!succeeded(output)) return UNCHECKED
@@ -378,8 +392,6 @@ export const mainRead = async (tend: Tend): Promise<MainRead> => {
   const read = was !== null && was.head === head && was.from === from ? { kept: was, folders: await keptFolders(tend, was.files) } : await keptFresh(tend, checkout, head, from, was)
   return { head, seen: ticketsOf(read.kept.files, read.folders, read.kept.readme, read.kept.passed).map((ticket) => ({ ticket, named: namedIn(read.kept, ticket), landing: landingOf(ticket, read.kept) })) }
 }
-
-export const carriedBy = async (tend: Tend, from: string, landed: readonly string[]): Promise<ReadonlySet<string>> => new Set((await landingsOf(tend, checkoutOf(tend), from, landed)).inBuild)
 
 export const lastRead = async (tend: Tend): Promise<readonly Ticket[]> => {
   const was = await keptOf(tend)

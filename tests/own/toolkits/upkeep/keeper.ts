@@ -132,9 +132,8 @@ const againIn = async (tend: Tend, desk: Desk): Promise<Again> => {
     const done = landedOf(desk, trouble)
     return done === null ? [] : [{ key: trouble.key, landed: done.landed, builtFrom: trouble.builtFrom }]
   })
-  const builds = [...new Set(linked.flatMap((one) => one.builtFrom))]
-  const carried = await Promise.all(builds.map(async (build) => ({ build, holds: await carriedBy(tend, build, [...new Set(linked.filter((one) => one.builtFrom.includes(build)).map((one) => one.landed))]) })))
-  return new Set(linked.filter((one) => carried.some((each) => one.builtFrom.includes(each.build) && each.holds.has(one.landed))).map((one) => one.key))
+  const carried = await carriedBy(tend, [...new Set(linked.flatMap((one) => one.builtFrom))], [...new Set(linked.map((one) => one.landed))])
+  return new Set(linked.filter((one) => one.builtFrom.some((build) => carried.get(build)?.has(one.landed) === true)).map((one) => one.key))
 }
 
 const againItem = (desk: Desk, again: Again, trouble: Trouble): Item | null => {

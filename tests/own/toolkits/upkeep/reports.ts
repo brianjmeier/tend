@@ -1,4 +1,4 @@
-import { decodeWith, list, nullable, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Decoder, type Json, type Store, type Tend } from "tend"
+import { decodeWith, list, nullable, parseCommitId, placeWordsOf, refused, sleep, struct, text, thrownWords, whole, type Answer, type Decoder, type Json, type Store, type Tend } from "tend"
 
 import { lastRead } from "./backlog"
 import { keptAll, type Kept } from "./facts"
@@ -117,11 +117,13 @@ const joined = (trouble: Trouble, machine: string, one: Crossing): Trouble => {
     latest: newer ? one.latest : trouble.latest,
     latestOn: newer ? machine : trouble.latestOn,
     reporters: [...new Set([...trouble.reporters, ...one.reporters])],
-    builtFrom: [...new Set([...trouble.builtFrom, ...one.builtFrom])],
+    builtFrom: [...new Set([...trouble.builtFrom, ...commitsIn(one.builtFrom)])],
   }
 }
 
-const firstOf = (machine: string, one: Crossing): Trouble => ({ key: one.key, title: one.title, firstAt: one.firstAt, lastAt: one.lastAt, count: one.count, machines: [machine], latest: one.latest, latestOn: machine, reporters: one.reporters, builtFrom: one.builtFrom })
+const commitsIn = (named: readonly string[]): readonly string[] => named.flatMap((one) => (typeof parseCommitId(one) === "string" ? [one] : []))
+
+const firstOf = (machine: string, one: Crossing): Trouble => ({ key: one.key, title: one.title, firstAt: one.firstAt, lastAt: one.lastAt, count: one.count, machines: [machine], latest: one.latest, latestOn: machine, reporters: one.reporters, builtFrom: commitsIn(one.builtFrom) })
 
 const troublesIn = (machines: readonly Machine[]): readonly Trouble[] => {
   const byKey = new Map<string, Trouble>()
