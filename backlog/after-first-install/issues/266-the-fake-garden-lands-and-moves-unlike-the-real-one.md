@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: Contract tests, run on the fake garden and on the bench: a landing from a detached head, from another branch than the recorded one, with a rebase under way, and with the remote out of reach, each answering the same on both.
 
 - 3 Dec, 10:43: filed from `tend-LAND-REVIEW-2.md` in the lead's side folder; the landing itself may land without it.
+- 3 Dec, 11:03: one more of the same kind, from the independent review of AFTER-262 (`reviewer-repo-REVIEW.md`): the fake reads whether a repository is chosen at Home only (`packages/tend/src/testing/garden.ts` near `:903`), the daemon per garden (`apps/daemon/src/runtime/index.ts:687`); it changes the words a reading role gets for an edit.
