@@ -46,28 +46,28 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
 
   test("Waits on you holds what is the person's to do, in the README's order and then by age", async () => {
     expect(inGroup(await served().board(), "Waits on you")).toEqual([
-      ["Moss bench 1", "Choose the wood for the bench", "Yours to do", "filed 6 days ago"],
-      ["Moss bench 2", "Choose the stain for the bench", "Yours to do", "filed 3 days ago"],
+      ["MOS-01", "Choose the wood for the bench", "Yours to do", "Moss bench · filed 6 days ago"],
+      ["MOS-02", "Choose the stain for the bench", "Yours to do", "Moss bench · filed 3 days ago"],
     ])
   })
 
   test("Ready is in the README's order, then the oldest first, whatever words follow its status in brackets", async () => {
-    expect(inGroup(await served().board(), "Ready").map(([id]) => id)).toEqual(["Shelf lights 20", "Shelf lights 21", "Moss bench 6", "Moss bench 5"])
+    expect(inGroup(await served().board(), "Ready").map(([id]) => id)).toEqual(["SHL-20", "SHL-21", "MOS-06", "MOS-05"])
   })
 
   test("Filed holds what the keeper must look at: built and not landed, an unknown spelling, no status, and a ticket a commit on main names since it was filed", async () => {
     expect(inGroup(await served().board(), "Filed")).toEqual([
-      ["Moss bench 9", "Notes on benches seen elsewhere", "Not looked at yet", "filed 21 days ago"],
-      ["Moss bench 10", "How long the bench should be", "Needs facts first", "filed 18 days ago"],
-      ["Moss bench 11", "Moss grows on the bench", "Its status cannot be read", "filed 17 days ago"],
-      ["Fern pots 5", "Each pot has a label", "Built, not landed; the keeper settles it", "filed 14 days ago"],
-      ["Fern pots 6", "The pots are glazed inside", "Built, not landed; the keeper settles it", "filed 13 days ago"],
-      ["Fern pots 7", "The pots stack when empty", "Built, not landed; the keeper settles it", "filed 12 days ago"],
-      ["Fern pots 3", "The pots drain through the bottom", "Landed 3 h ago, waits to be confirmed", "filed 8 days ago"],
-      ["Moss bench 8", "The bench has an armrest", "Not looked at yet", "filed 4 days ago"],
-      ["Fern pots 4", "Each pot sits on a saucer", "Built, not landed; the keeper settles it", "filed 3 days ago"],
-      ["Moss bench 3", "The bench wobbles on the left", "Not looked at yet", "filed 2 days ago"],
-      ["Moss bench 4", "The bench gets a cushion", "Not looked at yet", "filed yesterday"],
+      ["backlog/moss-bench/issues/09-notes.md", "Notes on benches seen elsewhere", "Not looked at yet", "Moss bench · filed 21 days ago"],
+      ["MOS-10", "How long the bench should be", "Needs facts first", "Moss bench · filed 18 days ago"],
+      ["MOS-11", "Moss grows on the bench", "Its status cannot be read", "Moss bench · filed 17 days ago"],
+      ["POT-05", "Each pot has a label", "Built, not landed; the keeper settles it", "Fern pots · filed 14 days ago"],
+      ["POT-06", "The pots are glazed inside", "Built, not landed; the keeper settles it", "Fern pots · filed 13 days ago"],
+      ["POT-07", "The pots stack when empty", "Built, not landed; the keeper settles it", "Fern pots · filed 12 days ago"],
+      ["POT-03", "The pots drain through the bottom", "Landed 3 h ago, waits to be confirmed", "Fern pots · filed 8 days ago"],
+      ["MOS-08", "The bench has an armrest", "Not looked at yet", "Moss bench · filed 4 days ago"],
+      ["POT-04", "Each pot sits on a saucer", "Built, not landed; the keeper settles it", "Fern pots · filed 3 days ago"],
+      ["MOS-03", "The bench wobbles on the left", "Not looked at yet", "Moss bench · filed 2 days ago"],
+      ["MOS-04", "The bench gets a cushion", "Not looked at yet", "Moss bench · filed yesterday"],
     ])
   })
 
@@ -75,7 +75,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const board = await served().board()
     expect([board.groups.some((group) => group.name.startsWith("Landed")), inGroup(board, "Latest done").map(([id, , word]) => [id, word])]).toEqual([
       false,
-      [["Fern pots 9", null], ["Fern pots 8", null], ["Shelf lights 11", null], ["Shelf lights 10", null], ["Shelf lights 9", null], ["Shelf lights 8", null], ["Shelf lights 7", null], ["Shelf lights 6", null], ["Shelf lights 5", null], ["Shelf lights 4", null]],
+      [["POT-09", null], ["POT-08", null], ["SHL-11", null], ["SHL-10", null], ["SHL-09", null], ["SHL-08", null], ["SHL-07", null], ["SHL-06", null], ["SHL-05", null], ["SHL-04", null]],
     ])
   })
 
@@ -88,10 +88,11 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     expect([board.from, board.items.some((row) => row.title.startsWith("Rules for every agent")), board.items.find((row) => row.title === "A second coat of oil")?.group]).toEqual(["main, fetched 1 min ago · 33 tickets · 13 done · 2 dropped", false, "Ready"])
   })
 
-  test("no row draws a ticket's id, and its title is the title alone, from either header format", async () => {
+  test("no row draws a ticket's id: it is the row's key alone, nothing stands before a title, and its title is the title alone, from either header format", async () => {
     const board = await served().board()
-    const drawn = board.items.flatMap((row) => [row.id, row.title, row.word ?? "", row.end])
-    expect([drawn.filter((words) => RAW_ID.test(words)), board.items.find((row) => row.id === "Shelf lights 20")?.title, board.items.find((row) => row.id === "Shelf lights 21")?.title]).toEqual([[], "A motion sensor wakes the lights", "The lights keep a battery for power cuts"])
+    const drawn = board.items.flatMap((row) => [row.reference ?? "", row.title, row.word ?? "", row.end])
+    expect([drawn.filter((words) => RAW_ID.test(words)), board.items.find((row) => row.id === "SHL-20")?.title, board.items.find((row) => row.id === "SHL-21")?.title]).toEqual([[], "A motion sensor wakes the lights", "The lights keep a battery for power cuts"])
+    expect(board.items.filter((row) => row.reference !== null)).toEqual([])
   })
 
   test("it reads origin/main as last fetched and names commits that change more than the backlog, and runs nothing more before the next read", async () => {
@@ -122,7 +123,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const blobs = serve(repositoryOf(NEXT, changed, README_ORDER), NAMING)
     const after = await board()
     const wobble = changed.find((one) => one.id === "MOS-03")!
-    expect([asked().at(-1)?.map((blob) => blobs.get(blob)), after.items.find((row) => row.id === "Moss bench 3")?.group, textOf(wobble).includes("Status: ready-for-agent")]).toEqual([[wobble.path], "Ready", true])
+    expect([asked().at(-1)?.map((blob) => blobs.get(blob)), after.items.find((row) => row.id === "MOS-03")?.group, textOf(wobble).includes("Status: ready-for-agent")]).toEqual([[wobble.path], "Ready", true])
   })
 
   test("with Automations off and nobody working, it still reads", async () => {
@@ -148,7 +149,7 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const planting = served()
     planting.g.choose("repository", "https://fern@github.com/o/shed.git")
     const board = await planting.board()
-    expect(board.items.find((row) => row.id === "Moss bench 1")?.address).toBe(`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/01-wood.md`)
+    expect(board.items.find((row) => row.id === "MOS-01")?.address).toBe(`https://github.com/o/shed/blob/${HEAD}/backlog/moss-bench/issues/01-wood.md`)
   })
 
   test("a repository chosen as a folder, or as an address holding a token, gives no address, and nothing is read from git's remote", async () => {
@@ -235,7 +236,10 @@ describe("upkeep.backlog keeps to what it can tell apart", () => {
     const twin = { ...pot, path: "backlog/moss-bench/issues/08-drain.md", title: "The bench drains too" }
     planting.serve(repositoryOf(HEAD, [...TICKETS, twin], README_ORDER), NAMING)
     const board = await planting.board()
-    expect([pot.title, twin.title].map((title) => board.items.find((row) => row.title === title)?.word)).toEqual(["Built, not landed; the keeper settles it", "Built, not landed; the keeper settles it"])
+    expect([pot.title, twin.title].map((title) => board.items.find((row) => row.title === title)).map((row) => [row?.id, row?.word])).toEqual([
+      [pot.path, "Built, not landed; the keeper settles it"],
+      [twin.path, "Built, not landed; the keeper settles it"],
+    ])
   })
 
   test("a row's address encodes each part of the ticket's path", async () => {

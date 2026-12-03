@@ -90,7 +90,7 @@ export const idOf = (tend: Tend): TendyId => {
 
 export const SHED = "https://github.com/o/shed.git"
 
-export type Row = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: string; readonly group: string; readonly address: string | null }
+export type Row = { readonly id: string; readonly reference: string | null; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: string; readonly group: string; readonly address: string | null }
 
 export type Board = { readonly from: string; readonly groups: readonly { readonly name: string; readonly waits: boolean }[]; readonly items: readonly Row[] }
 
