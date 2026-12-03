@@ -563,13 +563,13 @@ describe("a landing on a folder with a checkout of its own", () => {
       await readFile(join(folder, "README"), "utf8"),
     ].join("\n")
 
-  const checkedOut = async (instead: boolean): Promise<{ readonly answer: unknown; readonly remote: Remote; readonly before: string; readonly after: string }> => {
+  const checkedOut = async (instead: boolean, named: (folder: string) => string): Promise<{ readonly answer: unknown; readonly remote: Remote; readonly before: string; readonly after: string }> => {
     const served = await serve()
     const folder = join(served.folder, "checkout")
     await benchGit(["clone", "--quiet", "--", served.bare, folder], served.folder)
     await benchGit(["switch", "--quiet", "-c", "feature"], folder)
     if (instead) await benchGit(["config", "receive.denyCurrentBranch", "updateInstead"], folder)
-    const remote = parseRemote(folder)
+    const remote = parseRemote(named(folder))
     if (typeof remote !== "string") throw new Error(`${folder} is no remote`)
     const repo = gitRepo(world, served.under, () => REACH, GITHUB, "the bench machine")
     const at = join(served.bench.base, "work")
@@ -581,12 +581,17 @@ describe("a landing on a folder with a checkout of its own", () => {
   }
 
   test("is refused in words that say to push the branch instead, and the folder stays byte for byte as it was", async () => {
-    const landed = await checkedOut(false)
+    const landed = await checkedOut(false, (folder) => folder)
     expect([landed.answer, landed.after]).toEqual([{ kind: "refused", why: checkoutWords(landed.remote) }, landed.before])
   })
 
   test("is refused the same when the folder takes pushes into its checked out branch", async () => {
-    const landed = await checkedOut(true)
+    const landed = await checkedOut(true, (folder) => folder)
+    expect([landed.answer, landed.after]).toEqual([{ kind: "refused", why: checkoutWords(landed.remote) }, landed.before])
+  })
+
+  test("is refused the same when the folder is named as a file://localhost/ address", async () => {
+    const landed = await checkedOut(true, (folder) => `file://localhost${folder}`)
     expect([landed.answer, landed.after]).toEqual([{ kind: "refused", why: checkoutWords(landed.remote) }, landed.before])
   })
 })
