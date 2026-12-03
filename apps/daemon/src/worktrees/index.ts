@@ -249,6 +249,8 @@ export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, live: () => rea
     for (const one of swept) {
       const given = givenOf(one.given)
       if (given.kind === "kept") report(`the worktree ${one.at} of ${one.owner} was kept`, new Error(given.why))
+      if (given.kind === "removed") log({ kind: "worktree", reason: "removed", subject: one.at, words: `Removed the worktree ${one.at} of ${one.owner}, who is not on the roster.` })
+      if (given.kind === "archived") log({ kind: "worktree", reason: "archived", subject: one.at, words: `Archived the commits of the worktree ${one.at} of ${one.owner}, who is not on the roster, to ${given.ref}, and removed it.` })
     }
     await sleep(clock, SWEEP_EVERY_MS, signal).catch(() => undefined)
   }

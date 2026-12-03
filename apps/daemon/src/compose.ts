@@ -85,7 +85,7 @@ import { settingsChanging, settingsToolkits, type Changing } from "./settings/ch
 import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
-import { keptWords, openBuildWriter, type PartKey } from "./state/index"
+import { asideWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
 import { FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
@@ -99,7 +99,7 @@ import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
-import { faultWords, sweepEvery, worktrees } from "./worktrees/index"
+import { faultWords, SWEEP_HELD, sweepEvery, worktrees } from "./worktrees/index"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { loginShell } from "./terminals/login-shell"
@@ -267,6 +267,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const writer = homeGated(own, (key, value, was) => homeGate(key, value, was))
   await forgetSavedTemplates(writer, report)
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
+  if (opened.setAside !== null) diagnostics.log({ kind: "start", reason: "set the state aside", subject: state, words: asideWords(opened.setAside) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let changing: Changing
@@ -488,7 +489,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const roster = opening.tendies
   await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
-  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, diagnostics.log, signal))
+  if (opened.setAside === null) ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, diagnostics.log, signal))
+  else diagnostics.log({ kind: "start", reason: "held the worktree sweep", subject: composition.worktrees, words: SWEEP_HELD })
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
