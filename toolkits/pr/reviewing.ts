@@ -8,7 +8,8 @@ import { sameRef } from "./holder"
 import { short } from "./landing"
 import { diff, fresh, repositoryIn } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
-import { invalid, named, type Wrote } from "./send"
+import { sameLogin, type PrFacts } from "../github/facts"
+import { invalid, named, wrote, type Wrote } from "./send"
 import { answered, PR, refOf as refOfInput, refusing } from "./tools/answers"
 import type { PrRef } from "./reads"
 
@@ -25,7 +26,11 @@ export const unchosenWords = (home: boolean): string =>
 
 export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}: a Reviewer started here reviews only its pull requests`
 
-const STANCE: { readonly [V in Verdict]: Stance } = { approve: "approve", "ask for changes": "request-changes" }
+const STANCE: { readonly [V in Verdict]: GitHubVerdict & Stance } = { approve: "approve", "ask for changes": "request-changes" }
+
+export const OWN_PULL = "posted as a comment that says the verdict, because GitHub takes no verdict on one's own pull request and this one was opened by the account Tend signs in with"
+
+const openedBySignedIn = (facts: PrFacts): boolean => facts.tend !== null && sameLogin(facts.tend, facts.author.login)
 
 const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
   const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
@@ -89,7 +94,10 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return refusing(found)
   if (kept.pull.shown !== found.facts.head) return refused("invalid", HEAD_MOVED)
-  return answered(await review(tend, ref, "comment", STANCE[input.verdict], input.words, [], kept.pull.shown))
+  const verdict = STANCE[input.verdict]
+  if (!openedBySignedIn(found.facts)) return answered(await review(tend, ref, verdict, verdict, input.words, [], kept.pull.shown))
+  const posted = await review(tend, ref, "comment", verdict, input.words, [], kept.pull.shown)
+  return answered(posted.kind === "done" ? wrote({ ...posted.done, why: OWN_PULL }) : posted)
 }
 
 export const startReviewer = defineTool({

@@ -11,7 +11,7 @@ import { answer, detail, detailOf, head, kindOf, ok, pull, signedIn, why } from 
 import review from "../review/index"
 import { ONE, planted as plantedPr, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
 import pr from "./index"
-import { HEAD_MOVED, notThisGarden, REVIEW_BRIEF, unchosenWords } from "./reviewing"
+import { HEAD_MOVED, notThisGarden, OWN_PULL, REVIEW_BRIEF, unchosenWords } from "./reviewing"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -30,8 +30,6 @@ const startedOf = (answered: Answer): TendyId => {
 }
 
 const posts = (g: ReturnType<typeof garden>) => writesSent(g).filter((one) => one.method === "POST")
-
-const OWN_PULL = "posted as a comment that says the verdict, because GitHub takes no verdict on one's own pull request and this one was opened by the account Tend signs in with"
 
 const openedBy =(author: string, viewer: string) => detailOf({ ...pull(1, 1), author: { __typename: "User", login: author } }, { login: viewer })
 
