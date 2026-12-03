@@ -756,7 +756,7 @@ export const memFiles = (): MemFiles => {
     else unflushed.add(at)
   }
 
-  const missing =(path: string): FileError => new FileError("missing", path, "does not exist")
+  const missing = (path: string): FileError => new FileError("missing", path, "does not exist")
 
   const files: MemFiles = {
     link: (original, link) => { put(link, { kind: "link", to: original }) },
