@@ -85,7 +85,22 @@ describe("rows a toolkit publishes in named groups", () => {
   test("each row names its group, its tags with their tones and its progress with its words, and the groups come in the order the toolkit gives", () => {
     const working = { ...card("b", "In work"), tags: [{ word: "Needs paint", tone: "waits" }, { word: "Oak", tone: "plain" }], progress: { done: 3, of: 5, words: "3 of 5 shelves sanded" } }
     const value = { from: "Workshop", groups: GROUPS, items: [card("a", "Not started"), working] }
-    expect(readAs(value)).toEqual({ kind: "decoded", value })
+    expect(readAs(value)).toEqual({ kind: "decoded", value: { ...value, items: value.items.map((row) => ({ ...row, reference: row.id })) } })
+  })
+
+  test("what a row draws before its title is its reference: one given is kept, null draws nothing, and a row from a toolkit written before references, in either shape, draws its id as before", () => {
+    const given = { ...card("call:lamp.light:the shelf", "Not started"), reference: "#12" }
+    const none = { ...card("words:the lamp hums", "Not started"), reference: null }
+    const older = card("#41", "Not started")
+    const read = readAs({ from: "Workshop", groups: GROUPS, items: [given, none, older] }) as { readonly kind: string; readonly value: { readonly items: readonly { readonly id: string; readonly reference: string | null }[] } }
+    const before = readAs({ from: "Pull requests", items: [{ id: "42", title: "Fix rounding", end: "", word: null, tone: "ok" }] }) as typeof read
+    expect([...read.value.items, ...before.value.items].map((row) => [row.id, row.reference])).toEqual([
+      ["call:lamp.light:the shelf", "#12"],
+      ["words:the lamp hums", null],
+      ["#41", "#41"],
+      ["42", "42"],
+    ])
+    expect(refusedWith({ from: "Workshop", groups: GROUPS, items: [{ ...older, reference: 12 }] })).not.toBe("decoded")
   })
 
   const refusedWith = (value: unknown): string => {
@@ -107,11 +122,11 @@ describe("rows a toolkit publishes in named groups", () => {
     const sparse = { id: "42", title: "Fix rounding", end: "a1b2c3d", word: "may merge", tone: "ok" }
     expect(readAs({ from: "Databases", items: [lease] })).toEqual({
       kind: "decoded",
-      value: { from: "Databases", groups: [], items: [{ ...lease, group: null, tags: [], progress: null }] },
+      value: { from: "Databases", groups: [], items: [{ ...lease, reference: lease.id, group: null, tags: [], progress: null }] },
     })
     expect(readAs({ from: "Pull requests", items: [sparse] })).toEqual({
       kind: "decoded",
-      value: { from: "Pull requests", groups: [], items: [{ ...sparse, press: null, also: null, address: null, opens: null, asks: null, group: null, tags: [], progress: null }] },
+      value: { from: "Pull requests", groups: [], items: [{ ...sparse, reference: sparse.id, press: null, also: null, address: null, opens: null, asks: null, group: null, tags: [], progress: null }] },
     })
     expect(readAs({ from: "Workshop", items: [] })).toEqual({
       kind: "decoded",

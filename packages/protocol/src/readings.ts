@@ -70,6 +70,7 @@ export type RowGroup = { readonly name: string; readonly waits: boolean }
 
 export type ListedRow = {
   readonly id: string
+  readonly reference: string | null
   readonly title: string
   readonly end: string
   readonly word: string | null
@@ -101,9 +102,9 @@ const rowProgress = refined(struct<RowProgress>({ done: whole, of: whole, words:
 
 const rowGroup = struct<RowGroup>({ name: text, waits: flag })
 
-const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words(ROW_TONES), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks), group: nullable(text), tags: list(rowTag), progress: nullable(rowProgress) })
+const rowStruct = struct<ListedRow>({ id: text, reference: nullable(text), title: text, end: text, word: nullable(text), tone: words(ROW_TONES), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks), group: nullable(text), tags: list(rowTag), progress: nullable(rowProgress) })
 
-const LEFT_OUT = { press: null, also: null, address: null, opens: null, asks: null } as const
+const LEFT_OUT = { reference: null, press: null, also: null, address: null, opens: null, asks: null } as const
 
 const BEFORE_ROW = { group: null, tags: [], progress: null } as const
 

@@ -277,7 +277,7 @@ export type RunningItem = { readonly name: string; readonly line: string; readon
 
 export type RunningView = { readonly items: readonly RunningItem[] }
 
-export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null; readonly also: PressShown | null; readonly address: string | null; readonly opens: TendyId | null; readonly asks: RowAsks | null; readonly group: string | null; readonly tags: readonly RowTag[]; readonly progress: RowProgress | null }
+export type ListItem = { readonly id: string; readonly reference: string | null; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null; readonly also: PressShown | null; readonly address: string | null; readonly opens: TendyId | null; readonly asks: RowAsks | null; readonly group: string | null; readonly tags: readonly RowTag[]; readonly progress: RowProgress | null }
 
 export type RowsFailed = { readonly why: string; readonly since: string | null; readonly pressesWait: boolean }
 
