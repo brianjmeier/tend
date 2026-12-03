@@ -142,6 +142,7 @@ const tagsOf = (filing: Filing | null): readonly string[] => {
 
 const rowOf = (trouble: Trouble, now: number): Json => ({
   id: trouble.fold,
+  reference: null,
   title: trouble.title,
   end: `${timesWords(trouble.count)} on ${listWords(trouble.machines.map(placeWordsOf))}, last ${agoWords(now - Date.parse(trouble.lastAt))}`,
   word: null,
@@ -158,6 +159,7 @@ const rowOf = (trouble: Trouble, now: number): Json => ({
 
 const unreadRow = (machine: string, unread: Unread, now: number): Json => ({
   id: `unread:${machine}`,
+  reference: null,
   title: `${placeWordsOf(machine)} could not be read`,
   end: `since ${agoWords(now - Date.parse(unread.since))}: ${unread.why}`,
   word: null,
