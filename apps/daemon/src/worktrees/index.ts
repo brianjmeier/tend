@@ -167,15 +167,20 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     const all = await held()
     if (all.kind !== "held") return all
     const swept: Swept[] = []
+    const strangers: Stranger[] = []
     for (const each of all.held) {
-      if (fate(each.owner) !== "live") swept.push({ at: each.worktree.at, owner: each.owner, given: await giveUp(each.worktree, signal) })
+      const owned = fate(each.owner)
+      if (owned === "ended") swept.push({ at: each.worktree.at, owner: each.owner, given: await giveUp(each.worktree, signal) })
+      if (owned === "unknown") strangers.push({ at: each.worktree.at, owner: each.owner })
     }
     const reading = await readers()
     if (reading.kind !== "readers") return reading
     for (const each of reading.readers) {
-      if (fate(each.owner) !== "live") swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
+      const owned = fate(each.owner)
+      if (owned === "ended") swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
+      if (owned === "unknown") strangers.push({ at: each.at, owner: each.owner })
     }
-    return { kind: "swept", swept, strangers: [] }
+    return { kind: "swept", swept, strangers }
   }
 
   const folder = async (at: string, read: Reading): Promise<Reading> => {
@@ -243,8 +248,6 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   return { checkout, release, archive, giveUp, held, sweep, read, unread }
 }
 
-export const SWEEP_HELD = "The worktree sweep gives nothing up until the daemon starts again: the state was set aside, so a Tendy missing from it may not be gone."
-
 export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
     const answer = await kept.sweep(fate, signal).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
@@ -253,8 +256,11 @@ export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: T
     for (const one of swept) {
       const given = givenOf(one.given)
       if (given.kind === "kept") report(`the worktree ${one.at} of ${one.owner} was kept`, new Error(given.why))
-      if (given.kind === "removed") log({ kind: "worktree", reason: "removed", subject: one.at, words: `Removed the worktree ${one.at} of ${one.owner}, who is not on the roster.` })
-      if (given.kind === "archived") log({ kind: "worktree", reason: "archived", subject: one.at, words: `Archived the commits of the worktree ${one.at} of ${one.owner}, who is not on the roster, to ${given.ref}, and removed it.` })
+      if (given.kind === "removed") log({ kind: "worktree", reason: "removed", subject: one.at, words: `Removed the worktree ${one.at} of ${one.owner}, a Tendy that has ended.` })
+      if (given.kind === "archived") log({ kind: "worktree", reason: "archived", subject: one.at, words: `Archived the commits of the worktree ${one.at} of ${one.owner}, a Tendy that has ended, to ${given.ref}, and removed it.` })
+    }
+    for (const one of answer.kind === "swept" ? answer.strangers : []) {
+      report(`the worktree ${one.at} of ${one.owner} was kept`, new Error(`the roster does not know ${one.owner}, and no record says it ended`))
     }
     await sleep(clock, SWEEP_EVERY_MS, signal).catch(() => undefined)
   }

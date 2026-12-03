@@ -99,7 +99,7 @@ import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
-import { faultWords, SWEEP_HELD, sweepEvery, worktrees } from "./worktrees/index"
+import { faultWords, sweepEvery, worktrees, type Fate } from "./worktrees/index"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { loginShell } from "./terminals/login-shell"
@@ -489,8 +489,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const roster = opening.tendies
   await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
-  if (opened.fellBack === null) ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, (owner) => (roster.roster().entries.some((entry) => entry.id === owner) ? "live" : "ended"), world.clock, report, diagnostics.log, signal))
-  else diagnostics.log({ kind: "start", reason: "held the worktree sweep", subject: composition.worktrees, words: SWEEP_HELD })
+  const fateOf = (owner: TendyId): Fate => {
+    if (roster.endedBy(owner) !== null) return "ended"
+    if (roster.known(owner) || roster.roster().entries.some((entry) => entry.id === owner)) return "live"
+    return "unknown"
+  }
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, fateOf, world.clock, report, diagnostics.log, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)

@@ -7186,12 +7186,17 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     expect(await missing(`${under}/state`)).toBe(true)
   })
 
-  test("a worktree left by a daemon that died before it kept its Tendy is swept when the daemon opens", async () => {
+  test("a worktree left by a daemon that died before it kept its Tendy is kept by the sweep when the daemon opens, as no record says its Tendy ended", async () => {
     const orphan = TendyId.spelled("t-orphan")
-    const daemon = await keeperDaemon(orphan)
-    const swept = await until(async () => missing(`${daemon.root}/${orphan}`), (gone) => gone)
+    let looked = false
+    const daemon = await keeperDaemonOver(orphan, (repo) => ({ ...repo, readings: async (dir) => {
+      looked = true
+      return repo.readings(dir)
+    } }), KEEPER, "remote.git")
+    await until(async () => looked, (seen) => seen)
+    const gone = await missing(`${daemon.root}/${orphan}`)
     await daemon.stop()
-    expect(swept).toBe(true)
+    expect([looked, gone]).toEqual([true, false])
   })
 
   test("the list of known repositories holds the repository and not the Tendy's worktree, while browsing the worktrees folder still lists it", async () => {
