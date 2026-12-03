@@ -372,6 +372,7 @@ describe("no read writes a kept fact", () => {
       ["first", { ticket: WOBBLE }],
       ["first", { ticket: GONE }],
       ["handIn", { commit: "4".repeat(40) }],
+      ["land", {}],
       ["hold", { reason: "x" }],
     ]
     const reviewCalls: readonly (readonly [string, Json])[] = [
@@ -388,7 +389,7 @@ describe("no read writes a kept fact", () => {
     const byToolkit = read(d.g.home, "shed.calls")
     const here = await d.g.tendOf(d.keeper).call("upkeep.here", { since: 0 })
     expect(answers.filter((one) => one.kind === "done").length).toBe(4)
-    expect([desks.every((one) => one !== null), byToolkit, here.kind]).toEqual([true, { items: ["refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"] }, "refused"])
+    expect([desks.every((one) => one !== null), byToolkit, here.kind]).toEqual([true, { items: ["refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"] }, "refused"])
     expect(await d.kept()).toEqual(seeded)
     expect(Object.keys(Object(seeded)).length).toBe(16)
   })

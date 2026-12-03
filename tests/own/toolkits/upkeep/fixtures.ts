@@ -157,6 +157,7 @@ const CALLED: readonly (readonly [string, Json])[] = [
   ["upkeep.drop", {}],
   ["upkeep.first", { ticket: "backlog/shelf-lights/issues/20-motion-sensor.md" }],
   ["upkeep.handIn", { commit: "4444444444444444444444444444444444444444" }],
+  ["upkeep.land", {}],
   ["review.post", { verdict: "approve", words: "Fine." }],
 ]
 

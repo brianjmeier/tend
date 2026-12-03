@@ -14161,6 +14161,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       ["upkeep.drop", { trouble: nth(keys, 0), why: "x" }],
       ["upkeep.first", { ticket: FLICKER }],
       ["upkeep.handIn", { commit: "4".repeat(40) }],
+      ["upkeep.land", {}],
     ]
     const asEach = async (daemon: Daemon, token: string | null) => Promise.all(calls.map(([call, input]) => rpcAnswer(daemon, "tools.call", token, { call, input })))
     const byKeeper = await Promise.all(calls.map(([call, input]) => keeper.call(call.slice("upkeep.".length), input)))
@@ -14171,8 +14172,8 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (rows) => rows.some((row) => row.group === "Waits on you"))
     const after = await b.kept(keeper)
     await b.pair.stop()
-    expect(byKeeper.map((one) => one.kind)).toEqual(["done", "done", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"])
-    expect([handedOf(elsewhereRead).some((one) => one.ticket === HUM), byElsewhere.map((one) => one.kind)]).toEqual([true, ["done", "done", "refused", "refused", "refused", "refused", "done", "refused", "refused", "refused"]])
+    expect(byKeeper.map((one) => one.kind)).toEqual(["done", "done", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"])
+    expect([handedOf(elsewhereRead).some((one) => one.ticket === HUM), byElsewhere.map((one) => one.kind)]).toEqual([true, ["done", "done", "refused", "refused", "refused", "refused", "done", "refused", "refused", "refused", "refused"]])
     expect([...byOther, ...byFar].filter((one) => one.kind !== "refused")).toEqual([])
     expect(byPerson.map((one) => one.status)).toEqual(calls.map(() => 401))
     expect(Object.keys(Object(seeded)).length).toBe(13)
@@ -14225,7 +14226,11 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       await gitOn(["mv", "--", lamp.path, to], seed, null)
       return landed(`docs(backlog): ${lamp.id} moves`, null)
     }
-    return { url: `file://${bare}`, changed, moved }
+    const added = async (path: string, text: string): Promise<string> => {
+      await writeFile(join(seed, path), text)
+      return landed(`chore(shelf): ${path} is added`, null)
+    }
+    return { url: `file://${bare}`, changed, moved, added }
   }
 
   type Built = { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null }
@@ -14824,7 +14829,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       const format = await b.handIn("not a commit")
       await b.commit("the lamp dims")
       const notHead = await b.handIn(main)
-      return [notAhead.kind, format.kind, notHead.kind, ...(await c.asOthers([["upkeep.handIn", { commit: main }], ...BY_OTHERS]))]
+      return [notAhead.kind, format.kind, notHead.kind, ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...BY_OTHERS]))]
     })
     await b.handIn(await git(["rev-parse", "HEAD"], b.launch.cwd))
     await b.reviewersUntil(1)
@@ -14834,11 +14839,12 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       (await b.callAs(reviewer, "review.work", {})).kind,
       (await b.callAs(reviewer, "review.post", { verdict: "approve", words: " " })).kind,
       (await b.callAs(reviewer, "upkeep.handIn", { commit: main })).kind,
-      ...(await c.asOthers([["upkeep.handIn", { commit: main }], ...BY_OTHERS])),
+      (await b.callAs(reviewer, "upkeep.land", {})).kind,
+      ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...BY_OTHERS])),
     ])
     await b.pair.stop()
-    expect(building).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(3)], same: true })
-    expect(reviewing).toEqual({ answers: ["refused", "done", "refused", "refused", ...refusedBy(3)], same: true })
+    expect(building).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(4)], same: true })
+    expect(reviewing).toEqual({ answers: ["refused", "done", "refused", "refused", "refused", ...refusedBy(4)], same: true })
   })
 
   test("no read writes a kept fact on the daemon, for the hand-in and the review, after the verdict, before it is mailed and after: as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
@@ -14855,16 +14861,16 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
       (await b.handIn(second)).kind,
       (await b.callAs(reviewer, "review.work", {})).kind,
       (await b.callAs(reviewer, "review.post", FINE)).kind,
-      ...(await c.asOthers([["upkeep.handIn", { commit: second }], ...BY_OTHERS])),
+      ...(await c.asOthers([["upkeep.handIn", { commit: second }], ["upkeep.land", {}], ...BY_OTHERS])),
     ])
     await b.automate("on")
     await b.toldUntil(1)
     await git(["revert", "--quiet", "--no-edit", "HEAD"], b.launch.cwd)
     const same = await git(["rev-parse", "HEAD"], b.launch.cwd)
-    const told = await c.unchanged(async () => [(await b.handIn(same)).kind, ...(await c.asOthers([["upkeep.handIn", { commit: same }], ...BY_OTHERS]))])
+    const told = await c.unchanged(async () => [(await b.handIn(same)).kind, ...(await c.asOthers([["upkeep.handIn", { commit: same }], ["upkeep.land", {}], ...BY_OTHERS]))])
     await b.pair.stop()
-    expect(kept).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(3)], same: true })
-    expect(told).toEqual({ answers: ["refused", ...refusedBy(3)], same: true })
+    expect(kept).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(4)], same: true })
+    expect(told).toEqual({ answers: ["refused", ...refusedBy(4)], same: true })
   })
 
   test("with Automations off a hand-in is kept and no Reviewer starts; turned on, exactly one starts", async () => {
@@ -14906,7 +14912,7 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const row = await b.rowUntil((seen) => seen[1]?.startsWith("Approved") === true)
     await b.pair.stop()
     expect([posted.kind, off, on]).toEqual(["done", { mails: 0, standing: 1 }, { mails: 1, standing: 0 }])
-    expect([later.length, later[0]?.includes("leave your result naming the commit"), row[1]]).toEqual([1, true, `Approved by ${reviewer?.name} · round 1`])
+    expect([later.length, later[0]?.includes("land with upkeep.land"), row[1]]).toEqual([1, true, `Approved by ${reviewer?.name} · round 1`])
   })
 
   test("a Builder whose ticket left Ready while its Reviewer lives is ended at the next look, and the Reviewer is ended with it", async () => {
@@ -14927,6 +14933,82 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     const facts = Object.keys(await b.factsOf(b.keeper)).filter((key) => key.startsWith("handin:"))
     await b.pair.stop()
     expect([both.map((one) => one.kind).sort(), facts]).toEqual([["done", "refused"], [`handin:${b.builder.id}#1`]])
+  })
+
+  const approvedAs = async (b: Awaited<ReturnType<typeof reviewBench>>, fix: string): Promise<void> => {
+    const patch = String(Reflect.get(Object(await b.doneOf("patched", { commit: fix })), "patch"))
+    const builder = String(b.builder.id)
+    const at = Date.parse("2026-01-05T09:00:00Z")
+    await b.keeper.call("seed", { key: `verdict:${builder}#1`, value: JSON.stringify({ builder, round: 1, verdict: "approved", words: "Checked.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: fix, patch, at }) })
+    await b.keeper.call("seed", { key: `told:${builder}#1`, value: JSON.stringify({ builder, round: 1, at }) })
+    await b.keeper.call("seed", { key: `handin:${builder}#1`, value: JSON.stringify({ builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: fix, base: "0".repeat(40), patch, round: 1, at }) })
+  }
+
+  const closedOn = async (b: Awaited<ReturnType<typeof reviewBench>>, fix: string, how: "commit" | "amend"): Promise<string> => {
+    const path = join(b.launch.cwd, lampAt(0).path)
+    const text = await readFile(path, "utf8")
+    await writeFile(path, text.replace(/Status: [^\n]*\n(?:Landed: [^\n]*\n)?/, `Status: done\nLanded: ${fix.slice(0, 10)}\n`))
+    await git(how === "commit" ? ["commit", "--quiet", "--all", "-m", `docs(backlog): ${lampAt(0).id} is done`] : ["commit", "--quiet", "--all", "--amend", "--no-edit"], b.launch.cwd)
+    return git(["rev-parse", "HEAD"], b.launch.cwd)
+  }
+
+  const landedBy = (b: Awaited<ReturnType<typeof reviewBench>>) => b.callAs(b.token, "upkeep.land", {})
+
+  const mainHolds = async (b: Awaited<ReturnType<typeof reviewBench>>): Promise<string> => (await git(["ls-remote", b.remote.url, "refs/heads/main"], b.launch.cwd)).split("\t")[0] ?? ""
+
+  const rebasedOnMain = async (b: Awaited<ReturnType<typeof reviewBench>>): Promise<string> => {
+    await git(["fetch", "--quiet", "origin"], b.launch.cwd)
+    await git(["rebase", "--quiet", "origin/main"], b.launch.cwd)
+    return git(["rev-parse", "HEAD~1"], b.launch.cwd)
+  }
+
+  test("an approved fix with the ticket closed in one commit after it lands by upkeep.land: main holds the head, a second call says nothing landed, the ticket reads done on the desk, and its Builder is ended at the next look", async () => {
+    const b = await reviewBench("on")
+    const fix = await b.commit("the lamp dims")
+    await approvedAs(b, fix)
+    const head = await closedOn(b, fix, "commit")
+    const landed = await landedBy(b)
+    const again = await landedBy(b)
+    const main = await mainHolds(b)
+    const after = await minutesUntil(b.pair.clock, async () => ({ row: (await b.row())[0], builders: (await b.builders()).length }), (seen) => seen.row === "Latest done" && seen.builders === 0)
+    await b.pair.stop()
+    expect([landed.kind === "done" ? JSON.stringify(landed.done) : whyOf(landed), main]).toEqual([JSON.stringify({ landed: "main", commit: head }), head])
+    expect([whyOf(again), after]).toEqual(["your ticket is not being built by you (it reads done), so there is nothing to land and nothing landed: stop here", { row: "Latest done", builders: 0 }])
+  })
+
+  test("main moved: the act's refusal passes through and main keeps its head; rebased with the patch kept, the Landed: line naming the old fix is refused until written again, then it lands with no new review", async () => {
+    const b = await reviewBench("off")
+    const fix = await b.commit("the lamp dims")
+    await approvedAs(b, fix)
+    await closedOn(b, fix, "commit")
+    const moved = await b.remote.added("shelf.txt", "A shelf for the lamp.\n")
+    const refused = await landedBy(b)
+    const kept = await mainHolds(b)
+    const rebased = await rebasedOnMain(b)
+    const stale = await landedBy(b)
+    const head = await closedOn(b, rebased, "amend")
+    const landed = await landedBy(b)
+    await b.pair.stop()
+    expect([whyOf(refused), kept]).toEqual(["main moved on since this worktree's branch left it, so its head is not a fast-forward of main and nothing landed: rebase on main, run your checks again and land again", moved])
+    expect(whyOf(stale)).toBe(`nothing landed, as the Landed: line of your ticket names ${fix.slice(0, 10)}, not your fix ${rebased}: after a rebase the fix has a new name, so write the line again`)
+    expect([landed.kind === "done" ? JSON.stringify(landed.done) : whyOf(landed), b.reviewerLaunches().length]).toEqual([JSON.stringify({ landed: "main", commit: head }), 0])
+  })
+
+  test("rebased onto a main that changed lines inside the change's context: refused until handed in again, and main keeps its head", async () => {
+    const b = await reviewBench("off")
+    const ticket = join(b.launch.cwd, lampAt(0).path)
+    await writeFile(ticket, (await readFile(ticket, "utf8")).replace("It does, for Fern.", "It does, for Fern and Moss."))
+    await git(["commit", "--quiet", "--all", "-m", "docs(lamp): Moss too"], b.launch.cwd)
+    const fix = await git(["rev-parse", "HEAD"], b.launch.cwd)
+    await approvedAs(b, fix)
+    await closedOn(b, fix, "commit")
+    const moved = await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Moss adds a line under Comments.\n")
+    const rebased = await rebasedOnMain(b)
+    await closedOn(b, rebased, "amend")
+    const refused = await landedBy(b)
+    const kept = await mainHolds(b)
+    await b.pair.stop()
+    expect([whyOf(refused), kept]).toEqual(["nothing landed, as this change is not the one Sorrel approved in round 1: hand it in again", moved])
   })
 })
 

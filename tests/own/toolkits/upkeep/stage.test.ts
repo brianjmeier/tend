@@ -103,10 +103,10 @@ describe("approvedChange, the seam the landing calls", () => {
       approvedChange({ ...approved, handIns: [handInOf(1, "p"), handInOf(2, "q")] }, FENNEL, "p"),
     ]
     expect(answers).toEqual([
-      { kind: "not approved", why: "the Builder handed nothing in for review" },
-      { kind: "not approved", why: "its round 1 has no verdict yet" },
-      { kind: "not approved", why: "Sorrel asked for changes in round 1" },
-      { kind: "not approved", why: "its round 2 has no verdict yet" },
+      { kind: "not approved", why: "nothing was handed in for review: hand in your work with upkeep.handIn, and land once a Reviewer approves it" },
+      { kind: "not approved", why: "round 1 has no verdict yet: end your turn, as the verdict comes by mail, and land once it approves" },
+      { kind: "not approved", why: "Sorrel asked for changes in round 1: fix them, hand in again, and land once a Reviewer approves" },
+      { kind: "not approved", why: "round 2 has no verdict yet: end your turn, as the verdict comes by mail, and land once it approves" },
     ])
   })
 })

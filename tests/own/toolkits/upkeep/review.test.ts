@@ -1,55 +1,21 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { done, type Answer, type Json, type Tend } from "tend"
 
-import { BUILDER, KEEPER, plantedWith, REPORTER, README_ORDER, repositoryOf, ROLES, said, TICKETS, type Row } from "./fixtures"
+import { BUILDER, KEEPER, REPORTER, ROLES, said } from "./fixtures"
+import { BASE, reviewedWith, SENSOR } from "./reviewing"
 
 const MINUTE = 60_000
 
 const HEAD = "1111111111111111111111111111111111111111"
 
-const BASE = "3333333333333333333333333333333333333333"
-
 const FIX = "4444444444444444444444444444444444444444"
 
 const FIXED = "5555555555555555555555555555555555555555"
 
-const SENSOR = "backlog/shelf-lights/issues/20-motion-sensor.md"
-
-const SENSOR_TITLE = "A motion sensor wakes the lights"
-
-const ONLY_SENSOR = TICKETS.filter((one) => one.status !== "ready-for-agent" || one.path === SENSOR)
-
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer))
 
 const keysOf = (kept: Json): readonly string[] => Object.keys(Object(kept)).sort()
-
-export const reviewedWith = async (roles: Parameters<typeof plantedWith>[0]) => {
-  const bench = plantedWith(roles)
-  bench.serve(repositoryOf(HEAD, ONLY_SENSOR, README_ORDER), [])
-  bench.g.choose("automations", "on")
-  await bench.g.advance(MINUTE)
-  const builder = bench.g.record().starts.find((one) => String(one.role) === "upkeep-builder")?.tendy
-  if (builder === undefined) throw new Error("no Builder started")
-  bench.g.worktree(builder, "https://github.com/o/shed.git")
-  const at = (args: readonly string[]) => ["-C", bench.checkout, ...args]
-  const headAt = (sha: string, ahead: string) => {
-    bench.g.world.processes.scriptArgs("git", at(["rev-parse", "--verify", "--quiet", `refs/heads/${builder}^{commit}`]), { kind: "ends", output: said(`${sha}\n`) })
-    bench.g.world.processes.scriptArgs("git", at(["rev-list", "--count", `origin/main..${sha}`]), { kind: "ends", output: said(`${ahead}\n`) })
-    bench.g.world.processes.scriptArgs("git", at(["merge-base", "origin/main", sha]), { kind: "ends", output: said(`${BASE}\n`) })
-    bench.g.world.processes.scriptArgs("git", at(["diff", "--binary", BASE, sha]), { kind: "ends", output: said(`diff of ${sha}\n`) })
-  }
-  const commit = (sha: string, patch: string, ahead: string) => {
-    headAt(sha, ahead)
-    bench.g.world.processes.scriptOnce("git", at(["patch-id", "--verbatim"]), { kind: "ends", output: said(patch === "" ? "" : `${patch} ${sha}\n`) })
-  }
-  const handIn = (sha: string) => bench.g.tendOf(builder).call("upkeep.handIn", { commit: sha })
-  const reviewers = (): readonly TendyId[] => bench.g.record().starts.filter((one) => String(one.role) === "reviewer").map((one) => one.tendy)
-  const rowOf = async (): Promise<Row | undefined> => (await bench.board()).items.find((one) => one.title === SENSOR_TITLE)
-  const post = (reviewer: TendyId, verdict: "approve" | "ask for changes", words: string) => bench.g.tendOf(reviewer).call("review.post", { verdict, words })
-  const mailsTo = (tendy: TendyId): readonly string[] => bench.g.record().mails.filter((one) => one.to === tendy).map((one) => one.body)
-  return { ...bench, builder, headAt, commit, handIn, reviewers, rowOf, post, mailsTo }
-}
 
 const reviewed = () => reviewedWith(ROLES)
 
@@ -130,7 +96,7 @@ describe("a hand-in reviewed on the fake garden", () => {
     expect([d.g.record().ends.map((one) => one.tendy), fixing?.word]).toEqual([[reviewer], `${d.g.roster.roster().entries.find((one) => one.id === d.builder)?.name} fixes what ${name} asked · round 2`])
   })
 
-  test("an approval: the card names who approved which round, the mail says to leave the result naming the commit and stop, and a second look mails nothing more", async () => {
+  test("an approval: the card names who approved which round, the mail says to close the ticket and land with upkeep.land, and a second look mails nothing more", async () => {
     const d = await reviewed()
     d.commit(FIX, "a".repeat(40), "2")
     await d.handIn(FIX)
@@ -143,7 +109,7 @@ describe("a hand-in reviewed on the fake garden", () => {
     const mails = d.mailsTo(d.builder)
     expect((await d.rowOf())?.word).toBe(`Approved by ${name} · round 1`)
     expect(mails).toHaveLength(1)
-    expect(mails[0]).toContain(`The landing is the next step, and no tool of yours lands it yet: leave your result naming the commit ${FIX}, and stop.`)
+    expect(mails[0]).toContain(`approved your work of round 1 (${FIX}). Close the ticket in one commit after it and land with upkeep.land, as docs/agents/landing.md says under Closing a ticket.`)
   })
 
   test("the same patch handed in again is refused; after an approval, a changed patch is the next round and is not approved until its own verdict", async () => {
@@ -159,7 +125,7 @@ describe("a hand-in reviewed on the fake garden", () => {
     const same = await d.handIn(FIX)
     d.commit(FIXED, "b".repeat(40), "3")
     const changed = await d.handIn(FIXED)
-    expect(whyOf(same)).toMatch(/^nothing changed since round 1, which .* approved: leave your result naming that commit, and stop$/)
+    expect(whyOf(same)).toMatch(/^nothing changed since round 1, which .* approved: close the ticket in one commit after it and land with upkeep.land$/)
     expect(changed).toEqual(done("handedIn", expect.stringMatching(/^Handed in as round 2:/)))
     expect((await d.rowOf())?.word).toMatch(/^Handed in by .*; a Reviewer is starting · round 2$/)
   })
