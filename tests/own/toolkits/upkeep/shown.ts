@@ -154,9 +154,9 @@ export const FIRST_ASK_SAYS = "It goes to the front of Ready, and the next Build
 
 export const firstAskWords = (title: string): string => `Build ${title} next?`
 
-const pressOf = (_row: Row, _shown: Listed): Json => null
+const pressOf = (row: Row, shown: Listed): Json => (shown === "ready" ? { label: FIRST_PRESS, tool: "upkeep.first", input: { ticket: row.seen.ticket.path }, open: [], glyph: "play" } : null)
 
-const rowAsksOf = (_row: Row, _shown: Listed): Json => null
+const rowAsksOf = (row: Row, shown: Listed): Json => (shown === "ready" ? { question: firstAskWords(titleOf(row.seen.ticket)), says: FIRST_ASK_SAYS } : null)
 
 const rowsOf = (grouped: readonly Grouped[], now: number, link: Linked, once: ReadonlySet<string>): readonly Json[] =>
   grouped.map(({ row, shown }) => ({
@@ -189,7 +189,7 @@ const ofShown = (rows: readonly Row[], shown: Shown): readonly Row[] => rows.fil
 
 export type Worked = (ticket: Ticket) => Work
 
-export const workedOf = (_builds: Builds, _seated: Seated): Worked => () => ({ kind: "none" })
+export const workedOf = (builds: Builds, seated: Seated): Worked => (ticket) => workOf(builds, { path: ticket.path, blob: ticket.blob, passed: ticket.passed }, seated)
 
 const firstThen = (left: Row, right: Row): number => {
   if (left.first !== null && right.first !== null) return right.first - left.first
@@ -199,7 +199,7 @@ const firstThen = (left: Row, right: Row): number => {
 
 const rowsIn = (seen: readonly Seen[], asked: Asked, worked: Worked, builds: Builds, now: number): readonly Row[] =>
   [...seen].sort(inOrder).map((one) => {
-    const first = firstAt(builds, "")
+    const first = firstAt(builds, one.ticket.path)
     const at = placed(one, asked(one.ticket.path), worked(one.ticket), first, now)
     return { seen: one, at, first: at.shown === "ready" ? first : null }
   })

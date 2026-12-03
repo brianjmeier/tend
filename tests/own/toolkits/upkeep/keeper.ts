@@ -298,7 +298,7 @@ export const dropTrouble = async (tend: Tend, input: { readonly trouble: string;
 export const first = async (tend: Tend, input: { readonly ticket: string }): Promise<Answer> => {
   const wrong = pathWrong("ticket", input.ticket)
   if (wrong !== null) return refused("invalid", wrong)
-  if (tend.caller.kind !== "person" || input.ticket !== "") return refused("denied", FIRST_IS_HIS)
+  if (tend.caller.kind !== "person") return refused("denied", FIRST_IS_HIS)
   const read = await deskOf(tend)
   if (read.kind === "refused") return refused("unreachable", read.why)
   const desk = read.desk
