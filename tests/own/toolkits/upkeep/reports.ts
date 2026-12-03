@@ -163,11 +163,9 @@ const linkedWord = (path: string, main: OnMain): Worded => {
 }
 
 const ticketWord = (trouble: Trouble, kept: readonly Kept[], main: OnMain): Worded => {
-  const parts = kept.filter((one) => one.key === trouble.key)
-  const linked = parts.flatMap((one) => (one.fact.kind === "ticket" ? [one.fact.path] : [])).sort()[0]
-  if (linked !== undefined) return linkedWord(linked, main)
-  const drops = trouble.machines.map((machine) => parts.find((one) => one.machine === machine)).flatMap((one) => (one !== undefined && one.fact.kind === "dropped" ? [one.fact.why] : []))
-  return drops.length === trouble.machines.length && drops[0] !== undefined ? { word: droppedRowWords(drops[0]), tone: "plain" } : { word: NO_TICKET, tone: "plain" }
+  const fact = kept.find((one) => one.key === trouble.key)?.fact
+  if (fact === undefined) return { word: NO_TICKET, tone: "plain" }
+  return fact.kind === "ticket" ? linkedWord(fact.path, main) : { word: droppedRowWords(fact.why), tone: "plain" }
 }
 
 const rowOf = (trouble: Trouble, now: number, kept: readonly Kept[], main: OnMain): Json => ({
@@ -175,8 +173,7 @@ const rowOf = (trouble: Trouble, now: number, kept: readonly Kept[], main: OnMai
   reference: null,
   title: trouble.title,
   end: `${timesWords(trouble.count)} on ${listWords(trouble.machines.map(placeWordsOf))}, last ${agoWords(now - Date.parse(trouble.lastAt))}`,
-  word: ticketWord(trouble, kept, main).word,
-  tone: ticketWord(trouble, kept, main).tone,
+  ...ticketWord(trouble, kept, main),
   press: null,
   also: null,
   address: null,

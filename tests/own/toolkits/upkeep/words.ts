@@ -123,8 +123,6 @@ export const handWords = (count: number): string =>
 
 export const TROUBLE_WAITS = "No ticket yet: write a ticket for it and link it with upkeep.ticket, link it to the ticket of its cause, or drop it with upkeep.drop."
 
-export const againWords = (ticket: string): string => `Reported again since it was linked to ${ticket}: link it to that ticket with upkeep.ticket.`
-
 export const KEEPER_WAITS = {
   "needs-triage": "Not looked at yet: read it against main, then write its status, join it to the ticket of its cause, or ask the person with upkeep.ask if what Tend should do is his to choose.",
   "in-review": "Built and not landed, and nobody is on it: if main holds its fix, write it done with a Landed line; if not, write it ready-for-agent.",
