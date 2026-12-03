@@ -4774,7 +4774,7 @@ describe("a turn cut off by a restart", () => {
     expect(seen).toEqual(["refused", true, "stoppedByDaemon", 0])
   })
 
-  test("a cut Tendy whose worktree was swept away and whose branch is gone is not checked out on another branch: nothing is checked out and the refusal says its branch is gone", async () => {
+  test("a cut Tendy whose worktree was swept away and whose branch is gone is not checked out on another branch: nothing is checked out and the refusal says its branch is no longer in this machine's clone", async () => {
     const fake = fakeWorld(FAKE_START)
     const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
     const { tendy, name } = await sweptMidTurn(fake, setup)
@@ -4784,7 +4784,21 @@ describe("a turn cut off by a restart", () => {
     const revived = await again.roster.revive(tendy)
     const seen = [whyOf(revived), await heldOwners(again), again.program.launches().length]
     await again.stop()
-    expect(seen).toEqual([`${NOT_CHECKED_OUT(name)}the branch ${tendy} is gone, so nothing was checked out in its place`, [], 0])
+    expect(seen).toEqual([`${NOT_CHECKED_OUT(name)}the branch ${tendy} is no longer in this machine's clone, so nothing was checked out`, [], 0])
+  })
+
+  test("a cut Tendy whose worktree was swept away and whose branch only the remote still has is not checked out from the remote's copy: nothing is checked out and the refusal says its branch is no longer in this machine's clone", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const { tendy, name } = await sweptMidTurn(fake, setup)
+    const fresh = fakeRepo()
+    fresh.serve(REMOTE)
+    fresh.advance(REMOTE, branchOf(tendy))
+    const again = await bench(fake, { ...setup, repo: fresh })
+    const revived = await again.roster.revive(tendy)
+    const seen = [whyOf(revived), await heldOwners(again), again.program.launches().length]
+    await again.stop()
+    expect(seen).toEqual([`${NOT_CHECKED_OUT(name)}the branch ${tendy} is no longer in this machine's clone, so nothing was checked out`, [], 0])
   })
 
   test("a cut Tendy whose worktree is no longer held but whose folder still stands is refused with words that say the folder is in use, not that it is gone", async () => {
