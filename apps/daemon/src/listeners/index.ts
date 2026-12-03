@@ -338,6 +338,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (first.looked) touched()
     const on = openingOf(unit)
     const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
+    if (stopped) return
     if (looked.kind === "late") failed(unit, "did not answer when it looked, so nothing ran", lateWords(unit.named))
     if (looked.kind === "looked" && looked.look.kind === "crashed") failed(unit, "crashed while it looked", new Error(looked.look.words))
     if (looked.kind === "looked" && looked.look.kind === "nothing") worked(unit)
