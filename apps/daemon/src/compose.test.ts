@@ -14691,6 +14691,27 @@ export default { ...upkeep, tools: { ...upkeep.tools, main, peek: { says: "Answe
     expect(held.row).toEqual(["Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands"])
   })
 
+  test("the third verdict asking for changes holds the ticket though the program refuses its mail at every look: the Builder is ended, no mail reaches it, and the ticket never goes back to Ready", async () => {
+    const b = await reviewBench("on")
+    const builder = String(b.builder.id)
+    const at = Date.parse("2026-01-05T09:00:00Z")
+    const facts = [1, 2].flatMap((round): readonly (readonly [string, Json])[] => [
+      [`handin:${builder}#${round}`, { builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: String(round).repeat(40), base: "0".repeat(40), patch: String(round + 4).repeat(40), round, at }],
+      [`verdict:${builder}#${round}`, { builder, round, verdict: "changes asked", words: "The lamp still never dims below half.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: String(round).repeat(40), patch: String(round + 4).repeat(40), at }],
+      [`told:${builder}#${round}`, { builder, round, at }],
+    ])
+    await Promise.all(facts.map(([key, value]) => b.keeper.call("seed", { key, value: JSON.stringify(value) })))
+    await b.handIn(await b.commit("the lamp dims to a tenth"))
+    await b.reviewersUntil(1)
+    await b.post("ask for changes", "The lamp still never dims below half.")
+    for (let refusals = 0; refusals < 40; refusals += 1) b.pair.home.program.refuseDelivery("the program takes no mail now")
+    const held = await minutesUntil(b.pair.clock, async () => ({ row: await b.row(), builders: await b.builders() }), (seen) => seen.row[0] === "Filed" && seen.builders.length === 0)
+    await minutesPass(b.pair.clock, 2)
+    const later = await b.row()
+    await b.pair.stop()
+    expect([held.row, later, b.verdictMails().length]).toEqual([["Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands"], ["Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands"], 0])
+  })
+
   test("an approval followed by a changed hand-in is a new round: it gets a Reviewer and nothing is held", async () => {
     const b = await reviewBench("on")
     await b.handIn(await b.commit("the lamp dims"))
