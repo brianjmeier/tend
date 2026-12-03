@@ -299,6 +299,25 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **Know before you rely on it.** Nobody marks, tickets or closes a report yet: a row goes only past the 200 a machine keeps. A machine gone for good keeps being asked every minute, and its "could not be read" card and last rows stay until Upkeep's store on the machine keeping Home is cleared: retiring a machine comes with the keeper's slice. Upkeep reads its stored reports as an exact shape: the slice that changes that shape adds the fill that reads the one before it. Any toolkit's code could call `upkeep.here` on its own machine, and every Tendy is offered it, because Tend has no tool kept for its own toolkit.
 
+## Upkeep: the backlog a garden's repository keeps, read from main
+
+**The situation.** A repository that keeps its tickets as files under `backlog/` writes their state in many spellings, and nothing shows which wait on the person, which are ready and which only need a look. An agent asked to sort them reads every file each time, and reads the working tree, where a Builder's edits show before they land.
+
+**What code decides.**
+- The source `upkeep.backlog`, in `tests/own/toolkits/upkeep/backlog.ts`, reads main on the remote as last fetched in the garden's checkout, never the working tree. A read with main where it was runs one process; a new main lists the backlog once and reads only the files that changed. What it parsed is kept in Upkeep's store, so a restart reads nothing again.
+- One closed table, `tests/own/toolkits/upkeep/written.ts`, turns each spelling of `Status:` into the tracker's words. A spelling it does not hold is never guessed: its row says its status cannot be read.
+- `tests/own/toolkits/upkeep/shown.ts` groups every ticket by who must act next: Waits on you, Being built, Ready, Filed, Landed but not in your build, and the latest done. A ticket in review that a commit on main names, a commit changing more than the backlog, reads as landed and waiting to be confirmed. A row names its folder and number in words, never the ticket's id.
+- The component `upkeep.desk` shows that source beside the garden's conversation.
+
+**What an agent still does.** Nothing yet. Code reads the rows.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/upkeep` into the `toolkits` folder of your folder, leaving out its tests.
+2. Point Tend at your folder, as for Greeting.
+3. Choose the repository for the garden, then choose `upkeep.desk` for its Gardener under "The board each role starts from here".
+
+**Know before you rely on it.** Being built stays empty until a keeper and Builders hold tickets. Landed, not in your build, fills only from a ticket's `Landed:` line, checked against the tag of the build's version.
+
 ## The reader: comments read before the Fixer is told
 
 This one ships with Tend, in `toolkits/pr` and `roles/reader`.
