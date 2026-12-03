@@ -22,3 +22,4 @@ A fact seeded for a trouble no machine holds is gone after the act runs; the no-
 ## Comments
 
 - 3 Dec, 05:54 (FD-R518): filed, not built.
+- 3 Dec, 18:10 (FD-R544): the same act should remove the facts UPK-511 keeps for telling reporters (`heard:<path>@<commit>`), which nothing removes: one that was told, and one that waits on a commit main no longer holds.

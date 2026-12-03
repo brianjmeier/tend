@@ -565,13 +565,14 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-508 — One commit rewrites every Status line to the tracker's seven words](upkeep/issues/508-one-commit-rewrites-every-status-line-to-the-trackers-seven-words.md) | task | done |
 | [UPK-509 — The keeper: one Tendy keeps the backlog, and every ticket is in one state with one mover](upkeep/issues/509-the-keeper-one-tendy-keeps-the-backlog.md) | feature | done |
 | [UPK-510 — Builders start by themselves, three at once, and land on main after review](upkeep/issues/510-builders-start-by-themselves-three-at-once-and-land.md) | feature | done |
-| [UPK-511 — A landed fix reads done once his installed build carries it, and its reporters hear once](upkeep/issues/511-a-landed-fix-reads-done-once-his-build-carries-it.md) | feature | ready-for-agent |
+| [UPK-511 — A landed fix reads done once his installed build carries it, and its reporters hear once](upkeep/issues/511-a-landed-fix-reads-done-once-his-build-carries-it.md) | feature | done |
 | [UPK-512 — Tend files a report itself for a Health trouble and for a refusal hit three times](upkeep/issues/512-tend-files-a-report-itself-for-a-health-trouble-and-a-refusal-hit-three-times.md) | feature | ready-for-agent |
 | [UPK-513 — The repository's own docs say how the Upkeep garden lands, and hold his rules](upkeep/issues/513-the-repositorys-docs-say-how-the-upkeep-garden-lands.md) | task | done |
 | [UPK-514 — The hand-over is sorted: every ask the audits found unwritten or stale has a ticket or a correction](upkeep/issues/514-the-hand-over-is-sorted.md) | task | ready-for-agent |
 | [UPK-515 — The keeper asks a reporter for facts, and the question needs nobody to end](upkeep/issues/515-the-keeper-asks-a-reporter-for-facts.md) | feature | ready-for-agent |
 | [UPK-516 — A trouble reported again after its ticket was done reaches the keeper](upkeep/issues/516-a-trouble-reported-again-after-its-ticket-was-done-reaches-the-keeper.md) | feature | ready-for-agent |
 | [UPK-517 — Facts of troubles that no machine reports any more are pruned](upkeep/issues/517-facts-of-troubles-no-machine-reports-any-more-are-pruned.md) | task | ready-for-agent |
+| [UPK-518 — A build whose release commit was rebased can be checked](upkeep/issues/518-a-build-whose-release-commit-was-rebased-can-be-checked.md) | bug | needs-triage |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
 | [UPK-03 — A Safety verdict that arrives after the reviewer prompt failed is kept, not dropped](upkeep/issues/03-safety-keeps-verdict-after-failed-prompt.md) | bug | done |

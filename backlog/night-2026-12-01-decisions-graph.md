@@ -1037,6 +1037,18 @@ flowchart TD
     Q236 ==> A236["Land it and put the second way to him: he said any Reviewer"]
     Q236 --> B236["Hold the fix until he rules"]
     Q236 --> C236["That garden's head does not carry the tool"]
+    Q237{"3 Dec: a reporter hears that its trouble is fixed in his build. By what?"}
+    Q237 ==> A237["An fyi, which wakes nobody"]
+    Q237 --> B237["Mail, as the design's table said"]
+    Q237 --> C237["Nothing: the backlog shows it"]
+    Q238{"3 Dec: where does a build keep the commit it was made from?"}
+    Q238 ==> A238["Compiled into its daemon only, beside the build id"]
+    Q238 --> B238["Also in the build folder's record, and every reader learns the field"]
+    Q238 --> C238["In the build's name, in place of the digest"]
+    Q239{"3 Dec: a reporter may run an older build than the keeper. Which build does the sentence name?"}
+    Q239 ==> A239["The version from which the fix holds: Tend X and later"]
+    Q239 --> B239["The keeper's build, named as the keeper's machine"]
+    Q239 --> C239["No version"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

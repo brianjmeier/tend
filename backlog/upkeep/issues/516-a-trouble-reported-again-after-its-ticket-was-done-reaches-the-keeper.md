@@ -22,3 +22,4 @@ On the daemon's bench: a ticket lands; a report from a build without the commit 
 ## Comments
 
 - 3 Dec, 05:54 (FD-R518): filed, not built.
+- 3 Dec, 18:10 (FD-R544): UPK-511 is on main, so this is no longer blocked. A daemon's build commit is read as `tend.builtFrom`; a report does not carry it yet, and that is this ticket's first piece.
