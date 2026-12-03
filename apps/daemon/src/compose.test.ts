@@ -14,6 +14,7 @@ import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
+import { elsewhereWords, NO_REPOSITORY_TO_FETCH } from "../../../packages/tend/src/fetched"
 import { NAMED_BY_A_TENDY } from "../../../packages/tend/src/starting"
 import type { GatedCall, Told } from "../../../packages/tend/src/ports"
 import { checkWords } from "../../../toolkits/safety-rules/review"
@@ -13678,6 +13679,48 @@ export default defineToolkit({
       ["Reported", "The lamp will not light", "twice on devbox and the machine you sit at"],
       ["Machines not read", "devbox could not be read", "the link to devbox is down, so it got no answer"],
     ])
+  })
+})
+
+describe("a garden's repository fetched through the daemon's own composition", () => {
+  const PROBE = `import { defineToolkit, done } from "tend"
+
+export default defineToolkit({
+  id: "probe",
+  name: "Probe",
+  settings: [],
+  secrets: [],
+  tools: {
+    fetched: { says: "Asks Tend to fetch this garden's repository.", input: {}, onlyReads: true, call: async (tend) => done("fetched", await tend.fetched()) },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+`
+
+  test("a garden here with no repository is refused in Tend's words, and once it has one, its Tendy on another machine is told it is fetched where the garden stands, named as the person sees that machine", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/probe.ts`, PROBE)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "probe.fetched"]`))
+    const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing", null)
+    const root = await homeOf(pair.home)
+    await startOn(pair.home, root, "local", "yolo")
+    const here = await rpcAnswer(pair.home, "tools.call", lastToken(pair.home), { call: "probe.fetched", input: {} })
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: root, id: "repository", path: [], value: "https://github.com/o/shed.git" })
+    const far = await startOn(pair.home, root, "devbox", "yolo")
+    await listedOn(pair.far(), far)
+    const there = await rpcAnswer(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "probe.fetched", input: {} })
+    await pair.stop()
+    expect([here, there]).toEqual([done("fetched", { kind: "refused", why: NO_REPOSITORY_TO_FETCH }), done("fetched", { kind: "elsewhere", why: elsewhereWords("local") })])
+    expect(elsewhereWords("local")).toBe("this garden stands on the machine you sit at, so its repository is fetched there, not here")
   })
 })
 
