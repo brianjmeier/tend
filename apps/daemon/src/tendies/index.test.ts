@@ -119,7 +119,7 @@ type Setup = {
   readonly fence: Fence
   readonly name: ProgramName
   readonly names: boolean
-  readonly launches: "every" | "first" | "none"
+  readonly launches: "every" | "first" | "none" | "where-held"
   readonly registry: Registry
   readonly elsewhere: readonly RosterEntry[]
   readonly endedElsewhere: ReadonlyMap<TendyId, string>
@@ -173,8 +173,18 @@ const onceOnly = (program: FakeProgram): FakeProgram => {
   }
 }
 
-const launchesOf = (launches: Setup["launches"], program: FakeProgram): FakeProgram => {
+const inHeldFolders = (program: FakeProgram, trees: Worktrees): FakeProgram => ({
+  ...program,
+  launch: async (plan, signal) => {
+    const held = await trees.held()
+    const there = held.kind === "held" && held.held.some((one) => one.worktree.at === plan.cwd)
+    return plan.cwd.startsWith(`${TREES}/`) && !there ? { kind: "invalid", why: "ENOENT: no such file or directory, posix_spawn '/bin/stand-in'" } : program.launch(plan, signal)
+  },
+})
+
+const launchesOf = (launches: Setup["launches"], program: FakeProgram, trees: Worktrees): FakeProgram => {
   if (launches === "none") return refusing(program)
+  if (launches === "where-held") return inHeldFolders(program, trees)
   return launches === "first" ? onceOnly(program) : program
 }
 
@@ -262,7 +272,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const named = unnamed(setup.compactsInATurn ? compactingInATurn(played) : played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
   const reading = Promise.withResolvers<void>()
   const reads = setup.forksRead === "when-released" ? readsLate(named, reading.promise) : named
-  const program: Program = launchesOf(setup.launches, reads)
+  const trees = worktrees(setup.repo, fake.world.files, TREES)
+  if ("kind" in trees) throw new Error(trees.why)
+  const program: Program = launchesOf(setup.launches, reads, trees)
   const runtime = createDaemonRuntime()
   const own = await stateWriter(fake.world)
   let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
@@ -278,8 +290,6 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const forgotten: TendyId[] = []
   const repinned: TendyId[] = []
-  const trees = worktrees(setup.repo, fake.world.files, TREES)
-  if ("kind" in trees) throw new Error(trees.why)
   const asked: (readonly [TendyId, SettingId])[] = []
   const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>()
   const holds = new Map<TendyId, Until>()
@@ -4714,6 +4724,46 @@ describe("a turn cut off by a restart", () => {
     const seen = [corrected, again.roster.cut(), recordOf(again, tendy) === was]
     await again.stop()
     expect(seen).toEqual([0, [], true])
+  })
+
+  const sweptMidTurn = async (fake: FakeWorld, setup: Setup): Promise<{ readonly tendy: TendyId; readonly name: string; readonly at: string }> => {
+    const first = await bench(fake, setup)
+    choose(setup, first.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    const at = String(recordOf(first, tendy).worktree)
+    first.program.play(HELPER_HELD)
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await working(first.roster, tendy)
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
+    const name = nameIn(first, tendy)
+    await first.stop()
+    await first.trees.sweep(() => "ended", null)
+    return { tendy, name, at }
+  }
+
+  test("a cut Tendy whose worktree was swept away is checked out again where it was, launched and told once to continue", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const { tendy, at } = await sweptMidTurn(fake, setup)
+    const again = await bench(fake, setup)
+    const gone = await heldOwners(again)
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const revived = await again.roster.revive(tendy)
+    await until(() => again.roster.state(tendy).kind === "idle")
+    const seen = [gone, revived, await heldOwners(again), recordOf(again, tendy).worktree, again.program.launches().map((plan) => plan.cwd), texts(again)]
+    await again.stop()
+    expect(seen).toEqual([[], { kind: "revived" }, [tendy], at, [at], [CONTINUED]])
+  })
+
+  test("a cut Tendy whose worktree was swept away and cannot be checked out again is refused with words that say its folder is gone", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const { tendy, name } = await sweptMidTurn(fake, setup)
+    const again = await bench(fake, { ...setup, repo: fakeRepo() })
+    const revived = await again.roster.revive(tendy)
+    const seen = [revived.kind, revived.kind === "refused" ? revived.why.startsWith(`${name}'s folder is gone, and Tend could not check it out again: `) : revived, again.roster.state(tendy).kind, again.program.launches().length]
+    await again.stop()
+    expect(seen).toEqual(["refused", true, "stoppedByDaemon", 0])
   })
 })
 
