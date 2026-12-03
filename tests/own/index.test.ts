@@ -83,6 +83,12 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
     expect([DRAWN_KINDS.filter((kind) => !written.includes(`"kind":"${kind}"`)), undrawnIn(decodeView(DRAWN))]).toEqual([[], []])
   })
 
+  test("its upkeep toolkit is a base toolkit, so a shipped role and one of yours both hold upkeep.report, and its component is one region reading upkeep.reports", async () => {
+    const registry = (await loaded()).now()
+    const holds = (role: string): boolean => registry.listing(RoleId.spelled(role)).some((one) => one.call === CallName.spelled("upkeep.report"))
+    expect([holds("builder"), holds("greeter"), componentOf(registry, ComponentId.spelled("upkeep.reports"))?.map((region) => [region.id, "source" in region ? region.source.name : null])]).toEqual([true, true, [["reports", "upkeep.reports"]]])
+  }, 30_000)
+
   test("two of its roles start their boards from one component its own toolkit declares, and a shipped role still starts from the board toolkit's", async () => {
     const registry = (await loaded()).now()
     const regionsOf = (role: string): readonly string[] => startedBoard(registry, RoleId.spelled(role), []).template.regions.map((region) => region.id)
