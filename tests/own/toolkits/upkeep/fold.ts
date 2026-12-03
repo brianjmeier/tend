@@ -1,5 +1,25 @@
 import type { Call, Words } from "./record"
 
-export const masked = (said: string): string => ""
+const TIME = /\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?/g
 
-export const foldOf = (report: Words, calls: readonly Call[]): string => ""
+const WITH_A_DIGIT = /[\w./:-]*\d[\w./:-]*/g
+
+const spaced = (said: string): string => said.toLowerCase().replace(/\s+/g, " ").trim()
+
+export const masked = (said: string): string => spaced(said.replace(TIME, "#").replace(WITH_A_DIGIT, "#"))
+
+const firstLine = (said: string): string => masked(said.split("\n")[0] ?? "")
+
+const troubled = (one: Call): string | null => ((one.outcome === "refused" || one.outcome === "failed") && one.said !== null ? firstLine(one.said) : null)
+
+const wordsOf = (report: Words): string => masked([report.title, report.tried, report.happened, report.expected, ...report.evidence].join("\n"))
+
+export const foldOf = (report: Words, calls: readonly Call[]): string => {
+  const quoted = wordsOf(report)
+  const quotes = (one: Call): boolean => {
+    const line = troubled(one)
+    return line !== null && line.length > 0 && quoted.includes(line)
+  }
+  const found = [...calls].reverse().find(quotes)
+  return found === undefined ? `words:${spaced(report.title)}` : `call:${found.call}:${troubled(found)}`
+}
