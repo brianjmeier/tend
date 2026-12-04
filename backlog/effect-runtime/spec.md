@@ -112,3 +112,11 @@ their precise boundaries; split further if an owner needs its own delivery
 slice. Completion means every inventoried orchestration owner follows the chosen
 model, transitional paths are removed, public boundaries remain plain, docs
 match the implementation and behavior plus performance evidence supports it.
+
+## Decision (2026-12-04)
+
+Removed, on his word ("prune effect then"), after two prototypes and a debate
+([verdict](../review-2026-12-04/evidence/effect-verdict.md)). One file used
+Effect, as a scope engine; plain TypeScript keeps its behavior. AGENTS.md says
+the daemon is plain TypeScript; `bun run check-runtime` keeps rules A, B and D.
+EFF-04 to EFF-06 are wontfix.

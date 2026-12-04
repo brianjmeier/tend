@@ -62,10 +62,11 @@ paths with that prefix.
   imports nothing from outside those folders, and no file there says
   "station". `bun run check-tree` is the gate. `apps/site` stands apart from
   both rules.
-- Effect lives inside the daemon, where concurrency, typed failure, resources,
-  schedules, or streams are real. Ordinary TypeScript for plain data and pure
-  transformations, and never on the authoring surface. A daemon owner takes a
-  scope from the one runtime and brings foreign work in through the adapter;
+- The daemon is plain TypeScript: `async`/`await`, an `AbortSignal` where
+  work can be cancelled, no execution library. A daemon owner takes a scope
+  from the one runtime in `apps/daemon/src/scope` and hands its background
+  work to that scope (`ownTask`); a scope's close, retire or stop is never
+  silenced, and a bare `void` has an owner for its failure.
   `bun run check-runtime` is the gate.
 - IO is injected. Logic takes the clock, ids, files, processes and network
   from `packages/world`; tests pass the controlled ones through the same

@@ -1,7 +1,7 @@
 # EFF-04 — Migrate session, terminal and stream orchestration
 
 ID: EFF-04
-Status: ready-for-agent
+Status: wontfix
 Created: 2026-09-05
 Type: task
 Priority: unprioritized
@@ -141,3 +141,5 @@ Still waits on: EFF-02.
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
 
 2026-09-23 — There is no Inbox on main, and Brian removed the concept from the backlog. The `inbox` owner named above (`apps/daemon/src/sessions/inbox.ts`) is residue queued for deletion, so drop it from this ticket's owner list rather than migrating it. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).
+
+**4 Dec 2026, his ruling**: "prune effect then". Effect is removed from the daemon; this migration is not done.

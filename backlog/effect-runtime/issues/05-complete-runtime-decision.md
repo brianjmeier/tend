@@ -1,7 +1,7 @@
 # EFF-05 — Finish the chosen runtime model and remove transitional machinery
 
 ID: EFF-05
-Status: ready-for-agent
+Status: wontfix
 Created: 2026-09-05
 Type: task
 Priority: unprioritized
@@ -115,3 +115,5 @@ Needs Brian:
 Still waits on: EFF-02, EFF-03, EFF-04.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+**4 Dec 2026, his ruling**: "prune effect then". Effect is removed from the daemon; this migration is not done.

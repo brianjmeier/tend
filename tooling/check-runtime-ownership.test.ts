@@ -15,67 +15,35 @@ const source = (path: string, text: string) => ({ path, text })
 const noAllowances: RuntimeOwnershipAllowance[] = []
 
 describe("check-runtime-ownership", () => {
-  test("refuses a daemon file outside runtime/ that runs on its own Effect runtime", () => {
-    const fixture = source("apps/daemon/src/sessions/rogue.ts", [
-      'import { Effect } from "effect"',
-      "export const rogue = () => Effect.runPromise(Effect.succeed(1))",
-    ].join("\n"))
-    expect(checkRuntimeOwnership([fixture], noAllowances)).toEqual([
-      "apps/daemon/src/sessions/rogue.ts:2: Effect.runPromise creates its own Effect runtime; take a scope from the daemon runtime instead",
-    ])
-  })
-
-  test("refuses detached background work and names it as such", () => {
-    const fixture = source("apps/daemon/src/phone/rogue.ts", [
-      'import { Effect } from "effect"',
-      "export const fire = () => { Effect.runFork(Effect.void); Effect.forkDaemon(Effect.void) }",
-    ].join("\n"))
-    expect(checkRuntimeOwnership([fixture], noAllowances)).toEqual([
-      "apps/daemon/src/phone/rogue.ts:2: Effect.runFork detaches background work outside a scope; take a scope from the daemon runtime instead",
-      "apps/daemon/src/phone/rogue.ts:2: Effect.forkDaemon detaches background work outside a scope; take a scope from the daemon runtime instead",
-    ])
-  })
-
-  test("resolves aliased, namespaced and member imports of the effect modules", () => {
+  test("refuses a daemon file outside the scope module that makes a second daemon runtime, through an aliased import too", () => {
     const fixture = source("apps/daemon/src/machines/rogue.ts", [
-      'import { Effect as E, ManagedRuntime } from "effect"',
-      'import * as Rt from "effect/Runtime"',
-      'import { toRuntime } from "effect/Layer"',
-      'import { createDaemonRuntime as make } from "../runtime/daemon-runtime"',
-      "export const a = () => E.runSync(E.void)",
-      "export const b = ManagedRuntime.make(undefined as never)",
-      "export const c = Rt.runFork(Rt.defaultRuntime)",
-      "export const d = toRuntime",
-      "export const e = make()",
+      'import { createDaemonRuntime as make } from "../scope/daemon-runtime"',
+      'import { createDaemonRuntime } from "./scope/daemon-runtime"',
+      "export const a = make()",
+      "export const b = createDaemonRuntime()",
     ].join("\n"))
-    expect(checkRuntimeOwnership([fixture], noAllowances).map((line) => line.split(";")[0])).toEqual([
-      "apps/daemon/src/machines/rogue.ts:5: Effect.runSync creates its own Effect runtime",
-      "apps/daemon/src/machines/rogue.ts:6: ManagedRuntime.make creates its own Effect runtime",
-      "apps/daemon/src/machines/rogue.ts:7: Runtime.runFork detaches background work outside a scope",
-      "apps/daemon/src/machines/rogue.ts:7: Runtime.defaultRuntime creates its own Effect runtime",
-      "apps/daemon/src/machines/rogue.ts:8: Layer.toRuntime creates its own Effect runtime",
-      "apps/daemon/src/machines/rogue.ts:9: createDaemonRuntime creates its own Effect runtime",
+    expect(checkRuntimeOwnership([fixture], noAllowances)).toEqual([
+      "apps/daemon/src/machines/rogue.ts:3: createDaemonRuntime makes a second daemon runtime; take a scope from the daemon runtime instead",
+      "apps/daemon/src/machines/rogue.ts:4: createDaemonRuntime makes a second daemon runtime; take a scope from the daemon runtime instead",
     ])
   })
 
   test("the runtime owner directory and scoped runtime use are not violations", () => {
     const owner = source("apps/daemon/src/scope/own.ts", [
-      'import { Effect } from "effect"',
-      "export const runtime = Effect.runSync(Effect.runtime<never>())",
+      'import { createDaemonRuntime } from "./daemon-runtime"',
+      "export const runtime = createDaemonRuntime()",
     ].join("\n"))
     const scoped = source("apps/daemon/src/stations/fine.ts", [
-      'import { Effect } from "effect"',
-      'import type { DaemonScope } from "../runtime/daemon-runtime"',
-      "export const start = (scope: DaemonScope) => scope.runFork(Effect.void)",
-      "const Runtime = { runFork: (x: unknown) => x }",
-      "export const local = Runtime.runFork(1)",
+      'import type { DaemonScope } from "../scope/daemon-runtime"',
+      "export const start = (scope: DaemonScope) => scope.child(null)",
+      "const local = { createDaemonRuntime: () => 1 }",
+      "export const other = local.createDaemonRuntime()",
     ].join("\n"))
     expect(checkRuntimeOwnership([owner, scoped], noAllowances)).toEqual([])
   })
 
   test("an allowance permits exactly its patterns, must still match, and must name a checked file", () => {
     const maintenance = source("apps/daemon/src/machines/maintenance.ts", [
-      'import { Effect } from "effect"',
       'import { createDaemonRuntime } from "../runtime/daemon-runtime"',
       "export const run = () => { const runtime = createDaemonRuntime(); return runtime }",
     ].join("\n"))
@@ -83,11 +51,6 @@ describe("check-runtime-ownership", () => {
       file: "apps/daemon/src/machines/maintenance.ts", allow: ["createDaemonRuntime"], reason: "standalone maintenance runtime",
     }
     expect(checkRuntimeOwnership([maintenance], [allowance])).toEqual([])
-
-    const widened = source(maintenance.path, `${maintenance.text}\nexport const extra = Effect.runSync(Effect.void)`)
-    expect(checkRuntimeOwnership([widened], [allowance])).toEqual([
-      "apps/daemon/src/machines/maintenance.ts:4: Effect.runSync creates its own Effect runtime; take a scope from the daemon runtime instead",
-    ])
 
     const migrated = source(maintenance.path, 'import type { DaemonScope } from "../runtime/daemon-runtime"\nexport const run = (scope: DaemonScope) => scope')
     expect(checkRuntimeOwnership([migrated], [allowance])).toEqual([
@@ -117,7 +80,6 @@ describe("check-runtime-ownership", () => {
 
 describe("error model rules (CS-02)", () => {
   const scoped = (body: string, path = "apps/daemon/src/sessions/site.ts") => source(path, [
-    'import { Effect } from "effect"',
     'import type { DaemonScope } from "../runtime/daemon-runtime"',
     "declare const scope: DaemonScope",
     "declare const owner: { close(): Promise<void>; retire(): Promise<void>; stop(): Promise<void> }",
@@ -125,7 +87,7 @@ describe("error model rules (CS-02)", () => {
     "declare const work: () => Promise<void>",
     body,
   ].join("\n"))
-  const firstLine = 7
+  const firstLine = 6
 
   describe("rule A: a scope close, retire or stop is never silenced", () => {
     test("refuses a bare void drain and a no-op catch on a drain, naming the line", () => {
@@ -200,37 +162,12 @@ describe("error model rules (CS-02)", () => {
     })
   })
 
-  describe("rule C: Effect.promise and Effect.async outside runtime/ ratchet through allowances", () => {
-    test("refuses a hand-written foreign boundary and resolves aliased imports", () => {
-      const fixture = source("apps/daemon/src/machines/site.ts", [
-        'import { Effect as E } from "effect"',
-        'import * as Fx from "effect/Effect"',
-        "export const a = E.promise(() => Promise.resolve(1))",
-        "export const b = Fx.async<void>(() => {})",
-      ].join("\n"))
-      expect(checkErrorModel([fixture], [])).toEqual([
-        "apps/daemon/src/machines/site.ts:3: Effect.promise is a hand-written foreign boundary (rule C); own it through scope/task.ts or ratchet an allowance",
-        "apps/daemon/src/machines/site.ts:4: Effect.async is a hand-written foreign boundary (rule C); own it through scope/task.ts or ratchet an allowance",
-      ])
-    })
-
-    test("holding a pre-observed deferred inside a fiber is owned by shape", () => {
-      const fixture = source("apps/daemon/src/machines/site.ts", [
-        'import { Effect } from "effect"',
-        "const finished = Promise.withResolvers<void>()",
-        "export const hold = Effect.promise(() => finished.promise).pipe(Effect.uninterruptible)",
-      ].join("\n"))
-      expect(checkErrorModel([fixture], [])).toEqual([])
-    })
-
-    test("the runtime owner directory is outside the rules", () => {
-      const fixture = source("apps/daemon/src/scope/own.ts", [
-        'import { Effect } from "effect"',
-        "export const a = Effect.promise(() => Promise.resolve(1))",
-        "export const b = () => { void a }",
-      ].join("\n"))
-      expect(checkErrorModel([fixture], [])).toEqual([])
-    })
+  test("the runtime owner directory is outside the rules", () => {
+    const fixture = source("apps/daemon/src/scope/own.ts", [
+      "declare const work: () => Promise<void>",
+      "export const b = () => { void work() }",
+    ].join("\n"))
+    expect(checkErrorModel([fixture], [])).toEqual([])
   })
 
   describe("rule D: bootstrap installs both process handlers", () => {
@@ -298,7 +235,7 @@ describe("error model rules (CS-02)", () => {
     test("a new site beyond the count is refused with every line", () => {
       const widened = source(fixture.path, `${fixture.text}\nexport const c = () => { void work() }`)
       expect(checkErrorModel([widened], [allowance])).toEqual([
-        "apps/daemon/src/sessions/site.ts: 3 unowned void sites exceed the allowance of 2 (lines 7, 8, 9); own the new site or ratchet the count in tooling/check-runtime-ownership.ts",
+        "apps/daemon/src/sessions/site.ts: 3 unowned void sites exceed the allowance of 2 (lines 6, 7, 8); own the new site or ratchet the count in tooling/check-runtime-ownership.ts",
       ])
     })
     test("a removed site makes the allowance stale so the count only shrinks", () => {
@@ -321,7 +258,7 @@ describe("error model rules (CS-02)", () => {
     for (const allowance of errorModelAllowances) {
       expect(allowance.reason.length).toBeGreaterThan(20)
       expect(allowance.count).toBeGreaterThan(0)
-      expect(["silent drain", "unowned void", "Effect.promise", "Effect.async"]).toContain(allowance.pattern)
+      expect(["silent drain", "unowned void"]).toContain(allowance.pattern)
     }
   })
 
@@ -338,10 +275,10 @@ describe("error model rules (CS-02)", () => {
     })
 
     test("refuses a runtime made outside its scope module and lets the scope module own one", () => {
-      const rogue = source("apps/daemon/src/runs/rogue.ts", ['import { Effect } from "effect"', "export const run = () => Effect.runPromise(Effect.void)"].join("\n"))
-      const owner = source("apps/daemon/src/scope/daemon-runtime.ts", ['import { Effect } from "effect"', "export const run = () => Effect.runSync(Effect.runtime<never>())"].join("\n"))
+      const rogue = source("apps/daemon/src/runs/rogue.ts", ['import { createDaemonRuntime } from "../scope/daemon-runtime"', "export const run = () => createDaemonRuntime()"].join("\n"))
+      const owner = source("apps/daemon/src/scope/stop.ts", ['import { createDaemonRuntime } from "./daemon-runtime"', "export const run = () => createDaemonRuntime()"].join("\n"))
       expect(checkRuntimeOwnership([rogue, owner], noAllowances)).toEqual([
-        "apps/daemon/src/runs/rogue.ts:2: Effect.runPromise creates its own Effect runtime; take a scope from the daemon runtime instead",
+        "apps/daemon/src/runs/rogue.ts:2: createDaemonRuntime makes a second daemon runtime; take a scope from the daemon runtime instead",
       ])
     })
 

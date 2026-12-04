@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path"
 import { checkTree, nodeTreeFiles, type TreeEntry, type TreeFiles } from "./check-tree"
 
 const ROOT = "/repo"
-const PACKAGE = JSON.stringify({ dependencies: { effect: "3.19.4", "@base-ui/react": "^1.8.0" }, devDependencies: { typescript: "^5.0.0" } })
+const PACKAGE = JSON.stringify({ dependencies: { zod: "4.6.5", "@base-ui/react": "^1.8.0" }, devDependencies: { typescript: "^5.0.0" } })
 const TSCONFIG = JSON.stringify({ compilerOptions: { paths: { tend: ["./packages/tend/src/index.ts"], "tend/*": ["./packages/tend/src/*.ts"] } }, include: ["packages/**/*.ts", "tooling/**/*.ts"] })
 const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/"
 
@@ -44,7 +44,7 @@ test("a tree that imports only itself, installed packages and the platform passe
     "tsconfig.json": TSCONFIG,
     "apps/site/page.ts": `import { helper } from "../../tooling/helper"\nexport const station = helper\n`,
     "packages/tend/src/index.ts": `export { defineTool } from "./tool"\n`,
-    "packages/tend/src/tool.ts": `import { readFile } from "node:fs/promises"\nimport { Effect } from "effect"\nimport { Menu } from "@base-ui/react/menu"\nimport { test } from "bun:test"\nexport const defineTool = () => [readFile, Effect, Menu, test]\n`,
+    "packages/tend/src/tool.ts": `import { readFile } from "node:fs/promises"\nimport { z } from "zod"\nimport { Menu } from "@base-ui/react/menu"\nimport { test } from "bun:test"\nexport const defineTool = () => [readFile, z, Menu, test]\n`,
     "roles/builder/role.ts": `import { defineTool } from "tend"\nimport type { Cx } from "tend/cx"\nexport const role = defineTool as unknown as Cx\n`,
   }))
   expect(result).toEqual({ kind: "checked", files: 3, violations: [] })

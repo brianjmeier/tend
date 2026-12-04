@@ -172,7 +172,6 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   if (!hasApps && !hasPackages) return { missing: `${root}: no apps/ or packages/ tree to check`, violations: [], modules: 0 }
   if (sources.length + runtimeOnly.length === 0) return { missing: `${root}: no source modules found under apps/, packages/, examples/ or tooling/`, violations: [], modules: 0 }
   const sourceSet = new Set(sources)
-  const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
   const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
   const graphLayout = "apps/app/src/descriptions/parts/graph/layout.ts"
@@ -207,7 +206,6 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const edges: string[] = []
     const reexported = new Set(reexportsOf(syntax))
     const check = (specifier: string, typeOnly: boolean) => {
-      if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
       if (name.startsWith("packages/kit/") && isReact(specifier)) violations.push(`${name}: the kit is read without React, and this imports ${specifier}`)
       if (isOpenUi(specifier) && !readsOpenUi(name)) violations.push(`${name}: ${openUiAlone} ${specifier}`)
       if (isDrawing(name) && !isOpenUi(specifier) && (specifier === "zod" || specifier.startsWith("zod/"))) violations.push(drawingTakes(name, specifier))

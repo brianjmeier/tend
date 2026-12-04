@@ -19,18 +19,7 @@ export type RuntimeOwnershipAllowance = {
   readonly reason: string
 }
 
-const OWN_RUNTIME = new Set([
-  "Effect.runPromise", "Effect.runPromiseExit", "Effect.runSync", "Effect.runSyncExit",
-  "Effect.runCallback", "Effect.runtime",
-  "Runtime.runPromise", "Runtime.runPromiseExit", "Runtime.runSync", "Runtime.runSyncExit",
-  "Runtime.runCallback", "Runtime.make", "Runtime.defaultRuntime",
-  "ManagedRuntime.make", "Layer.toRuntime", "Layer.toRuntimeWithMemoMap",
-  "createDaemonRuntime",
-])
-
-const DETACHED_WORK = new Set(["Effect.runFork", "Runtime.runFork", "Effect.forkDaemon"])
-
-const FOREIGN_BOUNDARY = new Set(["Effect.promise", "Effect.async"])
+const OWN_RUNTIME = "createDaemonRuntime"
 
 const DRAIN_METHODS = new Set(["close", "retire", "stop"])
 
@@ -39,8 +28,6 @@ const PROBE_CALLS = new Set(["lstat", "stat", "access"])
 const PROMISE_COMBINATORS = new Set(["all", "allSettled", "race", "any"])
 
 const PROCESS_HANDLERS = ["unhandledRejection", "uncaughtException"] as const
-
-const EFFECT_MODULES = new Set(["Effect", "Runtime", "ManagedRuntime", "Layer"])
 
 export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   {
@@ -52,7 +39,7 @@ export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
 
 export const pendingOwners: readonly RuntimeOwnershipAllowance[] = []
 
-export type ErrorModelPattern = "silent drain" | "unowned void" | "Effect.promise" | "Effect.async"
+export type ErrorModelPattern = "silent drain" | "unowned void"
 
 export type ErrorModelAllowance = {
   readonly file: string
@@ -65,62 +52,29 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = []
 
 export type SourceText = { readonly path: string; readonly text: string }
 
-type Use = { readonly pattern: string; readonly line: number; readonly node: ts.Node }
+type Use = { readonly pattern: string; readonly line: number }
 
-const findUses = (source: SourceText): { syntax: ts.SourceFile; uses: Use[] } => {
+const runtimesMade = (source: SourceText): Use[] => {
   const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
-  const moduleBindings = new Map<string, string>()
-  const memberBindings = new Map<string, string>()
-  const bindModule = (local: string, module: string) => { if (EFFECT_MODULES.has(module)) moduleBindings.set(local, module) }
-  for (const statement of syntax.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
-    const specifier = statement.moduleSpecifier.text
-    const clause = statement.importClause
-    if (clause === undefined || clause.isTypeOnly) continue
-    const bindings = clause.namedBindings
-    if (specifier === "effect" && bindings !== undefined && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) {
-        if (element.isTypeOnly) continue
-        bindModule(element.name.text, (element.propertyName ?? element.name).text)
-      }
-    } else if (specifier.startsWith("effect/")) {
-      const module = specifier.slice("effect/".length)
-      if (bindings !== undefined && ts.isNamespaceImport(bindings)) bindModule(bindings.name.text, module)
-      else if (bindings !== undefined && EFFECT_MODULES.has(module)) {
-        for (const element of bindings.elements) {
-          if (!element.isTypeOnly) memberBindings.set(element.name.text, `${module}.${(element.propertyName ?? element.name).text}`)
-        }
-      }
-    } else if (/(^|\/)daemon-runtime$/.test(specifier) && bindings !== undefined && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) {
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === "createDaemonRuntime") {
-          memberBindings.set(element.name.text, "createDaemonRuntime")
-        }
-      }
-    }
-  }
+  const fromRuntime = syntax.statements.filter((statement): statement is ts.ImportDeclaration =>
+    ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)
+    && /(^|\/)daemon-runtime$/.test(statement.moduleSpecifier.text) && statement.importClause?.isTypeOnly !== true)
+  const names = new Set(fromRuntime.flatMap((statement) => {
+    const bindings = statement.importClause?.namedBindings
+    if (bindings === undefined || !ts.isNamedImports(bindings)) return []
+    return bindings.elements.filter((element) => !element.isTypeOnly && (element.propertyName ?? element.name).text === OWN_RUNTIME).map((element) => element.name.text)
+  }))
   const uses: Use[] = []
-  const record = (pattern: string, node: ts.Node) => {
-    if (!OWN_RUNTIME.has(pattern) && !DETACHED_WORK.has(pattern) && !FOREIGN_BOUNDARY.has(pattern)) return
-    uses.push({ pattern, line: syntax.getLineAndCharacterOfPosition(node.getStart(syntax)).line + 1, node })
-  }
   const visit = (node: ts.Node): void => {
-    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
-      const module = moduleBindings.get(node.expression.text)
-      if (module !== undefined) record(`${module}.${node.name.text}`, node)
-    } else if (ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
-      && !ts.isImportSpecifier(node.parent)) {
-      const pattern = memberBindings.get(node.text)
-      if (pattern !== undefined) record(pattern, node)
+    if (ts.isIdentifier(node) && names.has(node.text) && !ts.isImportSpecifier(node.parent)
+      && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
+      uses.push({ pattern: OWN_RUNTIME, line: syntax.getLineAndCharacterOfPosition(node.getStart(syntax)).line + 1 })
     }
     ts.forEachChild(node, visit)
   }
   visit(syntax)
-  return { syntax, uses }
+  return uses
 }
-
-const describe = (pattern: string) =>
-  DETACHED_WORK.has(pattern) ? `${pattern} detaches background work outside a scope` : `${pattern} creates its own Effect runtime`
 
 export const checkRuntimeOwnership = (
   sources: readonly SourceText[],
@@ -135,11 +89,10 @@ export const checkRuntimeOwnership = (
     const allowance = byFile.get(source.path)
     const allowed = new Set(allowance?.allow ?? [])
     const used = new Set<string>()
-    for (const use of findUses(source).uses) {
-      if (FOREIGN_BOUNDARY.has(use.pattern)) continue
+    for (const use of runtimesMade(source)) {
       used.add(use.pattern)
       if (allowed.has(use.pattern)) continue
-      violations.push(`${source.path}:${use.line}: ${describe(use.pattern)}; take a scope from the daemon runtime instead`)
+      violations.push(`${source.path}:${use.line}: ${use.pattern} makes a second daemon runtime; take a scope from the daemon runtime instead`)
     }
     for (const pattern of allowed) {
       if (!used.has(pattern)) violations.push(`${source.path}: stale allowance for ${pattern}; remove it from tooling/check-runtime-ownership.ts`)
@@ -300,21 +253,9 @@ const delegatedHandlers = (source: SourceText, name: string): Set<string> => {
 }
 
 const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Bootstrap } => {
-  const { syntax, uses } = findUses(source)
+  const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
   const sites: Site[] = []
   const line = (node: ts.Node) => syntax.getLineAndCharacterOfPosition(node.getStart(syntax)).line + 1
-  for (const use of uses) {
-    if (!FOREIGN_BOUNDARY.has(use.pattern)) continue
-    const call = use.node.parent
-    if (use.pattern === "Effect.promise" && ts.isCallExpression(call) && call.expression === use.node && call.arguments.length === 1) {
-      const thunk = unwrap(call.arguments[0]!)
-      if (ts.isArrowFunction(thunk) && !ts.isBlock(thunk.body)) {
-        const body = unwrap(thunk.body)
-        if (ts.isPropertyAccessExpression(body) && body.name.text === "promise") continue
-      }
-    }
-    sites.push({ pattern: use.pattern as ErrorModelPattern, line: use.line })
-  }
   const reported = new Set<ts.Node>()
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && isDrainCall(node) && !reported.has(node)) {
@@ -396,12 +337,9 @@ const missingProcessHandlers = (bootstrap: Bootstrap, sources: readonly SourceTe
   return PROCESS_HANDLERS.filter((handler) => !installed.has(handler))
 }
 
-const describeSite = (pattern: ErrorModelPattern): string => {
-  switch (pattern) {
-    case "silent drain": return "a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter"
-    case "unowned void": return "a bare void call has no owner for its rejection (rule B); report it or hand it to a scope"
-    default: return `${pattern} is a hand-written foreign boundary (rule C); own it through scope/task.ts or ratchet an allowance`
-  }
+const SITE_WORDS: Readonly<Record<ErrorModelPattern, string>> = {
+  "silent drain": "a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter",
+  "unowned void": "a bare void call has no owner for its rejection (rule B); report it or hand it to a scope",
 }
 
 export const checkErrorModel = (
@@ -415,12 +353,12 @@ export const checkErrorModel = (
     if (!isChecked(source.path)) continue
     seen.add(source.path)
     const { sites, bootstrap } = errorModelSites(source)
-    const patterns: ErrorModelPattern[] = ["silent drain", "unowned void", "Effect.promise", "Effect.async"]
+    const patterns: ErrorModelPattern[] = ["silent drain", "unowned void"]
     for (const pattern of patterns) {
       const found = sites.filter((site) => site.pattern === pattern)
       const allowance = byKey.get(`${source.path}\0${pattern}`)
       if (allowance === undefined) {
-        for (const site of found) violations.push(`${source.path}:${site.line}: ${describeSite(pattern)}`)
+        for (const site of found) violations.push(`${source.path}:${site.line}: ${SITE_WORDS[pattern]}`)
       } else if (found.length === 0) {
         violations.push(`${source.path}: stale allowance for ${pattern}: no site remains; remove it from tooling/check-runtime-ownership.ts`)
       } else if (found.length < allowance.count) {
@@ -462,6 +400,6 @@ if (import.meta.main) {
     process.exitCode = 1
   } else {
     const carried = errorModelAllowances.reduce((total, allowance) => total + allowance.count, 0)
-    console.log(`Daemon runtime ownership checked across ${sources.length} daemon modules (${standaloneRuntimes.length} standalone runtimes, ${pendingOwners.length} pending owners; error model rules A–D, ${carried} carried sites in ${errorModelAllowances.length} allowances).`)
+    console.log(`Daemon runtime ownership checked across ${sources.length} daemon modules (${standaloneRuntimes.length} standalone runtimes, ${pendingOwners.length} pending owners; error model rules A, B and D, ${carried} carried sites in ${errorModelAllowances.length} allowances).`)
   }
 }

@@ -1,5 +1,3 @@
-import { Cause, Effect, ExecutionStrategy, Exit, Runtime, Scope } from "effect"
-
 export type Phase = "programs" | "serve" | "runs"
 
 const TOLD_FIRST: readonly Phase[] = ["programs", "serve"]
@@ -18,13 +16,42 @@ export type DaemonScope = {
   readonly activeChildren: number
 }
 
-type Owner = { readonly scope: Scope.CloseableScope; readonly begin: Set<() => void> }
+type Finalizer = () => Promise<void>
+
+const called = (finalizer: Finalizer): Promise<void> => new Promise<void>((resolve) => resolve(finalizer()))
+
+class Finalizers {
+  private open: Map<object, Finalizer> | null = new Map()
+
+  add(finalizer: Finalizer): () => void {
+    if (this.open === null) {
+      void called(finalizer).catch(() => undefined)
+      throw new Error("The daemon scope is closed.")
+    }
+    const open = this.open
+    const key = {}
+    open.set(key, finalizer)
+    return () => {
+      open.delete(key)
+    }
+  }
+
+  async close(): Promise<unknown[]> {
+    if (this.open === null) return []
+    const finalizers = [...this.open.values()].reverse()
+    this.open = null
+    const outcomes = await Promise.allSettled(finalizers.map(called))
+    return outcomes.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason] : []))
+  }
+}
+
+type Owner = { readonly finalizers: Finalizers; readonly begin: Set<() => void> }
 
 type Layer = Owner & { closing: boolean }
 
-const scopeFailure = (cause: Cause.Cause<unknown>): unknown => {
-  const errors = [...new Set([...Cause.failures(cause), ...Cause.defects(cause)].reverse())]
-  return errors.length === 1 ? errors[0] : new AggregateError(errors, "A daemon scope did not close cleanly.")
+const scopeFailure = (errors: readonly unknown[]): unknown => {
+  const distinct = [...new Set([...errors].reverse())]
+  return distinct.length === 1 ? distinct[0] : new AggregateError(distinct, "A daemon scope did not close cleanly.")
 }
 
 export class DaemonStartupInterrupted extends Error {
@@ -35,11 +62,7 @@ export class DaemonStartupInterrupted extends Error {
 }
 
 export const createDaemonRuntime = () => {
-  const runtime = Effect.runSync(Effect.runtime<never>())
-  const sync = Runtime.runSync(runtime)
-  const runPromise = Runtime.runPromise(runtime)
-  const runPromiseExit = Runtime.runPromiseExit(runtime)
-  const layers = new Map<Phase, Layer>(DRAINED_IN_ORDER.map((phase) => [phase, { scope: sync(Scope.make(ExecutionStrategy.parallel)), begin: new Set<() => void>(), closing: false }]))
+  const layers = new Map<Phase, Layer>(DRAINED_IN_ORDER.map((phase) => [phase, { finalizers: new Finalizers(), begin: new Set<() => void>(), closing: false }]))
   const layerOf = (phase: Phase): Layer => layers.get(phase)!
   const beginLayer = (phase: Phase): void => {
     const layer = layerOf(phase)
@@ -50,9 +73,9 @@ export const createDaemonRuntime = () => {
   const drained = new Set<Phase>()
   const drainLayer = async (phase: Phase): Promise<unknown[]> => {
     beginLayer(phase)
-    const exit = await runPromiseExit(Scope.close(layerOf(phase).scope, Exit.void))
+    const failures = await layerOf(phase).finalizers.close()
     drained.add(phase)
-    return Exit.isFailure(exit) ? [...Cause.failures(exit.cause), ...Cause.defects(exit.cause)] : []
+    return failures
   }
   let stopping = false
   let disposed: Promise<void> | null = null
@@ -75,17 +98,16 @@ export const createDaemonRuntime = () => {
       void result.catch(() => undefined)
       owner.begin.delete(begin)
     }
-    sync(Scope.addFinalizer(owner.scope, Effect.promise(() => {
+    owner.finalizers.add(() => {
       begin()
       return result!
-    })))
+    })
     owner.begin.add(begin)
     return begin
   }
 
   const makeScope = (parent: Owner, closeAdmission: (() => void) | null, detached: () => void, parentAccepting: () => boolean): DaemonScope => {
-    const registration = sync(Scope.fork(parent.scope, ExecutionStrategy.sequential))
-    const state: Owner = { scope: sync(Scope.make(ExecutionStrategy.parallel)), begin: new Set() }
+    const state: Owner = { finalizers: new Finalizers(), begin: new Set() }
     const children = new Set<DaemonScope>()
     const drained = Promise.withResolvers<void>()
     void drained.promise.catch(() => undefined)
@@ -98,14 +120,14 @@ export const createDaemonRuntime = () => {
       try {
         closeAdmission?.()
       } catch (error) {
-        sync(Scope.addFinalizer(state.scope, Effect.die(error)))
+        state.finalizers.add(() => Promise.reject(error))
       }
       for (const begin of state.begin) begin()
       parent.begin.delete(begin)
-      void runPromiseExit(Scope.close(state.scope, Exit.void)).then(async (exit) => {
-        if (Exit.isFailure(exit)) throw scopeFailure(exit.cause)
+      void state.finalizers.close().then((failures) => {
+        if (failures.length > 0) throw scopeFailure(failures)
         drained.resolve()
-        await runPromise(Scope.close(registration, Exit.void))
+        release()
         detached()
         completion.resolve()
       }).catch((error: unknown) => {
@@ -117,10 +139,11 @@ export const createDaemonRuntime = () => {
     const begin = (): void => {
       void close()
     }
-    sync(Scope.addFinalizer(registration, Effect.promise(() => {
+    // A child that failed to close stays held by its parent, whose own close then waits for it and carries its failure.
+    const release = parent.finalizers.add(() => {
       void close()
       return drained.promise
-    })))
+    })
     parent.begin.add(begin)
     const admit = (): void => {
       if (closing !== null) throw new Error("The daemon scope is closed.")

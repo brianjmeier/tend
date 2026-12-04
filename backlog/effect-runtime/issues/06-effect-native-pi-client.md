@@ -1,7 +1,7 @@
 # EFF-06 — An Effect-native pi client: the child as an acquired resource
 
 ID: EFF-06
-Status: ready-for-agent
+Status: wontfix
 Type: task
 Priority: unprioritized
 Created: 2026-09-11
@@ -93,3 +93,5 @@ Needs Brian:
 - The bracket-ownership question is engineering judgment, not a Brian-only decision, but is real enough ambiguity that whoever picks this up should decide it explicitly rather than drift into it mid-implementation.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+**4 Dec 2026, his ruling**: "prune effect then". Effect is removed from the daemon; this migration is not done.

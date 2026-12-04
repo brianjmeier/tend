@@ -203,7 +203,7 @@ waits on the gate.
 
 | Module | In the tracer | Left to its step |
 |---|---|---|
-| `scope` | The daemon's one Effect runtime and its scopes (from `apps/daemon/src/runtime/daemon-runtime.ts`), trimmed to the phases this daemon has | The shutdown budget |
+| `scope` | The daemon's one runtime and its scopes (from `apps/daemon/src/runtime/daemon-runtime.ts`), trimmed to the phases this daemon has | The shutdown budget |
 | `serve` | The four routes, the credentials, the decoders at the door | Idempotent calls, the tools-changed stream, forwarding to another machine |
 | `registry` | Tools and roles read once from `--code` | Building, reloading, the source journal |
 | `runtime` | One call: the role picks it, the supervisors over the Tendy rule, the action runs under its deadline. No supervisor is picked in the tracer | Listeners, published values, the other verbs, runs that are listed and cancelled |
@@ -245,8 +245,8 @@ Every builder reads this before its first file.
   `kind` field where Rust has an enum; `T | null` where Rust has `Option`;
   required fields, no optional field with a default. Plain `async`/`await`;
   where dropping a Rust future cancels it, the TypeScript takes an
-  `AbortSignal`. Effect only inside the daemon. No comment that explains the
-  code, no nested ternary, no `continue`.
+  `AbortSignal`. No comment that explains the code, no nested ternary, no
+  `continue`.
 - **IO is injected.** Only a `real.ts` reads the clock, arms a timer, draws
   randomness, reads the environment, touches files, starts a process or
   opens a connection. Everything else takes the world.

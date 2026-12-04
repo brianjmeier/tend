@@ -32,7 +32,7 @@ Simplify in chunks over the whole tree, two refactors chosen by debate, and prop
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [REV-01 — Roster reads go through one indexed view a pulse, once measured](review-2026-12-04/issues/01-the-roster-is-read-through-one-view-a-pulse.md) | improvement | needs-triage |
-| [REV-02 — One serial queue and keyed single flight for the daemon: Effect or plain TypeScript](review-2026-12-04/issues/02-one-serial-queue-effect-or-plain.md) | question | needs-info |
+| [REV-02 — One serial queue and keyed single flight for the daemon: Effect or plain TypeScript](review-2026-12-04/issues/02-one-serial-queue-effect-or-plain.md) | question | ready-for-agent |
 | [REV-03 — Whether Continue applies is decided once, by the daemon](review-2026-12-04/issues/03-continue-is-decided-once.md) | improvement | needs-triage |
 | [REV-04 — The fake garden suggests the closest calls the way the daemon does](review-2026-12-04/issues/04-the-fake-garden-suggests-as-the-daemon-does.md) | bug | ready-for-agent |
 | [REV-05 — The fake garden refuses what the daemon refuses: a push without a worktree, and ask, revise and listen by a supervisor](review-2026-12-04/issues/05-the-fake-garden-refuses-what-the-daemon-refuses.md) | bug | ready-for-agent |
@@ -1545,9 +1545,9 @@ Resolve this gate before substantial telemetry implementation.
 | [EFF-01 — Convert the remote supervisor and decide adoption](effect-runtime/issues/01-supervisor-and-decision.md) | research | done |
 | [EFF-02 — Establish daemon runtime ownership and integrate supervision](effect-runtime/issues/02-runtime-and-supervision.md) | task | done |
 | [EFF-03 — Migrate context activation and managed work](effect-runtime/issues/03-context-lifetimes.md) | task | done |
-| [EFF-04 — Migrate session, terminal and stream orchestration](effect-runtime/issues/04-session-and-stream-lifetimes.md) | task | ready-for-agent |
-| [EFF-05 — Finish the chosen runtime model and remove transitional machinery](effect-runtime/issues/05-complete-runtime-decision.md) | task | ready-for-agent |
-| [EFF-06 — An Effect-native pi client: the child as an acquired resource](effect-runtime/issues/06-effect-native-pi-client.md) | task | ready-for-agent |
+| [EFF-04 — Migrate session, terminal and stream orchestration](effect-runtime/issues/04-session-and-stream-lifetimes.md) | task | wontfix |
+| [EFF-05 — Finish the chosen runtime model and remove transitional machinery](effect-runtime/issues/05-complete-runtime-decision.md) | task | wontfix |
+| [EFF-06 — An Effect-native pi client: the child as an acquired resource](effect-runtime/issues/06-effect-native-pi-client.md) | task | wontfix |
 
 ## Technical telemetry
 

@@ -187,7 +187,7 @@ describe("the build command's plan", () => {
   })
 
   test.each([
-    ["a package", 'import { Effect } from "effect"\n', "the relay's apps/relay/src/core.ts imports effect, which is not a file of Tend's repository, so the relay cannot be carried with nothing installed"],
+    ["a package", 'import { z } from "zod"\n', "the relay's apps/relay/src/core.ts imports zod, which is not a file of Tend's repository, so the relay cannot be carried with nothing installed"],
     ["a file that is not there", 'import { gone } from "./gone"\n', "the relay's apps/relay/src/core.ts imports ./gone, which is no file, so the relay cannot be carried"],
   ])("a relay that imports %s is refused in words before anything compiles", async (_named, text, why) => {
     const bench = await benched("")

@@ -32,60 +32,18 @@ const check = async (root: string, files?: BoundaryFilesystem) => {
   return { ...result, violations: [...result.violations].sort() }
 }
 
-const daemonOwner = `import { Effect, Scope } from "effect"\nexport const owner = Effect.scoped(Scope.make())\n`
+const daemonOwner = `export const owner = () => "the daemon's own code"\n`
 const plainKit = `export const token = "--tend-space-1"\n`
 const CARRIES_NOTHING = { "tooling/render-carried.json": JSON.stringify({ drawings: [], host: [] }) }
 
-test("a shared package that imports effect as a value fails the check", async () => {
+test("a clean tree passes, counting every walked module", async () => {
   const root = await tree({
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "packages/kit/src/token.ts": plainKit,
-    "packages/tend/src/retry.ts": `import { Schedule } from "effect"\nexport const retry = Schedule.spaced("1 second")\n`,
-  })
-  const result = await cli(root)
-  expect(result.exit).toBe(1)
-  expect(result.violations).toEqual(["packages/tend/src/retry.ts: code outside the daemon runtime imports effect"])
-  expect(result.stdout).toBe("")
-})
-
-test("a type-only effect import outside the daemon is still a violation", async () => {
-  const root = await tree({
-    "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "packages/protocol/src/scope.ts": `import type { Scope } from "effect"\nexport type Owned = { scope: Scope.Scope }\n`,
-    "packages/boards/src/shape.ts": `export type Shape = { id: string; kind: import("effect/Schedule").Schedule<unknown> }\n`,
-  })
-  const result = await check(root)
-  expect(result.missing).toBeUndefined()
-  expect(result.violations).toEqual([
-    "packages/boards/src/shape.ts: code outside the daemon runtime imports effect/Schedule",
-    "packages/protocol/src/scope.ts: code outside the daemon runtime imports effect",
-  ])
-})
-
-test("an authored example station and tooling are walked for the effect rule only", async () => {
-  const root = await tree({
-    "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "packages/kit/src/token.ts": plainKit,
-    "examples/stations/delivery/station.tsx": `import { Effect } from "effect"\nexport const station = () => Effect.void\n`,
-    "tooling/build/sidecar.ts": `import { invoke } from "@tauri-apps/api/core"\nimport { Effect } from "effect/Effect"\nexport const build = () => invoke("build", Effect.void)\n`,
-    "tooling/visual/shot.ts": `import { token } from "../../packages/kit/src/token"\nexport const shot = token\n`,
-  })
-  const result = await check(root)
-  expect(result.missing).toBeUndefined()
-  expect(result.violations).toEqual([
-    "examples/stations/delivery/station.tsx: code outside the daemon runtime imports effect",
-    "tooling/build/sidecar.ts: code outside the daemon runtime imports effect/Effect",
-  ])
-})
-
-test("a clean tree passes, counting every walked module, and daemon owners may use effect", async () => {
-  const root = await tree({
-    "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "apps/daemon/src/runtime/scope.ts": `import type { Scope } from "effect"\nexport type Owned = Scope.Scope\n`,
+    "apps/daemon/src/runtime/scope.ts": `export type Owned = { close(): Promise<void> }\n`,
     "packages/kit/src/token.ts": plainKit,
     "examples/stations/delivery/station.tsx": `export const station = () => "plain async authoring"\n`,
     "tooling/visual/shot.ts": `export const shot = 1\n`,
-    "tooling/visual/shot.test.ts": `import { Effect } from "effect"\n`,
+    "tooling/visual/shot.test.ts": `import { shot } from "./shot"\n`,
   })
   const result = await check(root)
   expect(result).toEqual({ violations: [], modules: 5 })
@@ -124,7 +82,7 @@ test("a gate file is a test, not shared source: a kit gate may reach a daemon mo
   expect(result.stdout).toBe("Architecture boundaries checked across 3 source modules.")
 })
 
-test("the repository itself keeps effect inside its daemon", async () => {
+test("the repository itself passes", async () => {
   const result = await cli(repository)
   expect(result.violations).toEqual([])
   expect(result.exit).toBe(0)
@@ -181,11 +139,11 @@ test("a directory that vanishes once the walk has begun fails the check instead 
   const root = await tree({
     "packages/kit/src/token.ts": plainKit,
     "examples/a-gone/keep.ts": plainKit,
-    "examples/z-station/tend.station.ts": `import { Effect } from "effect"\nexport const x = Effect.void\n`,
+    "examples/z-station/tend.station.ts": `import mermaid from "mermaid"\nexport const x = mermaid\n`,
   })
   const intact = await check(root)
   expect(intact.missing).toBeUndefined()
-  expect(intact.violations).toEqual(["examples/z-station/tend.station.ts: code outside the daemon runtime imports effect"])
+  expect(intact.violations).toEqual(["examples/z-station/tend.station.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid"])
   const gone = join(root, "examples", "a-gone")
   const failure = await checkBoundaries(root, vanishing(gone)).then(() => undefined, (error: unknown) => error)
   expect(failure).toBeInstanceOf(Error)
@@ -193,23 +151,23 @@ test("a directory that vanishes once the walk has begun fails the check instead 
   expect(String(failure)).toContain("a-gone")
 })
 
-test("a literal require of effect outside the daemon is a violation, in a package and in an authored station", async () => {
+test("a literal require of a guarded package is a violation, in a package and in an authored station", async () => {
   const root = await tree({
-    "packages/kit/src/clock.ts": `const { Effect } = require("effect")\nexport const tick = Effect.void\n`,
-    "examples/late/tend.station.ts": `const Schedule = require("effect/Schedule")\nexport const cadence = Schedule.spaced("1 second")\n`,
-    "apps/daemon/src/runtime/owner.ts": `const { Effect } = require("effect")\nexport const owner = Effect.void\n`,
+    "packages/kit/src/clock.ts": `const mermaid = require("mermaid")\nexport const tick = mermaid\n`,
+    "examples/late/tend.station.ts": `const dagre = require("@dagrejs/dagre")\nexport const cadence = dagre\n`,
+    "packages/renderer/src/boards/mermaid-render.ts": `const mermaid = require("mermaid")\nexport const owner = mermaid\n`,
   })
   const result = await check(root)
   expect(result.missing).toBeUndefined()
   expect(result.violations).toEqual([
-    "examples/late/tend.station.ts: code outside the daemon runtime imports effect/Schedule",
-    "packages/kit/src/clock.ts: code outside the daemon runtime imports effect",
+    "examples/late/tend.station.ts: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/dagre",
+    "packages/kit/src/clock.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
   ])
 })
 
 test("a require whose argument is not a literal is not read as a boundary crossing", async () => {
   const root = await tree({
-    "packages/kit/src/clock.ts": `const name = "eff" + "ect"\nexport const load = () => require(name)\n`,
+    "packages/kit/src/clock.ts": `const name = "merm" + "aid"\nexport const load = () => require(name)\n`,
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
   })
   const result = await check(root)

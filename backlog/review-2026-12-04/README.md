@@ -100,7 +100,7 @@ unverified, REV-16.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [REV-01 — Roster reads go through one indexed view a pulse, once measured](issues/01-the-roster-is-read-through-one-view-a-pulse.md) | improvement | needs-triage |
-| [REV-02 — One serial queue and keyed single flight for the daemon: Effect or plain TypeScript](issues/02-one-serial-queue-effect-or-plain.md) | question | needs-info |
+| [REV-02 — One serial queue and keyed single flight for the daemon: Effect or plain TypeScript](issues/02-one-serial-queue-effect-or-plain.md) | question | ready-for-agent |
 | [REV-03 — Whether Continue applies is decided once, by the daemon](issues/03-continue-is-decided-once.md) | improvement | needs-triage |
 | [REV-04 — The fake garden suggests the closest calls the way the daemon does](issues/04-the-fake-garden-suggests-as-the-daemon-does.md) | bug | ready-for-agent |
 | [REV-05 — The fake garden refuses what the daemon refuses: a push without a worktree, and ask, revise and listen by a supervisor](issues/05-the-fake-garden-refuses-what-the-daemon-refuses.md) | bug | ready-for-agent |
