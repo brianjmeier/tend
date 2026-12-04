@@ -30,7 +30,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, routeWords, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
+import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
@@ -175,7 +175,7 @@ const heldWords = (hosting: Hosting, now: number, zone: string): string | null =
   return heldLimitWords(limit, stampOf(now), zone)
 }
 
-const runsNowOf = (on: RunsOn | null, route: Route | null, held: string | null): RunsNow => (on === null || route === null ? NOT_STARTED : { kind: "runs", program: on.program, credential: on.credential, model: route.model, effort: route.effort, words: routeWords(route), held })
+const runsNowOf = (on: RunsOn | null, route: Route | null, held: string | null): RunsNow => (on === null || route === null ? NOT_STARTED : { kind: "runs", program: on.program, credential: on.credential, model: route.model, effort: route.effort, held })
 
 const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
   if (hosting.kind === "reading") return { kind: "reading" }

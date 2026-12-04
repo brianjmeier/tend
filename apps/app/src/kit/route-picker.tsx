@@ -18,7 +18,7 @@ export type PickerOpens = { readonly kind: "route" } | { readonly kind: "effort"
 
 export const OPENS_ON_ROUTE: PickerOpens = { kind: "route" }
 
-export type RunsNow = { readonly kind: "unstarted" } | { readonly kind: "runs"; readonly program: ProgramName; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly words: string; readonly held: string | null }
+export type RunsNow = { readonly kind: "unstarted" } | { readonly kind: "runs"; readonly program: ProgramName; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly held: string | null }
 
 export const NOT_STARTED: RunsNow = { kind: "unstarted" }
 
@@ -333,18 +333,13 @@ const described = (row: ListRow): Readonly<Record<string, string>> => {
   return { "aria-description": told.join(" · "), ...(row.hover === null ? {} : { title: row.hover }) }
 }
 
-function RunsNowLine({ now, picks }: { readonly now: RunsNow; readonly picks: Picks }) {
-  if (now.kind === "unstarted") return <div className="min-w-0 flex-1" />
+const heldOf = (now: RunsNow): string | null => (now.kind === "runs" ? now.held : null)
+
+function SettingsPress({ onSettings }: { readonly onSettings: () => void }) {
   return (
-    <div data-runs-now="" className="min-w-0 flex-1">
-      <p className="m-0 flex items-start gap-2 text-ui text-ink">
-        <span className="flex h-[1lh] flex-none items-center">
-          <ProgramMark kind={picks.kind === "read" ? kindIn(picks.pickable.entries, now.program) : null} size={14} />
-        </span>
-        <span className="min-w-0 break-words">{now.words}</span>
-      </p>
-      {now.held === null ? null : <p className="m-0 pt-1 text-meta text-red">{now.held}</p>}
-    </div>
+    <button type="button" aria-label={SETTINGS} title={SETTINGS} className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover phone:size-10" onClick={onSettings}>
+      <Icon name="settings" size={14} />
+    </button>
   )
 }
 
@@ -552,6 +547,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
     if (event.key.length === 1 && !typing && !event.metaKey && !event.ctrlKey) search.current?.focus()
   }
   const onAny = pickable !== null && pickable.entries.some((one) => one.on)
+  const held = heldOf(now)
   const following = look !== null && look.kind === "follow" && !searching
   const listName = listNameOf(searching, entry)
   const drawRow = (one: ListRow) => (
@@ -629,6 +625,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
                   setColumn("list")
                 }}
               />
+              <SettingsPress onSettings={onSettings} />
             </div>
           ) : null}
           <div ref={list} data-picker-list="" className="min-h-0 flex-1 overflow-y-auto p-[6px]">
@@ -691,12 +688,12 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
           </div>
         )}
       </div>
-      <div className="flex flex-none items-start gap-2 border-t border-line px-3 py-2">
-        <RunsNowLine now={now} picks={picks} />
-        <button type="button" aria-label={SETTINGS} title={SETTINGS} className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover phone:size-10" onClick={onSettings}>
-          <Icon name="settings" size={14} />
-        </button>
-      </div>
+      {held === null && onAny ? null : (
+        <div className="flex flex-none items-center gap-2 border-t border-line px-3 py-2">
+          {held === null ? <div className="flex-1" /> : <p data-runs-now="" className="m-0 min-w-0 flex-1 break-words text-meta text-red">{held}</p>}
+          {onAny ? null : <SettingsPress onSettings={onSettings} />}
+        </div>
+      )}
     </Popover.Popup>
   )
 }

@@ -80,10 +80,10 @@ const picked = (program: string, model: string | null, effort: string | null): R
   picked: { program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: model === null ? null : ModelId.spelled(model), effort: effort === null ? null : Effort.spelled(effort) },
 })
 
-const runs = (program: string, credential: PickedCredential | null, words: string, held: string | null): RunsNow => runsOn(program, credential, words, held, null, null)
+const runs = (program: string, credential: PickedCredential | null, held: string | null): RunsNow => runsOn(program, credential, held, null, null)
 
-const runsOn = (program: string, credential: PickedCredential | null, words: string, held: string | null, model: string | null, effort: string | null): RunsNow => {
-  const now = { kind: "runs", program: ProgramName.spelled(program), credential, words, held, model, effort } as const
+const runsOn = (program: string, credential: PickedCredential | null, held: string | null, model: string | null, effort: string | null): RunsNow => {
+  const now = { kind: "runs", program: ProgramName.spelled(program), credential, held, model, effort } as const
   return now
 }
 
@@ -287,7 +287,7 @@ describe("following the fallbacks", () => {
   const follows = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("button", { name: /^Follow/ }).map((one) => one.textContent ?? "")
 
   test("following, the mark is on the fallbacks alone, they are what the picker opens on, and the map is headed by its name with its cards in order and the one the Tendy stands on marked", () => {
-    const now = runs("work-pi", SEAT_ONE, "work-pi · seat one · Opus X · high", null)
+    const now = runs("work-pi", SEAT_ONE,null)
     const { dialog, marked, columns } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect([marked(), columns()]).toEqual([["The garden's fallbacks"], ["Programs"]])
     expect([heads(dialog), cardsIn(dialog, "agents")]).toEqual([["agents"], ["work-pi · seat one · now", "spare · the machine's own sign-in"]])
@@ -296,14 +296,14 @@ describe("following the fallbacks", () => {
   })
 
   test("held by a limit, the card it stands on says now and nothing more, for the footer says the limit", () => {
-    const now = runs("work-pi", SEAT_ONE, "work-pi · seat one · Opus X · high", "seat one reached its 5h limit and is free again at 15:00.")
+    const now = runs("work-pi", SEAT_ONE,"seat one reached its 5h limit and is free again at 15:00.")
     const { dialog } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect(cardsIn(dialog, "agents")).toEqual(["work-pi · seat one · now", "spare · the machine's own sign-in"])
     expect(within(dialog).getAllByText("seat one reached its 5h limit and is free again at 15:00.")).toHaveLength(1)
   })
 
   test("every map the garden offers is its own headed section in order, the followed one marking where the Tendy stands, and each map not followed offers following it under it", () => {
-    const now = runs("spare", OWN_SIGN_IN, "spare · the program's own choice", null)
+    const now = runs("spare", OWN_SIGN_IN,null)
     const { dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect(heads(dialog)).toEqual(["agents", "solo"])
     expect([cardsIn(dialog, "agents"), cardsIn(dialog, "solo")]).toEqual([["work-pi · seat one", "spare · the machine's own sign-in"], ["spare · the machine's own sign-in · now"]])
@@ -313,7 +313,7 @@ describe("following the fallbacks", () => {
   })
 
   test("on a pick, a garden's one map offers following the garden's fallbacks under its cards, and nothing is marked as stood on", () => {
-    const now = runs("work-pi", SEAT_ONE, "work-pi · seat one · Opus X · high", null)
+    const now = runs("work-pi", SEAT_ONE,null)
     const { dialog, press, chose, marked } = shownOn(READ(ONE_MAP), picked("work-pi", "opus-x", "high"), "each", OPENS_ON_ROUTE, { ...QUIET, now })
     press("The garden's fallbacks")
     expect([marked(), heads(dialog), cardsIn(dialog, "agents"), follows(dialog)]).toEqual([["work-pi"], ["agents"], ["work-pi · seat one", "spare · the machine's own sign-in"], ["Follow the garden's fallbacks"]])
@@ -333,7 +333,7 @@ describe("following the fallbacks", () => {
 
 describe("where the Tendy runs now: its press says it, the footer does not repeat it", () => {
   test("with no limit there is no footer row, no title row, and the settings glyph ends the search row", () => {
-    const now = runs("spare", null, "spare · the program's own choice", null)
+    const now = runs("spare", null,null)
     const { dialog } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect([dialog.querySelector("[data-runs-now]"), within(dialog).queryByText("spare · the program's own choice"), within(dialog).queryByText("Runs on")]).toEqual([null, null, null])
     const row = within(dialog).getByRole("searchbox", { name: "Search models" }).parentElement as HTMLElement
@@ -341,7 +341,7 @@ describe("where the Tendy runs now: its press says it, the footer does not repea
   })
 
   test("held by a limit, the footer says only the limit's sentence, and the press's words are not repeated", () => {
-    const now = runs("spare", null, "spare · the program's own choice", "seat one reached its 5h limit and is free again at 15:00.")
+    const now = runs("spare", null,"seat one reached its 5h limit and is free again at 15:00.")
     const { dialog } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("seat one reached its 5h limit and is free again at 15:00.")
     expect(within(dialog).queryByText("spare · the program's own choice")).toBeNull()
@@ -374,7 +374,7 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
   })
 
   test("a search keeps the checks on what the Tendy runs on: its row found, and its level beside it", () => {
-    const now = runsOn("spare", null, "spare · Opus X · high", null, "opus-x", "high")
+    const now = runsOn("spare", null, null, "opus-x", "high")
     const { dialog, marked, column } = shownOn(READ(SEARCHED), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     typed(dialog, "opus")
     expect(marked()).toEqual(["Opus X", "high"])
@@ -540,13 +540,13 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
   })
 
   test("the list opens scrolled so the row the Tendy runs on is in view", () => {
-    const now = runsOn("work-pi", { kind: "home", name: "night" }, "work-pi · night · Opus X · high", null, "opus-x", "high")
+    const now = runsOn("work-pi", { kind: "home", name: "night" },null, "opus-x", "high")
     const scrolled = scrolledOnOpen(() => shownOn(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "none", OPENS_ON_ROUTE, { ...QUIET, now }))
     expect(scrolled).toContain("night › Opus X")
   })
 
   test("a search covers every account of every program, each under its program and its account, a row saying its model alone", () => {
-    const now = runs("work-pi", { kind: "home", name: "night" }, "work-pi · night · Opus X · high", null)
+    const now = runs("work-pi", { kind: "home", name: "night" },null)
     const { dialog, column } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "opus" } })
     const found = column("Models found")
@@ -562,7 +562,7 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
   })
 
   test("following, the row and level the Tendy runs on are checked in the program's list, the fallbacks keeping the rail's mark", () => {
-    const now = runsOn("work-pi", { kind: "tag", name: "team" }, "work-pi · key tag team · Opus X · low", null, "opus-x", "low")
+    const now = runsOn("work-pi", { kind: "tag", name: "team" },null, "opus-x", "low")
     const { press, marked, column } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     press("work-pi")
     expect(marked()).toEqual(["The garden's fallbacks", "Opus X", "low"])
