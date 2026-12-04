@@ -290,7 +290,7 @@ const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool woul
 
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own"
 
-const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
+export const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
 
 export const noWorktreeWords = (kind: Caller["kind"]): string => `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`
 

@@ -4,9 +4,11 @@ import { BuildId, RoleId, TendyId, type Answer, type Json, type ReportedGroup } 
 import { fakeWorld } from "../../world/src/fake"
 import { FROM_UNKNOWN, localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
-import { LANDED_BY_ITS_TENDY } from "./land"
+import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land"
 import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
+import { REPOSITORY_BY_A_TENDY } from "./repository"
+import { COMPACTED_BY_ITS_TENDY, FORKED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, NAME_PROPOSED_BY_ITS_TENDY, noWorktreeWords, PERSON_HOLDS_NO_WORKTREE, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "./tend"
 import { fromMissingWords, GIVEN_BY_A_TENDY, openTend, STARTED_FROM_ITS_TENDY, START_FROM_WORDS, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
 
 describe("a start's place", () => {
@@ -53,6 +55,49 @@ describe("a Tend", () => {
       // @ts-expect-error
       tend.handOff("reviewer", { title: "Review the shelf", brief: "Read it.", report: null })
     expect(typeof handing).toBe("function")
+  })
+})
+
+describe("a verb only a Tendy may ask", () => {
+  const TENDY = TendyId.spelled("t-fern")
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const host = new Proxy({} as Host, {
+    get: (_target, verb) => () => {
+      throw new Error(`${String(verb)} reached the host`)
+    },
+  })
+  const supervisor: Caller = { kind: "supervisor", who: { kind: "tend" }, toolkit: ToolkitId.spelled("safety"), owner: TENDY, covers: "owner", role: null, garden: TENDY }
+  const callers: readonly Caller[] = [supervisor, toolkitCaller(TENDY), personCaller(TENDY)]
+  const opened = (caller: Caller): Tend => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend
+  const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+  const denied = (words: string) => (): string => `denied: ${words}`
+  const worktreeWords = (person: string) => (kind: Caller["kind"]): string => `invalid: ${kind === "person" ? person : noWorktreeWords(kind)}`
+  const landWords = (kind: Caller["kind"]): string => `invalid: ${kind === "person" ? PERSON_LANDS_NOTHING : LANDED_BY_ITS_TENDY}`
+  const edge = { to: "refs/heads/feature/edge", lease: null } as never
+  const verbs: readonly (readonly [string, (tend: Tend) => Promise<Answer>, (kind: Caller["kind"]) => string])[] = [
+    ["takeRole", (tend) => tend.takeRole("fixer"), denied(ROLE_TAKEN_BY_ITS_TENDY)],
+    ["changeRole", (tend) => tend.changeRole(TENDY, "fixer"), denied(ROLE_TAKEN_BY_ITS_TENDY)],
+    ["leaveResult", (tend) => tend.leaveResult("approved", "fine"), denied(RESULT_LEFT_BY_ITS_TENDY)],
+    ["proposeName", (tend) => tend.proposeName("Fern"), denied(NAME_PROPOSED_BY_ITS_TENDY)],
+    ["stand", (tend) => tend.stand("building the shelf"), denied(STANDING_SET_BY_ITS_TENDY)],
+    ["compact", (tend) => tend.compact("the shelf is built"), denied(COMPACTED_BY_ITS_TENDY)],
+    ["repositories", (tend) => tend.repositories(), denied(REPOSITORY_BY_A_TENDY)],
+    ["chooseRepository own", (tend) => tend.chooseRepository("own", "https://example.com/o/shed.git"), denied(REPOSITORY_BY_A_TENDY)],
+    ["chooseRepository", (tend) => tend.chooseRepository(TENDY, "https://example.com/o/shed.git"), denied(REPOSITORY_BY_A_TENDY)],
+    ["startForked", (tend) => tend.startForked("fixer", "Fix the shelf.", "inside", null), denied(FORKED_BY_ITS_TENDY)],
+    ["hand", (tend) => tend.hand(TENDY, "pen"), denied(HANDED_BY_ITS_TOOLKIT)],
+    ["takeBack", (tend) => tend.takeBack(TENDY, "pen"), denied(HANDED_BY_ITS_TOOLKIT)],
+    ["trouble", (tend) => tend.trouble([TENDY], { key: "shelf" } as never), denied(TROUBLE_SHOWN_BY_ITS_TOOLKIT)],
+    ["propose", (tend) => tend.propose({ kind: "add" } as never), denied(PROPOSED_BY_ITS_TENDY)],
+    ["give", (tend) => tend.give("/work/sheet.csv", null), denied(GIVEN_BY_A_TENDY)],
+    ["push", (tend) => tend.push(edge), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
+    ["squash", (tend) => tend.squash("main" as never, "Squashed."), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
+    ["land", (tend) => tend.land(), landWords],
+  ]
+
+  test("is refused in its own words to a supervisor, a toolkit's own hand and the person, and never reaches the host", async () => {
+    const asked = await Promise.all(verbs.flatMap(([verb, ask]) => callers.map(async (caller) => [verb, caller.kind, await Promise.resolve(caller).then((one) => ask(opened(one))).then(refusedOf, (error: Error) => error.message)])))
+    expect(asked).toEqual(verbs.flatMap(([verb, , words]) => callers.map((caller) => [verb, caller.kind, words(caller.kind)])))
   })
 })
 
