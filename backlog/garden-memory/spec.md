@@ -1,0 +1,98 @@
+# Garden memory, and the Reviewers garden as a watcher
+
+Written 4 December 2026, on the branch `claude/garden-memory`, cut from
+`bb0772755` (tend 0.1.52).
+
+## What he asked
+
+Voice-typed, 4 Dec:
+
+> I want [Tend] to include memory but the memory should be centralized and
+> shared hierarchically, as the rest of the application is due to gardens.
+> What I mean here is that agents don't see all the memory at once. They see
+> first what is closest to them in their same garden, and then one level up.
+> Those that are at the same level of the tree can see the shared information
+> between them and then home can see it all, and so on and so forth. There's
+> no restriction really. It's not a permission requirement. It's more of a
+> focus requirement. There's a hierarchy depending on who's asking and the
+> memory points that are "closer" to the agent should be easier to access,
+> more in context, that sort of thing. This was the whole motivation for this.
+>
+> I want you to build around that a rethinking, reimagining of the reviewers'
+> garden. Instead of being a centralized place where you review others' PRs,
+> it's actually just a checker, like a watcher on GitHub. When a PR opens and
+> meets the conditions for it to be reviewed, then it looks at the memory.
+> There should be a part of the memory that's kind of like a snapshot, like
+> who's working on what, and there should also be historical memory here. By
+> knowing who's working on what, it should figure out who's the best guardian
+> to review that PR, if any. If the answer is [none], then it should just take
+> it itself.
+
+## How it was decided
+
+He asked earlier that choices be settled by a debate, not by asking him. A
+draft went to an advocate and a skeptic, each reading the tree and
+`docs/agents/rules.md`, and the lead judged:
+[advocate](debate-advocate.md), [skeptic](debate-skeptic.md),
+[verdict](debate-verdict.md).
+
+## What memory is
+
+`toolkits/memory`, a toolkit every role holds (`base: true`).
+
+- **Kept where it was learned.** `memory.keep { about, words, paths }` keeps
+  a memory in the keeper's own garden, on its machine. The keeper does not
+  choose who reads it ("an agent never picks … who receives its output").
+- **Read by focus, not by permission.** `memory.recall { about, touching }`
+  reads every garden's memories, ordered by how far each garden is from the
+  reader's in the tree (`toolkits/memory/focus.ts`): its own garden 0, the
+  garden it stands in and its own Tendies' 1, those beside it 2, and so on;
+  Home reaches every garden. The nearest 12 come whole, the next 40 as their
+  about line, the rest are counted. Other machines are read through
+  `memory.readHere`, within 25 s, and listed as unread with why if they do
+  not answer (the `values` pattern, now one SDK helper, `askedOn`).
+- **The snapshot is read, never written.** `memory.snapshot` answers who
+  works on what now: each Tendy nearest first, its role, garden and state,
+  and, from its worktree at the time of the read, its branch, remote and
+  the paths it changed since the default branch. No agent keeps it, so it is
+  never stale ("If code can decide it, code decides it"; a `memory.now` would
+  duplicate the standing).
+- **History outlives its garden.** When a Tendy ends, its garden's memories
+  rise into the garden it stood in, relabelled on the machine that keeps
+  them, so nothing is written across the link. A garden keeps its newest
+  100.
+- **Shown.** The source `memory.near` lists a board's garden's nearest
+  memories, grouped "Here", "One step away", "n steps away"; the component
+  `memory.near` shows it.
+
+## What the Reviewers garden becomes
+
+`tests/own/toolkits/reviewers`, his set-up, rewritten in place (two watchers
+on one repository would review twice, and its holds, authors and Auto Review
+stay). It watches; it does not have to review.
+
+- Before it starts a review, code picks a guardian: a Tendy whose worktree
+  on the same repository changes the pull request's files, ranked by shared
+  files, then shared folders, then its garden's memories about those paths,
+  then nearness; files most candidates change count for nobody.
+- `reviewers.guardians`: off, show (the pick is shown on the row; the
+  review still starts here), or hand.
+- With hand, the guardian's own listener `take` (Reviewers carried on its
+  role) starts the Reviewer inside the guardian's garden, holding the same
+  part, so posting stays gated and the holds apply. No agent is woken.
+- With no guardian, or one that does not take it, the watcher takes it
+  itself: a Reviewer inside its own garden, as before.
+- A posted review is kept as the Reviewer's memory, and rises into the
+  guardian's or the watcher's garden when the Reviewer ends: the history the
+  next pick reads.
+
+## Tickets
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [MEM-01 — The nearest memories are in a Tendy's first words](issues/01-nearest-memories-in-the-first-words.md) | question | needs-info |
+| [MEM-02 — Does the guardian's own conversation review](issues/02-does-the-guardian-itself-review.md) | question | needs-info |
+| [MEM-03 — The snapshot carries each Tendy's standing](issues/03-the-snapshot-carries-the-standing.md) | improvement | needs-triage |
+| [MEM-04 — A guardian on another machine](issues/04-a-guardian-on-another-machine.md) | feature | needs-triage |
+| [MEM-05 — Home's memory under everything that rises](issues/05-homes-memory-under-what-rises.md) | improvement | needs-triage |
+| [MEM-06 — The person forgets a memory from the board](issues/06-forget-from-the-board.md) | feature | needs-triage |

@@ -1887,3 +1887,16 @@ The frame, talk and Home drawn from kit parts so the running app looks like the 
 | [FRAME-04 — Every role's garden from a template](kit-frame/issues/04-templates.md) | task | needs-triage |
 | [FRAME-05 — The old drawing retires](kit-frame/issues/05-old-drawing-retires.md) | task | needs-triage |
 | [FRAME-06 — The frame at phone width](kit-frame/issues/06-phone-width.md) | task | needs-triage |
+
+## Garden memory
+
+Memory kept where it was learned and read nearest first, and the Reviewers garden as a watcher that hands a review to the Tendy guarding its files. Why and how: [garden-memory/spec.md](garden-memory/spec.md). Written 4 December 2026.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [MEM-01 — The nearest memories are in a Tendy's first words](garden-memory/issues/01-nearest-memories-in-the-first-words.md) | question | needs-info |
+| [MEM-02 — Does the guardian's own conversation review](garden-memory/issues/02-does-the-guardian-itself-review.md) | question | needs-info |
+| [MEM-03 — The snapshot carries each Tendy's standing](garden-memory/issues/03-the-snapshot-carries-the-standing.md) | improvement | needs-triage |
+| [MEM-04 — A guardian on another machine](garden-memory/issues/04-a-guardian-on-another-machine.md) | feature | needs-triage |
+| [MEM-05 — Home's memory under everything that rises](garden-memory/issues/05-homes-memory-under-what-rises.md) | improvement | needs-triage |
+| [MEM-06 — The person forgets a memory from the board](garden-memory/issues/06-forget-from-the-board.md) | feature | needs-triage |

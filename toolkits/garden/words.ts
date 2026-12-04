@@ -31,6 +31,10 @@ export const WORDS: readonly Word[] = [
     says: "What a Tendy leaves when its work is finished, with `tendy.leaveResult`: an outcome and a few words. It wakes nobody; it is read in `garden.peers` and `tendy.result`.",
   },
   {
+    word: "memory",
+    says: "What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew rises into the garden it stood in. Keep with `memory.keep`, read with `memory.recall`, and see who works on what with `memory.snapshot`.",
+  },
+  {
     word: "ask",
     says: "A question only the person can answer, raised with `messages.ask`. It shows on the boards as waiting on them, and the answer comes back to you as a message. An ask either blocks you or waits on an assumption you act on meanwhile.",
   },

@@ -6,6 +6,7 @@ import board from "../board/index"
 import databases from "../databases/index"
 import files from "../files/index"
 import github from "../github/index"
+import memory from "../memory/index"
 import messages from "../messages/index"
 import pr from "../pr/index"
 import push from "../push/index"
@@ -19,7 +20,7 @@ import values from "../values/index"
 import garden from "./index"
 import { WORDS } from "./words"
 
-const SHIPPED = [board, databases, files, garden, github, messages, pr, push, review, safetyRules, saving, tendy, tickets, tunnels, values]
+const SHIPPED = [board, databases, files, garden, github, memory, messages, pr, push, review, safetyRules, saving, tendy, tickets, tunnels, values]
 
 const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls])
 
@@ -51,7 +52,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "board", "standing", "result", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "board", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
