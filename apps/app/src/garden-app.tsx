@@ -6,7 +6,7 @@ import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, typ
 import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { HomeOutScreen } from "./home-out"
-import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
+import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords, type HomeKnown, type HomeOut } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
@@ -868,6 +868,14 @@ function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   )
 }
 
+type HomeShown = { readonly kind: "shell"; readonly home: Tendy } | { readonly kind: "out"; readonly out: HomeOut }
+
+const shownOf = (known: Exclude<HomeKnown, { readonly kind: "place" }>, data: Data, active: Subject): HomeShown => {
+  if (known.kind === "home") return { kind: "shell", home: known.home }
+  const home = homeOf(data)
+  return known.kind === "unreached" && active.kind !== "home" && home !== null ? { kind: "shell", home } : { kind: "out", out: known }
+}
+
 const WAITING_FRAME = "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink"
 
 export function GardenApp(props: GardenAppProps) {
@@ -943,23 +951,25 @@ export function GardenApp(props: GardenAppProps) {
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setUpBy("left")} />
     if (known.kind === "place") return first
-    if (known.kind === "away" || known.kind === "unheard")
+    const shown = shownOf(known, data, tabs.tabs.active)
+    if (shown.kind === "out")
       return setUp === "again" ? (
         first
       ) : (
         <HomeOutScreen
           client={props.client}
           data={data}
-          out={known}
+          out={shown.out}
           now={now}
           every={props.every}
           settings={{ viewer: props.viewer, scroll: props.scroll }}
           onSetUp={() => setUpBy("again")}
+          onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}
         />
       )
     if ((setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} {...WALKING_ON[screen.kind]} />
   }
   return (
     <ReachContext.Provider value={props.reach}>

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import type { Json, MachineEntry, MachineLink, NewHome } from "../../protocol/src/index"
+import { RoleId, TendyId, type Json, type MachineEntry, type MachineLink, type NewHome } from "../../protocol/src/index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import { phoneWordsFor } from "./phone-line"
-import { ALL_LINKED, homeElsewhereShown, homeOutOf, homeRuns, laddersFor, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, programOffersOf, READING_HOSTS, unlinkLines, type HomeOut, type HomeOutShown, type HostsRead, type LinkedSeen, type ProgramsRead } from "./set-up"
+import { ALL_LINKED, homeElsewhereShown, homeKnownOf, homeOutOf, homeRuns, laddersFor, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, programOffersOf, READING_HOSTS, unlinkLines, type HomeOut, type HomeOutShown, type HostsRead, type LinkedSeen, type ProgramsRead } from "./set-up"
 
 const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
 
@@ -109,7 +109,7 @@ describe("the linked machines, as rows, read the same way the first screen reads
 
 describe("a garden read where Home cannot be started", () => {
   test("with no Home yet it says Home is started on the Mac, and how; with Home there it says nothing, so the garden opens", () => {
-    const noHome = { ...fixture(), tendies: [], machines: [{ kind: "here" as const, machine: "local", newHome: { kind: "offered" as const } }] }
+    const noHome = { ...fixture(), tendies: [], machines: [{ kind: "here" as const, machine: "local", newHome: { kind: "offered" as const }, unreached: null }] }
     const unheard = { ...fixture(), tendies: [], machines: [] }
     const shown = phoneWordsFor("phone").homeElsewhere
     expect([homeElsewhereShown(noHome, shown), homeElsewhereShown(unheard, shown), homeElsewhereShown(fixture(), shown)]).toEqual([shown, shown, null])
@@ -117,7 +117,7 @@ describe("a garden read where Home cannot be started", () => {
 })
 
 describe("the screen of a window whose Home is not on its machine", () => {
-  const SHED: MachineEntry = { kind: "here", machine: "the shed", newHome: { kind: "offered" } }
+  const SHED: MachineEntry = { kind: "here", machine: "the shed", newHome: { kind: "offered" }, unreached: null }
   const LOFT_CONNECTED: MachineEntry = { kind: "connected", machine: "the loft" }
   const LOFT_UNHEARD: MachineEntry = { kind: "notConnected", machine: "the loft", lastConnected: null, reach: { kind: "trying" }, redials: true }
   const ATTIC_HEARD: MachineEntry = { kind: "notConnected", machine: "the attic", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true }
@@ -169,6 +169,28 @@ describe("the screen of a window whose Home is not on its machine", () => {
     expect([reading, read]).toEqual([
       { rows: [], none: false, offered: true },
       { rows: [], none: true, offered: true },
+    ])
+  })
+
+  test("with Home on a machine out of reach, Home's listing is not opened: Home's machine rows to try again, the gardens here open, the others are faint, and Move Home here is offered only with a copy kept", () => {
+    const LOFT_DOWN: MachineEntry = { kind: "notConnected", machine: "the loft", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "no route", alerting: true }, redials: true }
+    const gardens = [
+      { id: TendyId.spelled("t-fern"), name: "Fern", role: RoleId.spelled("builder"), stands: "here" },
+      { id: TendyId.spelled("t-moss"), name: "Moss", role: RoleId.spelled("reviewer"), stands: "faint" },
+    ] as const
+    const shedOf = (movable: boolean): MachineEntry => ({ ...SHED, unreached: { on: "the loft", gardens, movable } })
+    const withHome = (machines: readonly MachineEntry[]) => ({ ...fixture(), machines })
+    const knownOf = (machines: readonly MachineEntry[]) => homeKnownOf(withHome(machines))
+    const outOf = (movable: boolean) => {
+      const known = knownOf([shedOf(movable), LOFT_DOWN])
+      if (known.kind !== "unreached") throw new Error(known.kind)
+      const shown = homeOutOf(known, withHome([shedOf(movable), LOFT_DOWN]), READ_NONE, FIXTURE_NOW)
+      return { ...seen(shown), gardens: shown.gardens.map((one) => `${one.name} ${one.stands}`), move: shown.move !== null }
+    }
+    expect([knownOf([shedOf(true), LOFT_DOWN]).kind, knownOf([SHED, LOFT_DOWN]).kind]).toEqual(["unreached", "home"])
+    expect([outOf(true), outOf(false).move]).toEqual([
+      { rows: [["the loft", "notConnected", true]], none: false, offered: false, gardens: ["Fern here", "Moss faint"], move: true },
+      false,
     ])
   })
 

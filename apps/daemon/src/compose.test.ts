@@ -2803,7 +2803,7 @@ describe("the composed daemon and the machines Home links", () => {
     const made = await composedAs({ kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, [])
     const first = await socketOf(made, under)
     await linked(first)
-    await leapedUntil(made.clock, () => newHomeOn(first), (seen) => JSON.stringify(seen) === JSON.stringify({ kind: "here", machine: "local", newHome: { kind: "offered" } }))
+    await leapedUntil(made.clock, () => newHomeOn(first), (seen) => JSON.stringify(seen) === JSON.stringify({ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }))
     await first.stop()
     far.life.abort()
     const kept = await socketOf(await composedAs(outOfReach, under, []), under)
@@ -2844,7 +2844,7 @@ describe("the composed daemon and the machines Home links", () => {
     const again = await daemonOf(await composedAs(UNTOLD, under, untoldReports), under)
     await again.stop()
     expect([kindOfBody(named.body), whyOfBody(named.body), kindOfBody(empty.body), links.body]).toEqual(["refused invalid", "machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none", "done", []])
-    expect(data.machines).toEqual([{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" } }])
+    expect(data.machines).toEqual([{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" }, unreached: null }])
     expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"])
   })
 
@@ -2863,7 +2863,7 @@ describe("the composed daemon and the machines Home links", () => {
     life.abort()
     await daemon.stop()
     expect([roster, links.body, whyOfBody(press.body)]).toEqual([[], [], "devbox is not pressed here: links run from the machine you sit at, and this daemon is devbox's"])
-    expect(data.machines).toEqual([{ kind: "here", machine: "devbox", newHome: { kind: "waiting", machines: ["local"] } }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }])
+    expect(data.machines).toEqual([{ kind: "here", machine: "devbox", newHome: { kind: "waiting", machines: ["local"] }, unreached: null }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }])
     expect(collected.kind === "fault" ? collected.fault.reason : collected).toStartWith("this machine serves no mail.collect over its link")
     expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.startHome is the app's to call, with its own credential")
   })
@@ -3558,8 +3558,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const mended = [await leapedUntil(pair.clock, () => kindsOn(pair.home), (seen) => seen[1] === "connected"), await leapedUntil(pair.clock, () => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
     await pair.stop()
     expect(linked).toEqual([
-      [{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" } }, { kind: "connected", machine: "devbox" }],
-      [{ kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "local" } }, { kind: "connected", machine: "local" }],
+      [{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" }, unreached: null }, { kind: "connected", machine: "devbox" }],
+      [{ kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "local" }, unreached: null }, { kind: "connected", machine: "local" }],
     ])
     expect(cut.map((machines) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" && one.lastConnected !== null]))).toEqual([
       [["here", "local", false], ["notConnected", "devbox", true]],
@@ -5544,7 +5544,7 @@ export default defineToolkit({
     const again = await socketOf(await composedAs(UNTOLD, under, []), under)
     const after = await linesOf(again)
     await again.stop()
-    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local", newHome: { kind: "offered" } }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
+    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
   })
 
   test("Home started on devbox from the dialing daemon's socket runs there, and the dialing daemon's data shows the tree; asked again on either socket for either machine it is refused naming devbox", async () => {
@@ -5771,7 +5771,7 @@ export default defineToolkit({
     await home.stop()
     await pair.stopFar()
     const there = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
-    expect([placed.homesAway, data.homesAway, placed.machines[0], data.machines[0]]).toEqual([there, there, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" } }, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" } }] as never)
+    expect([placed.homesAway, data.homesAway, placed.machines[0], data.machines[0]]).toEqual([there, there, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" }, unreached: null }, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" }, unreached: null }] as never)
   })
 
   const keptCopyOn = async (daemon: Daemon): Promise<Copy | null> => {
@@ -5840,6 +5840,25 @@ export default defineToolkit({
     expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
     const context = asked.asks.find((one) => one.from === root)?.context ?? ""
     expect([aside.includes("said while cut off") && aside.includes("automations"), context.includes(folder), context.includes(placeWordsOf("local"))]).toEqual([true, true, false])
+  })
+
+  test("with the first machine cut off, devbox shows Home unreached: the garden on devbox is here and takes words, the garden on the first machine is faint, and Move Home here is offered", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    const near = await startOn(pair.home, root, "local", "yolo")
+    const there = await startOn(pair.home, root, "devbox", "yolo")
+    await homeIdle(pair.home, root)
+    await cycled(pair)
+    await until(() => keptCopyOn(pair.far()), (copy) => copy?.gardens.some((one) => one.id === there) === true)
+    const reached = homeKnownOf(await dataUntil(pair.far(), (data) => data.tendies.some((one) => one.id === near))).kind
+    await pair.cut()
+    const known = homeKnownOf(await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data, (data) => homeKnownOf(data).kind === "unreached"))
+    const words = "hello Moss, with Home out of reach"
+    const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: there, words, id: sayOf(words), goes: "now", files: [] })
+    const heard = await until(async () => pair.far().program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
+    await pair.stop()
+    const unreached = known.kind === "unreached" ? { on: known.on, gardens: known.gardens.map((one) => [one.id, one.stands]), movable: known.movable } : known.kind
+    expect([reached, unreached, kindOfBody(said.body), heard.includes(words)]).toEqual(["home", { on: "local", gardens: [[there, "here"], [near, "faint"]], movable: true }, "done", true])
   })
 
   test("a machine on an older Tend that serves no copy of Home is sent one once, not on every cycle, until its link connects again", async () => {

@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, json, list, RoleId, SettingId, struct, TendyId, text, whole, type Json } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, json, list, RoleId, SettingId, struct, TendyId, text, whole, type Json, type MachineEntry, type Unreached } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Files } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
@@ -47,7 +47,7 @@ const walkedIn = async <T,>(files: Pick<Files, "kind" | "list">, folder: string,
 
 export type HomeCopyOptions = {
   readonly machine: string
-  readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homes">
+  readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homes" | "root">
   readonly entries: () => readonly RosterEntry[]
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf"> | null
@@ -62,6 +62,7 @@ export type HomeCopy = {
   payloadOf(at: Stamp): Promise<Sent | null>
   keep(input: Json): Promise<string>
   read(): Promise<Copy | null>
+  unreached(others: readonly MachineEntry[]): Unreached | null
   setAside(tendy: TendyId, by: Stamp): Promise<void>
   send(peers: readonly string[], ask: (peer: string, input: Json) => Promise<Json | null>): Promise<void>
 }
@@ -106,9 +107,12 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
 
   const kept = `${options.state}/home-copy.json`
 
+  let holds = false
+
   const read = async (): Promise<Copy | null> => {
     if ((await files.kind(kept)).kind !== "file") return null
     const decoded = decodeWith(copyCodec, JSON.parse(new TextDecoder().decode(await files.read(kept))) as Json)
+    holds = decoded.kind === "decoded"
     return decoded.kind === "decoded" ? decoded.value : null
   }
 
@@ -120,6 +124,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     if (was !== null && (was.revision === copy.revision || above(was.home.at, copy.home.at))) return was.revision
     await files.writeDurable(kept, new TextEncoder().encode(JSON.stringify(copy)))
     await files.flushFolder(options.state)
+    holds = true
     return copy.revision
   }
 
@@ -155,5 +160,15 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     })
   }
 
-  return { keysOf, payloadOf, keep, read, send, setAside }
+  const unreached = (others: readonly MachineEntry[]): Unreached | null => {
+    const listed = options.entries()
+    const home = roster.root()
+    const on = listed.find((one) => one.id === home)?.machine ?? machine
+    const entry = others.find((one) => one.machine === on)
+    if (entry?.kind !== "notConnected" || entry.reach.kind === "trying") return null
+    const gardens = listed.filter((one) => one.parent === home).map((one) => ({ id: one.id, name: one.name, role: one.role, stands: one.machine === machine ? ("here" as const) : ("faint" as const) }))
+    return { on, gardens, movable: holds }
+  }
+
+  return { keysOf, payloadOf, keep, read, unreached, send, setAside }
 }

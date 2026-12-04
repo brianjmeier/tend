@@ -1,9 +1,10 @@
 import { useState } from "react"
 
-import type { Client } from "../../../packages/client/src/index"
+import type { Client, Refused, Waits } from "../../../packages/client/src/index"
+import type { Answer, TendyId } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { machineWords, secretWords } from "../../../packages/view/src/machines"
-import { homeOutOf, outSettling, type HomeOut } from "../../../packages/view/src/set-up"
+import { homeOutOf, outSettling, type HomeOut, type OutGarden } from "../../../packages/view/src/set-up"
 import type { Every } from "./conversation/transcript"
 import { MachinesSection, SettingsFrame } from "./descriptions/drawn"
 import { cx, Icon } from "./kit/icons"
@@ -20,7 +21,36 @@ const READY: Pressed = { kind: "ready" }
 
 export type OutSettings = { readonly viewer: ViewerClock; readonly scroll: Scroll }
 
-function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
+function OutGardens({ gardens, onOpen }: { readonly gardens: readonly OutGarden[]; readonly onOpen: (tendy: TendyId) => void }) {
+  return (
+    <div className="flex flex-col overflow-hidden rounded-card border border-line bg-card">
+      {gardens.map((garden) =>
+        garden.stands === "here" ? (
+          <button key={garden.id} type="button" data-out-garden={garden.id} data-stands="here" className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] text-left last:border-b-0 hover:bg-hover" onClick={() => onOpen(garden.id)}>
+            <span className="flex text-muted" aria-hidden="true">
+              <Icon name="users" size={14} />
+            </span>
+            <span className="min-w-0 flex-1 break-words text-ui text-ink">{garden.name}</span>
+            <span className="flex-none text-meta text-muted">{garden.role}</span>
+            <span className="flex text-muted" aria-hidden="true">
+              <Icon name="chevron_r" size={14} />
+            </span>
+          </button>
+        ) : (
+          <div key={garden.id} data-out-garden={garden.id} data-stands="faint" className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] text-faint opacity-60 last:border-b-0">
+            <span className="flex" aria-hidden="true">
+              <Icon name="users" size={14} />
+            </span>
+            <span className="min-w-0 flex-1 break-words text-ui">{garden.name}</span>
+            <span className="flex-none text-meta">{garden.role}</span>
+          </div>
+        ),
+      )}
+    </div>
+  )
+}
+
+function OutRows({ client, data, out, now, every, onSettings, onSetUp, onOpen }: {
   readonly client: Client
   readonly data: Data
   readonly out: HomeOut
@@ -28,18 +58,21 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
   readonly every: Every
   readonly onSettings: () => void
   readonly onSetUp: () => void
+  readonly onOpen: (tendy: TendyId) => void
 }) {
   const links = useMachineLinks(client.call, every, JSON.stringify(data.machines), (heard) => outSettling(out, data, heard, now))
   const [pressed, setPressed] = useState<Pressed>(READY)
   const shown = homeOutOf(out, data, links.seen, now)
-  const retry = async (machine: string): Promise<void> => {
+  const pressing = async (call: () => Promise<Answer | Refused | Waits>): Promise<void> => {
     setPressed({ kind: "busy" })
-    const why = noticeOf(await client.call("machines.press", { machine, verb: "restart" }))
+    const why = noticeOf(await call())
     await links.read()
     setPressed(why === null ? READY : { kind: "refused", why })
   }
+  const retry = (machine: string): Promise<void> => pressing(() => client.call("machines.press", { machine, verb: "restart" }))
+  const moveHere = (): Promise<void> => pressing(() => client.call("tendies.claimHome", {}))
   return (
-    <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-home-out={out.kind} data-new-home={shown.again === null ? "waits" : "offered"}>
+    <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-home-out={out.kind} data-new-home={shown.again === null ? "waits" : "offered"} data-move-here={shown.move === null ? "none" : "offered"}>
       <section aria-labelledby="home-out-title" className="flex w-full max-w-[460px] flex-col gap-4 px-6">
         <h1 id="home-out-title" className="m-0 text-pane-title font-semibold">
           {shown.title}
@@ -70,6 +103,15 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
             ))}
           </div>
         )}
+        {shown.gardens.length === 0 ? null : <OutGardens gardens={shown.gardens} onOpen={onOpen} />}
+        {shown.move === null ? null : (
+          <div className="flex flex-col items-start gap-2">
+            <button type="button" className={pressClass("primary")} disabled={pressed.kind === "busy"} onClick={() => void moveHere()}>
+              <Icon name="home" size={14} />
+              {shown.move}
+            </button>
+          </div>
+        )}
         {pressed.kind === "refused" ? (
           <p role="alert" className="m-0 text-meta text-red">
             {pressed.why}
@@ -96,7 +138,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
 
 type Shows = "rows" | "settings"
 
-export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp }: {
+export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp, onOpen }: {
   readonly client: Client
   readonly data: Data
   readonly out: HomeOut
@@ -104,6 +146,7 @@ export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp
   readonly every: Every
   readonly settings: OutSettings
   readonly onSetUp: () => void
+  readonly onOpen: (tendy: TendyId) => void
 }) {
   const [shows, setShows] = useState<Shows>("rows")
   if (shows === "settings")
@@ -131,5 +174,5 @@ export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp
         </div>
       </ScrollContext.Provider>
     )
-  return <OutRows client={client} data={data} out={out} now={now} every={every} onSettings={() => setShows("settings")} onSetUp={onSetUp} />
+  return <OutRows client={client} data={data} out={out} now={now} every={every} onSettings={() => setShows("settings")} onSetUp={onSetUp} onOpen={onOpen} />
 }

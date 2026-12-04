@@ -22,7 +22,7 @@ const trying: MachineEntry = { kind: "notConnected", machine: "devbox", lastConn
 const signIn: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: false }, redials: true }
 const back: MachineEntry = { kind: "connected", machine: "devbox" }
 const stopped: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: SINCE, reach: { kind: "stopped", at: SINCE }, redials: false }
-const HERE: MachineEntry = { kind: "here", machine: "local", newHome: { kind: "offered" } }
+const HERE: MachineEntry = { kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }
 
 type Pressed = { readonly procedure: string; readonly input: Json }
 

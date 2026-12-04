@@ -607,7 +607,7 @@ describe("the garden shell on the daemon's data", () => {
   test("with Home on devbox and the link to devbox down, every read about Home refused as the daemon refuses it, the window still opens on Home's board", async () => {
     const down = () => failed(503, "machine", "the link to devbox is down, so it got no answer")
     const data = fixture()
-    const homeOnDevbox: Data = { ...data, tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "connected", machine: "devbox" }] }
+    const homeOnDevbox: Data = { ...data, tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "connected", machine: "devbox" }] }
     mounted({ stream: [homeOnDevbox], script: { "boards.page": down, "tendies.transcript": down, "settings.list": down, "tendies.picks": down } })
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
@@ -1321,10 +1321,10 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   describe("the first page, on the machine you sit at before Home is started", () => {
-    const ALONE: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }] }
-    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "connected", machine: "devbox" }] }
-    const STUDIO_DOWN: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
-    const STUDIO_UP: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "connected", machine: "studio" }] }
+    const ALONE: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }] }
+    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "connected", machine: "devbox" }] }
+    const STUDIO_DOWN: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
+    const STUDIO_UP: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "connected", machine: "studio" }] }
     const MISSING = "~/.ssh/config is not there, so no ssh hosts are offered."
     const DOWN = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
     const question = () => body().findByRole("heading", { name: "Where should Home run?" })
@@ -1342,7 +1342,7 @@ describe("the garden shell on the daemon's data", () => {
     const LOFT_UNHEARD = { kind: "notConnected", machine: "the loft", lastConnected: null, reach: { kind: "trying" }, redials: true } as const
     const WAITS_ON_LOFT = { kind: "waiting", machines: ["the loft"] } as const
     const OFFERED = { kind: "offered" } as const
-    const awayTo = (loft: Data["machines"][number], newHome: NewHome): Data => ({ ...ALONE, machines: [{ kind: "here", machine: "local", newHome }, loft], homesAway: [{ home: FERN_AWAY, to: { kind: "machine", machine: "the loft" } }] })
+    const awayTo = (loft: Data["machines"][number], newHome: NewHome): Data => ({ ...ALONE, machines: [{ kind: "here", machine: "local", newHome, unreached: null }, loft], homesAway: [{ home: FERN_AWAY, to: { kind: "machine", machine: "the loft" } }] })
     const outPress = (name: string) => body().getByRole("button", { name })
     const LINKS_READ: Script = { ...NO_TRANSCRIPT, "machines.links": () => answered([]) }
 
@@ -1365,7 +1365,7 @@ describe("the garden shell on the daemon's data", () => {
 
     const LOFT_EMPTY = { kind: "connected", machine: "the loft" } as const
     const HOME_SHOWN = fixture().tendies.find((one) => one.parent === null)!.id
-    const homeShown = (away: TendyId): Data => ({ ...fixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" } }, LOFT_EMPTY], homesAway: [{ home: away, to: { kind: "machine", machine: "the loft" } }] })
+    const homeShown = (away: TendyId): Data => ({ ...fixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" }, unreached: null }, LOFT_EMPTY], homesAway: [{ home: away, to: { kind: "machine", machine: "the loft" } }] })
     const homeBack = (): Data => homeShown(HOME_SHOWN)
     const homeNew = (): Data => homeShown(FERN_AWAY)
 
@@ -1952,7 +1952,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   const EMBER = TendyId.spelled("t-ember")
   const STARTED = { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) }
   const LAST = "last heard 5m ago"
-  const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox", newHome: { kind: "offered" } }, { kind: "connected", machine: "local" }] })
+  const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox", newHome: { kind: "offered" }, unreached: null }, { kind: "connected", machine: "local" }] })
   const spawnOnHome = async (): Promise<HTMLElement> => {
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
@@ -1971,7 +1971,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   }
 
   test("with one machine the dialog offers no choice of where, and starts on the parent's machine", async () => {
-    const { client } = mounted({ script: STARTED, stream: [{ ...fixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }] }] })
+    const { client } = mounted({ script: STARTED, stream: [{ ...fixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }] }] })
     const dialog = await spawnOnHome()
     expect(within(dialog).queryByText("Machine")).toBeNull()
     await startWith(dialog)
@@ -2101,7 +2101,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("the main window tells the system once when a machine crosses into out of reach and once when it is back; a window of one board tells nothing", async () => {
-    const away = (alerting: boolean): Data => ({ ...linkDownFixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting }, redials: true }] })
+    const away = (alerting: boolean): Data => ({ ...linkDownFixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting }, redials: true }] })
     const main = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await main.show(away(false))
@@ -2510,11 +2510,41 @@ describe("the frame round the gardens", () => {
     const far: Data = {
       ...data,
       tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)),
-      machines: [{ kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "devbox" } }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }],
+      machines: [{ kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "devbox" }, unreached: null }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }],
     }
     const { client } = mounted({ stream: [far], script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
     fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     expect(document.querySelector("[data-home-out]")).toBeNull()
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+    const box = (await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+  })
+
+  test("with Home out of reach, Home's machine rows to try again, the garden here opens and takes words, the other is faint and does not open, and Move Home here claims Home", async () => {
+    const data = fixture()
+    const home = data.tendies.find((one) => one.parent === null)!
+    const gardens = data.tendies.filter((one) => one.parent === home.id).map((one) => ({ id: one.id, name: one.name, role: one.role, stands: one.id === MOSS ? ("here" as const) : ("faint" as const) }))
+    const away: Data = {
+      ...data,
+      machines: [
+        { kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "local" }, unreached: { on: "local", gardens, movable: true } },
+        { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "no route", alerting: true }, redials: true },
+      ],
+    }
+    const { client } = mounted({ stream: [away], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([]), "tendies.say": () => answered({ kind: "done", done: { delivered: true } }), "tendies.claimHome": () => answered({ kind: "done", done: { claimed: "devbox" } }) } })
+    const out = await outSeen()
+    const screen = document.querySelector<HTMLElement>("[data-home-out]")!
+    const stands = [...screen.querySelectorAll<HTMLElement>("[data-out-garden]")].map((one) => [one.dataset.outGarden, one.dataset.stands, one.tagName])
+    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Move Home here" })))
+    expect([out, screen.dataset.moveHere, stands, callsTo(client, "tendies.claimHome")]).toEqual([
+      { out: "unreached", newHome: "waits", rows: [["local", "notConnected"]] },
+      "offered",
+      [["t-moss", "here", "BUTTON"], ["t-fern", "faint", "DIV"]],
+      [{}],
+    ])
+    fireEvent.click(screen.querySelector<HTMLElement>('[data-out-garden="t-moss"]')!)
     fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
     const box = (await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
@@ -4773,7 +4803,7 @@ describe("the top strip of every page the desktop window shows", () => {
     expect([top.dataset.tauriDragRegion, top.className.includes("var(--lights-down"), top.contains(page), (top.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0]).toEqual(["deep", true, false, true])
   }
   const NO_HOME: Data = { ...fixture(), tendies: [] }
-  const ALONE: Data = { ...NO_HOME, machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }] }
+  const ALONE: Data = { ...NO_HOME, machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }] }
   const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
   const differing: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => ({ kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }), restart: async () => {} }
 

@@ -1,5 +1,6 @@
 import { at, droppedSince, filledSince, flag, isRecord, list, nullable, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { BuildId } from "./health"
+import { RoleId, TendyId } from "./ids"
 import { DIALING_MACHINE } from "./garden-home"
 import { linkState, type LinkState } from "./state"
 
@@ -44,20 +45,26 @@ export const machineReach = union<MachineReach>({ trying: {}, down: { since: at,
 
 export type NewHome = { readonly kind: "offered" } | { readonly kind: "waiting"; readonly machines: readonly string[] } | { readonly kind: "runs"; readonly machine: string }
 
+export type UnreachedGarden = { readonly id: TendyId; readonly name: string; readonly role: RoleId; readonly stands: "here" | "faint" }
+
+export type Unreached = { readonly on: string; readonly gardens: readonly UnreachedGarden[]; readonly movable: boolean }
+
+const unreached = struct<Unreached>({ on: text, gardens: list(struct<UnreachedGarden>({ id: TendyId, name: text, role: RoleId, stands: words<"here" | "faint">(["here", "faint"]) })), movable: flag })
+
 export type MachineEntry =
-  | { readonly kind: "here"; readonly machine: string; readonly newHome: NewHome }
+  | { readonly kind: "here"; readonly machine: string; readonly newHome: NewHome; readonly unreached: Unreached | null }
   | { readonly kind: "connected"; readonly machine: string }
   | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null; readonly reach: MachineReach; readonly redials: boolean }
 
 const entryShape = union<MachineEntry>({
-  here: { machine: text, newHome: union<NewHome>({ offered: {}, waiting: { machines: list(text) }, runs: { machine: text } }) },
+  here: { machine: text, newHome: union<NewHome>({ offered: {}, waiting: { machines: list(text) }, runs: { machine: text } }), unreached: nullable(unreached) },
   connected: { machine: text },
   notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag },
 })
 
 export const NEW_HOME_UNSAID: NewHome = { kind: "waiting", machines: [] }
 
-const hereBeforeNewHome = filledSince({ newHome: NEW_HOME_UNSAID }, entryShape)
+const hereBeforeNewHome = filledSince({ newHome: NEW_HOME_UNSAID, unreached: null }, entryShape)
 
 export const machineEntry: Decoder<MachineEntry> = droppedSince(["listed"], {
   decode: (value, where, refuse) => (isRecord(value) && value["kind"] === "here" ? hereBeforeNewHome : entryShape).decode(value, where, refuse),

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { RoleId, TendyId, type Json } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, type Json, type MachineEntry, type MachineReach, type Unreached } from "../../../../packages/protocol/src/index"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
-import type { Files } from "../../../../packages/world/src/index"
+import type { Files, MachineId } from "../../../../packages/world/src/index"
 import { openWriter } from "../state/index"
 import { homeCopy, type Copy } from "./home-copy"
 
@@ -20,7 +21,7 @@ const benchOn = async (files: Files) => {
   const world = fakeWorld(FAKE_START)
   const opened = await openWriter({ ...world.world, files }, STATE, "the copy bench")
   if (opened.kind !== "opened") throw new Error("the copy bench did not open")
-  const copy = homeCopy({ machine: "the loft", roster: { homeMoving: () => null, homeHeld: () => null, homes: () => ({}) }, entries: () => [], writer: opened.writer, asks: () => null, files, conversations: "/loft/tend/conversations", state: STATE, secrets: () => [] })
+  const copy = homeCopy({ machine: "the loft", roster: { homeMoving: () => null, homeHeld: () => null, homes: () => ({}), root: () => null }, entries: () => [], writer: opened.writer, asks: () => null, files, conversations: "/loft/tend/conversations", state: STATE, secrets: () => [] })
   return { copy, writer: opened.writer }
 }
 
@@ -84,6 +85,27 @@ test("what is set aside stays under the folder for set-aside conversations, what
   const { copy } = await benchOn(writesCounted(world.files, written))
   await copy.setAside(FERN, { epoch: 1, by: "../../../out", generation: 4 })
   expect([written.length, written.every((path) => path.startsWith(`${STATE}/home-aside/`) && !path.includes(".."))]).toEqual([2, true])
+})
+
+test("Home on a machine that is down is unreached here, its gardens on this machine here and the others faint, and Move Home here is offered once a copy is kept; a machine still dialing, a connected one, or Home here is not unreached", async () => {
+  const world = fakeWorld(FAKE_START)
+  const opened = await openWriter({ ...world.world, files: world.files }, STATE, "the reach bench")
+  if (opened.kind !== "opened") throw new Error("the reach bench did not open")
+  const entryOf = (id: string, name: string, parent: TendyId | null, machine: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: RoleId.spelled("builder"), parent, machine: machine as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null })
+  const benchWith = (homeOn: string) => homeCopy({ machine: "the loft", roster: { homeMoving: () => null, homeHeld: () => null, homes: () => ({}), root: () => FERN }, entries: () => [entryOf("t-fern", "Fern", null, homeOn), entryOf("t-moss", "Moss", FERN, "the loft"), entryOf("t-sorrel", "Sorrel", FERN, "the shed")], writer: opened.writer, asks: () => null, files: world.files, conversations: "/loft/tend/conversations", state: STATE, secrets: () => [] })
+  const shedIs = (reach: MachineReach): readonly MachineEntry[] => [{ kind: "notConnected", machine: "the shed", lastConnected: null, reach, redials: true }]
+  const DOWN: MachineReach = { kind: "down", since: new Date(FAKE_START).toISOString(), cause: "no route", alerting: false }
+  const seen = (unreached: Unreached | null) => (unreached === null ? null : { on: unreached.on, gardens: unreached.gardens.map((one) => `${one.name} ${one.stands}`), movable: unreached.movable })
+  const copy = benchWith("the shed")
+  const before = seen(copy.unreached(shedIs(DOWN)))
+  await copy.keep(copyAt("r1", "hello", 0) as unknown as Json)
+  const kept = seen(copy.unreached(shedIs(DOWN)))
+  const others = [copy.unreached(shedIs({ kind: "trying" })), copy.unreached([{ kind: "connected", machine: "the shed" }]), benchWith("the loft").unreached(shedIs(DOWN))]
+  expect([before, kept, others]).toEqual([
+    { on: "the shed", gardens: ["Moss here", "Sorrel faint"], movable: false },
+    { on: "the shed", gardens: ["Moss here", "Sorrel faint"], movable: true },
+    [null, null, null],
+  ])
 })
 
 test("a copy from an older claim that arrives after a newer one is not kept over it", async () => {

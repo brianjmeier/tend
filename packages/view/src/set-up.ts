@@ -1,11 +1,13 @@
-import { DIALING_MACHINE, NEW_HOME_UNSAID, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, NEW_HOME_UNSAID, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts, type Unreached, roleNameOf, type TendyId } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 import { ladderMaps } from "./safety-setup"
 
-export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo; readonly newHome: NewHome }
+export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo; readonly newHome: NewHome } | ({ readonly kind: "unreached" } & Unreached)
 
 const newHomeOf = (data: Data): NewHome => data.machines.flatMap((one) => (one.kind === "here" ? [one.newHome] : []))[0] ?? NEW_HOME_UNSAID
+
+const unreachedOf = (data: Data): Unreached | null => data.machines.flatMap((one) => (one.kind === "here" && one.unreached !== null ? [one.unreached] : []))[0] ?? null
 
 export const homeKnownOf = (data: Data): HomeKnown => {
   const home = homeOf(data)
@@ -16,15 +18,19 @@ export const homeKnownOf = (data: Data): HomeKnown => {
   return dialing ? { kind: "place" } : { kind: "unheard" }
 }
 
-export type HomeOut = Extract<HomeKnown, { readonly kind: "away" | "unheard" }>
+export type HomeOut = Extract<HomeKnown, { readonly kind: "away" | "unheard" | "unreached" }>
 
 export type HomeStage = LinkStage | { readonly kind: "holdsNoHome" }
 
 export type OutRow = { readonly machine: string; readonly stage: HomeStage; readonly words: string; readonly retry: string | null }
 
-export type HomeOutShown = { readonly title: string; readonly rows: readonly OutRow[]; readonly none: string | null; readonly settings: string; readonly again: string | null }
+export type OutGarden = { readonly id: TendyId; readonly name: string; readonly role: string; readonly stands: "here" | "faint" }
+
+export type HomeOutShown = { readonly title: string; readonly rows: readonly OutRow[]; readonly none: string | null; readonly settings: string; readonly again: string | null; readonly gardens: readonly OutGarden[]; readonly move: string | null }
 
 const START_ANEW = "Start a new, empty Home"
+
+const MOVE_HERE = "Move Home here"
 
 const NONE_LINKED_HERE = "No machine is linked to this one."
 
@@ -34,12 +40,18 @@ const opening = (words: string): string => `${words.slice(0, 1).toUpperCase()}${
 
 const outTitle = (out: HomeOut): string => {
   if (out.kind === "unheard") return "This machine has not heard from Home yet."
+  if (out.kind === "unreached") return `Home runs on ${placeWordsOf(out.on)}, which cannot be reached.`
   return out.to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(out.to.machine)}.` : "Home was moved from this machine."
+}
+
+const namedOf = (out: HomeOut): readonly string[] => {
+  if (out.kind === "unreached") return [out.on]
+  return out.kind === "away" && out.to.kind === "machine" ? [out.to.machine] : []
 }
 
 const outCandidates = (out: HomeOut, data: Data, links: readonly MachineLink[]): readonly string[] => {
   const linked = [...data.machines.filter((one) => one.kind !== "here").map((one) => one.machine), ...links.map((one) => one.machine)]
-  const named = out.kind === "away" && out.to.kind === "machine" ? [out.to.machine] : []
+  const named = namedOf(out)
   return [...new Set([...named, ...linked])]
 }
 
@@ -73,7 +85,9 @@ export const homeOutOf = (out: HomeOut, data: Data, read: LinksRead, now: number
   const rows = outCandidates(out, data, links).map((machine) => outRowOf(out, machine, data, links, now))
   const none = read.kind === "read" && rows.length === 0 ? NONE_LINKED_HERE : null
   const offered = out.kind === "away" && out.newHome.kind === "offered"
-  return { title: outTitle(out), rows, none, settings: "Machine settings", again: offered ? START_ANEW : null }
+  const gardens = out.kind === "unreached" ? out.gardens.map((one) => ({ id: one.id, name: one.name, role: roleNameOf(one.role), stands: one.stands })) : []
+  const move = out.kind === "unreached" && out.movable ? MOVE_HERE : null
+  return { title: outTitle(out), rows, none, settings: "Machine settings", again: offered ? START_ANEW : null, gardens, move }
 }
 
 export const outSettling = (out: HomeOut, data: Data, links: readonly MachineLink[], now: number): boolean =>

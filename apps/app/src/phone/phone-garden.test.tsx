@@ -250,7 +250,7 @@ describe("the garden through the phone's door", () => {
 
 describe("a daemon with no Home, through the phone's door", () => {
   test("says Home is started on the computer and how, never the computer's set-up, and opens the garden by itself once Home is there", async () => {
-    const noHome: Data = { ...fixture(), tendies: [], asks: [], waiting: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }] }
+    const noHome: Data = { ...fixture(), tendies: [], asks: [], waiting: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }] }
     const client = mountedOnPhone(noHome)
     await waitFor(() => expect(body().getByRole("heading", { name: "Home is not started on the computer yet" })).toBeDefined())
     expect([body().getByText("Start it there: open Tend on the computer and press “Start Home here”. This phone opens the garden by itself once Home is there.").tagName, body().queryByText("Where should Home run?")]).toEqual(["P", null])
@@ -273,7 +273,7 @@ const withPlanPress = (data: Data): Data => ({
 const devboxAway = (data: Data): Data => ({
   ...data,
   machines: [
-    { kind: "here", machine: "local", newHome: { kind: "offered" } },
+    { kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null },
     { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:00:00.000Z", reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting: true }, redials: true },
   ],
 })

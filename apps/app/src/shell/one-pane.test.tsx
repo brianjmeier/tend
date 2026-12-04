@@ -214,7 +214,7 @@ describe("the app's edges on a touch screen", () => {
   const DEVBOX_AWAY: Data = {
     ...fixture(),
     machines: [
-      { kind: "here", machine: "local", newHome: { kind: "offered" } },
+      { kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null },
       { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:00:00.000Z", reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting: true }, redials: true },
     ],
   }

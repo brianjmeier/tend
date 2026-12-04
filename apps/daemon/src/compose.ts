@@ -361,7 +361,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const instance = world.ids.mint()
   const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
-  const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch, newHome: () => roster.newHome() })
+  const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch, newHome: () => roster.newHome(), unreached: () => null })
   const machineSigning = machineSignIns({ signing: signIns({ processes: world.processes, clock: world.clock, scope: runtime.scope("programs"), report, key: () => unguessable(world), home: world.env.var("HOME") }), link: machines.link, reaches: machines.reaches, env: () => onDaemon(world.env.vars()) })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const made: Made = { world, homes: `${under}/homes` }
@@ -578,6 +578,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   asking = asks
   homeGate = homeWritesGate(roster, machine)
   const copy = homeCopy({ machine, roster, entries: () => [...roster.roster().entries, ...farEntries()], writer, asks: () => asking, files: world.files, conversations: `${under}/conversations`, state, secrets: () => settings.secretsGiven() })
+  await copy.read()
   const moves = homeMoves({ machine, roster, copy, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
