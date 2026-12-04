@@ -1818,6 +1818,10 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", STAND_IN, NONE, world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: settings, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    for (const name of ["first", "work"]) {
+      await mkdir(`${under}/homes/stand-in/${name}`, { recursive: true })
+      await writeFile(`${under}/homes/stand-in/${name}/.credentials.json`, "{}")
+    }
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }, MODELED_LADDERS)
   }

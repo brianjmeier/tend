@@ -63,6 +63,7 @@ const listing = (world: World, programs: readonly Program[], listed: readonly Pr
       owed.push({ tendy, why, folder })
     },
     answer: (tendy) => answers.get(tendy) ?? "all",
+    noSignIn: async () => null,
   })
   return { runtime, kept, seen, reported, handed, owed, answers }
 }
@@ -387,7 +388,7 @@ describe("runs", () => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
-    }, fresh: async (tendy, why, folder) => { owed.push({ tendy, why, folder }) }, answer: () => "all" })
+    }, fresh: async (tendy, why, folder) => { owed.push({ tendy, why, folder }) }, answer: () => "all", noSignIn: async () => null })
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "new" })
     await settle(() => kept.live(BUILDER)?.token !== null)
     const before = kept.live(BUILDER)!
@@ -590,7 +591,7 @@ describe("runs", () => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
-    }, fresh: async () => {}, answer: () => "all" })
+    }, fresh: async () => {}, answer: () => "all", noSignIn: async () => null })
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: { ...STAND_IN, program: ProgramName.spelled("sleeper") }, home: { ...STAND_IN, program: ProgramName.spelled("sleeper") }, resume: null, history: "new" })
     const pgid = groups[0]!.id.pgid
     const aliveBefore = (() => {

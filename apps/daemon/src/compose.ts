@@ -54,7 +54,7 @@ import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
-import { ANYTHING, cardsInOrder, isAccounts, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
+import { accountOf, ANYTHING, cardsInOrder, isAccounts, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { signIns } from "./models/sign-in"
 import { recents } from "./models/recents"
@@ -424,6 +424,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
     answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
+    noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
   })
   await steps.next("the Tendies")
   const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })

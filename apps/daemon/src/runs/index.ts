@@ -24,6 +24,7 @@ export type RunsOptions = {
   readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits, on: Route) => void
   readonly fresh: (tendy: TendyId, why: HandOffWhy, folder: string) => Promise<void>
   readonly answer: (tendy: TendyId) => ProgramTools
+  readonly noSignIn: (route: Route) => Promise<string | null>
 }
 
 export type Holding = { readonly token: ResumeToken; readonly program: ProgramName }
@@ -196,6 +197,8 @@ export const runs = (options: RunsOptions): Runs => {
     if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
     const program = programFor(tendy, to)
     if (typeof program === "string") return { kind: "refused", why: program }
+    const unsigned = await options.noSignIn(to)
+    if (unsigned !== null) return { kind: "refused", why: unsigned }
     const going: Continuing =
       handover.kind === "written"
         ? { kind: "fresh", why: { kind: "written", from: was.plan.route.program, to: to.program, words: handover.words } }

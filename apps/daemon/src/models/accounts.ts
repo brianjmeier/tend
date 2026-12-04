@@ -17,7 +17,7 @@ export type AccountsOptions = {
   readonly homes: string
   readonly programs: () => readonly ProgramEntry[]
   readonly adapters: Adapters
-  readonly models: Pick<Models, "accounts" | "addAccount" | "removeAccount" | "schedule" | "marksOf" | "signedIn">
+  readonly models: Pick<Models, "accounts" | "addAccount" | "removeAccount" | "schedule" | "marksOf" | "signedIn" | "mark">
   readonly scope: DaemonScope
   readonly report: Report
   readonly key: () => string
@@ -32,6 +32,7 @@ export type Accounts = {
   finishSignIn(key: string, code: string): Promise<Signing<SignInStanding>>
   signInStatus(key: string): Signing<SignInStanding>
   cancelSignIn(key: string): Promise<Signing<SignInStanding>>
+  noSignIn(account: Account): Promise<string | null>
 }
 
 const ACCOUNT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
@@ -160,6 +161,16 @@ export const accounts = (options: AccountsOptions): Accounts => {
     return signing.begin({ program, shown, account, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, pages: { kind: "any" }, signedIn: () => models.signedIn({ program, credential }) })
   }
 
+  const noSignIn = async (account: Account): Promise<string | null> => {
+    const entry = entryOf(account.program)
+    const credential = account.credential
+    if (entry === null || credential.kind !== "home") return null
+    const takes = takesOf(entry)
+    if (takes.kind !== "home" || (await stateOf(accountHome(homes, account.program, credential.name), takes.home)) !== "signedOut") return null
+    await models.mark(account, { kind: "signed-out" })
+    return `the account ${credential.name} holds no sign-in, so sign in to it again`
+  }
+
   return {
     list: () => Promise.all(programs().map(listOne)),
     add,
@@ -169,5 +180,6 @@ export const accounts = (options: AccountsOptions): Accounts => {
     finishSignIn: signing.complete,
     signInStatus: signing.status,
     cancelSignIn: signing.cancel,
+    noSignIn,
   }
 }
