@@ -179,20 +179,40 @@ const onceOnly = (program: FakeProgram): FakeProgram => {
   }
 }
 
-const inHeldFolders = (program: FakeProgram, trees: Worktrees, files: Files, repo: FakeRepo): FakeProgram => ({
+const inFolders = (program: FakeProgram, files: Files): FakeProgram => ({
   ...program,
-  launch: async (plan, signal) => {
-    const held = await trees.held()
-    const there = (held.kind === "held" && held.held.some((one) => one.worktree.at === plan.cwd)) || repo.reading(plan.cwd) !== null || (await files.kind(plan.cwd)).kind === "folder"
-    return plan.cwd.startsWith(`${TREES}/`) && !there ? { kind: "invalid", why: "ENOENT: no such file or directory, posix_spawn '/bin/stand-in'" } : program.launch(plan, signal)
-  },
+  launch: async (plan, signal) => (plan.cwd.startsWith(`${TREES}/`) && (await files.kind(plan.cwd)).kind !== "folder" ? { kind: "invalid", why: "ENOENT: no such file or directory, posix_spawn '/bin/stand-in'" } : program.launch(plan, signal)),
 })
 
-const launchesOf = (launches: Setup["launches"], program: FakeProgram, trees: Worktrees, files: Files, repo: FakeRepo): FakeProgram => {
+const launchesOf = (launches: Setup["launches"], program: FakeProgram, files: Files): FakeProgram => {
   if (launches === "none") return refusing(program)
-  if (launches === "where-held") return inHeldFolders(program, trees, files, repo)
+  if (launches === "where-held") return inFolders(program, files)
   return launches === "first" ? onceOnly(program) : program
 }
+
+const foldered = (repo: FakeRepo, files: Files): FakeRepo => ({
+  ...repo,
+  addWorktree: async (dir, branch, at, from) => {
+    const added = await repo.addWorktree(dir, branch, at, from)
+    if (added.kind === "added") await files.createDirAll(at)
+    return added
+  },
+  removeWorktree: async (at) => {
+    const removed = await repo.removeWorktree(at)
+    if (removed.kind === "removed") await files.remove(at)
+    return removed
+  },
+  read: async (dir, at, signal) => {
+    const read = await repo.read(dir, at, signal)
+    if (read.kind === "placed") await files.createDirAll(at)
+    return read
+  },
+  unread: async (at, signal) => {
+    const unread = await repo.unread(at, signal)
+    if (unread.kind === "unread") await files.remove(at)
+    return unread
+  },
+})
 
 const unnamed = (program: FakeProgram, silent: (plan: LaunchPlan) => boolean): FakeProgram => ({
   ...program,
@@ -279,9 +299,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const reading = Promise.withResolvers<void>()
   const reads = setup.forksRead === "when-released" ? readsLate(named, reading.promise) : named
   const folders: Files = setup.folders === "made" ? fake.world.files : { ...fake.world.files, createDirAll: async () => { throw new Error("the disk is full") } }
-  const trees = worktrees(setup.repo, folders, TREES)
+  const trees = worktrees(foldered(setup.repo, fake.world.files), folders, TREES)
   if ("kind" in trees) throw new Error(trees.why)
-  const program: Program = launchesOf(setup.launches, reads, trees, fake.world.files, setup.registry.role(BUILDER)?.worksIn.kind === "reading" ? setup.repo : fakeRepo())
+  const program: Program = launchesOf(setup.launches, reads, fake.world.files)
   const runtime = createDaemonRuntime()
   const own = await stateWriter(fake.world)
   let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
@@ -4823,6 +4843,28 @@ describe("a turn cut off by a restart", () => {
     const seen = [gone, revived, await heldOwners(again), recordOf(again, tendy).worktree, again.program.launches().map((plan) => plan.cwd), texts(again)]
     await again.stop()
     expect(seen).toEqual([[], { kind: "revived" }, [tendy], at, [at], [CONTINUED]])
+  })
+
+  test("a cut Tendy whose worktree folder was removed by hand while still listed is checked out again where it was, launched and told once to continue", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const first = await bench(fake, setup)
+    choose(setup, first.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    const at = String(recordOf(first, tendy).worktree)
+    choose(setup, tendy, REMOTE)
+    first.program.play(HELPER_HELD)
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
+    await first.stop()
+    await fake.world.files.remove(at)
+    const again = await bench(fake, setup)
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const revived = await again.roster.revive(tendy)
+    await until(() => again.roster.state(tendy).kind === "idle")
+    const seen = [revived, await heldOwners(again), (await fake.world.files.kind(at)).kind, again.program.launches().map((plan) => plan.cwd), texts(again)]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "revived" }, [tendy], "folder", [at], [CONTINUED]])
   })
 
   const NOT_CHECKED_OUT = (name: string): string => `${name}'s worktree is no longer checked out, and Tend could not check it out again: `
