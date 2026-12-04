@@ -27,3 +27,13 @@ model, which is a trial of an agent text and not a test.
 **How it is proved**
 
 The file run alone, timed, three times.
+
+## Comments
+
+- 4 Dec, the 0.1.53 landing: it calls no model; `home-rule.ts` imports
+  nothing. Alone in a cloud container, the case "every order of events
+  after the first five events of finding 1" (4,024,540 orders over 380,917
+  states to depth 6) took 4.0, 4.5 and 4.3 s on the landing head and 4.4,
+  4.4 and 4.2 s on main, with the same code. In the whole suite it took
+  5.3 s and failed Bun's 5 s limit. That one case, not the file, is what
+  to make fast.
