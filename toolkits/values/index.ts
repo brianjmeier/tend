@@ -1,6 +1,5 @@
 import { actsFor, askedOn, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, struct, text, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View, type AskedFar } from "tend"
 
-export { FAR_READ_MS } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -271,7 +270,6 @@ const readHere = async (tend: Tend, name: string, gardens: readonly TendyId[]): 
   })
 }
 
-const askedOnFor = (tend: Tend, name: string, machine: string, gardens: readonly TendyId[]): Promise<AskedFar<ReadThere>> => askedOn(tend, machine, READ_HERE, { name, gardens: [...gardens] }, "values", readThereShape)
 
 type Reading = { readonly kind: "read"; readonly held: HeldThere } | { readonly kind: "unread"; readonly unread: Unread }
 
@@ -287,7 +285,7 @@ const readingThere = (entry: RosterEntry, name: string, asked: AskedFar<ReadTher
 
 const readingsOf = async (tend: Tend, name: string, reach: Extract<Reach, { readonly kind: "reached" }>): Promise<readonly Reading[]> => {
   const away = [...new Set(reach.gardens.map((entry) => entry.machine).filter((machine) => machine !== reach.host))]
-  const asked = new Map(await Promise.all(away.map(async (machine) => [machine, await askedOnFor(tend, name, machine, reach.gardens.filter((entry) => entry.machine === machine).map((entry) => entry.id))] as const)))
+  const asked = new Map(await Promise.all(away.map(async (machine) => [machine, await askedOn(tend, machine, READ_HERE, { name, gardens: reach.gardens.filter((entry) => entry.machine === machine).map((entry) => entry.id) }, "values", readThereShape)] as const)))
   return Promise.all(reach.gardens.map(async (entry): Promise<Reading> => (entry.machine === reach.host ? { kind: "read", held: await heldThere(tend, entry.id, name) } : readingThere(entry, name, asked.get(entry.machine)!))))
 }
 

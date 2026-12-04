@@ -1,21 +1,21 @@
-import { actsFor, askedOn, decodeWith, defineToolkit, doneAll, flag, getTendy, list, refused, struct, succeeded, text, union, whole, type AskedFar, type Answer, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, askedOn, decodedOr, defineToolkit, doneAll, flag, getTendy, handedOn, list, refused, standsIn, struct, succeeded, text, union, whole, type Answer, type Decoder, type Json, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { distanceOf } from "./focus"
 
 export const ABOUT_AT_MOST = 120
-export const WORDS_AT_MOST = 2000
-export const PATHS_AT_MOST = 50
-export const PATH_AT_MOST = 200
+const WORDS_AT_MOST = 2000
+const PATHS_AT_MOST = 50
+const PATH_AT_MOST = 200
 export const KEPT_AT_MOST = 100
 export const IN_FULL = 12
 export const LISTED_AT_MOST = 40
-export const CHANGED_AT_MOST = 300
+const CHANGED_AT_MOST = 300
 
 const SHOWN_EVERY_MS = 60_000
 
-export type Memory = { readonly id: string; readonly garden: string; readonly by: string; readonly keeper: string; readonly about: string; readonly words: string; readonly paths: readonly string[]; readonly at: number }
+type Memory = { readonly id: string; readonly garden: string; readonly keeper: string; readonly about: string; readonly words: string; readonly paths: readonly string[]; readonly at: number }
 
-const memory = struct<Memory>({ id: text, garden: text, by: text, keeper: text, about: text, words: text, paths: list(text), at: whole })
+const memory = struct<Memory>({ id: text, garden: text, keeper: text, about: text, words: text, paths: list(text), at: whole })
 
 const kept = struct<{ readonly memories: readonly Memory[] }>({ memories: list(memory) })
 
@@ -23,52 +23,57 @@ const GARDEN = "garden "
 
 const keyOf = (garden: string): string => `${GARDEN}${garden}`
 
-const memoriesIn = (raw: Json | null): readonly Memory[] => {
-  const read = decodeWith(kept, raw)
-  return read.kind === "decoded" ? read.value.memories : []
-}
+const memoriesIn = (raw: Json | null): readonly Memory[] => decodedOr(kept, raw, { memories: [] }).memories
 
-const memoriesJson = (memories: readonly Memory[]): Json => ({ memories: memories.map((one) => ({ ...one, paths: [...one.paths] })) })
+const memoryJson = (one: Memory): Json => ({ ...one, paths: [...one.paths] })
+
+const memoriesJson = (memories: readonly Memory[]): Json => ({ memories: memories.map(memoryJson) })
 
 const newestKept = (memories: readonly Memory[]): readonly Memory[] => [...memories].sort((one, other) => one.at - other.at).slice(-KEPT_AT_MOST)
 
 // A garden that ended keeps its memories under its own id; a mark says which garden it rose into, and a read follows the marks to the nearest garden still on the roster. Nothing moves when a Tendy ends, so ends that run together lose nothing, and a mark written on one machine is read with the memories of every other.
 const ROSE = "rose "
 
-export type Rose = { readonly garden: string; readonly into: string }
+type Rose = { readonly garden: string; readonly into: string }
 
 const rose = struct<Rose>({ garden: text, into: text })
 
-const into = struct<{ readonly into: string }>({ into: text })
+const into = struct<{ readonly into: string } | null>({ into: text })
 
-const roseHere = async (tend: Tend): Promise<readonly Rose[]> => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(ROSE))
-  return (
-    await Promise.all(
-      keys.map(async (key): Promise<Rose[]> => {
-        const read = decodeWith(into, await tend.store.get(key))
-        return read.kind === "decoded" ? [{ garden: key.slice(ROSE.length), into: read.value.into }] : []
+type KeptHere = { readonly gardens: readonly { readonly key: string; readonly memories: readonly Memory[] }[]; readonly rose: readonly Rose[] }
+
+const keptHere = async (tend: Tend): Promise<KeptHere> => {
+  const keys = await tend.store.keys()
+  const gardenKeys = keys.filter((key) => key.startsWith(GARDEN))
+  const roseKeys = keys.filter((key) => key.startsWith(ROSE))
+  const [gardens, risen] = await Promise.all([
+    Promise.all(gardenKeys.map(async (key) => ({ key, memories: memoriesIn(await tend.store.get(key)) }))),
+    Promise.all(
+      roseKeys.map(async (key): Promise<Rose[]> => {
+        const read = decodedOr(into, await tend.store.get(key), null)
+        return read === null ? [] : [{ garden: key.slice(ROSE.length), into: read.into }]
       }),
-    )
-  ).flat()
-}
-
-const allHere = async (tend: Tend): Promise<readonly Memory[]> => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(GARDEN))
-  return (await Promise.all(keys.map(async (key) => memoriesIn(await tend.store.get(key))))).flat()
+    ),
+  ])
+  return { gardens, rose: risen.flat() }
 }
 
 const lengthOf = (said: string): number => [...said].length
 
-const oneLine = (said: string): boolean => !/[\r\n]/.test(said)
+const isOneLine = (said: string): boolean => !/[\r\n]/.test(said)
+
+const nameIn = (roster: Roster, garden: string): string => {
+  const found = getTendy(roster, garden as TendyId)
+  return found === null ? garden : found.name
+}
 
 const KEPT_BY_A_TENDY = "a memory is kept by a Tendy, in its own garden: the person, a supervisor and a toolkit's own hand keep none"
 
 const keepRefusal = (about: string, said: string, paths: readonly string[]): string | null => {
-  if (about.trim() === "" || !oneLine(about) || lengthOf(about) > ABOUT_AT_MOST) return `about is what the memory is about, 1 to ${ABOUT_AT_MOST} characters on one line, read wherever the memory is too far to read whole`
+  if (about.trim() === "" || !isOneLine(about) || lengthOf(about) > ABOUT_AT_MOST) return `about is what the memory is about, 1 to ${ABOUT_AT_MOST} characters on one line, read wherever the memory is too far to read whole`
   if (lengthOf(said) > WORDS_AT_MOST) return `words are at most ${WORDS_AT_MOST} characters, and these have ${lengthOf(said)}: keep what the next reader needs`
   if (paths.length > PATHS_AT_MOST) return `a memory names at most ${PATHS_AT_MOST} paths, and this one names ${paths.length}: name the folders instead`
-  const wrong = paths.find((path) => path.trim() === "" || !oneLine(path) || lengthOf(path) > PATH_AT_MOST || path.startsWith("/"))
+  const wrong = paths.find((path) => path.trim() === "" || !isOneLine(path) || lengthOf(path) > PATH_AT_MOST || path.startsWith("/"))
   return wrong === undefined ? null : `each path is a path in the repository, relative to its root, 1 to ${PATH_AT_MOST} characters on one line, and ${JSON.stringify(wrong)} is not one`
 }
 
@@ -78,7 +83,7 @@ const keep = async (tend: Tend, about: string, said: string, paths: readonly str
   const wrong = keepRefusal(about, said, paths)
   if (wrong !== null) return refused("invalid", `${wrong}: nothing was kept`)
   const garden = caller.who.tendy
-  const one: Memory = { id: tend.world.ids.mint(), garden, by: garden, keeper: getTendy(tend.roster(), garden)?.name ?? garden, about: about.trim(), words: said, paths: [...new Set(paths.map((path) => path.trim()))], at: tend.world.clock.now() }
+  const one: Memory = { id: tend.world.ids.mint(), garden, keeper: nameIn(tend.roster(), garden), about: about.trim(), words: said, paths: [...new Set(paths.map((path) => path.trim()))], at: tend.world.clock.now() }
   const fell = { count: 0 }
   const written = await tend.store.update(keyOf(garden), (raw) => {
     const was = memoriesIn(raw)
@@ -92,13 +97,12 @@ const keep = async (tend: Tend, about: string, said: string, paths: readonly str
 
 const forget = async (tend: Tend, id: string): Promise<Answer> => {
   const caller = tend.caller
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(GARDEN))
-  const found = (await Promise.all(keys.map(async (key) => ({ key, one: memoriesIn(await tend.store.get(key)).find((memory) => memory.id === id) ?? null })))).find((at) => at.one !== null)
-  if (found === undefined || found.one === null) return refused({ kind: "unknown", closest: [] }, `no memory ${id} is kept on ${tend.machine}, where this call ran: a Tendy's memories are kept where its own calls run, and nothing was forgotten`)
-  const may = caller.kind === "person" || (caller.kind === "tendy" && caller.who.tendy === found.one.by)
+  const found = (await keptHere(tend)).gardens.flatMap((garden) => garden.memories.filter((one) => one.id === id).map((one) => ({ key: garden.key, one })))[0]
+  if (found === undefined) return refused({ kind: "unknown", closest: [] }, `no memory ${id} is kept on ${tend.machine}, where this call ran: a Tendy's memories are kept where its own calls run, and nothing was forgotten`)
+  const may = caller.kind === "person" || (caller.kind === "tendy" && caller.who.tendy === found.one.garden)
   if (!may) return refused("denied", "a memory is forgotten by the Tendy that kept it, or by the person: nothing was forgotten")
   const written = await tend.store.update(found.key, (raw) => {
-    const left = memoriesIn(raw).filter((memory) => memory.id !== id)
+    const left = memoriesIn(raw).filter((one) => one.id !== id)
     return left.length === 0 ? null : memoriesJson(left)
   })
   return written.kind === "written" ? doneAll({ forgotten: id }) : refused("gone", "this call ended before the memory was forgotten")
@@ -108,7 +112,7 @@ const READ_HERE = "memory.readHere"
 
 const READ_HERE_BY_TEND = `${READ_HERE} is run by memory.recall and memory.snapshot, in Tend's hand, on each machine that keeps memories: call those`
 
-export type Work =
+type Work =
   | { readonly kind: "worktree"; readonly remote: string; readonly branch: string; readonly paths: readonly string[]; readonly cut: boolean }
   | { readonly kind: "none" }
   | { readonly kind: "unread"; readonly why: string }
@@ -117,11 +121,13 @@ type Working = { readonly tendy: string; readonly work: Work }
 
 const work = union<Work>({ worktree: { remote: text, branch: text, paths: list(text), cut: flag }, none: {}, unread: { why: text } })
 
-type ReadThere = { readonly memories: readonly Memory[]; readonly rose: readonly Rose[]; readonly working: readonly Working[] }
+type MemoriesThere = { readonly memories: readonly Memory[]; readonly rose: readonly Rose[] }
 
-const readThere = struct<ReadThere>({ memories: list(memory), rose: list(rose), working: list(struct<Working>({ tendy: text, work })) })
+const memoriesThere = struct<MemoriesThere>({ memories: list(memory), rose: list(rose) })
 
-const PASSED = ["PATH", "HOME"]
+type WorkingThere = { readonly working: readonly Working[] }
+
+const workingThere = struct<WorkingThere>({ working: list(struct<Working>({ tendy: text, work })) })
 
 const lines = (bytes: Uint8Array): readonly string[] =>
   new TextDecoder()
@@ -130,35 +136,48 @@ const lines = (bytes: Uint8Array): readonly string[] =>
     .map((line) => line.trim())
     .filter((line) => line !== "")
 
-const git = async (tend: Tend, folder: string, args: readonly string[]): Promise<{ readonly kind: "said"; readonly lines: readonly string[] } | { readonly kind: "failed"; readonly why: string }> => {
-  const env = PASSED.flatMap((name) => {
-    const value = tend.world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
-  const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, ...args], cwd: folder, env, stdin: new Uint8Array() }, tend.signal)
+type Said = { readonly kind: "said"; readonly lines: readonly string[] } | { readonly kind: "failed"; readonly why: string }
+
+const saidWhy = (stderr: readonly string[]): string => (stderr.length === 0 ? "it said nothing" : stderr.join(" "))
+
+const git = async (tend: Tend, folder: string, args: readonly string[]): Promise<Said> => {
+  const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, ...args], cwd: folder, env: handedOn(tend.world.env, ["PATH", "HOME"]), stdin: new Uint8Array() }, tend.signal)
   if (succeeded(output)) return { kind: "said", lines: lines(output.stdout) }
-  return { kind: "failed", why: `git ${args[0]} in ${folder} failed: ${lines(output.stderr).join(" ") || "it said nothing"}` }
+  return { kind: "failed", why: `git ${args[0]} in ${folder} failed: ${saidWhy(lines(output.stderr))}` }
 }
+
+const failedOf = (said: readonly Said[]): string | null => {
+  const failed = said.find((one) => one.kind === "failed")
+  return failed === undefined || failed.kind !== "failed" ? null : failed.why
+}
+
+const linesOf = (said: Said): readonly string[] => (said.kind === "said" ? said.lines : [])
 
 // What a Tendy works on is read from its worktree at the time of the read, never written by an agent: the branch, where it pushes, and the paths it changed since it left the default branch, uncommitted changes and files git does not track yet included.
 const workOf = async (tend: Tend, entry: RosterEntry): Promise<Work> => {
   if (entry.worktree === null) return { kind: "none" }
-  const [branch, remote, changed, untracked] = await Promise.all([
+  const said = await Promise.all([
     git(tend, entry.worktree, ["rev-parse", "--abbrev-ref", "HEAD"]),
     git(tend, entry.worktree, ["remote", "get-url", "origin"]),
     git(tend, entry.worktree, ["diff", "--name-only", "--merge-base", "origin/HEAD"]),
     git(tend, entry.worktree, ["ls-files", "--others", "--exclude-standard"]),
   ])
-  const failed = [branch, remote, changed, untracked].find((one) => one.kind === "failed")
-  if (failed?.kind === "failed") return { kind: "unread", why: failed.why }
-  if (branch.kind !== "said" || remote.kind !== "said" || changed.kind !== "said" || untracked.kind !== "said") return { kind: "unread", why: "git said nothing" }
-  const paths = [...new Set([...changed.lines, ...untracked.lines])]
-  return { kind: "worktree", remote: remote.lines[0] ?? "", branch: branch.lines[0] ?? "", paths: paths.slice(0, CHANGED_AT_MOST), cut: paths.length > CHANGED_AT_MOST }
+  const failed = failedOf(said)
+  if (failed !== null) return { kind: "unread", why: failed }
+  const [branch, remote, changed, untracked] = said.map(linesOf)
+  const [branchName, remoteUrl] = [branch![0], remote![0]]
+  if (branchName === undefined || remoteUrl === undefined) return { kind: "unread", why: `git in ${entry.worktree} named no branch or no origin` }
+  const paths = [...new Set([...changed!, ...untracked!])]
+  return { kind: "worktree", remote: remoteUrl, branch: branchName, paths: paths.slice(0, CHANGED_AT_MOST), cut: paths.length > CHANGED_AT_MOST }
 }
 
-const hostedHere = (tend: Tend, ids: readonly string[]): readonly RosterEntry[] => tend.roster().entries.filter((entry) => ids.includes(entry.id) && entry.machine === tend.machine)
-
-const workingHere = (tend: Tend, ids: readonly string[]): Promise<readonly Working[]> => Promise.all(hostedHere(tend, ids).map(async (entry) => ({ tendy: entry.id, work: await workOf(tend, entry) })))
+const workingHere = (tend: Tend, ids: readonly string[]): Promise<readonly Working[]> =>
+  Promise.all(
+    tend
+      .roster()
+      .entries.filter((entry) => ids.includes(entry.id) && entry.machine === tend.machine)
+      .map(async (entry) => ({ tendy: entry.id, work: await workOf(tend, entry) })),
+  )
 
 const workJson = (one: Work): Json => (one.kind === "worktree" ? { ...one, paths: [...one.paths] } : { ...one })
 
@@ -168,63 +187,68 @@ type Part = (typeof PARTS)[number]
 
 const readHere = async (tend: Tend, part: Part, tendies: readonly string[]): Promise<Answer> => {
   if (tend.caller.kind !== "toolkit") return refused("denied", READ_HERE_BY_TEND)
-  const memories = part === "memories" ? await allHere(tend) : []
-  const risen = part === "memories" ? await roseHere(tend) : []
-  const working = part === "snapshot" ? await workingHere(tend, tendies) : []
-  return doneAll({ memories: (memoriesJson(memories) as { readonly memories: Json }).memories, rose: risen.map((one): Json => ({ ...one })), working: working.map((one): Json => ({ tendy: one.tendy, work: workJson(one.work) })) })
+  if (part === "snapshot") return doneAll({ working: (await workingHere(tend, tendies)).map((one): Json => ({ tendy: one.tendy, work: workJson(one.work) })) })
+  const here = await keptHere(tend)
+  return doneAll({ memories: here.gardens.flatMap((garden) => garden.memories.map(memoryJson)), rose: here.rose.map((one): Json => ({ ...one })) })
 }
 
 type Unread = { readonly machine: string; readonly why: string }
 
-type Gathered = { readonly memories: readonly Memory[]; readonly rising: Rising; readonly working: readonly Working[]; readonly unread: readonly Unread[] }
+type Far<T> = { readonly read: readonly T[]; readonly unread: readonly Unread[]; readonly empty: readonly string[] }
+
+const farRead = async <T>(tend: Tend, machines: readonly string[], part: Part, shape: Decoder<T>, isEmpty: (there: T) => boolean): Promise<Far<T>> => {
+  const roster = tend.roster()
+  const idsOn = (machine: string): string[] => roster.entries.filter((entry) => entry.machine === machine).map((entry) => entry.id)
+  const what = part === "memories" ? "memories" : "what its Tendies work on"
+  const far = await Promise.all(machines.map(async (machine) => ({ machine, asked: await askedOn(tend, machine, READ_HERE, { part, tendies: idsOn(machine) }, what, shape) })))
+  return {
+    read: far.flatMap((one) => (one.asked.kind === "read" ? [one.asked.there] : [])),
+    unread: far.flatMap((one) => (one.asked.kind === "unread" ? [{ machine: one.machine, why: one.asked.why }] : [])),
+    empty: far.flatMap((one) => (one.asked.kind === "read" && isEmpty(one.asked.there) ? [one.machine] : [])),
+  }
+}
 
 // A machine keeps the memories of its Tendies after the last of them ends and leaves the roster, so each machine remembers every machine it saw on the roster, and asks it for memories until it answers that it keeps none.
 const MACHINES = "machines"
 
 const machineList = struct<{ readonly machines: readonly string[] }>({ machines: list(text) })
 
-const rosterMachines = (tend: Tend): readonly string[] => [...new Set(tend.roster().entries.map((entry) => String(entry.machine)))]
+const machinesIn = (raw: Json | null): readonly string[] => decodedOr(machineList, raw, { machines: [] }).machines
 
-const rememberedMachines = async (tend: Tend): Promise<readonly string[]> => {
-  const read = decodeWith(machineList, await tend.store.get(MACHINES))
-  const was = read.kind === "decoded" ? read.value.machines : []
-  const seen = rosterMachines(tend).filter((machine) => machine !== tend.machine)
+const rosterMachines = (roster: Roster): readonly string[] => [...new Set(roster.entries.map((entry) => String(entry.machine)))]
+
+const awayOf = (tend: Tend, roster: Roster): readonly string[] => rosterMachines(roster).filter((machine) => machine !== tend.machine)
+
+const rememberedMachines = async (tend: Tend, roster: Roster): Promise<readonly string[]> => {
+  const was = machinesIn(await tend.store.get(MACHINES))
+  const seen = awayOf(tend, roster)
   const isNew = seen.some((machine) => !was.includes(machine))
-  if (isNew) await tend.store.update(MACHINES, (raw) => {
-    const now = decodeWith(machineList, raw)
-    return { machines: [...new Set([...(now.kind === "decoded" ? now.value.machines : []), ...seen])].sort() }
-  })
+  if (isNew) await tend.store.update(MACHINES, (raw) => ({ machines: [...new Set([...machinesIn(raw), ...seen])].sort() }))
   return [...new Set([...was, ...seen])]
 }
 
 const forgetMachines = async (tend: Tend, gone: readonly string[]): Promise<void> => {
-  if (gone.length > 0) await tend.store.update(MACHINES, (raw) => {
-    const now = decodeWith(machineList, raw)
-    return { machines: (now.kind === "decoded" ? now.value.machines : []).filter((machine) => !gone.includes(machine)) }
-  })
+  if (gone.length > 0) await tend.store.update(MACHINES, (raw) => ({ machines: machinesIn(raw).filter((machine) => !gone.includes(machine)) }))
 }
 
-const whatOf = (part: Part): string => (part === "memories" ? "memories" : "what its Tendies work on")
+type Rising = ReadonlyMap<string, string>
 
-export type Rising = ReadonlyMap<string, string>
+type Gathered = { readonly memories: readonly Memory[]; readonly rising: Rising; readonly unread: readonly Unread[] }
 
-const gathered = async (tend: Tend, part: Part): Promise<Gathered> => {
-  const away = part === "memories" ? await rememberedMachines(tend) : rosterMachines(tend).filter((machine) => machine !== tend.machine)
-  const idsOn = (machine: string): readonly string[] => tend.roster().entries.filter((entry) => entry.machine === machine).map((entry) => entry.id)
-  const [here, roseNear, workingNear, far] = await Promise.all([
-    part === "memories" ? allHere(tend) : Promise.resolve([]),
-    part === "memories" ? roseHere(tend) : Promise.resolve([]),
-    part === "snapshot" ? workingHere(tend, tend.roster().entries.map((entry) => entry.id)) : Promise.resolve([]),
-    Promise.all(away.map(async (machine) => ({ machine, asked: (await askedOn(tend, machine, READ_HERE, { part, tendies: [...idsOn(machine)] }, whatOf(part), readThere)) as AskedFar<ReadThere> }))),
-  ])
-  const onRoster = rosterMachines(tend)
-  await forgetMachines(tend, part === "memories" ? far.filter((one) => one.asked.kind === "read" && one.asked.there.memories.length === 0 && one.asked.there.rose.length === 0 && !onRoster.includes(one.machine)).map((one) => one.machine) : [])
+const gatheredMemories = async (tend: Tend, roster: Roster): Promise<Gathered> => {
+  const [here, far] = await Promise.all([keptHere(tend), rememberedMachines(tend, roster).then((machines) => farRead(tend, machines, "memories", memoriesThere, (there) => there.memories.length === 0 && there.rose.length === 0))])
+  const onRoster = rosterMachines(roster)
+  await forgetMachines(tend, far.empty.filter((machine) => !onRoster.includes(machine)))
   return {
-    memories: [...here, ...far.flatMap((one) => (one.asked.kind === "read" ? one.asked.there.memories : []))],
-    rising: new Map([...roseNear, ...far.flatMap((one) => (one.asked.kind === "read" ? one.asked.there.rose : []))].map((one) => [one.garden, one.into])),
-    working: [...workingNear, ...far.flatMap((one) => (one.asked.kind === "read" ? one.asked.there.working : []))],
-    unread: far.flatMap((one) => (one.asked.kind === "unread" ? [{ machine: one.machine, why: one.asked.why }] : [])),
+    memories: [...here.gardens.flatMap((garden) => garden.memories), ...far.read.flatMap((there) => there.memories)],
+    rising: new Map([...here.rose, ...far.read.flatMap((there) => there.rose)].map((one) => [one.garden, one.into])),
+    unread: far.unread,
   }
+}
+
+const gatheredWork = async (tend: Tend, roster: Roster): Promise<{ readonly working: readonly Working[]; readonly unread: readonly Unread[] }> => {
+  const [near, far] = await Promise.all([workingHere(tend, roster.entries.map((entry) => entry.id)), farRead(tend, awayOf(tend, roster), "snapshot", workingThere, () => false)])
+  return { working: [...near, ...far.read.flatMap((there) => there.working)], unread: far.unread }
 }
 
 const wordsOf = (about: string): readonly string[] =>
@@ -233,80 +257,91 @@ const wordsOf = (about: string): readonly string[] =>
     .split(/[^\p{L}\p{N}_./-]+/u)
     .filter((word) => word.length >= 2)
 
-const sameOrUnder = (one: string, other: string): boolean => {
+const isSameOrUnder = (one: string, other: string): boolean => {
   const trimmed = (path: string): string => path.replace(/\/+$/, "")
   const [a, b] = [trimmed(one), trimmed(other)]
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 }
 
-export const touches = (one: Memory, paths: readonly string[]): boolean => paths.length === 0 || one.paths.some((path) => paths.some((other) => sameOrUnder(path, other)))
+const doesTouch = (one: Memory, paths: readonly string[]): boolean => paths.length === 0 || one.paths.some((path) => paths.some((other) => isSameOrUnder(path, other)))
 
 const isAbout = (one: Memory, about: readonly string[]): boolean => {
   const said = [one.about, one.words, ...one.paths].join("\n").toLowerCase()
   return about.every((word) => said.includes(word))
 }
 
-export const livingOf = (tend: Tend, rising: Rising, garden: string): TendyId | null => {
+const livingOf = (roster: Roster, rising: Rising, garden: string): TendyId | null => {
   const walk = (at: string, seen: ReadonlySet<string>): TendyId | null => {
-    if (getTendy(tend.roster(), at as TendyId) !== null) return at as TendyId
+    if (getTendy(roster, at as TendyId) !== null) return at as TendyId
     const next = rising.get(at)
     return next === undefined || seen.has(next) ? null : walk(next, new Set([...seen, next]))
   }
   return walk(garden, new Set([garden]))
 }
 
-export type Placed = Memory & { readonly living: TendyId; readonly distance: number }
+type Placed = Memory & { readonly living: TendyId; readonly distance: number }
 
-export const inFocus = (tend: Tend, reader: TendyId, memories: readonly Memory[], rising: Rising): readonly Placed[] =>
-  memories
+const inFocus = (roster: Roster, reader: TendyId, memories: readonly Memory[], rising: Rising): readonly Placed[] => {
+  const distances = new Map<TendyId, number | null>()
+  const distanceTo = (living: TendyId): number | null => {
+    if (!distances.has(living)) distances.set(living, distanceOf(roster, reader, living))
+    return distances.get(living) ?? null
+  }
+  return memories
     .flatMap((one): Placed[] => {
-      const living = livingOf(tend, rising, one.garden)
-      const distance = living === null ? null : distanceOf(tend.roster(), reader, living)
+      const living = livingOf(roster, rising, one.garden)
+      const distance = living === null ? null : distanceTo(living)
       return living === null || distance === null ? [] : [{ ...one, living, distance }]
     })
     .sort((one, other) => one.distance - other.distance || other.at - one.at)
+}
 
-export type Counted = { readonly garden: TendyId; readonly name: string; readonly distance: number; readonly count: number }
+type Counted = { readonly garden: TendyId; readonly name: string; readonly distance: number; readonly count: number }
 
-export const countedByGarden = (tend: Tend, placed: readonly Placed[]): readonly Counted[] =>
-  [...new Set(placed.map((one) => one.living))]
-    .map((garden): Counted => ({ garden, name: gardenName(tend, garden), distance: placed.find((one) => one.living === garden)?.distance ?? 0, count: placed.filter((one) => one.living === garden).length }))
-    .sort((one, other) => one.distance - other.distance || one.name.localeCompare(other.name))
-
-const gardenName = (tend: Tend, garden: string): string => getTendy(tend.roster(), garden as TendyId)?.name ?? garden
+const countedByGarden = (roster: Roster, placed: readonly Placed[]): readonly Counted[] => {
+  const counts = new Map<TendyId, Counted>()
+  placed.forEach((one) => {
+    const was = counts.get(one.living)
+    counts.set(one.living, was === undefined ? { garden: one.living, name: nameIn(roster, one.living), distance: one.distance, count: 1 } : { ...was, count: was.count + 1 })
+  })
+  return [...counts.values()].sort((one, other) => one.distance - other.distance || one.name.localeCompare(other.name))
+}
 
 const whenOf = (at: number): string => new Date(at).toISOString().slice(0, 16).replace("T", " ")
 
 const recall = async (tend: Tend, about: string, touching: readonly string[]): Promise<Answer> => {
-  const read = await gathered(tend, "memories")
+  const roster = tend.roster()
+  const read = await gatheredMemories(tend, roster)
   const asked = wordsOf(about)
-  const placed = inFocus(tend, actsFor(tend.caller), read.memories, read.rising).filter((one) => isAbout(one, asked) && touches(one, touching))
+  const placed = inFocus(roster, actsFor(tend.caller), read.memories, read.rising).filter((one) => isAbout(one, asked) && doesTouch(one, touching))
   return doneAll({
-    inFull: placed.slice(0, IN_FULL).map((one): Json => ({ id: one.id, garden: gardenName(tend, one.living), distance: one.distance, by: one.keeper, at: whenOf(one.at), about: one.about, words: one.words, paths: [...one.paths] })),
-    listed: placed.slice(IN_FULL, IN_FULL + LISTED_AT_MOST).map((one): Json => ({ id: one.id, garden: gardenName(tend, one.living), distance: one.distance, at: whenOf(one.at), about: one.about })),
+    inFull: placed.slice(0, IN_FULL).map((one): Json => ({ id: one.id, garden: nameIn(roster, one.living), distance: one.distance, by: one.keeper, at: whenOf(one.at), about: one.about, words: one.words, paths: [...one.paths] })),
+    listed: placed.slice(IN_FULL, IN_FULL + LISTED_AT_MOST).map((one): Json => ({ id: one.id, garden: nameIn(roster, one.living), distance: one.distance, at: whenOf(one.at), about: one.about })),
     beyond: Math.max(0, placed.length - IN_FULL - LISTED_AT_MOST),
-    byGarden: countedByGarden(tend, placed).map((one): Json => ({ ...one })),
+    byGarden: countedByGarden(roster, placed).map((one): Json => ({ ...one })),
     unread: read.unread.map((one): Json => ({ ...one })),
   })
 }
 
-export type Seen = { readonly tendy: string; readonly name: string; readonly role: string; readonly garden: string; readonly distance: number; readonly machine: string; readonly state: string; readonly work: Work }
+type Seen = { readonly tendy: string; readonly name: string; readonly role: string; readonly garden: string; readonly distance: number; readonly machine: string; readonly state: string; readonly work: Work }
 
-export const snapshotOf = (tend: Tend, reader: TendyId, working: readonly Working[]): readonly Seen[] =>
-  tend
-    .roster()
-    .entries.filter((entry) => entry.helping === null)
+const snapshotOf = (roster: Roster, reader: TendyId, working: readonly Working[]): readonly Seen[] => {
+  const workOfTendy = new Map(working.map((one) => [one.tendy, one.work]))
+  return roster.entries
+    .filter((entry) => entry.helping === null)
     .flatMap((entry): Seen[] => {
-      const distance = distanceOf(tend.roster(), reader, entry.id)
-      const found = working.find((one) => one.tendy === entry.id)?.work ?? { kind: "unread", why: `${entry.machine} said nothing of ${entry.name}` }
-      return distance === null ? [] : [{ tendy: entry.id, name: entry.name, role: entry.role, garden: entry.parent ?? entry.id, distance, machine: entry.machine, state: entry.state.kind, work: found }]
+      const distance = distanceOf(roster, reader, entry.id)
+      const found: Work = workOfTendy.get(entry.id) ?? { kind: "unread", why: `${entry.machine} said nothing of ${entry.name}` }
+      return distance === null ? [] : [{ tendy: entry.id, name: entry.name, role: entry.role, garden: standsIn(entry), distance, machine: entry.machine, state: entry.state.kind, work: found }]
     })
     .sort((one, other) => one.distance - other.distance || one.name.localeCompare(other.name))
+}
 
 const snapshot = async (tend: Tend): Promise<Answer> => {
-  const read = await gathered(tend, "snapshot")
+  const roster = tend.roster()
+  const read = await gatheredWork(tend, roster)
   return doneAll({
-    tendies: snapshotOf(tend, actsFor(tend.caller), read.working).map((one): Json => ({ ...one, garden: gardenName(tend, one.garden), work: workJson(one.work) })),
+    tendies: snapshotOf(roster, actsFor(tend.caller), read.working).map((one): Json => ({ ...one, garden: nameIn(roster, one.garden), work: workJson(one.work) })),
     unread: read.unread.map((one): Json => ({ ...one })),
   })
 }
@@ -317,17 +352,23 @@ const ringWords = (distance: number): string => {
 }
 
 const near = async (tend: Tend): Promise<Json> => {
-  const read = await gathered(tend, "memories")
-  const placed = inFocus(tend, tend.caller.garden, read.memories, read.rising).slice(0, LISTED_AT_MOST)
+  const roster = tend.roster()
+  const read = await gatheredMemories(tend, roster)
+  const placed = inFocus(roster, tend.caller.garden, read.memories, read.rising).slice(0, LISTED_AT_MOST)
   const rings = [...new Set(placed.map((one) => ringWords(one.distance)))]
   return {
     from: "memory",
     groups: rings.map((name) => ({ name, waits: false })),
-    items: placed.map((one) => ({ id: one.id, title: one.about, end: `${gardenName(tend, one.living)} · ${whenOf(one.at)}`, word: null, tone: "plain", group: ringWords(one.distance), tags: [], progress: null })),
+    items: placed.map((one) => ({ id: one.id, title: one.about, end: `${nameIn(roster, one.living)} · ${whenOf(one.at)}`, word: null, tone: "plain", group: ringWords(one.distance), tags: [], progress: null })),
   }
 }
 
-const aboveOf = (tend: Tend, tendy: TendyId): TendyId | null => tend.archived().find((one) => one.id === tendy)?.parent ?? getTendy(tend.roster(), tendy)?.parent ?? null
+const aboveOf = (tend: Tend, tendy: TendyId): TendyId | null => {
+  const archived = tend.archived().find((one) => one.id === tendy)
+  if (archived !== undefined) return archived.parent
+  const living = getTendy(tend.roster(), tendy)
+  return living === null ? null : living.parent
+}
 
 // What a garden knew outlives it: when its Tendy ends, a mark says which garden it stood in, and its memories are read as that garden's from then on.
 const rise = async (tend: Tend, tendy: TendyId): Promise<void> => {
@@ -367,9 +408,9 @@ export default defineToolkit({
     },
     readHere: {
       says: "Answers, on the machine it runs on, the memories it keeps or what the Tendies named that it hosts work on. memory.recall and memory.snapshot run it in Tend's hand; a Tendy calls those instead, and is refused this.",
-      input: { part: { type: "string", enum: [...PARTS] }, tendies: { type: "array", items: "string" } },
+      input: { part: { type: "string", enum: PARTS }, tendies: { type: "array", items: "string" } },
       onlyReads: true,
-      call: async (tend, input) => readHere(tend, input.part as Part, input.tendies),
+      call: async (tend, input) => readHere(tend, input.part, input.tendies),
     },
   },
   listens: [],

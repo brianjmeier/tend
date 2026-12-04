@@ -1,15 +1,6 @@
-import { getTendy, type Roster, type TendyId } from "tend"
+import { gardensAbove, getTendy, type Roster, type TendyId } from "tend"
 
-const chainOf = (roster: Roster, from: TendyId): readonly TendyId[] => {
-  const chain: TendyId[] = []
-  const walk = (at: TendyId | null): void => {
-    if (at === null || chain.includes(at) || getTendy(roster, at) === null) return
-    chain.push(at)
-    walk(getTendy(roster, at)?.parent ?? null)
-  }
-  walk(from)
-  return chain
-}
+const chainOf = (roster: Roster, from: TendyId): readonly TendyId[] => [from, ...gardensAbove(roster, from)].filter((id) => getTendy(roster, id) !== null)
 
 export const distanceOf = (roster: Roster, from: TendyId, to: TendyId): number | null => {
   const up = chainOf(roster, from)

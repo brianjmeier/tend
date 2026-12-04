@@ -1,5 +1,6 @@
 import { decodeWith, type Answer, type Decoder, type Json } from "../../protocol/src/index"
-import { sleep, thrownWords } from "../../world/src/index"
+import { thrownWords, within } from "../../world/src/index"
+import { toolkitOf, type CallName } from "./ids"
 import type { Tend } from "./tend"
 
 export const FAR_READ_MS = 25_000
@@ -20,19 +21,13 @@ const askedOf = <T>(machine: string, toolkit: string, what: string, shape: Decod
 }
 
 // A read of another machine is a read: it answers within FAR_READ_MS or says why it did not, and an answer after that is not used.
-export const askedOn = async <T>(tend: Tend, machine: string, call: string, input: Json, what: string, shape: Decoder<T>): Promise<AskedFar<T>> => {
-  const over = new AbortController()
-  const late = sleep(tend.world.clock, FAR_READ_MS, AbortSignal.any([tend.signal, over.signal])).then(
+export const askedOn = <T>(tend: Tend, machine: string, call: string, input: Json, what: string, shape: Decoder<T>): Promise<AskedFar<T>> =>
+  within(
+    tend.world.clock,
+    FAR_READ_MS,
+    tend.onMachine(machine, call, input).then(
+      (answer) => askedOf(machine, toolkitOf(call as CallName), what, shape, answer),
+      (error: unknown): AskedFar<T> => ({ kind: "unread", why: `${machine} did not answer: ${thrownWords(error)}` }),
+    ),
     (): AskedFar<T> => ({ kind: "unread", why: `${machine} did not answer within ${FAR_READ_MS / 1000} s, so it is not read` }),
-    () => new Promise<AskedFar<T>>(() => {}),
   )
-  const asked = tend.onMachine(machine, call, input).then(
-    (answer) => askedOf(machine, call.slice(0, call.indexOf(".")), what, shape, answer),
-    (error: unknown): AskedFar<T> => ({ kind: "unread", why: `${machine} did not answer: ${thrownWords(error)}` }),
-  )
-  try {
-    return await Promise.race([asked, late])
-  } finally {
-    over.abort()
-  }
-}

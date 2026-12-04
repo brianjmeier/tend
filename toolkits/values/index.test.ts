@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineTool, defineToolkit, done, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Ruling, type Tend, type TendyId, type View } from "tend"
+import { actsFor, defineRole, FAR_READ_MS, defineTool, defineToolkit, done, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Ruling, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
 
-import values, { FAR_READ_MS, LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
+import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
 
 const drawing = (id: string, row: number) => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
 
