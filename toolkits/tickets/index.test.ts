@@ -129,14 +129,16 @@ const linearSaysClosed = (b: ReturnType<typeof bench>): void =>
   })
 
 describe("cancelling", () => {
-  const calls: readonly { readonly call: string; readonly input: Json }[] = [
-    { call: "tickets.rows", input: { team: "GAR" } },
-    { call: "tickets.led", input: {} },
-    { call: "tickets.closed", input: { tickets: ["GAR-1"] } },
-    { call: "tickets.file", input: { key: "flake:garden/app#41:unit", kind: "flake", team: "team-garden", title: "Flaky unit test", description: "It failed once." } },
+  const READS = "It only reads, so calling it again changes nothing."
+  const CHANGES = "It had started and it changes things, so look whether its change was made before calling it again."
+  const calls: readonly { readonly call: string; readonly input: Json; readonly after: string }[] = [
+    { call: "tickets.rows", input: { team: "GAR" }, after: READS },
+    { call: "tickets.led", input: {}, after: READS },
+    { call: "tickets.closed", input: { tickets: ["GAR-1"] }, after: READS },
+    { call: "tickets.file", input: { key: "flake:garden/app#41:unit", kind: "flake", team: "team-garden", title: "Flaky unit test", description: "It failed once." }, after: CHANGES },
   ]
 
-  calls.forEach(({ call, input }) => {
+  calls.forEach(({ call, input, after }) => {
     test(`${call} is cancelled by its signal: a Linear request still open when the call is dropped is let go`, async () => {
       const b = bench(TOKEN_TEXT)
       b.http.respondNever("POST", LINEAR)
@@ -144,7 +146,7 @@ describe("cancelling", () => {
       b.g.clock.advance(TOOL_DEADLINE_MS)
       const answer = await calling
       expect(kindOf(answer)).toBe("unreachable")
-      expect(why(answer)).toBe(`${call} did not answer within 60 s`)
+      expect(why(answer)).toBe(`${call} did not answer within 60 s, so it was cancelled. ${after}`)
       expect(b.g.clock.pending()).toEqual([])
       expect(asked(b)).toHaveLength(1)
     })

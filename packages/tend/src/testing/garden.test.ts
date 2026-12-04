@@ -155,7 +155,7 @@ describe("calls", () => {
     g.clock.advance(1)
     const answer = await calling
     expect(kindOf(answer)).toBe("unreachable")
-    expect(why(answer)).toBe("hours.slow did not answer within 60 s")
+    expect(why(answer)).toBe("hours.slow did not answer within 60 s, so it was cancelled. It only reads, so calling it again changes nothing.")
     expect(await tend.call("hours.late", {})).toEqual(done("late", null))
     expect(g.clock.pending()).toEqual([])
   })
