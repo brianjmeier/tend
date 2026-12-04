@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
-import { LEFT, LEFT_RUNNING, LISTEN_WAIT_MS, LISTENING, startApart, type Said } from "./start"
+import { holderLine } from "../../daemon/src/state/holder"
+import { LEFT, LISTEN_WAIT_MS, LISTENING, startApart, type Said } from "./start"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -9,6 +10,8 @@ const decoder = new TextDecoder()
 const CREDENTIAL = "ab".repeat(32)
 const LOG = "/home/far/.tend/daemon.log"
 const DAEMON = ["/opt/bun", "/tend/apps/daemon/src/main.ts", "--machine", "devbox"]
+const STATE = "/home/far/.tend/state"
+const HELPER = holderLine({ pid: 99, words: "the tend helper's start with pid 99" })
 
 const input = (words: string): ReadableStream<Uint8Array> => new ReadableStream({ start: (controller) => { controller.enqueue(encoder.encode(words)); controller.close() } })
 
@@ -27,7 +30,7 @@ const starting = (words: string): { readonly fake: FakeWorld; readonly said: Pro
   const fake = fakeWorld(FAKE_START)
   fake.processes.script("/bin/sh", { kind: "runs" })
   fake.env.set("HOME", "/home/far")
-  return { fake, said: startApart(fake.world, LOG, DAEMON, input(words)) }
+  return { fake, said: startApart(fake.world, LOG, DAEMON, input(words), null) }
 }
 
 describe("the helper's start job starts a daemon apart from the ssh that ran it", () => {
@@ -49,7 +52,7 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     const fake = fakeWorld(FAKE_START)
     fake.processes.script("/bin/sh", { kind: "runs" })
     for (const [name, value] of [["HOME", "/home/far"], ["PATH", "/usr/bin"], ["TEND_SOCKET", "/installed/tend.sock"], ["TEND_SESSION_TOKEN", "installed's"], ["TEND_TENDY_TOKEN", "a Tendy's"], ["TENDER", "kept"]] as const) fake.env.set(name, value)
-    void startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`))
+    void startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`), null)
     await fake.processes.piped()
     expect([...(fake.processes.ran()[0]?.env ?? [])].sort()).toEqual([["HOME", "/home/far"], ["PATH", "/usr/bin"], ["TENDER", "kept"]])
   })
@@ -69,11 +72,22 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     expect(fake.processes.live()).toEqual([])
   })
 
-  test("a daemon that found its folder held and left it says so, and the job answers that it was left", async () => {
-    const { fake, said } = starting(`${CREDENTIAL}\n`)
+  test("a start told to take the folder only if free answers left and starts nothing while a daemon holds the folder's lock", async () => {
+    const fake = fakeWorld(FAKE_START)
+    fake.processes.script("/bin/sh", { kind: "runs" })
+    const taken = await fake.world.files.lock(`${STATE}/writer.lock`, holderLine({ pid: 7, words: "the tend daemon with pid 7" }))
+    expect(taken.kind).toBe("locked")
+    expect(await startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`), { state: STATE, holder: HELPER })).toEqual({ code: 0, stdout: `${LEFT}\n`, stderr: "" })
+    expect(fake.processes.ran()).toEqual([])
+  })
+
+  test("a start told to take the folder only if free starts the daemon when no one holds the lock", async () => {
+    const fake = fakeWorld(FAKE_START)
+    fake.processes.script("/bin/sh", { kind: "runs" })
+    const said = startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`), { state: STATE, holder: HELPER })
     const daemon = await fake.processes.piped()
-    await daemon.says.write(encoder.encode(`${LEFT_RUNNING}\n`))
-    expect(await said).toEqual({ code: 0, stdout: `${LEFT}\n`, stderr: "" })
+    await daemon.says.write(encoder.encode(`${LISTENING}\n`))
+    expect(await said).toEqual({ code: 0, stdout: "started\n", stderr: "" })
   })
 
   test("a daemon that ends before it says anything is answered with how it ended and where its errors are", async () => {

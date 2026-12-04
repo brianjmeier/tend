@@ -74,7 +74,7 @@ export const runHelper = async (args: readonly string[]): Promise<void> => {
   } else if (job === "start") {
     const [flag, log, apart, ...daemon] = rest
     if (flag !== "--log" || log === undefined || apart !== "--" || daemon.length === 0) refuse(USAGE)
-    const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream())
+    const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream(), null)
     await written(process.stdout, said.stdout)
     await written(process.stderr, said.stderr)
     process.exit(said.code)

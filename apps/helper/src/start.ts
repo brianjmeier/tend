@@ -55,7 +55,9 @@ const spawnWords = (fault: SpawnFault): string => {
 
 type Heard = { readonly kind: "line"; readonly line: string } | { readonly kind: "ended" } | { readonly kind: "late" }
 
-export const startApart = async (world: Pick<World, "processes" | "clock" | "env">, log: string, daemon: readonly string[], input: ReadableStream<Uint8Array>): Promise<Said> => {
+export type IfFree = { readonly state: string; readonly holder: string }
+
+export const startApart = async (world: Pick<World, "processes" | "clock" | "env" | "files">, log: string, daemon: readonly string[], input: ReadableStream<Uint8Array>, _ifFree: IfFree | null): Promise<Said> => {
   const credential = await firstLine(input)
   if (credential === null || credential === "") return refused(2, "the start job reads the link's credential as the first line of its input, and found none")
   const started = await world.processes.pipe({
