@@ -412,15 +412,15 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.listed = liveOnly([])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    const unread = [b.link.state().kind, b.listings.listed(devbox), b.touches()]
+    const unread = [b.link.state().kind, b.listings.readOver(devbox), b.touches()]
     b.far.serving = true
     b.clock.advance(READ_AGAIN_MS)
     await settle()
-    const read = [b.listings.listed(devbox), b.touches()]
+    const read = [b.listings.readOver(devbox), b.touches()]
     b.pipe.refuse(devbox, { kind: "unreachable" })
     b.pipe.cut(devbox)
     await settle()
-    const dropped = [b.link.state().kind === "connected", b.listings.listed(devbox)]
+    const dropped = [b.link.state().kind === "connected", b.listings.readOver(devbox)]
     b.life.abort()
     expect([unread, read, dropped]).toEqual([["connected", false, 0], [true, 1], [false, false]])
   })
@@ -431,9 +431,9 @@ describe("Home keeps the last listing of each linked machine", () => {
     const linked = new AbortController()
     b.listings.follow(devbox, b.link, linked.signal)
     await settle()
-    const read = b.listings.listed(devbox)
+    const read = b.listings.readOver(devbox)
     linked.abort()
-    expect([read, b.listings.listed(devbox)]).toEqual([true, false])
+    expect([read, b.listings.readOver(devbox)]).toEqual([true, false])
     b.life.abort()
   })
 
@@ -452,10 +452,10 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     first.resolve()
     await settle()
-    const back = [b.link.state().kind, b.listings.listed(devbox)]
+    const back = [b.link.state().kind, b.listings.readOver(devbox)]
     second.resolve()
     await settle()
-    expect([states, back, b.listings.listed(devbox)]).toEqual([["connected", "dialing", "connected"], ["connected", false], true])
+    expect([states, back, b.listings.readOver(devbox)]).toEqual([["connected", "dialing", "connected"], ["connected", false], true])
     b.life.abort()
   })
 
@@ -463,10 +463,10 @@ describe("Home keeps the last listing of each linked machine", () => {
     const b = await bench()
     b.far.listed = { ...liveOnly([tendy("t-a")]), settings: [{ garden: TendyId.spelled("t-a"), values: [] }] }
     await b.listings.placed(devbox, { line: tendy("t-a"), settings: [] })
-    const kept = [ids(b.listings), b.listings.listed(devbox), b.touches()]
+    const kept = [ids(b.listings), b.listings.readOver(devbox), b.touches()]
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    expect([kept, b.listings.listed(devbox), b.touches()]).toEqual([[["t-a"], false, 1], true, 2])
+    expect([kept, b.listings.readOver(devbox), b.touches()]).toEqual([[["t-a"], false, 1], true, 2])
     b.life.abort()
   })
 

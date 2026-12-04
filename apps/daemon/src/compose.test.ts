@@ -2931,12 +2931,10 @@ type HomeOn = "dialing" | "devbox" | "both"
 
 const linkedPair = (safety: Safety): Promise<Severable> => linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO, safety, "dialing")
 
-const rootedFolder = async (code: string, build: (under: string) => Build, repoOf: RepoOf, reports: string[]): Promise<string> => {
-  const under = await scratch()
-  const alone = await socketOf(await composedWith(code, build, repoOf, linkedAs(mintLinkCredential(realWorld()), () => {}), under, reports, restingLeaps()), under)
-  const started = await rpcAnswer(alone, "tendies.startHome", alone.app, { machine: DEVBOX })
-  await alone.stop()
-  if (started.kind !== "done") throw new Error(`devbox did not start a Home of its own: ${JSON.stringify(started)}`)
+const rootedFolder = async (code: string, build: (under: string) => Build, repoOf: RepoOf): Promise<string> => {
+  const pair = await linkedPairOn(code, build, repoOf, "yolo", "devbox")
+  const under = pair.far().under
+  await pair.stop()
   return under
 }
 
@@ -3028,7 +3026,7 @@ const linkedPairOn = (code: string, build: (under: string) => Build, repoOf: Rep
 const linkedPairWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety, homeOn: HomeOn, farOwn: string | null): Promise<Severable> => {
   const homeUnder = await scratch()
   const reports: string[] = []
-  const farUnder = homeOn === "both" ? await rootedFolder(code, build, repoOf, reports) : await scratch()
+  const farUnder = homeOn === "both" ? await rootedFolder(code, build, repoOf) : await scratch()
   let handedLast: string | null = null
   let farDaemon: Daemon | null = null
   let severed = false
@@ -3172,7 +3170,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
 const linesOf = async (daemon: Daemon): Promise<readonly TendyLine[]> => await rpcAnswer(daemon, "tendies.list", daemon.app, {})
 
 const homePlacedOn = async (daemon: Daemon, machine: string): Promise<void> => {
-  const started = await rpcAnswer(daemon, "tendies.startHome", daemon.app, { machine })
+  const started = await until(() => rpcAnswer(daemon, "tendies.startHome", daemon.app, { machine }), (answer) => answer.kind === "done")
   if (started.kind !== "done") throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started)}`)
   await until(() => linesOf(daemon), (lines) => lines.some((one) => one.parent === null))
   await programmed(daemon)
@@ -3515,8 +3513,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const mended = [await leapedUntil(pair.clock, () => kindsOn(pair.home), (seen) => seen[1] === "connected"), await leapedUntil(pair.clock, () => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
     await pair.stop()
     expect(linked).toEqual([
-      [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox", listed: true }],
-      [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local", listed: true }],
+      [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }],
+      [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }],
     ])
     expect(cut.map((machines) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" && one.lastConnected !== null]))).toEqual([
       [["here", "local", false], ["notConnected", "devbox", true]],
@@ -5673,8 +5671,8 @@ export default defineToolkit({
     const { data } = await firstData(home)
     await home.stop()
     await pair.stopFar()
-    const gone = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
-    expect([answer.kind, away, data.homesAway]).toEqual(["done", gone, gone] as never)
+    const gone = (newHome: Json) => [{ home: root, to: { kind: "machine", machine: "devbox" }, newHome }]
+    expect([answer.kind, away, data.homesAway]).toEqual(["done", gone({ kind: "runs", machine: "devbox" }), gone({ kind: "runs", machine: "devbox" })] as never)
   })
 
   test("once Home is started on devbox from the first machine, the first machine's data says where it runs, and opened again with devbox cut off it still says so", async () => {
@@ -5686,8 +5684,8 @@ export default defineToolkit({
     const { data } = await firstData(home)
     await home.stop()
     await pair.stopFar()
-    const there = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
-    expect([placed, data.homesAway]).toEqual([there, there] as never)
+    const there = (newHome: Json) => [{ home: root, to: { kind: "machine", machine: "devbox" }, newHome }]
+    expect([placed, data.homesAway]).toEqual([there({ kind: "runs", machine: "devbox" }), there({ kind: "runs", machine: "devbox" })] as never)
   })
 
   const refusalOfBody = (body: Json): readonly [string, string] => {

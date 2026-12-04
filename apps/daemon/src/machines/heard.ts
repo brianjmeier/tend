@@ -81,12 +81,12 @@ const alertingIn = (reach: Unreached): boolean => reach.kind !== "trying" && rea
 
 const sameEntry = (one: MachineEntry, other: MachineEntry): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-export const heardOver = (machine: MachineId, link: Link, touched: () => void, signal: AbortSignal, kept: HeardKept, report: Report, redials: boolean, listed: () => boolean): Heard => {
+export const heardOver = (machine: MachineId, link: Link, touched: () => void, signal: AbortSignal, kept: HeardKept, report: Report, redials: boolean): Heard => {
   let was = link.state()
   let seen: At | null = isConnected(was) ? was.since : kept.seen(machine)
   let reach = reachOf(was, TRYING, false)
   const entry = (): MachineEntry => {
-    if (isConnected(was)) return { kind: "connected", machine, listed: listed() }
+    if (isConnected(was)) return { kind: "connected", machine }
     const stopped = kept.stopped(machine)
     return stopped === null ? { kind: "notConnected", machine, lastConnected: seen, reach, redials } : { kind: "notConnected", machine, lastConnected: seen, reach: { kind: "stopped", at: stopped }, redials: false }
   }

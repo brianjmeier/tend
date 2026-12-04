@@ -840,17 +840,17 @@ describe("what a window opens on, by whether a root is heard", () => {
   })
 
   test("with no root on the machine you sit at and a record that Home was moved from it to devbox, it has not heard from Home there and never asks where Home should run", () => {
-    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine", machine: "devbox" } }] }
-    expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "machine", machine: "devbox" } })
+    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine", machine: "devbox" }, newHome: { kind: "offered" } }] }
+    expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "machine", machine: "devbox" }, newHome: { kind: "offered" } })
   })
 
   test("a record of a move kept before the machine it went to was written down still means Home went away from here, with no machine named", () => {
-    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" } }] }
-    expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "unnamed" } })
+    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" }, newHome: { kind: "offered" } }] }
+    expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "unnamed" }, newHome: { kind: "offered" } })
   })
 
   test("once the root is listed again, a record of the move changes nothing: it opens on Home", () => {
-    const data = { ...fixture(), homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine" as const, machine: "devbox" } }] }
+    const data = { ...fixture(), homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine" as const, machine: "devbox" }, newHome: { kind: "offered" as const } }] }
     expect(homeKnownOf(data)).toEqual({ kind: "home", home: data.tendies.find((one) => one.parent === null)! })
   })
 
@@ -891,7 +891,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   })
 
   test("this machine, then each linked machine, then each ssh host not yet linked; a linked host is not offered twice", () => {
-    const data = rootless([LOCAL, { kind: "connected", machine: "devbox", listed: true }])
+    const data = rootless([LOCAL, { kind: "connected", machine: "devbox" }])
     const shown = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, hosts: hostsRead(["devbox", "studio", "attic"]), links: [linkOf("devbox", { kind: "connected" }, { kind: "steady" })] }))
     expect(shown.rows).toEqual([
       { kind: "here", machine: "local", label: "This machine" },
@@ -944,7 +944,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   })
 
   describe("once Home is started, the programs found", () => {
-    const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox", listed: true }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
+    const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox" }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
     const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi" }
     const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, called: CALLED[adapter] ?? adapter, path })
     const programsIn = (shown: SetUp): Extract<SetUp, { readonly kind: "programs" }> => {
@@ -1245,7 +1245,7 @@ describe("a region of a source or a component that takes parameters", () => {
     const header: Region = { id: "header", title: null, area: at(1, 5, 12), component: "tendy-header", source: own("garden.tendy") }
     const local = { kind: "here" as const, machine: "local" }
     expect([
-      on([local, { kind: "connected", machine: "devbox", listed: true }], [todo]),
+      on([local, { kind: "connected", machine: "devbox" }], [todo]),
       on([local, unheard(heardAt(2 * 60_000))], [todo]),
       on([local, unheard(heardAt(2 * 60_000 + 1))], [todo]),
       on([local, unheard(null)], [todo]),

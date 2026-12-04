@@ -38,9 +38,11 @@ export const machineRoles = struct<MachineRoles>({ machine: text, roles: list(ro
 
 export type AwayTo = { readonly kind: "machine"; readonly machine: string } | { readonly kind: "unnamed" }
 
-export type HomeAway = { readonly home: TendyId; readonly to: AwayTo }
+export type NewHome = { readonly kind: "offered" } | { readonly kind: "waiting"; readonly machines: readonly string[] } | { readonly kind: "runs"; readonly machine: string }
 
-export const homeAway = struct<HomeAway>({ home: TendyId, to: union<AwayTo>({ machine: { machine: text }, unnamed: {} }) })
+export type HomeAway = { readonly home: TendyId; readonly to: AwayTo; readonly newHome: NewHome }
+
+export const homeAway = struct<HomeAway>({ home: TendyId, to: union<AwayTo>({ machine: { machine: text }, unnamed: {} }), newHome: union<NewHome>({ offered: {}, waiting: { machines: list(text) }, runs: { machine: text } }) })
 
 export type Skill = { readonly name: SkillName; readonly body: string }
 

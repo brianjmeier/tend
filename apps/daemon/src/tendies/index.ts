@@ -78,6 +78,7 @@ import {
   type Skill,
   type AwayTo,
   type HomeAway,
+  type NewHome,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -150,6 +151,7 @@ export type TendiesOptions = {
 export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
+  homeBlocked(): Answer | null
   startHome(machine: string, by: Hand): Promise<Answer>
   homeStartedOn(home: TendyId, on: string): Promise<void>
   homes(): Homes
@@ -530,7 +532,11 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
   return records.map((record) => byId.get(record.id) ?? record)
 }
 
-export const homeRunsWords = (machine: string): string => `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
+const NEW_HOME_OFFERED: NewHome = { kind: "offered" }
+
+const homeWaitsWords = (machines: readonly string[]): string => `no answer yet from ${machines.map(placeWordsOf).join(", ")} on whether it holds Home`
+
+export const homeRunsWords =(machine: string): string => `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
 
 export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
 
@@ -1022,9 +1028,22 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("takenBack", `${toolkit}.${part}`)
   }
 
-  const homeStarted = async (by: Hand): Promise<Answer> => {
+  const newHome = (): NewHome => {
     const runsOn = homeOn()
-    if (runsOn !== null) return refused("invalid", homeRunsWords(runsOn))
+    if (runsOn !== null) return { kind: "runs", machine: runsOn }
+    const machines = options.unanswered()
+    return machines.length === 0 ? NEW_HOME_OFFERED : { kind: "waiting", machines }
+  }
+
+  const homeBlocked = (): Answer | null => {
+    const now = newHome()
+    if (now.kind === "runs") return refused("invalid", homeRunsWords(now.machine))
+    return now.kind === "waiting" ? refused("invalid", homeWaitsWords(now.machines)) : null
+  }
+
+  const homeStarted = async (by: Hand): Promise<Answer> => {
+    const blocked = homeBlocked()
+    if (blocked !== null) return blocked
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const home: Live = {
       kind: "live",
@@ -1083,7 +1102,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const awayOf = (mark: KeptMark): AwayTo => (mark.kind === "gave" ? { kind: "machine", machine: mark.to } : { kind: "unnamed" })
 
-  const homesAway = (): readonly HomeAway[] => keptHomes().filter((one) => one.home !== hostedRoot).map((one) => ({ home: one.home, to: awayOf(one.mark) }))
+  const homesAway = (): readonly HomeAway[] => keptHomes().filter((one) => one.home !== hostedRoot).map((one) => ({ home: one.home, to: awayOf(one.mark), newHome: newHome() }))
 
   const homes = (): Homes => {
     const home = hostedHome()
@@ -2395,6 +2414,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     waitsFor: (tendy, why) => heldWords(find(tendy)?.name ?? "this Tendy", tendy, why),
     root,
     homeOn,
+    homeBlocked,
     startHome,
     homeStartedOn,
     homes,

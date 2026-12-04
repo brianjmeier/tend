@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -602,7 +602,7 @@ describe("the garden shell on the daemon's data", () => {
   test("with Home on devbox and the link to devbox down, every read about Home refused as the daemon refuses it, the window still opens on Home's board", async () => {
     const down = () => failed(503, "machine", "the link to devbox is down, so it got no answer")
     const data = fixture()
-    const homeOnDevbox: Data = { ...data, tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)), machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox", listed: true }] }
+    const homeOnDevbox: Data = { ...data, tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)), machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }] }
     mounted({ stream: [homeOnDevbox], script: { "boards.page": down, "tendies.transcript": down, "settings.list": down, "tendies.picks": down } })
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
@@ -1318,9 +1318,9 @@ describe("the garden shell on the daemon's data", () => {
 
   describe("the first page, on the machine you sit at before Home is started", () => {
     const ALONE: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] }
-    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox", listed: true }] }
+    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }] }
     const STUDIO_DOWN: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
-    const STUDIO_UP: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "studio", listed: true }] }
+    const STUDIO_UP: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "studio" }] }
     const MISSING = "~/.ssh/config is not there, so no ssh hosts are offered."
     const DOWN = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
     const question = () => body().findByRole("heading", { name: "Where should Home run?" })
@@ -1336,12 +1336,14 @@ describe("the garden shell on the daemon's data", () => {
 
     const FERN_AWAY = TendyId.spelled("t-fern")
     const LOFT_UNHEARD = { kind: "notConnected", machine: "the loft", lastConnected: null, reach: { kind: "trying" }, redials: true } as const
-    const awayTo = (loft: Data["machines"][number]): Data => ({ ...ALONE, machines: [{ kind: "here", machine: "local" }, loft], homesAway: [{ home: FERN_AWAY, to: { kind: "machine", machine: "the loft" } }] })
+    const WAITS_ON_LOFT = { kind: "waiting", machines: ["the loft"] } as const
+    const OFFERED = { kind: "offered" } as const
+    const awayTo = (loft: Data["machines"][number], newHome: NewHome): Data => ({ ...ALONE, machines: [{ kind: "here", machine: "local" }, loft], homesAway: [{ home: FERN_AWAY, to: { kind: "machine", machine: "the loft" }, newHome }] })
     const outPress = (name: string) => body().getByRole("button", { name })
     const LINKS_READ: Script = { ...NO_TRANSCRIPT, "machines.links": () => answered([]) }
 
     test("a machine that moved Home to a machine not heard from says so on that machine's row, and its Try again restarts it, with no new Home offered", async () => {
-      const { client } = mounted({ stream: [awayTo(LOFT_UNHEARD)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { restarted: "the loft" } }) } })
+      const { client } = mounted({ stream: [awayTo(LOFT_UNHEARD, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { restarted: "the loft" } }) } })
       expect(await body().findByRole("heading", { name: "Home was moved from this machine to the loft." })).toBeDefined()
       expect(body().getByText("The loft has not been heard from yet.")).toBeDefined()
       expect([outPress("Try again").querySelector("svg")?.dataset.glyph, outPress("Machine settings").querySelector("svg")?.dataset.glyph, body().queryByRole("button", { name: "Start a new, empty Home" }), body().queryByRole("heading", { name: "Where should Home run?" })]).toEqual(["retry", "settings", null, null])
@@ -1350,16 +1352,16 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     test("a record of the move kept before the machine was written down names no machine, and says what each linked machine is", async () => {
-      mounted({ stream: [{ ...awayTo(LOFT_UNHEARD), homesAway: [{ home: FERN_AWAY, to: { kind: "unnamed" } }] }] })
+      mounted({ stream: [{ ...awayTo(LOFT_UNHEARD, WAITS_ON_LOFT), homesAway: [{ home: FERN_AWAY, to: { kind: "unnamed" }, newHome: WAITS_ON_LOFT }] }] })
       expect(await body().findByRole("heading", { name: "Home was moved from this machine." })).toBeDefined()
       expect([body().getByText("The loft has not been heard from yet.") !== null, body().queryByRole("heading", { name: "Where should Home run?" })]).toEqual([true, null])
     })
 
-    const LOFT_EMPTY = { kind: "connected", machine: "the loft", listed: true } as const
+    const LOFT_EMPTY = { kind: "connected", machine: "the loft" } as const
     const homeBack = (): Data => ({ ...fixture(), machines: [{ kind: "here", machine: "local" }, LOFT_EMPTY] })
 
     test("with the machine Home was moved to connected and holding none, the press says it starts a new, empty Home, with no caption, and leads to where Home should run", async () => {
-      mounted({ stream: [awayTo(LOFT_EMPTY)], script: LINKS_READ })
+      mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: LINKS_READ })
       expect(await body().findByText("The loft is connected and holds no Home.")).toBeDefined()
       expect([outPress("Start a new, empty Home").querySelector("svg")?.dataset.glyph, body().queryByText("This starts a new, empty Home.")]).toEqual(["sprout", null])
       await act(async () => void fireEvent.click(outPress("Start a new, empty Home")))
@@ -1367,13 +1369,13 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     test("with no machine linked, the screen says so in a row's place and offers a new Home", async () => {
-      mounted({ stream: [{ ...ALONE, homesAway: [{ home: FERN_AWAY, to: { kind: "unnamed" } }] }], script: LINKS_READ })
+      mounted({ stream: [{ ...ALONE, homesAway: [{ home: FERN_AWAY, to: { kind: "unnamed" }, newHome: OFFERED }] }], script: LINKS_READ })
       expect(await body().findByText("No machine is linked to this one.")).toBeDefined()
       expect(outPress("Start a new, empty Home")).toBeDefined()
     })
 
     test("the old Home coming back while the place page is up ends the setup and shows Home, never its programs step", async () => {
-      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY)], script: LINKS_READ })
+      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: LINKS_READ })
       const anew = await body().findByRole("button", { name: "Start a new, empty Home" })
       await act(async () => void fireEvent.click(anew))
       await question()
@@ -1387,7 +1389,7 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     test("the Home this setup started goes on to its programs step", async () => {
-      const { client } = mounted({ stream: [awayTo(LOFT_EMPTY)], script: { ...LINKS_READ, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-home" } }) } })
+      const { client } = mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: { ...LINKS_READ, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-home" } }) } })
       const anew = await body().findByRole("button", { name: "Start a new, empty Home" })
       await act(async () => void fireEvent.click(anew))
       await question()
@@ -1398,7 +1400,7 @@ describe("the garden shell on the daemon's data", () => {
 
     test("a Start refused in words leaves the setup placing, so the old Home coming back afterwards ends it and shows Home", async () => {
       const why = "The loft could not start Home."
-      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY)], script: { ...LINKS_READ, "tendies.startHome": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: { ...LINKS_READ, "tendies.startHome": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
       const anew = await body().findByRole("button", { name: "Start a new, empty Home" })
       await act(async () => void fireEvent.click(anew))
       await question()
@@ -1415,13 +1417,13 @@ describe("the garden shell on the daemon's data", () => {
 
     test("a machine only the links name, whose start failed, has Try again on its row", async () => {
       const shed = linkOf("the shed", DOWN, { kind: "failed", why: "the ssh host the shed did not answer" })
-      mounted({ stream: [awayTo(LOFT_EMPTY)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([shed]) } })
+      mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([shed]) } })
       const row = await waitFor(() => document.querySelector<HTMLElement>('[data-out-row="the shed"]') ?? Promise.reject(new Error("no row for the shed")))
       expect(within(row).queryByRole("button", { name: "Try again" })?.textContent ?? null).toBe("Try again")
     })
 
     test("Machine settings opens the machines' settings with no Home, with no bar of one tab and nothing said of this machine's absent settings, and Back comes back to the screen", async () => {
-      mounted({ stream: [awayTo(LOFT_UNHEARD)], script: { ...NO_TRANSCRIPT, "settings.listHere": () => answered([]), "code.yours": () => answered({ kind: "unnamed", from: "here" }) } })
+      mounted({ stream: [awayTo(LOFT_UNHEARD, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "settings.listHere": () => answered([]), "code.yours": () => answered({ kind: "unnamed", from: "here" }) } })
       await body().findByRole("heading", { name: "Home was moved from this machine to the loft." })
       await act(async () => void fireEvent.click(outPress("Machine settings")))
       expect(await body().findByRole("heading", { name: "Settings" })).toBeDefined()
@@ -1920,7 +1922,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   const EMBER = TendyId.spelled("t-ember")
   const STARTED = { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) }
   const LAST = "last heard 5m ago"
-  const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local", listed: true }] })
+  const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }] })
   const spawnOnHome = async (): Promise<HTMLElement> => {
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())

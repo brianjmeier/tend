@@ -1,15 +1,15 @@
-import { DIALING_MACHINE, isRecord, placeWordsOf, type AwayTo, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 import { ladderMaps } from "./safety-setup"
 
-export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo }
+export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo; readonly newHome: NewHome }
 
 export const homeKnownOf = (data: Data): HomeKnown => {
   const home = homeOf(data)
   if (home !== null) return { kind: "home", home }
   const away = data.homesAway[0]
-  if (away !== undefined) return { kind: "away", to: away.to }
+  if (away !== undefined) return { kind: "away", to: away.to, newHome: away.newHome }
   const dialing = data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE)
   return dialing ? { kind: "place" } : { kind: "unheard" }
 }
@@ -41,7 +41,11 @@ const outCandidates = (out: HomeOut, data: Data, links: readonly MachineLink[]):
   return [...new Set([...named, ...linked])]
 }
 
-const homeStageOf = (entry: MachineEntry | null, stage: LinkStage): HomeStage => (stage.kind === "connected" && entry?.kind === "connected" && entry.listed ? { kind: "holdsNoHome" } : stage)
+const holdsNone = (newHome: NewHome, machine: string): boolean => newHome.kind === "offered" || (newHome.kind === "waiting" && !newHome.machines.includes(machine))
+
+const answeredAway = (out: HomeOut, machine: string): boolean => out.kind === "away" && holdsNone(out.newHome, machine)
+
+const homeStageOf = (out: HomeOut, machine: string, stage: LinkStage): HomeStage => (stage.kind === "connected" && answeredAway(out, machine) ? { kind: "holdsNoHome" } : stage)
 
 const outWords = (named: string, entry: MachineEntry | null, stage: HomeStage): string => {
   if (stage.kind === "holdsNoHome") return `${named} is connected and holds no Home.`
@@ -50,10 +54,10 @@ const outWords = (named: string, entry: MachineEntry | null, stage: HomeStage): 
   return entry?.kind === "notConnected" && entry.lastConnected !== null ? `${named} is not connected, ${stage.heard}.` : `${named} has not been heard from yet.`
 }
 
-const outRowOf = (machine: string, data: Data, links: readonly MachineLink[], now: number): OutRow => {
+const outRowOf = (out: HomeOut, machine: string, data: Data, links: readonly MachineLink[], now: number): OutRow => {
   const entry = data.machines.find((one) => one.machine === machine) ?? null
   const link = links.find((one) => one.machine === machine) ?? null
-  const stage = homeStageOf(entry, stageOf(machine, entry, link, now))
+  const stage = homeStageOf(out, machine, stageOf(machine, entry, link, now))
   const retries = (entry !== null || link !== null) && (stage.kind === "failed" || stage.kind === "notConnected")
   return { machine, stage, words: outWords(opening(placeWordsOf(machine)), entry, stage), retry: retries ? TRY_AGAIN : null }
 }
@@ -64,9 +68,9 @@ const linksIn = (read: LinksRead): readonly MachineLink[] => (read.kind === "rea
 
 export const homeOutOf = (out: HomeOut, data: Data, read: LinksRead, now: number): HomeOutShown => {
   const links = linksIn(read)
-  const rows = outCandidates(out, data, links).map((machine) => outRowOf(machine, data, links, now))
+  const rows = outCandidates(out, data, links).map((machine) => outRowOf(out, machine, data, links, now))
   const none = read.kind === "read" && rows.length === 0 ? NONE_LINKED_HERE : null
-  const offered = read.kind === "read" && rows.every((row) => row.stage.kind === "holdsNoHome")
+  const offered = out.kind === "away" && out.newHome.kind === "offered"
   return { title: outTitle(out), rows, none, settings: "Machine settings", again: offered ? START_ANEW : null }
 }
 

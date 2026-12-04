@@ -60,7 +60,7 @@ export type Listed = {
 
 export type Listings = Listed & {
   follow(machine: MachineId, link: Link, signal: AbortSignal): void
-  listed(machine: MachineId): boolean
+  readOver(machine: MachineId): boolean
   keepOnly(machines: readonly MachineId[]): Promise<void>
   caughtUp(machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
   readAfter(machine: MachineId, signal: AbortSignal): Promise<boolean>
@@ -158,7 +158,11 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 
 const HOME_READS: Hand = { kind: "tend" }
 
-const UNREAD: FarListing = { live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
+type LinkRead = { readonly link: number; readonly read: boolean }
+
+const FIRST_LINK: LinkRead = { link: 0, read: false }
+
+const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
@@ -168,12 +172,12 @@ export const listings = (options: ListingsOptions): Listings => {
   const listenedFor = new Set<() => void>()
   const begun = new Map<MachineId, number>()
   const kept = new Map<MachineId, number>()
-  const readOver = new Set<MachineId>()
-  const drops = new Map<MachineId, number>()
+  const links = new Map<MachineId, LinkRead>()
+
+  const linkOf = (machine: MachineId): LinkRead => links.get(machine) ?? FIRST_LINK
 
   const dropped = (machine: MachineId): void => {
-    drops.set(machine, (drops.get(machine) ?? 0) + 1)
-    readOver.delete(machine)
+    links.set(machine, { link: linkOf(machine).link + 1, read: false })
   }
 
   const doc = writer.doc()
@@ -242,7 +246,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const readOnce = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<boolean> => {
     const mine = (begun.get(machine) ?? 0) + 1
     begun.set(machine, mine)
-    const over = drops.get(machine) ?? 0
+    const over = linkOf(machine).link
     const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
@@ -256,9 +260,9 @@ export const listings = (options: ListingsOptions): Listings => {
     const roots = others.filter((one) => !toldRoots.has(one.id))
     roots.forEach((one) => toldRoots.add(one.id))
     roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
-    const current = (drops.get(machine) ?? 0) === over
-    const firstRead = current && !readOver.has(machine)
-    if (current) readOver.add(machine)
+    const now = linkOf(machine)
+    const firstRead = now.link === over && !now.read
+    if (firstRead) links.set(machine, { link: over, read: true })
     await keep(machine, rooted ? rootless(listed) : listed, firstRead)
     kept.set(machine, mine)
     heardUpTo()
@@ -367,7 +371,7 @@ export const listings = (options: ListingsOptions): Listings => {
     },
     relayable: () => all().map(relayableIn).find((one) => one !== null) ?? null,
     follow,
-    listed: (machine) => readOver.has(machine),
+    readOver: (machine) => linkOf(machine).read,
     keepOnly,
     caughtUp,
     readAfter,

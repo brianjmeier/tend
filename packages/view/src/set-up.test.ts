@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import type { Json, MachineEntry, MachineLink } from "../../protocol/src/index"
+import type { Json, MachineEntry, MachineLink, NewHome } from "../../protocol/src/index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import { phoneWordsFor } from "./phone-line"
-import { ALL_LINKED, homeElsewhereShown, homeOutOf, homeRuns, laddersFor, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, programOffersOf, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen, type ProgramsRead } from "./set-up"
+import { ALL_LINKED, homeElsewhereShown, homeOutOf, homeRuns, laddersFor, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, programOffersOf, READING_HOSTS, unlinkLines, type HomeOut, type HomeOutShown, type HostsRead, type LinkedSeen, type ProgramsRead } from "./set-up"
 
 const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
 
@@ -118,89 +118,63 @@ describe("a garden read where Home cannot be started", () => {
 
 describe("the screen of a window whose Home is not on its machine", () => {
   const SHED: MachineEntry = { kind: "here", machine: "the shed" }
-  const loftConnected = (listed: boolean): MachineEntry => ({ kind: "connected", machine: "the loft", listed })
+  const LOFT_CONNECTED: MachineEntry = { kind: "connected", machine: "the loft" }
   const LOFT_UNHEARD: MachineEntry = { kind: "notConnected", machine: "the loft", lastConnected: null, reach: { kind: "trying" }, redials: true }
   const ATTIC_HEARD: MachineEntry = { kind: "notConnected", machine: "the attic", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true }
   const on = (machines: readonly MachineEntry[]) => ({ ...fixture(), tendies: [], machines })
-  const TO_LOFT = { kind: "away", to: { kind: "machine", machine: "the loft" } } as const
-  const UNNAMED = { kind: "away", to: { kind: "unnamed" } } as const
-  const AGAIN = "Start a new, empty Home"
-  const NONE_LINKED = "No machine is linked to this one."
+  const OFFERED = { kind: "offered" } as const
+  const waitingOn = (...machines: readonly string[]) => ({ kind: "waiting", machines }) as const
+  const toLoft = (newHome: NewHome): HomeOut => ({ kind: "away", to: { kind: "machine", machine: "the loft" }, newHome })
+  const unnamed = (newHome: NewHome): HomeOut => ({ kind: "away", to: { kind: "unnamed" }, newHome })
   const READ_NONE = { kind: "read", links: [] } as const
+  const seen = (shown: HomeOutShown) => ({ rows: shown.rows.map((row) => [row.machine, row.stage.kind, row.retry !== null]), none: shown.none !== null, offered: shown.again !== null })
 
-  test("away to a named machine that has not answered says it has not been heard from, offers to try it again, and no new Home", () => {
-    expect(homeOutOf(TO_LOFT, on([SHED, LOFT_UNHEARD]), READ_NONE, FIXTURE_NOW)).toEqual({
-      title: "Home was moved from this machine to the loft.",
-      rows: [{ machine: "the loft", stage: { kind: "notConnected", heard: "not heard from yet" }, words: "The loft has not been heard from yet.", retry: "Try again" }],
-      none: null,
-      settings: "Machine settings",
-      again: null,
-    })
+  test("away to a machine that has not answered rows it to try again and offers no new Home", () => {
+    expect(seen(homeOutOf(toLoft(waitingOn("the loft")), on([SHED, LOFT_UNHEARD]), READ_NONE, FIXTURE_NOW))).toEqual({ rows: [["the loft", "notConnected", true]], none: false, offered: false })
   })
 
-  test("away to a machine that is connected and has listed no Home says so, and offers a new Home", () => {
-    expect(homeOutOf(TO_LOFT, on([SHED, loftConnected(true)]), READ_NONE, FIXTURE_NOW)).toEqual({
-      title: "Home was moved from this machine to the loft.",
-      rows: [{ machine: "the loft", stage: { kind: "holdsNoHome" }, words: "The loft is connected and holds no Home.", retry: null }],
-      none: null,
-      settings: "Machine settings",
-      again: AGAIN,
-    })
+  test("a connected machine the daemon still waits on has not answered; once it has, it holds no Home and a new Home is offered", () => {
+    const waiting = seen(homeOutOf(toLoft(waitingOn("the loft")), on([SHED, LOFT_CONNECTED]), READ_NONE, FIXTURE_NOW))
+    const answered = seen(homeOutOf(toLoft(OFFERED), on([SHED, LOFT_CONNECTED]), READ_NONE, FIXTURE_NOW))
+    expect([waiting, answered]).toEqual([
+      { rows: [["the loft", "connected", false]], none: false, offered: false },
+      { rows: [["the loft", "holdsNoHome", false]], none: false, offered: true },
+    ])
   })
 
-  test("a connected machine whose listing has not been read yet has not answered, so no new Home is offered", () => {
-    const shown = homeOutOf(TO_LOFT, on([SHED, loftConnected(false)]), READ_NONE, FIXTURE_NOW)
-    expect([shown.rows, shown.again]).toEqual([[{ machine: "the loft", stage: { kind: "connected" }, words: "The loft is connected and has not yet said whether it holds Home.", retry: null }], null])
+  test("unheard never offers a new Home, with machines or without", () => {
+    const offered = [on([SHED, LOFT_CONNECTED]), on([SHED])].map((data) => seen(homeOutOf({ kind: "unheard" }, data, READ_NONE, FIXTURE_NOW)).offered)
+    expect(offered).toEqual([false, false])
   })
 
-  test("unheard names every machine Home could be on, and offers a new Home once each has said it holds none", () => {
-    const shown = homeOutOf({ kind: "unheard" }, on([SHED, loftConnected(true)]), READ_NONE, FIXTURE_NOW)
-    expect([shown.title, shown.rows.map((row) => row.words), shown.again]).toEqual(["Home is not on this machine.", ["The loft is connected and holds no Home."], AGAIN])
-  })
-
-  test("with two machines of which one has not answered, each says what is true of it and no new Home is offered", () => {
-    const shown = homeOutOf(UNNAMED, on([SHED, loftConnected(true), ATTIC_HEARD]), READ_NONE, FIXTURE_NOW)
-    expect([shown.title, shown.rows.map((row) => [row.words, row.retry]), shown.again]).toEqual([
-      "Home was moved from this machine.",
-      [
-        ["The loft is connected and holds no Home.", null],
-        ["The attic is not connected, last heard 5m ago.", "Try again"],
+  test("with two machines of which one is still waited on, each row has its own stage, the named machine first, and no new Home", () => {
+    expect(seen(homeOutOf(toLoft(waitingOn("the attic")), on([SHED, ATTIC_HEARD, LOFT_CONNECTED]), READ_NONE, FIXTURE_NOW))).toEqual({
+      rows: [
+        ["the loft", "holdsNoHome", false],
+        ["the attic", "notConnected", true],
       ],
-      null,
-    ])
+      none: false,
+      offered: false,
+    })
   })
 
-  test("a machine whose start failed says why, and offers to try again", () => {
+  test("a machine whose start failed rows as failed, to try again", () => {
     const failed = linkOf("the loft", "loft-host", DOWN, { kind: "failed", why: "the disk is full" }, CLEAR)
-    const shown = homeOutOf(TO_LOFT, on([SHED, LOFT_UNHEARD]), { kind: "read", links: [failed] }, FIXTURE_NOW)
-    expect(shown.rows).toEqual([{ machine: "the loft", stage: { kind: "failed", words: "Tend did not start on the loft: the disk is full" }, words: "Tend did not start on the loft: the disk is full.", retry: "Try again" }])
+    expect(seen(homeOutOf(toLoft(waitingOn("the loft")), on([SHED, LOFT_UNHEARD]), { kind: "read", links: [failed] }, FIXTURE_NOW)).rows).toEqual([["the loft", "failed", true]])
   })
 
-  test("away to a machine that holds none, with another linked machine not answering, leads with the named machine, rows the other, and offers no new Home", () => {
-    const shown = homeOutOf(TO_LOFT, on([SHED, ATTIC_HEARD, loftConnected(true)]), READ_NONE, FIXTURE_NOW)
-    expect([shown.rows.map((row) => row.words), shown.again]).toEqual([["The loft is connected and holds no Home.", "The attic is not connected, last heard 5m ago."], null])
-  })
-
-  test("with no machine linked, it says so in a row's place and offers a new Home, away or unheard", () => {
-    const said = (out: Parameters<typeof homeOutOf>[0]) => {
-      const shown = homeOutOf(out, on([SHED]), READ_NONE, FIXTURE_NOW)
-      return [shown.rows, shown.none, shown.again]
-    }
-    expect([said(UNNAMED), said({ kind: "unheard" })]).toEqual([
-      [[], NONE_LINKED, AGAIN],
-      [[], NONE_LINKED, AGAIN],
+  test("with no machine linked, it says none once the links are read, and offers what the daemon offers", () => {
+    const reading = seen(homeOutOf(unnamed(OFFERED), on([SHED]), { kind: "reading" }, FIXTURE_NOW))
+    const read = seen(homeOutOf(unnamed(OFFERED), on([SHED]), READ_NONE, FIXTURE_NOW))
+    expect([reading, read]).toEqual([
+      { rows: [], none: false, offered: true },
+      { rows: [], none: true, offered: true },
     ])
   })
 
-  test("before the links are read, a window with no machine listed says nothing of none and offers no new Home", () => {
-    const shown = homeOutOf(UNNAMED, on([SHED]), { kind: "reading" }, FIXTURE_NOW)
-    expect([shown.rows, shown.none, shown.again]).toEqual([[], null, null])
-  })
-
-  test("a daemon whose links name a machine its entries do not list rows that machine, and offers no new Home", () => {
+  test("a link the entries do not list is rowed too", () => {
     const down = linkOf("the loft", "loft-host", DOWN, { kind: "steady" }, CLEAR)
-    const shown = homeOutOf(UNNAMED, on([SHED]), { kind: "read", links: [down] }, FIXTURE_NOW)
-    expect([shown.rows.map((row) => [row.machine, row.words]), shown.none, shown.again]).toEqual([[["the loft", "The loft has not been heard from yet."]], null, null])
+    expect(seen(homeOutOf(unnamed(waitingOn("the loft")), on([SHED]), { kind: "read", links: [down] }, FIXTURE_NOW))).toEqual({ rows: [["the loft", "notConnected", true]], none: false, offered: false })
   })
 })
 

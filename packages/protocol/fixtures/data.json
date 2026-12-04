@@ -1416,8 +1416,7 @@
       },
       {
         "kind": "connected",
-        "machine": "devbox",
-        "listed": true
+        "machine": "devbox"
       }
     ],
     "automations": [

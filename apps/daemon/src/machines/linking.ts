@@ -48,7 +48,7 @@ export type LinkingOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly report: Report
   readonly life: AbortSignal
-  readonly listings: Pick<Listings, "follow" | "keepOnly" | "listed">
+  readonly listings: Pick<Listings, "follow" | "keepOnly">
   readonly heard: HeardKept
   readonly build: BuildId
   readonly log: (entry: Entry) => void
@@ -195,7 +195,7 @@ export const linking = (options: LinkingOptions): Linking => {
         }
       },
       starting: false,
-      heard: heardOver(machine, added, touched, signal, heard, report, true, () => listings.listed(machine)),
+      heard: heardOver(machine, added, touched, signal, heard, report, true),
       handOwn,
       ownHandOff: () => reached.ownHandOff(),
       build: null,

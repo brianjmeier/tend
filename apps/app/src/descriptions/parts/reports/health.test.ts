@@ -22,7 +22,7 @@ const report = (groups: readonly ReportedGroup[]): DaemonReport => ({
 const STARTED: ReportedGroup = { kind: "start", reason: "started", subject: "the daemon", words: "started in 16 ms", count: 1, firstSeen: "2026-11-19T08:30:00.000Z", lastSeen: "2026-11-19T08:30:00.000Z", giveUp: null }
 
 const HERE: MachineEntry = { kind: "here", machine: "local" }
-const DEVBOX: MachineEntry = { kind: "connected", machine: "devbox", listed: true }
+const DEVBOX: MachineEntry = { kind: "connected", machine: "devbox" }
 const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
 const read = (value: DaemonReport): Reading => ({ kind: "read", report: value })
 

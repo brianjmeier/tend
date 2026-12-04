@@ -86,7 +86,7 @@ import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
-import { homeRunsWords, openTendies, type Tendies } from "./tendies/index"
+import { openTendies, type Tendies } from "./tendies/index"
 import { FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -463,7 +463,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     elsewhere: farEntries,
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
-    unanswered: () => machines.reaches().filter((one) => !farListings.listed(one)),
+    unanswered: () => machines.reaches().filter((one) => !farListings.readOver(one)),
     homeGoes: async (tendy, to) => {
       const entry = roster.roster().entries.find((one) => one.id === tendy)
       const line = roster.data().tendies.find((one) => one.id === tendy)
@@ -1135,8 +1135,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return {
       ...handler,
       run: async (input, as, signal) => {
-        const on = roster.homeOn()
-        if (on !== null) return answered(refused("invalid", homeRunsWords(on)))
+        const blocked = roster.homeBlocked()
+        if (blocked !== null) return answered(blocked)
         const ran = await handler.run(input, as, signal)
         const asked = (input as { readonly machine: string }).machine
         const started = ran.kind === "read" ? startedBy(ran.answer as Answer) : null

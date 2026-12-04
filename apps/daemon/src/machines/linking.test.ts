@@ -295,7 +295,7 @@ describe("the machines Home links, as the app's data names them", () => {
     await pass(b.clock, 40_000)
     const back = [b.machines.entries(), b.touches]
     b.life.abort()
-    const connected = [{ kind: "connected", machine: "devbox", listed: true }]
+    const connected = [{ kind: "connected", machine: "devbox" }]
     const notConnected = [{ kind: "notConnected", machine: "devbox", lastConnected: at(62_000), reach: { kind: "down", since: at(62_000), cause: "no connection could be opened", alerting: false }, redials: true }]
     expect<readonly unknown[]>([up, pinged, cut, back]).toEqual([[connected, 2], [connected, 2], [notConnected, 4], [connected, 5]])
   })
@@ -663,7 +663,7 @@ describe("stopping a linked machine's daemon from its settings", () => {
     await pass(b.clock, START_PATIENCE_MS)
     expect(await b.machines.press({ machine: "devbox", verb: "start" })).toEqual(done("started", "devbox"))
     await pass(b.clock, 2_000)
-    expect([b.marks.has(devbox), b.machines.entries(), b.host("tend-devbox").scripts.length]).toEqual([false, [{ kind: "connected", machine: "devbox", listed: true }], 2])
+    expect([b.marks.has(devbox), b.machines.entries(), b.host("tend-devbox").scripts.length]).toEqual([false, [{ kind: "connected", machine: "devbox" }], 2])
     await pass(b.clock, 3 * START_PATIENCE_MS)
     expect(b.host("tend-devbox").scripts.length).toBe(2)
     b.life.abort()

@@ -7,7 +7,7 @@ describe("a machine entry", () => {
   test("decodes the machine a daemon runs on, a connected link and a link that is not connected", () => {
     const entries = [
       { kind: "here", machine: "local" },
-      { kind: "connected", machine: "devbox", listed: true },
+      { kind: "connected", machine: "devbox" },
       { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:30:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: "2026-11-11T11:30:00.000Z", cause: "its sign-in has run out", alerting: true }, redials: false },
@@ -33,10 +33,6 @@ describe("a machine entry", () => {
 
   test("refuses a link that is not connected and does not say when it last was", () => {
     expect(decodeWith(machineEntry, { kind: "notConnected", machine: "devbox" }).kind).toBe("refused")
-  })
-
-  test("a connected machine from a daemon built before it said whether its listing was read reads as not listed, and the other kinds take no fill", () => {
-    expect([decodeWith(machineEntry, { kind: "connected", machine: "the loft" }), decodeWith(machineEntry, { kind: "here", machine: "the shed", listed: false }).kind]).toEqual([{ kind: "decoded", value: { kind: "connected", machine: "the loft", listed: false } }, "refused"])
   })
 
   test("refuses a field its kind does not have", () => {

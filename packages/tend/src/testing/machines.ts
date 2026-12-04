@@ -6,7 +6,7 @@ export type Linked = { readonly kind: "answers"; readonly held: readonly string[
 
 export const linkedEntries = (here: string, links: ReadonlyMap<string, Linked>): readonly MachineEntry[] => [
   { kind: "here", machine: here },
-  ...[...links].map(([machine, linked]): MachineEntry => (linked.kind === "answers" ? { kind: "connected", machine, listed: true } : { kind: "notConnected", machine, lastConnected: null, reach: linked.reach, redials: true })),
+  ...[...links].map(([machine, linked]): MachineEntry => (linked.kind === "answers" ? { kind: "connected", machine } : { kind: "notConnected", machine, lastConnected: null, reach: linked.reach, redials: true })),
 ]
 
 export const linkedHeld = (links: ReadonlyMap<string, Linked>, machine: string, chosen: readonly string[]): readonly string[] | string => {

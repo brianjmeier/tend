@@ -1,4 +1,4 @@
-import { at, filledSince, flag, isRecord, list, nullable, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
 import { BuildId } from "./health"
 import { DIALING_MACHINE } from "./garden-home"
 import { linkState, type LinkState } from "./state"
@@ -44,16 +44,10 @@ export const machineReach = union<MachineReach>({ trying: {}, down: { since: at,
 
 export type MachineEntry =
   | { readonly kind: "here"; readonly machine: string }
-  | { readonly kind: "connected"; readonly machine: string; readonly listed: boolean }
+  | { readonly kind: "connected"; readonly machine: string }
   | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null; readonly reach: MachineReach; readonly redials: boolean }
 
-const machineEntryShape = union<MachineEntry>({ here: { machine: text }, connected: { machine: text, listed: flag }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } })
-
-const connectedBeforeListed = filledSince({ listed: false }, machineEntryShape)
-
-export const machineEntry: Decoder<MachineEntry> = {
-  decode: (value, where, refuse) => (isRecord(value) && value["kind"] === "connected" ? connectedBeforeListed : machineEntryShape).decode(value, where, refuse),
-}
+export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } })
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 
