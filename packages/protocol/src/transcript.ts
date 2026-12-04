@@ -1,5 +1,6 @@
-import { at, isRecord, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, filledSince, isRecord, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
+import { pickedCredential, type PickedCredential } from "./picks"
 import { AskId, ProgramName, RegionId, SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import { mailAbout, type MailAbout } from "./comments"
@@ -13,9 +14,11 @@ export type Cut = { readonly kind: "whole" } | { readonly kind: "cut"; readonly 
 
 export const cut = union<Cut>({ whole: {}, cut: { bytes: whole, lines: whole, rest } })
 
-export type RunsOn = { readonly program: ProgramName; readonly model: string | null; readonly effort: string | null }
+export type RunsOn = { readonly program: ProgramName; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null }
 
-export const runsOn = struct<RunsOn>({ program: ProgramName, model: nullable(text), effort: nullable(text) })
+const BEFORE_CREDENTIAL: Pick<RunsOn, "credential"> = { credential: null }
+
+export const runsOn = filledSince(BEFORE_CREDENTIAL, struct<RunsOn>({ program: ProgramName, credential: nullable(pickedCredential), model: nullable(text), effort: nullable(text) }))
 
 export type Summary = { readonly kind: "said"; readonly words: string; readonly cut: Cut } | { readonly kind: "unsaid" }
 

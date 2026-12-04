@@ -107,7 +107,7 @@ import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
-import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
+import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing, type Reader } from "./place"
@@ -331,7 +331,7 @@ const route = struct<Route>({ program: ProgramName, credential, model: nullable(
 
 const routes = struct<Routes>({ home: route, on: route })
 
-const runsOnOf = (on: Route | null): RunsOn | null => (on === null ? null : { program: on.program, model: on.model, effort: on.effort })
+const runsOnOf = (on: Route | null): RunsOn | null => (on === null ? null : ranOn(on))
 
 const held = struct<Held>({ token: text, program: ProgramName })
 

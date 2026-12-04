@@ -80,7 +80,7 @@ const factsOf = (tend: Tend, words: Words): Gathered => {
       machine: tend.machine,
       build: tend.build,
       builtFrom: tend.builtFrom.kind === "commit" ? tend.builtFrom.commit : null,
-      runsOn: entry.runsOn,
+      runsOn: entry.runsOn === null ? null : { program: entry.runsOn.program, model: entry.runsOn.model, effort: entry.runsOn.effort },
       calls: made.slice(-CALLS_KEPT),
       after: afterOf(words, made),
     },

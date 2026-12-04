@@ -246,7 +246,7 @@ const compacted = (summary: string | null): Kept => {
 
 const STARTED_OVER: TurnRow = { kind: "startedOver" }
 
-const ranOn = (route: Route): RunsOn => ({ program: route.program, model: route.model, effort: route.effort })
+export const ranOn = (route: Route): RunsOn => ({ program: route.program, credential: route.credential, model: route.model, effort: route.effort })
 
 const owedRows = async (kept: Transcript, why: HandOffWhy, names: RouteNames): Promise<readonly TurnRow[] | null> => {
   if (sinceStartOver(await kept.rows()).length === 0) return null

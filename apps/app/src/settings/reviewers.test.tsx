@@ -20,7 +20,7 @@ const HOSTING: TendyHosting = {
   worktree: false,
   facts: [],
   limit: null,
-  runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-mid", effort: null },
+  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-mid", effort: null },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
   commands: [],
@@ -97,7 +97,7 @@ test("a reviewer moved to the next card while Settings is open shows the program
   const first = withSedge(oneReviewer(fixture()), (sedge) => ({ ...sedge, state: { kind: "held", until: { kind: "checking" } } }))
   const view = render(<Reviewers data={first} now={FIXTURE_NOW} call={client.call} onOpen={() => {}} />)
   await waitFor(() => expect(factsIn(view)).toContain("opus-mid"))
-  hosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: "deepseek-v4", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }] }
+  hosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), credential: null, model: "deepseek-v4", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }] }
   const moved = withSedge(first, (sedge) => ({ ...sedge, state: { kind: "working", verb: "judging a check" } }))
   await act(async () => void view.rerender(<Reviewers data={moved} now={FIXTURE_NOW} call={client.call} onOpen={() => {}} />))
   await waitFor(() => expect(factsIn(view)).toContain("Pi\u00a0· deepseek-v4"))

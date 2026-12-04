@@ -160,11 +160,18 @@
     "kind": "switched",
     "from": {
       "program": "pi",
+      "credential": {
+        "kind": "home",
+        "name": "seat one"
+      },
       "model": "deepseek-v4",
       "effort": "low"
     },
     "to": {
       "program": "claude-code",
+      "credential": {
+        "kind": "own"
+      },
       "model": null,
       "effort": null
     },

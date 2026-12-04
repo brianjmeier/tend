@@ -768,6 +768,10 @@
     "worktree": true,
     "runsOn": {
       "program": "pi",
+      "credential": {
+        "kind": "tag",
+        "name": "team"
+      },
       "model": "sonnet",
       "effort": "high"
     },

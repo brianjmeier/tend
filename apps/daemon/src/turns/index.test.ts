@@ -1747,7 +1747,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
     const from: Route = { program: ProgramName.spelled("pi"), credential: { kind: "own" }, model: "deepseek" as never, effort: "low" as never }
     const to: Route = { program: ProgramName.spelled("codex"), credential: { kind: "own" }, model: null, effort: null }
     await conversation.switched(from, to, ["pi is spent."])
-    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", model: "deepseek", effort: "low" }, to: { program: "codex", model: null, effort: null }, caveats: ["pi is spent."] } as never])
+    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", credential: { kind: "own" }, model: "deepseek", effort: "low" }, to: { program: "codex", credential: { kind: "own" }, model: null, effort: null }, caveats: ["pi is spent."] } as never])
   })
 
   test("a start over is a row of its own", async () => {

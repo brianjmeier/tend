@@ -1620,7 +1620,7 @@ describe("a route is picked from what the programs offer", () => {
     await b.stop()
     const again = await bench(fake, UNLADDERED)
     expect([launched, recordOf(again, tendy).routes, again.choices.pinned(tendy)?.on]).toEqual([[OWN_ROUTE], { home: OWN_ROUTE, on: OWN_ROUTE }, { kind: "route", route: PICKED }])
-    expect(hosting.kind === "hosting" && [hosting.hosting.pinned, hosting.hosting.runsOn]).toEqual([{ kind: "route", route: PICKED }, { program: STAND_IN, model: OPUS, effort: HIGH }])
+    expect(hosting.kind === "hosting" && [hosting.hosting.pinned, hosting.hosting.runsOn]).toEqual([{ kind: "route", route: PICKED }, { program: STAND_IN, credential: { kind: "own" }, model: OPUS, effort: HIGH }])
     await again.stop()
   })
 
@@ -1879,10 +1879,10 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code", shown: "stand-in" }], facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code", shown: "stand-in" }], facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
-    expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual([nameIn(b, home), GARDENER, false, { program: STAND_IN, model: null, effort: null }])
+    expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual([nameIn(b, home), GARDENER, false, { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }])
   })
 
   test("a Tendy started and never run lists the route its first turn then really takes, and still lists it after that turn", async () => {
@@ -1897,7 +1897,7 @@ describe("what hosts a Tendy is read whole", () => {
     const after = b.roster.hosting(home)
     const launched = b.program.launches().map((plan) => plan.route)
     await b.stop()
-    const listed = { program: STAND_IN, model: first.model, effort: first.effort }
+    const listed = { program: STAND_IN, credential: first.credential, model: first.model, effort: first.effort }
     expect([before.kind === "hosting" && [before.hosting.alive, before.hosting.runsOn], launched, after.kind === "hosting" && after.hosting.runsOn]).toEqual([[false, listed], [first], listed])
   })
 

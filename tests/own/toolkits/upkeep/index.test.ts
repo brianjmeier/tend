@@ -50,7 +50,7 @@ const bench = (kit: typeof upkeep): Bench => {
     const worn = g.wear("builder")
     if (worn.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
     const tendy: TendyId = worn.caller.who.tendy
-    g.roster.put({ ...getTendy(g.roster.roster(), tendy)!, name, machine: machine as never, runsOn: { program: "lamp" as never, model: "wick-2", effort: null } })
+    g.roster.put({ ...getTendy(g.roster.roster(), tendy)!, name, machine: machine as never, runsOn: { program: "lamp" as never, credential: null, model: "wick-2", effort: null } })
     return g.tendOf(tendy)
   }
   return { g, on }

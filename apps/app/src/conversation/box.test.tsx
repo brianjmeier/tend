@@ -50,7 +50,7 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   worktree: false,
   facts: [],
   limit: null,
-  runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort },
+  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-x", effort },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
   commands: [],
@@ -95,7 +95,7 @@ const clientOf = (daemon: Daemon): FakeClient =>
       "tendies.picks": () => answered(daemon.picks),
       "tendies.pin": ({ on }) => {
         daemon.pins.push(on)
-        if (on.kind === "route") daemon.hosting = { ...daemon.hosting, runsOn: { program: on.route.program, model: on.route.model, effort: on.route.effort } }
+        if (on.kind === "route") daemon.hosting = { ...daemon.hosting, runsOn: { program: on.route.program, credential: on.route.credential, model: on.route.model, effort: on.route.effort } }
         return answered({ kind: "done", done: { pinned: true } })
       },
     },
