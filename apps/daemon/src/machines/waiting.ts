@@ -3,11 +3,12 @@ import { done, refusal, refused, type Refusing } from "../../../../packages/tend
 import { nowAt, sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { spanWords } from "../../../../packages/view/src/age"
 import type { Link } from "../link/index"
+import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Read, ReadError } from "../serve/index"
-import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import type { PartKey, Writer } from "../state/index"
 
-export const WAITING = parsePartKey("machines/waiting") as PartKey
+export const WAITING = partKey(["machines", "waiting"])
 
 export const ASK_AGAIN_MS = 5_000
 
@@ -94,7 +95,6 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "comments.clear": (about) => `Clearing the resolved comments to ${about}`,
   "mail.deliver": (about) => `Mail to ${about}`,
 }
-
 
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal }
 

@@ -1,12 +1,13 @@
 import { at, decodeWith, list, struct, text, type At, type Json, type MachineEntry, type MachineReach } from "../../../../packages/protocol/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import type { Link, LinkState } from "../link/index"
+import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
-import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import type { PartKey, Writer } from "../state/index"
 
-export const HEARD = parsePartKey("machines/heard") as PartKey
+export const HEARD = partKey(["machines", "heard"])
 
-export const STOPPED = parsePartKey("machines/stopped") as PartKey
+export const STOPPED = partKey(["machines", "stopped"])
 
 export type Heard = {
   seen(): At | null

@@ -1,6 +1,8 @@
 import { decodeWith, paletteHistoryOf, paletteRuns, withRun, type Json, type PaletteHistory, type PaletteRun, type PaletteRunRecord } from "../../../../packages/protocol/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
-import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import { partKey } from "../runtime/stores"
+import { serially } from "../scope/serial"
+import type { PartKey, Writer } from "../state/index"
 
 export type PaletteRead = { readonly kind: "read"; readonly history: PaletteHistory } | { readonly kind: "refused"; readonly why: string }
 
@@ -11,7 +13,7 @@ export type PaletteRuns = {
   record(run: PaletteRun): Promise<PaletteRecorded>
 }
 
-const KEY = parsePartKey("palette/runs") as PartKey
+const KEY = partKey(["palette", "runs"])
 
 const unreadable = (why: string): string => `The ⌘K history kept as ${KEY} does not read: ${why}. Move it aside to start over; Tend leaves it as it is.`
 
@@ -25,12 +27,7 @@ const heldIn = (writer: Writer): Held => {
 }
 
 export const openPaletteRuns = (writer: Writer, clock: Pick<Clock, "now">): PaletteRuns => {
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work)
-    chain = next.catch(() => undefined)
-    return next
-  }
+  const serial = serially()
   return {
     read: () => {
       const held = heldIn(writer)
