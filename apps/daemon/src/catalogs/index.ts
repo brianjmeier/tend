@@ -51,7 +51,10 @@ type Watch = { asking: boolean; timer: unknown }
 
 const byKey = (entries: readonly ProgramEntry[]): ReadonlyMap<string, ProgramEntry> => {
   const keyed = new Map<string, ProgramEntry>()
-  for (const entry of entries) if (!keyed.has(keyOf(entry))) keyed.set(keyOf(entry), entry)
+  for (const entry of entries) {
+    const key = keyOf(entry)
+    if (!keyed.has(key)) keyed.set(key, entry)
+  }
   return keyed
 }
 
