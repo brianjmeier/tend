@@ -4,7 +4,7 @@ import { RoleId, TendyId, type Json } from "../../../../packages/protocol/src/in
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { openWriter } from "../state/index"
-import { homeCopy, type Copy } from "./home-copy"
+import { homeCopy, homeSetAside, type Copy } from "./home-copy"
 
 const STATE = "/loft/tend/state"
 
@@ -75,4 +75,12 @@ test("nothing kept reads as no copy, and what does not read as a copy is refused
   const { copy } = await benchOn(world.files)
   const refused = await copy.keep({ revision: "r1" }).then(() => "kept", () => "refused")
   expect([await copy.read(), refused]).toEqual([null, "refused"])
+})
+
+test("what is set aside stays under the folder for set-aside conversations, whatever name the claim carries", async () => {
+  const world = fakeWorld(FAKE_START)
+  const written: string[] = []
+  await world.files.writePrivate("/loft/tend/conversations/t-fern/rows.jsonl", new TextEncoder().encode("hello"))
+  await homeSetAside(writesCounted(world.files, written), "/loft/tend/conversations/t-fern", STATE, { epoch: 1, by: "../../../out", generation: 4 })
+  expect([written.length, written.every((path) => path.startsWith(`${STATE}/home-aside/`) && !path.includes(".."))]).toEqual([1, true])
 })

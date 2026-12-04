@@ -68,7 +68,7 @@ import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { type Copy } from "./tendies/home-copy"
+import { asideFolderOf, type Copy } from "./tendies/home-copy"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
 import { SETTINGS_PROVIDED } from "./settings/test-support/provided"
 
@@ -5816,11 +5816,12 @@ export default defineToolkit({
     const onDevbox = await rootsOn(pair.far())
     pair.mend()
     const roots = await leapedUntil(pair.clock, () => rootsOn(pair.home), (seen) => seen.length === 1 && seen[0]![1] === "devbox")
-    const aside = await until(() => textUnder(join(pair.home.under, "state", "home-aside", "1-devbox")), (seen) => seen.includes("said while cut off"))
+    const folder = asideFolderOf({ epoch: 1, by: "devbox", generation: 0 })
+    const aside = await until(() => textUnder(join(pair.home.under, "state", folder)), (seen) => seen.includes("said while cut off"))
     const asked = await dataUntil(pair.far(), (data) => data.asks.some((one) => one.from === root))
     await pair.stop()
     expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
-    expect([aside.includes("said while cut off"), asked.asks.find((one) => one.from === root)?.context.includes("home-aside/1-devbox")]).toEqual([true, true])
+    expect([aside.includes("said while cut off"), asked.asks.find((one) => one.from === root)?.context.includes(folder)]).toEqual([true, true])
   })
 
   const refusalOfBody = (body: Json): readonly [string, string] => {
