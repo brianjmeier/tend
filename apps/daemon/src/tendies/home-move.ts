@@ -326,12 +326,19 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return heard.kind === "value" ? heard.value : null
   }
 
+  let copying = false
+
+  const copied = async (signal: AbortSignal): Promise<void> => {
+    if (copying) return
+    copying = true
+    await copy.send(options.linked().filter((peer) => !unserved.has(peer)), (peer, input) => kept(peer, input, signal)).catch((error: unknown) => report("sending a copy of Home to the machines it links", error))
+    copying = false
+  }
+
   const follow = async (connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void> => {
     const tryAgain = (): Promise<void> =>
-      serial(async () => {
-        await run({ kind: "follow", linked: options.linked() }, null, signal)
-        await copy.send(options.linked().filter((peer) => !unserved.has(peer)), (peer, input) => kept(peer, input, signal))
-      })
+      serial(() => run({ kind: "follow", linked: options.linked() }, null, signal))
+        .then(() => void copied(signal))
         .catch((error: unknown) => report("moving Home on, or telling the machines it links where Home stands", error))
     const reconnected = (): Promise<void> => {
       unserved.clear()
