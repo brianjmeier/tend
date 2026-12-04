@@ -1562,6 +1562,19 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await restarted.stop()
     expect([holding, restarted.program.deliveries().map((one) => one.text), rows.at(-1)]).toEqual([{ kind: "held", until: { kind: "signIn", account: "first" } }, ["and the tests"], { kind: "agent", words: "after the sign-in", ended: { kind: "whole" } }])
   })
+
+  test("a Tendy the person stopped stays stopped at a start: of two whose words wait on a signed-out account, only the one not stopped is woken and held", async () => {
+    const daemon = await signingLaddered()
+    const going = await heldWithWords(daemon)
+    const goingToken = tendyToken(daemon, daemon.program.launches().length - 1)
+    const stopped = await heldWithWords(daemon)
+    await rpc(daemon, "tendies.stop", daemon.app, { tendy: stopped })
+    const mailed = await rpcAnswer(daemon, "tools.call", goingToken, { call: "crew.mail", input: { to: stopped, body: "review my PR" } })
+    const restarted = await daemon.restart()
+    const lines = await until(() => linesOf(restarted), (seen) => seen.some((one) => one.id === going && one.state.kind === "held"))
+    await restarted.stop()
+    expect([mailed.kind, lines.find((one) => one.id === going)?.state, lines.find((one) => one.id === stopped)?.state.kind, restarted.program.launches().length, restarted.program.deliveries().length]).toEqual(["queued", { kind: "held", until: { kind: "signIn", account: "first" } }, "idle", 1, 0])
+  })
 })
 
 describe("a start is pinned to nothing: the programs and the ladders are the person's settings", () => {
