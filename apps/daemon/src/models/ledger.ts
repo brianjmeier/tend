@@ -3,12 +3,13 @@ import { WindowName, type Credential, type ModelRefusal, type Route } from "../.
 import { stampOf } from "../../../../packages/world/src/index"
 
 export const SHORT_HOLD_MS = 5 * 60_000
-const NO_RESET_HOLD_MS = 60 * 60_000
 export const RESET_GRACE_MS = 10 * 60_000
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
+export const FIRST_GUESS_MS = HOUR_MS
+const LONGEST_GUESS_MS = 7 * DAY_MS
 
 export type Account = { readonly program: ProgramName; readonly credential: Credential }
 
@@ -125,7 +126,9 @@ const ENDS: Readonly<Record<Evidence, (mark: Mark) => boolean>> = {
 
 export const endedBy = (evidence: Evidence, account: Account) => (mark: Mark): boolean => sameAccount(mark.account, account) && ENDS[evidence](mark)
 
-export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {
+export const guessAfter = (previous: Mark | null, last: number): number => (previous !== null && previous.end === "guessed" ? Math.min(2 * last, LONGEST_GUESS_MS) : FIRST_GUESS_MS)
+
+export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[], guessMs: number): Mark | null => {
   const nowMs = msOf(now)
   const ahead = (end: number): At => stampOf(end <= nowMs ? nowMs + SHORT_HOLD_MS : end)
   const reason = refusal.kind === "spent" ? refusal.reason : null
@@ -133,7 +136,7 @@ export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets:
   if (refusal.kind === "spent" && refusal.resets !== null) return marked(refusal.window, msOf(refusal.resets), "known")
   if (refusal.kind === "spent") {
     const declared = declaredEnd(refusal.window, nowMs, resets)
-    return declared === null ? marked(refusal.window, nowMs + NO_RESET_HOLD_MS, "guessed") : marked(refusal.window, declared, "known")
+    return declared === null ? marked(refusal.window, nowMs + guessMs, "guessed") : marked(refusal.window, declared, "known")
   }
   if (refusal.kind === "rate-limited") return marked(RATE_LIMITED, refusal.resets === null ? nowMs + SHORT_HOLD_MS : msOf(refusal.resets), "known")
   if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null, "known")

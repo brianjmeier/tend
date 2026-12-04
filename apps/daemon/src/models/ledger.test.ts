@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { ProgramName } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type ModelRefusal } from "../../../../packages/programs/src/index"
-import { endedBy, freeAt, isFree, markOf, parseReset, withMark, type Account, type Mark, type Reset } from "./ledger"
+import { endedBy, FIRST_GUESS_MS, freeAt, guessAfter, isFree, markOf, parseReset, withMark, type Account, type Mark, type Reset } from "./ledger"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const claude: Account = { program: ProgramName.spelled("claude-code"), credential: { kind: "home", name: CredentialName.spelled("work") } }
@@ -20,48 +20,55 @@ const noonInBerlin = [resetOf("five_hour", "12:00", "Europe/Berlin")]
 
 describe("a mark", () => {
   test("ends at the reset the provider reported", () => {
-    expect(markOf(claude, spent(FIVE_HOUR, "2026-01-05T13:00:00.000Z"), NOW, noonInBerlin)?.until).toBe("2026-01-05T13:00:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, "2026-01-05T13:00:00.000Z"), NOW, noonInBerlin, FIRST_GUESS_MS)?.until).toBe("2026-01-05T13:00:00.000Z")
   })
 
   test("with no reported reset ends at the credential's declared daily reset for that window", () => {
-    expect(markOf(claude, spent(FIVE_HOUR, null), NOW, noonInBerlin)?.until).toBe("2026-01-05T11:00:00.000Z")
-    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-01-05T12:00:00.000Z", noonInBerlin)?.until).toBe("2026-01-06T11:00:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, null), NOW, noonInBerlin, FIRST_GUESS_MS)?.until).toBe("2026-01-05T11:00:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-01-05T12:00:00.000Z", noonInBerlin, FIRST_GUESS_MS)?.until).toBe("2026-01-06T11:00:00.000Z")
   })
 
   test("a spend within ten minutes of the declared reset holds five minutes", () => {
-    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-01-05T11:06:00.000Z", noonInBerlin)?.until).toBe("2026-01-05T11:11:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-01-05T11:06:00.000Z", noonInBerlin, FIRST_GUESS_MS)?.until).toBe("2026-01-05T11:11:00.000Z")
   })
 
   test("the declared reset is read on its zone's clock across a daylight-saving change", () => {
     const newYork = [resetOf("five_hour", "09:00", "America/New_York")]
-    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-03-07T15:00:00.000Z", newYork)?.until).toBe("2026-03-08T13:00:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-03-07T15:00:00.000Z", newYork, FIRST_GUESS_MS)?.until).toBe("2026-03-08T13:00:00.000Z")
   })
 
   test("with neither a reported nor a declared reset holds to a guessed end one hour on, and a reported or a declared reset is a known end", () => {
     const weeklyAtOne = [resetOf("seven_day", "13:00", "Europe/Berlin")]
     const endOf = (mark: Mark | null) => (mark === null ? null : [mark.until, mark.end])
     expect([
-      endOf(markOf(claude, spent(WEEKLY, null), NOW, noonInBerlin)),
-      endOf(markOf(claude, spent(WEEKLY, "2026-01-09T00:00:00.000Z"), NOW, noonInBerlin)),
-      endOf(markOf(claude, spent(WEEKLY, null), NOW, weeklyAtOne)),
+      endOf(markOf(claude, spent(WEEKLY, null), NOW, noonInBerlin, FIRST_GUESS_MS)),
+      endOf(markOf(claude, spent(WEEKLY, "2026-01-09T00:00:00.000Z"), NOW, noonInBerlin, FIRST_GUESS_MS)),
+      endOf(markOf(claude, spent(WEEKLY, null), NOW, weeklyAtOne, FIRST_GUESS_MS)),
     ]).toEqual([["2026-01-05T10:00:00.000Z", "guessed"], ["2026-01-09T00:00:00.000Z", "known"], ["2026-01-05T12:00:00.000Z", "known"]])
   })
 
+  test("a guess after a guess on the same window is twice as long, up to a week; after a known end or none it is an hour again", () => {
+    const guessed = markOf(claude, spent(FIVE_HOUR, null), NOW, [], FIRST_GUESS_MS)
+    const known = markOf(claude, spent(FIVE_HOUR, "2026-01-05T13:00:00.000Z"), NOW, [], FIRST_GUESS_MS)
+    const hours = (ms: number): number => ms / FIRST_GUESS_MS
+    expect([guessAfter(guessed, 2 * FIRST_GUESS_MS), guessAfter(guessed, 100 * FIRST_GUESS_MS), guessAfter(known, 4 * FIRST_GUESS_MS), guessAfter(null, 4 * FIRST_GUESS_MS)].map(hours)).toEqual([4, 168, 1, 1])
+  })
+
   test("a rate limit holds five minutes", () => {
-    expect(markOf(claude, { kind: "rate-limited", resets: null }, NOW, [])?.until).toBe("2026-01-05T09:05:00.000Z")
+    expect(markOf(claude, { kind: "rate-limited", resets: null }, NOW, [], FIRST_GUESS_MS)?.until).toBe("2026-01-05T09:05:00.000Z")
   })
 
   test("a reported reset already past is a reset not yet in effect: it holds five minutes", () => {
-    expect(markOf(claude, spent(FIVE_HOUR, "2026-01-05T08:00:00.000Z"), NOW, [])?.until).toBe("2026-01-05T09:05:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, "2026-01-05T08:00:00.000Z"), NOW, [], FIRST_GUESS_MS)?.until).toBe("2026-01-05T09:05:00.000Z")
   })
 
   test("a sign-out and a spend limit wait on a sign-in or a probe", () => {
-    expect(markOf(claude, { kind: "signed-out" }, NOW, [])?.until).toBeNull()
-    expect(markOf(claude, { kind: "spend-limit" }, NOW, [])?.until).toBeNull()
+    expect(markOf(claude, { kind: "signed-out" }, NOW, [], FIRST_GUESS_MS)?.until).toBeNull()
+    expect(markOf(claude, { kind: "spend-limit" }, NOW, [], FIRST_GUESS_MS)?.until).toBeNull()
   })
 
   test("an overload, a server error and a refused request leave no mark", () => {
-    for (const refusal of [{ kind: "overloaded" }, { kind: "server-error" }, { kind: "content-refused" }] as const) expect(markOf(claude, refusal, NOW, [])).toBeNull()
+    for (const refusal of [{ kind: "overloaded" }, { kind: "server-error" }, { kind: "content-refused" }] as const) expect(markOf(claude, refusal, NOW, [], FIRST_GUESS_MS)).toBeNull()
   })
 })
 

@@ -50,7 +50,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, freeAt, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -254,6 +254,7 @@ export const models = (options: ModelsOptions): Models => {
   const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials, listings, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
+  const guessed = new Map<string, number>()
 
   const now = (): At => stampOf(world.clock.now())
   const doc = (): Doc => writer.doc()
@@ -423,8 +424,12 @@ export const models = (options: ModelsOptions): Models => {
 
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
-    const left = markOf(marked, refused, now(), resets)
+    const window = refused.kind === "spent" ? refused.window : null
+    const key = JSON.stringify([marked, window])
+    const guess = guessAfter(marks().find((one) => sameAccount(one.account, marked) && one.window === window) ?? null, guessed.get(key) ?? FIRST_GUESS_MS)
+    const left = markOf(marked, refused, now(), resets, guess)
     if (left === null) return
+    if (left.end === "guessed") guessed.set(key, guess)
     await writer.commit((doc) => keptAs(withMark(marksIn(doc), left)))
   }
 
@@ -522,7 +527,7 @@ export const models = (options: ModelsOptions): Models => {
   const limit = (tendy: TendyId, on: Route): LimitShown | null => {
     const heard = refusals.get(tendy)
     if (heard === undefined || heard.refusal.kind === "signed-out") return null
-    const window = markOf(heard.account, heard.refusal, now(), [])?.window ?? null
+    const window = markOf(heard.account, heard.refusal, now(), [], FIRST_GUESS_MS)?.window ?? null
     if (window === null) return null
     const found = marks().find((one) => sameAccount(one.account, heard.account) && one.window === window)
     if (found === undefined || (found.until !== null && Date.parse(found.until) <= world.clock.now())) return null

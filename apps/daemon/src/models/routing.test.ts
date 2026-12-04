@@ -3,7 +3,7 @@ import { CardId, ModelId, ProgramName, RoleId, securityMoveOf, TendyId } from ".
 import { chosenEntry, entriesIn } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
-import { accountOf, markOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
+import { accountOf, FIRST_GUESS_MS, markOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, LadderName, malformed, onMachine, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type AccountCard, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
 
 const NOW = "2026-01-05T09:00:00.000Z"
@@ -57,7 +57,7 @@ describe("decide on a reason", () => {
   })
 
   test("passes over an account held by a limit that named no reset, and tries it again an hour on", () => {
-    const held = markOf(accountOf(second), spent, NOW, [])
+    const held = markOf(accountOf(second), spent, NOW, [], FIRST_GUESS_MS)
     if (held === null) throw new Error("a limit leaves a mark")
     const marks = [spentUntil(first, "2026-01-05T15:00:00.000Z"), held]
     const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
@@ -71,7 +71,7 @@ describe("decide on a reason", () => {
   })
 
   test("a refusal on the third account moves to the first once the guessed end of its limit has passed, and before that holds until that guess", () => {
-    const guessed = markOf(accountOf(first), spent, NOW, [])
+    const guessed = markOf(accountOf(first), spent, NOW, [], FIRST_GUESS_MS)
     if (guessed === null) throw new Error("a limit leaves a mark")
     const marks = [guessed, spentUntil(second, "2026-01-05T15:00:00.000Z"), spentUntil(third, "2026-01-05T15:00:00.000Z")]
     const standing = { route: third, wanted: null, startedHere: false, warnedOff: null }
@@ -86,8 +86,8 @@ describe("decide on a reason", () => {
 
   test("a held wake moves onto a passed guess as onto a known end that came, and stays once its own guess has passed", () => {
     const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
-    const secondGuessed = markOf(accountOf(second), spent, NOW, [])
-    const firstGuessed = markOf(accountOf(first), spent, NOW, [])
+    const secondGuessed = markOf(accountOf(second), spent, NOW, [], FIRST_GUESS_MS)
+    const firstGuessed = markOf(accountOf(first), spent, NOW, [], FIRST_GUESS_MS)
     if (secondGuessed === null || firstGuessed === null) throw new Error("a limit leaves a mark")
     expect([
       decide(standing, { kind: "wake" }, walk([first, second], true), { at: "2026-01-05T10:01:00.000Z", marks: [spentUntil(first, "2026-01-05T15:00:00.000Z"), secondGuessed] }),
@@ -99,7 +99,7 @@ describe("decide on a reason", () => {
   })
 
   test("held where the only end is a guess, it wakes at the guess", () => {
-    const guessed = markOf(accountOf(first), spent, NOW, [])
+    const guessed = markOf(accountOf(first), spent, NOW, [], FIRST_GUESS_MS)
     if (guessed === null) throw new Error("a limit leaves a mark")
     const standing = { route: first, wanted: null, startedHere: true, warnedOff: null }
     expect([
@@ -174,7 +174,7 @@ describe("decide on a warning", () => {
   })
 
   test("standing on the second account, a warning moves it to the first once a guessed end there has passed", () => {
-    const guessed = markOf(accountOf(first), spent, NOW, [])
+    const guessed = markOf(accountOf(first), spent, NOW, [], FIRST_GUESS_MS)
     if (guessed === null) throw new Error("a limit leaves a mark")
     const standing = { route: second, wanted: null, startedHere: false, warnedOff: null }
     expect(decide(standing, { kind: "warned" }, handingOff([first, second]), { at: "2026-01-05T10:01:00.000Z", marks: [guessed] })).toEqual({ kind: "move", to: first, why: { kind: "warned" } })

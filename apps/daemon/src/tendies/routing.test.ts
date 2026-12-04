@@ -500,7 +500,7 @@ describe("a Tendy held with every rung spent", () => {
     }
   }
 
-  test("all spent with only guessed ends, a quiet day asks the owed turn once each guessed hour on one account, and on two or three walks back until the turn's retries run out", async () => {
+  test("all spent with only guessed ends, a quiet day asks the owed turn at each doubled guess on one account, at one, three, seven and fifteen hours, and on two or three walks back until the turn's retries run out", async () => {
     const days = []
     for (const rungs of [[ONE], [ONE, TWO], [ONE, TWO, THREE]]) {
       const b = await bench([ladder("main", rungs, [BUILDER])], setups(...rungs))
@@ -512,7 +512,7 @@ describe("a Tendy held with every rung spent", () => {
       await b.stop()
     }
     expect(days).toEqual([
-      [25, 1, { kind: "checking" }],
+      [5, 1, { kind: "checking" }],
       [5, 5, null],
       [5, 6, null],
     ])
