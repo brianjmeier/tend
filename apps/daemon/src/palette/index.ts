@@ -1,7 +1,6 @@
 import { decodeWith, paletteHistoryOf, paletteRuns, withRun, type Json, type PaletteHistory, type PaletteRun, type PaletteRunRecord } from "../../../../packages/protocol/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
-import { serially } from "../scope/serial"
 import type { PartKey, Writer } from "../state/index"
 
 export type PaletteRead = { readonly kind: "read"; readonly history: PaletteHistory } | { readonly kind: "refused"; readonly why: string }
@@ -27,7 +26,12 @@ const heldIn = (writer: Writer): Held => {
 }
 
 export const openPaletteRuns = (writer: Writer, clock: Pick<Clock, "now">): PaletteRuns => {
-  const serial = serially()
+  let chain: Promise<unknown> = Promise.resolve()
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = chain.then(work)
+    chain = next.catch(() => undefined)
+    return next
+  }
   return {
     read: () => {
       const held = heldIn(writer)
