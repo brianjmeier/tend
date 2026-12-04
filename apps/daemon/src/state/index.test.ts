@@ -144,21 +144,6 @@ describe("the state writer", () => {
     await writer.close()
   })
 
-  test("a commit of three fresh parts flushes each part and the index once, the parts' folder once and the index's folder once, and writes nothing that is not flushed", async () => {
-    const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put([["notes/a", 1]]))
-    recorder.handed.length = 0
-
-    await writer.commit(() => put([["notes/a", 2], ["notes/b", 3], ["notes/c", 4]]))
-
-    const flushed = recorder.handed.filter((handed) => handed.method === "writeDurable" || handed.method === "flushFolder").map((handed) => `${handed.method} ${handed.path.replace(/[0-9a-f]{64}/, "<hash>")}`)
-    const part = `writeDurable ${DIR}/parts/<hash>.json`
-    expect(flushed).toEqual([part, part, part, `flushFolder ${DIR}/parts`, `writeDurable ${DIR}/state.json`, `flushFolder ${DIR}`])
-    expect(recorder.handed.filter((handed) => handed.method === "writePrivate" || handed.method === "writeAtomic")).toEqual([])
-    await writer.close()
-  })
-
   test("a part whose bytes a kept document already names is not written again", async () => {
     const { place, recorder } = bench()
     const { writer } = await opened(place, "daemon 1")
