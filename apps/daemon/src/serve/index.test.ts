@@ -23,6 +23,7 @@ const made = () => {
   const calls: string[] = []
   const signals: AbortSignal[] = []
   const follows: LiveAsk[] = []
+  const helds: string[] = []
   const handlers: readonly Handler[] = [
     procedure("roles.list", "app", async () => []),
     reading("tendies.state", "app", async (input): Promise<Read<WorkState>> => {
@@ -47,7 +48,10 @@ const made = () => {
     }),
   ]
   const door = serve({
-    held: (_name, work) => work(),
+    held: (name, work) => {
+      helds.push(name)
+      return work()
+    },
     holds: async (_arrived, fromApp) => ({ kind: "whole", status: fromApp ? 200 : 403, headers: [], body: new Uint8Array() }),
     health: { status: "ready", instance: "instance-1", build: BuildId.spelled("next-7"), startedAt: "2026-11-16T09:00:00.000Z" },
     app: APP,
@@ -70,7 +74,7 @@ const made = () => {
     pulse: changes,
     closing: closing.signal,
   })
-  return { door, changes, closing, calls, signals, handlers, follows }
+  return { door, changes, closing, calls, signals, handlers, follows, helds }
 }
 
 const STAND: LiveLine = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }
@@ -252,6 +256,19 @@ describe("the door", () => {
     const last = await reading.next()
     const lineOf = (chunk: IteratorResult<Uint8Array>) => JSON.parse(new TextDecoder().decode(chunk.value as Uint8Array))
     expect([lineOf(first), lineOf(second), last.done]).toEqual([{ kind: "whole", sequence: 0, data: DATA }, { kind: "changed", sequence: 1, parts: [] }, true])
+  })
+
+  test("the data a window is sent is built inside a span named the window's data, once at the start and once for each touch", async () => {
+    const { door, changes, closing, helds } = made()
+    const served = await door(arrived("GET", "/v1/data/stream", APP, ""))
+    if (served.kind !== "lines") throw new Error("a stream was expected")
+    const reading = served.lines[Symbol.asyncIterator]()
+    await reading.next()
+    changes.touch()
+    await reading.next()
+    closing.abort()
+    await reading.next()
+    expect(helds).toEqual(["the window's data", "the window's data"])
   })
 
   test("a Tendy's line of changes is streamed to the app one line each, from where it left off, until the app leaves", async () => {

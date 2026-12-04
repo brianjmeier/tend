@@ -253,6 +253,21 @@ describe("the busy minute", () => {
     expect(lines).toEqual(["the main thread was busy 78% of the last 60 s; held longest by boards.present (40%), the worktree sweep (20%), tendies.list (10%), mail.deliver (5%), the listener's look (2%)"])
   })
 
+  test("a span held inside another is counted once, under the inner name, so the shares never add past the minute", () => {
+    const { fake, lines, watch } = watched()
+    watch.watch(new AbortController().signal)
+    for (let second = 0; second < 60; second += 1) {
+      watch.held("the window's data", () => {
+        fake.clock.hold(100)
+        watch.held("the roster", () => { fake.clock.hold(300) })
+      })
+      fake.clock.advance(600)
+    }
+    fake.gauges.cpu({ kind: "reads", value: 40_000 })
+    fake.clock.advance(1_000)
+    expect(lines).toEqual(["the main thread was busy 67% of the last 60 s; held longest by the roster (30%), the window's data (10%)"])
+  })
+
   test("a quiet minute logs nothing", () => {
     const { fake, lines, watch } = watched()
     watch.watch(new AbortController().signal)
