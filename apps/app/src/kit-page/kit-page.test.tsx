@@ -151,7 +151,6 @@ describe("the kit page", () => {
     const view = render(<KitPage />)
     const route = within(view.getByRole("region", { name: "RouteField" }))
     fireEvent.click(route.getAllByRole("button", { name: "Choose" })[0]!)
-    fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("option", { name: "strong" }))
     fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("button", { name: "Follow strong" }))
     expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
   })

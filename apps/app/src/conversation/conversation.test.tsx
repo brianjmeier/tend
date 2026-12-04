@@ -1058,8 +1058,8 @@ describe("the conversation region", () => {
     return within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
   }
 
-  const follow = async (open: Awaited<ReturnType<typeof picker>>, map: string, press: string): Promise<void> => {
-    fireEvent.click(await open.findByRole("option", { name: map }))
+  const follow = async (open: Awaited<ReturnType<typeof picker>>, press: string): Promise<void> => {
+    fireEvent.click(await open.findByRole("option", { name: "The garden's fallbacks" }))
     fireEvent.click(open.getByRole("button", { name: press }))
   }
 
@@ -1127,11 +1127,12 @@ describe("the conversation region", () => {
   test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { client } = talking(pinning(hosted), REED, fixture(), [])
-    await follow(await picker(), "us-only", "Follow us-only")
+    await follow(await picker(), "Follow us-only")
     await waitFor(() => expect(hosted.current.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("us-only") }))
     const again = await picker()
-    expect((await again.findByRole("option", { name: "us-only" })).getAttribute("data-chosen")).toBe("")
-    await follow(again, "The garden's fallbacks", "Follow the garden's fallbacks")
+    expect((await again.findByRole("option", { name: "The garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
+    expect(again.queryByRole("button", { name: "Follow us-only" })).toBeNull()
+    await follow(again, "Follow the garden's fallbacks")
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }]))
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "ladder", ladder: "us-only" } }])
   })
@@ -1140,7 +1141,7 @@ describe("the conversation region", () => {
     const { client, notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "us-only is not a ladder of this role" } }) }, REED, fixture(), [])
     const open = await picker()
     const hostingReads = callsOf(client.calls, "tendies.hosting")
-    await follow(open, "us-only", "Follow us-only")
+    await follow(open, "Follow us-only")
     const alert = await body().findByRole("alert")
     expect([alert.textContent, alert.getAttribute("data-route-refusal"), notices]).toEqual(["us-only is not a ladder of this role", "", []])
     expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
@@ -1149,7 +1150,7 @@ describe("the conversation region", () => {
 
   test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
     const { notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => waiting("call-7", "devbox") }, REED, fixture(), [])
-    await follow(await picker(), "us-only", "Follow us-only")
+    await follow(await picker(), "Follow us-only")
     await waitFor(() => expect(notices).toEqual([{ words: "Pin Thistle to an Accounts map waits for the link to devbox.", tone: "info" }]))
   })
 

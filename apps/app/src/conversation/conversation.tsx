@@ -175,7 +175,7 @@ const heldWords = (hosting: Hosting, now: number, zone: string): string | null =
   return heldLimitWords(limit, stampOf(now), zone)
 }
 
-const runsNowOf = (on: RunsOn | null, route: Route | null, held: string | null): RunsNow => (on === null || route === null ? NOT_STARTED : { kind: "runs", program: on.program, credential: on.credential, words: routeWords(route), held })
+const runsNowOf = (on: RunsOn | null, route: Route | null, held: string | null): RunsNow => (on === null || route === null ? NOT_STARTED : { kind: "runs", program: on.program, credential: on.credential, model: route.model, effort: route.effort, words: routeWords(route), held })
 
 const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
   if (hosting.kind === "reading") return { kind: "reading" }
