@@ -1411,16 +1411,19 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
 
   test("a move onto an account whose home holds no sign-in is refused at its launch: that account is marked signed out, the note says to sign in to it again, and the Tendy holds until its own account frees", async () => {
     const daemon = await ladderedOn((world) => world, (program) => program, ["first"])
+    for (const name of ["first", "second"]) await rpc(daemon, "accounts.add", daemon.app, { machine: "local", program: "stand-in", name })
     const tendy = await startBuilder(daemon)
     daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
     await until(() => linesOf(daemon), (lines) => lines.some((one) => one.id === tendy && one.state.kind === "held"))
     const holding = (await linesOf(daemon)).find((one) => one.id === tendy)?.state ?? null
     const notes = (await rowsOf(daemon, tendy)).flatMap((row) => (row.kind === "note" ? [row.words] : []))
-    const second = JSON.stringify(await accountsOn(daemon, "local")).includes('"name":"second","home":"' + `${daemon.under}/homes/stand-in/second","state":"signedOut","spent":{"window":"signed_out"`)
+    const listed = (await accountsOn(daemon, "local")) as readonly { readonly accounts: readonly { readonly [key: string]: Json }[] }[]
+    const second = listed.flatMap((program) => program.accounts).find((account) => account.name === "second") ?? null
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
-    expect([routes, holding, second]).toEqual([[FIRST], { kind: "held", until: { kind: "at", at: stampOf(FAKE_START + RESET_MS) } }, true])
+    expect([routes, holding]).toEqual([[FIRST], { kind: "held", until: { kind: "at", at: stampOf(FAKE_START + RESET_MS) } }])
+    expect(second).toEqual({ kind: "home", name: "second", home: `${daemon.under}/homes/stand-in/second`, state: "signedOut", spent: { window: "signed_out", until: null, reason: null } })
     expect(notes).toEqual(["Tend could not move this conversation to Claude Code on the account second, so it stays where it was: the account second holds no sign-in, so sign in to it again."])
   })
 
