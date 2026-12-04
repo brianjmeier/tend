@@ -112,7 +112,7 @@ import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing, type Reader } from "./place"
 
-import { heldOf, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stepped } from "./home-rule"
+import { RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stepped } from "./home-rule"
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -597,6 +597,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const order: TendyId[] = first.map((record) => record.id)
   const launching = new Map<TendyId, Live>()
   const relaunching = new Map<TendyId, Promise<Woken>>()
+  const relaunched = async (tendy: TendyId): Promise<void> => {
+    await relaunching.get(tendy)?.catch(() => undefined)
+  }
   const awaiting = new Map<TendyId, Promise<void>>()
   const called = new Map<TendyId, readonly TendyId[]>()
   const calledFork = (starter: TendyId, fork: TendyId): void => {
@@ -1437,7 +1440,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     ending.add(tendy)
     let gave: GaveUp | null = null
     try {
-      await relaunching.get(tendy)?.catch(() => undefined)
+      await relaunched(tendy)
       await runs.end(tendy, by)
       gave = await givenUp(entry)
       await forget(tendy)
@@ -1586,6 +1589,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const forgetEnded = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => forgetNow(tendy, by))
 
+  const renamedTo = async (entry: Live, name: string): Promise<Answer> => {
+    try {
+      await keep(entry.id, (was) => ({ ...was, name, proposedName: null }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${thrownWords(error)})`)
+    }
+    return done("name", name)
+  }
+
   const rename = async (renaming: Renaming, by: Hand): Promise<Answer> => {
     const entry = live(renaming.tendy)
     if (!isLive(entry)) return entry
@@ -1595,12 +1607,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const refusing = refusedName(name, entry.name, entry.id)
     if (refusing !== null) return refused("invalid", refusing)
     if (name === entry.name) return done("name", name)
-    try {
-      await keep(entry.id, (was) => ({ ...was, name, proposedName: null }))
-    } catch (error) {
-      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${thrownWords(error)})`)
-    }
-    return done("name", name)
+    return renamedTo(entry, name)
   }
 
   const endedOne = (tendy: TendyId): Ended | Refused => {
@@ -1700,12 +1707,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const { entry, name } = proposal
     const refusing = refusedName(name, entry.name, entry.id)
     if (refusing !== null) return refused("invalid", refusing)
-    try {
-      await keep(entry.id, (was) => ({ ...was, name, proposedName: null }))
-    } catch (error) {
-      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${thrownWords(error)})`)
-    }
-    return done("name", name)
+    return renamedTo(entry, name)
   }
 
   const dropName = async (tendy: TendyId, by: Hand): Promise<Answer> => {
@@ -1720,7 +1722,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
-    await relaunching.get(entry.id)?.catch(() => undefined)
+    await relaunched(entry.id)
     await conversations.of(entry.id)?.rest(by)
     await runs.end(entry.id, by)
     try {
@@ -1748,7 +1750,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const backNow = async (entry: Live, row: number, by: Hand): Promise<Answer> => {
     if (waiting(entry.id) !== null) return refused("invalid", BACK_ASKED)
-    await relaunching.get(entry.id)?.catch(() => undefined)
+    await relaunched(entry.id)
     const gone = await conversations.goBack(entry.id, row, async () => {
       await runs.end(entry.id, by)
       try {
@@ -1846,7 +1848,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const retire = async (tendy: TendyId): Promise<void> => {
-    await relaunching.get(tendy)?.catch(() => undefined)
+    await relaunched(tendy)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     const resting = conversation.state().kind === "idle"
@@ -1856,14 +1858,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const retireNow = async (tendy: TendyId, by: Hand): Promise<void> => {
-    await relaunching.get(tendy)?.catch(() => undefined)
+    await relaunched(tendy)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     await leave(tendy, conversation.rest(by), by, forNewRole).catch((error: unknown) => report(`ending the run of ${tendy} for a role that holds none of its program's own tools`, error))
   }
 
   const toAnswer = async (tendy: TendyId, by: Hand): Promise<boolean> => {
-    await relaunching.get(tendy)?.catch(() => undefined)
+    await relaunched(tendy)
     const entry = live(tendy)
     const run = runs.live(tendy)
     if (!isLive(entry) || run === null) return false
