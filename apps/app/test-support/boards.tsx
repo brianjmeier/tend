@@ -146,5 +146,3 @@ export const gardenBoard = (scene: Scene, of: TendyId, template: Template): Boar
     repository: null,
   }
 }
-
-export const nameIn = (scene: Scene) => (tendy: TendyId): string | null => SEEDS.find((seed) => seed.id === tendy && !scene.gone.includes(seed.id))?.name ?? null
