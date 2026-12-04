@@ -40,6 +40,24 @@ The flow as prose: the letters that restate it, the timer that mails a checklist
 - **A working Tendy was read as idle** (AFTER-303) and nudged twice.
 - **What went well:** each Gardener passed his words on in quotes, asked him by a card when only he could decide, and one told every Tendy under it in one call.
 
+## A use case to fix: early reviews in the Filter Modal garden (4 Dec)
+
+He asked its Gardener: "Even though 4750 and 4778 depend on others, undraft them, point them to main and get reviews while keeping automerge off. Then we will rebase and get new reviews, but if there are bugs now we will gain time." Later, in the same chat: "when coderabbit is rate limited, we should just resolve".
+
+What happened:
+
+- **The train could not hold "review now, merge in order".** An "after" edge is kept as a merge rule on the pull request above it, and a merge rule that is not met keeps a pull request a draft: `pr.ready` is refused, and Tend says it "neither merges nor leaves draft" (`toolkits/pr/rules.ts`, `toolkits/pr/landing.ts`). So #4750 could not leave draft while it was to merge after #4751. The Gardener took the edges #4751 → #4750 and #4750 → #4778 off the train to let both be reviewed. Nothing in Tend now holds the merge order; it rests on two Fixers' promise not to merge early.
+- **A Fixer asked for the reviewers with `gh`, not `pr.requestReview`.** This is the same gap as "the toolkit's own acts were not used" above.
+- **The bot was asked by hand and refused while checks ran.** After the retarget, `pr.askBot` was refused because the checks were running at the new head. The Fixer has to remember to ask again once they are green.
+- **His new rule went out as prose again.** The Gardener sent "when CodeRabbit is rate limited, resolve and request the reviewers" to four Fixers in his words. It also wrote the rule into the flow card on the board and into its own plan-check listener. That makes three copies of one rule, which is the spread this ticket removes.
+- **What went well:** the Gardener passed his words on in quotes. It told him plainly that it had taken the edges off and what that meant. It also told him that #4778's diff on main would show #4750's commits until #4750 merges.
+
+What the flow must do for this case, each for him to rule before it goes into the table above:
+
+1. **An early-review mode on a train member.** A pull request that waits on another may leave draft, be based on main and be reviewed, with auto-merge off. The after edge still holds its merge, so the order is kept by Tend, not by a promise. Once the one below merges, the flow rebases it and asks again for the bot's review and for every review given at an older head (steps 3 to 5 at the new head).
+2. **A rate-limited bot ends the bot's round.** When the bot answers that it is rate limited, the flow asks it to resolve its threads and requests the configured reviewers, the same as a round that left only low findings and nits (step 5). This is a setting beside the bot's name, not a line in a letter.
+3. **The bot is asked when the checks go green.** It is never left to the Tendy to remember after a refused `pr.askBot`.
+
 **What**: A flow named "onboard of the train" that he starts on a garden's train by a press or by an agent's one tool call. Tend holds which step each pull request is on and hands the holding Tendy that step; nothing is restated in a letter. A change to the flow is made once and holds in every garden. The reviewers are configurable: one or several, picked from the repository's people, never typed. So are how many approvals by a person are enough, which bot's review counts, and at which weight of finding the bot is asked again.
 
 ## Direction: a preset on the train, not a flow engine of its own
@@ -73,6 +91,8 @@ Each is a claim of the table that was read, not run. A claim that fails changes 
 6. The holder of the next pull request is told it owes a rebase when its base moved, and its base becomes main.
 7. The train's card follows each of these with no board call by any Tendy.
 8. On the devbox, in one garden first: the whole flow on a real stack of two, watched by him, before any garden merges by itself.
+9. A pull request with an after edge in early review leaves draft and is reviewed, auto-merge stays off, and `pr.merge` is refused until the one below has merged. After that merge it is rebased, and the bot and the earlier reviewers are asked again at the new head.
+10. A bot answer that says it is rate limited leads to one resolve and one request to the configured reviewers, with no letter to any Tendy.
 
 **How it is proved**: In the shed, Fern, Moss and Sorrel hold three stacked pull requests on one train. The flow is started once. The bottom one is readied; a bot review with a medium finding leads to a second ask, one with only nits to a resolve and a request to the two configured reviewers; one approval and the bot's lead to a dismissal of the other's request and a merge; the stack is rebased and the second pull request is readied. The board shows each step as it happens with no board call by any Tendy. The reviewers are changed in the setting and the next pull request asks the new ones.
 
@@ -80,3 +100,4 @@ Each is a claim of the table that was read, not run. A claim that fails changes 
 - 4 Dec, 11:53 (FD-R568): his addition to the prompt, sent to all three Gardeners word for word, gives the flow its last steps. It asks the configured reviewer or reviewers for a review. It does not wait for every approval: one approval by a person together with the review bot's pass is enough. When another reviewer asked for changes, the Tendy makes those changes, dismisses that review and merges. So three things are settings beside the reviewers, never written into the flow: how many approvals by a person are enough (one), which bot's pass counts, and that an answered request for changes may be dismissed. Dismissing a review and merging are done on his work's pull requests, so the lane gets an independent review before it lands. The earlier steps of the prompt are still not read.
 - 4 Dec, 11:59 (FD-R569): rewritten after reading, on his word, his three messages and what three Gardeners did with them. Still a ticket only.
 - 4 Dec, 12:09 (FD-R571): the direction is written into the ticket on his word: a preset on the train and five pieces, each claim to be tested and validated when it is built.
+- 4 Dec, 13:04: on his word, the Filter Modal garden's chat added as a use case to fix (early reviews on a stack, a rate-limited bot). The three points under it are for him to rule. Still a ticket only.
