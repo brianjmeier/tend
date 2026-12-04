@@ -139,11 +139,12 @@ export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && carried
 export type KeptCarry = Carried & { readonly at: TendyId }
 
 const faultOf = (code: Code, pair: Carried): CarryFault | null => {
-  if (code.role(pair.role) === null) return "role"
+  const role = code.role(pair.role)
+  if (role === null) return "role"
   const toolkit = code.toolkit(pair.toolkit)
   if (toolkit === null) return "toolkit"
   if (toolkit.base) return "base"
-  return code.role(pair.role)?.carries.includes(pair.toolkit) ? "always" : null
+  return role.carries.includes(pair.toolkit) ? "always" : null
 }
 
 const nameOf = (code: Code, toolkit: ToolkitId): string => code.toolkit(toolkit)?.name ?? toolkit
@@ -321,7 +322,7 @@ export const listenerOfHeld = (held: HeldListener, owner: (handed: Handed) => Op
   return handedListener(held.listener, () => owner(handed))
 }
 
-export const openPicksOf = (code: Code, role: Role): readonly CallName[] => role.tools.filter((call) => openOfCall(code, call) !== null)
+export const openPicksOf = (code: Code, role: Role): readonly CallName[] => role.tools.filter((call) => isOpen(code, call))
 
 export const isOpen = (code: Code, call: CallName): boolean => openOfCall(code, call) !== null
 
