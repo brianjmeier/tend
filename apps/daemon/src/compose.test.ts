@@ -1806,10 +1806,10 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const homeName = await nameOn(daemon, await homeOf(daemon))
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
-    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
+    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { credential: { kind: "home", name: "first" }, model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: homeName, role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })

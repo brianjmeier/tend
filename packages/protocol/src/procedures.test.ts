@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { decodeWith } from "./decode"
 import { TendyId } from "./ids"
 import { about, DRAFT_BYTES, DRAFT_TOO_LARGE, KEPT_NAMES, PROCEDURES, startedBy, type Address, type Addressing, type InputOf, type KeptName, type ProcedureName } from "./procedures"
+import { runsOn } from "./transcript"
 import type { Subject } from "./view"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
@@ -207,6 +208,16 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: null, programs: [] }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(false)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
+  })
+
+  test("the route a Tendy runs on names the account it stands on; one from a build before that said none reads as no account told", () => {
+    const runsOnOf = (value: unknown): unknown => {
+      const read = decodeWith(runsOn, value)
+      return read.kind === "decoded" ? read.value : read.kind
+    }
+    expect(runsOnOf({ program: "claude-code", credential: { kind: "home", name: "seat one" }, model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: { kind: "home", name: "seat one" }, model: "opus", effort: "high" })
+    expect(runsOnOf({ program: "claude-code", credential: { kind: "own" }, model: null, effort: null })).toEqual({ program: "claude-code", credential: { kind: "own" }, model: null, effort: null })
+    expect(runsOnOf({ program: "claude-code", model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: null, model: "opus", effort: "high" })
   })
 
   test("a Tendy's hosting lists the garden's programs, each by its name and its kind, and is refused without them", () => {
