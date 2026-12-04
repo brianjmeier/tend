@@ -39,6 +39,13 @@ export const messagesReplayed = (line: string): number => {
   return Math.max(1, blocksOf(frame).filter((block) => block.type === "text").length)
 }
 
+export const beginsAnswer = (line: string): boolean => {
+  const frame = parsed(line)
+  if (frame === null) return false
+  if (frame.type === "assistant") return true
+  return frame.type === "stream_event" && fieldsOf(frame.event).type === "message_start"
+}
+
 export const isInit = (line: string): boolean => {
   const frame = parsed(line)
   return frame !== null && frame.type === "system" && frame.subtype === "init"

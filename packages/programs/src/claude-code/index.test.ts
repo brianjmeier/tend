@@ -374,6 +374,43 @@ const steering = async (): Promise<Bench & { readonly end: (code: number) => voi
   return bench
 }
 
+const BACKGROUND_FINISHED = { type: "system", subtype: "task_notification", task_id: "bg-1", tool_use_id: "toolu-bg", status: "completed", summary: "Background command \"sleep 8\" completed (exit code 0)", session_id: "conversation-1" }
+
+const woken = (text: string): readonly object[] => [
+  BACKGROUND_FINISHED,
+  { type: "stream_event", event: { type: "message_start", message: { id: "msg-woken", model: "claude-haiku", usage: { input_tokens: 1, output_tokens: 0 } } }, session_id: "conversation-1" },
+  { type: "assistant", message: { id: "msg-woken", role: "assistant", content: [{ type: "text", text }] }, session_id: "conversation-1" },
+]
+
+describe("a turn Claude Code starts on its own once a background command it left running finishes", () => {
+  const rested = async (): Promise<Bench & { readonly end: (code: number) => void }> => {
+    const bench = await steering()
+    await said(bench, RESULT)
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    return bench
+  }
+
+  test("is a turn: it starts at Claude Code's first words, a prompt waits while it runs, and it ends at its result", async () => {
+    const bench = await rested()
+    for (const frame of woken("WOKEN")) await said(bench, frame)
+    expect((await kindsUntil(bench, "turn-started")).at(-1)).toBe("turn-started")
+    expect(await bench.running.deliver(prompt("too soon"))).toEqual({ kind: "busy" })
+    await said(bench, RESULT)
+    expect((await kindsUntil(bench, "turn-ended")).filter((kind) => kind === "turn-started" || kind === "turn-ended")).toEqual(["turn-ended"])
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+  })
+
+  test("can be stopped like any turn", async () => {
+    const bench = await rested()
+    for (const frame of woken("WOKEN")) await said(bench, frame)
+    await kindsUntil(bench, "turn-started")
+    const stopping = bench.running.stop()
+    expect(await nextWritten(bench)).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt", cancel_queued: true } })
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+  })
+})
+
 describe("a message steered into Claude Code's running turn", () => {
   test("is read at its next step inside the turn, said read there, and the turn ends once at its result", async () => {
     const bench = await steering()

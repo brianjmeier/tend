@@ -5,7 +5,7 @@ import { controlOf, spelled, type Spelling } from "./asks"
 import { compactFrame, interruptFrame, promptFrame } from "./frames"
 import { lines, lineWriter } from "../lines"
 import { eventQueue } from "../queue"
-import { commandsAnswer, commandsAsked, following, isInit, messagesReplayed, stopAnswer } from "./translate"
+import { beginsAnswer, commandsAnswer, commandsAsked, following, isInit, messagesReplayed, stopAnswer } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"
 
@@ -72,6 +72,13 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)]
   }
 
+  const unasked = (line: string): void => {
+    if (open || stopping || !beginsAnswer(line)) return
+    open = true
+    busy = true
+    push({ kind: "turn-started" })
+  }
+
   const ended = (): readonly ProgramEvent[] => {
     if (folding) {
       folding = false
@@ -104,6 +111,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   const heard = (line: string): void => {
     answered(line)
     controlled(line)
+    unasked(line)
     for (const event of [...commandsAnswer(line), ...follow(line)].filter((one) => fresh(line, one))) {
       if (event.kind === "commands" && !isInit(line)) known = true
       for (const one of steered(event, line)) push(one)
