@@ -2793,6 +2793,29 @@ describe("the composed daemon and the machines Home links", () => {
     expect([kindOfBody(reload.body), kindOfBody(reconnect.body), far.aliases, reports]).toEqual(["refused invalid", "done", ["devbox-host", "devbox-host"], []])
   })
 
+  test("a linked machine out of reach whose kept listing holds no Home lets a new Home start on its socket; one with nothing kept does not", async () => {
+    const newHomeOn = async (daemon: Daemon): Promise<unknown> => (await firstData(daemon)).data.machines[0]
+    const linked = async (daemon: Daemon): Promise<void> => void (await rpc(daemon, "settings.writeHere", daemon.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } }))
+    const outOfReach: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => fakePipe() } }
+    const under = await scratch()
+    const far = farStandIn()
+    const made = await composedAs({ kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, [])
+    const first = await socketOf(made, under)
+    await linked(first)
+    await leapedUntil(made.clock, () => newHomeOn(first), (seen) => JSON.stringify(seen) === JSON.stringify({ kind: "here", machine: "local", newHome: { kind: "offered" } }))
+    await first.stop()
+    far.life.abort()
+    const kept = await socketOf(await composedAs(outOfReach, under, []), under)
+    const trusted = await rpc(kept, "tendies.startHome", kept.app, { machine: "local" })
+    await kept.stop()
+    const bare = await scratch()
+    const unknown = await socketOf(await composedAs(outOfReach, bare, []), bare)
+    await linked(unknown)
+    const refusedHere = await rpc(unknown, "tendies.startHome", unknown.app, { machine: "local" })
+    await unknown.stop()
+    expect([kindOfBody(trusted.body), kindOfBody(refusedHere.body)]).toEqual(["done", "refused invalid"])
+  })
+
   test("the machine you sit at answers a machine's sign-in itself, and refuses one for a machine it links none of, in words", async () => {
     const under = await scratch()
     const daemon = await daemonOf(await composedAs(UNTOLD, under, []), under)
