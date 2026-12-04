@@ -1058,12 +1058,18 @@ describe("the conversation region", () => {
     return within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
   }
 
+  const follow = async (open: Awaited<ReturnType<typeof picker>>, map: string, press: string): Promise<void> => {
+    fireEvent.click(await open.findByRole("option", { name: map }))
+    fireEvent.click(open.getByRole("button", { name: press }))
+  }
+
   test("the route press opens the picker on what the Tendy may pick; a level picked pins that route through tendies.pin and the press names it", async () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { client } = talking(pinning(hosted), REED, fixture(), [])
     const open = await picker()
     expect(client.calls.filter((call) => call.name === "tendies.picks").map((call) => call.input)).toEqual([{ kind: "tendy", tendy: REED }])
-    expect((await open.findByRole("option", { name: "Follow the garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
+    expect((await open.findByRole("option", { name: "The garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
+    fireEvent.click(open.getByRole("option", { name: "Claude Code" }))
     fireEvent.click(open.getByRole("option", { name: "Opus X" }))
     fireEvent.click(open.getByRole("option", { name: "low" }))
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the machine's own sign-in · opus-x · low." })).toBeDefined()
@@ -1075,7 +1081,8 @@ describe("the conversation region", () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { client } = talking({ ...pinning(hosted), "models.recents": () => answered([]), "models.recent": () => answered({ kept: "claude-code opus-x" }) }, REED, fixture(), [])
     const open = await picker()
-    fireEvent.click(await open.findByRole("option", { name: "Opus X" }))
+    fireEvent.click(await open.findByRole("option", { name: "Claude Code" }))
+    fireEvent.click(open.getByRole("option", { name: "Opus X" }))
     fireEvent.click(open.getByRole("option", { name: "low" }))
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.pin")).toHaveLength(1))
     expect(client.calls.filter((call) => call.name.startsWith("models.")).map((call) => [call.name, call.input])).toEqual([["models.recents", {}], ["models.recent", { program: "claude-code", model: "opus-x" }]])
@@ -1085,7 +1092,7 @@ describe("the conversation region", () => {
     talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
-    await within(dialog).findByRole("option", { name: "Opus X" })
+    await within(dialog).findByRole("option", { name: "Claude Code" })
     expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("Claude Code · Claude Opus 5 · high")
     expect(within(dialog).queryByText(/next turn/)).toBeNull()
   })
@@ -1095,7 +1102,7 @@ describe("the conversation region", () => {
     talking({ ...pinning({ current: onSeat }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · seat one · Claude Opus 5 · high." }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
-    await within(dialog).findByRole("option", { name: "Opus X" })
+    await within(dialog).findByRole("option", { name: "Claude Code" })
     expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("Claude Code · seat one · Claude Opus 5 · high")
   })
 
@@ -1104,18 +1111,18 @@ describe("the conversation region", () => {
     talking({ ...pinning({ current: held }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
-    await within(dialog).findByRole("option", { name: "Opus X" })
+    await within(dialog).findByRole("option", { name: "Claude Code" })
     expect([...(dialog.querySelector("[data-runs-now]")?.querySelectorAll("p") ?? [])].map((one) => one.textContent).at(-1)).toBe("seat one reached its 5h limit and is free again at 13:20.")
   })
 
   test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { client } = talking(pinning(hosted), REED, fixture(), [])
-    fireEvent.click((await picker()).getByRole("option", { name: "Follow us-only" }))
+    await follow(await picker(), "us-only", "Follow us-only")
     await waitFor(() => expect(hosted.current.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("us-only") }))
     const again = await picker()
-    expect((await again.findByRole("option", { name: "Follow us-only" })).getAttribute("data-chosen")).toBe("")
-    fireEvent.click(again.getByRole("option", { name: "Follow the garden's fallbacks" }))
+    expect((await again.findByRole("option", { name: "us-only" })).getAttribute("data-chosen")).toBe("")
+    await follow(again, "The garden's fallbacks", "Follow the garden's fallbacks")
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }]))
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "ladder", ladder: "us-only" } }])
   })
@@ -1124,7 +1131,7 @@ describe("the conversation region", () => {
     const { client, notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "us-only is not a ladder of this role" } }) }, REED, fixture(), [])
     const open = await picker()
     const hostingReads = callsOf(client.calls, "tendies.hosting")
-    fireEvent.click(await open.findByRole("option", { name: "Follow us-only" }))
+    await follow(open, "us-only", "Follow us-only")
     const alert = await body().findByRole("alert")
     expect([alert.textContent, alert.getAttribute("data-route-refusal"), notices]).toEqual(["us-only is not a ladder of this role", "", []])
     expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
@@ -1133,7 +1140,7 @@ describe("the conversation region", () => {
 
   test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
     const { notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => waiting("call-7", "devbox") }, REED, fixture(), [])
-    fireEvent.click(await (await picker()).findByRole("option", { name: "Follow us-only" }))
+    await follow(await picker(), "us-only", "Follow us-only")
     await waitFor(() => expect(notices).toEqual([{ words: "Pin Thistle to an Accounts map waits for the link to devbox.", tone: "info" }]))
   })
 
@@ -1373,9 +1380,9 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   test("/model alone opens the route picker and says nothing; words after it go to the program as words", async () => {
     const { client } = talking({ ...hostingScript(HOSTING), "tendies.picks": () => answered(PICKS), "tendies.say": () => answered(SAID) }, REED, fixture(), [])
     const field = await sentAs("/model")
-    expect(await body().findByRole("dialog", { name: "What Thistle runs on" })).toBeDefined()
+    const dialog = await body().findByRole("dialog", { name: "What Thistle runs on" })
     expect([field.value, callsOf(client.calls, "tendies.say")]).toEqual(["", 0])
-    fireEvent.click(body().getByRole("button", { name: "Close" }))
+    fireEvent.keyDown(dialog, { key: "Escape" })
     await sentAs("/model gpt please")
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)).toEqual(["/model gpt please"]))
   })
@@ -1386,7 +1393,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     await sentAs("/effort")
     const dialog = within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
     expect(dialog.getAllByRole("option", { selected: true }).map((one) => one.textContent)).toEqual(["high"])
-    expect(within(dialog.getByRole("group", { name: "Effort of Opus X" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["the model's own", "low", "high"])
+    expect(within(dialog.getByRole("listbox", { name: "Effort of Opus X" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["the model's own", "low", "high"])
     cleanup()
     const plain = talking({ ...hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"plain-x", effort: null } }), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
     await waitFor(() => expect(body().getByRole("button", { name: "Choose the program and model. Runs on Claude Code · plain-x." })).toBeDefined())

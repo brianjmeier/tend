@@ -341,7 +341,7 @@ describe("what the new Tendy runs on", () => {
     const { dialog, view, cancelled } = dialogWith(roles("Builder"), { kind: "started" })
     const press = await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     await act(async () => fireEvent.click(press))
-    fireEvent.keyDown(view.getByRole("listbox", { name: "What the new Tendy runs on" }), { key: "Escape" })
+    fireEvent.keyDown(view.getByRole("dialog", { name: "What the new Tendy runs on" }), { key: "Escape" })
     expect([view.queryByRole("dialog", { name: "What the new Tendy runs on" }), cancelled]).toEqual([null, []])
   })
 
@@ -360,6 +360,7 @@ describe("what the new Tendy runs on", () => {
       { role: RoleId.spelled("fixer"), machine: "devbox" },
     ])
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Runs on/ })))
+    await act(async () => fireEvent.click(view.getByRole("option", { name: "Pi" })))
     await act(async () => fireEvent.click(view.getByRole("option", { name: "the program's own choice" })))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Fixer" })))
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Builder" })))

@@ -207,7 +207,7 @@ describe("following the fallbacks", () => {
   test("on a pick, the fallbacks offer one press to follow them, which picks them; a map looked at offers following it by its name", () => {
     const { press, dialog, chose, marked } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each")
     press("The garden's fallbacks")
-    expect(marked()).toEqual(["work-pi", "Opus X", "high"])
+    expect(marked()).toEqual(["work-pi"])
     fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
     press("agents")
     expect(within(within(dialog).getByRole("list", { name: "agents" })).getAllByRole("listitem").map((one) => one.textContent)).toEqual(["work-pi · seat one", "spare · the machine's own sign-in"])
@@ -248,10 +248,10 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
     expect([modelMatches(SONNET, work, "lab/son"), modelMatches(SONNET, work, "pi/lab"), modelMatches(SONNET, work, "  sonnet   x ")]).toEqual([true, true, true])
   })
 
-  test("typing hides the rail and finds the matching models of every program, each saying its program", () => {
-    const { dialog, columns, options } = shown(READ(SEARCHED), null, "each")
+  test("typing hides the rail and finds the matching models of every program, each saying its program, with the cursor on the first and its levels beside it", () => {
+    const { dialog, columns, options, under } = shown(READ(SEARCHED), null, "each")
     typed(dialog, "x opus")
-    expect(columns()).toEqual(["Models found"])
+    expect([columns(), under()]).toEqual([["Models found", "Effort of Opus X"], ["Opus X"]])
     expect(within(within(dialog).getByRole("listbox", { name: "Models found" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["Opus X · work-pi", "Opus X · spare"])
     expect(options("Models found")).toEqual(["Opus X", "Opus X"])
   })
