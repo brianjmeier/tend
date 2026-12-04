@@ -1081,6 +1081,18 @@ flowchart TD
     Q247 ==> A247["Only those he names, empty, garden heads only"]
     Q247 --> B247["All ten, builders included"]
     Q247 --> C247["None: wait for the install"]
+    Q248{"3 Dec: a tracer test is red on a log line the fix adds. Who corrects it, and how?"}
+    Q248 ==> A248["The lead, one test commit on the stack: the test lists both lines"]
+    Q248 --> B248["Send the lane back to its builder for a round"]
+    Q248 --> C248["Narrow the test to the one line it names"]
+    Q249{"3 Dec: he says kill. A Tendy starts a new type-check seconds later. End that one too?"}
+    Q249 ==> A249["No: ending a check an agent waits on only runs it again"]
+    Q249 --> B249["Yes, each time one appears"]
+    Q250{"3 Dec: the devbox is out of CPU and Tend is practically unusable. What is built?"}
+    Q250 ==> A250["His ruling: the cheap daemon only, then see"]
+    Q250 --> B250["Also the daemon ahead of the programs it starts"]
+    Q250 --> C250["A queue for heavy checks"]
+    Q250 --> D250["A bigger machine first"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

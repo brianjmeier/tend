@@ -1,5 +1,6 @@
 ID: AFTER-280
-Status: ready-for-agent
+Status: done
+Landed: f1686ca2c7
 Type: bug
 Created: 2026-12-03
 Project: upkeep
@@ -17,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 - 3 Dec, 19:28 (FD-R547): filed from the incident on the devbox; being built on `brian/slow-not-dead`, to be read by an independent reviewer since it changes what stops and starts a daemon.
 - 3 Dec, 20:55 (FD-R548): the first review showed a longer patience only slows the loop for a machine that cannot answer inside a dial's allowance. The rule built instead: the keep-started loop asks for a start only if nobody holds the folder, and replaces a live daemon only after its own looks have found it alive and not answering for five minutes on end.
+- 3 Dec, 21:41 (FD-R550): on main as f1686ca2c7. Reviewed four times. The landing suite held it once: a tracer test listed the lines Home logs for a link, and this fix adds the line that Home starts the daemon; no builder had run the tracers. Accepted limit, his to overrule: a hung daemon whose looks take longer than one patience, or alternate with lost looks, is never replaced by the loop; only his Restart replaces it. Shortcut marked in code: each look starts a daemon process for about a second and a half, at most once a minute. Left: a start that never returns (AFTER-287).

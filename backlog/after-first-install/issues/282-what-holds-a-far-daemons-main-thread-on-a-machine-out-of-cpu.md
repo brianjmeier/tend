@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: The bench under a CPU limit: the link's calls answer inside their allowance with fifty Tendies and their listeners.
 
 - 3 Dec, 19:28 (FD-R547): filed from the incident on the devbox. Not begun.
+- 3 Dec, 21:41 (FD-R552): being built. On the bench (fifty Tendies, twenty in a turn, twenty bridges, one window) the main thread was 64 % busy and every named call read 0 %, from one run. In the profile one walk holds 58 % of the main thread's samples: Settings walking up the garden builds the whole roster, with every Tendy's state, to read parent ids, so the cost grows with the square of the Tendies. The roster's watchers on every pulse pay 38 % of it and the window's data push 37 %. Order: the log names what held the thread, then the walk reads ids and parents only. His ruling on the wider question: "let's just do 1 for now and see".
