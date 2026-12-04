@@ -104,7 +104,7 @@ export default defineRole({
   ],
   listens: [],
   skills: [
-    { name: "role", description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request. Open this before your first act.", body: OPENING },
+    { name: "role", description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request.", body: OPENING },
     { name: "pull-requests", description: "Your work ends only when your pull request is open as a draft and your checks have run, never with a change left uncommitted. Read it as soon as your change is made, and before you touch a pull request that is open.", body: PULL_REQUESTS },
     { name: "fixing", description: "Findings on your pull request: check each against the code before you change anything, answer each where it was made, and rebase only for a conflict. Read it before you act on one.", body: FIXING },
     { name: "saving", description: "When the person asks you to save something that worked, it becomes code in their folder: call saving.where first, and read this whole before you write.", body: SAVING },

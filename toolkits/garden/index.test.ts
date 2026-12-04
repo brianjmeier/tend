@@ -14,7 +14,7 @@ const role = (id: string, tools: readonly string[]) =>
 
 const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.end", "garden.rename", "garden.move", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
 
-const HELPER_IS_FOR = "You are a Helper: you hold the ladder for the Tendy that started you. Open this before your first act."
+const HELPER_IS_FOR = "You are a Helper: you hold the ladder for the Tendy that started you."
 
 const helperRole = defineRole({ id: "helper", tools: [], listens: [], skills: [{ name: "role", description: HELPER_IS_FOR, body: "You are a Helper." }], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 

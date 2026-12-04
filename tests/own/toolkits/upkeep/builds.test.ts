@@ -29,7 +29,7 @@ const TOO_LONG = "the ticket's file is 41000 characters, over the 40000 a Builde
 
 const BOARD_READS_A_MINUTE_ON = MINUTE
 
-const NO_ROLE = "no role is called upkeep-builder: you can start builder, fixer, gardener, reviewer or upkeep"
+const NO_ROLE = "no role is called upkeep-builder: you can start these roles:\n- builder\n- fixer\n- gardener\n- reviewer\n- upkeep"
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer))
 

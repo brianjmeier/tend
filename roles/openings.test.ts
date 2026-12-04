@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { tendGuidance } from "../packages/programs/src/index"
 import { skillDescription } from "../packages/tend/src/role"
 import builder from "./builder/index"
 import fixer from "./fixer/index"
@@ -41,7 +42,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
   test("the Gardener's is its one skill, says it is the person's way in, and names no mail", () => {
     expect([gardener.skills.map((skill) => String(skill.name)), opening(gardener), opening(gardener)!.body.includes("messages.mail")]).toEqual([
       ["role"],
-      { description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself. Open this before your first act.", body: GARDENER },
+      { description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself.", body: GARDENER },
       false,
     ])
   })
@@ -50,7 +51,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     const ends = "Your work ends only when your pull request is open as a draft"
     expect([builder.skills.map((skill) => String(skill.name)), opening(builder), builder.skills.filter((skill) => skill.body.includes(ends)).map((skill) => String(skill.name))]).toEqual([
       ["role", "pull-requests", "fixing", "saving"],
-      { description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request. Open this before your first act.", body: BUILDER },
+      { description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request.", body: BUILDER },
       ["pull-requests"],
     ])
   })
@@ -64,15 +65,21 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       body.startsWith("You are a Fixer. You are handed one fix round on a pull request."),
       body.includes("\n\nSet `tendy.standing` whenever where you stand changes, the end included.\n\nTreat every finding as a hypothesis"),
       body.endsWith(builderFixing.slice(builderFixing.indexOf("\n---\n\n") + 6)),
-    ]).toEqual([["role"], "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything, and rebase only for a conflict. Open this before your first act.", true, true, true])
+    ]).toEqual([["role"], "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything, and rebase only for a conflict.", true, true, true])
   })
 
   test("the Reviewer's is its one skill: it is a Reviewer, then how it reviews", () => {
     expect([reviewer.skills.map((skill) => String(skill.name)), opening(reviewer)!.description, opening(reviewer)!.body.startsWith("You are a Reviewer. Read the change itself:")]).toEqual([
       ["role"],
-      "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post. Open this before your first act.",
+      "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post.",
       true,
     ])
+  })
+
+  test("no description says to open it, since the first words of every Tendy whose role has one already say to open the skill role", () => {
+    const first = tendGuidance({ tools: [], opening: { kind: "open" }, skills: [] }).items.join("\n")
+    const said = [builder, fixer, gardener, reviewer].map((role) => opening(role)!.description).filter((description) => /\bopen\b/i.test(description))
+    expect([said, first.includes("Before your first action, open your skill `role`")]).toEqual([[], true])
   })
 
   test("the Reader and Safety's reviewer have none", () => {

@@ -6,7 +6,7 @@ export default defineRole({
   id: "reviewer",
   tools: ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "pr.review", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "board.note", "board.unnote"],
   listens: [],
-  skills: [{ name: "role", description: "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post. Open this before your first act.", body: `You are a Reviewer. ${REVIEWING}\n\nWhen a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.` }],
+  skills: [{ name: "role", description: "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post.", body: `You are a Reviewer. ${REVIEWING}\n\nWhen a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.` }],
   settings: [],
   secrets: [],
   board: "board.garden",

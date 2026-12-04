@@ -41,7 +41,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
   test("its skill's description says to start a Tendy for each piece of work and do none of it, its body opens on the person's way in, and it never says Home", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes('description: "You are a Gardener: the person\'s way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself. Open this before your first act."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Do none of it yourself."), body.includes("Home")]).toEqual([true, true, true, false])
+    expect([body.includes('description: "You are a Gardener: the person\'s way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Do none of it yourself."), body.includes("Home")]).toEqual([true, true, true, false])
   })
 
   test("its skill says to name each Tendy it starts for its work, right after starting one for each piece of work", () => {

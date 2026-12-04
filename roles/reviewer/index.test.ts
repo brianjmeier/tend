@@ -62,7 +62,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
   })
 
   test("its skill's description says the review goes with review.post and does not say it again or forbid GitHub", () => {
-    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post. Open this before your first act."'])
+    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post."'])
   })
 
   test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {
