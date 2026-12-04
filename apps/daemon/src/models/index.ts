@@ -413,7 +413,13 @@ export const models = (options: ModelsOptions): Models => {
   const decide = (tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision => {
     const { pin, warnedOff: warned, wanted } = kept(tendy)
     const off = warned === null || resetSince(warned) ? null : warned.account
-    return decideOn({ ...standing, wanted, startedHere: standing.startedHere && pin === null, warnedOff: off }, event, walkFor(tendy, role), ledger())
+    const walk = walkFor(tendy, role)
+    const decided = decideOn({ ...standing, wanted, startedHere: standing.startedHere && pin === null, warnedOff: off }, event, walk, ledger())
+    if (event.kind !== "pinned" || pin === null || pin.on.kind !== "route" || decided.kind === "move") return decided
+    const picked = pickedRoute(pin.on.route)
+    const usable = walk.accounts.cards.some((card) => card.usable && sameAccount({ program: card.program, credential: card.credential }, accountOf(picked)))
+    if (!usable || sameAccount(accountOf(standing.route), accountOf(picked))) return decided
+    return { kind: "move", to: picked, wanted: null, why: { kind: "pinned" } }
   }
 
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
