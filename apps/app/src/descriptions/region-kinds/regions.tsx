@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { COMPONENTS, CommentAbout, ComponentName, TendyId, View } from "../../../../../packages/protocol/src/index"
+import type { COMPONENTS, CommentAbout, ComponentName, TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
@@ -20,7 +20,6 @@ import type {
   ListenerLine,
   ListView,
   NameView,
-  Palette,
   Pose,
   RunningView,
   ShapeViews,
