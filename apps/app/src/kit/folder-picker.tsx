@@ -54,6 +54,13 @@ const ROW_ICON: Readonly<Record<FolderRow["kind"], "up" | "folder">> = { up: "up
 
 const startOf = (value: Json): string | null => (typeof value === "string" ? folderPathOf(value) : null)
 
+const isFilter = (typed: string): boolean => typed !== "" && !typed.startsWith("/")
+
+const cursorAt = (found: number, typed: string): number => {
+  if (found >= 0) return found
+  return isFilter(typed) ? 0 : -1
+}
+
 function GroupHeading({ group }: { readonly group: FolderGroup }) {
   if (group.kind === "known")
     return (
@@ -83,7 +90,7 @@ export function FolderPicker({ title, value, takes, place, back, onTake, onClose
   const view = folderPickerView({ read, typed, where: place.where, takes })
   const rows = view.groups.flatMap((group) => group.rows)
   const found = rows.findIndex((row) => row.key === cursor)
-  const at = found >= 0 ? found : typed !== "" && !typed.startsWith("/") ? 0 : -1
+  const at = cursorAt(found, typed)
   const under = rows[at] ?? null
   const go = (path: string | null): void => {
     setShownAt(path)
