@@ -167,21 +167,27 @@ describe("a Tendy is moved when its route is spent", () => {
     await b.stop()
   })
 
-  test("a limit that named no reset moves it away once and never back by itself: one note, and each later message is sent once, where it moved", async () => {
+  test("a limit that named no reset moves it away, and back by itself once the guessed hour passes", async () => {
     const b = await bench([ladder("main", [ONE, TWO, THREE], [BUILDER])], setups(ONE, TWO, THREE))
     b.program.play([refusedBy(unnamed)])
     b.program.play([{ kind: "say", text: "carried on" }])
     await b.say("build it")
-    for (const words of ["and the tests", "and the docs"]) {
-      b.fake.clock.advance(HOUR_MS + 1_000)
-      await settle()
-      b.program.play([{ kind: "say", text: "carried on" }])
-      await b.say(words)
-    }
+    const away = routes(b.program)
     b.fake.clock.advance(HOUR_MS + 1_000)
     await settle()
-    const notes = (await b.rows()).filter((row) => row.kind === "switched")
-    expect([routes(b.program), b.program.deliveries().map((one) => one.text), notes.length]).toEqual([[ONE, TWO], ["build it", "build it", "and the tests", "and the docs"], 1])
+    expect([away, routes(b.program), b.program.deliveries().map((one) => one.text)]).toEqual([[ONE, TWO], [ONE, TWO, ONE], ["build it", "build it"]])
+    await b.stop()
+  })
+
+  test("held on its only account under a guess, it wakes once the guessed hour passes and asks its turn again; still spent, it is held again", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    b.program.play([refusedBy(unnamed)])
+    b.program.play([refusedBy(unnamed)])
+    await b.say("build it")
+    const held = b.held()
+    b.fake.clock.advance(HOUR_MS + 1_000)
+    await settle()
+    expect([held, b.program.deliveries().map((one) => one.text), b.held(), b.choices.marksOf(accountOf(ONE)).length]).toEqual([{ kind: "checking" }, ["build it", "build it"], { kind: "checking" }, 1])
     await b.stop()
   })
 

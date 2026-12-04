@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { ProgramName } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type ModelRefusal } from "../../../../packages/programs/src/index"
-import { endedBy, freeAt, isFree, markOf, parseReset, withMark, worthATry, type Account, type Mark, type Reset } from "./ledger"
+import { endedBy, freeAt, isFree, markOf, parseReset, withMark, type Account, type Mark, type Reset } from "./ledger"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const claude: Account = { program: ProgramName.spelled("claude-code"), credential: { kind: "home", name: CredentialName.spelled("work") } }
@@ -69,17 +69,18 @@ describe("the ledger", () => {
   const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z", end: "known", reason: null }
   const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z", end: "known", reason: null }
 
-  test("a sign-in ends a sign-out; an answer ends only a guess that has passed, on that account", () => {
+  test("a sign-in ends a sign-out; an answer ends the five-hour, weekly and rate limits and any guess, on that account", () => {
     const other: Account = { ...claude, credential: { kind: "home", name: CredentialName.spelled("spare") } }
     const passed: Mark = { ...fiveHour, until: "2026-01-05T08:00:00.000Z", end: "guessed" }
-    const ahead: Mark = { ...weekly, until: "2026-01-05T10:00:00.000Z", end: "guessed" }
-    const knownPassed: Mark = { ...fiveHour, window: WindowName.spelled("budget"), until: "2026-01-05T08:00:00.000Z" }
+    const ahead: Mark = { ...weekly, window: WindowName.spelled("budget"), until: "2026-01-05T10:00:00.000Z", end: "guessed" }
+    const rateLimited: Mark = { ...fiveHour, window: WindowName.spelled("rate_limited") }
+    const budget: Mark = { ...fiveHour, window: WindowName.spelled("budget") }
     const signedOut: Mark = { account: claude, window: WindowName.spelled("signed_out"), until: null, end: "known", reason: null }
     const spendLimit: Mark = { ...signedOut, window: WindowName.spelled("spend_limit") }
-    const marks = [passed, ahead, knownPassed, signedOut, spendLimit, { ...passed, account: other }]
+    const marks = [passed, ahead, fiveHour, weekly, rateLimited, budget, signedOut, spendLimit, { ...passed, account: other }]
     expect([marks.map(endedBy("answered", claude, NOW)), marks.map(endedBy("signedIn", claude, NOW))]).toEqual([
-      [true, false, false, false, false, false],
-      [false, false, false, true, false, false],
+      [true, true, true, true, true, false, false, false, false],
+      [false, false, false, false, false, false, true, false, false],
     ])
   })
 
@@ -90,10 +91,10 @@ describe("the ledger", () => {
     expect(isFree({ at: "2026-01-09T00:00:00.000Z", marks: [fiveHour, weekly] }, claude)).toBe(true)
   })
 
-  test("a guessed latest end, even once passed, makes an account worth a try and never free by itself", () => {
+  test("a guessed end frees the account once it passes, as a known end does", () => {
     const guessed: Mark = { ...fiveHour, window: WEEKLY, until: "2026-01-05T15:00:00.000Z", end: "guessed" }
-    const later = { at: "2026-01-05T16:00:00.000Z", marks: [fiveHour, guessed] }
-    expect([freeAt(later, claude), worthATry(later, claude), isFree(later, claude), worthATry({ ...later, at: NOW }, claude)]).toEqual([{ at: "2026-01-05T16:00:00.000Z", end: "guessed" }, true, false, false])
+    const marks = [fiveHour, guessed]
+    expect([isFree({ at: NOW, marks }, claude), isFree({ at: "2026-01-05T15:00:00.000Z", marks }, claude)]).toEqual([false, true])
   })
 
   test("a weekly mark survives a later five-hour mark on the same credential", () => {
