@@ -96,3 +96,15 @@ export const guardianOf = (pull: Pull, known: Known): Pick => {
   if (best !== null) return { kind: "guardian", tendy: best.one.tendy, name: best.one.name, reason: reasonOf(best) }
   return { kind: "none", why: leftOutWhy(pull, bestOf(eligible.filter((one) => !isCandidate(one)).map(rank))) }
 }
+
+export type Guard =
+  | { readonly kind: "would"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string }
+  | { readonly kind: "asked"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string; readonly since: number }
+  | { readonly kind: "taken"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string; readonly reviewer: string }
+  | { readonly kind: "here"; readonly head: string; readonly round: number; readonly why: string }
+
+const AT = { head: text, round: whole }
+
+const PICKED = { ...AT, tendy: text, name: text, reason: text }
+
+export const guard: Decoder<Guard> = union<Guard>({ would: PICKED, asked: { ...PICKED, since: whole }, taken: { ...PICKED, reviewer: text }, here: { ...AT, why: text } })

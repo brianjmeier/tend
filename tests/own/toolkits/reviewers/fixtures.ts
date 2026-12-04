@@ -9,7 +9,7 @@ import github from "../../../../toolkits/github/index"
 import { answer, detailOf, head, listed, ok, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
-import reviewers, { AUTO_REVIEW, LOOK_MS } from "./index"
+import reviewers, { AUTO_REVIEW, LOOK_MS, WATCH } from "./index"
 
 export const LOOKED = 60_000
 
@@ -25,7 +25,7 @@ export const LINK = "https://github.com/o/r/pull/7"
 
 export const KIM = { __typename: "User", login: "kim-okafor" }
 
-const leadOn = (board: string) => defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+export const leadOn = (board: string) => defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 export const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -44,14 +44,7 @@ export const failing = (names: readonly string[]): { readonly [field: string]: J
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE", contexts: { pageInfo: { hasNextPage: false }, nodes: names.map((name) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T10:00:00Z" })) } } } }] },
 })
 
-export const plantedOn = (auto: boolean, board: string) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review], roles: [leadOn(board), reviewerRole] })
-  signedIn(g.world.processes, "t0ken")
-  g.choose("repository", "https://github.com/o/r")
-  g.choose(AUTO_REVIEW, auto)
-  const head = g.wear("lead")
-  for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(idOf(head), "lead", toolkit).kind).toBe("done")
-  expect(g.startFrom(idOf(head), "reviewer", "reviewers.review").kind).toBe("done")
+export const lookerOn = (g: Garden) => {
   const looks = { count: 0 }
   const queue = (shown: readonly Shown[]) => {
     looks.count += 1
@@ -85,7 +78,19 @@ export const plantedOn = (auto: boolean, board: string) => {
       .sent()
       .filter((one) => one.method === "POST" && one.url === COMMENTS)
       .map((one) => (JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly body: string }).body)
-  return { g, head, queue, look, lookAnswering, starts, living, said }
+  return { queue, look, lookAnswering, starts, living, said }
+}
+
+export const plantedOn = (auto: boolean, board: string) => {
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review], roles: [leadOn(board), reviewerRole] })
+  signedIn(g.world.processes, "t0ken")
+  g.choose("repository", "https://github.com/o/r")
+  g.choose(AUTO_REVIEW, auto)
+  g.choose(WATCH, true)
+  const head = g.wear("lead")
+  for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(idOf(head), "lead", toolkit).kind).toBe("done")
+  expect(g.startFrom(idOf(head), "reviewer", "reviewers.review").kind).toBe("done")
+  return { g, head, ...lookerOn(g) }
 }
 
 export const planted = (auto: boolean) => plantedOn(auto, "board.garden")

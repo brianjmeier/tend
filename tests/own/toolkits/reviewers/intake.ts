@@ -11,6 +11,7 @@ export type Facts = {
   readonly url: string
   readonly title: string
   readonly head: string
+  readonly headRef: string
   readonly state: string
   readonly author: Author
   readonly tend: string | null
@@ -42,6 +43,7 @@ export const facts = shape<Facts>({
   url: text,
   title: text,
   head: text,
+  headRef: text,
   state: text,
   author,
   tend: nullable(text),

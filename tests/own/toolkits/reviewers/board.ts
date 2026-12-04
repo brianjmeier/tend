@@ -1,8 +1,9 @@
 import type { Json } from "tend"
 
+import type { Guard } from "./guardians"
 import { isHeld, reasonWords, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
-import { listed, STARTS_ON_THE_NEXT_LOOK } from "./words"
+import { askedWords, guardsWords, hereWords, listed, STARTS_ON_THE_NEXT_LOOK, wouldGuardWords } from "./words"
 
 export const GROUPS = { held: "Held for you", answered: "Waiting on a fix", reading: "Being read", posted: "Waiting on the author", notStarted: "Not started" } as const
 
@@ -10,7 +11,7 @@ type Group = (typeof GROUPS)[keyof typeof GROUPS]
 
 export type Posted = { readonly head: string; readonly verdict: "approve" | "ask for changes"; readonly by: "reviewer" | "person" }
 
-export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean }
+export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null }
 
 const POSTED_WORDS: Readonly<Record<Posted["verdict"], string>> = { approve: "Approved", "ask for changes": "Changes asked" }
 
@@ -22,6 +23,14 @@ const blockedWords = (intake: Intake): string | null => {
   if (intake.kind === "failing") return `The ${intake.checks.length === 1 ? "check" : "checks"} ${listed(intake.checks)} ${intake.checks.length === 1 ? "fails" : "fail"}.`
   if (intake.kind === "unknown") return "GitHub has not said yet whether it merges cleanly."
   return null
+}
+
+const guardWords = (guard: Guard | null): string | null => {
+  if (guard === null) return null
+  if (guard.kind === "would") return wouldGuardWords(guard.name, guard.reason)
+  if (guard.kind === "asked") return askedWords(guard.name, guard.reason)
+  if (guard.kind === "taken") return guardsWords(guard.name, guard.reason)
+  return hereWords(guard.why)
 }
 
 const START_ASKS = { question: "Start its review?", says: STARTS_ON_THE_NEXT_LOOK }
@@ -36,7 +45,8 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
   if (isHeld(it.hold) && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
   if (!auto && it.intake.kind === "review" && !it.covered) return { group: GROUPS.notStarted, word: null, tone: "plain", tags: [], pressing: START(it.facts.url), opens: null }
-  if (it.reading !== null) return { group: GROUPS.reading, word: null, tone: "plain", tags: [], pressing: null, opens: it.reading }
+  if (it.reading !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: it.reading }
+  if (it.guard !== null && it.guard.kind === "asked") return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: it.guard.tendy }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
   if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }
   if (auto || it.intake.kind === "out") return null
