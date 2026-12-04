@@ -5827,18 +5827,19 @@ export default defineToolkit({
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "said while cut off", id: sayOf("said while cut off"), goes: "now", files: [] })
     await until(() => rowsOf(pair.home, root), (rows) => rows.some((row) => row.kind === "agent"))
     await homeIdle(pair.home, root)
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" })
     const byTendy = await rpc(pair.home, "tendies.claimHome", tendyToken(pair.home, pair.home.program.launches().length - 1), {})
     const claimed = kindOfBody((await rpc(pair.far(), "tendies.claimHome", pair.far().app, {})).body)
     const onDevbox = await rootsOn(pair.far())
     pair.mend()
     const roots = await leapedUntil(pair.clock, () => rootsOn(pair.home), (seen) => seen.length === 1 && seen[0]![1] === "devbox")
     const folder = asideFolderOf({ epoch: 1, by: "devbox", generation: 0 })
-    const aside = await until(() => textUnder(join(pair.home.under, "state", folder)), (seen) => seen.includes("said while cut off"))
+    const aside = await until(() => textUnder(join(pair.home.under, "state", folder)), (seen) => seen.includes("said while cut off") && seen.includes("automations"))
     const asked = await dataUntil(pair.far(), (data) => data.asks.some((one) => one.from === root))
     await pair.stop()
     expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
     const context = asked.asks.find((one) => one.from === root)?.context ?? ""
-    expect([aside.includes("said while cut off"), context.includes(folder), context.includes(placeWordsOf("local"))]).toEqual([true, true, false])
+    expect([aside.includes("said while cut off") && aside.includes("automations"), context.includes(folder), context.includes(placeWordsOf("local"))]).toEqual([true, true, false])
   })
 
   test("a machine on an older Tend that serves no copy of Home is sent one once, not on every cycle, until its link connects again", async () => {
