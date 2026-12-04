@@ -50,7 +50,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
   )
   return (
     <>
-      <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look={BANDS} marks={{ "aria-label": name, "data-tendies": "" }}>
+      <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} erases={null} as="section" look={BANDS} marks={{ "aria-label": name, "data-tendies": "" }}>
         <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
         {bands(apart ? columns.slice(0, 1) : columns)}
       </Card>

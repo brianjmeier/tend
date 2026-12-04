@@ -30,7 +30,7 @@ export const letterOf = (link: string, rounds: number, again: number): string =>
 
 export const noteNameOf = (pulled: Pull): string => ["carried", "on", ...`${pulled.owner} ${pulled.repo} ${pulled.number}`.toLowerCase().split(/[^a-z0-9]+/)].filter((word) => word !== "").join("-")
 
-export const carriedWords = (link: string, again: number, note: string): string => `your pushes go through, and you are asked again if ${again} commits of ${link} draw a blocking review; take the note \`${note}\` off with \`board.unnote\` once ${link} is merged or closed.`
+export const carriedWords = (link: string, again: number, note: string): string => `your pushes go through, and you are asked again if ${again} commits of ${link} draw a blocking review; take the note \`${note}\` off with \`board.erase\` once ${link} is merged or closed.`
 
 const ADVISING ="When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
 

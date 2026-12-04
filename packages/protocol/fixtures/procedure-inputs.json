@@ -192,6 +192,10 @@
     },
     "proposal": "proposal-1"
   },
+  "boards.erase": {
+    "tendy": "t-quiet-heron",
+    "card": { "kind": "region", "region": "plan" }
+  },
   "boards.keep": {
     "board": {
       "kind": "home"

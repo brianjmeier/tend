@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { COMPONENTS, CommentAbout, ComponentName, TendyId } from "../../../../../packages/protocol/src/index"
+import type { COMPONENTS, CommentAbout, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
@@ -60,7 +60,7 @@ import { useListing } from "../listing"
 import { PageFrame } from "./page-frame"
 import { printedFor } from "../../shell/keys"
 import { lineSpot, NameInPlace } from "../name-in-place"
-import { Card, regionAbout } from "../card"
+import { Card, regionAbout, regionErased } from "../card"
 
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
@@ -879,10 +879,10 @@ export const CARD = cx(CARD_FACE, "w-auto min-w-0 max-w-[min(720px,calc(100%-26p
 
 export const WIDE_CARD = cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]")
 
-const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout } | null => {
-  if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } } }
+const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout; readonly erases: Erased | null } | null => {
+  if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } }, erases: null }
   if (drawing.kind === "unheld" || drawing.on.board.kind !== "tendy") return null
-  return { tendy: drawing.on.board.tendy, about: regionAbout(drawing.on.region, name) }
+  return { tendy: drawing.on.board.tendy, about: regionAbout(drawing.on.region, name), erases: regionErased(drawing.on.region) }
 }
 
 function CardHead({ name, line, end }: { readonly name: string; readonly line: string; readonly end: ReactNode }) {
@@ -924,7 +924,7 @@ export function DrawingCard({ title, view }: { readonly title: string | null; re
       </article>
     )
   return (
-    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} as="article" look={CARD} marks={{ "data-drawing-card": "" }}>
+    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} erases={commented.erases} as="article" look={CARD} marks={{ "data-drawing-card": "" }}>
       {shown}
     </Card>
   )

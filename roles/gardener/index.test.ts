@@ -61,7 +61,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   })
 
   test("a change it proposes to its garden's board waits there until the person keeps or drops it, as each board tool says", () => {
-    expect([board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes("The person keeps or drops it"))).toEqual([true, true, true, true])
+    expect([board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes("The person keeps or drops it"))).toEqual([true, true, true])
   })
 
   test("it asks the person a question only they can answer through Tend", async () => {
@@ -119,8 +119,8 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
   })
 
   test("its board tools say a proposal is for a change that should last beyond this piece of work, and name board.note for a list, a table or a note", () => {
-    const lasting = [board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes("A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."))
-    expect([lasting, (Object.entries(board.tools).find(([name]) => name === "note")?.[1].says ?? "").startsWith("Shows a list, a table or a note for the work at hand on your own board")]).toEqual([[true, true, true, true], true])
+    const lasting = [board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes("A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."))
+    expect([lasting, (Object.entries(board.tools).find(([name]) => name === "note")?.[1].says ?? "").startsWith("Shows a list, a table or a note for the work at hand on your own board")]).toEqual([[true, true, true], true])
   })
 })
 

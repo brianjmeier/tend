@@ -16,3 +16,10 @@ Spec: [Board and comments](../spec.md)
 **How it is proved**: The press erases each kind of card; the tool does the same from an agent's call.
 
 ## Comments
+
+- 2026-12-04, Builder: leans taken.
+  - One eraser (`apps/daemon/src/boards/erase.ts`) does the work. `board.erase` reaches it in the Tendy's own call and the bar's Delete reaches it through the app's `boards.erase`, the way end reaches `roster.end` from the press and from the tool. A press drawn on a board was not used, because the card bar is not a drawn press.
+  - `board.erase` takes `kind` (`note` or `region`) and `name`. When a region holds a page or a drawing, erase removes what is drawn and the region stays, so `canvas` can take a page again. When a region holds nothing, it leaves the board at once with no proposal.
+  - The garden's history is its conversation. A note row is written there, for example "The person erased the note plan." or "Fern took the region asks off the board."
+  - Delete is offered wherever Keep and Drop are offered (`arrangeBoards`). A note is a named `Card` statement in the garden's own description, so it becomes a selectable card with Comment and Delete. A `Card` written inline has no name and gets no Delete.
+  - The board edit kind `remove` stays in the protocol. Boards saved with a waiting remove proposal still read, and the person can keep or drop that proposal. No tool proposes one any more.

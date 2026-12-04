@@ -8,7 +8,7 @@ import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
-import { Card, regionAbout } from "../../card"
+import { Card, regionAbout, regionErased } from "../../card"
 import { useCanvasSeat } from "../../selection"
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 
@@ -57,6 +57,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       about={regionAbout(shown.region.id, name)}
       name={name}
       proposals={shown.proposals}
+      erases={body === "drawn" ? regionErased(shown.region.id) : null}
       as="section"
       look={cx("flex flex-col gap-2 empty:hidden", look, framed ? FRAMES[width] : UNFRAMED)}
       marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}), ...(width === "its columns" ? { "data-wide": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}

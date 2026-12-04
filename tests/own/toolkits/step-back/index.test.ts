@@ -199,7 +199,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     await look(3)
     const answered = await considered("carry on", REASON)
     expect([answered, (await pushed()).kind, g.record().pushes.length, advisors(), asks(), letters().length]).toEqual([done("carriedOn", carriedWords(LINK, 6, noteNameOf(PULL))), "done", 1, [], [], 1] as never)
-    expect(carriedWords(LINK, 6, noteNameOf(PULL))).toContain(`take the note \`${noteNameOf(PULL)}\` off with \`board.unnote\` once ${LINK} is merged or closed`)
+    expect(carriedWords(LINK, 6, noteNameOf(PULL))).toContain(`take the note \`${noteNameOf(PULL)}\` off with \`board.erase\` once ${LINK} is merged or closed`)
     expect([boardText().includes(LINK), boardText().includes("3 commits"), boardText().includes(REASON)]).toEqual([true, true, true])
   })
 

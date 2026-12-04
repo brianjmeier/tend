@@ -142,6 +142,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     page: absent("page"),
     propose: absent("propose"),
     describe: absent("describe"),
+    erase: absent("erase"),
     described: absent("described"),
     reply: absent("reply"),
     resolve: absent("resolve"),

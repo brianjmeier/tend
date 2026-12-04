@@ -243,6 +243,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     page: async () => refused("unreachable", "no board is filled in this test"),
     propose: async () => refused("unreachable", "no board is changed in this test"),
     describe: async () => refused("unreachable", "no garden is described in this test"),
+    erase: async () => refused("unreachable", "no card is erased in this test"),
     described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],

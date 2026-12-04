@@ -5,7 +5,7 @@ import { DrawnBadge } from "./parts/badge/badge"
 import { DrawnBanner } from "./parts/banner/banner"
 import { DrawnBoard } from "./parts/board/board"
 import { DrawnBusy } from "./parts/busy/busy"
-import { DrawnCard } from "./parts/card/card"
+import { DrawnCard, DrawnNote } from "./parts/card/card"
 import { DrawnChoice } from "./parts/choice/choice"
 import { DrawnColumn } from "./parts/column/column"
 import { DrawnCombobox } from "./parts/combobox/combobox"
@@ -205,6 +205,6 @@ const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => create
 export { MachinesSection, SettingsFrame, SettingsPage } from "./parts/settings/settings-page"
 
 export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> = {
-  garden: libraryOf(Object.values(DRAWINGS).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),
+  garden: libraryOf(Object.values({ ...DRAWINGS, Card: DrawnNote }).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),
   tend: libraryOf(Object.values(DRAWINGS)),
 }

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { RegionId, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
+import { RegionId, type CommentAbout, type Erased, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
 import { Dimmed } from "../comments/dots"
@@ -73,6 +73,7 @@ export type CardShape = {
   readonly about: CommentAbout
   readonly name: string
   readonly proposals: readonly ProposalView[]
+  readonly erases: Erased | null
   readonly as: "section" | "article" | "div"
   readonly look: string
   readonly marks: Readonly<Record<`data-${string}` | `aria-${string}`, string>>
@@ -89,6 +90,11 @@ const quoted = (names: readonly string[]): string => {
 const pushedWords = (pushed: readonly string[]): string => (pushed.length === 0 ? "" : `, and moves ${quoted(pushed)} down`)
 
 export const changeWords = (proposal: ProposalView, name: string): string => `${CHANGES[proposal.change](name)}${pushedWords(proposal.pushed)}`
+
+export const regionErased = (region: string): Erased | null => {
+  const parsed = RegionId.parse(region)
+  return parsed.kind === "id" ? { kind: "region", region: parsed.id } : null
+}
 
 export const regionAbout = (region: string, name: string): CommentAbout => {
   const parsed = RegionId.parse(region)
@@ -155,6 +161,20 @@ function CopyWords({ name, words }: { readonly name: string; readonly words: str
   return <BarPress glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
 }
 
+function Erase({ shape, card, erases, onRefused }: { readonly shape: CardShape; readonly card: HTMLElement | null; readonly erases: Erased; readonly onRefused: (words: string | null) => void }) {
+  const live = useLive()
+  const [going, setGoing] = useState(false)
+  const erased = (): void => {
+    onRefused(null)
+    setGoing(true)
+    void Promise.resolve(live.act({ kind: "erase", tendy: shape.tendy, card: erases }))
+      .then(() => card?.blur())
+      .catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
+      .finally(() => setGoing(false))
+  }
+  return <BarPress glyph="trash" words={`Delete ${shape.name}`} going={going} off={going} onPress={erased} />
+}
+
 function Bar({ shape, inner, card, seat, commentable, commenting, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
@@ -162,6 +182,7 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
   const [composing, setComposing] = useState<HTMLDivElement | null>(null)
   const composed = useSizeOf(composing, scroll.size)
   const choosing = arranges && shape.proposals.length > 0
+  const erasing = arranges ? shape.erases : null
   const barAt = seat === null || card === null ? null : seat.barOf(card, size)
   const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed)
   const floating = instead !== null && instead.bar === "with" ? instead.drawn : null
@@ -179,6 +200,7 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
       {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
       {words === null ? null : <CopyWords name={shape.name} words={words} />}
       {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
+      {erasing === null ? null : <Erase shape={shape} card={card} erases={erasing} onRefused={setRefused} />}
     </div>
   )
   const drawn = (
@@ -193,7 +215,7 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
     </div>
   )
   if (seat !== null && seat.strip !== null && instead !== null && instead.bar === "instead") return createPortal(instead.drawn, seat.strip)
-  if (instead === null && (commenting || (!commentable && !choosing && words === null))) return null
+  if (instead === null && (commenting || (!commentable && !choosing && erasing === null && words === null))) return null
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
   if (barAt === null || seat.layer === null) return null
   return createPortal(
@@ -250,7 +272,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
-  const presses = [commentable, words !== null, ...(offered.arrangeBoards ? shape.proposals.flatMap(() => [true, true]) : [])].filter((one) => one).length
+  const presses = [commentable, words !== null, ...(offered.arrangeBoards ? [...shape.proposals.flatMap(() => [true, true]), shape.erases !== null] : [])].filter((one) => one).length
   const selecting = (card: HTMLElement): void => {
     select({ card: key, inner: null })
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))

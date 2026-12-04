@@ -406,7 +406,7 @@ export const PROCEDURES = {
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.keep": procedure(dropping, boardChanged, itsBoard, "kept"),
-  "boards.erase": procedure(erasing, answer, itsTendy, "kept"),
+  "boards.erase": procedure(erasing, answer, itsTendy, unkept),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
   "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
   "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),

@@ -219,10 +219,16 @@ export default defineToolkit({
       call: async (tend, input) => tend.describe(input.statements),
     },
     note: {
-      says: `Shows a list, a table or a note for the work at hand on your own board, as a card of a title, markdown and parts, beside the Tendies working here or above the gardens growing here or your page; nothing on it is pressed, and only an Explain's decisions wait on the person. markdown is headings, ordered lists, tables and links, or "" for none. parts is the data Tend draws for you, or "" for none: Table(...), Graph(...) and Explain(...) calls on one line, separated by commas, never html. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.unnote when the work it was for is done.`,
+      says: `Shows a list, a table or a note for the work at hand on your own board, as a card of a title, markdown and parts, beside the Tendies working here or above the gardens growing here or your page; nothing on it is pressed, and only an Explain's decisions wait on the person. markdown is headings, ordered lists, tables and links, or "" for none. parts is the data Tend draws for you, or "" for none: Table(...), Graph(...) and Explain(...) calls on one line, separated by commas, never html. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
       input: { name: "string", title: "string", markdown: "string", parts: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.note(input.name, input.title, input.markdown, input.parts),
+    },
+    erase: {
+      says: `Erases a card of your own board at once, with no proposal and nothing for the person to keep: a note, a page, a drawing or a region. kind note erases the note of that name, as board.note gave it; take a note off when the work it was for is done. kind region erases what was drawn in the region of that name, a page or a drawing, and the region stays to draw in again; a region that holds nothing drawn leaves the board. ${READ_FIRST} The person erases the same cards with Delete on their bar, and the garden's history says who erased each.`,
+      input: { kind: { type: "string", enum: ["note", "region"] }, name: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.erase(input.kind, input.name),
     },
     description: {
       says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none.",

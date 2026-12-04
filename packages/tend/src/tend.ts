@@ -33,6 +33,7 @@ import {
   type ThreadId,
   type View,
   type YourFolder,
+  type Erased,
 } from "../../protocol/src/index"
 import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
@@ -164,6 +165,7 @@ export type Tend = {
   propose(edit: BoardEdit): Promise<Answer>
   describe(statements: string): Promise<Answer>
   note(name: string, title: string, markdown: string, parts: string): Promise<Answer>
+  erase(kind: Erased["kind"], name: string): Promise<Answer>
   description(): Answer
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
@@ -230,6 +232,7 @@ export type Host = {
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, by: TendyId, edit: BoardEdit): Promise<Answer>
   describe(tendy: TendyId, describing: Describing): Promise<Answer>
+  erase(tendy: TendyId, card: Erased): Promise<Answer>
   described(tendy: TendyId): Described
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
@@ -349,6 +352,8 @@ export const TROUBLES_BY_A_TOOLKIT = "only a toolkit's own code reads Health's t
 const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
 export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, from its own call: the person, a supervisor, a toolkit's own hand and a listener give none"
+
+export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board in its own call; the person erases with Delete on the card's bar"
 
 export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call: the person, a supervisor and a toolkit's own hand write none"
 
@@ -514,6 +519,10 @@ export const openTend = (opening: Opening): Opened => {
     },
     describe: (statements) => describing({ kind: "statements", statements }),
     note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
+    erase: (kind, name) => {
+      if (ownGarden === null) return Promise.resolve(refused("denied", ERASED_BY_ITS_TENDY))
+      return kind === "note" ? act(() => host.erase(ownGarden, { kind, name })) : spelled(RegionId, name, (region) => host.erase(ownGarden, { kind, region }))
+    },
     description: () => (ownGarden === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(ownGarden))),
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),

@@ -100,7 +100,7 @@ function WorkShown({ name, node, before }: Shown<WorkNode>) {
   const live = useLive()
   const named = `${node.title} (${node.id}) in ${name}`
   return (
-    <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} as="div" look="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line-strong bg-paper px-2.5 py-2" marks={{}}>
+    <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} erases={null} as="div" look="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line-strong bg-paper px-2.5 py-2" marks={{}}>
       <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{node.title}</h4>
       {node.state === null ? null : (
         <span data-state="" data-tone={node.state.tone}>

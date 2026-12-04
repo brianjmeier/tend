@@ -25,7 +25,10 @@ export type DrawsOptions = {
   readonly shownOn: (tendy: TendyId, board: GardenBoard) => BoardShown
 }
 
+export type Unfilled = { readonly kind: "erased" } | { readonly kind: "empty" } | { readonly kind: "refused"; readonly answer: Answer }
+
 export type Draws = {
+  erase(tendy: TendyId, region: RegionId): Promise<Unfilled>
   draw(tendy: TendyId, region: RegionId, view: View, made: Maker): Promise<Answer>
   page(tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker): Promise<Answer>
   drawn(): readonly Drawn[]
@@ -198,7 +201,25 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
     return kept === undefined ? [] : pagePresses(kept.body)
   }
 
+  const erase = async (tendy: TendyId, region: RegionId): Promise<Unfilled> => {
+    const outcome: { unfilled: Unfilled } = { unfilled: { kind: "empty" } }
+    await writer.commit((doc) => {
+      const held = heldAt(doc, tendy)
+      if (held.kind === "unread") {
+        const placed = place(tendy)
+        outcome.unfilled = { kind: "refused", answer: refused("invalid", unread(tendy, placed.kind === "unknown" ? tendy : placed.name)) }
+        return new Map()
+      }
+      if (!held.part.draws.some((one) => one.region === region)) return new Map()
+      outcome.unfilled = { kind: "erased" }
+      return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => one.region !== region) })]])
+    })
+    if (outcome.unfilled.kind === "erased") touched()
+    return outcome.unfilled
+  }
+
   return {
+    erase,
     draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
       return fill(tendy, region, made, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: nowAt(clock), since: nowAt(clock) }, false) }, drawnAnswer(region))

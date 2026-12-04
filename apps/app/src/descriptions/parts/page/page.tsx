@@ -6,7 +6,7 @@ import { regionPlacedIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
-import { Card, regionAbout } from "../../card"
+import { Card, regionAbout, regionErased } from "../../card"
 import { cardNameOf } from "../region/region"
 import { useDrawingNamer } from "../../drawing-name"
 
@@ -24,7 +24,7 @@ function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
   const look = useCardLook(shown.region.id)
   const name = cardNameOf(shown, useDrawingNamer())
   return (
-    <Card tendy={live.here} about={regionAbout(shown.region.id, name)} name={name} proposals={[]} as="section" look={cx("flex w-auto min-w-0 flex-col", look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
+    <Card tendy={live.here} about={regionAbout(shown.region.id, name)} name={name} proposals={[]} erases={regionErased(shown.region.id)} as="section" look={cx("flex w-auto min-w-0 flex-col", look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
       <Drawing shown={shown} />
     </Card>
   )

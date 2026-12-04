@@ -27,6 +27,7 @@ export type Kept<P extends Part> = { readonly props: PropsOf<P>; readonly drawn:
 
 export type Given<S extends z.ZodObject> = {
   readonly props: z.infer<S>
+  readonly statement: string | null
   readonly held: (children: readonly unknown[]) => ReactNode
   readonly kept: <P extends Part>(children: readonly unknown[], child: P) => readonly Kept<P>[]
   readonly press: Pressing<S>
@@ -97,7 +98,7 @@ function WholeWindow({ given, children }: { readonly name: string; readonly give
 }
 
 const drawnWith = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>, Guarding: Guarding) => {
-  function Drawn({ props, renderNode }: Pick<ComponentRenderProps<z.infer<S>>, "props" | "renderNode">) {
+  function Drawn({ props, renderNode, statement }: Pick<ComponentRenderProps<z.infer<S>>, "props" | "renderNode"> & { readonly statement: string | null }) {
     const acts = useActing()
     const own = props as Readonly<Record<string, unknown>>
     const told = toldIn(part, own)
@@ -116,16 +117,16 @@ const drawnWith = <S extends z.ZodObject, const N extends string>(part: Part<S, 
         const there: Each = { part: child, props: placed.props, told: childTold }
         return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action), set: (action: string) => acts.set(there, action) }]
       })
-    return <Draw key={fieldOf(here)} props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
+    return <Draw key={fieldOf(here)} props={props} statement={statement} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
   }
   return {
     ...defineComponent({
       name: part.name,
       description: part.description,
       props: part.props,
-      component: ({ props, renderNode }) => (
+      component: ({ props, renderNode, statementId }) => (
         <Guarding name={part.name} given={[props]}>
-          <Drawn props={props} renderNode={renderNode} />
+          <Drawn props={props} renderNode={renderNode} statement={statementId ?? null} />
         </Guarding>
       ),
     }),

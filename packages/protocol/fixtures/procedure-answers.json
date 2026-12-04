@@ -437,6 +437,12 @@
       "claimed": "box"
     }
   },
+  "boards.erase": {
+    "kind": "done",
+    "done": {
+      "erased": "t-quiet-heron"
+    }
+  },
   "tendies.end": {
     "kind": "done",
     "done": {

@@ -549,7 +549,7 @@ describe("a page's frame", () => {
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     const { container } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-        <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} as="div" look="" marks={{}}>
+        <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} erases={null} as="div" look="" marks={{}}>
           <PressesIn presses={recordedPresses(client.call).presses}>
             <StartNotesContext.Provider value={memoryNotes().notes}>
               <PageFrame title="Pick" name="Pick" body={{ kind: "html", html: "<p><a href='https://example.test/read'>Read</a></p>" }} on={ON} tendyName="Willow" />
@@ -637,7 +637,7 @@ describe("a page's frame", () => {
     const { container } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
         <WordsContext.Provider value={words}>
-          <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Seeds" }} name="Seeds" proposals={[]} as="div" look="" marks={{}}>
+          <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Seeds" }} name="Seeds" proposals={[]} erases={null} as="div" look="" marks={{}}>
             <PressesIn presses={recordedPresses(client.call).presses}>
               <StartNotesContext.Provider value={memoryNotes().notes}>
                 <PageFrame title="Seeds, by Willow" name="Seeds" body={{ kind: "html", html: "<h1>Seeds</h1><p>Sow in <b>spring</b>.</p>" }} on={ON} tendyName="Willow" />

@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
@@ -49,7 +49,7 @@ test("Region's bar deletes the region's card: Delete sends the erase of that reg
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("plan")])', fixture(), TendyId.spelled("t-moss"))
   fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="plan"]')!)
   fireEvent.click(view.getByRole("button", { name: /^Delete / }))
-  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-moss"), card: { kind: "region", region: "plan" } }])
+  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-moss"), card: { kind: "region", region: RegionId.spelled("plan") } }])
 })
 
 test("Region lists each change waiting on one region with its own Keep and Drop in the bar, and a Drop sends only its own", () => {

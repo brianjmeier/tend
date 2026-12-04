@@ -39,6 +39,7 @@ import {
   ThreadId,
   tidiedName,
   withProposal,
+  withoutRegion,
   withoutProposal,
   locked,
   ResultId,
@@ -54,6 +55,7 @@ import {
   type ComponentId,
   type Control,
   type GardenBoard,
+  type Erased,
   type GardenPress,
   type GateAnswer,
   type YourFolder,
@@ -149,6 +151,7 @@ import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, pressFoundIn, type Describer, type TendyKept } from "../describe"
+import { erasedWords, notARegionWords, type Erasing } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type HandedPart, type StartedOnce } from "../once"
@@ -227,6 +230,8 @@ export type Garden = RoleBook & Holding & {
   described(tendy: TendyId): Described
   pressDescribed(press: GardenPress): Promise<Answer>
   board(tendy: TendyId): GardenBoard
+  filled(tendy: TendyId): readonly RegionId[]
+  erase(tendy: TendyId, card: Erased): Promise<Answer>
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
   drop(tendy: TendyId, proposal: string): Answer
@@ -977,6 +982,33 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const worktreeName = (tendy: TendyId): string => getTendy(roster.roster(), tendy)?.name ?? tendy
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
+
+  const erasedWhat = (tendy: TendyId, card: Erased): Erasing => {
+    if (card.kind === "note") {
+      const written = describedBy(describer, keptText(gardenShows(tendy)), { kind: "unnote", name: card.name }, { standingOf, kept: () => roster.roster().entries })
+      if (written.described === null) return { kind: "refused", answer: written.answer }
+      descriptions.set(tendy, written.described)
+      return { kind: "erased", what: { kind: "note", name: card.name } }
+    }
+    const key = `${tendy}\u0000${card.region}`
+    if (fills.has(key)) {
+      for (const held of [fills, tellers, pagesShown]) held.delete(key)
+      return { kind: "erased", what: { kind: "drawn", region: card.region } }
+    }
+    const held = boardOf(tendy)
+    if (!shownRegions(held).some((one) => one.id === card.region)) return { kind: "refused", answer: refused("invalid", notARegionWords(card.region, shownRegions(held))) }
+    const changed = withoutRegion(held, card.region, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
+    if (changed.kind === "refused") return { kind: "refused", answer: refused("invalid", changed.reasons.join(" ")) }
+    boards.set(tendy, changed.board)
+    return { kind: "erased", what: { kind: "region", region: card.region } }
+  }
+
+  const erasedBy = async (tendy: TendyId, card: Erased, by: Hand): Promise<Answer> => {
+    const erasing = erasedWhat(tendy, card)
+    if (erasing.kind === "refused") return erasing.answer
+    kept.notes.push({ tendy, words: erasedWords(roster.roster(), by, erasing.what) })
+    return done("erased", tendy)
+  }
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),
@@ -1176,6 +1208,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return written.answer
     },
     described: (tendy) => gardenShows(tendy),
+    erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
     propose: async (_tend, by, edit) => {
       const held = boardOf(by)
       const changed = withProposal(held, edit, { id: `proposal-${mint()}`, by: { kind: "tendy", tendy: by }, at: at() }, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
@@ -1694,6 +1727,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     described: gardenShows,
     pressDescribed,
     board: boardOf,
+    filled: (tendy) => [...fills.keys()].flatMap((key) => (key.startsWith(`${tendy}\u0000`) ? [RegionId.spelled(key.slice(tendy.length + 1))] : [])),
+    erase: (tendy, card) => erasedBy(tendy, card, { kind: "person" }),
     folder: (yours) => {
       codeHere.now = { ...codeHere.now, yours }
     },

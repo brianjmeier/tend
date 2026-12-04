@@ -125,6 +125,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     page: async () => refused("unreachable", "no draws in this test"),
     propose: async () => refused("unreachable", "no proposals in this test"),
     describe: async () => refused("unreachable", "no garden is described in this test"),
+    erase: async () => refused("unreachable", "no card is erased in this test"),
     described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],

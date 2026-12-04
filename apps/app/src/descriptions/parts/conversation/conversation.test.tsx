@@ -165,9 +165,10 @@ test("on a board of notes, a wheel up brings the top of a note taller than the p
     if (element.hasAttribute("data-zoom")) return { x: 12, y: 546, width: 170, height: 30 }
     if (element.hasAttribute("data-tendy-press")) return { x: 936, y: 536, width: 48, height: 48 }
     if (element.hasAttribute("data-bubble")) return { x: 600, y: 16, width: 384, height: 504 }
-    if (element.hasAttribute("data-card")) return { x: 14, y: 1470, width: 692, height: 200 }
     const note = element.hasAttribute("data-kit-card") ? NOTE_BOXES.find((one) => element.textContent?.startsWith(one.words)) : undefined
-    return note === undefined ? { x: 0, y: 0, width: 0, height: 0 } : note.box
+    if (note !== undefined) return note.box
+    if (element.hasAttribute("data-card")) return { x: 14, y: 1470, width: 692, height: 200 }
+    return { x: 0, y: 0, width: 0, height: 0 }
   }
   const canvas = canvasOf(view)
   opened(view)

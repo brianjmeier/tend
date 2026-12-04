@@ -162,6 +162,13 @@ export const componentsShown = (board: GardenBoard, catalogue: Catalogue): reado
     return component === null ? [] : [{ id, params: component.params, regions: component.regions, troubles: ownTroubles(component.regions, catalogue) }]
   })
 
+export const withoutRegion = (board: GardenBoard, region: string, catalogue: Catalogue): Changed => {
+  const outcome = editTemplate(board.template, { kind: "remove", region }, catalogue)
+  if (outcome.kind === "refused") return refused(outcome.reasons.join(" "))
+  const next = lockedBoard(outcome.template)
+  return { kind: "board", board: { ...next, proposals: onShownRegions(next, board.proposals) } }
+}
+
 export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
 
 export const locked = (board: GardenBoard, catalogue: Catalogue): Changed => {

@@ -40,6 +40,7 @@ import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } 
 import { publishedSources, startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws, forgotten } from "../../draws/index"
+import { eraser } from "../../boards/erase"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, itemsOf, LadderName, models, REST, type Ladder } from "../../models/index"
@@ -185,7 +186,7 @@ type DaemonBench = {
   tell(tendy: TendyId, words: string): Promise<Answer>
   delivered(): readonly string[]
   play(turn: readonly Step[]): void
-} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench & contract.BranchingBench
+} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & Pick<contract.ErasingBench, "filled" | "erase"> & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench & contract.BranchingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -297,6 +298,16 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch, forget: forgotten })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, clock: world.clock, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
+  const erasing = eraser({
+    describe: describing.write,
+    boards: layouts,
+    draws: drawing,
+    roster: roster.roster,
+    note: async (tendy, words) => {
+      notes.push({ tendy, words })
+      await talks.note(tendy, words)
+    },
+  })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
   const litFor = (tendy: TendyId): Automations => {
@@ -406,6 +417,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     describe: describing.write,
+    erase: erasing,
     described: describing.read,
     board: (tendy) => layouts.read(tendy),
     sources: () => publishedSources(toolkitsInUse(registry, held, roster.roster().entries).flatMap((id) => registry.toolkit(id) ?? [])),
@@ -461,7 +473,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, send, stop, program }
+  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, erasing, send, stop, program }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -636,6 +648,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       up = await boot()
       await seated()
     },
+    filled: async (tendy) => up.drawing.drawn().filter((one) => one.by === tendy).map((one) => one.region),
+    erase: (tendy, card) => up.erasing(tendy, card, PERSON),
     noted: (tendy) => notes.filter((one) => one.tendy === tendy).map((one) => one.words),
     automations: (garden, automations) => {
       if (automations === "off") unlit.add(garden)

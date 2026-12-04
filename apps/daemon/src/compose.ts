@@ -68,6 +68,7 @@ import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { phonePageOf } from "./phone/pages"
+import { eraser } from "./boards/erase"
 import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
@@ -531,6 +532,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten })
+  const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
@@ -683,6 +685,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     describe: describing.write,
+    erase: erasing,
     described: describing.read,
     board: (tendy) => layouts.read(tendy),
     sources: () => publishedSources(toolkitsInUse(registry(), held, roster.roster().entries).flatMap((id) => registry().toolkit(id) ?? [])),
@@ -1052,6 +1055,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
       procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
       procedure("boards.keep", "app", (input) => layouts.keep(input.board, input.proposal)),
+      procedure("boards.erase", "app", (input, as) => erasing(input.tendy, input.card, handOf(as))),
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),

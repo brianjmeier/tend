@@ -12,7 +12,7 @@ const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 
 const statementOf = (name: string): string => name.replace(/-([a-z])/g, (_, next: string) => next.toUpperCase()).replace(/-([0-9])/g, "_$1")
 
-const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, "-")
+export const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, "-")
 
 const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
 

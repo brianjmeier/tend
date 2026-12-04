@@ -28,7 +28,7 @@ function Folded({ table, columns, group, open }: { readonly table: string; reado
   const [shown, setShown] = useState(open)
   const name = `${group.name} in ${table}`
   return (
-    <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look="flex min-w-0 flex-col rounded-card" marks={{ "aria-label": group.name }}>
+    <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} erases={null} as="section" look="flex min-w-0 flex-col rounded-card" marks={{ "aria-label": group.name }}>
       <button type="button" aria-expanded={shown} onClick={() => setShown(!shown)} className={cx("flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-1.5 text-left text-row-title font-semibold text-ink hover:bg-hover touch:min-h-11", FOCUS_RING)}>
         <Icon name={shown ? "chevron_d" : "chevron_r"} size={14} />
         <span className={cx("min-w-0", WRAPS)}>{group.name}</span>
@@ -46,7 +46,7 @@ export const DrawnTable = drawn(Table, ({ props }) => {
   if (shaped.kind === "wrong") return <Trouble words={`${props.name} could not draw: ${shaped.reasons.join("; ")}`} />
   if (shaped.value.kind === "rows")
     return (
-      <Card tendy={live.here} about={{ kind: "part", name: props.name }} name={props.name} proposals={[]} as="section" look="flex w-full min-w-0 flex-col gap-1 rounded-card" marks={{ "data-table": "" }}>
+      <Card tendy={live.here} about={{ kind: "part", name: props.name }} name={props.name} proposals={[]} erases={null} as="section" look="flex w-full min-w-0 flex-col gap-1 rounded-card" marks={{ "data-table": "" }}>
         <h3 className={NAME}>{props.name}</h3>
         <Cells columns={columns} rows={shaped.value.rows} />
       </Card>
