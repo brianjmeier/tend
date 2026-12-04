@@ -280,6 +280,9 @@ const CALL_ENDED = "the call this was handed to has ended"
 
 export const TOOL_DEADLINE_MS = 60_000
 
+export const deadlineWords = (call: CallName, onlyReads: boolean): string =>
+  `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled. ${onlyReads ? "It only reads, so calling it again changes nothing." : "It had started and it changes things, so look whether its change was made before calling it again."}`
+
 const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool would ask them, their own press has already said"
 
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own"
@@ -566,7 +569,7 @@ export const runToolOutcome = async (opening: Opening, call: CallName, tool: Too
     (error: unknown): Settled => ({ kind: "failed", refusal: refusal("unreachable", `${call} failed: ${wordsOf(error)}`) }),
   )
   try {
-    return await within(opening.world.clock, TOOL_DEADLINE_MS, calling, (): Settled => ({ kind: "failed", refusal: refusal("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`) }))
+    return await within(opening.world.clock, TOOL_DEADLINE_MS, calling, (): Settled => ({ kind: "failed", refusal: refusal("unreachable", deadlineWords(call, tool.onlyReads)) }))
   } finally {
     opened.end()
   }
