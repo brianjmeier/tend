@@ -1,6 +1,7 @@
 ID: AFTER-96
-Status: needs-triage
+Status: done
 Status was: todo
+Landed: 042eac1593
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -17,3 +18,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `night-aware-TRIAL-REPORT.md`, defect 3; `skills-ROUND3-audit.md`, catch 7. AFTER-91.
 
 ## Comments
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 042eac1593; Home's Tendy has a plant name since AFTER-114.

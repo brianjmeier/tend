@@ -1,5 +1,5 @@
 ID: AFTER-155
-Status: needs-triage
+Status: wontfix
 Status was: todo
 Type: task
 Created: 2026-12-01
@@ -7,6 +7,8 @@ Project: upkeep
 Spec: [After the first install](../spec.md)
 
 # What the Reviewers look found in the kit
+
+**Joined into AFTER-133** (What the look at 0.1.23 in the real app found) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 1 Dec (FD-R304): the design look of AFTER-106 measured these on the kit's own parts. Each shows on every toolkit's board, not only this one.
 
@@ -21,3 +23,5 @@ Spec: [After the first install](../spec.md)
 - The press glyphs offer only trash, play, on and off: nothing for "approve" or "confirm".
 
 **How**: Each is in the kit or the view protocol; the first two matter most on a phone. Pictures are in `reviewers-LOOK` beside the worktrees; the measures are in `reviewers-DESIGN-REPORT.md` there.
+
+- 4 Dec: joined into AFTER-133. Brian, 4 Dec: "Merge the 16 into 9."

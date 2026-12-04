@@ -1,6 +1,7 @@
 ID: AFTER-81
-Status: in-review
+Status: done
 Status was: in-progress
+Landed: e6490612cd
 Type: task
 Created: 2026-11-29
 Project: upkeep
@@ -25,3 +26,5 @@ Spec: [After the first install](../spec.md)
 
 2026-11-30: the WebKit seal test's layout bed takes 135 to 163 s alone on main (140.7 s on the sign-in join) against a 220 s watchdog, and crossed it once in a whole-suite run beside three agents (FD-R278). The limit stays. The bed is to be cut to the frames that prove its fifteen rules, or split so each part has its own short watchdog; `native/shell/tests/seal.rs`, the row "how long each step of the top document took" in its output names where the time goes.
 2026-11-30, later: the seal test failed a second time today on another limit, on the Home's move branch right after its long suites: "the top document did not report within 60 seconds", so the page read no nonce and every frame row was red; two runs after it passed. Not chased by that builder. Same line of work: find what the top page waits on at its start and why 60 s is ever not enough.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: e6490612cd; one of 21 commits. The slow tests it still names are tickets of their own in test-beds.

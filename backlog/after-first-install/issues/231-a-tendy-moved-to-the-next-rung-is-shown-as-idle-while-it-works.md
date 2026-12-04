@@ -1,5 +1,6 @@
 ID: AFTER-231
-Status: in-review
+Status: done
+Landed: c078aee5d9
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -36,3 +37,4 @@ the page is told reads working, not idle.
   commits, not landed: landing waits on the owner (FD-R445). Limits:
   nothing says the Tendy is being moved; not seen on a real link.
 - 2 Dec, 16:00 (FD-R452): landed on main through c078aee5d9, joined with three other lanes on one green landing suite; pushed by the owner.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: c078aee5d9.

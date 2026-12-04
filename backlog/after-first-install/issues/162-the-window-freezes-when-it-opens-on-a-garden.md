@@ -1,6 +1,7 @@
 ID: AFTER-162
-Status: in-review
+Status: done
 Status was: doing (the guard is on main; the row that sets it off is not found)
+Landed: 9ecdbc225a
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -19,3 +20,5 @@ Spec: [After the first install](../spec.md)
 **On main, 1 Dec 11:56** (FD-R343, `9ecdbc225a`): the guard. Why one throw became a freeze: the drawing library's own guard cleared its error on every change of the store, so a part that threw was mounted again, with three reads, each time. Now a row, the transcript, the asks and the window's frame each catch their own trouble and say it once ("This row could not draw: why", with Try again; "The window could not draw", with Home), retrying at 1, 2, 4, 8 and 16 seconds and then every 30, with one alert. The row that throws is still not known: the scrubbed copy of the conversation never looped at any size or split. With the guard installed the window stays usable and names the row, and this ticket closes when that row is found and fixed.
 
 **Left**: the line does not say it retries by itself; a failed region sits under "Nothing is drawn on this board yet"; the retry marks look like close presses; "could not draw" and "cannot be drawn" are both used; the drawing library logs an error on each try; the 44 px press on a canvas is proved by its style rule only, to be checked on the phone simulator at the install.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 9ecdbc225a; its small "Left" wording items are carried into AFTER-133.

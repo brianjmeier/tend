@@ -1,5 +1,6 @@
 ID: AFTER-91
-Status: in-review
+Status: done
+Landed: b316ef0140
 Type: feature
 Created: 2026-11-30
 Project: upkeep
@@ -25,3 +26,5 @@ Spec: [After the first install](../spec.md)
 2026-11-30, 04:07: a fourth trial, on release 0.1.21, every turn on the cheapest model. Home ran in a checkout of the repository and touched nothing; it opened `gardening`, started a Builder and began the brief with the person's words in quotation marks. The Builder committed its change and left a true result, so the new `pull-requests` line worked. It opened no pull request: Home had written "Do not push" into the brief, which the person never said, and the Builder obeyed it and said so in its result. The Builder set no standing this time. Home then ended it and told the person the commit was "on this worktree's branch" after the worktree was gone (AFTER-98). One sentence follows, in `garden.start`'s own words: "never say there where the work must stop unless the person said so: its role knows when its work ends." In its whole suite now; not tried on an agent.
 2026-11-30, 04:18: the `garden.start` sentence is on main at `b316ef0140` after a green whole suite (every group, the seal bed included), and goes out in a third install of the night.
 2026-11-30, 04:28: published in 0.1.22 (`47e4d799b5`, 04:25), cut with nothing else running. The simulator phone app is built from it and his own roles and toolkits type-check against it. Still behind one press of "Refresh to install": the screen is locked, and the Mac and the linked machine run 0.1.19.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: b316ef0140; shipped in 0.1.22.

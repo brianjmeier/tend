@@ -1,5 +1,5 @@
 ID: AFTER-02
-Status: needs-info
+Status: done
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: Memory "Acceptance test: Theo PRs into Tend".
 
 ## Comments
+
+- 4 Dec: closed. Brian, 4 Dec: "Close those 51." His pull requests were loaded into Tendies on the devbox on 30 Nov and worked there; nothing of it lands in code, so there is no Landed line.

@@ -1,5 +1,6 @@
 ID: AFTER-83
-Status: in-review
+Status: done
+Landed: 6392f6d7f7
 Type: feature
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +20,5 @@ Spec: [After the first install](../spec.md)
 2026-11-29: ruled with the ask tool and started on `brian/night-nav19` from main.
 2026-11-29: the fix round is done and rebased onto main. A second round is running for ⌃ chords on a Mac (FD-R198).
 2026-11-30: on main (6392f6d7f7) after three fix rounds and a whole suite green: a new Tendy's garden opens in a new tab, ⌘N starts one, ⌘T shows Home in a tab, ⌃ with a letter is no chord on a Mac, and the platform is read once and handed down as a required value. The join with the phone's words found the keys table read as a sentence saying "Mac"; the platform is now told by "Macintosh" in the browser's name (FD-R204). Not yet looked at in the installed window.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 6392f6d7f7.

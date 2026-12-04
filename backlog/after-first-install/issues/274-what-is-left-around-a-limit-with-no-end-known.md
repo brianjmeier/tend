@@ -1,11 +1,13 @@
 ID: AFTER-274
-Status: needs-triage
+Status: wontfix
 Type: bug
 Created: 2026-12-03
 Project: upkeep
 Spec: [After the first install](../spec.md)
 
 # What is left around a limit with no end known
+
+**Joined into AFTER-102** (Small faults seen while setting up fallbacks on 0.1.22) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: The fix for an account passed over for good (AFTER-272) was read by four independent reviewers. What they found and what did not have to hold up the fix is kept here, so none of it is lost. Each is small; some are his to rule.
 
@@ -26,3 +28,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: Each item closed with a failing test first, or ruled out in a dated line here.
 
 - 3 Dec, 15:53: filed as AFTER-272 landed (FD-R541). The four reviews are `spent-hold-ends-REVIEW.md` to `-REVIEW-4.md` in the lead's side folder.
+- 4 Dec: joined into AFTER-102. Brian, 4 Dec: "Merge the 16 into 9."

@@ -1,5 +1,6 @@
 ID: AFTER-232
-Status: in-review
+Status: done
+Landed: c078aee5d9
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -42,3 +43,4 @@ grip's press is prevented. Pictures at 1372 x 860 before and after.
   checked: selection in the app's own engine, the installed app, the
   phone.
 - 2 Dec, 16:00 (FD-R452): landed on main through c078aee5d9, joined with three other lanes on one green landing suite; pushed by the owner. His recording of the chat as a sliver on Home is this fault at its worst; looked for in the real window after the install.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: c078aee5d9.

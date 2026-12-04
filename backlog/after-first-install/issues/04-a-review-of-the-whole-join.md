@@ -1,5 +1,5 @@
 ID: AFTER-04
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `backlog/decisions-2026-11-23.md` FD-R38 to FD-R40.
 
 ## Comments
+
+- 4 Dec: closed, replaced by the whole-tree review of 4 Dec, [review-2026-12-04](../../review-2026-12-04/README.md). Brian, 4 Dec: "Close those 51."

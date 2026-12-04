@@ -1,5 +1,5 @@
 ID: AFTER-148
-Status: needs-triage
+Status: wontfix
 Status was: todo
 Type: task
 Created: 2026-11-30
@@ -7,6 +7,8 @@ Project: upkeep
 Spec: [After the first install](../spec.md)
 
 # What the kit samples leave
+
+**Joined into AFTER-133** (What the look at 0.1.23 in the real app found) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 30 Nov (FD-R299): the code review and the design look of the kit-samples batch left these as "may wait".
 
@@ -21,3 +23,5 @@ Spec: [After the first install](../spec.md)
 - The cap on a sample's height has no test (see AFTER-147).
 
 **How**: Each is small and in the kit page or one part's own line; take them with the next pass on the kit page.
+
+- 4 Dec: joined into AFTER-133. Brian, 4 Dec: "Merge the 16 into 9."

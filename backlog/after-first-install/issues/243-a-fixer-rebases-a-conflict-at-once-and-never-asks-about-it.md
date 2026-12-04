@@ -1,5 +1,6 @@
 ID: AFTER-243
-Status: in-review
+Status: done
+Landed: 0e9a69f2bf
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -37,3 +38,4 @@ one whose only resolution changes behaviour, it asks.
 
 - 2 Dec, 19:48 (FD-R479): his ruling; a builder started.
 - 2 Dec, 20:19 (FD-R482): landed on main through 0e9a69f2bf.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 0e9a69f2bf.

@@ -1,5 +1,6 @@
 ID: AFTER-182
-Status: in-review
+Status: done
+Landed: 22aa4e0196
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -46,3 +47,4 @@ Test first, per verb. Estimated at about 200 lines with tests: over the 150 the 
 
 - 2 Dec, 10:47 (FD-R424): in build in the comments panel's lane (AFTER-219). Ruled: delete and clear are the person's press only; the old access for a Tendy's session is not carried and no role gains a tool. Both move threads into a kept history in the daemon's store, so nothing is destroyed and neither press asks first. A view of that history is not built.
 - 2 Dec, 12:31 (FD-R434): on main with the comments panel: delete one, clear the resolved, into a kept history. The history has no view yet (AFTER-226).
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 22aa4e0196.

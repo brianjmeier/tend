@@ -1,11 +1,13 @@
 ID: AFTER-277
-Status: needs-triage
+Status: wontfix
 Type: bug
 Created: 2026-12-03
 Project: upkeep
 Spec: [After the first install](../spec.md)
 
 # What a Reviewer's real verdict leaves open
+
+**Joined into AFTER-129** (What the review of the roles' pull-request tools left) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: The fix that makes a Reviewer's verdict count on GitHub (AFTER-275) was read by an independent reviewer. What it found and what did not have to hold up the fix is kept here. The first item is his to rule.
 
@@ -24,3 +26,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: Each item closed with a failing test first, or ruled out in a dated line here.
 
 - 3 Dec, 16:42: filed as AFTER-275 landed (FD-R543). The review is `reviewer-verdict-REVIEW.md` in the lead's side folder.
+- 4 Dec: joined into AFTER-129. Brian, 4 Dec: "Merge the 16 into 9."

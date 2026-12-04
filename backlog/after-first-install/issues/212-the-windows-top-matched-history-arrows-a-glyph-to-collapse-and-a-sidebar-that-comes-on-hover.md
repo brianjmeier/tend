@@ -1,5 +1,6 @@
 ID: AFTER-212
-Status: in-review
+Status: done
+Landed: a4a039d547
 Type: improvement
 Created: 2026-12-02
 Project: upkeep
@@ -70,3 +71,4 @@ the real window, a drag on the row moves it and a double click zooms it.
   ruled and stays. Building.
 - 2 Dec, 09:27: landed on main (FD-R417), 13 green steps. With one tab the crumbs sit in the top row with the window buttons; with more tabs the buttons stand on the tab row and the crumbs keep a second row (shown to him in pictures). Owed in the installed window: the drag, the double click that zooms, the real window buttons against the row's middle, and the left edge in full screen.
 - 2 Dec, 11:10 (FD-R430): by his word the sidebar that comes in stands on the window's left edge at full height, rounded on its right corners only. Built on `brian/side-flush`, not on main yet; not seen in a picture.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: a4a039d547; the flush sidebar; the rest is e119bfee28.

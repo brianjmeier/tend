@@ -1,5 +1,6 @@
 ID: AFTER-216
-Status: in-review
+Status: done
+Landed: 84a3eed6b2
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -51,3 +52,4 @@ shows none. Pictures at 1440 light and dark and 390 touch.
 - 2 Dec, 09:26: seen on his screen with computer use, filed, a builder
   started.
 - 2 Dec, 10:22 (FD-R420): on main. A fork keeps whom it was forked from and the row where the fork was taken; the starter's part is read from the starter's record a page at a time and drawn quieter above the fork's first message, with one line at the join ("Forked from Fern at 11:00 AM", the name a press); a chain shows each join; an ended fork shows it too; a Tendy reads the same turns through `garden.forkedFrom`. Owed: a look in the installed window on a real fork, which needs the install of the build that carries it. Known: in a chain the first join's line starts a few pixels right of the others; a daemon older than the app shows nothing above.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 84a3eed6b2.

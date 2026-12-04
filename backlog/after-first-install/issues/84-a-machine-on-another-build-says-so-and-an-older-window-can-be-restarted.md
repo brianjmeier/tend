@@ -1,5 +1,6 @@
 ID: AFTER-84
-Status: in-review
+Status: done
+Landed: 6392f6d7f7
 Type: feature
 Created: 2026-11-29
 Project: upkeep
@@ -20,3 +21,5 @@ Spec: [After the first install](../spec.md)
 2026-11-29: started on `brian/night-machines19` from main.
 2026-11-29: built and reviewed on `brian/night-machines19`; a fix round is running (FD-R200).
 2026-11-30: on main (6392f6d7f7), whole suite green: a linked machine's build stands on its line in Settings and Health, and the builds gate carries Restart. Refusals the phone matches by their words are not yet given kinds (the list is in `night-machines19-REPORT.md`). Not yet looked at in the installed window.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 6392f6d7f7.

@@ -1,5 +1,6 @@
 ID: AFTER-220
-Status: in-review
+Status: done
+Landed: c078aee5d9
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -64,3 +65,4 @@ model, and how many passed.
 - 2 Dec, 11:21 (FD-R429): ruled, inventoried and filed.
 - 2 Dec, 13:40 (FD-R439): built on `brian/tendy-voice` and read three times; after two rounds with the same kind of finding the rule became exact (three literal openings dropped once; inline only for one line that starts with a letter; an empty body refused). Not landed: landing waits on the owner (FD-R445). His own Reviewers toolkit must name a reply's outcome when this build is published.
 - 2 Dec, 16:00 (FD-R452): landed on main through c078aee5d9, joined with three other lanes on one green landing suite; pushed by the owner. His own reviewing toolkit copy was changed to match.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: c078aee5d9.

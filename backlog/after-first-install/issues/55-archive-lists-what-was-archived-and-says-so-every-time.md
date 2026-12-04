@@ -1,5 +1,6 @@
 ID: AFTER-55
-Status: ready-for-agent
+Status: done
+Landed: 59356a0570
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -18,3 +19,5 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the first look by eye at the canvas line on a scratch daemon.
 2026-11-29: does not reproduce in a test on the canvas line: archiving from the sidebar while another garden is in view says so with its Restore, and Archive lists both (the test is on `brian/canvas-line`). A daemon on a copy of the look's state answered the archived list with all three Tendies at once; in the look the Archive tab was still loading, so the answer never reached the page. Unconfirmed lead: the dev page's long-lived streams may use up the browser's six connections to one host, which the installed window does not have. Left open until Archive is looked at in the installed window.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 59356a0570; it would not happen again; that commit is the test that shows it.

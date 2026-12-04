@@ -1,6 +1,7 @@
 ID: AFTER-195
-Status: needs-triage
+Status: done
 Status was: todo
+Landed: 7b1e4acdec
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -39,3 +40,4 @@ Spec: [After the first install](../spec.md)
 - 2 Dec, 18:03 (FD-R462): slices 1 to 3 landed on main through bab467808b after a third and last fix round. Slice 4 (a Tendy sets which program and model a role runs on, FD-R464) is being built on `brian/settings-models`.
 - 2 Dec, 18:58 (FD-R473): slice 4 after two review reads: a role's models wait for the person's press like its program and account; nothing about what a role runs on is written at once. Being built on `brian/settings-models-land`.
 - 2 Dec, 19:52 (FD-R476): slice 4 landed on main through 7b1e4acdec.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 7b1e4acdec; slices 1 to 4, with bab467808b. Read from the code, not from a run.

@@ -1,5 +1,5 @@
 ID: AFTER-157
-Status: needs-triage
+Status: wontfix
 Status was: todo
 Type: task
 Created: 2026-12-01
@@ -7,6 +7,8 @@ Project: upkeep
 Spec: [After the first install](../spec.md)
 
 # What the Safety ask's plain words leave
+
+**Joined into AFTER-153** (What the Safety pick fix leaves) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 1 Dec: the isolated review and the design look of AFTER-152 left these. The first is his to rule; the rest are small, and most are in the kit or were already so on main.
 
@@ -25,3 +27,5 @@ Spec: [After the first install](../spec.md)
 - Not proved: the ask card drawn in the overlay (its test only); a real refusal in a live session on each program; that the trial's launches were billed to the subscription (they went through the sign-in proxy in his settings, with no API key).
 
 **How**: The first needs his word. The notice items are in the kit's notice and Home's card; the rest in `apps/daemon/src/gate/asked.ts`. Pictures: `safety-ask-LOOK` beside the worktrees.
+
+- 4 Dec: joined into AFTER-153. Brian, 4 Dec: "Merge the 16 into 9."

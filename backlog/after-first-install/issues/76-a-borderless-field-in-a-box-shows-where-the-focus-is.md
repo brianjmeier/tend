@@ -1,5 +1,6 @@
 ID: AFTER-76
-Status: in-review
+Status: done
+Landed: 409a1be45b
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -26,3 +27,5 @@ Spec: [After the first install](../spec.md)
 2026-11-29: the fix round on `brian/night-frame19` is done and rebased onto main; the whole suite is next.
 2026-11-29: on main (eb0bd0ff7b) after a green whole suite: nine borderless fields' boxes draw the one ring, and a test reads every field. Not yet looked at by eye, the composer in the Tendy's bubble above all.
 2026-11-30: 23 fields that named the kit's ring drew none, for `outline-none` beside it writes none into the ring's style under Tailwind 4 (FD-R205). On main (409a1be45b): a test that fails on any field that draws its own ring and turns its outline off, then the class removed from the 23; types, the app's tests and the seal bed green. Not yet seen in the installed window.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 409a1be45b; with eb0bd0ff7b.

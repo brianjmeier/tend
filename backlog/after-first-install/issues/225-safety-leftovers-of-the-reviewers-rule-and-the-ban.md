@@ -1,5 +1,5 @@
 ID: AFTER-225
-Status: needs-triage
+Status: wontfix
 Status was: todo
 Type: task
 Created: 2026-12-02
@@ -7,6 +7,8 @@ Project: upkeep
 Spec: [After the first install](../spec.md)
 
 # Safety: leftovers of the reviewers rule and the ban
+
+**Joined into AFTER-153** (What the Safety pick fix leaves) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**
 
@@ -35,3 +37,5 @@ independently where it changes what Safety refuses.
 **How it is proved**
 
 A test per point at the seam it changes.
+
+- 4 Dec: joined into AFTER-153. Brian, 4 Dec: "Merge the 16 into 9."

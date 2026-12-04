@@ -1,5 +1,6 @@
 ID: AFTER-70
-Status: in-review
+Status: done
+Landed: 321bed599d
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +20,5 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from the review of the live theme (AFTER-59), which adds one such part.
 2026-11-29: built: a data line that names a part the page does not know is refused as an unknown part; the window then says "This window is older than Tend on this machine. Reload it to go on." with a Reload press bound to the window's own reload, on the not-reachable page or in the line under a kept board, and stops dialling; every other refusal reads as before.
 2026-11-29: built instead of the sentence and the Reload press: the page is built into the app, so a reload loads the same older page and the sentence would come back. A data line naming a part the page does not know now makes the window ask the daemon its build again, and when the builds differ the existing builds check says "This app runs Tend X; the daemon it reached runs Y. Update this app, then open it again." in place of the garden. With the builds equal (a browser on a dev page) the refusal reads and retries as before. Board windows other than the main one still have no builds check: they are handed no updates port, and the check rides on it.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 321bed599d.

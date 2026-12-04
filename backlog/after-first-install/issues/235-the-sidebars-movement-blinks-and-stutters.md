@@ -1,5 +1,6 @@
 ID: AFTER-235
-Status: in-review
+Status: done
+Landed: cc8cf0cdb4
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -40,3 +41,4 @@ Tests for the rules that need no timing.
 
 - 2 Dec, 16:22 (FD-R456): started on `brian/sidebar-motion`.
 - 2 Dec, 17:33 (FD-R457, FD-R458): landed on main through cc8cf0cdb4. The peek has no veil; under reduced motion the peek and the fold fade in place. Not checked in the app's own window.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: cc8cf0cdb4.

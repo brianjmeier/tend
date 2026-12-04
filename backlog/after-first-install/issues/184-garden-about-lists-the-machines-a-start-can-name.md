@@ -1,6 +1,7 @@
 ID: AFTER-184
-Status: needs-triage
+Status: done
 Status was: todo
+Landed: 0f79c48a9d
 Type: improvement
 Created: 2026-12-01
 Project: upkeep
@@ -13,3 +14,5 @@ Spec: [After the first install](../spec.md)
 **What**: `garden.about` with "you" lists the machines this daemon links, by the names a start takes, beside the one the Tendy runs on, and says which are reached now.
 
 **How**: Read the names from the same machines list the start's refusal reads its closest names from, so the two never differ. Test through the tool on the two-machine bench: about lists devbox, and a start naming the listed name starts there.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 0f79c48a9d; `garden.machines` does this. Read from the code, not from a run.

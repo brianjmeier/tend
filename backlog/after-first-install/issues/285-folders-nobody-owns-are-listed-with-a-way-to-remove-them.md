@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: A stranger worktree with unpushed commits is listed, removed by the press, and its commits are on the archive ref.
 
 - 3 Dec, 20:55 (FD-R548): filed from the review of AFTER-279.
+- 4 Dec: this ticket is also the one place to see and clear work a Tendy left behind when it ended (Brian's wish, carried from AFTER-98 when it closed as landed). What AFTER-98 left: `garden.end` over uncommitted changes or unpushed commits is not refused until the caller says to end it anyway in a required field; the answer does not say how many commits were archived; the board does not keep showing an ended Tendy's unsaved work until the person drops it; and a `done` result left over uncommitted work does not say so on the card.

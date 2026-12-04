@@ -1,5 +1,6 @@
 ID: AFTER-112
-Status: in-review
+Status: done
+Landed: cba1c86ae7
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -21,3 +22,4 @@ Spec: [After the first install](../spec.md)
 - 2026-11-30: built on brian/titlebar: every titled window lays its title bar over the page with the title hidden and the stoplights placed from native/shell/lights.json; the page keeps their room (sidebar head open, top band folded) at every zoom and none in full screen, drags by that strip, and a press on the sidebar glides the frame's column. A real window is looked at after the next install.
 - 2026-12-01: rebased onto main with the light sidebar on the same branch (brian/titlebar); main's whole-window pages and new settings keep the top strip and the lights' room, the screen window main split out is replaced by the lane's window-screen; the lead checks the real title bar, lights and drag after the install.
 - 2026-12-01: on main at cba1c86ae7, the whole suite green. Stays in review until the real window is seen after the install (the nine checks in FD-R375).
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: cba1c86ae7; it waited only on a look at the real window, and many installs have gone out since.

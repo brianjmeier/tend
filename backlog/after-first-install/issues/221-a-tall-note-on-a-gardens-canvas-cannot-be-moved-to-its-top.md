@@ -1,5 +1,6 @@
 ID: AFTER-221
-Status: in-review
+Status: done
+Landed: 2b03842d21
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -43,3 +44,4 @@ real browser at 1440.
   590, the zoom bar's top (638) minus 48. Not checked: the installed app
   with a real Tendy's note, the phone, zoom other than 100 %.
 - 2 Dec, 12:31 (FD-R435): on main.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 2b03842d21.

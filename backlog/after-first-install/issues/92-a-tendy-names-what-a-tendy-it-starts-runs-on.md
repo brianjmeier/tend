@@ -1,6 +1,7 @@
 ID: AFTER-92
-Status: needs-triage
+Status: done
 Status was: todo
+Landed: 89d0fea041
 Type: feature
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +19,5 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-30, 03:10: seen in the trial: a Tendy that Home starts does not run on Home's model. It runs where the garden's Models map starts, which a first run sets to "The program's default"; on the trial's machine that was the dearest model, and nothing on the board said so. That is how the maps work, but it is the opposite of the cheap default he wants: this ticket's listing of what a garden offers should show it, and the map's first-run start should be a choice the person makes.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 89d0fea041; `garden.start` now comes from `tendies.start`, which takes `route`. Read from the code, not from a run.

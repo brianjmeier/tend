@@ -1,5 +1,6 @@
 ID: AFTER-89
-Status: in-review
+Status: done
+Landed: 0976de3713
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -24,3 +25,4 @@ Spec: [After the first install](../spec.md)
 2026-11-30, 03:54: the install does not run this bed: its log shows types, deps, the app's tests and the daemon's tests, and no more. The lead had landed the two waits believing the install would run it; that was wrong. Run alone on the release commit `127db840ff` right after: exit 0, no red row, the frames reporting 1.6 to 1.7 s in each pass, the layout pass 141 s against 220. Lean, not built: the install stays as it is (the bed adds about four minutes); whoever lands a change under `native/shell` runs the bed.
 
 - 30 Nov, 09:36: on `brian/fb-composer` one run of `bun run test:seal` exited 1 with every row and every summary green, and the run after it exited 0. The builder called it load. It is a defect of the bed: an exit that no row accounts for. Not looked into yet.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 0976de3713; its leftover, an exit 1 with every row green, is carried into AFTER-224.

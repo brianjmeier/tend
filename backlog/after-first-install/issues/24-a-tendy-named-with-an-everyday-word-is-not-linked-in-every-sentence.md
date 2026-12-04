@@ -1,5 +1,5 @@
 ID: AFTER-24
-Status: needs-triage
+Status: wontfix
 Status was: todo
 Type: bug
 Created: 2026-11-28
@@ -18,3 +18,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/transcript/tendy-refs.tsx`; `/Users/brianmeier/dev/tend-worktrees/eye3-REPORT.md` and `eye2b-REPORT.md`.
 
 ## Comments
+
+- 4 Dec: closed, replaced: the only case was Home's own Tendy named "Tendy", and since AFTER-114 Home's Tendy has a plant name. Brian, 4 Dec: "Close those 51."

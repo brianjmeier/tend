@@ -1,5 +1,6 @@
 ID: AFTER-233
-Status: in-review
+Status: done
+Landed: cc8cf0cdb4
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -40,3 +41,4 @@ card, light and dark.
   board is AFTER-234.
 - 2 Dec, 15:55 (FD-R454): built on `brian/board-asks` and corrected twice: the person's card names regions as he reads them, never by id. Waits for a landing suite.
 - 2 Dec, 17:33 (FD-R458): landed on main through cc8cf0cdb4, joined with live columns slice 1 and the sidebar movement on one green landing suite.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: cc8cf0cdb4.

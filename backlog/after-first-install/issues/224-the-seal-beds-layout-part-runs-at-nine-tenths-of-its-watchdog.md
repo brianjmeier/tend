@@ -30,3 +30,5 @@ the wait; do not raise the watchdog.
 **How it is proved**
 
 The bed's own timing line, alone and with a browser driven beside it.
+
+- 4 Dec, carried from AFTER-89 when it closed: on 30 Nov, on `brian/fb-composer`, one run of `bun run test:seal` exited 1 with every row and every summary green, and the run after it exited 0. An exit that no row accounts for is a defect of the bed. Not looked into yet.

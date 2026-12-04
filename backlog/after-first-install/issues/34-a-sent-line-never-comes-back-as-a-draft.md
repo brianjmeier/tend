@@ -1,5 +1,6 @@
 ID: AFTER-34
-Status: in-review
+Status: done
+Landed: 87bfe390d5
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +19,5 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: Fixed and on main, in no install. The draft keeper no longer skips writing the empty draft after a send when a read arrived mid-typing; the asks-and-composer column is bounded and an ask's title can break. Still needs a browser at 390 px. Left: two windows on one Tendy can still race on the draft; an ask option that is one long unbroken run can still overflow its press.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 87bfe390d5.

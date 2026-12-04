@@ -1,5 +1,6 @@
 ID: AFTER-219
-Status: in-review
+Status: done
+Landed: 11ff46af71
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -59,3 +60,4 @@ what the Tendy reads and is in the store's kept history. Pictures at
 
 - 2 Dec, 10:47 (FD-R424): found in use, read, filed and in build.
 - 2 Dec, 12:31 (FD-R434): on main. Leftovers in AFTER-226.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 11ff46af71; its leftovers are in AFTER-226.

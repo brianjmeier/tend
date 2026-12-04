@@ -16,3 +16,5 @@ Spec: [Review of 4 December 2026](../README.md)
 **Ref**: [Verification, item 5](../evidence/verification-opportunities.md).
 
 ## Comments
+
+- 4 Dec: the train this race belongs to is AFTER-193, "A merge train: pull requests wait for others in a tree, and code runs when one merges".

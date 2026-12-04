@@ -1,5 +1,6 @@
 ID: AFTER-223
-Status: in-review
+Status: done
+Landed: 1829b1d3a8
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -34,3 +35,4 @@ Tests on what places each group; pictures with a ruler line and
 measures. The window buttons are drawn by macOS, so the real window is
 looked at after the install.
 - 2 Dec, 13:30 (FD-R437): landed on main in the same suite; the native window test passes. The lift of 1.5 px for the window buttons is a guess until the real window is seen after the install.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 1829b1d3a8.

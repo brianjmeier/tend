@@ -1,5 +1,6 @@
 ID: AFTER-161
-Status: in-review
+Status: done
+Landed: a635e5e6ff
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -16,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **How**: Branch `brian/selection-ring`. Cause of the ring: every card was capped at the board column's 720 px while a page card is 746 px, so the ring was measured 19 px inside. A test in the real WebKit bed measures the ring against the card. **Left**: a card that fills the whole view leaves the bar at the old corner; this branch and `brian/gardener-organizes` both changed a card's width and meet at the rebase.
 
 1 Dec: the second part, a dot that takes no room and one floating list, is undone by AFTER-181. The old app wins there: numbered pins, and a panel docked beside the board with its room kept. The ring on the edge a person sees stays.
+
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: a635e5e6ff; the dot half was undone on purpose by AFTER-181.
