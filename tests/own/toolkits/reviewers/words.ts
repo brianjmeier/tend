@@ -144,4 +144,14 @@ export const endedFirstWords = (name: string): string => `${name} ended before i
 
 export const lostWords = (name: string): string => `${name}'s Reviewer ended with no review posted`
 
+export const staleWords = (name: string): string => `${name} no longer takes reviews: its role carries no Reviewers here, or its garden's Automations are off`
+
+export const refusedStartWords = (name: string, why: string): string => `${name} could not start a Reviewer: ${why}`
+
+export const refusedRowWords = (name: string, why: string): string => `${refusedStartWords(name, why)}. It is read here at the next look.`
+
+export const WATCHER_ENDS = "the garden that watched its pull request ended"
+
 export const reviewedAbout = (link: string, verdict: string): string => `Reviewed ${link}: ${verdict}`
+
+export const HELD_FOR_THE_PERSON = "approve, held for a person"

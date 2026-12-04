@@ -3,7 +3,7 @@ import type { Json } from "tend"
 import type { Guard } from "./guardians"
 import { isHeld, reasonWords, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
-import { askedWords, guardsWords, hereWords, listed, STARTS_ON_THE_NEXT_LOOK, wouldGuardWords } from "./words"
+import { askedWords, guardsWords, hereWords, listed, refusedRowWords, STARTS_ON_THE_NEXT_LOOK, wouldGuardWords } from "./words"
 
 export const GROUPS = { held: "Held for you", answered: "Waiting on a fix", reading: "Being read", posted: "Waiting on the author", notStarted: "Not started" } as const
 
@@ -28,10 +28,14 @@ const blockedWords = (intake: Intake): string | null => {
 const guardWords = (guard: Guard | null): string | null => {
   if (guard === null) return null
   if (guard.kind === "would") return wouldGuardWords(guard.name, guard.reason)
-  if (guard.kind === "asked") return askedWords(guard.name, guard.reason)
+  if (guard.kind === "asked" || guard.kind === "taking") return askedWords(guard.name, guard.reason)
+  if (guard.kind === "refused") return refusedRowWords(guard.name, guard.why)
   if (guard.kind === "taken") return guardsWords(guard.name, guard.reason)
   return hereWords(guard.why)
 }
+
+// Until a Reviewer reads it, the row opens the guardian the review was handed to.
+const guardianOf = (guard: Guard | null): string | null => (guard !== null && (guard.kind === "asked" || guard.kind === "taking" || guard.kind === "refused") ? guard.tendy : null)
 
 const START_ASKS = { question: "Start its review?", says: STARTS_ON_THE_NEXT_LOOK }
 
@@ -46,7 +50,8 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   if (isHeld(it.hold) && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
   if (!auto && it.intake.kind === "review" && !it.covered) return { group: GROUPS.notStarted, word: null, tone: "plain", tags: [], pressing: START(it.facts.url), opens: null }
   if (it.reading !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: it.reading }
-  if (it.guard !== null && it.guard.kind === "asked") return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: it.guard.tendy }
+  const waitingOn = guardianOf(it.guard)
+  if (waitingOn !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: waitingOn }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
   if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }
   if (auto || it.intake.kind === "out") return null

@@ -12,6 +12,7 @@ export type Facts = {
   readonly title: string
   readonly head: string
   readonly headRef: string
+  readonly fork: boolean
   readonly state: string
   readonly author: Author
   readonly tend: string | null
@@ -44,6 +45,7 @@ export const facts = shape<Facts>({
   title: text,
   head: text,
   headRef: text,
+  fork: flag,
   state: text,
   author,
   tend: nullable(text),
