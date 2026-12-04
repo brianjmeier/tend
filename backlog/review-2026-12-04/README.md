@@ -76,7 +76,6 @@ explorer (`apps/daemon/src/tendies/home-rule.test.ts`) and the routing oracle
 (`apps/daemon/src/models/routing.oracle.test.ts`). Left for tickets: PR train
 interleavings (REV-08), rollback fault injection (REV-09), TLA+ for the link
 and the Home move's liveness (REV-19).
-| [REV-20 — The link lets go of a wire it lost, and a served call that throws answers](issues/20-the-link-lets-a-lost-wire-go.md) | bug | needs-triage |
 
 **Modernize.** The two open pull requests were weighed by the modernize
 discipline, idea before branch ([evidence/pr-modernize.md](evidence/pr-modernize.md)):
@@ -119,3 +118,4 @@ unverified, REV-16.
 | [REV-17 — The relay's stop ends sessions still waiting to claim, and a woken relay counts bytes in flight](issues/17-the-relay-ends-what-stop-leaves.md) | bug | needs-triage |
 | [REV-18 — Tests that need a Mac say so instead of failing elsewhere](issues/18-tests-that-only-pass-on-a-mac.md) | task | needs-triage |
 | [REV-19 — Model the link's at-most-once calls and the Home move's liveness](issues/19-model-the-link-and-the-home-move.md) | improvement | needs-triage |
+| [REV-20 — The link lets go of a wire it lost, and a served call that throws answers](issues/20-the-link-lets-a-lost-wire-go.md) | bug | needs-triage |
