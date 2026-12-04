@@ -4,7 +4,7 @@ import type { Files } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { actsHome } from "./home-rule"
+import { actsHome, sameStamp, type Stamp } from "./home-rule"
 import type { Tendies } from "./index"
 
 export const crossesHome = (tendy: TendyId, key: string, value: Json | null): boolean => {
@@ -17,12 +17,14 @@ export type SentPart = { readonly key: string; readonly value: Json }
 
 export type SentFile = { readonly path: string; readonly bytes: string }
 
-export type Sent = { readonly record: Json; readonly from: string; readonly generation: number; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
+export type Sent = { readonly record: Json; readonly from: string; readonly at: Stamp; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
+
+export const stampCodec = struct<Stamp>({ epoch: whole, by: text, generation: whole })
 
 export const sentCodec = struct<Sent>({
   record: json,
   from: text,
-  generation: whole,
+  at: stampCodec,
   parts: list(struct<SentPart>({ key: text, value: json })),
   files: list(struct<SentFile>({ path: text, bytes: text })),
   secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
@@ -48,13 +50,13 @@ export type HomeCopyOptions = {
 
 export type HomeCopy = {
   keysOf(tendy: TendyId): readonly PartKey[]
-  payloadOf(generation: number): Promise<Sent | null>
+  payloadOf(at: Stamp): Promise<Sent | null>
   keep(input: Json): Promise<string>
   read(): Promise<Copy | null>
   send(peers: readonly string[], ask: (peer: string, input: Json) => Promise<Json | null>): Promise<void>
 }
 
-type Held = { readonly tendy: TendyId; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
+type Held = { readonly tendy: TendyId; readonly at: Stamp; readonly keys: readonly string[]; readonly record: Json }
 
 export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
   const { machine, roster, writer, files, conversations } = options
@@ -91,12 +93,12 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return held === null ? null : { ...held, keys: keysOf(held.tendy) }
   }
 
-  const payloadOf = async (generation: number): Promise<Sent | null> => {
+  const payloadOf = async (at: Stamp): Promise<Sent | null> => {
     const held = heldNow()
-    if (held === null || held.generation !== generation) return null
+    if (held === null || !sameStamp(held.at, at)) return null
     const folder = conversationOf(held.tendy)
     const sent = await walked(folder, folder, async (path, at): Promise<SentFile> => ({ path, bytes: Buffer.from(await files.read(at)).toString("base64") }))
-    return { record: held.record, from: machine, generation, parts: partsOf(held.keys), files: sent, secrets: options.secrets() }
+    return { record: held.record, from: machine, at, parts: partsOf(held.keys), files: sent, secrets: options.secrets() }
   }
 
   const kept = `${options.state}/home-copy.json`
@@ -128,7 +130,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const stamps = await walked(folder, folder, async (path, at) => [path, await files.stamp(at)])
     const revision = Bun.hash(JSON.stringify([held.record, partsOf(keysOf(held.tendy)), gardens, stamps])).toString(36)
     const due = peers.filter((peer) => acked.get(peer) !== revision)
-    const home = due.length === 0 ? null : await payloadOf(held.generation)
+    const home = due.length === 0 ? null : await payloadOf(held.at)
     if (home === null) return
     const copy: Copy = { revision, home, gardens }
     for (const peer of due) if ((await ask(peer, copy as unknown as Json)) === revision) acked.set(peer, revision)

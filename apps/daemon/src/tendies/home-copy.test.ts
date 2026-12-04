@@ -12,7 +12,7 @@ const FERN = TendyId.spelled("t-fern")
 
 const copyAt = (revision: string, words: string): Copy => ({
   revision,
-  home: { record: { id: FERN, name: "Fern" }, from: "the shed", generation: 3, parts: [{ key: `boards/${FERN}`, value: { said: words } }], files: [{ path: "rows.jsonl", bytes: btoa(words) }], secrets: [] },
+  home: { record: { id: FERN, name: "Fern" }, from: "the shed", at: { epoch: 0, by: "", generation: 3 }, parts: [{ key: `boards/${FERN}`, value: { said: words } }], files: [{ path: "rows.jsonl", bytes: btoa(words) }], secrets: [] },
   gardens: [{ id: TendyId.spelled("t-moss"), name: "Moss", role: RoleId.spelled("builder"), machine: "the loft" }],
 })
 

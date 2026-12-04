@@ -5840,15 +5840,15 @@ export default defineToolkit({
     const daemon = pair.far()
     const life = new AbortController()
     const near = listingNear(socketPipe(installUnder(daemon.under).linkSocket, realWorld().sockets), pair.credential(), life.signal)
-    const sent = (parts: Json, files: Json): Json => ({ record, from: "local", generation: 1, parts, files, secrets: [] })
+    const sent = (parts: Json, files: Json): Json => ({ record, from: "local", at: { epoch: 0, by: "", generation: 1 }, parts, files, secrets: [] })
     const climbing = await near.request("r-1", { kind: "tend" }, FAR_HOME, sent([], [{ path: "../../climbed.txt", bytes: btoa("out") }]), null)
     const foreign = await near.request("r-2", { kind: "tend" }, FAR_HOME, sent([{ key: "settings/machine", value: { "machines.linked": {} } }], []), null)
     const roots = await rootsOn(daemon)
     life.abort()
     await pair.stopFar()
     expect([climbing, foreign]).toEqual([
-      { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: 0 } }, why: "unread" } },
-      { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: 0 } }, why: "unread" } },
+      { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: { epoch: 0, by: "", generation: 0 } } }, why: "unread" } },
+      { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: { epoch: 0, by: "", generation: 0 } } }, why: "unread" } },
     ])
     expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
   })
@@ -5860,12 +5860,12 @@ export default defineToolkit({
     const daemon = pair.far()
     const life = new AbortController()
     const near = listingNear(socketPipe(installUnder(daemon.under).linkSocket, realWorld().sockets), pair.credential(), life.signal)
-    const hello = (from: string): Json => ({ from, message: { kind: "hello", home: root, said: { kind: "holds", generation: 0 } } })
+    const hello = (from: string): Json => ({ from, message: { kind: "hello", home: root, said: { kind: "holds", at: { epoch: 0, by: "", generation: 0 } } } })
     const named = await near.request("r-1", { kind: "tend" }, FAR_HOME_BACK, hello("pod"), null)
     const own = await near.request("r-2", { kind: "tend" }, FAR_HOME_BACK, hello("local"), null)
     life.abort()
     await pair.stopFar()
-    expect([named.kind, own]).toEqual(["fault", { kind: "answered", value: { home: root, said: { kind: "none", seen: 0 } } }])
+    expect([named.kind, own]).toEqual(["fault", { kind: "answered", value: { home: root, said: { kind: "none", seen: { epoch: 0, by: "", generation: 0 } } } }])
   })
 
   const holdsHome = async (daemon: Daemon, root: TendyId): Promise<readonly boolean[]> => {

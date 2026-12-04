@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { actsHome, heldOf, RESTING, stepHome, type Asking, type Carried, type HomeEvent, type HomeHere, type Homes, type Message, type Reply, type Stepped } from "./home-rule"
+import { above, actsHome, FIRST, heldOf, highest, markAt, RESTING, sameStamp, stepHome, type Asking, type Carried, type HomeEvent, type HomeHere, type Homes, type Message, type Reply, type Stamp, type Stepped } from "./home-rule"
 
 const MACHINES = ["mac", "box", "pod"] as const
 
@@ -22,6 +22,8 @@ type Item =
 
 type Home = "H" | "P"
 
+type Copied = { readonly home: string; readonly at: Stamp; readonly content: readonly string[] }
+
 type World = {
   readonly machines: readonly Machine[]
   readonly homes: readonly Home[]
@@ -32,8 +34,10 @@ type World = {
   readonly content: Readonly<Record<Machine, readonly string[] | null>>
   readonly link: Readonly<Record<Far, boolean>>
   readonly queue: readonly Item[]
-  readonly accepted: readonly { readonly home: string; readonly write: string }[]
-  readonly stopped: readonly { readonly home: string; readonly generation: number; readonly mover: Machine }[]
+  readonly accepted: readonly { readonly home: string; readonly write: string; readonly epoch: number }[]
+  readonly stopped: readonly { readonly home: string; readonly at: Stamp; readonly mover: Machine }[]
+  readonly copies: Readonly<Record<Machine, Copied | null>>
+  readonly claims: number
   readonly writes: number
   readonly presses: number
   readonly faults: number
@@ -58,8 +62,12 @@ export type Move =
   | { readonly kind: "restart"; readonly at: Machine }
   | { readonly kind: "write"; readonly at: Machine; readonly what: "settings" | "board" }
   | { readonly kind: "wipe"; readonly at: Machine }
+  | { readonly kind: "copy"; readonly at: Machine; readonly to: Machine }
+  | { readonly kind: "claim"; readonly at: Machine }
 
 type Family = Move["kind"]
+
+const MOST_CLAIMS = 2
 
 const EVERY: readonly Family[] = ["press", "deliver", "lose", "twice", "late", "fault", "bare", "begin", "end", "down", "up", "timer", "stop", "keep", "leave", "restart", "write"]
 
@@ -68,13 +76,15 @@ const startOf = (machines: readonly Machine[], pod: number | null): World => ({
   homes: pod === null ? ["H"] : ["H", "P"],
   turn: null,
   chose: [],
-  here: { mac: { H: { kind: "holds", generation: 0, seen: 0, mark: RESTING } }, box: {}, pod: pod === null ? {} : { P: { kind: "holds", generation: pod, seen: pod, mark: RESTING } } },
+  here: { mac: { H: { kind: "holds", at: FIRST, seen: FIRST, mark: RESTING } }, box: {}, pod: pod === null ? {} : { P: { kind: "holds", at: { ...FIRST, generation: pod }, seen: { ...FIRST, generation: pod }, mark: RESTING } } },
   epoch: { mac: 0, box: 0, pod: 0 },
   content: { mac: [], box: null, pod: pod === null ? null : [] },
   link: { box: true, pod: true },
   queue: [],
   accepted: [],
   stopped: [],
+  copies: { mac: null, box: null, pod: null },
+  claims: 0,
   writes: 0,
   presses: 0,
   faults: 0,
@@ -106,7 +116,7 @@ const applied = (world: World, at: Machine, stepped: Stepped, carried: readonly 
   const turn = stepped.effect === "dropped" && world.turn === at ? null : world.turn
   const chose = stepped.told === "took" && !world.chose.includes(at) ? [...world.chose, at] : world.chose
   const was = stepped.home === null ? undefined : world.here[at][stepped.home]
-  const stopped = stepped.told === "stopped" && stepped.home !== null && was?.kind === "holds" && was.mark.kind === "moving" ? [...world.stopped, { home: stepped.home, generation: was.mark.generation, mover: at }] : world.stopped
+  const stopped = stepped.told === "stopped" && stepped.home !== null && was?.kind === "holds" && was.mark.kind === "moving" ? [...world.stopped, { home: stepped.home, at: markAt(was, was.mark.generation), mover: at }] : world.stopped
   return { world: { ...world, turn, chose, stopped, here: { ...world.here, [at]: stepped.homes }, content: { ...world.content, [at]: content } }, sent }
 }
 
@@ -153,7 +163,21 @@ const written = (world: World, at: Machine, what: string): World => {
   const home = heldOf(world.here[at])
   if (!actsAt(world, at) || content === null || home === null) return { ...world, writes: world.writes + 1 }
   const write = `${what}${world.writes}`
-  return { ...world, writes: world.writes + 1, accepted: [...world.accepted, { home, write }], content: { ...world.content, [at]: [...content, write] } }
+  return { ...world, writes: world.writes + 1, accepted: [...world.accepted, { home, write, epoch: epochOf(world, home, at) }], content: { ...world.content, [at]: [...content, write] } }
+}
+
+const copied = (world: World, at: Machine, to: Machine): World => {
+  const home = heldOf(world.here[at])
+  const here = heldAt(world, at)
+  const content = world.content[at]
+  if (home === null || here?.kind !== "holds" || !actsHome(here) || content === null || !world.link[farOf(at, to)]) return world
+  return { ...world, copies: { ...world.copies, [to]: { home, at: here.at, content } } }
+}
+
+const claimedAt = (world: World, at: Machine): World => {
+  const copy = world.copies[at]!
+  const result = applied(world, at, stepHome(world.here[at], { kind: "claim", home: copy.home, copy: copy.at, by: at }, factsAt(world, at, "none")), copy.content)
+  return { ...result.world, claims: world.claims + 1, queue: [...result.world.queue, ...result.sent] }
 }
 
 const atIndex = (world: World, index: number, change: (item: Item) => readonly Item[]): World => ({ ...world, queue: world.queue.flatMap((item, at) => (at === index ? change(item) : [item])) })
@@ -174,6 +198,8 @@ export const moved = (world: World, move: Move): World => {
   if (move.kind === "stop") return stepAt(world, move.at, { kind: move.kind }, [])
   if (move.kind === "keep" || move.kind === "leave") return stepAt({ ...world, chose: world.chose.filter((one) => one !== move.at) }, move.at, { kind: move.kind }, [])
   if (move.kind === "restart") return stepAt({ ...world, epoch: { ...world.epoch, [move.at]: world.epoch[move.at] + 1 } }, move.at, { kind: "follow", linked: linkedIn(world, move.at) }, [])
+  if (move.kind === "copy") return copied(world, move.at, move.to)
+  if (move.kind === "claim") return claimedAt(world, move.at)
   if (move.kind === "wipe") return { ...world, here: { ...world.here, [move.at]: {} }, content: { ...world.content, [move.at]: null } }
   return written(world, move.at, move.what)
 }
@@ -207,6 +233,8 @@ const movesOf = (world: World, bounds: Bounds): readonly Move[] => {
     ...(has("leave") ? moving.map((at): Move => ({ kind: "leave", at })) : []),
     ...(has("restart") ? each((at) => ({ kind: "restart", at })) : []),
     ...(has("wipe") ? world.machines.filter((at) => { const home = heldOf(world.here[at]); const here = heldAt(world, at); return home !== null && here?.kind === "holds" && here.mark.kind === "arriving" && holders(world, home).length > 1 && !world.queue.some((item) => (item.kind === "request" || item.kind === "reply") && item.from === at) }).map((at): Move => ({ kind: "wipe", at })) : []),
+    ...(has("copy") ? world.machines.filter((at) => actsAt(world, at)).flatMap((at) => linkedIn(world, at).filter((to) => world.link[farOf(at, to)]).map((to): Move => ({ kind: "copy", at, to }))) : []),
+    ...(has("claim") && world.claims < MOST_CLAIMS ? world.machines.filter((at) => world.copies[at] !== null && heldAt(world, at) === null).map((at): Move => ({ kind: "claim", at })) : []),
     ...(has("write") && world.writes < bounds.writes ? [...each((at): Move => ({ kind: "write", at, what: "settings" })), ...each((at): Move => ({ kind: "write", at, what: "board" }))] : []),
   ]
 }
@@ -231,13 +259,18 @@ const holders = (world: World, home: string): readonly Machine[] => MACHINES.fil
 
 const actors = (world: World, home: string): readonly Machine[] => holders(world, home).filter((machine) => actsHome(world.here[machine][home]!))
 
-const everyWrite = (world: World, home: string, machine: Machine): boolean => world.accepted.every((one) => one.home !== home || world.content[machine]?.includes(one.write) === true)
+const epochOf = (world: World, home: string, machine: Machine): number => {
+  const here = world.here[machine][home]
+  return here?.kind === "holds" ? here.at.epoch : 0
+}
+
+const everyWrite = (world: World, home: string, machine: Machine): boolean => world.accepted.every((one) => one.home !== home || one.epoch < epochOf(world, home, machine) || world.content[machine]?.includes(one.write) === true)
 
 const backed = (world: World, home: string): boolean => {
-  const highest = Math.max(0, ...MACHINES.map((machine) => world.here[machine][home]?.seen ?? 0))
+  const top = MACHINES.reduce((was, machine) => highest(was, world.here[machine][home]?.seen ?? FIRST), FIRST)
   return holders(world, home).some((machine) => {
     const here = world.here[machine][home]!
-    return here.kind === "holds" && (here.generation >= highest || ((here.mark.kind === "moving" || here.mark.kind === "chooses") && here.mark.generation === highest))
+    return here.kind === "holds" && (!above(top, here.at) || ((here.mark.kind === "moving" || here.mark.kind === "chooses") && sameStamp(markAt(here, here.mark.generation), top)))
   })
 }
 
@@ -252,7 +285,7 @@ const restBrokenFor = (rest: World, home: string): string | null => {
   if (!actsHome(rest.here[holder][home]!)) return `at rest Home ${home} does not take turns`
   if (!everyWrite(rest, home, holder)) return `at rest a write answered as done to Home ${home} is lost`
   const held = rest.here[holder][home]!
-  if (held.kind === "holds" && linkedIn(rest, holder).some((machine) => (rest.here[machine][home]?.seen ?? held.generation) < held.generation)) return `at rest the machines disagree on where Home ${home} stands`
+  if (held.kind === "holds" && linkedIn(rest, holder).some((machine) => above(held.at, rest.here[machine][home]?.seen ?? held.at))) return `at rest the machines disagree on where Home ${home} stands`
   return null
 }
 
@@ -267,7 +300,7 @@ const restBroken = (world: World, chosen: number): string | null => {
 
 const homeBroken = (world: World, home: string): string | null => {
   if (holders(world, home).length === 0) return `no machine holds Home ${home}`
-  if (actors(world, home).length > 1) return `two copies of Home ${home} take turns`
+  if (world.claims === 0 && actors(world, home).length > 1) return `two copies of Home ${home} take turns`
   if (!holders(world, home).some((machine) => everyWrite(world, home, machine))) return `a write answered as done to Home ${home} is in no copy of it`
   if (!backed(world, home)) return `a generation of Home ${home} is seen that no machine holds or sends`
   return null
@@ -276,7 +309,7 @@ const homeBroken = (world: World, home: string): string | null => {
 const takenAfterStop = (world: World, stopped: World["stopped"][number]): boolean =>
   MACHINES.some((machine) => {
     const here = world.here[machine][stopped.home]
-    return machine !== stopped.mover && here?.kind === "holds" && here.generation === stopped.generation
+    return machine !== stopped.mover && here?.kind === "holds" && sameStamp(here.at, stopped.at)
   })
 
 export const brokenIn = (world: World): string | null => {
@@ -439,6 +472,34 @@ test("after a stop is answered that box took Home, the slow timer and the link c
   expect([found.filter((why) => why !== null), world.here.mac.H?.kind, world.here.box.H?.kind]).toEqual([[], "holds", "holds"])
 })
 
+const CLAIMED_CUT_OFF: readonly Move[] = [
+  { kind: "copy", at: "mac", to: "box" },
+  { kind: "down", far: "box" },
+  { kind: "claim", at: "box" },
+]
+
+const CLAIMED_TWICE: readonly Move[] = [
+  { kind: "copy", at: "mac", to: "box" },
+  { kind: "copy", at: "mac", to: "pod" },
+  { kind: "down", far: "box" },
+  { kind: "down", far: "pod" },
+  { kind: "claim", at: "box" },
+  { kind: "claim", at: "pod" },
+]
+
+test("Home claimed on box from its copy while mac is cut off, with a write on each, is held by box alone once mac is back, with box's write", () => {
+  const order: readonly Move[] = [...CLAIMED_CUT_OFF, { kind: "write", at: "mac", what: "settings" }, { kind: "write", at: "box", what: "board" }, { kind: "up", far: "box" }]
+  const found = replayed(START, order).filter((why) => why !== null)
+  const rest = settledOf(order.reduce(moved, START))
+  expect([found, holders(rest, "H"), rest.content.box?.includes("board1"), brokenIn(rest)]).toEqual([[], ["box"], true, null])
+})
+
+test("Home claimed on box and on pod at once, each cut off from mac, is held by box alone once both are back, though box and pod never talk", () => {
+  const order: readonly Move[] = [...CLAIMED_TWICE, { kind: "up", far: "box" }, { kind: "up", far: "pod" }]
+  const rest = settledOf(order.reduce(moved, START))
+  expect([replayed(START, order).filter((why) => why !== null), holders(rest, "H"), brokenIn(rest)]).toEqual([[], ["box"], null])
+})
+
 const searched = (name: string, bounds: Bounds): void => {
   test(`every order of events ${name} keeps one Home, one actor and every write answered as done`, () => {
     const started = performance.now()
@@ -449,10 +510,10 @@ const searched = (name: string, bounds: Bounds): void => {
   })
 }
 
-const prefixesOf = (machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">, length: number): readonly (readonly Move[])[] => {
-  const start = startOf(machines, bounds.pod)
+const prefixesOf = (machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">, length: number, first: readonly Move[]): readonly (readonly Move[])[] => {
+  const start = first.reduce(moved, startOf(machines, bounds.pod))
   const worlds = new Set<string>([JSON.stringify(start)])
-  let layer: readonly { readonly world: World; readonly order: readonly Move[] }[] = [{ world: start, order: [] }]
+  let layer: readonly { readonly world: World; readonly order: readonly Move[] }[] = [{ world: start, order: first }]
   for (let step = 0; step < length; step += 1) {
     layer = layer.flatMap(({ world, order }) =>
       movesOf(world, { ...bounds, machines, first: [] }).flatMap((move) => {
@@ -467,13 +528,13 @@ const prefixesOf = (machines: readonly Machine[], bounds: Omit<Bounds, "first" |
   return layer.map(({ order }) => order)
 }
 
-const searchedFromEach = (name: string, machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">, length: number): void => {
-  for (const first of prefixesOf(machines, bounds, length)) searched(`${name}, first ${first.map(shown).join(", ")},`, { ...bounds, machines, depth: bounds.depth - length, first })
+const searchedFromEach = (name: string, machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">, length: number, after: readonly Move[]): void => {
+  for (const first of prefixesOf(machines, bounds, length, after)) searched(`${name}, first ${first.map(shown).join(", ")},`, { ...bounds, machines, depth: bounds.depth - length, first })
 }
 
-searchedFromEach("on two machines from the start to depth 7", ["mac", "box"], { pod: null, depth: 7, writes: 1, presses: 2, faults: 0, families: EVERY }, 2)
+searchedFromEach("on two machines from the start to depth 7", ["mac", "box"], { pod: null, depth: 7, writes: 1, presses: 2, faults: 0, families: EVERY }, 2, [])
 
-searchedFromEach("on three machines from the start to depth 6", MACHINES, { pod: null, depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2)
+searchedFromEach("on three machines from the start to depth 6", MACHINES, { pod: null, depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2, [])
 
 searched("after the third review's move to box, its lost answer and the keep", { machines: MACHINES, pod: null, depth: 5, writes: 1, presses: 2, faults: 1, families: EVERY, first: THIRD_MACHINE })
 
@@ -483,10 +544,18 @@ searched("after the first five events of finding 1", { machines: ["mac", "box"],
 
 searched("after the first seven events of finding 2", { machines: ["mac", "box"], pod: null, depth: 5, writes: 2, presses: 2, faults: 1, families: EVERY, first: FINDING_TWO.slice(0, 7) })
 
-searchedFromEach("on three machines where pod runs a Home of its own, from the start to depth 6", MACHINES, { pod: 0, depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2)
+searchedFromEach("on three machines where pod runs a Home of its own, from the start to depth 6", MACHINES, { pod: 0, depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2, [])
 
 searched("after the owner's move to box, with pod running its own Home at a higher generation", { machines: MACHINES, pod: 2, depth: 6, writes: 0, presses: 0, faults: 0, families: EVERY, first: OWNER_MOVE })
 
 searched("after the owner's move to box, with pod running its own Home at a lower generation", { machines: MACHINES, pod: 0, depth: 6, writes: 0, presses: 0, faults: 0, families: EVERY, first: OWNER_MOVE })
+
+const CLAIMING: readonly Family[] = [...EVERY, "copy", "claim"]
+
+searchedFromEach("on two machines where a copy may be claimed, from the start to depth 7", ["mac", "box"], { pod: null, depth: 7, writes: 1, presses: 1, faults: 0, families: CLAIMING }, 3, [])
+
+searchedFromEach("after box claims Home while cut off from mac", ["mac", "box"], { pod: null, depth: 6, writes: 1, presses: 1, faults: 0, families: CLAIMING }, 1, CLAIMED_CUT_OFF)
+
+searchedFromEach("after box and pod each claim Home while cut off from mac", MACHINES, { pod: null, depth: 5, writes: 1, presses: 1, faults: 0, families: CLAIMING }, 1, CLAIMED_TWICE)
 
 searched("after a stop answered that box took Home, where box may lose its copy before Leave arrives", { machines: ["mac", "box"], pod: null, depth: 6, writes: 1, presses: 1, faults: 0, families: [...EVERY, "wipe"], first: TOOK })

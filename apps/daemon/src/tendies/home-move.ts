@@ -7,8 +7,8 @@ import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import type { SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { crossesHome, sentCodec, type HomeCopy, type SentFile, type SentPart } from "./home-copy"
-import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Told } from "./home-rule"
+import { crossesHome, sentCodec, stampCodec, type HomeCopy, type SentFile, type SentPart } from "./home-copy"
+import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Stamp, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
@@ -41,11 +41,11 @@ type TakeRefusal = HomeRefusal | "behind"
 
 type CallBack = { readonly from: string; readonly message: Message }
 
-const saidCodec = union<Said>({ holds: { generation: whole }, none: { seen: whole } })
+const saidCodec = union<Said>({ holds: { at: stampCodec }, none: { seen: stampCodec } })
 
 const aboutCodec = struct<About>({ home: TendyId, said: saidCodec })
 
-const messageCodec = union<Message>({ take: { home: TendyId, generation: whole }, stop: { home: TendyId, generation: whole }, hello: { home: TendyId, said: saidCodec } })
+const messageCodec = union<Message>({ take: { home: TendyId, at: stampCodec }, stop: { home: TendyId, at: stampCodec }, hello: { home: TendyId, said: saidCodec } })
 
 const callBackCodec = struct<CallBack>({ from: text, message: messageCodec })
 
@@ -183,8 +183,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return { kind: "answered", reply: took.about, why: homeRefusedThereWords(to, took.why), missing: [] }
   }
 
-  const sentTake = async (link: Link, to: string, generation: number, signal: AbortSignal): Promise<Heard> => {
-    const payload = await copy.payloadOf(generation).catch((error: unknown) => {
+  const sentTake = async (link: Link, to: string, at: Stamp, signal: AbortSignal): Promise<Heard> => {
+    const payload = await copy.payloadOf(at).catch((error: unknown) => {
       report(`reading Home to send it to ${placeWordsOf(to)}`, error)
       return undefined
     })
@@ -201,7 +201,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   const sentBack = async (link: Link, send: Outgoing, signal: AbortSignal): Promise<Heard> => {
     const input: CallBack = { from: machine, message: send.message }
     const heard = await asked(link, FAR_HOME_BACK, input as unknown as Json, ASK_DEADLINE_MS, signal)
-    if (heard.kind === "refused" && unservedBy(FAR_HOME_BACK, heard.why)) return send.message.kind === "stop" ? { kind: "answered", reply: { home: send.message.home, said: { kind: "none", seen: send.message.generation } }, why: null, missing: [] } : heard
+    if (heard.kind === "refused" && unservedBy(FAR_HOME_BACK, heard.why)) return send.message.kind === "stop" ? { kind: "answered", reply: { home: send.message.home, said: { kind: "none", seen: send.message.at } }, why: null, missing: [] } : heard
     const told = send.asking !== "follow"
     if (heard.kind === "refused" && told) report(`asking ${placeWordsOf(send.to)} where Home stands`, new Error(heard.why))
     if (heard.kind !== "value") return heard
@@ -226,7 +226,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const base = { to: send.to, asking: send.asking, message: send.message }
     const link = options.link(send.to as MachineId)
     const connected = link !== null && link.state().kind === "connected"
-    const heard: Heard = !connected ? { kind: "silent" } : send.message.kind === "take" ? await sentTake(link, send.to, send.message.generation, signal) : await sentBack(link, send, signal)
+    const heard: Heard = !connected ? { kind: "silent" } : send.message.kind === "take" ? await sentTake(link, send.to, send.message.at, signal) : await sentBack(link, send, signal)
     if (heard.kind === "unsent") return heard.why === null ? NOTHING : { told: "waits", why: heard.why, missing: [] }
     if (heard.kind === "silent") return ranOf(await run({ kind: "silent", ...base }, null, signal))
     if (heard.kind === "refused") return { ...ranOf(await run({ kind: "refused", ...base }, null, signal)), why: heard.why }
@@ -360,7 +360,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const nothing: About = { home: tendy, said: NONE_HELD }
     const parts = partsOf(tendy, sent.parts)
     if (parts === null || sent.files.some((file) => climbs(file.path))) return { kind: "refused", about: nothing, why: "unread" }
-    const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", home: tendy, generation: sent.generation } }
+    const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", home: tendy, at: sent.at } }
     const result = await roster.homeStep(event, { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
     if (result.kind === "refused") return { kind: "refused", about: result.reply ?? nothing, why: result.why }
     const about = result.stepped.reply ?? nothing

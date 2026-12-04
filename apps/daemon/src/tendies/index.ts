@@ -114,7 +114,7 @@ import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing, type Reader } from "./place"
 
-import { RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stepped } from "./home-rule"
+import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stamp, type Stepped } from "./home-rule"
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -543,11 +543,11 @@ export const homeRunsWords = (machine: string): string => `Home already runs on 
 
 export const homeRunsThereWords = (machine: string): string => `${homeRunsWords(machine)} If ${placeWordsOf(machine)} is out of reach, bring it back, or unlink it there.`
 
-export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
+export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "chooses"; readonly to: string; readonly at: Stamp; readonly keys: readonly string[]; readonly record: Json }
 
-export type HomeHeld = { readonly tendy: TendyId; readonly generation: number; readonly record: Json }
+export type HomeHeld = { readonly tendy: TendyId; readonly at: Stamp; readonly record: Json }
 
-export type HomeTaking ={ readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
+export type HomeTaking = { readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
 
 export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly reply: About | null }
 
@@ -555,7 +555,13 @@ type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly
 
 type KeptHome = { readonly seen: number; readonly mark: KeptMark }
 
-type KeptOne = { readonly home: TendyId; readonly seen: number; readonly mark: KeptMark }
+type HomeClaim = { readonly epoch: number; readonly by: string }
+
+type KeptOne = { readonly home: TendyId; readonly seen: number; readonly mark: KeptMark; readonly claim: HomeClaim; readonly seenClaim: HomeClaim }
+
+const UNCLAIMED: HomeClaim = { epoch: 0, by: "" }
+
+const claimOf = (stamp: Stamp): HomeClaim => ({ epoch: stamp.epoch, by: stamp.by })
 
 type KeptHomes = { readonly homes: readonly KeptOne[] }
 
@@ -567,7 +573,9 @@ const gaveOr = (before: KeptMark): KeptMark => (before.kind === "gave" ? before 
 
 const keptHomeCodec = struct<KeptHome>({ seen: whole, mark: keptMarkCodec })
 
-const keptHomesCodec = struct<KeptHomes>({ homes: list(struct<KeptOne>({ home: TendyId, seen: whole, mark: keptMarkCodec })) })
+const claimCodec = struct<HomeClaim>({ epoch: whole, by: text })
+
+const keptHomesCodec = struct<KeptHomes>({ homes: list(filledSince({ claim: UNCLAIMED, seenClaim: UNCLAIMED }, struct<KeptOne>({ home: TendyId, seen: whole, mark: keptMarkCodec, claim: claimCodec, seenClaim: claimCodec }))) })
 
 export const HOME_IN_A_TURN = "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."
 
@@ -1091,8 +1099,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const each = read === null ? null : decodeWith(keptHomesCodec, read)
     if (each?.kind === "decoded") return each.value.homes
     const one = read === null ? null : decodeWith(keptHomeCodec, read)
-    return one?.kind === "decoded" && hostedRoot !== null ? [{ home: hostedRoot, ...one.value }] : []
+    return one?.kind === "decoded" && hostedRoot !== null ? [{ home: hostedRoot, ...one.value, claim: UNCLAIMED, seenClaim: UNCLAIMED }] : []
   }
+
+  const keptOne = (home: TendyId): KeptOne => keptHomes().find((one) => one.home === home) ?? { home, seen: 0, mark: KEPT_RESTING, claim: UNCLAIMED, seenClaim: UNCLAIMED }
 
   const heldMark = (): KeptMark => keptHomes().find((one) => one.home === hostedRoot)?.mark ?? KEPT_RESTING
 
@@ -1113,22 +1123,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const homes = (): Homes => {
     const home = hostedHome()
-    const remembered = Object.fromEntries(keptHomes().filter((one) => one.home !== home?.id).map((one): [string, HomeHere] => [one.home, { kind: "none", seen: one.seen }]))
+    const remembered = Object.fromEntries(keptHomes().filter((one) => one.home !== home?.id).map((one): [string, HomeHere] => [one.home, { kind: "none", seen: { ...one.seenClaim, generation: one.seen } }]))
     if (home === null) return remembered
-    const kept = keptHomes().find((one) => one.home === home.id) ?? { home: home.id, seen: 0, mark: KEPT_RESTING }
-    return { ...remembered, [home.id]: { kind: "holds", generation: home.generation, seen: Math.max(kept.seen, home.generation), mark: markFrom(kept.mark) } }
+    const kept = keptOne(home.id)
+    const at = { ...kept.claim, generation: home.generation }
+    return { ...remembered, [home.id]: { kind: "holds", at, seen: highest({ ...kept.seenClaim, generation: kept.seen }, at), mark: markFrom(kept.mark) } }
   }
 
   const homeMoving = (): HomeMoving | null => {
     const home = hostedHome()
     const mark = heldMark()
     if (home === null || (mark.kind !== "moving" && mark.kind !== "chooses")) return null
-    return { tendy: home.id, mark: mark.kind, to: mark.to, generation: mark.generation, keys: mark.keys, record: { ...home, generation: mark.generation } as Json }
+    return { tendy: home.id, mark: mark.kind, to: mark.to, at: { ...keptOne(home.id).claim, generation: mark.generation }, keys: mark.keys, record: { ...home, generation: mark.generation } as Json }
   }
 
   const homeHeld = (): HomeHeld | null => {
     const home = hostedHome()
-    return home === null ? null : { tendy: home.id, generation: home.generation, record: home as Json }
+    return home === null ? null : { tendy: home.id, at: { ...keptOne(home.id).claim, generation: home.generation }, record: home as Json }
   }
 
   const homeStill = (tendy: TendyId): string | null => {
@@ -1148,7 +1159,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     homes: Object.keys(after).map((home): KeptOne => {
       const here = after[home]!
       const before = was.find((one) => one.home === home)?.mark ?? KEPT_RESTING
-      return { home: home as TendyId, seen: here.seen, mark: here.kind === "holds" ? markKept(here.mark, before, keys) : gaveOr(before) }
+      const mark = here.kind === "holds" ? markKept(here.mark, before, keys) : gaveOr(before)
+      return { home: home as TendyId, seen: here.seen.generation, mark, claim: claimOf(here.kind === "holds" ? here.at : here.seen), seenClaim: claimOf(here.seen) }
     }),
   })
 
@@ -1156,7 +1168,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const gone = hostedRoot === home.id ? keys().filter((key) => !taking.parts.has(key)) : []
     const held = after[home.id]
     await taking.placed()
-    const taken: Live = { ...home, machine, generation: held?.kind === "holds" ? held.generation : home.generation, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
+    const taken: Live = { ...home, machine, generation: held?.kind === "holds" ? held.at.generation : home.generation, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
     const ids = [...order.filter((id) => id !== home.id), home.id]
     await own.commit(() => new Map<PartKey, Json | null>([...gone.map((key) => [key, null] as const), ...taking.parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], [HOME, keptOf(after, was, keys)]]))
     records.set(home.id, taken)
@@ -1180,7 +1192,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const home = hostedHome()
     const kept = keptOf(after, was, keys)
     const held = home === null ? null : (after[home.id] ?? null)
-    const raised = home !== null && held?.kind === "holds" && held.generation !== home.generation ? { ...home, generation: held.generation } : null
+    const raised = home !== null && held?.kind === "holds" && held.at.generation !== home.generation ? { ...home, generation: held.at.generation } : null
     if (raised === null && JSON.stringify(kept) === JSON.stringify(writer.doc().part(HOME))) return false
     await own.commit(() => new Map<PartKey, Json | null>([[HOME, kept], ...(raised === null ? [] : [[keyOf(raised.id), raised] as const])]))
     if (raised !== null) records.set(raised.id, raised)
@@ -1259,7 +1271,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const homeStartedOn = async (home: TendyId, on: string): Promise<void> => {
-    const placed: KeptHomes = { homes: [...keptHomes().filter((one) => one.home !== home), { home, seen: 0, mark: { kind: "gave", to: on } }] }
+    const placed: KeptHomes = { homes: [...keptHomes().filter((one) => one.home !== home), { home, seen: 0, mark: { kind: "gave", to: on }, claim: UNCLAIMED, seenClaim: UNCLAIMED }] }
     await own.commit(() => new Map<PartKey, Json | null>([[HOME, placed]]))
   }
 
