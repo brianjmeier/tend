@@ -18,8 +18,6 @@ export const CREDENTIAL_FLAG = "--link-credential-on-input"
 
 const WHAT = "the start"
 
-export type Takes = "over" | "if-free"
-
 export type Started = Answer | { readonly kind: "left" }
 
 export const SILENT_MS = 5 * 60_000
@@ -36,10 +34,9 @@ const reasonOf = (fault: LinkFault): MachineReason => {
   return { kind: "deadline" }
 }
 
-export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, takes: Takes, clock: Clock, signal: AbortSignal): Promise<Started> => {
-  const state = stateOfDaemon(far.daemon)
-  if (takes === "if-free" && state.kind === "refused") return refused("invalid", state.why)
-  const ifFreeOf = takes === "if-free" && state.kind === "read" ? state.state : null
+type Said = { readonly kind: "said"; readonly line: string }
+
+const runStart = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, ifFreeOf: string | null, clock: Clock, signal: AbortSignal): Promise<Answer | Said> => {
   const began = clock.now()
   const ran = await pipe.run(machine, startScript(machine, far, credential, ifFreeOf), signal).catch((error: unknown) => {
     if (signal.aborted) return null
@@ -50,10 +47,21 @@ export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, 
     const fault: MachineFault = { id: machine, procedure: WHAT, reason: reasonOf(ran), waited: clock.now() - began }
     return refused({ kind: "machine", fault }, machineFaultWords(fault))
   }
-  const ranWell = ran.output.exit.kind === "code" && ran.output.exit.code === 0
-  if (ranWell && new TextDecoder().decode(ran.output.stdout).trim() === LEFT) return { kind: "left" }
-  if (ranWell) return done("started", machine)
+  if (ran.output.exit.kind === "code" && ran.output.exit.code === 0) return { kind: "said", line: new TextDecoder().decode(ran.output.stdout).trim() }
   return refused("invalid", `${machine} refused ${WHAT}: ${new TextDecoder().decode(ran.output.stderr).trim()}`)
+}
+
+export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, clock: Clock, signal: AbortSignal): Promise<Answer> => {
+  const ran = await runStart(pipe, machine, far, credential, null, clock, signal)
+  return ran.kind === "said" ? done("started", machine) : ran
+}
+
+export const lookFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, clock: Clock, signal: AbortSignal): Promise<Started> => {
+  const state = stateOfDaemon(far.daemon)
+  if (state.kind === "refused") return refused("invalid", state.why)
+  const ran = await runStart(pipe, machine, far, credential, state.state, clock, signal)
+  if (ran.kind !== "said") return ran
+  return ran.line === LEFT ? { kind: "left" } : done("started", machine)
 }
 
 type Waited = "up" | "late" | "stopped"
@@ -85,70 +93,52 @@ const until = (link: Watched, timers: Timers, waitMs: number | null, signal: Abo
     }
   })
 
-export type Starts = { start(takes: Takes, signal: AbortSignal): Promise<Started>; starting(): boolean }
+export type Starts = { start(signal: AbortSignal): Promise<Answer>; look(signal: AbortSignal): Promise<Started>; starting(): boolean }
 
-type StartKind = "first start" | "again" | "look" | "replace"
+export type Watch = { readonly kind: "waiting" } | { readonly kind: "started" } | { readonly kind: "alive"; readonly since: number; readonly last: number }
 
-const startKindOf = (first: boolean, ours: boolean): StartKind => {
-  if (first) return "first start"
-  if (!ours) return "again"
-  return "look"
+export type Decision = "start" | "look" | "replace" | "nothing"
+
+export type Event = { readonly kind: "due"; readonly starting: boolean } | { readonly kind: "connected" } | { readonly kind: "answered"; readonly decision: Decision; readonly answer: Started["kind"] }
+
+export type Stepped = { readonly watch: Watch; readonly decision: Decision }
+
+export const LOOKS_APART_MS = 2 * START_PATIENCE_MS
+
+const STARTED: Watch = { kind: "started" }
+
+const nothing = (watch: Watch): Stepped => ({ watch, decision: "nothing" })
+
+export const next = (watch: Watch, event: Event, now: number): Stepped => {
+  if (event.kind === "connected") return nothing(STARTED)
+  if (event.kind === "due" && event.starting) return nothing(watch)
+  if (event.kind === "due") return { watch, decision: watch.kind === "waiting" ? "start" : "look" }
+  if (event.answer === "done") return nothing(STARTED)
+  if (event.answer !== "left") return nothing(event.decision === "look" ? STARTED : watch)
+  const since = watch.kind === "alive" && now - watch.last < LOOKS_APART_MS ? watch.since : now
+  return { watch: { kind: "alive", since, last: now }, decision: now - since >= SILENT_MS ? "replace" : "nothing" }
 }
 
-const LOOKS_APART_MS = 2 * START_PATIENCE_MS
-
-type Alive = { readonly since: number; readonly last: number }
-
-const aliveAt = (alive: Alive | null, now: number): Alive => (alive !== null && now - alive.last < LOOKS_APART_MS ? { since: alive.since, last: now } : { since: now, last: now })
-
-const seconds = (ms: number): number => Math.round(ms / 1_000)
-
-const startEntry = (machine: MachineId, kind: StartKind, downMs: number, aliveForMs: number, state: LinkState): Entry => {
-  const why = "why" in state ? `; ${state.why}` : ""
-  const entry = (words: string): Entry => ({ kind: "link", reason: kind, subject: machine, words })
-  if (kind === "first start") return entry(`Home starts the daemon on ${machine}, as the machine you sit at links it`)
-  if (kind === "again") return entry(`Home starts the daemon on ${machine} again, as its link has not been connected for ${seconds(downMs)} s${why}`)
-  if (kind === "look") return entry(`Home starts the daemon on ${machine} if none runs there, as its link has not been connected for ${seconds(downMs)} s${why}`)
-  return entry(`Home starts the daemon on ${machine} in place of the one there, as its looks have found it alive and not answering for ${seconds(aliveForMs)} s and its link has stayed down since${why}`)
-}
-
-const refusedWhat = (machine: MachineId, kind: StartKind): string => (kind === "look" ? `Home's look at whether a daemon runs on ${machine} did not come back, and no daemon that was running there was stopped` : `the daemon on ${machine} did not start`)
+const SAID: Record<Exclude<Decision, "nothing">, string> = { start: "start", look: "start if free, link down", replace: `replace, alive ${SILENT_MS / 60_000} min with no link` }
 
 export const keepStarted = async (machine: MachineId, link: Watched, starts: Starts, parked: Parking, clock: Clock, log: (entry: Entry) => void, report: Report, signal: AbortSignal): Promise<void> => {
-  let first = true
-  let ours = false
-  let downSince = clock.now()
-  let alive: Alive | null = null
-  const start = async (kind: StartKind, aliveForMs: number): Promise<Started> => {
-    log(startEntry(machine, kind, clock.now() - downSince, aliveForMs, link.state()))
-    const started = await starts.start(kind === "look" ? "if-free" : "over", signal)
-    if (started.kind === "done") {
-      ours = true
-      downSince = clock.now()
-      alive = null
-    }
-    if (started.kind === "refused" && !signal.aborted) report(refusedWhat(machine, kind), new Error(started.refusal.why))
-    return started
+  let watch: Watch = { kind: "waiting" }
+  const step = async (event: Event): Promise<void> => {
+    const { watch: stepped, decision } = next(watch, event, clock.now())
+    watch = stepped
+    if (decision === "nothing") return
+    log({ kind: "link", reason: decision, subject: machine, words: `${machine}: ${SAID[decision]}` })
+    const answer = decision === "look" ? await starts.look(signal) : await starts.start(signal)
+    if (answer.kind === "refused" && !signal.aborted) report(`${machine}: ${SAID[decision]} refused`, new Error(answer.refusal.why))
+    await step({ kind: "answered", decision, answer: answer.kind })
   }
   while (!signal.aborted) {
     if (parked.parked()) await parked.until(signal).catch(() => undefined)
-    else if (!starts.starting()) {
-      const kind = startKindOf(first, ours)
-      first = false
-      const started = await start(kind, 0)
-      if (started.kind === "left") {
-        const seen = aliveAt(alive, clock.now())
-        alive = seen
-        log({ kind: "link", reason: "left running", subject: machine, words: `the daemon on ${machine} is alive and not answering, and was left running` })
-        if (seen.last - seen.since >= SILENT_MS) await start("replace", seen.last - seen.since)
-      }
-    }
+    else await step({ kind: "due", starting: starts.starting() })
     let waited = await until(link, clock, START_PATIENCE_MS, signal, connected)
     while (waited === "up") {
-      ours = true
-      alive = null
+      watch = next(watch, { kind: "connected" }, clock.now()).watch
       const left = await until(link, clock, null, signal, notConnected)
-      downSince = clock.now()
       waited = left === "up" ? await until(link, clock, PING_WAIT_MS, signal, connected) : left
     }
   }

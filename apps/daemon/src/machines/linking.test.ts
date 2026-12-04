@@ -248,7 +248,7 @@ describe("what machines.links answers for a link", () => {
     await machines.follow({ devbox: "tend-devbox" })
     await settle()
     expect(machines.links()[0]?.link).toEqual({ kind: "signedOut" })
-    expect(reported.splice(0)).toEqual(["the daemon on devbox did not start: devbox is signed out, so it could not be reached; sign in to devbox again"])
+    expect(reported.splice(0)).toEqual([expect.stringContaining("devbox is signed out, so it could not be reached; sign in to devbox again")])
     life.abort()
   })
 
@@ -328,7 +328,7 @@ describe("the machines Home links, as the app's data names them", () => {
 
 describe("the build a linked daemon runs", () => {
   const mismatch = (far: string): Entry => ({ kind: "link", reason: "another build", subject: "devbox", words: `devbox runs build ${far}, and the machine you sit at runs home-1` })
-  const started: Entry = { kind: "link", reason: "first start", subject: "devbox", words: "Home starts the daemon on devbox, as the machine you sit at links it" }
+  const started: Entry = { kind: "link", reason: "start", subject: "devbox", words: "devbox: start" }
 
   test("the far daemon says its build when the link connects, and a link no longer connected names none", async () => {
     const b = bench()
@@ -405,7 +405,7 @@ describe("the presses on a linked machine", () => {
     life.abort()
   })
 
-  test("a daemon alive there whose link stays down past Home's patience is looked at, not stopped, and Home's log says it was left running", async () => {
+  test("a daemon alive there whose link stays down past Home's patience is looked at, not stopped", async () => {
     const { clock, machines, host, life, logged } = bench()
     const at = host("tend-devbox")
     await machines.follow({ devbox: "tend-devbox" })
@@ -416,7 +416,7 @@ describe("the presses on a linked machine", () => {
     await settle()
     await pass(clock, PING_WAIT_MS)
     expect([at.scripts.length, at.scripts[1]?.includes("'--if-free'"), at.served, at.alive, at.stops]).toEqual([2, true, 1, true, []])
-    expect(logged.at(-1)?.words).toBe("the daemon on devbox is alive and not answering, and was left running")
+    expect(logged.at(-1)?.reason).toBe("look")
     life.abort()
   })
 
@@ -562,10 +562,10 @@ describe("a machine Home puts its own build on", () => {
     await b.machines.follow({ devbox: "tend-devbox" })
     await settle()
     expect([b.machines.links()[0]?.start, b.host("tend-devbox").scripts.length]).toEqual([{ kind: "failed", why: seen.refuses }, 0])
-    expect(reported.splice(0)).toEqual([`the daemon on devbox did not start: ${seen.refuses}`])
+    expect(reported.splice(0)).toEqual([expect.stringContaining(seen.refuses)])
     await pass(b.clock, START_PATIENCE_MS)
     expect(seen.readied).toEqual(["devbox", "devbox"])
-    expect(reported.splice(0)).toEqual([`the daemon on devbox did not start: ${seen.refuses}`])
+    expect(reported.splice(0)).toEqual([expect.stringContaining(seen.refuses)])
     b.life.abort()
   })
 

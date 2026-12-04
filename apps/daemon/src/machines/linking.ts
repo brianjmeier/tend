@@ -10,7 +10,7 @@ import { linksServing } from "./index"
 import type { Listings } from "./listings"
 import { readLinked } from "./linked"
 import { press, wireLink } from "./press"
-import { keepStarted, startFar, type FarCommand, type Started, type Takes } from "./start"
+import { keepStarted, lookFar, startFar, type FarCommand, type Started } from "./start"
 import { parkedPipe, parking, stateOfDaemon, stopFar, type Parking, type Stopping, type StopHow } from "./stop"
 import { TAKE_OVER_MS } from "./take-over"
 
@@ -84,7 +84,8 @@ type Kept = {
   readonly link: Link
   readonly keeping: AbortController
   readonly parked: Parking
-  start(takes: Takes, signal: AbortSignal): Promise<Started>
+  start(signal: AbortSignal): Promise<Answer>
+  look(signal: AbortSignal): Promise<Started>
   stop(how: StopHow): Promise<Answer>
   mark(stopped: boolean): Promise<void>
   starting: boolean
@@ -100,15 +101,10 @@ const TEND: Hand = { kind: "tend" }
 
 const STOPS: readonly MachineVerb[] = ["stop", "start", "restart", "forceStop"]
 
-const startOver = async (machine: MachineId, one: Kept, signal: AbortSignal): Promise<Answer> => {
-  const started = await one.start("over", signal)
-  return started.kind === "left" ? refused("invalid", `${machine}'s daemon is alive and was left running`) : started
-}
-
 const startAgain = async (machine: MachineId, one: Kept): Promise<Answer> => {
   if (one.starting) return refused("invalid", `${machine}'s daemon is being started already`)
   await one.mark(false)
-  return startOver(machine, one, one.keeping.signal)
+  return one.start(one.keeping.signal)
 }
 
 const pressOn = (machine: MachineId, verb: MachineVerb, one: Kept): Promise<Answer> => {
@@ -119,7 +115,7 @@ const pressOn = (machine: MachineId, verb: MachineVerb, one: Kept): Promise<Answ
   if (verb === "start") return stopped ? startAgain(machine, one) : Promise.resolve(refused("invalid", `${machine}'s daemon was not stopped: Restart starts it again`))
   if (verb === "restart" && stopped) return startAgain(machine, one)
   if (verb === "reconnect" && stopped) return Promise.resolve(refused("invalid", `${machine} is stopped, so its link is not dialled: Start starts it`))
-  return press(verb, { machine, link: one.link, starting: one.starting, restart: () => startOver(machine, one, one.keeping.signal) })
+  return press(verb, { machine, link: one.link, starting: one.starting, restart: () => one.start(one.keeping.signal) })
 }
 
 export const linking = (options: LinkingOptions): Linking => {
@@ -157,6 +153,24 @@ export const linking = (options: LinkingOptions): Linking => {
     const handOwn = (): void => {
       void reached.handOwn(signal).catch((error: unknown) => report(`putting your folder on ${machine} failed`, error))
     }
+    const begun = async <A extends Started>(by: AbortSignal, run: (far: FarCommand) => Promise<A>): Promise<A | Answer> => {
+      one.starting = true
+      try {
+        doing({ kind: "asking" })
+        const ready = await reached.ready(doing, by)
+        if (ready.kind === "refused") {
+          doing({ kind: "failed", why: ready.why })
+          return refused("invalid", ready.why)
+        }
+        doing({ kind: "starting" })
+        const answer = await run(ready.far)
+        doing(answer.kind === "refused" ? { kind: "failed", why: answer.refusal.why } : { kind: "steady" })
+        if (answer.kind === "done") added.redial()
+        return answer
+      } finally {
+        one.starting = false
+      }
+    }
     const one: Kept = {
       alias,
       link: added,
@@ -187,24 +201,8 @@ export const linking = (options: LinkingOptions): Linking => {
       build: null,
       doing: { kind: "steady" },
       replacedFrom: null,
-      start: async (takes, by) => {
-        one.starting = true
-        try {
-          doing({ kind: "asking" })
-          const ready = await reached.ready(doing, by)
-          if (ready.kind === "refused") {
-            doing({ kind: "failed", why: ready.why })
-            return refused("invalid", ready.why)
-          }
-          doing({ kind: "starting" })
-          const answer = await startFar(pipe, machine, ready.far, credential, takes, world.clock, by)
-          doing(answer.kind === "refused" ? { kind: "failed", why: answer.refusal.why } : { kind: "steady" })
-          if (answer.kind === "done") added.redial()
-          return answer
-        } finally {
-          one.starting = false
-        }
-      },
+      start: (by) => begun(by, (far) => startFar(pipe, machine, far, credential, world.clock, by)),
+      look: (by) => begun(by, (far) => lookFar(pipe, machine, far, credential, world.clock, by)),
     }
     const doing = (start: MachineStart): void => {
       one.doing = start
@@ -216,7 +214,7 @@ export const linking = (options: LinkingOptions): Linking => {
         return
       }
       one.replacedFrom = other
-      void startOver(machine, one, signal).then((answer) => {
+      void one.start(signal).then((answer) => {
         if (answer.kind === "refused" && !signal.aborted) report(`the build of the machine you sit at was not put in place of another on ${machine}`, new Error(answer.refusal.why))
       }, (error: unknown) => report(`putting the build of the machine you sit at in place of another on ${machine} failed`, error))
     }
@@ -256,7 +254,7 @@ export const linking = (options: LinkingOptions): Linking => {
     }, signal)
     kept.set(machine, one)
     listings.follow(machine, added, signal)
-    void keepStarted(machine, added, { start: one.start, starting: () => one.starting }, parked, world.clock, log, report, signal).catch((error: unknown) => report(`keeping the daemon on ${machine} started failed`, error))
+    void keepStarted(machine, added, { start: one.start, look: one.look, starting: () => one.starting }, parked, world.clock, log, report, signal).catch((error: unknown) => report(`keeping the daemon on ${machine} started failed`, error))
   }
 
   const followNow = async (value: Json): Promise<Answer> => {
