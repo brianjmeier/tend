@@ -259,7 +259,7 @@ const usePicksOn = (client: Client, home: Tendy | null, step: Step): Picks => {
   return picks
 }
 
-export function FirstPage({ client, data, now, every, onStarting, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly every: Every; readonly onStarting: (starting: boolean) => void; readonly onOpen: () => void }) {
+export function FirstPage({ client, data, now, every, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly every: Every; readonly onOpen: () => void }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [pressed, setPressed] = useState<Pressed>(READY)
   const [step, setStep] = useState<Step>("programs")
@@ -287,13 +287,7 @@ export function FirstPage({ client, data, now, every, onStarting, onOpen }: { re
     if (shown.kind !== "place") return
     const { press: chosenPress } = shown
     if (chosenPress.kind === "connect") void acted(() => linkedNow((linked) => linkedWith(linked, chosenPress.host)))
-    if (chosenPress.kind === "start")
-      void acted(async () => {
-        onStarting(true)
-        const why = noticeOf(await client.call("tendies.startHome", { machine: chosenPress.machine }))
-        if (why !== null) onStarting(false)
-        return why
-      })
+    if (chosenPress.kind === "start") void acted(async () => noticeOf(await client.call("tendies.startHome", { machine: chosenPress.machine })))
   }
 
   const letGo = (machine: string): void => {

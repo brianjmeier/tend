@@ -1358,7 +1358,10 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     const LOFT_EMPTY = { kind: "connected", machine: "the loft" } as const
-    const homeBack = (): Data => ({ ...fixture(), machines: [{ kind: "here", machine: "local" }, LOFT_EMPTY] })
+    const HOME_SHOWN = fixture().tendies.find((one) => one.parent === null)!.id
+    const homeShown = (away: TendyId): Data => ({ ...fixture(), machines: [{ kind: "here", machine: "local" }, LOFT_EMPTY], homesAway: [{ home: away, to: { kind: "machine", machine: "the loft" }, newHome: { kind: "runs", machine: "local" } }] })
+    const homeBack = (): Data => homeShown(HOME_SHOWN)
+    const homeNew = (): Data => homeShown(FERN_AWAY)
 
     test("with the machine Home was moved to connected and holding none, the press says it starts a new, empty Home, with no caption, and leads to where Home should run", async () => {
       mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: LINKS_READ })
@@ -1394,7 +1397,7 @@ describe("the garden shell on the daemon's data", () => {
       await act(async () => void fireEvent.click(anew))
       await question()
       await act(async () => void fireEvent.click(mainPress()))
-      await act(async () => client.show(homeBack()))
+      await act(async () => client.show(homeNew()))
       expect(await programsQuestion()).toBeDefined()
     })
 
