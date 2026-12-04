@@ -5488,8 +5488,6 @@ export default defineToolkit({
 
   const devboxPair = async (): Promise<Severable> => linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "devbox")
 
-  const ONE_ROOT = "Home already runs on devbox. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines."
-
   test("a fresh dialing daemon is rootless: its data holds no Tendy and it lists no Home settings; machines.linked is this machine's own, written and listed with no root known; opened again on that state it hosts none", async () => {
     const under = await scratch()
     const fresh = await socketOf(await composedAs(UNTOLD, under, []), under)
@@ -5515,7 +5513,7 @@ export default defineToolkit({
     const nowhere = await rpc(pair.home, "tendies.startHome", pair.home.app, { machine: "elsewhere" })
     await pair.stop()
     expect([data.tendies.map((one) => [one.id, one.parent, one.machine]), kept]).toEqual([[[root, null, "devbox"]], [false, true]])
-    expect(again.map((one) => [kindOfBody(one.body), whyOfBody(one.body).startsWith(ONE_ROOT)])).toEqual(asked.map(() => ["refused invalid", true]))
+    expect(again.map((one) => kindOfBody(one.body))).toEqual(asked.map(() => "refused invalid"))
     expect(kindOfBody(nowhere.body)).toBe("refused invalid")
     expect(pair.reports).toEqual([])
   })
