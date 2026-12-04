@@ -140,11 +140,13 @@ describe("spawn resolution", () => {
     expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
   })
 
-  test("a key tag is a credential kept by its name, never a key", async () => {
+  test("a key tag is a credential kept by its name, never a key, and a mark keeps whether its end is known or guessed", async () => {
     const { models, writer } = await bench(standard())
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
-    expect(writer().doc().part(writer().doc().keys().find((key) => key.endsWith("marks"))!)).toEqual([
-      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", reason: null },
+    await models().mark({ program: PI, credential: tag("three") }, spentAt(null))
+    expect(writer().doc().part(partKey(["models", "marks"]))).toEqual([
+      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "known", reason: null },
+      { account: { program: "pi", credential: { kind: "tag", name: "three" } }, window: "five_hour", until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null },
     ])
   })
 
