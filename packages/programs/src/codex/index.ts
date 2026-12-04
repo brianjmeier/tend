@@ -53,9 +53,10 @@ const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opene
   const config = got(who, "read its configuration", await rpc.request("config/read", { cwd: CONFIG_CWD }).answered)
   if (config.kind === "refused") return missing(`${who} could not read its configuration, so Tend did not start a thread that would replace your developer instructions: ${config.why}`)
   if (config.kind !== "got") return config
-  const loose = looser(fieldsOf(config.result.config))
+  const configuration = fieldsOf(config.result.config)
+  const loose = looser(configuration)
   if (loose !== null) return missing(`${who} runs looser than Tend's gate, so Tend did not start it: ${loose}`)
-  const configured = fieldsOf(config.result.config).developer_instructions
+  const configured = configuration.developer_instructions
   const ask = threadAsk(plan, instructions(plan, server, typeof configured === "string" ? configured : null))
   const resuming = plan.resume?.kind === "continue" ? plan.resume.token : null
   const thread = got(who, resuming === null ? "open a conversation" : `resume its thread ${resuming}`, await rpc.request(ask.method, ask.params).answered)

@@ -165,7 +165,7 @@ describe("Codex launched through the world", () => {
     const plans = [plan({}), plan({ resume: { kind: "continue", token: resumeToken("thr_earlier") } }), plan({ programTools: "none" }), plan({ skills: [] }), plan({ route: { ...route("high"), credential: { kind: "home", name: CredentialName.spelled("work") } } })]
     for (const each of plans) {
       const args = (await launched(each)).args
-      expect([each, GUARD_ARGS.every((arg, at) => at % 2 === 0 ? arg === "-c" : args.includes(arg))]).toEqual([each, true])
+      expect([each, args.slice(-GUARD_ARGS.length)]).toEqual([each, GUARD_ARGS])
       expect(args).not.toContain('approval_policy="untrusted"')
     }
   })
@@ -218,7 +218,7 @@ describe("Codex launched through the world", () => {
     const gate = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" }
     for (const resume of [null, { kind: "continue", token: resumeToken("thr_earlier") }] as const) {
       const params = (await launched(plan({ resume }))).talk.sent.at(-1)?.params as Fields
-      expect([resume, params.approvalPolicy, params.approvalsReviewer, params.sandbox]).toEqual([resume, ...Object.values(gate)])
+      expect([resume, params]).toMatchObject([resume, gate])
     }
   })
 

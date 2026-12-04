@@ -3,6 +3,7 @@ import { renderGuidance, type HomeKind, type Hook, type LaunchPlan, type LaunchR
 import type { Home } from "../home"
 import { onDaemon, type Daemon, type Vars } from "../environment"
 import { invalid, missing, placesRefusal } from "../launch-refusals"
+import type { Fields } from "../fields"
 
 export const HOME: HomeKind = {
   variable: "CODEX_HOME",
@@ -21,11 +22,11 @@ export const TAKES: Takes = { kind: "home", home: HOME }
 
 export const APP_SERVER = "app-server"
 
-export const GATED = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" } as const
+const GATED = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" } as const
 
-export const GUARD = { approval_policy: "on-request", approvals_reviewer: "user", sandbox_mode: "read-only" } as const
+const GUARD = { approval_policy: "on-request", approvals_reviewer: "user", sandbox_mode: "read-only" } as const
 
-export const looser = (config: { readonly [key: string]: unknown }): string | null => {
+export const looser = (config: Fields): string | null => {
   const loose = Object.entries(GUARD).filter(([key, wanted]) => config[key] !== wanted)
   return loose.length === 0 ? null : loose.map(([key, wanted]) => `${key} is ${JSON.stringify(config[key] ?? null)}, not ${JSON.stringify(wanted)}`).join("; ")
 }
@@ -45,9 +46,8 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
 
 export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] => {
   const key = `mcp_servers.${server}`
-  const reach: readonly (readonly [string, unknown])[] = [["command", plan.mcp.command], ["args", plan.mcp.args], ["env_vars", Object.keys(plan.mcp.env)]]
-  const guard = Object.entries(GUARD).flatMap(([field, value]) => ["-c", `${field}=${JSON.stringify(value)}`])
-  return [APP_SERVER, ...reach.flatMap(([field, value]) => ["-c", `${key}.${field}=${JSON.stringify(value)}`]), ...guard]
+  const set: readonly (readonly [string, unknown])[] = [[`${key}.command`, plan.mcp.command], [`${key}.args`, plan.mcp.args], [`${key}.env_vars`, Object.keys(plan.mcp.env)], ...Object.entries(GUARD)]
+  return [APP_SERVER, ...set.flatMap(([field, value]) => ["-c", `${field}=${JSON.stringify(value)}`])]
 }
 
 const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variable, home.path]])
@@ -86,7 +86,7 @@ export const instructions = (plan: LaunchPlan, server: string, configured: strin
 export type ThreadAsk = { readonly method: "thread/start" | "thread/resume"; readonly params: { readonly [key: string]: unknown } }
 
 export const threadAsk = (plan: LaunchPlan, developerInstructions: string): ThreadAsk => {
-  const params = plan.route.model === null ? { ...GATED, developerInstructions } : { ...GATED, developerInstructions, model: plan.route.model }
+  const params = { ...GATED, developerInstructions, ...(plan.route.model === null ? {} : { model: plan.route.model }) }
   return plan.resume?.kind === "continue" ? { method: "thread/resume", params: { threadId: plan.resume.token, ...params } } : { method: "thread/start", params }
 }
 

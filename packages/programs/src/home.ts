@@ -73,11 +73,11 @@ const mergedIn = async (files: Files, merged: Merged, from: string, home: string
   const path = `${home}/${merged.file}`
   const own = await objectAt(files, path)
   if (own.kind === "unread") return own.why
-  const next = { ...own.value }
-  for (const [key, values] of carried) {
-    const ownValues = own.value?.[key]
-    next[key] = { ...(isRecord(ownValues) ? ownValues : {}), ...values }
+  const recordAt = (key: string): Record<string, unknown> => {
+    const values = own.value?.[key]
+    return isRecord(values) ? values : {}
   }
+  const next = { ...own.value, ...Object.fromEntries(carried.map(([key, values]) => [key, { ...recordAt(key), ...values }])) }
   if (JSON.stringify(next) !== JSON.stringify(own.value)) await files.writePrivate(path, new TextEncoder().encode(JSON.stringify(next, null, 2)))
   return null
 }
@@ -98,7 +98,7 @@ export const prepareHome = async (kind: HomeKind, program: ProgramName, credenti
     await world.files.createDirAll(path)
     for (const name of kind.threads) await keptOnce(world.files, path, primary, name, world.clock.now())
     const held = new Set((await world.files.list(path)).map(nameOf))
-    const shared = (await listed(world, primary)).filter((entry) => sharedTakes(kind.unshared, nameOf(entry)) && !held.has(nameOf(entry)))
+    const shared = (await listed(world, primary)).filter((entry) => !held.has(nameOf(entry)) && sharedTakes(kind.unshared, nameOf(entry)))
     for (const entry of shared) await world.files.symlink(entry, `${path}/${nameOf(entry)}`)
     const unread = kind.merged === null ? null : await mergedIn(world.files, kind.merged, named ?? personal ?? primary, path)
     if (unread !== null) return { kind: "invalid", why: unread }

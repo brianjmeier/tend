@@ -27,11 +27,13 @@ type Reach = { readonly server: string; readonly command: string; readonly args:
 
 const PERSONS: Fields = { approval_policy: "on-request", approvals_reviewer: "auto_review", sandbox_mode: "workspace-write", model: "stand-in-large", model_reasoning_effort: "high", developer_instructions: "Keep answers short." }
 
-const overridden: Record<string, unknown> = {}
+const GUARDED = ["approval_policy", "approvals_reviewer", "sandbox_mode"]
 
-const configOf = (args: readonly string[]): Reach | null => {
+type Started = { readonly reach: Reach | null; readonly config: Fields }
+
+const configOf = (args: readonly string[]): Started => {
   if (args[0] !== APP_SERVER) refuse(`the first argument is ${APP_SERVER}`)
-  if (args.length === 1) return null
+  if (args.length === 1) return { reach: null, config: PERSONS }
   const set = new Map<string, unknown>()
   for (let at = 1; at < args.length; at += 2) {
     const value = args[at + 1]
@@ -41,9 +43,8 @@ const configOf = (args: readonly string[]): Reach | null => {
     set.set(value!.slice(0, equals), JSON.parse(value!.slice(equals + 1)))
   }
   if (set.get("approval_policy") === "untrusted") refuse('approval_policy = "untrusted" is no longer supported; remove this setting')
-  for (const key of Object.keys(PERSONS)) if (set.has(key)) overridden[key] = set.get(key)
   const servers = new Set([...set.keys()].flatMap((key) => SERVER.exec(key)?.[1] ?? []))
-  const strays = [...set.keys()].filter((key) => SERVER.exec(key) === null && !Object.hasOwn(PERSONS, key))
+  const strays = [...set.keys()].filter((key) => SERVER.exec(key) === null && !GUARDED.includes(key))
   if (strays.length > 0) refuse(`Codex is not set ${strays.join(", ")} here`)
   if (servers.size !== 1) refuse(`one MCP server is named, not ${servers.size}`)
   const [server] = [...servers]
@@ -51,7 +52,8 @@ const configOf = (args: readonly string[]): Reach | null => {
   const reachArgs = set.get(`mcp_servers.${server}.args`)
   const envVars = set.get(`mcp_servers.${server}.env_vars`)
   if (typeof command !== "string" || !Array.isArray(reachArgs) || !Array.isArray(envVars)) refuse("the MCP server needs its command, args and env_vars")
-  return { server: server!, command: command as string, args: (reachArgs as unknown[]).map(String), envVars: (envVars as unknown[]).map(String) }
+  const reach = { server: server!, command: command as string, args: (reachArgs as unknown[]).map(String), envVars: (envVars as unknown[]).map(String) }
+  return { reach, config: { ...PERSONS, ...Object.fromEntries(GUARDED.flatMap((key) => (set.has(key) ? [[key, set.get(key)]] : []))) } }
 }
 
 
@@ -61,7 +63,7 @@ const connect = (reach: Reach): Promise<Server | null> =>
 const keptPath = (thread: string): string => `${KEPT}/${thread}`
 
 const main = async (): Promise<void> => {
-  const reach = configOf(process.argv.slice(2))
+  const { reach, config } = configOf(process.argv.slice(2))
   const asked = new Map<number, (answer: Fields) => void>()
   let asks = 0
   let initialized = false
@@ -219,7 +221,7 @@ const main = async (): Promise<void> => {
     }
     if (method === "config/read") {
       if (params.cwd !== ".") return fault(id, `config/read is asked for ".", not ${JSON.stringify(params.cwd)}`)
-      return answer(id, { config: { ...PERSONS, ...overridden } })
+      return answer(id, { config })
     }
     if (method === "model/list") {
       const page = params.cursor === "p2" ? { data: MODELS.slice(2), nextCursor: null } : { data: MODELS.slice(0, 2), nextCursor: "p2" }
