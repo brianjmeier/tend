@@ -36,7 +36,7 @@ const refusedListed = defineToolkit({
 const roleOn = (id: string, tools: readonly string[], board: string) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.component"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -88,7 +88,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "note", "page", "remove", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads", "unnote"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
   })
 })
 
@@ -272,12 +272,12 @@ describe("board.draw", () => {
   })
 
   test("the tools that draw and propose say the rule: what you draw is this garden's, look for a kept component or a tool that draws first, and keeping one is the person's to ask for", () => {
-    const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says)
+    const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says)
     expect(says.every((words) => words.includes("What you draw is this garden's.") && words.includes("look for a kept component or a tool that draws it") && words.includes("keeping one is the person's to ask for"))).toBe(true)
   })
 })
 
-describe("board.add, board.show, board.move and board.remove", () => {
+describe("board.add, board.show and board.move", () => {
   test("move to the top, full width, is one call and one proposal that pushes every region it lands on down, and its words say so", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
@@ -394,14 +394,12 @@ describe("board.add, board.show, board.move and board.remove", () => {
     expect([[board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes(placed.replace("; and a region must overlap none already there", tool === board.tools.move ? "" : "; and a region must overlap none already there"))), ["needs-you shows garden.asks", "bound-list shows a source a toolkit publishes", "drawn shows garden.drawing", "gardens shows garden.tendies"].map((words) => add.includes(words)), ["holds shows garden.holds", "conversation shows garden.conversation", "tendies shows garden.tendies"].map((words) => add.includes(words)), [board.tools.page, board.tools.scripted].map((tool) => tool.says.includes("as its canvas is"))]).toEqual([[true, true, true], [true, true, true, true], [false, false, false], [false, false]])
   })
 
-  test("move proposes a region's new area, and remove proposes taking a region off", async () => {
+  test("move proposes a region's new area", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
     const moved = await drawer.call("board.move", { region: "asks", ...AREA })
-    const removed = await drawer.call("board.remove", { region: "conversation" })
     const edits = g.board(tendyOf(drawer.caller.who)).proposals.map((one) => one.edit)
-    expect([kindOf(moved), kindOf(removed)]).toEqual(["done", "done"])
-    expect(edits).toEqual([{ kind: "move", region: "asks", area: AREA, displaced: [] }, { kind: "remove", region: "conversation" }])
+    expect([kindOf(moved), edits]).toEqual(["done", [{ kind: "move", region: "asks", area: AREA, displaced: [] }]])
   })
 
   test("a bad area, an unknown component, missing parameters and a parameter named twice are refused in words, and nothing waits", async () => {
@@ -626,9 +624,9 @@ describe("board.component", () => {
     expect([regionsOf(peer), whyOf(nobody)]).toEqual([g.board(tendyOf(blind.caller.who)).template.regions, "no Tendy you can see is called nobody-here: name one as garden.peers lists it, or yourself"] as never)
   })
 
-  test("its words make it the call that reads a board's regions and their areas, and add, show, move and remove send a Tendy there first", () => {
+  test("its words make it the call that reads a board's regions and their areas, and add, show and move send a Tendy there first", () => {
     const first = "Read your board's regions and their areas first with board.component, naming yourself: never guess a region's name."
-    expect([board.tools.component.says.startsWith("Answers the regions of a board, each with its area, as it shows now: call it naming yourself before you propose a change to your own board."), [board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes(first))]).toEqual([true, [true, true, true, true]])
+    expect([board.tools.component.says.startsWith("Answers the regions of a board, each with its area, as it shows now: call it naming yourself before you propose a change to your own board."), [board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes(first))]).toEqual([true, [true, true, true]])
   })
 
   test("writes one region to a line, a source with its parameters and a component with its own", () => {
@@ -653,7 +651,6 @@ describe("admission", () => {
       ["board.resolve", { thread: "th-1" }],
       ["board.reopen", { thread: "th-1" }],
       ["board.threads", {}],
-      ["board.remove", { region: "asks" }],
     ]
     for (const [call, input] of inputs) {
       expect(await blind.call(call, input)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `blind does not pick ${call}` } })

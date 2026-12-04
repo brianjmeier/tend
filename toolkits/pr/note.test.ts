@@ -17,7 +17,7 @@ const tendyOf = (hand: Hand): TendyId => {
 const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
 
 test("a Fixer's note stands on its pull-request board, in its talk before its canvas, and the kit draws it with no problems", async () => {
-  const fixer = defineRole({ id: "fixer", tools: ["board.note", "board.unnote"], listens: [], skills: [], settings: [], secrets: [], board: "pr.pull-request", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const fixer = defineRole({ id: "fixer", tools: ["board.note", "board.erase"], listens: [], skills: [], settings: [], secrets: [], board: "pr.pull-request", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const g = gardenDescribedBy({ toolkits: [github, pr, board, databases], roles: [fixer] }, KIT_DESCRIBER)
   const worn = g.wear("fixer")
   const noted = await worn.call("board.note", { name: "pr-482-reads", title: "What pull request 482 does", markdown: "", parts: GRAPH })

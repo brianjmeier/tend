@@ -77,7 +77,7 @@ const PICKS = [
   "pr.close",
   "pr.requestReview",
   "board.note",
-  "board.unnote",
+  "board.erase",
   "pr.keepRules",
   "pr.train",
   "pr.trainAdd",
@@ -100,7 +100,6 @@ const NOT_PICKED = [
   "board.add",
   "board.show",
   "board.move",
-  "board.remove",
 ]
 
 const registry = async (): Promise<Registry> => {

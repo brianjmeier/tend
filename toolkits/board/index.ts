@@ -224,12 +224,6 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => tend.note(input.name, input.title, input.markdown, input.parts),
     },
-    unnote: {
-      says: "Takes a note of yours off your own board, its card and its place, by the name you gave it in board.note: take a note off when the work it was for is done. Nothing waits on the person.",
-      input: { name: "string" },
-      onlyReads: false,
-      call: async (tend, input) => tend.unnote(input.name),
-    },
     description: {
       says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none.",
       input: {},
@@ -266,12 +260,6 @@ export default defineToolkit({
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
-    },
-    remove: {
-      says: `Proposes taking a region off your board. ${READ_FIRST} The person keeps or drops it. ${LASTING} ${RULE}`,
-      input: { region: "string" },
-      onlyReads: false,
-      call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),
     },
     sources: {
       says: "Answers every source a board can show that a toolkit publishes: its name, its toolkit's name, the parameters a region gives it, written as board.add's params, what its rows carry, and the components that draw it. Call it before board.add whenever you want to show data on your board: a region that shows a source is kept true by Tend, read again on the source's own clock with no turn of yours.",

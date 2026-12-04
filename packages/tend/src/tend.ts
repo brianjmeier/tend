@@ -164,7 +164,6 @@ export type Tend = {
   propose(edit: BoardEdit): Promise<Answer>
   describe(statements: string): Promise<Answer>
   note(name: string, title: string, markdown: string, parts: string): Promise<Answer>
-  unnote(name: string): Promise<Answer>
   description(): Answer
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
@@ -515,7 +514,6 @@ export const openTend = (opening: Opening): Opened => {
     },
     describe: (statements) => describing({ kind: "statements", statements }),
     note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
-    unnote: (name) => describing({ kind: "unnote", name }),
     description: () => (ownGarden === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(ownGarden))),
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),

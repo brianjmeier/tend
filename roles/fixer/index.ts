@@ -242,7 +242,7 @@ export default defineRole({
     "messages.unfyi",
     "files.give",
     "board.note",
-    "board.unnote",
+    "board.erase",
     "messages.ask",
     "messages.revise",
     "messages.withdraw",
