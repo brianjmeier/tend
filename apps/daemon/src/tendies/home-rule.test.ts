@@ -37,6 +37,7 @@ type World = {
   readonly accepted: readonly { readonly home: string; readonly write: string; readonly epoch: number }[]
   readonly stopped: readonly { readonly home: string; readonly at: Stamp; readonly mover: Machine }[]
   readonly copies: Readonly<Record<Machine, Copied | null>>
+  readonly asides: readonly { readonly home: string; readonly content: readonly string[] }[]
   readonly claims: number
   readonly writes: number
   readonly presses: number
@@ -84,6 +85,7 @@ const startOf = (machines: readonly Machine[], pod: number | null): World => ({
   accepted: [],
   stopped: [],
   copies: { mac: null, box: null, pod: null },
+  asides: [],
   claims: 0,
   writes: 0,
   presses: 0,
@@ -117,7 +119,10 @@ const applied = (world: World, at: Machine, stepped: Stepped, carried: readonly 
   const chose = stepped.told === "took" && !world.chose.includes(at) ? [...world.chose, at] : world.chose
   const was = stepped.home === null ? undefined : world.here[at][stepped.home]
   const stopped = stepped.told === "stopped" && stepped.home !== null && was?.kind === "holds" && was.mark.kind === "moving" ? [...world.stopped, { home: stepped.home, at: markAt(was, was.mark.generation), mover: at }] : world.stopped
-  return { world: { ...world, turn, chose, stopped, here: { ...world.here, [at]: stepped.homes }, content: { ...world.content, [at]: content } }, sent }
+  const after = stepped.home === null ? undefined : stepped.homes[stepped.home]
+  const outranked = stepped.effect === "dropped" && was?.kind === "holds" && after !== undefined && (after.seen.epoch !== was.at.epoch || after.seen.by !== was.at.by)
+  const asides = outranked && stepped.home !== null ? [...world.asides, { home: stepped.home, content: world.content[at] ?? [] }] : world.asides
+  return { world: { ...world, turn, chose, stopped, asides, here: { ...world.here, [at]: stepped.homes }, content: { ...world.content, [at]: content } }, sent }
 }
 
 const factsAt = (world: World, at: Machine, carried: Carried) => ({ turn: world.turn === at, carried })
@@ -264,7 +269,10 @@ const epochOf = (world: World, home: string, machine: Machine): number => {
   return here?.kind === "holds" ? here.at.epoch : 0
 }
 
-const everyWrite = (world: World, home: string, machine: Machine): boolean => world.accepted.every((one) => one.home !== home || one.epoch < epochOf(world, home, machine) || world.content[machine]?.includes(one.write) === true)
+const keptOlder = (world: World, home: string, write: World["accepted"][number]): boolean =>
+  world.asides.some((aside) => aside.home === home && aside.content.includes(write.write)) || holders(world, home).some((other) => epochOf(world, home, other) === write.epoch && world.content[other]?.includes(write.write) === true)
+
+const everyWrite = (world: World, home: string, machine: Machine): boolean => world.accepted.every((one) => one.home !== home || world.content[machine]?.includes(one.write) === true || (one.epoch < epochOf(world, home, machine) && keptOlder(world, home, one)))
 
 const backed = (world: World, home: string): boolean => {
   const top = MACHINES.reduce((was, machine) => highest(was, world.here[machine][home]?.seen ?? FIRST), FIRST)
@@ -498,6 +506,24 @@ test("Home claimed on box and on pod at once, each cut off from mac, is held by 
   const order: readonly Move[] = [...CLAIMED_TWICE, { kind: "up", far: "box" }, { kind: "up", far: "pod" }]
   const rest = settledOf(order.reduce(moved, START))
   expect([replayed(START, order).filter((why) => why !== null), holders(rest, "H"), brokenIn(rest)]).toEqual([[], ["box"], null])
+})
+
+test("a claimed Home's move that reaches the first machine while that one still moves its own is refused there, and no write is lost or left out of what is set aside", () => {
+  const before: readonly Move[] = [
+    { kind: "copy", at: "mac", to: "box" },
+    { kind: "write", at: "mac", what: "settings" },
+    { kind: "down", far: "box" },
+    { kind: "press", at: "mac", to: "box" },
+    { kind: "claim", at: "box" },
+    { kind: "press", at: "box", to: "mac" },
+    { kind: "up", far: "box" },
+  ]
+  const reached = before.reduce(moved, START)
+  const take = reached.queue.findIndex((item) => item.kind === "request" && item.from === "box" && item.message.kind === "take")
+  const order: readonly Move[] = [...before, { kind: "deliver", index: take }]
+  const rest = settledOf(order.reduce(moved, START))
+  const kept = [...rest.asides.flatMap((one) => one.content), ...(rest.content.box ?? []), ...(rest.content.mac ?? [])]
+  expect([take >= 0, replayed(START, order).filter((why) => why !== null), brokenIn(rest), kept.includes("settings0")]).toEqual([true, [], null, true])
 })
 
 const searched = (name: string, bounds: Bounds): void => {
