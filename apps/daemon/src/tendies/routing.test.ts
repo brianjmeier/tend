@@ -7,7 +7,7 @@ import { fakeAdapters, fakeEntry, fakeProgram, fakeTurnEvents, type FakeProgram,
 import { localMachine } from "../../../../packages/world/src/index"
 import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
+import { accountOf, ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
 import { runs, type RunRecord, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
@@ -731,6 +731,33 @@ describe("a refusal is charged to the account that gave it", () => {
     turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
     await settle()
     expect([marked(b), turns.switches().map((one) => one.route)]).toEqual([[1, 0, 0, 0], [TWO]])
+    life.abort()
+    await following
+    await b.stop()
+  })
+
+  test("a move waiting behind launches that do not end has not started: a refusal where the Tendy still runs is routed, and with the account it waited for now spent, it holds and the waiting move is dropped", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    const turns = fakeTurnEvents()
+    const first = b.ran.live(TENDY)!
+    const ahead = [TendyId.spelled("moss"), TendyId.spelled("sorrel")]
+    const life = new AbortController()
+    const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => first }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
+    const following = routed.follow(life.signal)
+    for (const tendy of ahead) {
+      turns.send(tendy, { kind: "started" })
+      turns.send(tendy, { kind: "model-refused", refusal: individual, on: ONE })
+    }
+    await settle()
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    await settle()
+    await b.choices.mark(accountOf(TWO), individual)
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    await settle()
+    const held = routed.held(TENDY)
+    for (const tendy of ahead) turns.send(tendy, { kind: "ended", of: "work", how: "itself" })
+    await settle()
+    expect([held, turns.switches().map((one) => one.tendy)]).toEqual([{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, ahead])
     life.abort()
     await following
     await b.stop()
