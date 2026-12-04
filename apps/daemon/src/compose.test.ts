@@ -2935,6 +2935,9 @@ type Severable = Pair & {
   stall(): void
   silenceAfter(heard: string): void
   older(on: boolean): void
+  readsOld(on: boolean): void
+  holdCopiesOut(): void
+  copiesOutHeld(): number
   holdListings(): void
   letListingsGo(): void
   holdCallBacks(): void
@@ -3000,6 +3003,8 @@ const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: string): 
 
 const TAKE_ASKED = `"procedure":"${FAR_HOME}"`
 
+const COPY_ASKED = `"procedure":"${FAR_HOME_COPY}"`
+
 const REFUSED_CALL_BACK = `"procedure":"${FAR_HOME_BACK}Unknown"`
 
 const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, string])[], refusing: () => boolean, heard: string[], told: string[]): Channel => {
@@ -3028,9 +3033,9 @@ const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, str
   return { incoming, outgoing: { send, close: () => channel.outgoing.close() } }
 }
 
-const OLDER_TAKE = `${FAR_HOME}Unknown`
+const OLDER_SERVED = [FAR_HOME, FAR_HOME_COPY]
 
-const olderIn = (channel: Channel, older: () => boolean): Channel => {
+const olderIn = (channel: Channel, older: () => boolean, readsOld: () => boolean): Channel => {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   let partial = ""
@@ -3040,11 +3045,13 @@ const olderIn = (channel: Channel, older: () => boolean): Channel => {
         partial += decoder.decode(bytes, { stream: true })
         const lines = partial.split("\n")
         partial = lines.pop() ?? ""
-        for (const line of lines) onward.enqueue(encoder.encode(`${older() ? line.replaceAll(`serves no ${OLDER_TAKE} `, `serves no ${FAR_HOME} `) : line}\n`))
+        for (const line of lines) onward.enqueue(encoder.encode(`${older() ? OLDER_SERVED.reduce((was, name) => was.replaceAll(`serves no ${name}Unknown `, `serves no ${name} `), line) : line}\n`))
       },
     }),
   )
-  const send = (bytes: Uint8Array) => channel.outgoing.send(older() ? encoder.encode(new TextDecoder().decode(bytes).replaceAll(`"procedure":"${FAR_HOME}"`, `"procedure":"${OLDER_TAKE}"`)) : bytes)
+  const olderShaped = (line: string): string => (readsOld() && line.includes(TAKE_ASKED) ? line.replaceAll('"at":{"epoch"', '"was":{"epoch"') : line)
+  const renamed = (line: string): string => (older() ? OLDER_SERVED.reduce((was, name) => was.replaceAll(`"procedure":"${name}"`, `"procedure":"${name}Unknown"`), line) : line)
+  const send = (bytes: Uint8Array) => channel.outgoing.send(older() || readsOld() ? encoder.encode(renamed(olderShaped(new TextDecoder().decode(bytes)))) : bytes)
   return { incoming, outgoing: { send, close: () => channel.outgoing.close() } }
 }
 
@@ -3061,9 +3068,11 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
   let silencedAfter: string | null = null
   let silenced = false
   let older = false
+  let readsOld = false
   const holding = listingsHeld()
   const callBacks = listingsHeld()
   const takes = listingsHeld()
+  const copiesOut = listingsHeld()
   const callBacksOut = listingsHeld()
   const listingsOut = listingsHeld()
   let refusingCallBacks = false
@@ -3091,7 +3100,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       const opened = await socketPipe(installUnder(farUnder).linkSocket, linkSockets).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED]], () => refusingCallBacks, heard, sent) }
+      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older, () => readsOld), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED], [copiesOut, COPY_ASKED]], () => refusingCallBacks, heard, sent) }
     }),
     run: clock.counted("devbox started", async (...[, script]: Parameters<Pipe["run"]>): ReturnType<Pipe["run"]> => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -3152,6 +3161,13 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
     silenceAfter: (heard) => {
       silencedAfter = heard
     },
+    readsOld: (on) => {
+      readsOld = on
+    },
+    holdCopiesOut: () => {
+      copiesOut.held = true
+    },
+    copiesOutHeld: () => copiesOut.waiting.length,
     older: (on) => {
       older = on
     },
@@ -5822,6 +5838,26 @@ export default defineToolkit({
     await pair.stop()
     expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
     expect([aside.includes("said while cut off"), asked.asks.find((one) => one.from === root)?.context.includes(folder)]).toEqual([true, true])
+  })
+
+  test("a machine on an older Tend that serves no copy of Home is sent one once, not on every cycle, until its link connects again", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    const kept = await until(() => keptCopyOn(pair.far()), (copy) => copy !== null)
+    pair.older(true)
+    await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
+    const before = sentOf(pair, FAR_HOME_COPY)
+    await cycled(pair)
+    await cycled(pair)
+    await cycled(pair)
+    const whileOlder = sentOf(pair, FAR_HOME_COPY) - before
+    pair.older(false)
+    await pair.cut()
+    pair.mend()
+    const again = await leapedUntil(pair.clock, () => keptCopyOn(pair.far()), (copy) => copy?.revision !== kept?.revision)
+    await pair.stop()
+    expect([whileOlder, again !== null]).toEqual([1, true])
   })
 
   const refusalOfBody = (body: Json): readonly [string, string] => {
