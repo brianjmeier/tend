@@ -1238,7 +1238,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const homeStep = async (event: HomeEvent, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
     const keys = (): readonly PartKey[] => (hostedRoot === null ? [] : keysOf(hostedRoot))
-    const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live; readonly aside: Stamp | null } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
+    const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
       const home = hostedHome()
       const before = homes()
       const stepped = stepHome(before, event, { turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(taking) })
@@ -1251,9 +1251,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       }
       if (stepped.effect === "dropped" && home !== null && home.id === stepped.home) {
         const holder = homeHolderOf(event)
+        const aside = outrankedBy(event, before[home.id])
+        if (aside !== null) await options.setAside(home.id, aside)
         if (holder !== null) await options.homeGoes(home.id, holder as MachineId)
         await droppedHome(home, holder, stepped.homes, was, keys)
-        return { kind: "left", stepped, left: home, aside: outrankedBy(event, before[home.id]) }
+        return { kind: "left", stepped, left: home }
       }
       const changed = await keptAfter(stepped.homes, was, keys)
       return { kind: "kept", stepped, tendy: hostedRoot, changed }
@@ -1267,7 +1269,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return { kind: "stepped", stepped: decided.stepped, tendy: decided.tendy }
     }
     if (runs.live(decided.left.id) !== null) await runs.end(decided.left.id, TEND)
-    if (decided.aside !== null) await options.setAside(decided.left.id, decided.aside)
     await homeLeft(decided.left)
     return { kind: "stepped", stepped: decided.stepped, tendy: decided.left.id }
   }
