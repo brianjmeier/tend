@@ -1,5 +1,5 @@
 ID: GDN-18
-Status: needs-triage
+Status: needs-info
 Type: feature
 Created: 2026-12-04
 Project: gardens
@@ -16,3 +16,104 @@ Spec: [Gardens](../README.md)
 **How it is proved**: In the WebKit bed, a row drags to a new place and into a nested garden; a reload keeps both.
 
 ## Comments
+
+- 2026-12-04: design pass (three designs, each attacked for security and for flows-in-code, then synthesised). The plan follows. Waits on open question 1; slice 1 (order) needs no answer.
+
+### GDN-18 plan: any Tendy may move any garden, and both Gardeners agree
+
+The winner is design 3, "move asks", with parts taken from design 1. A move is a request with a reason. Both heads agree explicitly before it lands. The request is kept on the roster record, with no new owner and no change to the asks store. Brian's ruling of 4 Dec is the starting point: the person's reach for everyone, no need for his approval, and both Gardeners agree and are told.
+
+#### Tool surface (one path for the page and for agents, in the base `garden` toolkit so every head can answer)
+- **`garden.move {of, to, why}`** and page procedure **`tendies.move {tendy, parent, why}`**. These replace `tendies.adopt`/`Adopting` and the `adopt` act. All three fields are required.
+  - `of` is any live Tendy on this machine that is not a helper.
+  - Says: "Asks to move a Tendy, with every Tendy in its garden, to grow in another garden, for the organisation's reason you give. The Tendy whose garden it leaves and the Tendy whose garden it joins each agree or refuse. A side you head is agreed by your asking. Nothing moves until both agree. You are told how it ends."
+  - Answers: `done("parent")` when no other head is waiting. Otherwise `queued("waiting on Reviewers, Builders", {move})`.
+  - Refusals:
+    - blank `why`;
+    - `why` over 300 characters or more than one line;
+    - "already grows in P";
+    - "X has a move asked by Y, waiting on A: wait for it";
+    - "B refused this move at T: <words>; ask again once B's garden changes";
+    - "you have 3 moves waiting: wait for one to settle";
+    - "X, its garden or the new one is on M: moving across machines is not built";
+    - every existing `moveRefusal` and launch refusal.
+- **`garden.answerMove {move, answer: "agree" | "refuse", words}`**. Only the head of a waiting side may call it.
+  - Says: "Agrees to or refuses a move asked of your garden; words is your reason, which the asker reads."
+  - Refusals: `denied` "Q and P answer this move: you are neither"; `gone` "settled at T: …"; `invalid` "you already agreed".
+  - The person answers on the head's sidebar row ("Agree / Refuse move of X"), through the app-only procedure `tendies.answerMove`.
+- **`garden.order {of, after: "first" | sibling}`** and **`tendies.order`**. Says: "Places a Tendy among the Tendies beside it: first, or after the one named. Nobody is asked or told." A sibling in another garden is refused. A Tendy on another machine is refused with "its own machine orders it".
+- **Presses drawn by a Tendy never act for the person.** A pressed call of `garden.move` or `garden.answerMove` counts as the Tendy that drew the press (`Pressed.drawnBy`, runtime/index.ts:615). This closes the "click OK" laundering path.
+
+#### Flow
+1. **Common core.** `roster.move(by, {tendy, parent, why})` replaces `roster.adopt` in `apps/daemon/src/tendies/index.ts`.
+   - Code works out the heads: `from` is the current parent and `to` is the new parent, which is Home's Tendy for Home.
+   - A side headed by the mover counts as agreed. The two sides are always different Tendies, because "already grows there" is refused.
+   - Code stores `moving: {id, by, why, from, to, at, due, sides, changes}` on the Live record.
+   - Each waiting head gets keyed mail (`move-<id>-<side>`) **from the mover**, with the normal sender framing (mail/index.ts:296), not from Tend.
+   - The mail opens with the changes code worked out, and only then shows the reason, quoted as "Builder-3 wrote: '…'". The changes are listed in the next section.
+2. **The person drags, or uses "Grows in".**
+   - Dropping on a row opens a required one-line "Why move X into Q?" on that row. Esc cancels.
+   - The person is never a head, so both heads are asked. The row reads "moving to Q · waiting on P, Q".
+   - He may answer either side himself from that head's row. He never has to.
+3. **An agent calls.**
+   - Builder-3 grabs Fixer-2 into its own garden: only Builders is asked ("I want to grab this from you because …").
+   - P moves its child X under its child Q: P's side is agreed and Q is asked. Q now agrees knowing what it takes on.
+4. **Landing.** When the last side agrees, code checks the request again before anything moves:
+   - it runs `moveRefusal` again on the tree as it is now;
+   - it compares the stored `changes` fingerprint and both head chains with fresh ones.
+   - If anything differs, the request settles as `stale` and the mover is told to ask again. Otherwise the parent is set, the Tendy goes last among its new siblings, and `moves[]` gains `{by, why, from, to, at, agreed}`.
+5. **Notices.** Both heads, the moved Tendy and the mover each get an fyi, which does not wake them, unless they are the mover: "X moved from Builders into Reviewers, asked by Builder-3 because '…'; agreed by Builders and Reviewers."
+6. **A head refuses.** The request settles as `refused` and the other ask is withdrawn. The refuser's words reach the mover and the other head. A Tendy mover gets them by mail. A person mover sees them on the row's line.
+7. **A head is absent.**
+   - Mail waits while the head is asleep (mail/index.ts:248).
+   - One day after the ask, the request **lapses, and nothing moves**. Silence never lands a move.
+   - The scope task in the roster uses the injected clock.
+8. **A head or the moved Tendy ends, or the tree changes under it.** Every way a request can settle goes through one function, `settle(moveId, outcome)`: agreed, refused, lapsed, ended, stale, or answered by the person. So `moving` can never stick.
+9. **Home.** Home's Tendy never moves. As the receiving or departing head it answers like any other head. Nothing in the code is specific to Home.
+10. **Across machines.** If X, its parent or the new parent is far, the move is refused as "not built", ahead of every other step.
+
+#### How FD-R539's concern is met
+- **The real exposure is inherited settings, not secrets.** Secrets are `homeAlone` and come from Home whatever garden a Tendy grows in (settings/index.ts:202). So the mail never shows a secrets list that would always be empty.
+- **The ask names what actually changes** (`changesOf`, injected and bound to `showing.above`):
+  - Safety before and after, read through `gating.safety`, so an unset reviewer counts as "lets every call through";
+  - each inherited setting whose source garden changes, by name only, never its value, for X and every Tendy under it, roles included;
+  - the change of control: "Q may then end, rename, change the role of and move X and its N Tendies".
+- **Critical changes go to the person.** A move whose `changes` touch any setting declared `critical` (Safety and its rules, fallbacks, programs, carried roles) is a critical change made by another route. After both heads agree, it lands only when the person presses the same card that `settings.change` already uses (change.ts:307). This rule replaces the daemon-only guard at compose.ts:651. It lives in the roster, so the fake garden and the bench get it too. This is open question 1.
+- **Every move is kept** on Live and Ended records, so it survives the Tendy ending. A refused, lapsed or stale request is kept too.
+
+#### Subtracted
+- The FD-R539 line (garden-tree.ts:45) and the separate wording for a Tendy at :35. One wording remains.
+- `outOfReach` on moves, the fake garden's `oneLevelDown`, and the compose.ts:649-653 guard and wrapper.
+- `tendies.adopt` and `Adopting`, the `adopt` act, and the `ownLive` limit on `garden.move`.
+- Nothing new is added to the asks store, mail or order storage. Order reuses roster `INDEX.ids`, which the view already follows (fill.ts:174). `AnsweredBy: "tendy"` stays unused.
+- The contract cases at contract.ts:3350-3410 are replaced, not kept beside the new ones.
+- The ticket's "existing drag of a row into a pane" is struck: no such drag exists.
+
+#### Drag to reorder
+- New pointer drag in `apps/app/src/descriptions/parts/gardens/gardens.tsx`.
+- Dropping between siblings shows an insertion line and calls `tendies.order`. Dropping onto a row at any depth opens the why field and calls `tendies.move`.
+- Drop targets come from `mayHold` (fill.ts:203), so a far row or a row inside the dragged Tendy's own garden is never a target.
+- Keyboard: the ⋯ menu gains "Move up", "Move down" and "Grows in", each with the why field.
+
+#### Slices, in build order
+1. **Order** (independent): `roster.order`, `garden.order`, `tendies.order`, and the same in the fake garden. *Proof:* contract cases for first, after a sibling, a non-sibling refused and a far row refused. The view lists the new order after the daemon reopens.
+2. **Move by agreement** at today's reach:
+   - `roster.move` with `why`, sides, self-agreement, mail from the mover, `answerMove`, one `settle`, lapse, `moves[]` and fyi notices;
+   - `tendies.move` and `tendies.answerMove`; the fake garden and the bench.
+   - *Proof:* contract cases for both heads asked, refuse, lapse (nothing moves), stale at landing, a head ending, the moved Tendy ending, a repeat refused, the cap of 3, a blank or multi-line why, and Home as either side.
+3. **What a head reads, and the critical rule:**
+   - `changesOf` bound to settings, the fingerprint check at landing, the person's card for critical changes, and drawn presses counting as their Tendy;
+   - delete the compose.ts:651 guard.
+   - *Proof:* contract cases for: reviewing into yolo waits on the person's press; a critical setting changed meanwhile makes the request stale; a Tendy-drawn press cannot answer as the person; the mail puts the code's changes before the quoted reason.
+4. **Full reach:** delete garden-tree.ts:45, `outOfReach` for moves and `oneLevelDown`; `of` comes from the whole roster; refuse far moves. *Proof:* rewritten contract.ts:3350 cases where an agent moves a garden outside its own, against both the daemon and the fake garden.
+5. **The page and the drag:**
+   - the why field, the "waiting on" line, Agree/Refuse on the head's row, the drag and the keyboard path;
+   - glossary entries in `toolkits/garden/words.ts`;
+   - a superseded note on FD-R539 in GDN-01.
+   - *Proof:* in the WebKit bed, a reorder and a nested move both survive a reload, with the move landing after the fake heads agree. Design reviewer pass.
+
+#### Open questions for Brian
+1. **A move that changes a critical setting (Safety, rules, fallbacks, programs, carried roles):** (a) heads agree, then your press, as with `settings.change`; (b) the heads' agreement is enough. **Lean (a).** It is the one case where a move is a critical change by another route. Your "not destructive" holds for every other move.
+2. **A head that never answers:** (a) after one day the request lapses and nothing moves; (b) silence counts as agreeing; (c) it becomes a needs-you for you. **Lean (a).** Silence must never hand over control of a Tendy.
+3. **Does the mover's own side count as agreed?** (a) yes, when the mover heads that side; (b) every head is always asked. **Lean (a).** Asking yourself adds nothing, and question 1's rule still covers Safety.
+4. **Who may reorder siblings?** (a) anyone, with nobody asked or told; (b) only that garden's head or you. **Lean (a).** Order changes no setting and no control.
