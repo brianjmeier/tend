@@ -114,12 +114,16 @@ const OPTIONS = '[role="radio"]:not([disabled]), [role="checkbox"]:not([disabled
 
 const STEPPED: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 
+const nextOption = (at: number, by: 1 | -1, count: number): number => {
+  if (at !== -1) return (at + by + count) % count
+  return by === 1 ? 0 : count - 1
+}
+
 const stepped = (section: HTMLElement, target: EventTarget, by: 1 | -1): boolean => {
   const options = [...section.querySelectorAll<HTMLElement>(OPTIONS)]
   if (options.length === 0) return false
   const at = target instanceof HTMLElement ? options.indexOf(target) : -1
-  const next = at === -1 ? (by === 1 ? 0 : options.length - 1) : (at + by + options.length) % options.length
-  options[next]?.focus()
+  options[nextOption(at, by, options.length)]?.focus()
   return true
 }
 

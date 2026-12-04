@@ -174,15 +174,16 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
       </div>
     )
   }
+  const toolbar = commenting ? null : (
+    <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
+      {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
+      {words === null ? null : <CopyWords name={shape.name} words={words} />}
+      {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
+    </div>
+  )
   const drawn = (
     <div ref={onOwn} data-card-bar={commenting ? undefined : ""} className="flex max-w-[320px] flex-col items-end gap-1">
-      {instead !== null && instead.bar === "instead" ? instead.drawn : commenting ? null : (
-        <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-          {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
-          {words === null ? null : <CopyWords name={shape.name} words={words} />}
-          {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
-        </div>
-      )}
+      {instead !== null && instead.bar === "instead" ? instead.drawn : toolbar}
       {placedFloating()}
       {refused === null ? null : (
         <p role="alert" className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red shadow-card">
@@ -239,10 +240,13 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     },
     [select],
   )
+  const startComment = (how: How, at: string | null): void => {
+    if (claimed !== null) return claimed(how, at)
+    setWriting(true)
+  }
   const comment = (how: How): void => {
     if (element.current !== null) seat?.bring(element.current)
-    if (claimed !== null) return claimed(how, inner)
-    setWriting(true)
+    startComment(how, inner)
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
@@ -261,16 +265,14 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
     if (!commentable || landsInside(event.target) || pressedOn(event.target, event.currentTarget)) return
     if (!mine) select({ card: key, inner: null })
-    if (claimed !== null) return claimed("press", null)
-    setWriting(true)
+    startComment("press", null)
   }
   const turnedOn = useRef(commenting)
   useEffect(() => {
     const was = turnedOn.current
     turnedOn.current = commenting
     if (!commenting || was || !held.current || !commentable) return
-    if (claimed !== null) return claimed("keyboard", inner)
-    setWriting(true)
+    startComment("keyboard", inner)
   }, [commenting])
   const linked = (event: MouseEvent<HTMLElement>): void => {
     if (mine || !(event.target instanceof Element) || event.target.closest("a[href]") === null) return
