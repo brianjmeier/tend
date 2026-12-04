@@ -139,11 +139,12 @@ type Setup = {
   readonly gated: boolean
   readonly carried: readonly KeptCarry[]
   readonly folders: "made" | "refused"
+  readonly asides: "kept" | "cut"
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made" }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made", asides: "kept" }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -318,7 +319,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
     unanswered: setup.unanswered,
     homeGoes: async () => {},
-    setAside: async () => {},
+    setAside: async () => {
+      if (setup.asides === "cut") throw new Error("the power went out")
+    },
     worktrees: trees,
     setting: (garden, id) => {
       asked.push([garden, id])
@@ -473,6 +476,16 @@ describe("Home's step on the roster", () => {
     await held.stop()
     await none.stop()
     expect(read).toEqual([{ [home]: { kind: "holds", at: atOf(0), seen: atOf(3), mark: { kind: "rests" } } }, {}])
+  })
+
+  test("a Home outranked by a claim whose conversation could not be set aside still holds Home, with nothing written", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, asides: "cut" })
+    const home = b.roster.root()!
+    const before = b.writer.doc().part(partKey(["roster", "home"]))
+    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "hello", home, said: { kind: "holds", at: { epoch: 1, by: "devbox", generation: 0 } } } }, null, () => []).then(() => "dropped", () => "cut")
+    const after = [b.roster.root(), b.roster.homes()[home]?.kind, b.writer.doc().part(partKey(["roster", "home"]))]
+    await b.stop()
+    expect([stepped, ...after]).toEqual(["cut", home, "holds", before])
   })
 
   test("a take that says it took Home with no payload is refused as unread: nothing is written, and its answer says no generation is held here, so the sender drops nothing", async () => {
