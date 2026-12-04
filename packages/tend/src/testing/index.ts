@@ -19,7 +19,7 @@ export type {
   Started,
 } from "./garden"
 export * as contract from "./contract"
-export type { Acted, Bench, CommentingBench, DescribingBench, MakeDescribingBench, ListingBench, Looked, MakeBench, MakeListingBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, DrawnOn, MakePressingBench, MakeOwnCallsBench, OwnCallsBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "./contract"
+export type { Acted, Bench, CommentingBench, DescribingBench, MakeDescribingBench, ListingBench, Looked, MakeBench, MakeListingBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, DrawnOn, ErasingBench, MakeErasingBench, MakePressingBench, MakeOwnCallsBench, OwnCallsBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "./contract"
 export { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRoster, fakeWords, handKey, sameHand } from "./fakes"
 export type { FakeAdmit, FakeChecker, FakeIsolate, FakeLookup, FakeMcpTools, FakeRoster, FakeWords, IsolateRun, McpCall, Taught } from "./fakes"
 export { databases, default as fixtureToolkit } from "./fixture-toolkit"

@@ -684,6 +684,8 @@ export const makersDaemon: MakeMakersBench = (toolkits, roles) => daemon(toolkit
 
 export const describingDaemon: contract.MakeDescribingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
+export const erasingDaemon: contract.MakeErasingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
+
 export const listingDaemon: contract.MakeListingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
 export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)

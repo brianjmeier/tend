@@ -39,9 +39,17 @@ test("Region's bar holds Keep and Drop as glyphs named with their whole action, 
     ["Comment on Page (M)", "", true],
     ['Keep what Fern proposed: removes "Page"', "", true],
     ['Drop what Fern proposed: removes "Page"', "", true],
+    ["Delete Page", "", true],
   ])
   fireEvent.click(presses[1]!)
   expect(seen.acts).toEqual([{ kind: "keep", tendy: FERN, proposal: "p-pairing-1" }])
+})
+
+test("Region's bar deletes the region's card: Delete sends the erase of that region on the garden in view, the same erase an agent's board.erase makes", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("plan")])', fixture(), TendyId.spelled("t-moss"))
+  fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="plan"]')!)
+  fireEvent.click(view.getByRole("button", { name: /^Delete / }))
+  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-moss"), card: { kind: "region", region: "plan" } }])
 })
 
 test("Region lists each change waiting on one region with its own Keep and Drop in the bar, and a Drop sends only its own", () => {

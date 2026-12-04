@@ -258,6 +258,12 @@ export const proposed = union<Proposed>({ proposed: { proposal: text }, refused:
 export type Dropping = { readonly board: Subject; readonly proposal: string }
 export const dropping = struct<Dropping>({ board: subject, proposal: text })
 
+export type Erased = { readonly kind: "note"; readonly name: string } | { readonly kind: "region"; readonly region: RegionId }
+export const erased = union<Erased>({ note: { name: text }, region: { region: RegionId } })
+
+export type Erasing = { readonly tendy: TendyId; readonly card: Erased }
+export const erasing = struct<Erasing>({ tendy: TendyId, card: erased })
+
 export type BoardChanged = { readonly kind: "changed" } | { readonly kind: "refused"; readonly reasons: readonly string[] }
 export const boardChanged = union<BoardChanged>({ changed: {}, refused: { reasons: list(text) } })
 
@@ -400,6 +406,7 @@ export const PROCEDURES = {
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.keep": procedure(dropping, boardChanged, itsBoard, "kept"),
+  "boards.erase": procedure(erasing, answer, itsTendy, "kept"),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
   "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
   "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),

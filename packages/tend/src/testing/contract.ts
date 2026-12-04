@@ -43,7 +43,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type View, type Erased, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
@@ -119,6 +119,17 @@ export type MakeDescribingBench = (toolkits: readonly Toolkit[], roles: readonly
 export type MakePressingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<PressingBench>
 
 export type MakersBench = PressingBench & Pick<Bench, "advance" | "acted" | "teach" | "tendOf">
+
+export type ErasingBench = {
+  wear(role: string): Tend | Promise<Tend>
+  board(tendy: TendyId): GardenBoard
+  described(tendy: TendyId): Promise<Described>
+  filled(tendy: TendyId): Promise<readonly RegionId[]>
+  noted(tendy: TendyId): readonly string[]
+  erase(tendy: TendyId, card: Erased): Promise<Answer>
+}
+
+export type MakeErasingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ErasingBench>
 
 export type MakeMakersBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<MakersBench>
 
@@ -4341,13 +4352,13 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
     })
 
     test("two notes sent at once both stand on the board, each listed once, and a note taken off leaves the other", async () => {
-      const b = await make([board], [plain("noter", ["board.note", "board.unnote", "board.description"])])
+      const b = await make([board], [plain("noter", ["board.note", "board.erase", "board.description"])])
       const noter = await b.wear("noter")
       const own = tendyOf(noter)
       const text = async (): Promise<string> => keptText(await b.described(own))
       const sent = await Promise.all([noter.call("board.note", { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }), noter.call("board.note", { name: "project-order", title: "The order", markdown: "1. Bramblegate", parts: "" })])
       const both = await text()
-      const off = await noter.call("board.unnote", { name: "plan" })
+      const off = await noter.call("board.erase", { kind: "note", name: "plan" })
       const left = await text()
       expect([sent.map((one) => one.kind), both.includes("plan = Card("), both.includes("projectOrder = Card("), both.split(/[[,] *plan *[,\]]/).length, both.split(/[[,] *projectOrder *[,\]]/).length]).toEqual([["done", "done"], true, true, 2, 2])
       expect([off.kind, left.includes("plan = Card("), /[[,] *plan *[,\]]/.test(left), left.includes("projectOrder = Card(")]).toEqual(["done", false, false, true])
@@ -4786,6 +4797,63 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
         done("on", own),
         done("on", LAMP),
       ])
+    })
+  })
+}
+
+export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
+  describe("a card on a board is erased by the one tool, from the Tendy's call and from the person's press", () => {
+    const CANVAS = RegionId.spelled("canvas")
+    const ASKS = RegionId.spelled("asks")
+    const erasers = () => make([board], [plain("eraser", ["board.note", "board.erase", "board.page", "board.draw"])])
+    const PLAN = { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }
+    const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
+
+    test("a Tendy erases its note, and its description keeps no card of it", async () => {
+      const b = await make([board], [plain("eraser", ["board.note", "board.erase", "board.description"])])
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      await eraser.call("board.note", PLAN)
+      const before = keptText(await b.described(own)).includes("plan = Card(")
+      const erased = await eraser.call("board.erase", { kind: "note", name: "plan" })
+      expect([before, erased.kind, keptText(await b.described(own)).includes("plan = Card("), b.noted(own)]).toEqual([true, "done", false, ["eraser erased the note plan."]])
+    })
+
+    test("a Tendy erases the page it drew, and the region stays on its board, empty, to draw in again", async () => {
+      const b = await erasers()
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      await eraser.call("board.page", { region: "canvas", page: "plan", markdown: "1. Mossfield" })
+      const drawn = await b.filled(own)
+      const erased = await eraser.call("board.erase", { kind: "region", name: "canvas" })
+      expect([drawn, erased.kind, await b.filled(own), b.board(own).template.regions.some((one) => one.id === CANVAS), b.noted(own)]).toEqual([[CANVAS], "done", [], true, ["eraser erased what was drawn in canvas."]])
+    })
+
+    test("a Tendy erases a region that holds nothing drawn, and it leaves the board at once, with no proposal waiting", async () => {
+      const b = await erasers()
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      const erased = await eraser.call("board.erase", { kind: "region", name: "asks" })
+      expect([erased.kind, b.board(own).template.regions.some((one) => one.id === ASKS), b.board(own).proposals, b.noted(own)]).toEqual(["done", false, [], ["eraser took the region asks off the board."]])
+    })
+
+    test("the person's press erases what a Tendy drew on its board, and the history says the person did", async () => {
+      const b = await erasers()
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      await eraser.call("board.draw", { region: "canvas", view: JSON.stringify({ kind: "prose", markdown: "Ready" }) })
+      const erased = await b.erase(own, { kind: "region", region: CANVAS })
+      expect([erased.kind, await b.filled(own), b.noted(own)]).toEqual(["done", [], ["The person erased what was drawn in canvas."]])
+    })
+
+    test("a name that is no note or region of the board is refused, naming what the board holds, and nothing is erased", async () => {
+      const b = await erasers()
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      const regions = b.board(own).template.regions.length
+      const note = await eraser.call("board.erase", { kind: "note", name: "plan" })
+      const region = await eraser.call("board.erase", { kind: "region", name: "frost" })
+      expect([kindOf(note), whyOf(note), kindOf(region), whyOf(region).startsWith("frost is not a region of your board: its regions are canvas, asks, conversation"), b.board(own).template.regions.length === regions, b.noted(own)]).toEqual(["invalid", 'your board holds no note, so "plan" is not taken off', "invalid", true, true, []] as never)
     })
   })
 }

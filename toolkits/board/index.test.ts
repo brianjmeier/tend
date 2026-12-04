@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
 import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
-import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
+import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeErasingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
 import { partsIn } from "../../packages/kit/src/presses"
@@ -88,7 +88,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "erase", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
   })
 })
 
@@ -734,9 +734,23 @@ const describingFake: MakeDescribingBench = async (toolkits, roles) => {
 
 contract.describing(describingFake, board, KIT_VERSION)
 
+const erasingFake: MakeErasingBench = async (toolkits, roles) => {
+  const g = gardenDescribedBy({ toolkits, roles }, KIT_DESCRIBER)
+  return {
+    wear: g.wear,
+    board: g.board,
+    described: async (tendy) => g.described(tendy),
+    filled: async (tendy) => g.filled(tendy),
+    noted: (tendy) => g.record().notes.filter((one) => one.tendy === tendy).map((one) => one.words),
+    erase: g.erase,
+  }
+}
+
+contract.erasing(erasingFake, board)
+
 describe("board.note", () => {
   const noting = () => {
-    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.unnote"], "board.garden")] }, KIT_DESCRIBER)
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.erase"], "board.garden")] }, KIT_DESCRIBER)
     const noter = g.wear("noter")
     const tendy = tendyOf(noter.caller.who)
     const text = (): string => {
@@ -801,7 +815,7 @@ describe("board.note", () => {
     const first = await noter.call("board.note", { ...PLAN, name: "pr-482-reads" })
     const again = await noter.call("board.note", { ...PLAN, name: "pr-482-reads", title: "PR 482" })
     const shown = text()
-    const off = await noter.call("board.unnote", { name: "pr-482-reads" })
+    const off = await noter.call("board.erase", { kind: "note", name: "pr-482-reads" })
     expect([first.kind, again.kind, shown.split("= Card([Title(").length - 1, shown.includes('Title("PR 482")'), off.kind, text().includes("= Card([Title(")]).toEqual(["done", "done", 1, true, "done", false] as never)
     await noter.call("board.note", { ...PLAN, name: "ab1" })
     await noter.call("board.note", { ...PLAN, name: "ab-1", title: "Another" })
@@ -842,16 +856,16 @@ describe("board.note", () => {
     expect(text().includes('plan = Card([Title("Order of the projects"), ')).toBe(true)
   })
 
-  test("board.unnote takes a note off, its card and its place, and the board shows what it showed before the note; a name that is no note of the board is refused with the notes it holds", async () => {
+  test("board.erase takes a note off, its card and its place, and the board shows what it showed before the note; a name that is no note of the board is refused with the notes it holds", async () => {
     const { g, noter, tendy, text } = noting()
-    const none = await noter.call("board.unnote", { name: "plan" })
+    const none = await noter.call("board.erase", { kind: "note", name: "plan" })
     const before = text()
     await noter.call("board.note", PLAN)
     await noter.call("board.note", { ...PLAN, name: "project-order" })
-    const unknown = await noter.call("board.unnote", { name: "frost" })
-    const page = await noter.call("board.unnote", { name: "page" })
-    const off = await noter.call("board.unnote", { name: "project-order" })
-    const last = await noter.call("board.unnote", { name: "plan" })
+    const unknown = await noter.call("board.erase", { kind: "note", name: "frost" })
+    const page = await noter.call("board.erase", { kind: "note", name: "page" })
+    const off = await noter.call("board.erase", { kind: "note", name: "project-order" })
+    const last = await noter.call("board.erase", { kind: "note", name: "plan" })
     expect([none, unknown, page].map((one) => [kindOf(one), one.kind === "refused" && one.refusal.why])).toEqual([
       ["invalid", 'your board holds no note, so "plan" is not taken off'],
       ["invalid", '"frost" is not a note of your board: its notes are plan, project-order'],
@@ -887,9 +901,9 @@ describe("board.note", () => {
     expect([says.includes("and nothing waits on the person"), says.includes("A decision drawn in an Explain waits on the person there and is never raised again with messages.ask"), says.includes("Steps, or what waits on what, are a Graph and many like things a Table, not an Explain")]).toEqual([false, true, true])
   })
 
-  test("their words: board.unnote is for a note whose work is done, and board.note names it", () => {
-    const says = (name: string): string => Object.entries(board.tools).find(([tool]) => tool === name)?.[1].says ?? ""
-    expect([says("unnote").includes("when the work it was for is done"), says("note").includes("board.unnote")]).toEqual([true, true])
+  test("their words: board.erase takes off a note whose work is done, a page, a drawing or a region, with nothing for the person to keep, and board.note names it", () => {
+    const says = board.tools.erase.says
+    expect([says.includes("when the work it was for is done"), says.includes("a note, a page, a drawing or a region"), says.includes("no proposal"), board.tools.note.says.includes("board.erase")]).toEqual([true, true, true, true])
   })
 })
 
