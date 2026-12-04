@@ -2,6 +2,7 @@ import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { useRef, useState } from "react"
 
 import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
@@ -195,6 +196,70 @@ describe("the route picker's three columns", () => {
     fireEvent.pointerDown(document.body)
     fireEvent.click(document.body)
     expect(closed).toEqual(["close"])
+  })
+})
+
+describe("a dropdown from the press that opened it", () => {
+  function Opened() {
+    const press = useRef<HTMLButtonElement | null>(null)
+    const [open, setOpen] = useState(true)
+    const [pressed, setPressed] = useState(0)
+    const hangs = { anchor: { kind: "press", press } }
+    return (
+      <>
+        <button ref={press} type="button" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+          Runs on
+        </button>
+        <button type="button" onClick={() => setPressed((was) => was + 1)}>
+          {`Elsewhere, pressed ${String(pressed)}`}
+        </button>
+        {open ? (
+          <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} {...hangs} />
+        ) : null}
+      </>
+    )
+  }
+
+  test("it is no modal: the page behind keeps its presses, and a press outside closes it", () => {
+    const view = render(<Opened />)
+    expect(view.getByRole("dialog", { name: "Runs on" }).getAttribute("aria-modal")).not.toBe("true")
+    const elsewhere = view.getByRole("button", { name: /^Elsewhere/ })
+    fireEvent.pointerDown(elsewhere)
+    fireEvent.click(elsewhere)
+    expect([view.queryByRole("dialog"), elsewhere.textContent]).toEqual([null, "Elsewhere, pressed 1"])
+  })
+
+  test("its own press closes it once, and Escape closes it with the focus back on that press", () => {
+    const view = render(<Opened />)
+    const press = view.getByRole("button", { name: "Runs on" })
+    fireEvent.pointerDown(press)
+    fireEvent.click(press)
+    expect([view.queryByRole("dialog"), press.getAttribute("aria-expanded")]).toEqual([null, "false"])
+    fireEvent.click(press)
+    fireEvent.keyDown(view.getByRole("dialog", { name: "Runs on" }), { key: "Escape" })
+    expect([view.queryByRole("dialog"), document.activeElement === press]).toEqual([null, true])
+  })
+
+  test("opened from a menu, it hangs from the element focused as it opens and gives the focus back to it", () => {
+    function FromMenu() {
+      const [open, setOpen] = useState(false)
+      const hangs = { anchor: { kind: "opener" } }
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Card menu
+          </button>
+          {open ? <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} {...hangs} /> : null}
+        </>
+      )
+    }
+    const menu = render(<FromMenu />)
+    const card = menu.getByRole("button", { name: "Card menu" })
+    card.focus()
+    fireEvent.click(card)
+    expect(document.activeElement === card).toBe(false)
+    fireEvent.keyDown(menu.getByRole("dialog", { name: "Runs on" }), { key: "Escape" })
+    expect([menu.queryByRole("dialog"), document.activeElement === card]).toEqual([null, true])
   })
 })
 

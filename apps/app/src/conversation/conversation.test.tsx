@@ -1115,6 +1115,17 @@ describe("the conversation region", () => {
     expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.getAttribute("aria-label"))).toEqual(["The garden's fallbacks", "Opus X", "high"])
   })
 
+  test("the picker hangs from the route press as a dropdown: the press shows it open, and Escape gives it the focus back", async () => {
+    talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
+    const press = await body().findByRole("button", { name: /^Choose the program and model\./ })
+    fireEvent.click(press)
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    expect([press.getAttribute("aria-expanded"), dialog.getAttribute("aria-modal")]).toEqual(["true", null])
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(body().queryByRole("dialog", { name: /runs on$/ })).toBeNull())
+    expect(document.activeElement === body().getByRole("button", { name: /^Choose the program and model\./ })).toBe(true)
+  })
+
   test("held by a limit, the picker says it in one plain sentence with the Fallbacks map's name for the limit and the conversation's words for when it frees", async () => {
     const held: TendyHosting = { ...HOSTING, limit: { kind: "spent", account: "seat one", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-11-11T13:20:00.000Z" } } } }
     talking({ ...pinning({ current: held }) }, MOSS, fixture(), [])
