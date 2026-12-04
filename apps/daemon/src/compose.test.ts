@@ -5761,7 +5761,7 @@ export default defineToolkit({
     expect([answer.kind, away, data.homesAway]).toEqual(["done", gone, gone] as never)
   })
 
-  test("once Home is started on devbox from the first machine, the first machine's data says where it runs, and opened again with devbox cut off it still says so", async () => {
+  test("once Home is started on devbox from the first machine, the first machine's data says where it runs, and opened again with devbox cut off it says Home is unreached there, with no copy to move", async () => {
     const pair = await devboxPair()
     const root = await homeOf(pair.home)
     const placed = (await firstData(pair.home)).data
@@ -5771,7 +5771,7 @@ export default defineToolkit({
     await home.stop()
     await pair.stopFar()
     const there = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
-    expect([placed.homesAway, data.homesAway, placed.machines[0], data.machines[0]]).toEqual([there, there, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" }, unreached: null }, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" }, unreached: null }] as never)
+    expect([placed.homesAway, data.homesAway, placed.machines[0], data.machines[0]]).toEqual([there, there, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" }, unreached: null }, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" }, unreached: { on: "devbox", gardens: [], movable: false } }] as never)
   })
 
   const keptCopyOn = async (daemon: Daemon): Promise<Copy | null> => {
