@@ -16,7 +16,7 @@ import type { Every } from "./conversation/transcript"
 import type { Outside } from "./transcript/markdown"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
-import { NOWHERE, openingOf, type Opening, type OpenTab } from "./shell/tabs"
+import { openingOf, type Opening, type OpenTab } from "./shell/tabs"
 import type { Platform } from "./shell/keys"
 import { HOME, opened, split, workspaceOf, workspaceText } from "./shell/layout"
 import { TOAST_MS } from "./kit/refusal"
@@ -298,7 +298,6 @@ describe("settings reopened in the same run", () => {
 })
 
 describe("a garden whose automations are off", () => {
-  const FERN = TendyId.spelled("t-fern")
   const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
   const openSettingsFromBand = async (): Promise<HTMLElement> => {
     fireEvent.click(await waitFor(() => within(body().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
@@ -2611,7 +2610,6 @@ describe("what waits on the person in the garden in view is always drawn", () =>
 })
 
 describe("the design's keys", () => {
-  const FERN = TendyId.spelled("t-fern")
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
   const PLOTS = lines('root = Stack("stack", [moss, fern])', 'moss = Plot("t-moss", [Tie("waits for the rate limiter to land", "t-reed")])', 'fern = Plot("t-fern", [])')
@@ -3823,7 +3821,6 @@ describe("each pane says where it is, under its tabs", () => {
 
   const sideOf = () => within(frameOf()).getByRole("navigation", { name: "Gardens" })
   const before = (first: Node, second: Node): boolean => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-  const wordsIn = (place: HTMLElement) => within(place).getAllByRole("button").map((press) => press.textContent?.trim())
 
   test("with the sidebar open there is no top band and Jump sits in the sidebar under its one-row head; with it collapsed on the desktop window there is no band either", async () => {
     mountedIn(LINDEN, described)

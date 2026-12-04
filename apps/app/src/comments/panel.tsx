@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 
-import { commentPlace, onWords, spotWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { commentPlace, onWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"

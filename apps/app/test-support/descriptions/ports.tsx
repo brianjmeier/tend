@@ -1,6 +1,5 @@
 import { render } from "@testing-library/react"
 import { NO_NAMING } from "../../src/comments/naming"
-import type { Stashes } from "../../src/composer/stash"
 import type { ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"

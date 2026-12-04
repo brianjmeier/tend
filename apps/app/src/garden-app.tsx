@@ -153,8 +153,6 @@ const NO_TENDIES: Data["tendies"] = []
 
 const NO_PAGES: Data["pages"] = []
 
-const NO_WAITING: Data["waiting"] = []
-
 const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
   if (tab.kind === "home") return [home]
   return tab.kind === "tendy" ? [tab.tendy] : []

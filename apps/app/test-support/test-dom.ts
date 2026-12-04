@@ -108,22 +108,6 @@ Object.assign(globalThis, {
 })
 
 
-export const overrideWindowDimensions = (width: number, height: number): (() => void) => {
-  const dimensions = ["innerWidth", "innerHeight"] as const
-  const previous = dimensions.map((key) => Object.getOwnPropertyDescriptor(window, key))
-  Object.defineProperties(window, {
-    innerWidth: { configurable: true, writable: true, value: width },
-    innerHeight: { configurable: true, writable: true, value: height },
-  })
-  return () => {
-    for (const [index, key] of dimensions.entries()) {
-      const descriptor = previous[index]
-      if (descriptor === undefined) Reflect.deleteProperty(window, key)
-      else Object.defineProperty(window, key, descriptor)
-    }
-  }
-}
-
 export const openMenu = (trigger: Element): void => {
   fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 })
   fireEvent.mouseDown(trigger, { button: 0 })
