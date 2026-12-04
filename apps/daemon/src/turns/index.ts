@@ -229,7 +229,7 @@ const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id ===
 
 const isAnFyi = (delivery: Delivery): boolean => delivery.kind === "fyi"
 
-const handedBeforeRestart = (delivery: Delivery): Delivery => (delivery.kind === "mail" ? { ...delivery, words: `${HANDED_BEFORE_RESTART}\n\n${delivery.words}` } : delivery)
+const handedBeforeRestart = (delivery: Delivery): Delivery => (delivery.kind === "mail" && !delivery.words.startsWith(HANDED_BEFORE_RESTART) ? { ...delivery, words: `${HANDED_BEFORE_RESTART}\n\n${delivery.words}` } : delivery)
 
 const isPersonsWords = (delivery: Delivery): boolean => isPerson(delivery) && !isAnFyi(delivery)
 

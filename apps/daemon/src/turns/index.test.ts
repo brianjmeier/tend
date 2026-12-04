@@ -1444,6 +1444,25 @@ describe("a queued letter", () => {
     expect([steered.kind, markedBeforeRestart(first), second]).toEqual(["steered", [true], []])
   })
 
+  test("still unread at two restarts in a row, it is marked once", async () => {
+    const b = bench(STEERS, null)
+    const busyWith = async (kept: Conversations): Promise<Conversation> => {
+      const fed = fedRunning()
+      const conversation = kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+      await settle()
+      await conversation.deliver(say("put jam on the shelf", "say-jam"))
+      fed.feed({ kind: "turn-started" })
+      await settle()
+      return conversation
+    }
+    const steered = await (await busyWith(b.kept)).deliver(letter("the shelf is ready", "mail-1"))
+    await settle()
+    const steeredAgain = await (await busyWith(b.again())).deliver(letter("the shelf is ready", "mail-1"))
+    await settle()
+    const marks = (await shelfAfterRestart(b)).map((text) => text.split(HANDED_BEFORE_RESTART).length - 1)
+    expect([steered.kind, steeredAgain.kind, [...new Set(marks)]]).toEqual(["steered", "steered", [1]])
+  })
+
   test("is on the line with who it is from and its own words, beside the person's, and a letter is not taken back", async () => {
     const { b, conversation } = await busy(NONE)
     const stop = new AbortController()
