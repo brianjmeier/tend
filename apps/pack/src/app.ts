@@ -1,6 +1,6 @@
 import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install"
-import { handedOn, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
-import { archiveName, filesUnder, MANIFEST, PROGRAM, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
+import { handedOn, outputWords, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
+import { archiveName, filesUnder, MANIFEST, PROGRAM, shippedOf, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
 
 export const BUILT_PAGE = ".cache/tend/page"
 
@@ -36,11 +36,7 @@ const decoder = new TextDecoder()
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
-const wordsOf = (output: Output): string => {
-  if (output.exit.kind === "not-started") return output.exit.why
-  const said = decoder.decode(output.stderr).trim() || decoder.decode(output.stdout).trim()
-  return said.split("\n").slice(-12).join("\n") || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
-}
+const wordsOf = (output: Output): string => outputWords(output).split("\n").slice(-12).join("\n")
 
 const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null)
 
@@ -100,7 +96,13 @@ export const plistValue = (plist: string, key: string): string | null => {
   return found === null ? null : found[1]!.replaceAll("&quot;", '"').replaceAll("&gt;", ">").replaceAll("&lt;", "<").replaceAll("&amp;", "&")
 }
 
-const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+export const appPlistValue = async (files: Pick<Files, "read">, app: string, key: string): Promise<string | null> => {
+  const plist = await files.read(`${app}/Contents/Info.plist`).then(
+    (bytes) => decoder.decode(bytes),
+    () => null,
+  )
+  return plist === null ? null : plistValue(plist, key)
+}
 
 export const windowBuild = (repo: string, cargo: string, env: readonly (readonly [string, string])[]): Command => ({
   program: cargo,
@@ -150,10 +152,7 @@ export const packApp = async (world: PackWorld, built: Built, asked: AppAsked): 
   const verified = await processes.run(signing(asked.codesign, app, VERIFY, env), null)
   if (!succeeded(verified)) return refused(`${name} was signed, and codesign --verify --deep --strict refused it: ${wordsOf(verified)}`)
   const held: Shipped[] = []
-  for (const path of await filesUnder(files, app, () => true)) {
-    const bytes = await files.read(path)
-    held.push({ path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) })
-  }
+  for (const path of await filesUnder(files, app, () => true)) held.push(await shippedOf(files, at, path))
   const listed: Manifest = { ...manifest, files: [...manifest.files, ...held].sort((one, other) => one.path.localeCompare(other.path)) }
   await files.writeAtomic(`${at}/${MANIFEST}`, encoded(`${JSON.stringify(listed, null, 2)}\n`))
   return { kind: "packed", app, manifest: listed }

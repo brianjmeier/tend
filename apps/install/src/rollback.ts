@@ -1,6 +1,6 @@
-import { appName, BUILD_KEY, plistValue, type Conf } from "../../pack/src/app"
+import { appName, appPlistValue, BUILD_KEY, type Conf } from "../../pack/src/app"
 import { BuildId, newerBuild } from "../../../packages/protocol/src/index"
-import { outputWords, succeeded, thrownWords, type Files } from "../../../packages/world/src/index"
+import { folderOf, nameOf, outputWords, succeeded, thrownWords, type Files } from "../../../packages/world/src/index"
 import { stateDir } from "../../../packages/world/src/install"
 import { copyDocument, documentPath, KEPT, partPath, readIndex, type Index } from "../../daemon/src/state/disk"
 import { BEFORE_SLOT } from "../../daemon/src/state/index"
@@ -36,8 +36,6 @@ type Plan = {
   readonly rolledBackApplication: string
 }
 
-const decoder = new TextDecoder()
-
 const factsOf = async (files: Files, dir: string): Promise<Facts> => {
   const path = documentPath(dir, 0)
   const read = await readIndex(files, dir, 0)
@@ -47,22 +45,12 @@ const factsOf = async (files: Files, dir: string): Promise<Facts> => {
   return { build: read.index.build, revision: read.index.revision, bytes: read.bytes, index: read.index }
 }
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
-
 const cycleSuffix = (cycle: number): string => (cycle === 1 ? "" : `.~${cycle}~`)
 
 const freeName = async (files: Files, candidate: (suffix: string) => string): Promise<string> => {
   let cycle = 1
   while ((await files.kind(candidate(cycleSuffix(cycle)))).kind !== "missing") cycle += 1
   return candidate(cycleSuffix(cycle))
-}
-
-const buildOfApp = async (files: Files, app: string): Promise<string | null> => {
-  const plist = await files.read(`${app}/Contents/Info.plist`).then(
-    (bytes) => decoder.decode(bytes),
-    () => null,
-  )
-  return plist === null ? null : plistValue(plist, BUILD_KEY)
 }
 
 const slotsIn = async (files: Files, state: string): Promise<readonly string[]> => {
@@ -84,7 +72,7 @@ const planned = async (files: Files, conf: Conf, data: string, state: string, ap
   if (kept.build !== target) throw new Refusal(`${documentPath(slot, 0)} was written by ${conf.name} ${kept.build}, not ${target}.`)
   const previousApplication = `${data}/installs/previous/${appName(conf)}`
   if ((await files.kind(previousApplication)).kind === "missing") throw new Refusal(`There is no previous ${conf.name} at ${previousApplication}.`)
-  const previousBuild = await buildOfApp(files, previousApplication)
+  const previousBuild = await appPlistValue(files, previousApplication, BUILD_KEY)
   if (previousBuild !== target) throw new Refusal(`${previousApplication} is ${conf.name} ${previousBuild ?? "of no stated build"}, not ${target}, which kept the state document.`)
   const from = current.build
   return {
@@ -109,7 +97,7 @@ const described = (plan: Plan): readonly string[] => [
 ]
 
 const returnPreviousApplication = async (files: Files, plan: Plan, say: Said): Promise<void> => {
-  await files.createDirAll(plan.rolledBackApplication.slice(0, plan.rolledBackApplication.lastIndexOf("/")))
+  await files.createDirAll(folderOf(plan.rolledBackApplication))
   await files.rename(plan.app, plan.rolledBackApplication)
   try {
     await files.rename(plan.previousApplication, plan.app)

@@ -1,4 +1,4 @@
-import { appName, confOf, plistValue, SHIPS, type Conf } from "../../pack/src/app"
+import { appName, appPlistValue, confOf, SHIPS, type Conf } from "../../pack/src/app"
 import { PROGRAM } from "../../pack/src/index"
 import { SHIPS_FLAG } from "../../daemon/src/machines/placer"
 import { HEALTH_PATH } from "../../../packages/protocol/src/health"
@@ -129,15 +129,7 @@ export const stopped = async (context: Context, untouched: string): Promise<stri
   }
 }
 
-const identifierAt = async (files: Files, app: string): Promise<string | null> => {
-  const plist = await files.read(`${app}/Contents/Info.plist`).then(
-    (bytes) => decoder.decode(bytes),
-    () => null,
-  )
-  return plist === null ? null : plistValue(plist, "CFBundleIdentifier")
-}
-
-const foreign = async (files: Files, app: string, conf: Conf): Promise<boolean> => (await files.kind(app)).kind !== "missing" && (await identifierAt(files, app)) !== conf.identifier
+const foreign = async (files: Files, app: string, conf: Conf): Promise<boolean> => (await files.kind(app)).kind !== "missing" && (await appPlistValue(files, app, "CFBundleIdentifier")) !== conf.identifier
 
 const logEnd = async (files: Files, log: string): Promise<string> => {
   const text = await files.read(log).then(

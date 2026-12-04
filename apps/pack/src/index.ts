@@ -264,7 +264,7 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   return { kind: "planned", plan: { build, commit: head.value, at, compiles, copies } }
 }
 
-const shippedOf = async (files: Files, at: string, path: string): Promise<Shipped> => {
+export const shippedOf = async (files: Files, at: string, path: string): Promise<Shipped> => {
   const bytes = await files.read(path)
   return { path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) }
 }
