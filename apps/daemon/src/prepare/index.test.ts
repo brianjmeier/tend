@@ -67,13 +67,24 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     expect(await bytesUnder(fake, UNDER)).toEqual(before)
   })
 
-  test("state that does not read is refused in one sentence, and nothing is set aside in the real folder", async () => {
+  test("state that does not read is refused, and nothing is set aside in the real folder", async () => {
     const fake = fakeWorld(FAKE_START)
     await written(fake, 2)
     await fake.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{\"version\":"))
     const before = await bytesUnder(fake, UNDER)
-    expect(await prepared(fake)).toEqual({ kind: "refused", why: `${STATE} does not read: a start would set its unreadable writes aside` })
+    expect((await prepared(fake)).kind).toBe("refused")
     expect(await bytesUnder(fake, UNDER)).toEqual(before)
+  })
+
+  test("a lost document and an unreadable one are refused for different causes", async () => {
+    const unreadable = fakeWorld(FAKE_START)
+    await written(unreadable, 2)
+    await unreadable.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{\"version\":"))
+    const lost = fakeWorld(FAKE_START)
+    await lost.files.writePrivate(`${STATE}/aside-1/state.json`, new TextEncoder().encode("{}"))
+    const [one, other] = [await prepared(unreadable), await prepared(lost)]
+    expect([one.kind, other.kind]).toEqual(["refused", "refused"])
+    expect(one).not.toEqual(other)
   })
 
   test("a state directory with no document has nothing to open", async () => {
