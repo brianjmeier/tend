@@ -170,15 +170,6 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   ...OVERLAY_SETTINGS,
 ]
 
-const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
-  const chain: TendyId[] = []
-  let at = getTendy(roster, garden)?.parent ?? null
-  while (at !== null && !chain.includes(at)) {
-    chain.push(at)
-    at = getTendy(roster, at)?.parent ?? null
-  }
-  return chain
-}
 
 const KEY_BYTES = 16
 
@@ -392,7 +383,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords, called: (kind) => adapters[kind].called }, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
-  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
@@ -497,7 +488,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return "unknown"
   }
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, fateOf, world.clock, report, diagnostics.log, signal))
-  const showing = shown({ machine, tendies: { root: roster.root, roster: () => diagnostics.held("the roster", roster.roster), lines: roster.lines, data: roster.data, known: roster.known }, far: farListings, elsewhere: farEntries, report })
+  const showing = shown({ machine, tendies: { root: roster.root, roster: () => diagnostics.held("the roster", roster.roster), lines: roster.lines, data: roster.data, known: roster.known, placed: roster.placed }, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
@@ -516,7 +507,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
       repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
     })
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.above(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   }, report })
@@ -713,7 +704,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     gardenRefusal: gardenRefusal(gardenChecks),
     root: roster.root,
     hosts: (garden) => roster.known(garden),
-    above: (garden) => aboveOf(showing.roster(), garden),
+    above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     offered: () => offeredIn(registry()),
     drawn: (tendy) => drawing.drawn().filter((one) => one.by === tendy),
@@ -726,7 +717,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const kept = settings.own(garden, MODELS_LADDERS)
         return Array.isArray(kept) ? kept : []
       },
-      around: (garden) => [garden, ...aboveOf(showing.roster(), garden)],
+      around: (garden) => [garden, ...showing.above(garden)],
       named: (garden) => (garden === roster.root() ? "Home" : (getTendy(showing.roster(), garden)?.name ?? garden)),
       programs: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, machine: String(entry.machine) })),
       here: String(machine),

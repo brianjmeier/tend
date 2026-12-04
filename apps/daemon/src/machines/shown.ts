@@ -6,7 +6,7 @@ import type { Report } from "../scope/task"
 import { eachChange, type Pulse } from "../serve/pulse"
 import type { Tendies } from "../tendies/index"
 import { joined } from "./joined"
-import type { FarTendy, Listings } from "./listings"
+import type { FarTendy, Listed } from "./listings"
 import type { Host } from "./route"
 
 export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads" | "waiting" | "machines" | "descriptions" | "appearances"> & {
@@ -16,14 +16,15 @@ export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads
 
 export type ShownOptions = {
   readonly machine: MachineId
-  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known">
-  readonly far: Listings
+  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placed">
+  readonly far: Listed
   readonly elsewhere: () => readonly RosterEntry[]
   readonly report: Report
 }
 
 export type Shown = {
   roster(): Roster
+  above(garden: TendyId): readonly TendyId[]
   lines(): readonly TendyLine[]
   data(near: Near): Data
   host(tendy: TendyId): Host
@@ -38,7 +39,7 @@ const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name
 const believedTendy = ({ result: _result, turns: _turns, ...tendy }: FarTendy): Tendy => tendy
 
 export const farEntriesOf =
-  (far: Pick<Listings, "tendies">): (() => readonly RosterEntry[]) =>
+  (far: Pick<Listed, "tendies">): (() => readonly RosterEntry[]) =>
   () =>
     far.tendies().map(believedEntry)
 
@@ -58,8 +59,19 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         report(`${one.name} is listed on ${one.machine}, but it is not on ${rosterWords}, so ${machine} does not show it`, new Error(`nothing it stands under is on ${rosterWords}`))
       })
   }
+  const above = (garden: TendyId): readonly TendyId[] => {
+    const held = roster()
+    const chain: TendyId[] = []
+    let at = getTendy(held, garden)?.parent ?? null
+    while (at !== null && !chain.includes(at)) {
+      chain.push(at)
+      at = getTendy(held, at)?.parent ?? null
+    }
+    return chain
+  }
   return {
     roster,
+    above,
     lines: () => joinedOf(tendies.lines(), far.tendies().map(believedLine)),
     data: (near) => {
       const own = tendies.data()
