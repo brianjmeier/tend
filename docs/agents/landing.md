@@ -1,7 +1,7 @@
 # How a change reaches main
 
-For the Upkeep garden's keeper and its Builders. Everyone else still does
-not push (`AGENTS.md`, Changes and coordination).
+For the Upkeep garden's keeper and its Builders. Everyone else pushes only
+their own branch (`AGENTS.md`, Changes and coordination).
 
 ## What he ruled
 

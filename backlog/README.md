@@ -43,7 +43,7 @@ Simplify in chunks over the whole tree, two refactors chosen by debate, and prop
 | [REV-10 — Claude Code refuses the root as a Tendy's folder, as the other programs do](review-2026-12-04/issues/10-claude-codes-folder-is-never-the-root.md) | bug | ready-for-agent |
 | [REV-11 — install's remove says what it did when the agent will not stop](review-2026-12-04/issues/11-removing-says-what-it-did.md) | bug | ready-for-agent |
 | [REV-12 — The phone asks again when the door says busy](review-2026-12-04/issues/12-the-phone-asks-again-when-busy.md) | feature | needs-triage |
-| [REV-13 — Close pull requests #550 and #557, which gardens replaced](review-2026-12-04/issues/13-close-the-pull-requests-gardens-replaced.md) | task | ready-for-human |
+| [REV-13 — Close pull requests #550 and #557, which gardens replaced](review-2026-12-04/issues/13-close-the-pull-requests-gardens-replaced.md) | task | done |
 | [REV-14 — Does a forked Tendy reuse its starter's prompt cache](review-2026-12-04/issues/14-does-a-fork-reuse-the-prompt-cache.md) | question | needs-info |
 | [REV-15 — A durable write cut short leaves no draft behind](review-2026-12-04/issues/15-a-durable-write-cut-short-leaves-no-draft.md) | bug | needs-triage |
 | [REV-16 — Run the window's checks on the Mac for this review's Rust lines](review-2026-12-04/issues/16-run-the-rust-checks-on-the-mac.md) | task | ready-for-human |

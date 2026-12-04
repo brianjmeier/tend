@@ -106,6 +106,9 @@ is in `landing.md`.
   Dec).
 - A harmless action needs no list: "the ask is the agent can just decide,
   no need for a list or check or anything" (2 Dec, FD-R428).
+- An agent pushes its own branch. Of an agent that kept a finished review
+  on its machine because the rules said agents do not push: "That is so
+  wrong. We need to remove that" (4 Dec). Main stays the reviewed landings'.
 - Agents see work, not routing: "Agents should not be exposed to those
   decisions that make the whole flows work when they are not needed" (20
   Oct). Routing state never lives in a brief, a skill or an agent's memory.

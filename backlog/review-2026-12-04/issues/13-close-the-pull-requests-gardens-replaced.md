@@ -1,5 +1,5 @@
 ID: REV-13
-Status: ready-for-human
+Status: done
 Type: task
 Created: 2026-12-04
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [Review of 4 December 2026](../README.md)
 **Ref**: [PR assessment](../evidence/pr-modernize.md).
 
 ## Comments
+- 2026-12-04: he said yes; #550 and #557 are closed, with no comment. REV-12 and REV-14 carry what was worth keeping.

@@ -126,9 +126,10 @@ GitHub runs none of these. They run on the machine that makes the change, and
 ## Changes and coordination
 
 - Own only the paths named in the task prompt.
-- Do not push, publish, install dependencies, or mutate external systems.
-  The one exception: the Upkeep garden's reviewed landings push to main as
-  `docs/agents/landing.md` says.
+- Push your own branch once its work is committed: that is how the work
+  leaves the machine. Only the Upkeep garden's reviewed landings push to
+  main, as `docs/agents/landing.md` says. Never force push.
+- Do not publish, install dependencies, or mutate other external systems.
 - **Never touch the installed app or its data.** Tend is Brian's daily
   driver: its data in `~/Library/Application Support/dev.tend` is out of
   bounds. `bun run install:local`

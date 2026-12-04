@@ -5,7 +5,7 @@ chunks over all of it; follow the pstack principles and
 improve-codebase-architecture, deciding by debate instead of asking him; find
 where formal and informal verification would pay. Everything here was done
 on the branch `claude/modernize-test-repo-h730s3`, cut from `778123d` (tend
-0.1.50). Nothing was installed, published or pushed to main.
+0.1.50). Nothing was installed or published, and nothing reached main.
 
 ## What changed, in the order it landed
 
@@ -80,7 +80,7 @@ and the Home move's liveness (REV-19).
 **Modernize.** The two open pull requests were weighed by the modernize
 discipline, idea before branch ([evidence/pr-modernize.md](evidence/pr-modernize.md)):
 both are CLOSE. #557's fork is on main as `garden.fork`; #550's phone was
-rebuilt under F1 and F3. Closing is his (REV-13); what is worth keeping is
+rebuilt under F1 and F3. He said yes and both are closed (REV-13); what is worth keeping is
 REV-12 and REV-14. Dependencies were not bumped: `AGENTS.md` forbids
 installing them, and the lockfile installs clean.
 
@@ -111,7 +111,7 @@ unverified, REV-16.
 | [REV-10 — Claude Code refuses the root as a Tendy's folder, as the other programs do](issues/10-claude-codes-folder-is-never-the-root.md) | bug | ready-for-agent |
 | [REV-11 — install's remove says what it did when the agent will not stop](issues/11-removing-says-what-it-did.md) | bug | ready-for-agent |
 | [REV-12 — The phone asks again when the door says busy](issues/12-the-phone-asks-again-when-busy.md) | feature | needs-triage |
-| [REV-13 — Close pull requests #550 and #557, which gardens replaced](issues/13-close-the-pull-requests-gardens-replaced.md) | task | ready-for-human |
+| [REV-13 — Close pull requests #550 and #557, which gardens replaced](issues/13-close-the-pull-requests-gardens-replaced.md) | task | done |
 | [REV-14 — Does a forked Tendy reuse its starter's prompt cache](issues/14-does-a-fork-reuse-the-prompt-cache.md) | question | needs-info |
 | [REV-15 — A durable write cut short leaves no draft behind](issues/15-a-durable-write-cut-short-leaves-no-draft.md) | bug | needs-triage |
 | [REV-16 — Run the window's checks on the Mac for this review's Rust lines](issues/16-run-the-rust-checks-on-the-mac.md) | task | ready-for-human |
