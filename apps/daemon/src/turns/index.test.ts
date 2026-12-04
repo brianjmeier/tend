@@ -76,6 +76,7 @@ type Bench = {
   readonly kept: Conversations
   readonly told: TurnEvent[]
   readonly reported: string[]
+  readonly helds: readonly string[]
   readonly endings: (readonly Delivery[])[]
   touches(): number
   open(program: FakeProgram): Promise<Counted & { readonly conversation: Conversation }>
@@ -100,11 +101,16 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const report = (what: string, error: unknown): void => {
     reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
   }
+  const helds: string[] = []
+  const held = <A>(name: string, work: () => A): A => {
+    helds.push(name)
+    return work()
+  }
   const endings: (readonly Delivery[])[] = []
   const end: Ender = async (_tendy, waiting) => {
     endings.push(waiting)
   }
-  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null))
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -116,6 +122,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     kept,
     told,
     reported,
+    helds,
     endings,
     touches: () => touches,
     open: async (program) => {
@@ -124,7 +131,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null)),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
@@ -169,6 +176,17 @@ describe("a conversation's rows come from the one assembler", () => {
     ])
     expect(b.kept.of(BUILDER)).toBe(second.conversation)
     expect(await first.conversation.deliver(person("late"))).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
+  })
+})
+
+describe("what holds the main thread", () => {
+  test("every event a program sends is read inside a span named a program's events", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "jam is on the shelf" }])
+    await conversation.deliver(person("put jam on the shelf"))
+    await settle()
+    expect([b.helds.length > 0, [...new Set(b.helds)]]).toEqual([true, ["a program's events"]])
   })
 })
 
@@ -755,7 +773,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null))
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {

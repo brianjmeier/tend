@@ -27,6 +27,7 @@ import { assembler, type Moved } from "./assembler"
 import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, writtenText, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
+import type { Diagnostics } from "../diagnostics/index"
 import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
@@ -1326,6 +1327,7 @@ export const conversations = (
   end: Ender,
   report: Report,
   names: (tendy: TendyId) => RouteNames,
+  held: Diagnostics["held"],
 ): Conversations => {
   const listeners = new Set<Listener>()
   const owners = new Map<TendyId, Owner>()
