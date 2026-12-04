@@ -374,11 +374,26 @@ describe("files in memory", () => {
     await files.writePrivate("/shed/private", encoded("private"))
     await files.writeProgram("/shed/program", encoded("program"))
     await files.copyPrivate("/shed/durable", "/shed/copy", 100)
+    await files.flushFolder("/shed")
 
     files.cut()
 
     const read = await Promise.all(["durable", "log", "moved", "atomic", "private", "program", "copy"].map(async (name) => decoded(await files.read(`/shed/${name}`))))
     expect(read).toEqual(["durable", "line", "moved", "", "", "", ""])
+  })
+
+  test("after a power cut a file made in a folder not flushed since is gone, durable or not, and one already there stands", async () => {
+    const files = memFiles()
+    await files.writeDurable("/shed/kept", encoded("kept"))
+    await files.flushFolder("/shed")
+    await files.writeDurable("/shed/kept", encoded("again"))
+    await files.writeDurable("/shed/new", encoded("new"))
+    await files.writeDurable("/loft/new", encoded("new"))
+    await files.flushFolder("/loft")
+
+    files.cut()
+
+    expect([await files.kind("/shed/kept"), await files.kind("/shed/new"), await files.kind("/loft/new")]).toEqual([{ kind: "file" }, { kind: "missing" }, { kind: "file" }])
   })
 })
 
