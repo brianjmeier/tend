@@ -210,8 +210,12 @@ export const linksSettling = (data: Data, now: number, links: readonly MachineLi
 
 const startWords = (row: Exclude<PlaceRow, { readonly kind: "host" }>): string => (row.kind === "here" ? "Start Home here" : `Start Home on ${row.machine}`)
 
-const waitWords = (row: Exclude<PlaceRow, { readonly kind: "host" }>, newHome: NewHome): string =>
-  newHome.kind === "waiting" && newHome.machines.length > 0 ? `Waiting for ${newHome.machines.map(placeWordsOf).join(", ")} to say whether it holds Home` : startWords(row)
+const OLDER_DAEMON = "The daemon here runs an older Tend, which does not say whether a new Home may start"
+
+const waitWords = (row: Exclude<PlaceRow, { readonly kind: "host" }>, newHome: NewHome): string => {
+  if (newHome.kind !== "waiting") return startWords(row)
+  return newHome.machines.length === 0 ? OLDER_DAEMON : `Waiting for ${newHome.machines.map(placeWordsOf).join(", ")} to say whether it holds Home`
+}
 
 const pressOf = (row: PlaceRow, newHome: NewHome): PlacePress => {
   if (row.kind === "host") return { kind: "connect", host: row.machine, words: `Connect to ${row.machine}` }
