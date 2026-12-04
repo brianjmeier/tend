@@ -1802,7 +1802,7 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
     cleanup()
     talking(hostingScript(STOPPED), REED, fixture(), [])
     await box()
-    expect([nothing, working, asked, body().queryByRole("button", { name: "Continue interrupted turn" })]).toEqual([null, null, null, null])
+    expect([nothing, working, asked, body().queryByRole("button", { name: "Continue interrupted turn" })].map((one) => one === null)).toEqual([true, true, true, true])
   })
 
   test("a refusal is told as a notice", async () => {
