@@ -5860,6 +5860,20 @@ export default defineToolkit({
     expect([whileOlder, again !== null]).toEqual([1, true])
   })
 
+  test("a copy of Home that devbox never answers does not hold up the person's move of Home", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    pair.holdCopiesOut()
+    await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
+    await cycled(pair)
+    const held = await until(async () => pair.copiesOutHeld(), (seen) => seen > 0)
+    const pressing = movedTo(pair.home, "devbox").then((answer) => answer.kind)
+    const answer = await Promise.race([pressing, new Promise<string>((resolve) => setTimeout(() => resolve("still waiting"), 1_500))])
+    await pair.stop()
+    expect([held, answer]).toEqual([1, "done"])
+  })
+
   const refusalOfBody = (body: Json): readonly [string, string] => {
     const answer = decoded(answerCodec, body)
     return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind, ""]
