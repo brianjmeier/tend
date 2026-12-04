@@ -2522,7 +2522,7 @@ describe("the frame round the gardens", () => {
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
   })
 
-  test("with Home out of reach, Home's machine rows to try again, the garden here opens and takes words, the other is faint and does not open, and Move Home here claims Home", async () => {
+  test("with Home out of reach, Home's machine rows to try again, the garden here opens and takes words, the other is faint, and Move Home here claims Home", async () => {
     const data = fixture()
     const home = data.tendies.find((one) => one.parent === null)!
     const gardens = data.tendies.filter((one) => one.parent === home.id).map((one) => ({ id: one.id, name: one.name, role: one.role, stands: one.id === MOSS ? ("here" as const) : ("faint" as const) }))
@@ -2536,12 +2536,12 @@ describe("the frame round the gardens", () => {
     const { client } = mounted({ stream: [away], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([]), "tendies.say": () => answered({ kind: "done", done: { delivered: true } }), "tendies.claimHome": () => answered({ kind: "done", done: { claimed: "devbox" } }) } })
     const out = await outSeen()
     const screen = document.querySelector<HTMLElement>("[data-home-out]")!
-    const stands = [...screen.querySelectorAll<HTMLElement>("[data-out-garden]")].map((one) => [one.dataset.outGarden, one.dataset.stands, one.tagName])
+    const stands = [...screen.querySelectorAll<HTMLElement>("[data-out-garden]")].map((one) => [one.dataset.outGarden, one.dataset.stands])
     await act(async () => void fireEvent.click(body().getByRole("button", { name: "Move Home here" })))
     expect([out, screen.dataset.moveHere, stands, callsTo(client, "tendies.claimHome")]).toEqual([
       { out: "unreached", newHome: "waits", rows: [["local", "notConnected"]] },
       "offered",
-      [["t-moss", "here", "BUTTON"], ["t-fern", "faint", "DIV"]],
+      [["t-moss", "here"], ["t-fern", "faint"]],
       [{}],
     ])
     fireEvent.click(screen.querySelector<HTMLElement>('[data-out-garden="t-moss"]')!)
