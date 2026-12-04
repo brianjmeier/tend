@@ -108,9 +108,9 @@ export const fakeWords = (roster: FakeRoster): FakeWords => {
   return {
     say: (tendy, said) => {
       const now = of(tendy)
-      told.set(tendy, { brief: now.brief, said: [...now.said, said], pressed: now.pressed })
+      told.set(tendy, { ...now, said: [...now.said, said] })
     },
-    brief: (tendy, brief) => told.set(tendy, { brief, said: of(tendy).said, pressed: of(tendy).pressed }),
+    brief: (tendy, brief) => told.set(tendy, { ...of(tendy), brief }),
     press: (tendy, kept) => told.set(tendy, { ...of(tendy), pressed: [...of(tendy).pressed, kept] }),
     told: async (tendy): Promise<Telling> => {
       const refused = roster.live(tendy)
