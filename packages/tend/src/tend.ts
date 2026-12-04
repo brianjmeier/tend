@@ -388,6 +388,7 @@ const settingRead = <T>(id: SettingId, value: SettingValue, as: Decoder<T>): Set
 
 export const openTend = (opening: Opening): Opened => {
   const { host, caller, madeBy, world, toolkit } = opening
+  const isOwnCall = caller.kind === "tendy" && madeBy.kind === "caller"
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
@@ -414,7 +415,7 @@ export const openTend = (opening: Opening): Opened => {
   const fromRefusal = (from: StartFrom): Promise<Answer> | null => {
     if (from === undefined && toolkit !== null) return Promise.resolve(refused("invalid", fromMissingWords(toolkit)))
     if (from !== "brief" && from !== "conversation") return Promise.resolve(refused("invalid", START_FROM_WORDS))
-    return from === "conversation" && (caller.kind !== "tendy" || madeBy.kind !== "caller") ? Promise.resolve(refused("denied", STARTED_FROM_ITS_TENDY)) : null
+    return from === "conversation" && !isOwnCall ? Promise.resolve(refused("denied", STARTED_FROM_ITS_TENDY)) : null
   }
   const startDecoded = (given: StartAsked, verb: (asked: TendyStart) => Promise<Answer>): Promise<Answer> => {
     const read = procedureInput("tendies.start", given, "tend.start")
@@ -448,7 +449,7 @@ export const openTend = (opening: Opening): Opened => {
     if (found.length > 1) return Promise.resolve(refused("invalid", `${ref} names ${found.length} Tendies you see: name one by its full id`))
     return Promise.resolve(refused({ kind: "unknown", closest: closest(ref, seen.map((entry) => entry.name)) }, unseenWords(ref)))
   }
-  const ownGarden = caller.kind === "tendy" && madeBy.kind === "caller" ? caller.who.tendy : null
+  const ownGarden = isOwnCall ? caller.who.tendy : null
   const tend: Tend = {
     caller,
     madeBy,
@@ -467,7 +468,7 @@ export const openTend = (opening: Opening): Opened => {
         return host.onMachine(tend, machine, name, input)
       }),
     start: (input) => act(() => startDecoded(input, (asked) => host.start(tend, asked, null))),
-    startForked: (role, brief, place, name) => (caller.kind === "tendy" && madeBy.kind === "caller" ? named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place, name)))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),
+    startForked: (role, brief, place, name) => (isOwnCall ? named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place, name)))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),
     startHanded: ({ from, ...given }, parts) => fromRefusal(from) ?? act(() => startDecoded(given, (asked) => (asked.once !== null && parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : partsOf(parts, (named) => handing((own) => host.start(tend, asked, { toolkit: own, parts: named, from })))))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
@@ -535,11 +536,11 @@ export const openTend = (opening: Opening): Opened => {
     listeners: () => host.listeners(tend),
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
-    land: () => notThePerson(PERSON_LANDS_NOTHING, () => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.land(tend)) : Promise.resolve(refused("invalid", LANDED_BY_ITS_TENDY)))),
+    land: () => notThePerson(PERSON_LANDS_NOTHING, () => (isOwnCall ? act(() => host.land(tend)) : Promise.resolve(refused("invalid", LANDED_BY_ITS_TENDY)))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
-    give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
+    give: (path, label) => (isOwnCall ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),
     startable: () => host.startable(tend),
     opensRole: () => host.opensRole(tend),
