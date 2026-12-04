@@ -155,6 +155,8 @@ const ownWords = (answer: Answer): string => (answer.kind === "refused" ? (answe
 
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
+const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
+
 const MINUTE = 60_000
 
 const SHELF_GROUPS = [{ name: "Shelf", waits: false }]
@@ -340,7 +342,6 @@ export const listeners = (make: MakeBench): void => {
       ])
       const b = await make([ticking], [carrying("reader", [], ["tick"]), plain("planner", [])])
       const lead = await b.wear("planner")
-      const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
       const off = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
       const on = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: null }))
       const quiet = (await b.tendOf(startedOf(await (await b.tendOf(off)).start({ role: "reader", parent: off, name: null, brief: "Read the week.", machine: null, route: null, once: null })))).caller.who
@@ -1356,9 +1357,7 @@ export const results = (make: MakeBench): void => {
     )
     const quiet = role("watcher", [], { listens: [] })
     const bench = (watcher: Role): Bench | Promise<Bench> => make([leaving], [plain("worker", ["work.leave", "work.read"]), watcher])
-    const atOf = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
     const markOf = (tend: Tend, tendy: TendyId): Json => getTendy(tend.roster(), tendy)?.result ?? null
-    const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
 
     const idOf = (answer: Answer): Json => {
       const left = field(answer, "left")
@@ -1369,7 +1368,7 @@ export const results = (make: MakeBench): void => {
       const b = await bench(quiet)
       const builder = await b.wear("worker")
       const peer = await b.wear("worker")
-      const at = atOf(builder)
+      const at = stampedNow(builder)
       const left = await builder.leaveResult("approved", "The rounding holds; two tests added.")
       const id = idOf(left)
       const whole = { id, outcome: "approved", words: "The rounding holds; two tests added.", at }
@@ -1381,12 +1380,12 @@ export const results = (make: MakeBench): void => {
       const b = await bench(quiet)
       const builder = await b.wear("worker")
       const first = idOf(await builder.leaveResult("changes wanted", "The cap is wrong."))
-      const firstAt = atOf(builder)
+      const firstAt = stampedNow(builder)
       const second = idOf(await builder.leaveResult("changes wanted", "The cap is wrong."))
       const sameInstant = markOf(builder, tendyOf(builder))
       await b.advance(MINUTE)
       const third = idOf(await builder.leaveResult("approved", "Fixed."))
-      const thirdAt = atOf(builder)
+      const thirdAt = stampedNow(builder)
       expect([new Set([first, second, third]).size, thirdAt > firstAt, sameInstant]).toEqual([3, true, { id: second, outcome: "changes wanted", words: "The cap is wrong.", at: firstAt }])
       expect([await builder.resultOf(tendyOf(builder)), markOf(builder, tendyOf(builder))]).toEqual([done("result", { id: third, outcome: "approved", words: "Fixed.", at: thirdAt }), { id: third, outcome: "approved", words: "Fixed.", at: thirdAt }])
     })
@@ -1439,7 +1438,7 @@ export const results = (make: MakeBench): void => {
         "unknown",
         true,
         "unknown",
-        { id: mine, outcome: "done", words: "mine", at: atOf(builder) },
+        { id: mine, outcome: "done", words: "mine", at: stampedNow(builder) },
       ])
       expect(kindOf(await other.resultOf(tendyOf(below)))).toBe("done")
     })
@@ -1546,7 +1545,6 @@ export const places = (make: MakeBench): void => {
     )
     const bench = (supervisor: readonly Toolkit[]): Bench | Promise<Bench> => make([starting, ...supervisor], [plain("planner", ["starts.start"]), plain("aide", [])])
     const parentIn = (tend: Tend, tendy: TendyId): TendyId | null => getTendy(tend.roster(), tendy)?.parent ?? null
-    const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
     const whyOf = (answer: Answer): readonly string[] => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind])
 
     test("inside starts a Tendy in the caller's own garden; beside starts it on the caller's level, in the garden the caller stands in", async () => {
@@ -2005,7 +2003,6 @@ export const comments = (make: MakeCommentingBench): void => {
 
 export const gardens = (make: MakeBench): void => {
   describe("a Tendy tends its own garden, one level down", () => {
-    const started = (answer: Answer): TendyId => field(answer, "started") as TendyId
     const nameIn = (tend: Tend, tendy: TendyId): string | null => getTendy(tend.roster(), tendy)?.name ?? null
     const ownArchived = (tend: Tend): readonly Json[] => tend.archived().map((one) => [one.id, one.parent, one.why, one.deletion === null ? null : [one.deletion.by, one.deletion.why]])
 
@@ -2013,8 +2010,8 @@ export const gardens = (make: MakeBench): void => {
 
     const tree = async (b: Bench): Promise<Tree> => {
       const lead = await b.wear("planner")
-      const child = await b.tendOf(started(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null })))
-      const grandchild = started(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null }))
+      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null })))
+      const grandchild = startedOf(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null }))
       const peer = await b.wear("planner")
       return { lead, child, grandchild, peer }
     }
@@ -2079,7 +2076,7 @@ export const gardens = (make: MakeBench): void => {
       const change = toolkit("re", { change: { says: "Changes the role of a Tendy below.", input: { tendy: "string", role: "string" }, onlyReads: false, call: async (tend, input) => tend.changeRole(input.tendy as TendyId, input.role) } }, [])
       const b = await make([change], [plain("planner", ["re.change"]), plain("doer", [])])
       const lead = await b.wear("planner")
-      const child = started(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
+      const child = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
       const pressed = await b.press("re.change", { tendy: child, role: "doer" })
       expect([kindOf(pressed), await lead.call("re.change", { tendy: child, role: "doer" }), getTendy(lead.roster(), child)?.role]).toEqual(["denied", done("role", "doer"), "doer" as RoleId])
     })
@@ -2091,7 +2088,7 @@ export const gardens = (make: MakeBench): void => {
         id: "help",
         when: async () => true,
         then: async (tend): Promise<Ruling> => {
-          if (helper === null) helper = started(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Look at this call.", machine: null, route: null, once: "aide" }))
+          if (helper === null) helper = startedOf(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Look at this call.", machine: null, route: null, once: "aide" }))
           else ended = await tend.end(helper, "looked")
           return { kind: "allow", reason: "looked", words: null }
         },
@@ -2107,7 +2104,7 @@ export const gardens = (make: MakeBench): void => {
     test("the Gardener is started inside a garden and taken like any other role", async () => {
       const b = await make([], [plain("planner", [])])
       const lead = await b.wear("planner")
-      const gardener = started(await lead.start({ role: "gardener", parent: actsFor(lead.caller), name: null, brief: "Oversee the week's planning.", machine: null, route: null, once: null }))
+      const gardener = startedOf(await lead.start({ role: "gardener", parent: actsFor(lead.caller), name: null, brief: "Oversee the week's planning.", machine: null, route: null, once: null }))
       expect([getTendy(lead.roster(), gardener)?.role, getTendy(lead.roster(), gardener)?.parent]).toEqual(["gardener" as RoleId, tendyOf(lead)])
     })
   })
@@ -2115,7 +2112,6 @@ export const gardens = (make: MakeBench): void => {
 
 export const handing = (make: MakeBench): void => {
   describe("a toolkit hands one of its parts to a Tendy one level below", () => {
-    const started = (answer: Answer): TendyId => field(answer, "started") as TendyId
     const whoOf = (tend: Tend): string => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind)
 
     const review = { says: "Reviews the change named.", input: { change: "string" }, onlyReads: true, call: null } as const
@@ -2241,7 +2237,7 @@ export const handing = (make: MakeBench): void => {
     test("a part handed with a start is held from the first call: its tool is called crew.finish, gets the holder's Tend and one acting as the hander, whose work is made by crew on the holder's call; a Tendy of the same role it was not handed to is refused", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const worker = startedOf(await lead.call("crew.start", { parts: "work" }))
       const other = await b.wear("worker")
       const finished = await (await b.tendOf(worker)).call("crew.finish", {})
       expect([finished, kindOf(await other.call("crew.finish", {}))]).toEqual([done("finished", { holder: worker, hander: tendyOf(lead), madeBy: { kind: "handed", toolkit: "crew", on: worker } }), "denied"])
@@ -2268,7 +2264,7 @@ export const handing = (make: MakeBench): void => {
       })
       const b = await make([post], [plain("lead", ["post.start", "post.write"]), plain("worker", [])])
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("post.start", {}))
+      const worker = startedOf(await lead.call("post.start", {}))
       const noted = await (await b.tendOf(worker)).call("post.note", {})
       await lead.call("post.write", { tendy: worker })
       expect([noted.kind, await b.letters(worker), await b.senders(worker)]).toEqual(["done", ["The work is noted.", "From the lead."], [{ kind: "tend" }, { kind: "tendy", tendy: tendyOf(lead) }]] as never)
@@ -2298,7 +2294,7 @@ export const handing = (make: MakeBench): void => {
         })
       const b = await make([kit("left", ["pen", "ink"]), kit("right", ["nib"])], [plain("lead", ["left.start", "left.hand", "left.back", "left.held", "right.hand"]), plain("worker", [])])
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("left.start", {}))
+      const worker = startedOf(await lead.call("left.start", {}))
       const atStart = await lead.call("left.held", { tendy: worker })
       await lead.call("left.hand", { tendy: worker, part: "ink" })
       await lead.call("right.hand", { tendy: worker, part: "nib" })
@@ -2310,7 +2306,7 @@ export const handing = (make: MakeBench): void => {
     test("a part handed later is held on the Tendy's next call and stops being held when taken back; it is kept through a role change", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const worker = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
       const tend = await b.tendOf(worker)
       const before = kindOf(await tend.call("crew.finish", {}))
       const handed = await lead.call("crew.hand", { tendy: worker, part: "work" })
@@ -2324,8 +2320,8 @@ export const handing = (make: MakeBench): void => {
     test("one level below is inside only: a Tendy the hander started inside itself takes a hand, and one it started beside itself is refused it, though the hander started both", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const inside = started(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
-      const beside = started(await lead.start({ role: "worker", parent: lead.caller.garden, name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const inside = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const beside = startedOf(await lead.start({ role: "worker", parent: lead.caller.garden, name: null, brief: "Do the work.", machine: null, route: null, once: null }))
       const answers = [await lead.call("crew.hand", { tendy: inside, part: "work" }), await lead.call("crew.hand", { tendy: beside, part: "work" })]
       expect([answers[0], kindOf(answers[1]!), kindOf(await (await b.tendOf(beside)).call("crew.finish", {}))]).toEqual([done("handed", "crew.work"), "denied", "denied"])
     })
@@ -2333,7 +2329,7 @@ export const handing = (make: MakeBench): void => {
     test("a hand to a Tendy not one level below, a part the toolkit does not have, a part already held, and a hand made by the person are refused, each in words", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const worker = startedOf(await lead.call("crew.start", { parts: "work" }))
       const beside = tendyOf(await b.wear("worker"))
       const refusals = [
         await lead.call("crew.hand", { tendy: beside, part: "work" }),
@@ -2349,7 +2345,7 @@ export const handing = (make: MakeBench): void => {
     test("a part or a tool named constructor or toString is one the toolkit does not have: a part is refused as unknown, in words naming it, and a press answers as one of a tool no toolkit declares", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const worker = startedOf(await lead.call("crew.start", { parts: "work" }))
       const parts = [await lead.call("crew.start", { parts: "constructor" }), await lead.call("crew.hand", { tendy: worker, part: "toString" })]
       const pressed = [await b.press("crew.constructor", {}), await b.press("crew.toString", {})]
       const dust = await b.press("crew.dust", {})
@@ -2364,7 +2360,7 @@ export const handing = (make: MakeBench): void => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
       const unfilled = await lead.call("crew.startAs", { role: "reviewer", parts: "" })
-      const reviewer = started(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
+      const reviewer = startedOf(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
       const reviewed = await (await b.tendOf(reviewer)).call("crew.review", { change: "the shelf" })
       await lead.call("crew.back", { tendy: reviewer, part: "work" })
       const after = await (await b.tendOf(reviewer)).call("crew.review", { change: "the shelf" })
@@ -2374,8 +2370,8 @@ export const handing = (make: MakeBench): void => {
     test("a part of another toolkit fills an open tool: the call keeps the open tool's name and words and runs that part's code over its own toolkit's store; a Tendy handed a different filling part runs that one", async () => {
       const b = await make([crew([]), desk, turning], roles)
       const lead = await b.wear("lead")
-      const stamped = started(await lead.call("desk.startAs", { role: "reviewer" }))
-      const worked = started(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
+      const stamped = startedOf(await lead.call("desk.startAs", { role: "reviewer" }))
+      const worked = startedOf(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
       const byStamp = await (await b.tendOf(stamped)).call("crew.review", { change: "the shelf" })
       const byWork = await (await b.tendOf(worked)).call("crew.review", { change: "the jar" })
       expect([byStamp, byWork, await lead.call("desk.seen", {}), await lead.call("crew.seen", {})]).toEqual([done("stamped", "the shelf"), done("reviewed", { change: "the jar", hander: tendyOf(lead) }), done("seen", "the shelf"), done("seen", null)])
@@ -2384,7 +2380,7 @@ export const handing = (make: MakeBench): void => {
     test("a part that fills an open tool the Tendy's role does not pick gives it no such call: a worker handed desk's stamp is refused crew.review", async () => {
       const b = await make([crew([]), desk, turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const worker = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
       const handed = await lead.call("desk.hand", { tendy: worker })
       expect([handed, kindOf(await (await b.tendOf(worker)).call("crew.review", { change: "the shelf" })), await lead.call("desk.seen", {})]).toEqual([done("handed", "desk.stamp"), "denied", done("seen", null)])
     })
@@ -2401,8 +2397,8 @@ export const handing = (make: MakeBench): void => {
       }
       const b = await make([crew([]), desk, turning, supervising("safety", "garden", [watching], [])], roles)
       const lead = await b.wear("lead")
-      const stamped = started(await lead.call("desk.startAs", { role: "reviewer" }))
-      const worked = started(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
+      const stamped = startedOf(await lead.call("desk.startAs", { role: "reviewer" }))
+      const worked = startedOf(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
       await (await b.tendOf(stamped)).call("crew.review", { change: "the shelf" })
       await (await b.tendOf(worked)).call("crew.review", { change: "the jar" })
       expect([...new Set(seen)].filter((one) => String(one).includes("change"))).toEqual([JSON.stringify(["crew.review", { change: "the shelf" }]), JSON.stringify(["crew.review", { change: "the jar" }])])
@@ -2411,7 +2407,7 @@ export const handing = (make: MakeBench): void => {
     test("two parts that fill one open tool for one Tendy are refused at the hand, and at a start handing both", async () => {
       const b = await make([crew([]), desk, turning], roles)
       const lead = await b.wear("lead")
-      const worked = started(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
+      const worked = startedOf(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
       const second = await lead.call("desk.hand", { tendy: worked })
       const both = await lead.call("desk.startBoth", {})
       expect([kindOf(second), ownWords(second), await (await b.tendOf(worked)).call("crew.review", { change: "the jar" }), kindOf(both), ownWords(both).endsWith("filled twice, by desk's part stamp and desk's part seal: one part fills an open tool for a Tendy")]).toEqual([
@@ -2430,7 +2426,7 @@ export const handing = (make: MakeBench): void => {
     test("a part names the call its Tendy owes before its work is done: a turn that ends with the call made tells nobody, and the next turn without it is reminded again", async () => {
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("chore.start", {}))
+      const worker = startedOf(await lead.call("chore.start", {}))
       const told = async (): Promise<readonly [readonly string[], number]> => {
         await b.advance(0)
         return [await b.letters(worker), b.asks().filter((ask) => ask.from === worker).length]
@@ -2447,7 +2443,7 @@ export const handing = (make: MakeBench): void => {
     test("a turn that ends without the owed call is reminded once, by code; the next such turn raises one question on that Tendy as its own and no further reminder; the parent's agent takes no turn", async () => {
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("chore.start", {}))
+      const worker = startedOf(await lead.call("chore.start", {}))
       const name = getTendy(lead.roster(), worker)!.name
       const before = turnsOf(lead, tendyOf(lead))
       await b.endTurn(worker)
@@ -2461,7 +2457,7 @@ export const handing = (make: MakeBench): void => {
     test("the turns ended without the owed call are kept with the Tendy: once it is asked, a restart and a further such turn raise nothing more", async () => {
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("chore.start", {}))
+      const worker = startedOf(await lead.call("chore.start", {}))
       const told = async (): Promise<readonly [readonly string[], number]> => {
         await b.advance(0)
         return [await b.letters(worker), b.asks().filter((ask) => ask.from === worker).length]
@@ -2479,8 +2475,8 @@ export const handing = (make: MakeBench): void => {
     test("trouble a toolkit's code shows goes to the first Tendy it names that is alive, raised as that Tendy's own; once that one has ended, to the next it names; once all it names have ended, to one row on the owner's board, waking nobody", async () => {
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
-      const first = started(await lead.call("chore.start", {}))
-      const second = started(await lead.call("chore.start", {}))
+      const first = startedOf(await lead.call("chore.start", {}))
+      const second = startedOf(await lead.call("chore.start", {}))
       const named = { tendies: `${first} ${second}` }
       const toFirst = await lead.call("chore.trouble", named)
       await lead.end(first, "done")
@@ -2496,9 +2492,9 @@ export const handing = (make: MakeBench): void => {
     test("two loops under one hander never cross: trouble naming only the first loop's Tendies, all ended, is one row on the owner's board, and the second loop's Tendy holding a part the same owner handed is asked nothing", async () => {
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
-      const mine = started(await lead.call("chore.start", {}))
-      const mate = started(await lead.call("chore.start", {}))
-      const other = started(await lead.call("chore.start", {}))
+      const mine = startedOf(await lead.call("chore.start", {}))
+      const mate = startedOf(await lead.call("chore.start", {}))
+      const other = startedOf(await lead.call("chore.start", {}))
       await lead.end(mine, "done")
       await lead.end(mate, "done")
       const answer = await lead.call("chore.trouble", { tendies: `${mine} ${mate}` })
@@ -2509,8 +2505,8 @@ export const handing = (make: MakeBench): void => {
     test("trouble naming a Tendy that has ended and held nothing goes to no stranger: one row on the owner's board; one naming a living Tendy that holds no part the owner handed is refused, though a later one named holds one", async () => {
       const b = await make([chore, crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const stranger = started(await lead.call("chore.start", {}))
-      const idle = started(await lead.call("crew.startAs", { role: "worker", parts: "" }))
+      const stranger = startedOf(await lead.call("chore.start", {}))
+      const idle = startedOf(await lead.call("crew.startAs", { role: "worker", parts: "" }))
       const refusedAnswer = await lead.call("chore.trouble", { tendies: `${idle} ${stranger}` })
       await lead.end(idle, "done")
       const toBoard = await lead.call("chore.trouble", { tendies: `${idle}` })
@@ -2522,7 +2518,7 @@ export const handing = (make: MakeBench): void => {
       const heard: Json[] = []
       const b = await make([crew(heard), turning], roles)
       const lead = await b.wear("lead")
-      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const worker = startedOf(await lead.call("crew.start", { parts: "work" }))
       await b.wear("worker")
       await b.advance(MINUTE)
       expect(heard).toEqual([[worker, tendyOf(lead)]])
@@ -2569,7 +2565,7 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const first = await lead.call("shelf.start", keyedStart("desk-1", "pen ink"))
       const second = await lead.call("shelf.start", keyedStart("desk-1", "pen ink"))
-      const worker = started(first)
+      const worker = startedOf(first)
       expect([second, workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker }), (await (await b.tendOf(worker)).call("shelf.usepen", {})).kind]).toEqual([first, [worker], done("held", ["ink", "pen"]), "done"])
     })
 
@@ -2580,14 +2576,14 @@ export const handing = (make: MakeBench): void => {
       await b.restart()
       const again = await b.tendOf(tendyOf(lead))
       const second = await again.call("shelf.start", keyedStart("desk-1", "pen"))
-      expect([second, workersUnder(again, tendyOf(lead)), await again.call("shelf.held", { tendy: started(first) })]).toEqual([first, [started(first)], done("held", ["pen"])])
+      expect([second, workersUnder(again, tendyOf(lead)), await again.call("shelf.held", { tendy: startedOf(first) })]).toEqual([first, [startedOf(first)], done("held", ["pen"])])
     })
 
     test("two handed starts with one key sent together give one Tendy holding the part once, and both answer it", async () => {
       const b = await make([shelf("shelf", ["pen"])], shelved)
       const lead = await b.wear("lead")
       const both = await Promise.all([lead.call("shelf.start", keyedStart("desk-1", "pen")), lead.call("shelf.start", keyedStart("desk-1", "pen"))])
-      const worker = started(both[0]!)
+      const worker = startedOf(both[0]!)
       expect([both[1], workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker })]).toEqual([both[0], [worker], done("held", ["pen"])])
     })
 
@@ -2602,7 +2598,7 @@ export const handing = (make: MakeBench): void => {
         await lead.call("shelf.start", keyedStart("desk-1", "pen")),
         await lead.call("shelf.plain", { key: "desk-1" }),
       ]
-      const worker = started(first)
+      const worker = startedOf(first)
       expect([reordered, refusals.map(kindOf), workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker })]).toEqual([first, ["invalid", "invalid", "invalid", "invalid"], [worker], done("held", ["ink", "pen"])])
       expect(refusals.map(ownWords).every((words) => words.startsWith("the key desk-1 already stands for another start") && words.endsWith("machine, route and parts handed"))).toBe(true)
     })
@@ -2612,7 +2608,7 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const first = await lead.call("shelf.plain", { key: "desk-1" })
       const handedAfter = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
-      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("machine, route and parts handed"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [started(first)]])
+      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("machine, route and parts handed"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [startedOf(first)]])
     })
 
     test("the key is the caller's: another Tendy using the same key starts its own, and two toolkits acting as one Tendy share it, so the other toolkit's parts are other parts", async () => {
@@ -2622,18 +2618,18 @@ export const handing = (make: MakeBench): void => {
       const mine = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
       const theirs = await other.call("shelf.start", keyedStart("desk-1", "pen"))
       const racked = await lead.call("rack.start", keyedStart("desk-1", "pen"))
-      expect([started(mine) === started(theirs), workersUnder(lead, tendyOf(lead)), workersUnder(other, tendyOf(other)), kindOf(racked)]).toEqual([false, [started(mine)], [started(theirs)], "invalid"])
+      expect([startedOf(mine) === startedOf(theirs), workersUnder(lead, tendyOf(lead)), workersUnder(other, tendyOf(other)), kindOf(racked)]).toEqual([false, [startedOf(mine)], [startedOf(theirs)], "invalid"])
     })
 
     test("a key whose Tendy has ended answers that Tendy again, saying it ended and to start it again under a new key, and starts none, as a start once by key does", async () => {
       const b = await make([shelf("shelf", ["pen"])], shelved)
       const lead = await b.wear("lead")
       const first = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
-      await lead.end(started(first), "done")
+      await lead.end(startedOf(first), "done")
       const plainFirst = await lead.call("shelf.plain", { key: "desk-2" })
-      await lead.end(started(plainFirst), "done")
+      await lead.end(startedOf(plainFirst), "done")
       const answers = [await lead.call("shelf.start", keyedStart("desk-1", "pen")), await lead.call("shelf.plain", { key: "desk-2" })]
-      const endedOf = (answer: Answer, key: string): Answer => doneAll({ started: started(answer), ended: endedKeyWords(key) })
+      const endedOf = (answer: Answer, key: string): Answer => doneAll({ started: startedOf(answer), ended: endedKeyWords(key) })
       expect([answers, workersUnder(lead, tendyOf(lead))]).toEqual([[endedOf(first, "desk-1"), endedOf(plainFirst, "desk-2")], []] as never)
     })
 
@@ -2643,7 +2639,7 @@ export const handing = (make: MakeBench): void => {
       const none = await lead.call("shelf.start", keyedStart("desk-1", ""))
       const before = workersUnder(lead, tendyOf(lead))
       const plainAfter = await lead.call("shelf.plain", { key: "desk-1" })
-      expect([kindOf(none), ownWords(none), before, workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", HANDS_A_PART, [], [started(plainAfter)]])
+      expect([kindOf(none), ownWords(none), before, workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", HANDS_A_PART, [], [startedOf(plainAfter)]])
     })
 
     test("a handed start once by key is made only by a toolkit's code, as a Tendy: the person's press is refused, and nothing starts", async () => {
