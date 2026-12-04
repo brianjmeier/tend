@@ -1090,6 +1090,15 @@ describe("the conversation region", () => {
     expect(within(dialog).queryByText(/next turn/)).toBeNull()
   })
 
+  test("the picker names the account the Tendy stands on now, as the route press does", async () => {
+    const onSeat: TendyHosting = { ...HOSTING, runsOn: { ...HOSTING.runsOn!, credential: { kind: "home", name: "seat one" } } }
+    talking({ ...pinning({ current: onSeat }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · seat one · Claude Opus 5 · high." }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    await within(dialog).findByRole("option", { name: "Opus X" })
+    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("Claude Code · seat one · Claude Opus 5 · high")
+  })
+
   test("held by a limit, the picker says it in one plain sentence with the Fallbacks map's name for the limit and the conversation's words for when it frees", async () => {
     const held: TendyHosting = { ...HOSTING, limit: { kind: "spent", account: "seat one", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-11-11T13:20:00.000Z" } } } }
     talking({ ...pinning({ current: held }) }, MOSS, fixture(), [])

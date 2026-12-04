@@ -142,6 +142,17 @@ describe("the composer box", () => {
     expect([drawn(press), press.querySelector("[data-route-effort]")!.classList.contains("text-muted"), press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual([["Claude Opus 5", "high"], true, null, true])
   })
 
+  test("a route names the account it stands on: one the person added is drawn beside the model and gives way where the presses are narrow, the machine's own sign-in is said in the name and tip alone", () => {
+    const onSeat = { program: "work-pi", credential: { kind: "home", name: "seat one" }, model: "lab/Kimi K3", effort: "high", kind: "pi" } as const
+    const onOwn = { ...onSeat, credential: { kind: "own" }, effort: null } as const
+    const seat = composing(false, chosen(onSeat)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · seat one · Kimi K3 · high." })
+    const account = seat.querySelector("[data-route-account]") as HTMLElement
+    expect([account.textContent, [...account.classList].filter((one) => one.includes("/presses")), drawn(seat)]).toEqual(["seat one", ["@max-[360px]/presses:hidden"], ["Kimi K3", "high"]])
+    cleanup()
+    const own = composing(false, chosen(onOwn)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the machine's own sign-in · Kimi K3." })
+    expect([own.querySelector("[data-route-account]"), drawn(own)]).toEqual([null, ["Kimi K3", null]])
+  })
+
   test("a route with a model and no effort draws the model alone", () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "lab/Kimi K3", effort: null, kind: "pi" }))
     expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])

@@ -123,6 +123,22 @@ describe("garden.about", () => {
     expect([await last(g.wear("reader")), await last(g.wear("inline")), await last(g.wear("builder"))]).toEqual([true, false, false])
   })
 
+  test("you says what the Tendy runs on and the account it stands on: one the person added by its name, a key tag as a key tag, the machine's own sign-in in those words, and nothing of an account a build before did not tell", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const entry = g.roster.roster().entries.find((one) => one.id === tendyOf(builder))!
+    const told = async (credential: unknown): Promise<string> => {
+      g.roster.put({ ...entry, runsOn: { program: "pi" as never, credential: credential as never, model: "wick-2", effort: "high" } })
+      return aboutOf(await builder.call("garden.about", { word: "you" })).split("\n").find((line) => line.startsWith("You run on ") && !line.startsWith("You run on the machine"))!
+    }
+    expect([await told({ kind: "home", name: "seat one" }), await told({ kind: "tag", name: "team" }), await told({ kind: "own" }), await told(null)]).toEqual([
+      "You run on pi on the account seat one with the model wick-2 at the effort high.",
+      "You run on pi on the key tag team with the model wick-2 at the effort high.",
+      "You run on pi on the machine's own sign-in with the model wick-2 at the effort high.",
+      "You run on pi with the model wick-2 at the effort high.",
+    ])
+  })
+
   test("Home's Tendy is told it heads Home and that nobody is above it", async () => {
     const g = planted()
     const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
