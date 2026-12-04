@@ -378,7 +378,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
   const groups = picks.kind === "read" ? groupsOf(picks.pickable, draft, chosen, ladders, { query, recent }) : []
   const rows = groups.flatMap((group) => rowsIn(group.rows))
   const found = rows.findIndex((row) => row.key === cursor)
-  const firstMatch = query.trim() === "" ? -1 : rows.findIndex((row) => row.press.kind === "model" && row.press.model !== null)
+  const firstMatch = query.trim() === "" ? rows.findIndex((row) => row.chosen) : rows.findIndex((row) => row.press.kind === "model" && row.press.model !== null)
   const at = Math.max(0, found >= 0 ? found : firstMatch)
   const under = rows[at] ?? null
   const optionId = (row: Row): string => `${ids}-${row.key}`
