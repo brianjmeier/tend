@@ -75,6 +75,10 @@ const HOLD_UNAVAILABLE: &str = "The hosting daemon could not be reached for the 
 const HOLD_UNREADABLE: &str = "The hosting daemon answered the update hold with something Tend cannot read.";
 const HOLD_SILENT: &str = "The hosting daemon stopped answering while the update waited.";
 
+fn unavailable() -> HoldFailure {
+    HoldFailure::Refused(HOLD_UNAVAILABLE.into())
+}
+
 enum HoldBody {
     Chunked,
     Raw,
@@ -156,7 +160,6 @@ fn credential_of(door: &Door) -> Option<String> {
 
 pub fn hold_when_idle(door: Door, hold: Hold, keepalive: Duration, waited: Waited) -> Holding<DaemonUpdatePermit> {
     Box::pin(async move {
-        let unavailable = || HoldFailure::Refused(HOLD_UNAVAILABLE.into());
         let stream = UnixStream::connect(&door.socket).map_err(|_| unavailable())?;
         let cancel = HoldCancel(Some(stream.try_clone().map_err(|_| unavailable())?));
         let held = tauri::async_runtime::spawn_blocking(move || open_update_hold(stream, door, hold, keepalive, &*waited))
@@ -170,7 +173,6 @@ pub fn hold_when_idle(door: Door, hold: Hold, keepalive: Duration, waited: Waite
 }
 
 fn open_update_hold(mut stream: UnixStream, door: Door, hold: Hold, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
-    let unavailable = || HoldFailure::Refused(HOLD_UNAVAILABLE.into());
     let credential = credential_of(&door).ok_or_else(unavailable)?;
     stream.set_read_timeout(Some(keepalive)).map_err(|_| unavailable())?;
     stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|_| unavailable())?;
