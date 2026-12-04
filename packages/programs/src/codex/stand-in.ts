@@ -25,6 +25,10 @@ const say = (frame: Fields): void => {
 
 type Reach = { readonly server: string; readonly command: string; readonly args: readonly string[]; readonly envVars: readonly string[] }
 
+const PERSONS: Fields = { approval_policy: "on-request", approvals_reviewer: "auto_review", sandbox_mode: "workspace-write", model: "stand-in-large", model_reasoning_effort: "high", developer_instructions: "Keep answers short." }
+
+const overridden: Record<string, unknown> = {}
+
 const configOf = (args: readonly string[]): Reach | null => {
   if (args[0] !== APP_SERVER) refuse(`the first argument is ${APP_SERVER}`)
   if (args.length === 1) return null
@@ -37,8 +41,9 @@ const configOf = (args: readonly string[]): Reach | null => {
     set.set(value!.slice(0, equals), JSON.parse(value!.slice(equals + 1)))
   }
   if (set.get("approval_policy") === "untrusted") refuse('approval_policy = "untrusted" is no longer supported; remove this setting')
+  for (const key of Object.keys(PERSONS)) if (set.has(key)) overridden[key] = set.get(key)
   const servers = new Set([...set.keys()].flatMap((key) => SERVER.exec(key)?.[1] ?? []))
-  const strays = [...set.keys()].filter((key) => SERVER.exec(key) === null)
+  const strays = [...set.keys()].filter((key) => SERVER.exec(key) === null && !Object.hasOwn(PERSONS, key))
   if (strays.length > 0) refuse(`Codex is not set ${strays.join(", ")} here`)
   if (servers.size !== 1) refuse(`one MCP server is named, not ${servers.size}`)
   const [server] = [...servers]
@@ -214,7 +219,7 @@ const main = async (): Promise<void> => {
     }
     if (method === "config/read") {
       if (params.cwd !== ".") return fault(id, `config/read is asked for ".", not ${JSON.stringify(params.cwd)}`)
-      return answer(id, { config: { model: "stand-in-large", model_reasoning_effort: "high", developer_instructions: "Keep answers short." } })
+      return answer(id, { config: { ...PERSONS, ...overridden } })
     }
     if (method === "model/list") {
       const page = params.cursor === "p2" ? { data: MODELS.slice(2), nextCursor: null } : { data: MODELS.slice(0, 2), nextCursor: "p2" }

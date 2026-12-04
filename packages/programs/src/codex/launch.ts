@@ -23,6 +23,13 @@ export const APP_SERVER = "app-server"
 
 export const GATED = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" } as const
 
+export const GUARD = { approval_policy: "on-request", approvals_reviewer: "user", sandbox_mode: "read-only" } as const
+
+export const looser = (config: { readonly [key: string]: unknown }): string | null => {
+  const loose = Object.entries(GUARD).filter(([key, wanted]) => config[key] !== wanted)
+  return loose.length === 0 ? null : loose.map(([key, wanted]) => `${key} is ${JSON.stringify(config[key] ?? null)}, not ${JSON.stringify(wanted)}`).join("; ")
+}
+
 export const CONFIG_CWD = "."
 
 export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``
@@ -39,7 +46,8 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
 export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] => {
   const key = `mcp_servers.${server}`
   const reach: readonly (readonly [string, unknown])[] = [["command", plan.mcp.command], ["args", plan.mcp.args], ["env_vars", Object.keys(plan.mcp.env)]]
-  return [APP_SERVER, ...reach.flatMap(([field, value]) => ["-c", `${key}.${field}=${JSON.stringify(value)}`])]
+  const guard = Object.entries(GUARD).flatMap(([field, value]) => ["-c", `${field}=${JSON.stringify(value)}`])
+  return [APP_SERVER, ...reach.flatMap(([field, value]) => ["-c", `${key}.${field}=${JSON.stringify(value)}`]), ...guard]
 }
 
 const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variable, home.path]])

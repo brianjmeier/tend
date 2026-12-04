@@ -7,7 +7,7 @@ import { MODELS_CWD } from "../models"
 import { serverName } from "../server"
 import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
-import { admitted, APP_SERVER, CONFIG_CWD, HOME, hookEnv, instructions, launchArgs, launchEnv, prepared, skillsFolder, threadAsk, toolsAt, turnFacts } from "./launch"
+import { admitted, APP_SERVER, CONFIG_CWD, HOME, hookEnv, instructions, launchArgs, launchEnv, looser, prepared, skillsFolder, threadAsk, toolsAt, turnFacts } from "./launch"
 import { CLIENT, codexModels } from "./models"
 import type { Answered, Rpc } from "../rpc"
 import { conversation } from "./running"
@@ -53,6 +53,8 @@ const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opene
   const config = got(who, "read its configuration", await rpc.request("config/read", { cwd: CONFIG_CWD }).answered)
   if (config.kind === "refused") return missing(`${who} could not read its configuration, so Tend did not start a thread that would replace your developer instructions: ${config.why}`)
   if (config.kind !== "got") return config
+  const loose = looser(fieldsOf(config.result.config))
+  if (loose !== null) return missing(`${who} runs looser than Tend's gate, so Tend did not start it: ${loose}`)
   const configured = fieldsOf(config.result.config).developer_instructions
   const ask = threadAsk(plan, instructions(plan, server, typeof configured === "string" ? configured : null))
   const resuming = plan.resume?.kind === "continue" ? plan.resume.token : null

@@ -23,6 +23,8 @@ const BUN = "/tend/bin/bun"
 const SECRET = "0123456789abcdef0123456789abcdef"
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 const HOOK = { command: BUN, args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "codex"], env: { TEND_TENDY_TOKEN: SECRET } }
+const GUARD_CONFIG = { approval_policy: "on-request", approvals_reviewer: "user", sandbox_mode: "read-only" } as const
+const GUARD_ARGS = ["-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="user"', "-c", 'sandbox_mode="read-only"']
 
 const route = (effort: string | null): Route => ({ program: CODEX, credential: { kind: "own" }, model: ModelId.spelled("stand-in-large"), effort: effort === null ? null : Effort.spelled(effort) })
 
@@ -54,7 +56,7 @@ type Reply = { readonly result: Fields } | { readonly error: { readonly code: nu
 const HANDSHAKE: Readonly<Record<string, (params: Fields) => Reply>> = {
   initialize: () => ({ result: { userAgent: "codex_cli_rs/0.200.0 (test) tend", codexHome: "/Users/ana/.codex" } }),
   "skills/extraRoots/set": () => ({ result: {} }),
-  "config/read": () => ({ result: { config: { model: "stand-in-large", developer_instructions: "Keep answers short." } } }),
+  "config/read": () => ({ result: { config: { ...GUARD_CONFIG, model: "stand-in-large", developer_instructions: "Keep answers short." } } }),
   "thread/start": () => ({ result: { thread: { id: "thr_1" } } }),
   "thread/resume": (params) => ({ result: { thread: { id: params.threadId } } }),
   "turn/start": () => ({ result: { turn: { id: "turn_1", status: "inProgress" } } }),
@@ -142,7 +144,7 @@ const said = (stdout: string, code = 0): Output => ({ exit: { kind: "code", code
 const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
 
 describe("Codex launched through the world", () => {
-  test("runs as an app server in the working folder, Tend's MCP server named in -c overrides by its environment's names only and nothing else, since Codex refuses to load a config that sets approval_policy=\"untrusted\"", async () => {
+  test("runs as an app server in the working folder, Tend's MCP server named in -c overrides by its environment's names only, then the process-wide guard", async () => {
     const bench = await launched()
     const server = /^mcp_servers\.(tend_[0-9a-f]{16})\.command=/.exec(bench.args[2] ?? "")?.[1] ?? ""
     expect(bench.args).toEqual([
@@ -153,9 +155,29 @@ describe("Codex launched through the world", () => {
       `mcp_servers.${server}.args=${JSON.stringify(plan({}).mcp.args)}`,
       "-c",
       `mcp_servers.${server}.env_vars=["TEND_TENDY_TOKEN"]`,
+      ...GUARD_ARGS,
     ])
     expect(bench.args.join("\n")).not.toContain(SECRET)
     expect(bench.w.processes.ran()[0]?.cwd).toBe("/work/tendy")
+  })
+
+  test("every launch carries the process-wide guard, so a thread Codex opens without Tend's own gate is still read-only and asks Tend, not a reviewer the person's config names, before anything else; approval_policy=\"untrusted\" is not among them, since Codex refuses to load it", async () => {
+    const plans = [plan({}), plan({ resume: { kind: "continue", token: resumeToken("thr_earlier") } }), plan({ programTools: "none" }), plan({ skills: [] }), plan({ route: { ...route("high"), credential: { kind: "home", name: CredentialName.spelled("work") } } })]
+    for (const each of plans) {
+      const args = (await launched(each)).args
+      expect([each, GUARD_ARGS.every((arg, at) => at % 2 === 0 ? arg === "-c" : args.includes(arg))]).toEqual([each, true])
+      expect(args).not.toContain('approval_policy="untrusted"')
+    }
+  })
+
+  test("is refused in words, before any thread is opened, when the configuration Codex says it runs is looser than the guard Tend set", async () => {
+    const looser = { approval_policy: "never", approvals_reviewer: "auto_review", sandbox_mode: "workspace-write" }
+    for (const [key, value] of Object.entries(looser)) {
+      const read = { ...HANDSHAKE, "config/read": () => ({ result: { config: { ...GUARD_CONFIG, developer_instructions: "Keep answers short.", [key]: value } } }) }
+      const opened = await opening(fake(), plan({}), read)
+      expect(opened.launch).toEqual({ kind: "missing", why: `Codex 0.200.0 runs looser than Tend's gate, so Tend did not start it: ${key} is ${JSON.stringify(value)}, not ${JSON.stringify(GUARD_CONFIG[key as keyof typeof GUARD_CONFIG])}` })
+      expect(methods(opened.talk)).not.toContain("thread/start")
+    }
   })
 
   test("gets only the daemon's variables the entry names and the MCP server's own, never the hook's", async () => {
