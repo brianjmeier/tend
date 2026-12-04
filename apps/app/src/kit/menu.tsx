@@ -35,12 +35,16 @@ export const ITEM =
 
 export const POPUP = "pops-in max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 shadow-pop outline-none"
 
+function ItemLabel({ label }: { readonly label: string }) {
+  return <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
+}
+
 function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
   const current = item.options.find((option) => option.value === item.value)
   return (
     <BaseMenu.SubmenuRoot>
       <BaseMenu.SubmenuTrigger title={item.label} className={cx(ITEM, "text-ink")}>
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+        <ItemLabel label={item.label} />
         <span className="flex-none font-mono text-fact text-faint">{current === undefined ? item.value : current.label}</span>
         <Icon name="chevron_r" size={12} />
       </BaseMenu.SubmenuTrigger>
@@ -52,7 +56,7 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
                 const chosen = option.value === item.value
                 return (
                   <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
-                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
+                    <ItemLabel label={option.label} />
                     {chosen ? <Icon name="check" size={13} /> : null}
                   </BaseMenu.RadioItem>
                 )
@@ -81,7 +85,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "checked")
           return (
             <BaseMenu.CheckboxItem key={index} title={item.label} checked={item.checked} closeOnClick={false} onCheckedChange={item.onSelect} className={cx(ITEM, "text-ink")}>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              <ItemLabel label={item.label} />
               {item.checked ? <Icon name="check" size={13} /> : null}
             </BaseMenu.CheckboxItem>
           )
@@ -94,7 +98,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "verb")
           return (
             <BaseMenu.Item key={index} title={item.label} disabled={!item.enabled} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              <ItemLabel label={item.label} />
               {item.keys === null ? null : (
                 <span aria-hidden="true" className="touch:hidden">
                   <Kbd>{item.keys}</Kbd>
@@ -107,14 +111,14 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "justify-start gap-2 text-ink")}>
               {item.mark}
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              <ItemLabel label={item.label} />
               {item.chosen ? <Icon name="check" size={13} /> : null}
             </BaseMenu.Item>
           )
         if (item.kind === "counted")
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              <ItemLabel label={item.label} />
               {item.count}
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
@@ -122,13 +126,13 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "glyph" || item.kind === "danger")
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, item.kind === "danger" ? "text-red" : "text-ink")}>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              <ItemLabel label={item.label} />
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
           )
         return (
           <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+            <ItemLabel label={item.label} />
           </BaseMenu.Item>
         )
       })}

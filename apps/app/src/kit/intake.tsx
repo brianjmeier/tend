@@ -105,7 +105,7 @@ export function IntakeText({ value, placeholder, onInput }: { readonly value: st
       className={cx("h-[72px] min-h-[72px] w-full resize-none rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose leading-[1.5] text-ink placeholder:text-faint", FOCUS_RING)}
       value={value}
       placeholder={placeholder}
-      onInput={(event) => onInput((event.target as HTMLTextAreaElement).value)}
+      onInput={(event) => onInput(event.currentTarget.value)}
     />
   )
 }
@@ -117,7 +117,7 @@ export function IntakeOneLine({ value, placeholder, onInput }: { readonly value:
       className={cx("h-8 w-full rounded-card border border-line-strong bg-card px-[10px] font-sans text-prose text-ink placeholder:text-faint", FOCUS_RING)}
       value={value}
       placeholder={placeholder}
-      onInput={(event) => onInput((event.target as HTMLInputElement).value)}
+      onInput={(event) => onInput(event.currentTarget.value)}
     />
   )
 }

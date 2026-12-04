@@ -66,7 +66,9 @@ const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF
 export const pressClass = (kind: PressKind): string =>
   cx("press-feedback inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, PRESS_FOCUS[kind])
 
-export const LABELLED_PRESS = pressClass("quiet").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
+export const labelledPress = (kind: PressKind): string => pressClass(kind).replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
+
+export const LABELLED_PRESS = labelledPress("quiet")
 
 export function Press({ kind, icon, children, onClick }: { readonly kind: PressKind; readonly icon: IconName; readonly children: ReactNode; readonly onClick: () => void }) {
   return (

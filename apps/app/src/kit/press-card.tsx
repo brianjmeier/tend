@@ -7,14 +7,14 @@ import { usePresses } from "../descriptions/presses"
 import { Confirm } from "./confirm"
 import { FIELD } from "./field"
 import { cx, Icon, type IconName } from "./icons"
-import { Breakable, BREAKABLE_WORDS, FOCUS_RING, IconButton, LABELLED_PRESS, pressClass } from "./primitives"
+import { Breakable, BREAKABLE_WORDS, FOCUS_RING, IconButton, LABELLED_PRESS, labelledPress, Press } from "./primitives"
 import { useTimers } from "./timers"
 
 export const RAN_MS = 2_500
 
 const GLYPH: Readonly<Record<PressGlyph, IconName>> = { trash: "trash", play: "play", on: "pin", off: "pin_off" }
 
-const QUIET_PRESS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
+const QUIET_PRESS = labelledPress("ghost")
 
 const RUNS = cx("m-0 min-w-0 font-mono text-fact text-muted", BREAKABLE_WORDS)
 
@@ -65,10 +65,9 @@ function RunsOpen({ press }: { readonly press: PressShown }) {
           <Breakable text={runs.line} />
         </p>
       )}
-      <button type="button" className={pressClass("ghost")} onClick={() => setWhole(!whole)}>
-        <Icon name={whole ? "up" : "down"} size={14} />
+      <Press kind="ghost" icon={whole ? "up" : "down"} onClick={() => setWhole(!whole)}>
         {whole ? "Show less of the input" : "Show the whole input"}
-      </button>
+      </Press>
     </div>
   )
 }
@@ -270,10 +269,9 @@ export function PressRow({ presses, on }: { readonly presses: readonly PressShow
             </div>
           ))
         : null}
-      <button type="button" className={pressClass("ghost")} onClick={() => setOpen(!open)}>
-        <Icon name={open ? "up" : "down"} size={14} />
+      <Press kind="ghost" icon={open ? "up" : "down"} onClick={() => setOpen(!open)}>
         {foldWords(presses.length, open)}
-      </button>
+      </Press>
     </div>
   )
 }

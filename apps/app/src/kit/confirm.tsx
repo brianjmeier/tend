@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 
-import { Icon, type IconName } from "./icons"
+import type { IconName } from "./icons"
 import { useCover } from "./use-overlay-focus"
-import { pressClass, type PressKind } from "./primitives"
+import { Press, type PressKind } from "./primitives"
 
 export function Confirm({
   title,
@@ -28,14 +28,12 @@ export function Confirm({
         <div className="text-pane-title font-semibold text-ink">{title}</div>
         <div className="mt-1 text-ui text-muted">{children}</div>
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" className={pressClass("quiet")} onClick={onCancel}>
-            <Icon name="x" size={14} />
+          <Press kind="quiet" icon="x" onClick={onCancel}>
             Cancel
-          </button>
-          <button type="button" className={pressClass(press)} onClick={onConfirm}>
-            <Icon name={icon} size={14} />
+          </Press>
+          <Press kind={press} icon={icon} onClick={onConfirm}>
             {verb}
-          </button>
+          </Press>
         </div>
       </div>
     </div>

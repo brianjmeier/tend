@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
-import { pressClass } from "./primitives"
+import { Press } from "./primitives"
 
 export type BannerPress = { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
 
@@ -14,10 +14,9 @@ export function Banner({ children, press }: { readonly children: ReactNode; read
           <Icon name="x" size={14} />
         </span>
         <span className="flex-1">{children}</span>
-        <button type="button" className={pressClass("quiet")} onClick={press.onPress}>
-          <Icon name={press.icon} size={14} />
+        <Press kind="quiet" icon={press.icon} onClick={press.onPress}>
           {press.label}
-        </button>
+        </Press>
       </div>
     </div>
   )
@@ -39,10 +38,9 @@ export function StandingBanner({ tone, busy, title, presses, children }: { reado
         </span>
         <span className="flex-1">{children}</span>
         {presses.map((press) => (
-          <button key={press.label} type="button" className={pressClass("quiet")} onClick={press.onPress}>
-            <Icon name={press.icon} size={14} />
+          <Press key={press.label} kind="quiet" icon={press.icon} onClick={press.onPress}>
             {press.label}
-          </button>
+          </Press>
         ))}
       </div>
     </div>

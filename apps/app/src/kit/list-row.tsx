@@ -2,14 +2,14 @@ import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { LineTone, ListItem, PressedOn } from "../../../../packages/view/src/index"
 import { cx, Icon } from "./icons"
 import { AlsoPress, ROW_END, RowPress } from "./press-card"
-import { pressClass } from "./primitives"
+import { labelledPress } from "./primitives"
 import { useWords } from "../transcript/markdown"
 
 export const FACT = "font-mono text-fact text-muted"
 
 export const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
-export const OPENS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]").replace("text-muted", "text-ink")
+export const OPENS = labelledPress("ghost").replace("text-muted", "text-ink")
 
 const WEB = /^https?:\/\//
 
