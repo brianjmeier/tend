@@ -12828,6 +12828,7 @@ exec sleep 30
 
 const LOOPBACK_FIRST = `#!/bin/sh
 printf 'Opening https://sign-in.example.test/oauth/authorize?redirect_uri=http%%3A%%2F%%2Flocalhost%%3A54545%%2Fcallback\\n'
+sleep 0.2
 printf 'Browser did not open? Use the url below to sign in:\\n${SIGN_IN_PAGE}\\n'
 exec sleep 30
 `
@@ -12973,7 +12974,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
 
   test("of two addresses the one offered is the one that does not lead back to the machine's own loopback", async () => {
     const { pair } = await signInPair(LOOPBACK_FIRST)
-    const begun = (await leaping(pair.clock, signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } }))) as { page: Json }
+    const begun = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { page: Json }
     await pair.stop()
     expect(begun.page).toEqual({ kind: "anywhere", url: SIGN_IN_PAGE })
   })
