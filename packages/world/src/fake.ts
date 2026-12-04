@@ -54,12 +54,13 @@ export type ManualClock = Clock & {
 
 type Armed = { readonly at: number; readonly order: number; readonly fire: () => void }
 
+const delayOf = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0)
+
 export const manualClock = (startsAt: number): ManualClock => {
   let now = startsAt
   let wall = 0
   let order = 0
   const armed = new Map<number, Armed>()
-  const delayOf = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0)
   const earliest = (): Armed | null => {
     let found: Armed | null = null
     for (const entry of armed.values()) {
@@ -262,7 +263,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
         stirred()
         callback()
       }, delayMs)
-      armed.set(id, { at: clock.now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), handle })
+      armed.set(id, { at: clock.now() + delayOf(delayMs), handle })
       stirred()
       return id
     },
@@ -696,6 +697,8 @@ export const MEM_FREE_BYTES = 64 * 1024 * 1024 * 1024
 
 const MOST_LINKS = 40
 
+const hasBytes = (entry: Entry | undefined): entry is Extract<Entry, { readonly bytes: Uint8Array }> => entry !== undefined && (entry.kind === "file" || entry.kind === "program")
+
 const partsOf = (path: string): string[] => path.split("/").filter((part) => part !== "")
 const pathOf = (parts: readonly string[]): string => `/${parts.join("/")}`
 const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 1))
@@ -740,7 +743,7 @@ export const memFiles = (): MemFiles => {
       const folder = pathOf(parts.slice(0, depth))
       const there = entries.get(folder)
       if (there === undefined) entries.set(folder, { kind: "folder" })
-      else if (there.kind === "file" || there.kind === "program") throw new FileError("other", folder, "is a file")
+      else if (hasBytes(there)) throw new FileError("other", folder, "is a file")
     }
     const there = at === "/" ? ({ kind: "folder" } as const) : entries.get(at)
     if (there?.kind === "folder" && entry.kind === "folder") return
@@ -764,14 +767,14 @@ export const memFiles = (): MemFiles => {
     cut: () => {
       for (const at of unflushed) {
         const entry = entries.get(at)
-        if (entry?.kind === "file" || entry?.kind === "program") entries.set(at, { kind: entry.kind, bytes: new Uint8Array() })
+        if (hasBytes(entry)) entries.set(at, { kind: entry.kind, bytes: new Uint8Array() })
       }
       unflushed.clear()
     },
     read: async (path) => {
       const entry = entries.get(reach(path, true))
       if (entry === undefined) throw missing(path)
-      if (entry.kind === "file" || entry.kind === "program") return entry.bytes.slice()
+      if (hasBytes(entry)) return entry.bytes.slice()
       throw new FileError("other", path, "is a folder")
     },
     readRange: async (path, offset, length) => (await files.read(path)).slice(offset, offset + length),
@@ -795,7 +798,7 @@ export const memFiles = (): MemFiles => {
     },
     appendPrivate: async (path, bytes) => {
       const there = entries.get(reach(path, true))
-      const before = there !== undefined && (there.kind === "file" || there.kind === "program") ? there.bytes : new Uint8Array()
+      const before = hasBytes(there) ? there.bytes : new Uint8Array()
       const joined = new Uint8Array(before.length + bytes.length)
       joined.set(before)
       joined.set(bytes, before.length)
@@ -851,11 +854,11 @@ export const memFiles = (): MemFiles => {
     },
     stamp: async (path) => {
       const entry = entries.get(reach(path, true))
-      return entry !== undefined && (entry.kind === "file" || entry.kind === "program") ? `${entry.bytes.length}:${Bun.hash(entry.bytes)}` : null
+      return hasBytes(entry) ? `${entry.bytes.length}:${Bun.hash(entry.bytes)}` : null
     },
     size: async (path) => {
       const entry = entries.get(reach(path, true))
-      return entry !== undefined && (entry.kind === "file" || entry.kind === "program") ? entry.bytes.length : null
+      return hasBytes(entry) ? entry.bytes.length : null
     },
     free: async () => spared,
     isSymlink: async (path) => (await files.kind(path)).kind === "symlink",
@@ -1081,6 +1084,11 @@ const originOf = (url: string): string | null => {
   }
 }
 
+const heardLater = (heard: LineHeard, message: string | Uint8Array): (() => void) => {
+  const kept = typeof message === "string" ? message : message.slice()
+  return () => (typeof kept === "string" ? heard.text(kept) : heard.bytes(kept))
+}
+
 const inTurn = (first: Promise<void>): ((work: () => void) => void) => {
   let chain: Promise<void> = first
   return (work) => {
@@ -1114,8 +1122,7 @@ export const fakeLines = (): FakeLines => {
     const far = answer(url, {
       send: (message) => {
         if (ended !== null) return
-        const kept = typeof message === "string" ? message : message.slice()
-        toNear(() => (typeof kept === "string" ? near.text(kept) : near.bytes(kept)))
+        toNear(heardLater(near, message))
       },
       close: (code, reason) => one.end({ code, reason }),
     })
@@ -1124,8 +1131,7 @@ export const fakeLines = (): FakeLines => {
       line: {
         send: (message) => {
           if (ended !== null) return false
-          const kept = typeof message === "string" ? message : message.slice()
-          toFar(() => (typeof kept === "string" ? far.text(kept) : far.bytes(kept)))
+          toFar(heardLater(far, message))
           return true
         },
         close: (code, reason) => one.end({ code, reason }),
