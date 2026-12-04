@@ -4,7 +4,7 @@ import type { Random } from "../../../../packages/world/src/index"
 import { FAKE_START, manualClock, memFiles, seededRandom } from "../../../../packages/world/src/fake"
 import { SEGMENT_BYTES, type TurnEdge } from "../../../../packages/protocol/src/index"
 import { KEPT_BYTES, kept } from "./caps"
-import { lastEdge, rowLine, transcript, WHOLES_BYTES, type Edge, type TurnRow } from "./transcript"
+import { lastEdge, rowLine, transcript, WHOLES_BYTES, type Edge, type Last, type TurnRow } from "./transcript"
 
 const PATH = "/tend/turns/t-builder/rows.ndjson"
 const SEED = 20261204n
@@ -58,9 +58,10 @@ const lineDrawn = (draw: Draw): Line => {
   return { text: rowLine(at(seconds), row), meaning: meaningOf(row, seconds) }
 }
 
-const forwardOracle = (lines: readonly Line[]): Edge | null => {
+const forwardOracle = (lines: readonly Line[], bytes: number): Last => {
   const last = lines.filter((line) => line.meaning.kind !== "neither").at(-1)?.meaning
-  return last?.kind === "edge" ? last.edge : null
+  if (last?.kind === "edge") return { kind: "edge", edge: last.edge }
+  return last === undefined && bytes > 0 ? { kind: "unmarked" } : { kind: "none" }
 }
 
 const conversationDrawn = (draw: Draw): { readonly bytes: Uint8Array; readonly lines: readonly Line[] } => {
@@ -82,7 +83,7 @@ describe("a conversation's last turn edge, over drawn conversations", () => {
       const { bytes, lines } = conversationDrawn(draw)
       const files = memFiles()
       await files.writePrivate(PATH, bytes)
-      const expected = JSON.stringify(forwardOracle(lines))
+      const expected = JSON.stringify(forwardOracle(lines, bytes.length))
       const chunks = [1 + draw.below(4), 1 + draw.below(64), 1 + draw.below(bytes.length + 2), bytes.length + 1]
       const found = await Promise.all(chunks.map((chunk) => lastEdge(files, PATH, chunk)))
       if (found.some((answer) => JSON.stringify(answer) !== expected)) wrong.push({ text: new TextDecoder().decode(bytes), chunks, found, expected })

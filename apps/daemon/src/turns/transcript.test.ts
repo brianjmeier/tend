@@ -310,20 +310,20 @@ describe("a conversation's last turn edge, read from its end", () => {
 
   test("finds the newest edge, through chunks smaller than a row and past a torn last line", async () => {
     const files = await written([[1, edge("opened")], [2, PERSON], [3, AGENT], [4, edge("ended")], [5, edge("opened")], [6, AGENT]], '{"at":"2026-')
-    expect(await lastEdge(files, PATH, 16)).toEqual({ edge: "opened", at: at(5) })
+    expect(await lastEdge(files, PATH, 16)).toEqual({ kind: "edge", edge: { edge: "opened", at: at(5) } })
   })
 
-  test("finds none past a start over or a go back, none in a conversation with no edge, and none with no conversation", async () => {
+  test("finds none past a start over or a go back, and none with no conversation; a conversation with rows and no edge reads unmarked", async () => {
     const over = await written([[1, edge("opened")], [2, AGENT], [3, { kind: "startedOver" }]], "")
     const back = await written([[1, edge("stopped")], [2, { kind: "wentBack", before: 0 }]], "")
     const older = await written([[1, PERSON], [2, AGENT]], "")
-    expect([await lastEdge(over, PATH, 16), await lastEdge(back, PATH, 16), await lastEdge(older, PATH, 16), await lastEdge(memFiles(), PATH, 16)]).toEqual([null, null, null, null])
+    expect([await lastEdge(over, PATH, 16), await lastEdge(back, PATH, 16), await lastEdge(older, PATH, 16), await lastEdge(memFiles(), PATH, 16)].map((one) => one.kind)).toEqual(["none", "none", "unmarked", "none"])
   })
 
   test("a resting Tendy's answer costs one read from the end", async () => {
     const files = await written([...Array.from({ length: 400 }, (_, n) => [n, n % 2 === 0 ? PERSON : AGENT] as const), [400, edge("ended")]], "")
     const reads: number[] = []
     const counting: Files = { ...files, readRange: async (path, offset, length) => { reads.push(length); return files.readRange(path, offset, length) } }
-    expect([await lastEdge(counting, PATH, 64 * 1024), reads.length]).toEqual([{ edge: "ended", at: at(400) }, 1])
+    expect([await lastEdge(counting, PATH, 64 * 1024), reads.length]).toEqual([{ kind: "edge", edge: { edge: "ended", at: at(400) } }, 1])
   })
 })

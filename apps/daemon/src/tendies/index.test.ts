@@ -23,6 +23,7 @@ import { homeGated, homeWritesGate } from "./home-move"
 import { CLOSES, OPENS } from "../turns/hand-off"
 import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type Delivery, type TurnRow } from "../turns/index"
 import { followed } from "../turns/live"
+import { rowLine, TAIL_BYTES } from "../turns/transcript"
 import { gardenFactsOf, gardenTreeOf } from "../../../../packages/view/src/fill"
 import type { TendyRowView } from "../../../../packages/view/src/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
@@ -4941,8 +4942,7 @@ describe("a start with fifty resting Tendies", () => {
     for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
   }
 
-  test("cuts none, writes no conversation and reads each conversation once from its end", async () => {
-    const fake = fakeWorld(FAKE_START)
+  const fiftyResting = async (fake: FakeWorld): Promise<readonly TendyId[]> => {
     const first = await bench(fake)
     const tendies: TendyId[] = []
     for (let n = 0; n < 50; n += 1) {
@@ -4955,14 +4955,42 @@ describe("a start with fifty resting Tendies", () => {
       tendies.push(tendy)
     }
     await first.stop()
+    return tendies
+  }
+
+  const rowsAt = (tendy: TendyId): string => `/under/conversations/${tendy}/rows.ndjson`
+
+  const countedStart = async (fake: FakeWorld, tendies: readonly TendyId[]): Promise<readonly [readonly unknown[], readonly TendyId[], number, readonly string[]]> => {
     const reads: string[] = []
     const appends: string[] = []
     const files = fake.world.files
     const counted: FakeWorld = { ...fake, world: { ...fake.world, files: { ...files, readRange: (path, offset, length) => { reads.push(path); return files.readRange(path, offset, length) }, appendPrivate: (path, bytes) => { appends.push(path); return files.appendPrivate(path, bytes) } } } }
     const again = await bench(counted)
-    const seen = [again.roster.cut(), tendies.filter((tendy) => again.talks.edge(tendy)?.edge !== "ended"), reads.filter((path) => path.endsWith("rows.ndjson")).length, appends.filter((path) => path.endsWith("rows.ndjson"))]
+    const seen = [again.roster.cut(), tendies.filter((tendy) => again.talks.edge(tendy)?.edge !== "ended"), reads.filter((path) => path.endsWith("rows.ndjson")).length, appends.filter((path) => path.endsWith("rows.ndjson"))] as const
     await again.stop()
-    expect(seen).toEqual([[], [], 50, []])
+    return seen
+  }
+
+  const olderBuilt = async (fake: FakeWorld, tendy: TendyId): Promise<void> => {
+    const kept = new TextDecoder().decode(await fake.world.files.read(rowsAt(tendy))).split("\n").filter((line) => !line.includes('"kind":"turn"'))
+    const long = rowLine(new Date(FAKE_START).toISOString(), { kind: "agent", words: "shelf ".repeat(TAIL_BYTES), ended: { kind: "whole" } })
+    await fake.world.files.writePrivate(rowsAt(tendy), new TextEncoder().encode(long + kept.join("\n")))
+  }
+
+  test("cuts none, writes no conversation and reads each conversation once from its end", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const tendies = await fiftyResting(fake)
+    expect(await countedStart(fake, tendies)).toEqual([[], [], 50, []])
+  })
+
+  test("marks each conversation an older build left without edges as ended once, so the next start reads each once from its end", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const tendies = await fiftyResting(fake)
+    const older = tendies.slice(0, 25)
+    for (const tendy of older) await olderBuilt(fake, tendy)
+    const [cutFirst, unendedFirst, , marked] = await countedStart(fake, tendies)
+    const next = await countedStart(fake, tendies)
+    expect([cutFirst, unendedFirst, [...marked].sort(), next]).toEqual([[], [], older.map(rowsAt).sort(), [[], [], 50, []]])
   })
 })
 

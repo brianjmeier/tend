@@ -127,7 +127,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
-  readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "opened" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -596,8 +596,11 @@ const movedKey = (tendy: TendyId): PartKey => partKey(["moved", tendy])
 
 const turnsRead = async ({ conversations, machine, writer }: TendiesOptions, records: readonly Kept[]): Promise<void> => {
   const here = records.flatMap((one) => (one.kind === "live" && one.machine === machine ? [one.id] : []))
-  await conversations.readEdges(here)
-  for (const tendy of here) if (conversations.edge(tendy) === null && legacyOpen(writer.doc(), tendy)) await conversations.opened(tendy)
+  const unmarked = await conversations.readEdges(here)
+  for (const tendy of here) {
+    if (conversations.edge(tendy) === null && legacyOpen(writer.doc(), tendy)) await conversations.marked(tendy, "opened")
+    else if (unmarked.includes(tendy)) await conversations.marked(tendy, "ended")
+  }
 }
 
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {

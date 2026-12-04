@@ -145,8 +145,8 @@ export type Conversations = {
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
   edge(tendy: TendyId): Edge | null
-  readEdges(tendies: readonly TendyId[]): Promise<void>
-  opened(tendy: TendyId): Promise<void>
+  readEdges(tendies: readonly TendyId[]): Promise<readonly TendyId[]>
+  marked(tendy: TendyId, edge: TurnEdge): Promise<void>
   wordsWaiting(tendy: TendyId): Promise<boolean>
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
@@ -1509,7 +1509,8 @@ export const conversations = (
     edge: (tendy) => edges.get(tendy) ?? null,
     readEdges: async (tendies) => {
       const read = await Promise.all(tendies.map(async (tendy) => [tendy, await lastEdge(world.files, rowsAt(tendy), TAIL_BYTES)] as const))
-      for (const [tendy, edge] of read) if (edge !== null) edges.set(tendy, edge)
+      for (const [tendy, last] of read) if (last.kind === "edge") edges.set(tendy, last.edge)
+      return read.flatMap(([tendy, last]) => (last.kind === "unmarked" ? [tendy] : []))
     },
     wordsWaiting: async (tendy) => {
       const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
@@ -1521,7 +1522,7 @@ export const conversations = (
     },
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
-    opened: (tendy) => written(tendy, async (kept) => kept.append([OPENED])),
+    marked: (tendy, edge) => written(tendy, async (kept) => kept.append([edgeOf(edge)])),
     picked: (tendy, option, how, at) =>
       written(tendy, async (kept) => ((await kept.every()).some((one) => isPick(one.row, how) || isMarkAfter(one, at)) ? [] : kept.appendAt(at, [{ kind: "person", words: option, id: null, files: [], how }]))),
     startedOver: (tendy) => {

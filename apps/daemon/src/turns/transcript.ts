@@ -101,20 +101,23 @@ export type Edge = { readonly edge: TurnEdge; readonly at: At }
 
 const BOUNDS = ['"kind":"turn"', '"kind":"startedOver"', '"kind":"wentBack"']
 
-type Seen = { readonly kind: "edge"; readonly edge: Edge } | { readonly kind: "bound" }
+export type Last = { readonly kind: "edge"; readonly edge: Edge } | { readonly kind: "none" } | { readonly kind: "unmarked" }
 
-const seenIn = (line: string): Seen | null => {
+const NONE: Last = { kind: "none" }
+
+const seenIn = (line: string): Last | null => {
   if (!BOUNDS.some((bound) => line.includes(bound))) return null
   const read = decodeWith(stored, parsed(line))
   if (read.kind !== "decoded") return null
   const row = read.value.row
   if (row.kind === "turn") return { kind: "edge", edge: { edge: row.edge, at: read.value.at } }
-  return row.kind === "startedOver" || row.kind === "wentBack" ? { kind: "bound" } : null
+  return row.kind === "startedOver" || row.kind === "wentBack" ? NONE : null
 }
 
-export const lastEdge = async (files: Files, path: string, chunk: number): Promise<Edge | null> => {
-  let end = await files.size(path)
-  if (end === null) return null
+export const lastEdge = async (files: Files, path: string, chunk: number): Promise<Last> => {
+  const size = await files.size(path)
+  if (size === null || size === 0) return NONE
+  let end = size
   let rest = new Uint8Array()
   while (end > 0) {
     const from = Math.max(0, end - chunk)
@@ -127,12 +130,11 @@ export const lastEdge = async (files: Files, path: string, chunk: number): Promi
     rest = whole ? bytes.slice(0, Math.max(first, 0)) : bytes
     for (const line of whole ? linesOf(bytes.subarray(first + 1)).reverse() : []) {
       const seen = seenIn(line)
-      if (seen?.kind === "edge") return seen.edge
-      if (seen !== null) return null
+      if (seen !== null) return seen
     }
     end = from
   }
-  return null
+  return { kind: "unmarked" }
 }
 
 export const transcript = (files: Files, clock: Clock, path: string, wholesBytes: number): Transcript => {
