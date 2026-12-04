@@ -107,8 +107,6 @@ type Found = { readonly key: string; readonly kept: Kept | null }
 
 const keptOf = async (tend: Tend, key: string): Promise<Kept | null> => keptIn(await tend.store.get(key))
 
-const keysOf = async (tend: Tend, lookout: string): Promise<readonly string[]> => (await tend.store.keys()).filter((key) => key.startsWith(`${lookout}/`.toLowerCase()))
-
 const keptAt = (tend: Tend, keys: readonly string[]): Promise<readonly Found[]> => Promise.all(keys.map(async (key) => ({ key, kept: await keptOf(tend, key) })))
 
 const lookoutOfKey = (key: string): string => key.slice(0, key.indexOf("/"))
@@ -123,7 +121,9 @@ const askPrefix = (guardian: string): string => `${ASK}${guardian} `
 
 const askKey = (guardian: string, record: string): string => `${askPrefix(guardian)}${record}`
 
-const tookPrefix = (guardian: string): string => `took ${guardian} `
+const TOOK = "took "
+
+const tookPrefix = (guardian: string): string => `${TOOK}${guardian} `
 
 const tookKey = (guardian: string, record: string): string => `${tookPrefix(guardian)}${record}`
 
@@ -132,6 +132,17 @@ const PARTS = ["guard", "paths", "draft"] as const
 type Part = (typeof PARTS)[number]
 
 const partKey = (part: Part, record: string): string => `${part} ${record}`
+
+const WORDED = [...PARTS.map((part) => partKey(part, "")), ASK, TOOK, GUARDS]
+
+const isRecordKey = (key: string): boolean => key.includes("#") && !WORDED.some((prefix) => key.startsWith(prefix))
+
+type Reviewed = { readonly key: string; readonly kept: Kept; readonly review: Reviewing }
+
+const recordsOfReviewer = async (tend: Tend, tendy: string): Promise<readonly Reviewed[]> => {
+  const all = await keptAt(tend, (await tend.store.keys()).filter(isRecordKey))
+  return all.flatMap(({ key, kept }) => (kept !== null && kept.review !== null && kept.review.tendy === tendy ? [{ key, kept, review: kept.review }] : []))
+}
 
 const autoKey = (lookout: string): string => `${lookout}/auto`.toLowerCase()
 
@@ -332,17 +343,17 @@ const whyNot = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 
 type Seeing = { readonly kind: "seen"; readonly seen: readonly Seen[] } | { readonly kind: "unseen"; readonly why: string }
 
-type Look = { readonly me: TendyId; readonly repository: Repository; readonly guarding: Guarding; readonly seeing: () => Promise<Seeing> }
+type Look = { readonly me: TendyId; readonly repository: Repository; readonly guarding: Guarding; readonly authors: Authors; readonly seeing: () => Promise<Seeing>; readonly taking: () => Promise<readonly string[]> }
 
 const readSeeing = async (tend: Tend): Promise<Seeing> => {
   const read = valueOf(await tend.call("memory.snapshot", {}), "tendies", list(seen))
   return read.kind === "value" ? { kind: "seen", seen: read.value } : { kind: "unseen", why: whyNot(read) }
 }
 
-const seeingOnce = (tend: Tend): (() => Promise<Seeing>) => {
-  const once: { read: Promise<Seeing> | null } = { read: null }
+const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
+  const once: { read: Promise<T> | null } = { read: null }
   return () => {
-    if (once.read === null) once.read = readSeeing(tend)
+    if (once.read === null) once.read = read()
     return once.read
   }
 }
@@ -388,7 +399,8 @@ const pickOf = async (tend: Tend, look: Look, was: Kept, at: Round): Promise<Pic
   if (eligibleOf(pull, seeing.seen).length === 0) return guardianOf(pull, { seen: seeing.seen, taking: [], kept: {} })
   const listed = await pathsOf(tend, was)
   if (listed.kind !== "value") return { kind: "none", why: unlistedWords(whyNot(listed)) }
-  return guardianOf({ ...pull, paths: listed.value }, { seen: seeing.seen, taking: await takingNow(tend), kept: await keptAbout(tend, listed.value) })
+  const [taking, kept] = await Promise.all([look.taking(), keptAbout(tend, listed.value)])
+  return guardianOf({ ...pull, paths: listed.value }, { seen: seeing.seen, taking, kept })
 }
 
 const guardOf = async (tend: Tend, key: string): Promise<Guard | null> => decodedOr<Guard | null>(guard, await tend.store.get(partKey("guard", key)), null)
@@ -426,8 +438,8 @@ const movedHere = async (tend: Tend, key: string, was: Kept, at: Round, read: Gu
 
 type Taken = Extract<Guard, { readonly kind: "taken" }>
 
-const awaited = async (tend: Tend, key: string, was: Kept, at: Round, waiting: Waiting): Promise<Answer> => {
-  const waited = waitedOn(waiting, { alive: alive(tend, waiting.tendy), taking: (await takingNow(tend)).includes(waiting.tendy) }, tend.world.clock.now())
+const awaited = async (tend: Tend, look: Look, key: string, was: Kept, at: Round, waiting: Waiting): Promise<Answer> => {
+  const waited = waitedOn(waiting, { alive: alive(tend, waiting.tendy), taking: (await look.taking()).includes(waiting.tendy) }, tend.world.clock.now())
   return waited.kind === "back" ? movedHere(tend, key, was, at, waiting, waited.why) : done("asked", waiting.tendy)
 }
 
@@ -451,7 +463,7 @@ const picked = async (tend: Tend, look: Look, key: string, was: Kept, at: Round)
 
 const guarded = (tend: Tend, look: Look, key: string, was: Kept, at: Round, found: Guard | null): Promise<Answer> => {
   if (found === null) return picked(tend, look, key, was, at)
-  if (found.kind === "asked" || found.kind === "taking") return awaited(tend, key, was, at, found)
+  if (found.kind === "asked" || found.kind === "taking") return awaited(tend, look, key, was, at, found)
   if (found.kind === "refused") return movedHere(tend, key, was, at, found, refusedStartWords(found.name, found.why))
   if (found.kind === "taken") return movedHere(tend, key, was, at, found, lostWords(found.name))
   return started(tend, key, was, at)
@@ -558,27 +570,27 @@ const taken = async (tend: Tend, look: Look, one: Facts, auto: boolean): Promise
   if (!auto && intake.kind !== "review") return done("not taken", one.url)
   if (intake.kind === "conflicts") return toldAndWaiting(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base), conflictWhy(intake.base))
   if (intake.kind === "failing") return toldAndWaiting(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head), failingWhy(intake.checks, one.head))
-  if (intake.kind === "review") return reviewed(tend, look, key, was, { head: one.head, round: intake.round, asks: intake.asks, closer: isListed(await authorsOf(tend, me), one.author.login), from: headOf(one) })
+  if (intake.kind === "review") return reviewed(tend, look, key, was, { head: one.head, round: intake.round, asks: intake.asks, closer: isListed(look.authors, one.author.login), from: headOf(one) })
   return done("not taken", one.url)
 }
 
 const headOf = (one: Facts): Head => (one.fork ? { kind: "fork" } : { kind: "here", branch: one.headRef })
 
-const removed = async (tend: Tend, key: string): Promise<void> => {
-  const asked = (await tend.store.keys()).filter((one) => one.startsWith(ASK) && one.endsWith(` ${key}`))
+const removed = async (tend: Tend, key: string, keys: readonly string[]): Promise<void> => {
+  const asked = keys.filter((one) => one.startsWith(ASK) && one.endsWith(` ${key}`))
   await Promise.all([key, ...PARTS.map((part) => partKey(part, key)), ...asked].map((one) => tend.store.remove(one)))
 }
 
-const closed = async (tend: Tend, me: TendyId, key: string, was: Kept): Promise<Answer> => {
+const closed = async (tend: Tend, me: TendyId, key: string, was: Kept, keys: readonly string[]): Promise<Answer> => {
   const tendy = was.review?.tendy ?? null
   const ended = tendy !== null && alive(tend, tendy) ? await endedHere(tend, me, tendy, CLOSED_ENDS) : done("ended", key)
   if (ended.kind === "refused") return ended
-  await removed(tend, key)
+  await removed(tend, key, keys)
   return ended
 }
 
-const forgotten = async (tend: Tend, key: string): Promise<Answer> => {
-  await removed(tend, key)
+const forgotten = async (tend: Tend, key: string, keys: readonly string[]): Promise<Answer> => {
+  await removed(tend, key, keys)
   return done("forgotten", key)
 }
 
@@ -607,22 +619,30 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   const read = valueOf(await tend.call("github.pulls", repository), "items", list(json))
   if (read.kind === "refused") await tend.store.put(refusedKey(me), { why: read.refusal.why, until: read.refusal.kind.kind === "resting" ? read.refusal.kind.until : null })
   if (read.kind !== "value") return outcomeOf(read)
-  await tend.store.remove(refusedKey(me))
+  if ((await tend.store.get(refusedKey(me))) !== null) await tend.store.remove(refusedKey(me))
   const items = read.value.map(listedOf).filter((one): one is Listed => one !== null)
   const open = new Set(items.flatMap((one) => openNumber(one)).map((number) => keyOf(me, { ...repository, number })))
   const shown = items.flatMap((one) => (one.kind === "read" && one.facts.state === "open" ? [one.facts] : []))
   const written = await tend.store.put(boardKey(me), { repository: `${repository.owner}/${repository.repo}`, pulls: shown })
   if (written.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const others = shown.filter((one) => !isBot(one.author) && !sameLogin(one.author.login, one.tend ?? "")).map((one) => one.author.login)
-  const noted = await tend.store.update(authorsKey(me), (now) => changedAuthors(now, (was) => withSeen(was, others)))
+  const seenAuthors: { now: Authors } = { now: NO_AUTHORS }
+  const noted = await tend.store.update(authorsKey(me), (now) =>
+    changedAuthors(now, (was) => {
+      seenAuthors.now = withSeen(was, others)
+      return seenAuthors.now
+    }),
+  )
   if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const auto = isOn(tend, AUTO_REVIEW)
   const keptAutoNow = await tend.store.put(autoKey(me), auto)
   if (keptAutoNow.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
-  const look: Look = { me, repository, guarding: guardingOf(tend), seeing: seeingOnce(tend) }
+  const look: Look = { me, repository, guarding: guardingOf(tend), authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
   const reviewing = await inOrder(shown, (one) => taken(tend, look, one, auto))
-  const gone = (await keysOf(tend, me)).filter((key) => key.includes("#") && !open.has(key))
-  const ending = await inOrder(await keptAt(tend, gone), ({ key, kept: was }) => (was === null ? forgotten(tend, key) : closed(tend, me, key, was)))
+  const keys = await tend.store.keys()
+  const records = `${me}/`.toLowerCase()
+  const gone = keys.filter((key) => key.startsWith(records) && key.includes("#") && !open.has(key))
+  const ending = await inOrder(await keptAt(tend, gone), ({ key, kept: was }) => (was === null ? forgotten(tend, key, keys) : closed(tend, me, key, was, keys)))
   return firstRefused([...reviewing, ...ending])
 }
 
@@ -686,7 +706,16 @@ const guardedOver = async (tend: Tend, me: TendyId, key: string): Promise<Answer
   return ended
 }
 
-const markedNow = (now: number) => (was: Json | null): Json => (typeof was === "number" && now - was < MARK_MS ? was : now)
+const isFreshMark = (now: number, was: Json | null): was is number => typeof was === "number" && now - was < MARK_MS
+
+const markedNow = (now: number) => (was: Json | null): Json => (isFreshMark(now, was) ? was : now)
+
+const marking = async (tend: Tend, me: TendyId): Promise<"kept" | "unkept"> => {
+  const now = tend.world.clock.now()
+  if (isFreshMark(now, await tend.store.get(guardsKey(me)))) return "kept"
+  const marked = await tend.store.update(guardsKey(me), markedNow(now))
+  return marked.kind === "written" ? "kept" : "unkept"
+}
 
 // The mark says this garden takes what it is handed: it is written only after a round whose takes all started, so a guardian that cannot start a Reviewer stops being picked once its mark is stale.
 const takeThen = async (tend: Tend, me: TendyId): Promise<Outcome> => {
@@ -700,21 +729,18 @@ const takeThen = async (tend: Tend, me: TendyId): Promise<Outcome> => {
     (key) => guardedOver(tend, me, key),
   )
   if (took.some((one) => one.kind === "refused")) return firstRefused(took)
-  const marked = await tend.store.update(guardsKey(me), markedNow(tend.world.clock.now()))
-  if (marked.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
+  if ((await marking(tend, me)) === "unkept") return outcomeOf(refused("unreachable", UNKEPT))
   return firstRefused([...took, ...over])
 }
 
-type Handed = { readonly key: string; readonly lookout: TendyId; readonly kept: Kept; readonly review: Reviewing }
+type Handed = Reviewed & { readonly lookout: TendyId }
 
 // Whoever handed the part, the Lookout or a guardian, the record is the Lookout's: it is found by its Reviewer, and the Lookout is read from its key.
 const handedTo = async (tend: Tend, owner: Tend): Promise<Handed | Answer> => {
   const me = whoOf(tend)
   if (me === null || whoOf(owner) === null) return refused("denied", NOT_A_TENDY)
-  const all = await keptAt(owner, await owner.store.keys())
-  const mine = all.find((one) => one.kept?.review?.tendy === me)
-  const review = mine?.kept?.review ?? null
-  return mine === undefined || mine.kept === null || review === null ? refused("gone", NOTHING_HANDED) : { key: mine.key, lookout: lookoutOfKey(mine.key) as TendyId, kept: mine.kept, review }
+  const mine = (await recordsOfReviewer(owner, me))[0] ?? null
+  return mine === null ? refused("gone", NOTHING_HANDED) : { ...mine, lookout: lookoutOfKey(mine.key) as TendyId }
 }
 
 const isHanded = (found: Handed | Answer): found is Handed => "kept" in found
@@ -760,19 +786,18 @@ const standingHere = (was: Kept, review: Reviewing, now: Facts, drafted: HeldDra
   return { kind: "none" }
 }
 
+const NO_REVIEW = reviewBoard("this Reviewer's pull request", { number: 0, link: "", title: "", author: "" }, { kind: "none" })
+
 const heldRead = async (tend: Tend): Promise<Json> => {
-  const garden = tend.caller.garden
-  const all = await keptAt(tend, await tend.store.keys())
-  const mine = all.find((one) => one.kept?.review?.tendy === garden)
-  const was = mine?.kept ?? null
-  const review = was?.review ?? null
-  const lookout = mine === undefined ? null : mine.key.slice(0, mine.key.indexOf("/"))
-  if (lookout !== null) await refusedLook(tend, lookout)
-  const seen = lookout === null ? null : await snapshotOf(tend, lookout)
-  const now = seen?.pulls.find((one) => one.number === was?.number) ?? null
-  if (was === null || review === null || seen === null || now === null) return reviewBoard("this Reviewer's pull request", { number: 0, link: "", title: "", author: "" }, { kind: "none" })
-  const drafted = mine === undefined ? null : heldDraftOf(await draftOf(tend, mine.key))
-  return reviewBoard(seen.repository, { number: now.number, link: was.link, title: now.title, author: now.author.login }, standingHere(was, review, now, drafted))
+  const mine = (await recordsOfReviewer(tend, tend.caller.garden))[0] ?? null
+  if (mine === null) return NO_REVIEW
+  const lookout = lookoutOfKey(mine.key)
+  await refusedLook(tend, lookout)
+  const seen = await snapshotOf(tend, lookout)
+  const now = seen === null ? null : (seen.pulls.find((one) => one.number === mine.kept.number) ?? null)
+  if (seen === null || now === null) return NO_REVIEW
+  const drafted = heldDraftOf(await draftOf(tend, mine.key))
+  return reviewBoard(seen.repository, { number: now.number, link: mine.kept.link, title: now.title, author: now.author.login }, standingHere(mine.kept, mine.review, now, drafted))
 }
 
 const pulledOf = (kept: Kept, view: Facts) => ({ link: kept.link, title: view.title })
@@ -883,11 +908,12 @@ const draftIn = (raw: Json | null): Draft | null => decodedOr<Draft | null>(draf
 
 const draftOf = async (tend: Tend, record: string): Promise<Draft | null> => draftIn(await tend.store.get(partKey("draft", record)))
 
-const draftsOf = async (tend: Tend): Promise<readonly Drafted[]> => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(DRAFT))
-  const read = await Promise.all(keys.map(async (key) => ({ key, draft: draftIn(await tend.store.get(key)) })))
+const draftsAt = async (tend: Tend, keys: readonly string[]): Promise<readonly Drafted[]> => {
+  const read = await Promise.all(keys.filter((key) => key.startsWith(DRAFT)).map(async (key) => ({ key, draft: draftIn(await tend.store.get(key)) })))
   return read.flatMap((one) => (one.draft === null ? [] : [{ key: one.key, draft: one.draft }]))
 }
+
+const draftsOf = async (tend: Tend): Promise<readonly Drafted[]> => draftsAt(tend, await tend.store.keys())
 
 const recordOfDraft = (key: string): string => key.slice(DRAFT.length)
 
@@ -1036,7 +1062,7 @@ const draftedBy = async (tend: Tend, owner: Tend): Promise<Drafted | null> => {
   return me === null ? null : ((await draftsOf(owner)).find((one) => one.draft.reviewer === me) ?? null)
 }
 
-const isDue = async (tend: Tend, owner: Tend): Promise<string | null> => {
+const dueDraftKey = async (tend: Tend, owner: Tend): Promise<string | null> => {
   const mine = await draftedBy(tend, owner)
   if (mine === null) return null
   return dueOf(mine.draft, readerNow(owner, mine.draft), owner.world.clock.now()).kind === "wait" ? null : mine.key
@@ -1076,9 +1102,10 @@ const droppedAll = async (owner: Tend, mine: Drafted, reasons: readonly { readon
   return SETTLED
 }
 
-const checkedThen = async (tend: Tend, owner: Tend): Promise<Outcome> => {
-  const mine = await draftedBy(tend, owner)
-  if (mine === null) return SETTLED
+const checkedThen = async (tend: Tend, key: string, owner: Tend): Promise<Outcome> => {
+  const draft = draftIn(await owner.store.get(key))
+  if (draft === null || draft.reviewer !== whoOf(tend)) return SETTLED
+  const mine = { key, draft }
   const due = dueOf(mine.draft, readerNow(owner, mine.draft), owner.world.clock.now())
   if (due.kind === "post") return postChecked(tend, owner, mine, due.words)
   if (due.kind === "dropped") return droppedAll(owner, mine, due.reasons)
@@ -1140,13 +1167,11 @@ const holdOf = async (tend: Tend, input: { readonly reasons: readonly (typeof RE
 }
 
 const heldAt = async (tend: Tend, input: { readonly pullRequest: string; readonly head: string }): Promise<Ready | Answer> => {
-  const all = await keptAt(tend, await tend.store.keys())
-  const found = all.find((one) => one.kept?.review?.tendy === tend.caller.garden && one.kept.link === input.pullRequest && one.kept.hold?.head === input.head && one.kept.hold.words !== null)
-  const kept = found?.kept ?? null
-  if (found === undefined || kept === null || kept.review === null || !isHeld(kept.hold)) return refused("gone", NOTHING_HELD)
-  const at = { head: kept.hold.head, round: kept.review.round }
-  const words = kept.hold.words
-  return { key: found.key, kept, at, reviewer: kept.review.tendy, send: () => reviewSent(tend, found.key, kept, at, (now) => (isHeld(now.hold) && now.hold.head === at.head ? null : refused("gone", NOTHING_HELD)), { verdict: "approve", words, by: "person" }) }
+  const found = (await recordsOfReviewer(tend, tend.caller.garden)).find(({ kept }) => kept.link === input.pullRequest && isHeld(kept.hold) && kept.hold.head === input.head) ?? null
+  const hold = found === null ? null : found.kept.hold
+  if (found === null || !isHeld(hold)) return refused("gone", NOTHING_HELD)
+  const at = { head: hold.head, round: found.review.round }
+  return { key: found.key, kept: found.kept, at, reviewer: found.review.tendy, send: () => reviewSent(tend, found.key, found.kept, at, (now) => (isHeld(now.hold) && now.hold.head === at.head ? null : refused("gone", NOTHING_HELD)), { verdict: "approve", words: hold.words, by: "person" }) }
 }
 
 const personApproves = (tend: Tend, input: { readonly pullRequest: string; readonly head: string }): Promise<Answer> => personPosts(tend, ONLY_THE_PERSON, () => heldAt(tend, input))
@@ -1158,13 +1183,15 @@ const repositoryOf = (snapshot: Snapshot): Repository | null => {
   return owner === undefined || repo === undefined || owner === "" || repo === "" || rest.length > 0 ? null : { owner, repo }
 }
 
-const standingOf = async (tend: Tend, garden: TendyId, repository: Repository, one: Facts): Promise<Standing> => {
+const standingOf = async (tend: Tend, isAlive: (tendy: string) => boolean, garden: TendyId, repository: Repository, one: Facts): Promise<Standing> => {
   const pull = pullOf(repository, one)
-  const was = (await keptOf(tend, keyOf(garden, pull))) ?? firstSight(pull, one)
+  const key = keyOf(garden, pull)
+  const [found, guarded, draft] = await Promise.all([keptOf(tend, key), guardOf(tend, key), draftOf(tend, key)])
+  const was = found === null ? firstSight(pull, one) : found
   const review = was.review
-  const reading = review !== null && was.posted?.head !== review.head && alive(tend, review.tendy) ? review.tendy : null
+  const reading = review !== null && (was.posted === null || was.posted.head !== review.head) && isAlive(review.tendy) ? review.tendy : null
   const intake = intakeOf(one, was.asks)
-  return { facts: one, intake, reading, posted: was.posted, told: was.told.includes(`${intake.kind} at ${one.head}`), hold: was.hold, covered: isAt(was.pressed, one.head, roundAt(one)), guard: await guardOf(tend, keyOf(garden, pull)), drafted: heldDraftOf(await draftOf(tend, keyOf(garden, pull))) }
+  return { facts: one, intake, reading, posted: was.posted, told: was.told.includes(`${intake.kind} at ${one.head}`), hold: was.hold, covered: isAt(was.pressed, one.head, roundAt(one)), guard: guarded, drafted: heldDraftOf(draft) }
 }
 
 const pullsOf = async (tend: Tend): Promise<Json> => {
@@ -1173,7 +1200,9 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
   const seen = await snapshotOf(tend, garden)
   const repository = seen === null ? null : repositoryOf(seen)
   if (seen === null || repository === null) return boardOf("this garden's repository", isOn(tend, AUTO_REVIEW), [])
-  return boardOf(seen.repository, isOn(tend, AUTO_REVIEW), await Promise.all(seen.pulls.map((one) => standingOf(tend, garden, repository, one))))
+  const roster = tend.roster()
+  const isAlive = (tendy: string): boolean => getTendy(roster, tendy as TendyId) !== null
+  return boardOf(seen.repository, isOn(tend, AUTO_REVIEW), await Promise.all(seen.pulls.map((one) => standingOf(tend, isAlive, garden, repository, one))))
 }
 
 const startOf = async (tend: Tend, input: { readonly pullRequest: string }): Promise<Answer> => {
@@ -1229,8 +1258,9 @@ const authorsRead = async (tend: Tend): Promise<Json> => {
 
 // A draft goes with the Reviewer that wrote it; its reader then finds nothing to check and ends.
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
-  const written = (await draftsOf(tend)).filter((one) => one.draft.reviewer === tendy).map((one) => one.key)
-  const spent = [...(await tend.store.keys()).filter(isOwnedBy(tendy)), ...written]
+  const keys = await tend.store.keys()
+  const written = (await draftsAt(tend, keys)).filter((one) => one.draft.reviewer === tendy).map((one) => one.key)
+  const spent = [...keys.filter(isOwnedBy(tendy)), ...written]
   await Promise.all(spent.map((key) => tend.store.remove(key)))
 }
 
@@ -1301,7 +1331,7 @@ export default defineToolkit({
         },
       },
       fills: { "review.work": fill(work, async (tend, _input, owner) => workOf(tend, owner)), "review.post": fill(post, postOf) },
-      listens: [{ id: "checked", every: CHECKED_MS, when: isDue, then: (tend: Tend, _seen: unknown, owner: Tend) => checkedThen(tend, owner) }],
+      listens: [{ id: "checked", every: CHECKED_MS, when: dueDraftKey, then: (tend: Tend, seen: unknown, owner: Tend) => (typeof seen === "string" ? checkedThen(tend, seen, owner) : Promise.resolve(SETTLED)) }],
       skills: [{ name: "post-or-hold", description: "When an approval of yours posts by itself and when you hold it for the person. Read it before you post a review.", body: POST_OR_HOLD }],
       owes: "review.post",
     },
