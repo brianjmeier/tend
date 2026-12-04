@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead } from "../../protocol/src/index"
+import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
@@ -923,6 +923,16 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "notConnected", heard: "not heard from yet" } }, { kind: "wait", machine: "studio", words: "Start Home on studio" }],
       [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "connected" } }, { kind: "start", machine: "studio", words: "Start Home on studio" }],
     ])
+  })
+
+  test("the press starts Home only when the daemon says a new Home may start, on this machine and on a connected one alike", () => {
+    const loft: MachineEntry = { kind: "connected", machine: "the loft" }
+    const links = [linkOf("the loft", { kind: "connected" }, { kind: "steady" })]
+    const pressOn = (newHome: NewHome, chosen: string): string => placeIn(setUpOf(rootless([{ ...LOCAL, newHome }, loft]), FIXTURE_NOW, { ...READING, chosen, links })).press.kind
+    const waits: NewHome = { kind: "waiting", machines: ["the loft"] }
+    const waitsElsewhere: NewHome = { kind: "waiting", machines: ["the shed"] }
+    const offered: NewHome = { kind: "offered" }
+    expect([pressOn(waits, "local"), pressOn(waits, "the loft"), pressOn(waitsElsewhere, "the loft"), pressOn(offered, "local"), pressOn(offered, "the loft")]).toEqual(["wait", "wait", "wait", "start", "start"])
   })
 
   test("a failed connection says why on its row, and so does one that has nothing to place; with no link read, the data says how lately it was heard", () => {

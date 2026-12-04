@@ -406,10 +406,11 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
   })
 
-  test("a machine reads as listed only once a listing is read over the link it is connected by: not before, not from the last listing kept, and not after the link drops", async () => {
+  test("a machine has said whether it holds Home once a listing is read over the link it is connected by, and while it is not connected, by the last listing kept; never before its first listing, nor while connected and unread", async () => {
     const b = await bench()
     b.far.serving = false
     b.far.listed = liveOnly([])
+    const never = b.listings.homeAnswered(devbox)
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const unread = [b.link.state().kind, b.listings.homeAnswered(devbox), b.touches()]
@@ -422,10 +423,10 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     const dropped = [b.link.state().kind === "connected", b.listings.homeAnswered(devbox)]
     b.life.abort()
-    expect([unread, read, dropped]).toEqual([["connected", false, 0], [true, 1], [false, false]])
+    expect([never, unread, read, dropped]).toEqual([false, ["connected", false, 0], [true, 1], [false, true]])
   })
 
-  test("a machine let go no longer reads as listed", async () => {
+  test("a machine let go and no longer kept has not said whether it holds Home", async () => {
     const b = await bench()
     b.far.listed = liveOnly([])
     const linked = new AbortController()
@@ -433,6 +434,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     const read = b.listings.homeAnswered(devbox)
     linked.abort()
+    await b.listings.keepOnly([])
     expect([read, b.listings.homeAnswered(devbox)]).toEqual([true, false])
     b.life.abort()
   })
@@ -459,14 +461,14 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("a listing read the same as the one kept still makes the machine read as listed, and says so", async () => {
+  test("the listing kept for a machine not connected says whether it holds Home, and a read the same as it still says so and is told", async () => {
     const b = await bench()
     b.far.listed = { ...liveOnly([tendy("t-a")]), settings: [{ garden: TendyId.spelled("t-a"), values: [] }] }
     await b.listings.placed(devbox, { line: tendy("t-a"), settings: [] })
     const kept = [ids(b.listings), b.listings.homeAnswered(devbox), b.touches()]
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    expect([kept, b.listings.homeAnswered(devbox), b.touches()]).toEqual([[["t-a"], false, 1], true, 2])
+    expect([kept, b.listings.homeAnswered(devbox), b.touches()]).toEqual([[["t-a"], true, 1], true, 2])
     b.life.abort()
   })
 
