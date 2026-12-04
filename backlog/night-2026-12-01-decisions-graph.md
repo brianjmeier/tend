@@ -1111,6 +1111,27 @@ flowchart TD
     Q255{"3 Dec: one program on two accounts. Where do the accounts stand in the picker?"}
     Q255 ==> A255["Two marks on the rail, the name at the head of the list"]
     Q255 --> B255["One mark, the account chosen inside the list"]
+    Q256{"3 Dec: the picker in T3 Code's layout opened as a panel over a dimmed window. Keep it?"}
+    Q256 ==> A256["His ruling: a dropdown from the press that opened it"]
+    Q256 --> B256["A panel in the middle of the window"]
+    Q257{"3 Dec: two letters on the rail told two accounts of one program apart. Keep them?"}
+    Q257 ==> A257["One mark per program; accounts are headed sections under their whole names"]
+    Q257 --> B257["One mark per account with a badge, as first built"]
+    Q257 --> C257["A row of account names over the list"]
+    Q258{"4 Dec: the chosen row and the row under the keys both carried a fill. Land it so?"}
+    Q258 ==> A258["One more round: the fill is the cursor, the check is the choice"]
+    Q258 --> B258["Land it; the check tells them apart"]
+    Q259{"4 Dec: the window is not told which of several maps a Tendy follows. What does the picker mark?"}
+    Q259 ==> A259["Only what it knows; the field is its own ticket"]
+    Q259 --> B259["Add the field to the wire in this round"]
+    Q259 --> C259["Mark the first map that holds the account"]
+    Q260{"4 Dec: the lid is closed, the Mac sleeps and the night's work stalls. What now?"}
+    Q260 ==> A260["A hold against system sleep on mains power that ends by itself"]
+    Q260 --> B260["Wait for the lid to open"]
+    Q260 --> C260["Change the system's sleep setting: not without his word"]
+    Q261{"4 Dec: a level is pressed while a Tendy follows its fallbacks. Does it keep following?"}
+    Q261 ==> A261["As built today: the press pins the account it stands on; his to rule"]
+    Q261 --> B261["A pin of the level alone that keeps the fallbacks"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
