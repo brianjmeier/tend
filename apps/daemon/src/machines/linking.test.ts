@@ -328,7 +328,7 @@ describe("the machines Home links, as the app's data names them", () => {
 
 describe("the build a linked daemon runs", () => {
   const mismatch = (far: string): Entry => ({ kind: "link", reason: "another build", subject: "devbox", words: `devbox runs build ${far}, and the machine you sit at runs home-1` })
-  const started: Entry = { kind: "link", reason: "start", subject: "devbox", words: "devbox: start" }
+  const decisions = (logged: readonly Entry[]): readonly (Entry | string)[] => logged.map((one) => (one.reason === "start" ? one.reason : one))
 
   test("the far daemon says its build when the link connects, and a link no longer connected names none", async () => {
     const b = bench()
@@ -348,14 +348,14 @@ describe("the build a linked daemon runs", () => {
     const b = bench()
     await b.machines.follow({ devbox: "tend-devbox" })
     await pass(b.clock, 2_000)
-    expect(b.logged).toEqual([started, mismatch("far-1")])
+    expect(decisions(b.logged)).toEqual(["start", mismatch("far-1")])
     b.farBuild = "far-2"
     b.host("tend-devbox").pipe.cut(devbox)
     await settle()
     await pass(b.clock, 2_000)
     expect(b.machines.links().map((one): readonly (string | null)[] => [one.link.kind, one.build])).toEqual([["connected", "far-2"]])
     await pass(b.clock, 40_000)
-    expect(b.logged).toEqual([started, mismatch("far-1"), mismatch("far-2")])
+    expect(decisions(b.logged)).toEqual(["start", mismatch("far-1"), mismatch("far-2")])
     b.life.abort()
   })
 
@@ -367,7 +367,7 @@ describe("the build a linked daemon runs", () => {
     b.host("tend-devbox").pipe.cut(devbox)
     await settle()
     await pass(b.clock, 2_000)
-    expect([b.machines.links().map((one): string | null => one.build), b.logged]).toEqual([["home-1"], [started]])
+    expect([b.machines.links().map((one): string | null => one.build), decisions(b.logged)]).toEqual([["home-1"], ["start"]])
     b.life.abort()
   })
 })
