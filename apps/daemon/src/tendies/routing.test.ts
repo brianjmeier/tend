@@ -692,3 +692,27 @@ describe("a turn that ends well on an account", () => {
     await b.stop()
   })
 })
+
+describe("a refusal is charged to the account that gave it", () => {
+  const FOUR = on(STAND_IN, "four")
+  const individual: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: "You've hit your individual spend limit" }
+  const marked = (b: Bench): readonly number[] => [ONE, TWO, THREE, FOUR].map((route) => b.choices.marksOf({ program: route.program, credential: route.credential }).length)
+
+  test("words sent while the move is decided reach the spent account and are refused there again: that second refusal marks the spent account only, and the Tendy lands on the next one", async () => {
+    const b = await bench([ladder("main", [ONE, TWO, THREE, FOUR], [BUILDER])], setups(ONE, TWO, THREE, FOUR))
+    b.program.play([refusedBy(individual)])
+    b.program.play([refusedBy(individual)])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    b.program.play([{ kind: "say", text: "and on" }])
+    const conversation = b.talks.of(TENDY)!
+    void conversation.deliver({ by: PERSON, words: "build it", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    void conversation.deliver({ by: PERSON, words: "continue", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    await settle()
+    await b.say("continue")
+    const moves = (await b.rows()).filter((row) => row.kind === "switched").map(said)
+    expect([marked(b), routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[1, 0, 0, 0], [ONE, TWO], TWO])
+    expect(moves).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."])
+    expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "and on", ended: { kind: "whole" } })
+    await b.stop()
+  })
+})
