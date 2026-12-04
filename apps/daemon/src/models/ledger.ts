@@ -126,10 +126,13 @@ const SPEND_LIMIT = WindowName.spelled("spend_limit")
 
 export type Evidence = "signedIn" | "answered"
 
+const DISPROVED_BY_AN_ANSWER: readonly WindowName[] = [WindowName.spelled("five_hour"), WindowName.spelled("seven_day"), RATE_LIMITED]
+
 export const endedBy = (evidence: Evidence, account: Account, now: At) => (mark: Mark): boolean => {
   if (!sameAccount(mark.account, account)) return false
   if (evidence === "signedIn") return mark.window === SIGNED_OUT
-  return mark.end === "guessed" && mark.until !== null && msOf(mark.until) <= msOf(now)
+  if (mark.end === "known") return DISPROVED_BY_AN_ANSWER.includes(mark.window)
+  return mark.until !== null && msOf(mark.until) <= msOf(now)
 }
 
 export const stillHolds = (mark: Mark): boolean => mark.until !== null || mark.window === SIGNED_OUT || mark.window === SPEND_LIMIT
