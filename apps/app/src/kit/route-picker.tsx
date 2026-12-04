@@ -1,3 +1,4 @@
+import { Popover } from "@base-ui/react/popover"
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { accountNamed, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
@@ -385,16 +386,24 @@ function Maps({ maps, gardenPress, pickable, onFollow }: { readonly maps: readon
 }
 
 export function RoutePicker(props: RoutePickerProps) {
+  const [place, setPlace] = useState<Element | null>(null)
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
-      onClick={(event) => {
-        event.stopPropagation()
-        if (event.target === event.currentTarget) props.onClose()
-      }}
-    >
-      <Picker {...props} />
-    </div>
+    <>
+      <span hidden ref={(marker) => setPlace(marker?.parentElement ?? null)} />
+      <Popover.Root
+        open
+        modal
+        onOpenChange={(open, change) => {
+          if (!open && change.reason === "outside-press") props.onClose()
+        }}
+      >
+        <Popover.Portal>
+          <Popover.Positioner anchor={place} side="top" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-dialog)]">
+            <Picker {...props} />
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+    </>
   )
 }
 
@@ -550,7 +559,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
     </div>
   )
   return (
-    <div ref={root} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="flex h-[min(440px,calc(100dvh-140px))] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop outline-none phone:h-[min(640px,calc(100dvh-96px))]" onKeyDown={onKeyDown} data-route-picker="">
+    <Popover.Popup ref={root} aria-label={title} tabIndex={-1} initialFocus={false} finalFocus={false} className="pops-in flex h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop outline-none phone:h-[min(640px,var(--available-height))]" onKeyDown={onKeyDown} data-route-picker="">
       {now.kind === "unstarted" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
       <div className="flex min-h-0 flex-1 phone:flex-col">
         {searching || rail.length === 0 ? null : (
@@ -663,6 +672,6 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
           <Icon name="settings" size={14} />
         </button>
       </div>
-    </div>
+    </Popover.Popup>
   )
 }

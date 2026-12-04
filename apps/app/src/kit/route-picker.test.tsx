@@ -189,9 +189,11 @@ describe("the route picker's three columns", () => {
 
   test("a press outside the picker closes it, and one inside does not", () => {
     const { dialog, closed } = shown(READ(PICKS), null, "each")
+    fireEvent.pointerDown(dialog)
     fireEvent.click(dialog)
     expect(closed).toEqual([])
-    fireEvent.click(dialog.parentElement!)
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
     expect(closed).toEqual(["close"])
   })
 })
