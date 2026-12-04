@@ -92,7 +92,7 @@ import { admit } from "../admission"
 import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
 import { derivedIn, derivedToolkit } from "../derived"
 import { chooseThere, machinesHeld } from "../machines"
-import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, heldToolFor, type ToolFound, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
@@ -346,10 +346,6 @@ type Unit =
   | { readonly kind: "publish"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
   | { readonly kind: "reading"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
 
-type ToolFound = { readonly tool: Tool; readonly toolkit: ToolkitId }
-
-const foundIn = (tool: Tool | null, toolkit: ToolkitId): ToolFound | null => (tool === null ? null : { tool, toolkit })
-
 type Held = { readonly check: CheckId; readonly call: CallName; readonly tool: Tool; readonly toolkit: ToolkitId; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly machine: MachineId }
 
 
@@ -579,12 +575,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, builtFrom: daemonBuilt.from, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
   const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit, machineOf(holder)), one.toolkit, machineOf(holder))
-  const toolFor = (caller: Caller, call: CallName): ToolFound | null => {
-    const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null
-    const one = entry === null ? undefined : held.holds(entry).tools.find((tool) => tool.call === call && tool.handed !== null)
-    if (one === undefined || one.handed === null || entry === null) return foundIn(toolAt(call), toolkitOf(call))
-    return foundIn(toolOfHeld(one, (by) => handedHand(by, entry.id)), one.handed.toolkit)
-  }
+  const toolFor = (caller: Caller, call: CallName): ToolFound | null => heldToolFor(held, roster.roster(), caller, call, toolAt, handedHand)
   const pairOf = (by: TendyId, tendy: TendyId): { readonly kind: "pair"; readonly from: RosterEntry; readonly to: RosterEntry } | { readonly kind: "refused"; readonly answer: Answer } => {
     const from = getTendy(roster.roster(), by)
     const to = getTendy(roster.roster(), tendy)

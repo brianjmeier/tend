@@ -34,13 +34,12 @@ import {
   type View,
   type YourFolder,
 } from "../../protocol/src/index"
-import { inReach, rulingOf, tendiesNamed, type Settled, type TendyRef } from "./ports"
+import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import { inItsOwnNameRefusal } from "./press"
 import { procedureInput } from "./procedure-input"
-import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerHeld, ListenerSource } from "./work"

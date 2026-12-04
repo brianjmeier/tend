@@ -316,6 +316,18 @@ export const toolOfHeld = (held: HeldTool, owner: (handed: Handed) => Opening): 
   return handedTool(held.tool, () => owner(handed))
 }
 
+export type ToolFound = { readonly tool: Tool; readonly toolkit: ToolkitId }
+
+const foundIn = (tool: Tool | null, toolkit: ToolkitId): ToolFound | null => (tool === null ? null : { tool, toolkit })
+
+// A tool handed to a Tendy answers its call before the one its toolkit declares.
+export const heldToolFor = (holding: Holding, roster: Roster, caller: Caller, call: CallName, declared: (call: CallName) => Tool | null, hand: (handed: Handed, holder: TendyId) => Opening): ToolFound | null => {
+  const entry = caller.kind === "tendy" ? getTendy(roster, caller.who.tendy) : null
+  const held = entry === null ? undefined : holding.holds(entry).tools.find((one) => one.call === call && one.handed !== null)
+  if (entry === null || held === undefined || held.handed === null) return foundIn(declared(call), toolkitOf(call))
+  return foundIn(toolOfHeld(held, (handed) => hand(handed, entry.id)), held.handed.toolkit)
+}
+
 export const listenerOfHeld = (held: HeldListener, owner: (handed: Handed) => Opening): Listener => {
   if (held.handed === null) return held.listener
   const handed = held.handed

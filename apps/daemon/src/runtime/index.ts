@@ -1,7 +1,6 @@
 import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolkitOf, type ListenerId, type PartName, type ToolkitId } from "../../../../packages/tend/src/ids"
@@ -49,7 +48,7 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Forking, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, heldToolFor, unfilledWords, type ToolFound, type Forking, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
 import type { Owing } from "../owing/index"
@@ -167,10 +166,6 @@ export type Runtime = {
   stop(): Promise<void>
 }
 
-type Found = { readonly tool: Tool; readonly toolkit: ToolkitId }
-
-const foundIn = (tool: Tool | null, toolkit: ToolkitId): Found | null => (tool === null ? null : { tool, toolkit })
-
 type Known = { readonly entry: RosterEntry; readonly held: readonly ToolkitId[] }
 
 export const UNFINISHED = partKey(["endings", "unfinished"])
@@ -235,13 +230,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), over.toolkit)
   const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), handed.toolkit)
 
-  const toolFor = (caller: Caller, call: CallName): Found | null => {
-    const code = registry()
-    const entry = caller.kind === "tendy" ? getTendy(lookup.now(), caller.who.tendy) : null
-    const held = entry === null ? undefined : holding.holds(entry).tools.find((one) => one.call === call && one.handed !== null)
-    if (entry === null || held === undefined || held.handed === null) return foundIn(code.tool(call), toolkitOf(call))
-    return foundIn(toolOfHeld(held, (handed) => handedHand(handed, entry.id)), held.handed.toolkit)
-  }
+  const toolFor = (caller: Caller, call: CallName): ToolFound | null => heldToolFor(holding, lookup.now(), caller, call, (one) => registry().tool(one), handedHand)
 
   const reviews = outages(world.clock, {
     gardenOf: (subject) => {
