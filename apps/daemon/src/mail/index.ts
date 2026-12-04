@@ -101,7 +101,7 @@ export type Relation =
   | { readonly kind: "beside"; readonly garden: string }
   | { readonly kind: "other" }
 
-export const relationOf = (sender: TendyId, receiver: RosterEntry, get: (tendy: TendyId) => RosterEntry | null): Relation => {
+const relationOf = (sender: TendyId, receiver: RosterEntry, get: (tendy: TendyId) => RosterEntry | null): Relation => {
   if (receiver.parent === sender) return { kind: "above" }
   const known = get(sender)
   if (known === null || known.parent === null) return { kind: "other" }

@@ -34,7 +34,7 @@ const parsed = (text: string): Json | undefined => {
 
 const drawnByPlugins = (madeBy: MadeBy): boolean => madeBy.kind === "pressed" && madeBy.pressed.drawnBy.kind === "toolkit" && madeBy.pressed.drawnBy.toolkit === PLUGINS
 
-export const sheetCard = (sheet: PluginSheet): View => {
+const sheetCard = (sheet: PluginSheet): View => {
   const words = sheetWords(sheet)
   return {
     kind: "card",

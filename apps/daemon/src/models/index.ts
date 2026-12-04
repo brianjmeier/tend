@@ -92,18 +92,18 @@ export type Placed = Omit<Standing, "warnedOff" | "wanted">
 
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
-export const crossingWords = (crossing: Crossing): string =>
+const crossingWords = (crossing: Crossing): string =>
   `The Accounts map ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the map or change the card.`
 
 export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings."
 
 const pickedCredential = (credential: PickedCredential): Credential => (credential.kind === "own" ? credential : { kind: credential.kind, name: CredentialName.spelled(credential.name) })
 
-export const pickedRoute = (picked: Picked): Route => ({ program: picked.program, credential: pickedCredential(picked.credential), model: picked.model, effort: picked.effort })
+const pickedRoute = (picked: Picked): Route => ({ program: picked.program, credential: pickedCredential(picked.credential), model: picked.model, effort: picked.effort })
 
 export type Added = Exclude<Credential, { readonly kind: "own" }>
 
-export const missingAccountWords = (program: string, credential: Added): string =>
+const missingAccountWords = (program: string, credential: Added): string =>
   `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`
 
 export type Models = {

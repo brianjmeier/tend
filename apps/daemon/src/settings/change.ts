@@ -337,7 +337,7 @@ const changerOf = (tend: Tend): ChangerOf => {
   return drawnBySettings(tend) ? { kind: "changer", changer: { kind: "card", tendy: tend.caller.garden } } : { kind: "refused", answer: refused("denied", ONLY_ITS_OWN_CARD) }
 }
 
-export const readPort =
+const readPort =
   (changing: () => Changing) =>
   async (tend: Tend, input: SettingsAsked): Promise<Answer> => {
     const changer = changerOf(tend)

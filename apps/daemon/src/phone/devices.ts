@@ -53,7 +53,7 @@ const readDevices = async (files: World["files"], folder: string): Promise<reado
   return read.value
 }
 
-export const deviceIdOf = async (world: Pick<World, "crypto">, key: DeviceKey): Promise<string | null> => sealFingerprint(world.crypto, key)
+const deviceIdOf = async (world: Pick<World, "crypto">, key: DeviceKey): Promise<string | null> => sealFingerprint(world.crypto, key)
 
 export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | "random">, folder: string): Promise<Devices> => {
   let kept = [...(await readDevices(world.files, folder))]

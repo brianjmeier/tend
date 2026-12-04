@@ -21,7 +21,7 @@ const ERRORS_SHOWN = 2_048
 
 const LIMITED = 'ulimit -d "$2" 2>/dev/null; ulimit -t "$1" && shift 2 && exec "$@"'
 
-export const cpuSecondsOf = (limitMs: number): number => Math.ceil(limitMs / 1_000) + 1
+const cpuSecondsOf = (limitMs: number): number => Math.ceil(limitMs / 1_000) + 1
 
 export const limitedCommand = (command: IsolateCommand, limitMs: number): readonly string[] => ["-c", LIMITED, "isolate", String(cpuSecondsOf(limitMs)), String(DATA_KIB), command.program, ...command.args]
 

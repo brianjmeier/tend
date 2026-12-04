@@ -26,7 +26,7 @@ export const sourceWords = (source: PluginSource): string => (source.kind === "f
 
 const shortSourceWords = (source: PluginSource): string => (source.kind === "folder" ? `the folder ${source.path.split("/").filter((part) => part !== "").at(-1)}` : gitWords(source))
 
-export const lockIn = async (files: Hashing["files"], folder: string): Promise<readonly LockLine[] | string> => {
+const lockIn = async (files: Hashing["files"], folder: string): Promise<readonly LockLine[] | string> => {
   const path = `${folder}/${PLUGINS_LOCK}`
   const kind = (await files.kind(path)).kind
   if (kind === "missing") return []

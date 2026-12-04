@@ -60,7 +60,7 @@ const machineTarget = (name: ProcedureName, address: MachineAddress, options: Ro
   return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(address.machine, [options.machine, ...options.linked()]) }, `Tend links no machine ${address.machine}, so ${unlinkedWords(name)}`) }
 }
 
-export const unlinkedAbout = (name: ProcedureName, tendy: TendyId, runsOn: MachineId, here: MachineId): string =>
+const unlinkedAbout = (name: ProcedureName, tendy: TendyId, runsOn: MachineId, here: MachineId): string =>
   `${name} is about ${tendy}, which runs on ${runsOn}, and ${here} has no link to ${runsOn}: only the machine you sit at links every machine, so ask it there`
 
 const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): Target => {

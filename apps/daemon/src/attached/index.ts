@@ -52,7 +52,7 @@ const factsRefusal = (facts: FileFacts): string | null => {
   return null
 }
 
-export const safeExtension = (name: string): string => {
+const safeExtension = (name: string): string => {
   const dot = name.lastIndexOf(".")
   const extension = dot <= 0 ? "" : name.slice(dot).toLowerCase()
   return /^\.[a-z0-9]{1,10}$/.test(extension) ? extension : ".bin"
@@ -69,7 +69,7 @@ const refusedWith = (why: string) => ({ kind: "refused", refusal: { kind: { kind
 
 const missing = (error: unknown): boolean => error instanceof FileError && error.kind === "missing"
 
-export const inlinesOf = (files: readonly { readonly mimeType: string; readonly sizeBytes: number }[]): readonly boolean[] => {
+const inlinesOf = (files: readonly { readonly mimeType: string; readonly sizeBytes: number }[]): readonly boolean[] => {
   let inlined = 0
   return files.map((file) => {
     const inline = isImage(file) && file.sizeBytes <= INLINE_IMAGE_BYTES && inlined + file.sizeBytes <= INLINE_IMAGES_BYTES

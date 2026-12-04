@@ -20,7 +20,7 @@ export type Ladder = KeptLadder<Credential>
 
 const KIND_WORDS: Readonly<Record<CredentialKind, string>> = { home: "an account home", tag: "a key tag", own: "its own sign-in" }
 
-export const providerOf = (model: ModelId): string | null => {
+const providerOf = (model: ModelId): string | null => {
   const slash = model.indexOf("/")
   return slash < 0 ? null : model.slice(0, slash)
 }
