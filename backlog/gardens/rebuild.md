@@ -191,10 +191,10 @@ own listing. A tool call's result is
 **How Claude Code is launched in the tracer.**
 `claude -p --input-format stream-json --output-format stream-json --verbose
 --replay-user-messages --append-system-prompt <guidance> --mcp-config <json>
---strict-mcp-config --allowedTools mcp__<server>`, with `--resume <token>`
-when the run continues another. The server is named `tend_<16 hex>`, drawn
-for each launch so it cannot collide with the person's own, and is marked
-`alwaysLoad`. Since the gate's hook landed the launch also carries
+--allowedTools mcp__<server>`, with `--resume <token>` when the run continues
+another. The server is named `tend_<16 hex>`, drawn for each launch so it
+cannot collide with the person's own, and is marked `alwaysLoad`. It is added
+beside the person's own MCP servers, never in place of them (GDN-06). Since the gate's hook landed the launch also carries
 `--settings <the PreToolUse hook>` and the flag that skips Claude Code's
 own permission prompts: every call that is not one of Tend's own tools
 waits on the gate.

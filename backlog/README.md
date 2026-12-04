@@ -258,6 +258,7 @@ A garden and its Tendies: how a garden is started, set up, moved, stored and end
 | [GDN-05 — A Tendy cannot read what a role is before it starts one](gardens/issues/05-a-tendy-cannot-read-what-a-role-is-before-it-starts-one.md) | feature | needs-triage |
 | [GDN-06 — A Tendy loads the person's own set-up as it is, and Tend only adds what it needs to know Tend](gardens/issues/06-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | bug | in-review |
 | [GDN-18 — The sidebar reorders gardens and moves one into any other by drag, at any depth](gardens/issues/18-the-sidebar-reorders-and-moves-gardens-by-drag.md) | feature | ready-for-agent |
+| [GDN-19 — OpenCode 2 may not read the layer Tend adds, and the layer uses OpenCode 1's keys](gardens/issues/19-opencode-2-may-not-read-the-layer-tend-adds.md) | bug | needs-triage |
 
 **Then**
 
