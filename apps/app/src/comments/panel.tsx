@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
 import { commentPlace, onWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
@@ -7,7 +7,7 @@ import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitive
 import { Switch } from "../kit/switch"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
-import { SendTrouble } from "./composer"
+import { counted, isCommit, SendTrouble } from "./composer"
 import { isAboutTendy, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { Loader } from "../kit/loader"
 import { usePresses } from "../descriptions/presses"
@@ -27,8 +27,6 @@ export const PANEL_FLOAT_PX = 360
 export const BAR_TALL_PX = 44
 
 export const panelReserveOf = (width: number): number => (width >= PANEL_RESERVE_PX * 2.5 ? PANEL_RESERVE_PX : 0)
-
-const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
 
 export const toSendWords = (count: number): string => (count === 0 ? "Nothing to send" : `${counted(count, "comment")} to send`)
 
@@ -81,8 +79,6 @@ const firstLine = (body: string): string => body.split("\n")[0] ?? ""
 const EMPTY_WORDS = "A comment needs words: write some, or remove the draft."
 
 const ON_BOARD_WORDS = "This draft is open beside its pin on the board: save or close it there first."
-
-const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
 
 function DraftField({ number, body, onSave, onClose }: { readonly number: number; readonly body: string; readonly onSave: (words: string) => void; readonly onClose: () => void }) {
   const [words, setWords] = useState(body)

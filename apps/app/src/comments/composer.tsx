@@ -10,9 +10,9 @@ import { BoardCommentsContext } from "./context"
 import { useNamedCard } from "./naming"
 import { NumberChip, NumbersContext } from "./numbered"
 
-const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
+export const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
 
-const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
+export const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
 
 export type UnsentAt = { readonly key: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly number: number | null }
 

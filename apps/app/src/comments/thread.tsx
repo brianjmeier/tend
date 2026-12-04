@@ -1,4 +1,4 @@
-import { useContext, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useContext, useState, type ReactNode } from "react"
 
 import { onWords, type Hand, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
@@ -10,6 +10,7 @@ import { Markdown } from "../transcript/markdown"
 import { instantWords } from "../transcript/turn-time"
 import { BoxedContext, useCommenting, useFramed, type Commenting } from "./context"
 import { BoardCommentsContext } from "./context"
+import { isCommit } from "./composer"
 
 type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
 
@@ -41,8 +42,6 @@ const useAttempt = (thread: ThreadId, done: () => void): Tried => {
   }
   return { trying, run, retry, going: trying.kind === "going" }
 }
-
-const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
 
 export const timeOf = (commenting: Commenting, at: string): string => instantWords(Date.parse(at), commenting.now, commenting.viewer)
 
