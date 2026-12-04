@@ -86,7 +86,7 @@ import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
-import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
+import { homeRunsWords, homeWritesWaitWords, openTendies, type Tendies } from "./tendies/index"
 import { FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -479,7 +479,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
-  const roster = opening.tendies
+  const roster: Tendies = { ...opening.tendies, roster: () => diagnostics.held("the roster", opening.tendies.roster) }
   await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
   const fateOf = (owner: TendyId): Fate => {
@@ -488,7 +488,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return "unknown"
   }
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, fateOf, world.clock, report, diagnostics.log, signal))
-  const showing = shown({ machine, tendies: { root: roster.root, roster: () => diagnostics.held("the roster", roster.roster), lines: roster.lines, data: roster.data, known: roster.known, placed: roster.placed, placedOf: roster.placedOf }, far: farListings, elsewhere: farEntries, report })
+  const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
@@ -514,9 +514,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   const lookingFor = (tendy: TendyId): Looking => {
-    const entry = getTendy(showing.roster(), tendy)
-    const garden = entry === null ? tendy : standsIn(entry)
-    return entry !== null && automationsOf(settings.read(garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden }
+    const standing = showing.gardenOf(tendy)
+    if (standing.kind === "off") return { kind: "stopped", garden: tendy }
+    return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden: standing.garden }
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten })
@@ -689,7 +689,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)

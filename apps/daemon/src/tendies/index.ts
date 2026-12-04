@@ -206,7 +206,6 @@ export type Tendies = {
   carryOn(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
   roster(): Roster
-  placed(): readonly Pick<RosterEntry, "id" | "parent">[]
   placedOf(tendy: TendyId): Placement
   lines(): readonly TendyLine[]
   archived(): readonly ArchivedLine[]
@@ -2438,7 +2437,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     carryOn,
     state,
     roster: rosterNow,
-    placed: () => alive().map(({ id, parent }) => ({ id, parent })),
     placedOf: (tendy) => {
       const kept = find(tendy)
       return kept === null || kept.kind === "ended" ? { kind: "none" } : { kind: "live", parent: kept.parent }

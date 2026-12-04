@@ -4,7 +4,7 @@ import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { eachChange, type Pulse } from "../serve/pulse"
-import type { Tendies } from "../tendies/index"
+import type { Placement, Tendies } from "../tendies/index"
 import { joined } from "./joined"
 import type { FarTendy, Listed } from "./listings"
 import type { Host } from "./route"
@@ -16,11 +16,15 @@ export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads
 
 export type ShownOptions = {
   readonly machine: MachineId
-  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placed" | "placedOf">
+  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placedOf">
   readonly far: Listed
   readonly elsewhere: () => readonly RosterEntry[]
   readonly report: Report
 }
+
+type Climbed = { readonly kind: "on"; readonly parent: TendyId | null; readonly above: readonly TendyId[] } | { readonly kind: "off" }
+
+const OFF_TREE: Climbed = { kind: "off" }
 
 export type Standing = { readonly kind: "on"; readonly garden: TendyId } | { readonly kind: "off" }
 
@@ -62,19 +66,32 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         report(`${one.name} is listed on ${one.machine}, but it is not on ${rosterWords}, so ${machine} does not show it`, new Error(`nothing it stands under is on ${rosterWords}`))
       })
   }
-  const above = (garden: TendyId): readonly TendyId[] => {
-    const parents = new Map(joinedOf(tendies.placed(), far.tendies().map(({ id, parent }) => ({ id, parent }))).map((one) => [one.id, one.parent]))
+  const placedOf = (tendy: TendyId): Placement => {
+    const here = tendies.placedOf(tendy)
+    if (here.kind === "live") return here
+    const away = far.tendies().find((one) => one.id === tendy)
+    return away === undefined ? { kind: "none" } : { kind: "live", parent: away.parent }
+  }
+  const climbed = (tendy: TendyId): Climbed => {
+    const placed = placedOf(tendy)
+    if (placed.kind === "none") return OFF_TREE
     const chain: TendyId[] = []
-    let at = parents.get(garden) ?? null
+    let at = placed.parent
     while (at !== null && !chain.includes(at)) {
       chain.push(at)
-      at = parents.get(at) ?? null
+      const next = placedOf(at)
+      if (next.kind === "none") return OFF_TREE
+      at = next.parent
     }
-    return chain
+    return at === null && (chain.at(-1) ?? tendy) === tendies.root() ? { kind: "on", parent: placed.parent, above: chain } : OFF_TREE
+  }
+  const above = (garden: TendyId): readonly TendyId[] => {
+    const at = climbed(garden)
+    return at.kind === "on" ? at.above : []
   }
   const gardenOf = (tendy: TendyId): Standing => {
-    const entry = joinedOf(tendies.placed(), far.tendies().map(({ id, parent }) => ({ id, parent }))).find((one) => one.id === tendy)
-    return entry === undefined ? { kind: "off" } : { kind: "on", garden: entry.parent ?? entry.id }
+    const at = climbed(tendy)
+    return at.kind === "on" ? { kind: "on", garden: at.parent ?? tendy } : { kind: "off" }
   }
   return {
     roster,

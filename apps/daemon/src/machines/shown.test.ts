@@ -48,7 +48,7 @@ const showing = () => {
   }
   const shows = shown({
     machine: "the shed" as MachineId,
-    tendies: { root: () => HOME, roster: unread, lines: unread, data: unread, known: () => true, placed: unread, placedOf },
+    tendies: { root: () => HOME, roster: unread, lines: unread, data: unread, known: () => true, placedOf },
     far,
     elsewhere: unread,
     report: () => {},
