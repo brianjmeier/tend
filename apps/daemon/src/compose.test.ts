@@ -1356,24 +1356,28 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     credentials: () => [FIRST, SECOND].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
   }
 
-  const ladderedOn = async (shaped: (world: World) => World, adapted: (program: FakeProgram) => Program): Promise<Daemon & { readonly clock: ManualClock }> => {
+  const ladderedOn = async (shaped: (world: World) => World, adapted: (program: FakeProgram) => Program, signedIn: readonly string[]): Promise<Daemon & { readonly clock: ManualClock }> => {
     const under = await scratch()
     const clock = manualClock(FAKE_START)
     const world = shaped({ ...helperStandIn(realWorld()), clock })
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", STAND_IN, NONE, world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => adapted(program)), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: settings, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    for (const name of signedIn) {
+      await mkdir(`${under}/homes/stand-in/${name}`, { recursive: true })
+      await writeFile(`${under}/homes/stand-in/${name}/.credentials.json`, "{}")
+    }
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }, LADDERS)
   }
 
-  const laddered = (): Promise<Daemon & { readonly clock: ManualClock }> => ladderedOn((world) => world, (program) => program)
+  const laddered = (): Promise<Daemon & { readonly clock: ManualClock }> => ladderedOn((world) => world, (program) => program, ["first", "second"])
 
   const signingLaddered = async (): Promise<Daemon & { readonly clock: ManualClock }> => {
     const script = `${await scratch()}/claude`
     await writeFile(script, TAKES_GOOD_CODE)
     await chmod(script, 0o755)
-    return ladderedOn((world) => standInSignIn(world, script), (program) => program)
+    return ladderedOn((world) => standInSignIn(world, script), (program) => program, ["second"])
   }
 
   const spentFirst = async (daemon: Daemon): Promise<TendyId> => {
@@ -1405,6 +1409,21 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ])
   })
 
+  test("a move onto an account whose home holds no sign-in is refused at its launch: that account is marked signed out, the note says to sign in to it again, and the Tendy holds until its own account frees", async () => {
+    const daemon = await ladderedOn((world) => world, (program) => program, ["first"])
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
+    await until(() => linesOf(daemon), (lines) => lines.some((one) => one.id === tendy && one.state.kind === "held"))
+    const holding = (await linesOf(daemon)).find((one) => one.id === tendy)?.state ?? null
+    const notes = (await rowsOf(daemon, tendy)).flatMap((row) => (row.kind === "note" ? [row.words] : []))
+    const second = JSON.stringify(await accountsOn(daemon, "local")).includes('"name":"second","home":"' + `${daemon.under}/homes/stand-in/second","state":"signedOut","spent":{"window":"signed_out"`)
+    const routes = daemon.program.launches().map((plan) => plan.route)
+    await daemon.stop()
+    expect([routes, holding, second]).toEqual([[FIRST], { kind: "held", until: { kind: "at", at: stampOf(FAKE_START + RESET_MS) } }, true])
+    expect(notes).toEqual(["Tend could not move this conversation to Claude Code on the account second, so it stays where it was: the account second holds no sign-in, so sign in to it again."])
+  })
+
   test("a Tendy whose turn is moved to the next rung reads as working, not idle, while that rung's program starts", async () => {
     const second = Promise.withResolvers<void>()
     const reached = Promise.withResolvers<void>()
@@ -1417,7 +1436,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         }
         return program.launch(plan, signal)
       },
-    }))
+    }), ["first", "second"])
     const tendy = await startBuilder(daemon)
     daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
     daemon.program.play([{ kind: "say", text: "carried on" }])
