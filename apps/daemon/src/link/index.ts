@@ -709,6 +709,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   let reachedAt: number | null = null
   let gone: unknown = null
   let awayTimer: unknown = null
+  let dialTimer: unknown = null
   const watchers = new Set<(state: LinkState) => void>()
   const awayWatchers = new Set<(away: Away) => void>()
   const frameWaiters = new Set<() => void>()
@@ -789,6 +790,11 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     }, lostAt + PING_WAIT_MS - clock.now())
   }
 
+  const disarmDial = (): void => {
+    if (dialTimer !== null) clock.clearTimeout(dialTimer)
+    dialTimer = null
+  }
+
   const disarmAway = (): void => {
     if (awayTimer !== null) clock.clearTimeout(awayTimer)
     awayTimer = null
@@ -807,6 +813,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     control = near
     reachedAt = clock.now()
     disarmGone()
+    disarmDial()
     disarmAway()
     told()
     for (const id of unsentCancels.splice(0)) sendUp(encoded({ kind: "cancel", id }))
@@ -965,6 +972,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
       }
       calls.clear()
       disarmGone()
+      disarmDial()
       disarmAway()
       control = null
       faultUpward((procedure) => upFault(procedure, stoppedWhy, null))
@@ -999,6 +1007,10 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     frames,
   }
 
+  dialTimer = clock.setTimeout(() => {
+    dialTimer = null
+    told()
+  }, lostAt + PING_WAIT_MS - clock.now())
   armAway()
   return { served: serving(), link }
 }
