@@ -129,7 +129,7 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
   if (!found.some((path) => CODE.test(path))) return { kind: "missing", why: `${root}: ${TREE} hold no TypeScript to check` }
 
   const manifest = JSON.parse(await files.read(resolve(root, "package.json"))) as Record<string, Record<string, string> | undefined>
-  violations.push(...untrusted(JSON.parse(await files.read(resolve(root, "package.json"))) as Record<string, unknown>))
+  violations.push(...untrusted(manifest))
   const installed = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})])
   const names: string[] = []
   const texts = new Map<string, string>()

@@ -3,12 +3,9 @@ import { readdir, readFile } from "node:fs/promises"
 import { resolve, relative, dirname } from "node:path"
 import ts from "typescript"
 
-import { checkRoles } from "./check-boundaries-roles"
+import { checkRoles, type RoleFilesystem } from "./check-boundaries-roles"
 
-export type BoundaryFilesystem = {
-  readonly readdir: (path: string, options: { withFileTypes: true }) => Promise<Dirent[]>
-  readonly readFile: (path: string, encoding: "utf8") => Promise<string>
-}
+export type BoundaryFilesystem = RoleFilesystem
 const nodeFilesystem: BoundaryFilesystem = { readdir: (path, options) => readdir(path, options), readFile: (path, encoding) => readFile(path, encoding) }
 
 export type BoundaryCheck = { readonly missing?: string; readonly violations: readonly string[]; readonly modules: number }
@@ -120,6 +117,10 @@ const renderCarriedIn = async (root: string, files: BoundaryFilesystem): Promise
   return read as RenderCarried
 }
 
+const PROGRAM_VOCABULARY = /\b(extension_ui_request|extension_ui_response|agent_settled|agent_start|message_update|message_end|tool_execution_start|tool_execution_update|tool_execution_end|get_entries|get_messages|get_session_stats|get_available_models|get_available_thinking_levels|set_thinking_level|set_model|compaction_start|compaction_end|followUp|follow_up|steeringMessages|followUpMessages|assistantMessageEvent|toolcall_end|control_request|control_response|control_cancel_request|can_use_tool|set_permission_mode|compact_boundary|content_block_start|content_block_delta|content_block_stop|input_json_delta|stream_event|command_lifecycle|CLAUDE_CONFIG_DIR|thread\/start|thread\/resume|thread\/fork|thread\/read|thread\/compact\/start|turn\/start|turn\/steer|turn\/interrupt|turn\/started|turn\/completed|item\/started|item\/completed|item\/agentMessage\/delta|requestApproval|requestUserInput|serverRequest\/resolved|acceptForSession|CODEX_HOME|session\/prompt|session\/update|session\/load|session\/request_permission|session\/set_config_option|agent_message_chunk|agent_thought_chunk|user_message_chunk|tool_call_update|available_commands_update|config_option_update|usage_update|OPENCODE_CONFIG_CONTENT)\b/g
+const PROGRAM_FREE_ROOTS = ["apps/daemon/src/conversations/", "apps/daemon/src/state/", "packages/protocol/src/"]
+const programWordsIn = (text: string): readonly string[] => [...new Set([...text.matchAll(PROGRAM_VOCABULARY)].map((match) => match[1]!))]
+
 const CLOUDFLARE_GLOBAL = /^(WebSocketPair|HTMLRewriter|caches|DurableObject\w*)$/
 
 const isMemberName = (node: ts.Node): boolean => {
@@ -145,8 +146,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const skipped = (name: string) => name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(name)
   const isSource = (name: string, path: string) => /\.(ts|tsx)$/.test(name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(name) && !path.includes("test-support")
   const visit = async (directory: string, entries: readonly Dirent[], into: string[]): Promise<void> => {
-    for (const entry of entries) {
-      if (skipped(entry.name)) continue
+    for (const entry of entries.filter((one) => !skipped(one.name))) {
       const path = resolve(directory, entry.name)
       if (entry.isDirectory()) await visit(path, await files.readdir(path, { withFileTypes: true }), into)
       else if (isSource(entry.name, path)) into.push(path)
@@ -169,12 +169,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     ...["apps", "packages"].map((name) => walkRoot(name, sources)),
     ...["examples", "tooling"].map((name) => walkRoot(name, runtimeOnly)),
   ])
-  const missing = !hasApps && !hasPackages
-    ? `${root}: no apps/ or packages/ tree to check`
-    : sources.length + runtimeOnly.length === 0
-      ? `${root}: no source modules found under apps/, packages/, examples/ or tooling/`
-      : undefined
-  if (missing !== undefined) return { missing, violations: [], modules: 0 }
+  if (!hasApps && !hasPackages) return { missing: `${root}: no apps/ or packages/ tree to check`, violations: [], modules: 0 }
+  if (sources.length + runtimeOnly.length === 0) return { missing: `${root}: no source modules found under apps/, packages/, examples/ or tooling/`, violations: [], modules: 0 }
   const sourceSet = new Set(sources)
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
@@ -201,9 +197,12 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const graph = new Map<string, string[]>()
   const carried = await renderCarriedIn(root, files)
   const crossed: Record<RenderRule, Set<string>> = { drawings: new Set(), host: new Set() }
+  const spoken: string[] = []
   for (const file of [...sources, ...runtimeOnly]) {
     const name = relative(root, file)
     const text = await files.readFile(file, "utf8")
+    const words = PROGRAM_FREE_ROOTS.some((prefix) => name.startsWith(prefix)) ? programWordsIn(text) : []
+    if (words.length > 0) spoken.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
     const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const edges: string[] = []
     const reexported = new Set(reexportsOf(syntax))
@@ -240,19 +239,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     if (!cloudflareAdapter.includes(name)) for (const { word, line } of cloudflareGlobalsIn(syntax)) violations.push(`${name}:${line}: uses ${word}, a Cloudflare global only ${theAdapter} may use`)
     if (sourceSet.has(file)) graph.set(file, edges)
   }
-const PROGRAM_VOCABULARY = /\b(extension_ui_request|extension_ui_response|agent_settled|agent_start|message_update|message_end|tool_execution_start|tool_execution_update|tool_execution_end|get_entries|get_messages|get_session_stats|get_available_models|get_available_thinking_levels|set_thinking_level|set_model|compaction_start|compaction_end|followUp|follow_up|steeringMessages|followUpMessages|assistantMessageEvent|toolcall_end|control_request|control_response|control_cancel_request|can_use_tool|set_permission_mode|compact_boundary|content_block_start|content_block_delta|content_block_stop|input_json_delta|stream_event|command_lifecycle|CLAUDE_CONFIG_DIR|thread\/start|thread\/resume|thread\/fork|thread\/read|thread\/compact\/start|turn\/start|turn\/steer|turn\/interrupt|turn\/started|turn\/completed|item\/started|item\/completed|item\/agentMessage\/delta|requestApproval|requestUserInput|serverRequest\/resolved|acceptForSession|CODEX_HOME|session\/prompt|session\/update|session\/load|session\/request_permission|session\/set_config_option|agent_message_chunk|agent_thought_chunk|user_message_chunk|tool_call_update|available_commands_update|config_option_update|usage_update|OPENCODE_CONFIG_CONTENT)\b/g
-const PROGRAM_FREE_ROOTS = ["apps/daemon/src/conversations/", "apps/daemon/src/state/", "packages/protocol/src/"]
-const PROGRAM_VOCABULARY_CARRIED = new Map<string, string>([])
-for (const file of sources) {
-  const name = relative(root, file)
-  if (!PROGRAM_FREE_ROOTS.some((prefix) => name.startsWith(prefix))) continue
-  const words = [...new Set([...(await readFile(file, "utf8")).matchAll(PROGRAM_VOCABULARY)].map((match) => match[1]!))]
-  if (words.length === 0) {
-    if (PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: carries no agent program vocabulary any more; remove its allowance`)
-    continue
-  }
-  if (!PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
-}
+  violations.push(...spoken)
   for (const rule of RENDER_RULES) {
     const listed = new Set(carried[rule])
     for (const [from, to] of [...crossed[rule]].filter((one) => !listed.has(one)).map((one) => one.split(" -> "))) violations.push(`${from}: ${RENDER_SAYS[rule]}, and this imports ${to}`)
