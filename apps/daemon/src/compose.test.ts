@@ -5876,6 +5876,22 @@ export default defineToolkit({
     expect([held, answer]).toEqual([1, "done"])
   })
 
+  test("while one copy of Home waits on devbox's answer, the cycles after it send none beside it", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    pair.holdCopiesOut()
+    await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
+    await cycled(pair)
+    const first = await until(async () => pair.copiesOutHeld(), (seen) => seen > 0)
+    await cycled(pair)
+    await cycled(pair)
+    await cycled(pair)
+    const after = pair.copiesOutHeld()
+    await pair.stop()
+    expect([first, after]).toEqual([1, 1])
+  })
+
   const refusalOfBody = (body: Json): readonly [string, string] => {
     const answer = decoded(answerCodec, body)
     return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind, ""]
