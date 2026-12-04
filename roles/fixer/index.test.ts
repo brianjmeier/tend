@@ -8,6 +8,7 @@ import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/inde
 import { SETTINGS_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
 import { PROCEDURES, RoleId, type Answer, type Json, type TendyId, type WorkState } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
+import { skillDescription } from "../../packages/tend/src/role"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
@@ -771,7 +772,9 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await step(ASKED(1, NO_COMMENT), 1)
     const refused = [...letters()]
     await step(ASKED(1, NO_COMMENT), 1)
-    expect([refused, readers(), letters().map((letter) => letter.split("\n")[1]?.split("; ")[1])]).toEqual([[], [], ["could not be read: its reader could not start (no role is called reader: you can start builder, fixer, gardener or reviewer)"]] as never)
+    const isFor = (role: typeof fixer): string => `- ${role.id}: ${skillDescription(role.skills.find((skill) => skill.name === "role")!)}`
+    const told = ["could not be read: its reader could not start (no role is called reader: you can start these roles:", ...[builder, fixer, gardener, reviewer].map(isFor)].join("\n")
+    expect([refused, readers(), letters().map((letter) => letter.slice(letter.indexOf("; ") + 2))]).toEqual([[], [], [`${told})`]] as never)
   })
 
   test("a reader whose model is held, that the daemon stopped, or whose turn ended with a finding it was told still unjudged owes that finding at once, saying why it could not be read", async () => {

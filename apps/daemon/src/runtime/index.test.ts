@@ -92,7 +92,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     },
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
-    takeable: () => [],
+    startable: () => [],
     opensRole: () => false,
     leaveResult: async () => refused("unreachable", "no result is left on this bench"),
     proposeName: async () => refused("unreachable", "no name is proposed on this bench"),

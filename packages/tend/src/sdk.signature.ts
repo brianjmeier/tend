@@ -139,4 +139,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["FAR_READ_MS", 14],
   ["askedOn", 14],
   ["union", 14],
+  ["startableLines", 15],
 ]

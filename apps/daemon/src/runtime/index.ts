@@ -51,6 +51,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, heldToolFor, unfilledWords, type ToolFound, type Forking, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
+import type { Startable } from "../../../../packages/tend/src/role"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
@@ -129,7 +130,7 @@ export type RuntimeOptions = {
   readonly listened: () => void
   readonly automations: (tendy: TendyId) => Automations
   readonly root: () => TendyId | null
-  readonly takeable: () => readonly RoleId[]
+  readonly startable: () => readonly Startable[]
   readonly opensRole: (tendy: TendyId) => boolean
   readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
@@ -217,7 +218,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, move, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, move, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -579,7 +580,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
-    startable: () => takeable(),
+    startable: () => startable(),
     opensRole: (tend) => asTendy(tend.caller, false, (tendy) => opensRole(tendy)),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),

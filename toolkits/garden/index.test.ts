@@ -14,7 +14,13 @@ const role = (id: string, tools: readonly string[]) =>
 
 const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.end", "garden.rename", "garden.move", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
 
-const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), role("helper", []), role("bare", [])] })
+const HELPER_IS_FOR = "You are a Helper: you hold the ladder for the Tendy that started you. Open this before your first act."
+
+const helperRole = defineRole({ id: "helper", tools: [], listens: [], skills: [{ name: "role", description: HELPER_IS_FOR, body: "You are a Helper." }], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const STARTABLE = ["- bare", "- builder", "- gardener", `- helper: ${HELPER_IS_FOR}`]
+
+const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), helperRole, role("bare", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -67,17 +73,18 @@ describe("garden.about", () => {
     expect([aboutOf(await builder.call("garden.about", { word: "garden" })), aboutOf(await builder.call("garden.about", { word: " Garden " }))]).toEqual([garden.says, garden.says])
   })
 
-  test("you answers the caller's name and role with no id, the Tendies above it nearest first by their names, and the roles it can start", async () => {
+  test("you answers the caller's name and role with no id, the Tendies above it nearest first by their names, and the roles it can start, one a line, each with what its skill role says it is for, or its name alone when it has none", async () => {
     const g = planted()
     const builder = g.wear("builder")
     const started = startedOf(await builder.call("garden.start", inside(builder, "helper", "read the shelf")))
     const helper = g.tendOf(started)
     const name = (id: TendyId): string => g.roster.roster().entries.find((entry) => entry.id === id)!.name
     const lines = aboutOf(await helper.call("garden.about", { word: "you" })).split("\n")
-    expect(lines.slice(0, 3)).toEqual([
+    expect(lines.slice(0, 7)).toEqual([
       `You are ${name(started)}, a Tendy wearing the role helper.`,
       `You stand in ${name(tendyOf(builder))}'s garden. Above you, nearest first: ${name(tendyOf(builder))}, ${name(g.home)}.`,
-      "You can start these roles: bare, builder, gardener or helper.",
+      "You can start these roles:",
+      ...STARTABLE,
     ])
   })
 
@@ -86,7 +93,7 @@ describe("garden.about", () => {
     const builder = g.wear("builder")
     const reader = g.wear("reader")
     const own = "A Tendy you start works in a folder of its own, not in yours."
-    const linesOf = async (tend: typeof builder): Promise<readonly string[]> => aboutOf(await tend.call("garden.about", { word: "you" })).split("\n").slice(4, 6)
+    const linesOf = async (tend: typeof builder): Promise<readonly string[]> => aboutOf(await tend.call("garden.about", { word: "you" })).split("\n").filter((line) => line.startsWith("You work in") || line.startsWith("A Tendy you start"))
     expect([await linesOf(builder), await linesOf(reader)]).toEqual([
       ["You work in a folder of your own, not a worktree of a repository.", own],
       [`You work in /worktrees/${tendyOf(reader)}.`, own],
@@ -254,12 +261,12 @@ describe("garden.start", () => {
     expect(g.record().starts).toEqual([])
   })
 
-  test("a role the garden does not hold is refused by the owner, naming the closest and every role the caller can start", async () => {
+  test("a role the garden does not hold is refused by the owner, naming the closest and every role the caller can start, one a line with what it is for", async () => {
     const g = planted()
     const builder = g.wear("builder")
     const answer = await builder.call("garden.start", inside(builder, "helpr", "read it"))
     expect(answer.kind === "refused" ? answer.refusal.kind : null).toEqual({ kind: "unknown", closest: expect.arrayContaining(["helper"]) })
-    expect(whyOf(answer)).toBe("no role is called helpr: you can start bare, builder, gardener or helper")
+    expect(whyOf(answer)).toBe(["no role is called helpr: you can start these roles:", ...STARTABLE].join("\n"))
     expect(g.record().starts).toEqual([])
   })
 

@@ -68,6 +68,11 @@ describe("the texts a Tendy reads about Tend", () => {
     expect(WORDS.find((one) => one.word === "Gardener")?.says).toContain("Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words")
   })
 
+  test("the program word says no tool changes what you run on, and that garden.start's route may pick what a Tendy you start runs on, as that tool takes it", () => {
+    const said = WORDS.find((one) => one.word === "program")!.says
+    expect([said.includes("No tool changes what you run on."), said.includes("unless `garden.start` names a route"), said.includes("No tool chooses them"), PROCEDURES["tendies.start"].tool.says.includes("route is null to run on what the garden's settings choose")]).toEqual([true, true, false, true])
+  })
+
   test("no two words of the glossary share a name, whatever its case", () => {
     const keys = WORDS.map((one) => one.word.toLowerCase())
     expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([])

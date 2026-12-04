@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { actsFor, defineRole } from "tend"
 import { garden, gardenDescribedBy } from "tend/testing"
+import { skillDescription } from "../../packages/tend/src/role"
 import { KIT_DESCRIBER } from "../../packages/kit/src/index"
 import { PROCEDURES } from "../../packages/protocol/src/index"
 
@@ -15,7 +16,10 @@ import pr from "../../toolkits/pr/index"
 import { opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { ORPHAN_LOOK_MS } from "../../toolkits/pr/orphans"
 import review from "../../toolkits/review/index"
+import fixer from "../fixer/index"
+import reader from "../reader/index"
 import reviewer from "../reviewer/index"
+import shippedBuilder from "../builder/index"
 import gardener from "./index"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
@@ -65,6 +69,16 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     const home = g.tendOf(g.home)
     const asked = await home.call("messages.ask", { argument: { kind: "none" }, key: "which-shelf", holdsUp: "the shelf work", answerWithinMinutes: 60, context: "", questions: [{ question: "Which shelf comes first?", options: [{ label: "Top", consequence: "the top shelf is built first", lean: true }, { label: "Bottom", consequence: "the bottom shelf is built first", lean: false }], words: "none" }], wait: { kind: "blocks" } })
     expect(asked.kind).toBe("queued")
+  })
+
+  test("garden.about you tells Home's Gardener each shipped role it can start, one a line, with what that role's skill role says it is for; the Reader and the Reviewer are started by their toolkits, not by it", async () => {
+    const shipped = [shippedBuilder, fixer, gardener, reader, reviewer]
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: shipped })
+    const about = await g.tendOf(g.home).call("garden.about", { word: "you" })
+    const lines = (about.kind === "done" ? String(about.done.about) : "").split("\n")
+    const from = lines.indexOf("You can start these roles:")
+    const isFor = (role: typeof gardener): string => `- ${role.id}: ${skillDescription(role.skills.find((skill) => skill.name === "role")!)}`
+    expect(lines.slice(from + 1, lines.findIndex((line) => line.startsWith("You run on the machine")))).toEqual([isFor(shippedBuilder), isFor(fixer), isFor(gardener)])
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {

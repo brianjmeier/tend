@@ -317,7 +317,7 @@ describe("a Reviewer's start that Tend refuses", () => {
     const tried = Object.keys(Object(await d.kept())).filter((key) => key.startsWith("review:"))
     await d.g.advance(60 * MINUTE)
     const later = Object.keys(Object(await d.kept())).filter((key) => key.startsWith("review:"))
-    expect([paused?.group, paused?.tone, paused?.word]).toEqual(["Being built", "warn", expect.stringMatching(/^Handed in by .* · round 1; Tend would not start a Reviewer \d+ min ago: .*\. Upkeep tries again within the hour\.$/)])
+    expect([paused?.group, paused?.tone, paused?.word]).toEqual(["Being built", "warn", expect.stringMatching(/^Handed in by .* · round 1; Tend would not start a Reviewer \d+ min ago: [\s\S]*\. Upkeep tries again within the hour\.$/)])
     expect([tried, later.length]).toEqual([[`review:${d.builder}#1#1`], 2])
   })
 })

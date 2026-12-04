@@ -41,6 +41,7 @@ import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids
 import { inItsOwnNameRefusal } from "./press"
 import { procedureInput } from "./procedure-input"
 import type { Supervisor } from "./toolkit"
+import type { Startable } from "./role"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerHeld, ListenerSource } from "./work"
 import type { Handing, StartFrom } from "./holding"
@@ -184,7 +185,7 @@ export type Tend = {
   moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
   roster(): Roster
-  startable(): readonly RoleId[]
+  startable(): readonly Startable[]
   opensRole(): boolean
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
@@ -251,7 +252,7 @@ export type Host = {
   setting(tend: Tend, id: SettingId): SettingValue | null
   items(tend: Tend, id: SettingId): readonly ListItem[]
   roster(tend: Tend): Roster
-  startable(tend: Tend): readonly RoleId[]
+  startable(tend: Tend): readonly Startable[]
   opensRole(tend: Tend): boolean
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>

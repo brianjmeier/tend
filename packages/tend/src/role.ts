@@ -55,6 +55,17 @@ export const skillText = (skill: Skill): string => {
 
 export const skillDescription = (skill: Skill): string => JSON.parse(/^description: (.*)$/m.exec(skill.body)?.[1] ?? '""') as string
 
+export type Startable = { readonly role: RoleId; readonly description: string | null }
+
+export const startableOf = (role: Role): Startable => {
+  const opening = role.skills.find((skill) => String(skill.name) === "role")
+  return { role: role.id, description: opening === undefined ? null : skillDescription(opening) }
+}
+
+export const startableLines = (roles: readonly Startable[]): readonly string[] => roles.map((one) => (one.description === null ? `- ${one.role}` : `- ${one.role}: ${one.description}`))
+
+export const noRoleWords = (asked: string, roles: readonly Startable[]): string => [`no role is called ${asked}: you can start these roles:`, ...startableLines(roles)].join("\n")
+
 const BOARD_WORDS = 'must name the component the board starts from, with its toolkit, as board: "board.garden"'
 
 const RENAMED_BOARD = 'is named board now, and names the component the board starts from with its toolkit, as board: "board.garden"'

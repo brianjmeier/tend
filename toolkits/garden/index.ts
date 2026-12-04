@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { SPEAKING } from "./voice"
 import { WORDS } from "./words"
@@ -38,8 +38,6 @@ const ENDED = "ended Tendies one level down in your garden"
 
 const GARDENS = "gardens"
 
-const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
-
 const KEYS = WORDS.map((one) => one.word)
 
 type StandsOn = NonNullable<NonNullable<RosterEntry["runsOn"]>["credential"]>
@@ -75,7 +73,7 @@ const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller))
   if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
   const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
-  return done("about", [`You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own), ...(tend.opensRole() ? [OPEN_ROLE] : [])].join("\n"))
+  return done("about", [`You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`, standsWords(tend, own), "You can start these roles:", ...startableLines(tend.startable()), `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own), ...(tend.opensRole() ? [OPEN_ROLE] : [])].join("\n"))
 }
 
 const about = (tend: Tend, word: string): Answer => {

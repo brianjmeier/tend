@@ -83,7 +83,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import type { Role } from "../../../../packages/tend/src/role"
+import { noRoleWords, startableOf, type Role, type Startable } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
 import { openPickWords, openPicksOf, owedByHanded, programToolsOf, unfilledRefusal, type Forking, type Handed } from "../../../../packages/tend/src/holding"
@@ -192,7 +192,7 @@ export type Tendies = {
   goBack(tendy: TendyId, row: number, by: Hand): Promise<Answer>
   bringBack(tendy: TendyId, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
-  takeable(): readonly RoleId[]
+  startable(): readonly Startable[]
   opensRole(tendy: TendyId): boolean
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
@@ -743,7 +743,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startRefusal = (start: TendyStart, by: Hand, asked: Asked): Refusal | null => {
     if (start.machine !== null && start.machine !== machine) return refusal("invalid", `this start names ${start.machine}, and it reached ${machine}, which starts only the Tendies that run on it: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`)
     const role = registry().role(start.role)
-    if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}: you can start ${oneOf(takeable())}`)
+    if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, noRoleWords(start.role, startable()))
     const starters = asked.helping !== null ? [] : startersOf(registry().supervising(), start.role)
     if (starters.length > 0) return refusal("denied", helperStartWords(start.role, starters))
     const unfilled = unfilledRefusal(registry(), role, asked.handed)
@@ -1864,6 +1864,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const takeable = (): readonly RoleId[] => registry().roles().filter((info) => info.pickable).map((info) => info.id)
 
+  const startable = (): readonly Startable[] => takeable().flatMap((id) => {
+    const role = registry().role(id)
+    return role === null ? [] : [startableOf(role)]
+  })
+
   const unworn = (role: Role): string => {
     const starters = startersOf(registry().supervising(), role.id)
     return starters.length > 0 ? `is a helper ${oneOf(starters)} starts` : openPickWords(openPicksOf(registry(), role))
@@ -2472,7 +2477,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     goBack,
     bringBack,
     takeRole,
-    takeable,
+    startable,
     opensRole: (tendy) => {
       const run = runs.live(tendy)
       return run !== null && opensRole(run.plan.skills, run.plan.programTools)

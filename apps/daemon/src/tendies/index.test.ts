@@ -4363,11 +4363,13 @@ describe("a start sends the brief as the Tendy's first words", () => {
     expect(b.program.launches().map((plan) => plan.guidance.items.includes(FILES_GIVE))).toEqual([true, false])
   })
 
-  test("a start in a role no one is called is refused with every role the starter can start", async () => {
-    const b = await bench(fakeWorld(FAKE_START))
+  test("a start in a role no one is called is refused with every role the starter can start, one a line, with what its skill role says it is for or its name alone", async () => {
+    const opening = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Fixer: one fix round.\"\n---\n\nYou are a Fixer." }
+    const registry = changed(REGISTRY, RoleId.spelled("fixer"), (role) => ({ ...role, skills: [opening] }))
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
     const answer = await b.roster.start({ name: null, role: RoleId.spelled("fixr"), parent: b.roster.root()!, brief: "fix it", machine: "local", route: null, once: null }, PERSON, null, [])
     await b.stop()
-    expect(refusalOf(answer)).toEqual(["unknown", "no role is called fixr: you can start builder, fixer, gardener or reviewer"])
+    expect(refusalOf(answer)).toEqual(["unknown", "no role is called fixr: you can start these roles:\n- builder\n- fixer: You are a Fixer: one fix round.\n- gardener\n- reviewer"])
   })
 
   test("the brief also stays in the guidance it is launched with", async () => {
