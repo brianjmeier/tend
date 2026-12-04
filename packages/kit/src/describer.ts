@@ -3,10 +3,10 @@ import { KIT_LANGUAGE } from "./kit"
 import { DESCRIPTION_CHARS, merged } from "./merge"
 import { tendiesOf } from "./parts/graph/graph"
 import { placedIn, statementsIn } from "./language"
-import { placedDeepIn, pressesIn } from "./presses"
+import { partsIn, pressesIn } from "./presses"
 import { KIT_VERSION } from "./version"
 
-const tendiesIn = (text: string): readonly string[] => [...new Set(placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap((placed) => (placed.part === "Graph" ? tendiesOf(placed.props.nodes) : [])))]
+const tendiesIn = (text: string): readonly string[] => [...new Set(partsIn(text).flatMap((placed) => (placed.part === "Graph" ? tendiesOf(placed.props.nodes) : [])))]
 
 const NOTE_PARTS: readonly string[] = ["Table", "Graph", "Explain"]
 

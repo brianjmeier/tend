@@ -1,7 +1,6 @@
 import type { Merged } from "../../tend/src/describe"
-import { KIT_LANGUAGE } from "./kit"
 import { mergedText, statementsIn } from "./language"
-import { placedDeepIn } from "./presses"
+import { partsIn } from "./presses"
 import { problemsIn, refusedAtWrite } from "./check"
 import { problemWords } from "./said"
 import { KIT_VERSION } from "./version"
@@ -13,7 +12,7 @@ const FEWER = "say it in fewer or shorter statements"
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
 
 const pagedTwiceIn = (text: string): readonly string[] => {
-  const regions = placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap((placed) => (placed.part === "Page" && typeof placed.props.region === "string" ? [placed.props.region] : []))
+  const regions = partsIn(text).flatMap((placed) => (placed.part === "Page" && typeof placed.props.region === "string" ? [placed.props.region] : []))
   const twice = [...new Set(regions.filter((region, at) => regions.indexOf(region) !== at))]
   return twice.map((region) => `the region "${region}" is drawn by Page more than once: draw each region's Page once`)
 }
