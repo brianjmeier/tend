@@ -27,10 +27,6 @@ type Head = { readonly dir: string; readonly local: Local; readonly branch: Bran
 const MAIN = "main" as Branch
 const DEFAULT = branchRef(MAIN)
 
-const given = (signal: AbortSignal | null): void => {
-  if (signal !== null && signal.aborted) throw signal.reason
-}
-
 export const fakeRepo = (): FakeRepo => {
   const parents = new Map<CommitId, CommitId | null>()
   const remotes = new Map<Remote, Upstream>()
@@ -175,7 +171,7 @@ export const fakeRepo = (): FakeRepo => {
 
     fetchHeld: async (remote, signal, started) => {
       await stalled.get(remote)?.until
-      given(signal)
+      signal.throwIfAborted()
       started()
       const found = [...clones.values()].find((local) => local.remote === remote)
       if (found === undefined) return { kind: "uncloned" }
@@ -186,7 +182,7 @@ export const fakeRepo = (): FakeRepo => {
     },
     ensure: async (remote, signal) => {
       await stalled.get(remote)?.until
-      given(signal)
+      signal?.throwIfAborted()
       return ensure(remote)
     },
     clones: async () => ({
@@ -237,7 +233,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "removed" }
     },
     unpushed: async (at, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const found = head(at)
       if ("kind" in found) return found
       const fetched = ensure(found.local.remote)
@@ -245,7 +241,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "unpushed", commits: newer(found.tip, [...found.local.fetched.values()]) }
     },
     push: async (at, push: Push, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const found = head(at)
       if ("kind" in found) return found
       const reached = upstream(found.local.remote)
@@ -261,7 +257,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "pushed" }
     },
     landHead: async (at, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const tree = trees.get(at)
       if (tree !== undefined && tree.underway !== null) return { kind: "refused", why: unlandedWords(underwayWords(tree.underway, tree.branch)) }
       if (tree !== undefined && tree.detached) return { kind: "refused", why: unlandedWords(detachedWords(tree.branch)) }
@@ -293,7 +289,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "squashed", commit: squashed }
     },
     move: async (at, to, absent, leaving, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const tree = trees.get(at)
       const local = tree === undefined ? undefined : clones.get(tree.dir)
       if (tree === undefined || local === undefined) return { kind: "missing", path: at }
@@ -325,7 +321,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "moved", from }
     },
     read: async (dir, at, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
       if (trees.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
@@ -340,7 +336,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "readings", readings: [...readings.entries()].filter(([, reading]) => reading.dir === dir.path).map(([at]) => at) }
     },
     unread: async (at, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       return readings.delete(at) ? { kind: "unread" } : { kind: "missing", path: at }
     },
   }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { branchRef, parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
+import { branchRef, parseBranch, parseCommitId, succeeded, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
 import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type BranchFrom, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
@@ -130,6 +130,8 @@ const parsedRecord = (text: string): Ledger | null => {
   return { remote, origin, worktrees, readings }
 }
 
+const ceilingAbove = (folder: string): Pairs => [["GIT_CEILING_DIRECTORIES", folder.slice(0, folder.lastIndexOf("/")) || "/"]]
+
 const handedOn = (reach: Pairs): Pairs => {
   const gits = reach.filter(([name]) => name.startsWith("GIT_")).map(([name]) => name)
   if (gits.length > 0) throw new Error(`git's own variables are the adapter's to set, not ${gits.join(", ")}`)
@@ -213,7 +215,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     if (!asked.startsWith("/")) return { kind: "kept", origin: addressed(asked) }
     if ((await files.kind(asked)).kind === "missing") return { kind: "unreachable", why: `${asked} could not be read, so Tend cannot tell which repository it is a checkout of: it is not there` }
     const folder = await files.canonicalize(asked)
-    const ceiling: Pairs = [["GIT_CEILING_DIRECTORIES", folder.slice(0, folder.lastIndexOf("/")) || "/"]]
+    const ceiling = ceilingAbove(folder)
     const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceiling)
     if (!bare.ok) return { kind: "asked" }
     if (bare.stdout === "true") return { kind: "kept", origin: asked }
@@ -244,8 +246,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const signedIn = async (cli: string, signal: AbortSignal | null): Promise<boolean> => {
     const cmd: Command = { program: cli, args: ["auth", "status", "--hostname", new URL(origins.web).host], cwd: "/", env: handedOn(reach()), stdin: new Uint8Array() }
-    const output = await processes.run(cmd, signal)
-    return output.exit.kind === "code" && output.exit.code === 0
+    return succeeded(await processes.run(cmd, signal))
   }
 
   const signedOut = (remote: Remote, state: SignedOut): RepoFault => ({ kind: "signed-out", remote, cli: origins.cli, state, where })
@@ -717,8 +718,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     const named = folderOf(remote)
     if (named === null || (await files.kind(named)).kind === "missing") return false
     const folder = await files.canonicalize(named)
-    const ceiling: Pairs = [["GIT_CEILING_DIRECTORIES", folder.slice(0, folder.lastIndexOf("/")) || "/"]]
-    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceiling)
+    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceilingAbove(folder))
     return bare.ok && bare.stdout !== "true"
   }
 
