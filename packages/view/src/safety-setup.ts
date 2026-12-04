@@ -4,16 +4,16 @@ export const REVIEWER_ROLE = RoleId.spelled("safety-reviewer")
 
 const REVIEWER_MAP = LadderName.spelled("safety-reviewer")
 
-const asMaps = (item: Json): readonly Json[] => {
+export const ladderMaps = (item: Json): readonly Json[] => {
   const read = keptFallbacksOf(pickedCredential, samePicked, String)(item)
-  return read.kind === "decoded" ? (read.value.maps as unknown as readonly Json[]) : [item]
+  return read.kind === "decoded" ? read.value.maps : [item]
 }
 
 const notReviewers = (item: Json): boolean => !isRecord(item) || (item as { readonly [key: string]: Json })["name"] !== REVIEWER_MAP
 
 export const reviewerLadders = (ladders: Json, picked: Picked): Json => [
-  ...(Array.isArray(ladders) ? ladders : []).flatMap(asMaps).filter(notReviewers),
-  ...(pairOfChain(REVIEWER_MAP, [picked], [REVIEWER_ROLE], samePicked) as unknown as readonly Json[]),
+  ...(Array.isArray(ladders) ? ladders : []).flatMap(ladderMaps).filter(notReviewers),
+  ...pairOfChain(REVIEWER_MAP, [picked], [REVIEWER_ROLE], samePicked),
 ]
 
 export const SAFETY_QUESTION = "Should Safety check each call?"

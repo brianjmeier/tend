@@ -1,6 +1,7 @@
-import { DIALING_MACHINE, isRecord, placeWordsOf, type AwayTo, keptFallbacksOf, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, pickedCredential, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, isRecord, placeWordsOf, type AwayTo, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
+import { ladderMaps } from "./safety-setup"
 
 export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo }
 
@@ -280,11 +281,6 @@ export const programOffersOf = (machines: readonly MachineChoice[], reads: Reado
 
 const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(ladder["rungs"]).length > 0 || listOf(ladder["cards"]).length > 0
 
-const asMaps = (item: Json): readonly Json[] => {
-  const read = keptFallbacksOf(pickedCredential, samePicked, String)(item)
-  return read.kind === "decoded" ? read.value.maps : [item]
-}
-
 export const homeRuns = (programs: Json): boolean => listedEntries(programs).some((one) => one["on"] === true)
 
 const MAIN = LadderName.spelled("main")
@@ -295,7 +291,7 @@ export const laddersFor = (ladders: Json, program: string): Json | null => {
   if (listedEntries(ladders).some(hasRung)) return null
   const others = listOf(ladders).filter((one) => !isRecord(one) || ![MAIN, STANDARD].includes((one as { readonly [key: string]: Json })["name"] as LadderName))
   const main = pairOfChain(STANDARD, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: null, effort: null }], [REST], samePicked)
-  return [...others.flatMap(asMaps), ...main]
+  return [...others.flatMap(ladderMaps), ...main]
 }
 
 const lineOf = (reads: SetUpReads, adapter: string, machine: string, path: string): Pick<ProgramLine, "added" | "programs" | "ladders"> => {
