@@ -4,7 +4,7 @@ import { RoleId, TendyId, type Json } from "../../../../packages/protocol/src/in
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { openWriter } from "../state/index"
-import { homeCopy, homeSetAside, type Copy } from "./home-copy"
+import { homeCopy, type Copy } from "./home-copy"
 
 const STATE = "/loft/tend/state"
 
@@ -81,8 +81,9 @@ test("what is set aside stays under the folder for set-aside conversations, what
   const world = fakeWorld(FAKE_START)
   const written: string[] = []
   await world.files.writePrivate("/loft/tend/conversations/t-fern/rows.jsonl", new TextEncoder().encode("hello"))
-  await homeSetAside(writesCounted(world.files, written), "/loft/tend/conversations/t-fern", STATE, { epoch: 1, by: "../../../out", generation: 4 })
-  expect([written.length, written.every((path) => path.startsWith(`${STATE}/home-aside/`) && !path.includes(".."))]).toEqual([1, true])
+  const { copy } = await benchOn(writesCounted(world.files, written))
+  await copy.setAside(FERN, { epoch: 1, by: "../../../out", generation: 4 })
+  expect([written.length, written.every((path) => path.startsWith(`${STATE}/home-aside/`) && !path.includes(".."))]).toEqual([2, true])
 })
 
 test("a copy from an older claim that arrives after a newer one is not kept over it", async () => {

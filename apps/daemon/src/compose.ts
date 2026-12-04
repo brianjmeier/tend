@@ -87,7 +87,7 @@ import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
-import { homeCopy, homeSetAside } from "./tendies/home-copy"
+import { homeCopy } from "./tendies/home-copy"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -465,7 +465,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     elsewhere: farEntries,
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     unanswered: () => machines.reaches().filter((one) => !farListings.homeAnswered(one)),
-    setAside: (tendy, by) => homeSetAside(world.files, `${under}/conversations/${tendy}`, state, by),
+    setAside: (tendy, by) => copy.setAside(tendy, by),
     homeGoes: async (tendy, to) => {
       const entry = roster.roster().entries.find((one) => one.id === tendy)
       const line = roster.data().tendies.find((one) => one.id === tendy)

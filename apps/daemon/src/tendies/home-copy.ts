@@ -45,22 +45,13 @@ const walkedIn = async <T,>(files: Pick<Files, "kind" | "list">, folder: string,
   return (await Promise.all((await files.list(at)).map((path) => walkedIn(files, folder, path, each)))).flat()
 }
 
-export const homeSetAside = async (files: Pick<Files, "kind" | "list" | "read" | "createDirAll" | "writeDurable">, conversation: string, state: string, by: Stamp): Promise<void> => {
-  const aside = `${state}/${asideFolderOf(by)}`
-  await walkedIn(files, conversation, conversation, async (path, at) => {
-    const to = `${aside}/${path}`
-    await files.createDirAll(to.slice(0, to.lastIndexOf("/")))
-    await files.writeDurable(to, await files.read(at))
-  })
-}
-
 export type HomeCopyOptions = {
   readonly machine: string
   readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homes">
   readonly entries: () => readonly RosterEntry[]
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf"> | null
-  readonly files: Pick<Files, "list" | "kind" | "read" | "stamp" | "writeDurable" | "flushFolder">
+  readonly files: Pick<Files, "list" | "kind" | "read" | "stamp" | "writeDurable" | "flushFolder" | "createDirAll">
   readonly conversations: string
   readonly state: string
   readonly secrets: () => readonly SecretGiven[]
@@ -71,6 +62,7 @@ export type HomeCopy = {
   payloadOf(at: Stamp): Promise<Sent | null>
   keep(input: Json): Promise<string>
   read(): Promise<Copy | null>
+  setAside(tendy: TendyId, by: Stamp): Promise<void>
   send(peers: readonly string[], ask: (peer: string, input: Json) => Promise<Json | null>): Promise<void>
 }
 
@@ -148,5 +140,17 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     for (const peer of due) if ((await ask(peer, copy as unknown as Json)) === revision) acked.set(peer, revision)
   }
 
-  return { keysOf, payloadOf, keep, read, send }
+  const setAside = async (tendy: TendyId, by: Stamp): Promise<void> => {
+    const aside = `${options.state}/${asideFolderOf(by)}`
+    const folder = conversationOf(tendy)
+    await files.createDirAll(aside)
+    await files.writeDurable(`${aside}/parts.json`, new TextEncoder().encode(JSON.stringify(partsOf(keysOf(tendy)))))
+    await walkedIn(files, folder, folder, async (path, at) => {
+      const to = `${aside}/conversation/${path}`
+      await files.createDirAll(to.slice(0, to.lastIndexOf("/")))
+      await files.writeDurable(to, await files.read(at))
+    })
+  }
+
+  return { keysOf, payloadOf, keep, read, send, setAside }
 }
