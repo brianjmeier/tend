@@ -163,6 +163,39 @@ describe("what a garden knew outlives it", () => {
   })
 })
 
+describe("byGarden", () => {
+  test("counts every memory that matches by the garden it is read as, nearest first, past the budget", async () => {
+    const { g, lead, fern, moss } = await tree()
+    await Promise.all(Array.from({ length: IN_FULL + LISTED_AT_MOST + 3 }, (_, at) => keep(moss, `entry-${at}`, ["apps/relay"])))
+    await keep(fern, "fern's", ["apps/relay/socket.ts"])
+    await keep(lead, "lead's", ["apps/relay"])
+    await keep(lead, "elsewhere", ["apps/app"])
+    const read = await fern.call("memory.recall", { about: "", touching: ["apps/relay"] })
+    const leadName = getTendy(g.roster.roster(), idOf(lead))!.name
+    expect(listOf(read, "byGarden")).toEqual([
+      { garden: idOf(fern), name: "Fern", distance: 0, count: 1 },
+      { garden: idOf(lead), name: leadName, distance: 1, count: 1 },
+      { garden: idOf(moss), name: "Moss", distance: 1, count: IN_FULL + LISTED_AT_MOST + 3 },
+    ].sort((one, other) => one.distance - other.distance || one.name.localeCompare(other.name)))
+  })
+})
+
+describe("gardens that end together", () => {
+  test("lose nothing: each garden's memories are read as the nearest garden still on the roster", async () => {
+    const { g, lead, fern, sage, moss } = await tree()
+    await keep(moss, "moss's", [])
+    await keep(fern, "fern's", [])
+    await Promise.all([fern.end(idOf(moss), "done"), lead.end(idOf(fern), "done")])
+    await g.settle()
+    const leadName = getTendy(g.roster.roster(), idOf(lead))!.name
+    const read = await sage.call("memory.recall", { about: "", touching: [] })
+    expect(listOf(read, "inFull").map((one) => [field(one, "about"), field(one, "garden"), field(one, "distance")]).sort()).toEqual([
+      ["fern's", leadName, 1],
+      ["moss's", leadName, 1],
+    ])
+  })
+})
+
 describe("memory.snapshot: who works on what, read from each worktree now", () => {
   test("names each Tendy nearest first with its branch and the paths it changed; one with no worktree works in none, and a worktree git cannot read is unread in its words", async () => {
     const { g, lead, fern, sage } = await tree()
@@ -171,11 +204,12 @@ describe("memory.snapshot: who works on what, read from each worktree now", () =
     g.world.processes.scriptArgs("git", ["-C", "/w/fern", "rev-parse"], ends("fern/retries\n"))
     g.world.processes.scriptArgs("git", ["-C", "/w/fern", "remote"], ends("https://github.com/o/r.git\n"))
     g.world.processes.scriptArgs("git", ["-C", "/w/fern", "diff"], ends("apps/daemon/src/link/index.ts\napps/daemon/src/link/retry.ts\n"))
+    g.world.processes.scriptArgs("git", ["-C", "/w/fern", "ls-files"], ends("apps/daemon/src/link/backoff.ts\napps/daemon/src/link/retry.ts\n"))
     g.world.processes.scriptArgs("git", ["-C", "/w/sage"], fails(128, "fatal: not a git repository"))
     const read = await fern.call("memory.snapshot", {})
     const rows = listOf(read, "tendies").map((one) => [field(one, "name"), field(one, "distance"), field(field(one, "work"), "kind"), field(field(one, "work"), "branch"), field(field(one, "work"), "paths"), field(field(one, "work"), "why")])
     expect(rows).toEqual([
-      ["Fern", 0, "worktree", "fern/retries", ["apps/daemon/src/link/index.ts", "apps/daemon/src/link/retry.ts"], null],
+      ["Fern", 0, "worktree", "fern/retries", ["apps/daemon/src/link/index.ts", "apps/daemon/src/link/retry.ts", "apps/daemon/src/link/backoff.ts"], null],
       ["Moss", 1, "none", null, null, null],
       [getTendy(g.roster.roster(), idOf(lead))!.name, 1, "none", null, null, null],
       ["Sage", 2, "unread", null, null, "git rev-parse in /w/sage failed: fatal: not a git repository"],
@@ -205,6 +239,27 @@ describe("a machine the roster names besides this one", () => {
     expect([abouts(read), listOf(read, "unread")]).toEqual([["kept here"], [{ machine: "devbox", why: "devbox did not answer: the fake garden broke this once, as it was told to" }]])
   })
 
+  test("is still asked after the last of its Tendies ends, and what they kept is read as the garden they stood in", async () => {
+    const { g, lead, sage } = await away()
+    await keep(sage, "kept on devbox", [])
+    await lead.call("memory.recall", { about: "", touching: [] })
+    await lead.end(idOf(sage), "done")
+    await g.settle()
+    const before = g.record().ranOn.length
+    const read = await lead.call("memory.recall", { about: "", touching: [] })
+    expect(g.record().ranOn.slice(before).map((one) => one.machine)).toEqual(["devbox"])
+    expect(listOf(read, "inFull").map((one) => [field(one, "about"), field(one, "garden"), field(one, "distance"), field(one, "by")])).toEqual([["kept on devbox", getTendy(g.roster.roster(), idOf(lead))!.name, 0, "Sage"]])
+  })
+
+  test("is no longer asked once it is off the roster and answers that it keeps nothing", async () => {
+    const { g, lead, sage } = await away()
+    await lead.call("memory.recall", { about: "", touching: [] })
+    g.roster.remove(idOf(sage))
+    await lead.call("memory.recall", { about: "", touching: [] })
+    await lead.call("memory.recall", { about: "", touching: [] })
+    expect(g.record().ranOn.map((one) => one.machine)).toEqual(["devbox", "devbox"])
+  })
+
   test("memory.readHere is refused to a Tendy, which reads with memory.recall", async () => {
     const { lead } = await tree()
     expect(whyOf(await lead.call("memory.readHere", { part: "memories", tendies: [] }))).toBe("denied: memory.readHere is run by memory.recall and memory.snapshot, in Tend's hand, on each machine that keeps memories: call those")
@@ -216,6 +271,7 @@ describe("a machine the roster names besides this one", () => {
     g.world.processes.scriptArgs("git", ["-C", "/w/sage", "rev-parse"], ends("sage/cache\n"))
     g.world.processes.scriptArgs("git", ["-C", "/w/sage", "remote"], ends("https://github.com/o/r.git\n"))
     g.world.processes.scriptArgs("git", ["-C", "/w/sage", "diff"], ends("apps/app/src/kit/fonts.ts\n"))
+    g.world.processes.scriptArgs("git", ["-C", "/w/sage", "ls-files"], ends(""))
     const read = await lead.call("memory.snapshot", {})
     expect(g.record().ranOn.map((one) => [one.machine, one.call, field(one.input, "part"), field(one.input, "tendies")])).toEqual([["devbox", "memory.readHere", "snapshot", [idOf(sage)]]])
     expect(listOf(read, "tendies").filter((one) => field(one, "name") === "Sage").map((one) => [field(one, "machine"), field(field(one, "work"), "branch"), field(field(one, "work"), "paths")])).toEqual([["devbox", "sage/cache", ["apps/app/src/kit/fonts.ts"]]])

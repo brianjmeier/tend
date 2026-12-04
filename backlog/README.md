@@ -1900,3 +1900,4 @@ Memory kept where it was learned and read nearest first, and the Reviewers garde
 | [MEM-04 — A guardian on another machine](garden-memory/issues/04-a-guardian-on-another-machine.md) | feature | needs-triage |
 | [MEM-05 — Home's memory under everything that rises](garden-memory/issues/05-homes-memory-under-what-rises.md) | improvement | needs-triage |
 | [MEM-06 — The person forgets a memory from the board](garden-memory/issues/06-forget-from-the-board.md) | feature | needs-triage |
+| [MEM-07 — A machine seen by no read](garden-memory/issues/07-a-machine-seen-by-no-read.md) | bug | needs-triage |

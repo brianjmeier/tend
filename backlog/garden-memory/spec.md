@@ -58,9 +58,17 @@ draft went to an advocate and a skeptic, each reading the tree and
   never stale ("If code can decide it, code decides it"; a `memory.now` would
   duplicate the standing).
 - **History outlives its garden.** When a Tendy ends, its garden's memories
-  rise into the garden it stood in, relabelled on the machine that keeps
-  them, so nothing is written across the link. A garden keeps its newest
-  100.
+  stay where they were kept, under its id, and a mark on the same machine
+  says which garden it stood in. A read follows the marks to the nearest
+  garden still on the roster and reads them as that garden's. Nothing moves
+  and nothing is written across the link, so gardens that end together lose
+  nothing. A garden keeps its newest 100. `memory.recall` also answers
+  `byGarden`: every memory that matches, counted by the garden it is read as.
+- **Machines are remembered.** A machine keeps its Tendies' memories after
+  the last of them ends. Each machine remembers every machine it has seen on
+  the roster during a read, and asks it until it answers that it keeps
+  nothing and is off the roster. A machine whose Tendies all came and went
+  between two reads is not remembered: MEM-07.
 - **Shown.** The source `memory.near` lists a board's garden's nearest
   memories, grouped "Here", "One step away", "n steps away"; the component
   `memory.near` shows it.
@@ -96,3 +104,4 @@ stay). It watches; it does not have to review.
 | [MEM-04 — A guardian on another machine](issues/04-a-guardian-on-another-machine.md) | feature | needs-triage |
 | [MEM-05 — Home's memory under everything that rises](issues/05-homes-memory-under-what-rises.md) | improvement | needs-triage |
 | [MEM-06 — The person forgets a memory from the board](issues/06-forget-from-the-board.md) | feature | needs-triage |
+| [MEM-07 — A machine seen by no read](issues/07-a-machine-seen-by-no-read.md) | bug | needs-triage |
