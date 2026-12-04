@@ -11,27 +11,34 @@ export const buildOf = (version: string, digest: string): BuildId => BuildId.spe
 
 export const versionOfBuild = (build: string): string => build.split("+")[0]!
 
-type Version = { readonly core: readonly number[]; readonly pre: readonly (number | string)[] }
+type Version = { readonly core: readonly bigint[]; readonly pre: readonly (bigint | string)[] }
 
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/
+const NUMBER = "0|[1-9]\\d*"
+const IDENTIFIER = `(?:${NUMBER}|\\d*[A-Za-z-][0-9A-Za-z-]*)`
+const VERSION = new RegExp(`^(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`)
+
+// Rust's semver crate holds each core number in a u64 and refuses larger ones; both ends must agree on what a version is.
+const LARGEST_CORE = 2n ** 64n - 1n
 
 const versionOf = (text: string): Version | null => {
   const found = VERSION.exec(text)
   if (found === null) return null
-  const pre = found[4] === undefined ? [] : found[4].split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part))
-  return { core: [Number(found[1]), Number(found[2]), Number(found[3])], pre }
+  const core = [BigInt(found[1]!), BigInt(found[2]!), BigInt(found[3]!)]
+  if (core.some((part) => part > LARGEST_CORE)) return null
+  const pre = found[4] === undefined ? [] : found[4].split(".").map((part) => (/^\d+$/.test(part) ? BigInt(part) : part))
+  return { core, pre }
 }
 
-const order = (one: number | string, other: number | string): number => {
-  if (typeof one === "number" && typeof other === "number") return one - other
-  if (typeof one === "number") return -1
-  if (typeof other === "number") return 1
+const order = (one: bigint | string, other: bigint | string): number => {
+  if (typeof one === "bigint" && typeof other === "bigint") return Number(one - other)
+  if (typeof one === "bigint") return -1
+  if (typeof other === "bigint") return 1
   if (one === other) return 0
   return one < other ? -1 : 1
 }
 
 const compared = (one: Version, other: Version): number => {
-  const core = one.core.map((part, at) => part - other.core[at]!).find((difference) => difference !== 0)
+  const core = one.core.map((part, at) => Number(part - other.core[at]!)).find((difference) => difference !== 0)
   if (core !== undefined) return core
   if (one.pre.length === 0 || other.pre.length === 0) return other.pre.length - one.pre.length
   const pre = one.pre.map((part, at) => (at < other.pre.length ? order(part, other.pre[at]!) : 1)).find((difference) => difference !== 0)
@@ -44,7 +51,7 @@ export const newerVersion = (candidate: string, than: string): boolean => {
   return one !== null && other !== null && compared(one, other) > 0
 }
 
-export const newerBuild = (candidate: BuildId, than: BuildId): boolean => newerVersion(versionOfBuild(candidate), versionOfBuild(than))
+export const newerBuild = (candidate: BuildId, than: BuildId): boolean => newerVersion(candidate, than)
 
 export const HEALTH_PATH = "/v1/health"
 
