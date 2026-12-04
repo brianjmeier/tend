@@ -208,9 +208,10 @@ const chosenOf = (hosting: Hosting): RouteChoice | null => {
   return read === null ? null : choiceOf(read.pinned)
 }
 
-const pinnedCredential = (hosting: Hosting, program: string): PickedCredential => {
+const pinnedCredential = (hosting: Hosting, on: RunsOn): PickedCredential => {
+  if (on.credential !== null) return on.credential
   const chosen = chosenOf(hosting)
-  return chosen !== null && chosen.kind === "picked" && chosen.picked.program === program ? chosen.picked.credential : OWN_SIGN_IN
+  return chosen !== null && chosen.kind === "picked" && chosen.picked.program === on.program ? chosen.picked.credential : OWN_SIGN_IN
 }
 
 const saysWaiting = (waiting: readonly WaitingCall[], tendy: TendyId): readonly WaitingCall[] =>
@@ -607,7 +608,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     if (next === null) return
     setStepped({ on: runsOn, effort: next })
     setRouteRefusal(null)
-    const told = toldOf(await client.call("tendies.pin", { tendy: tendy.id, on: { kind: "route", route: { program: runsOn.program, credential: pinnedCredential(hosting, runsOn.program), model: offer.id, effort: next } } }), procedureWords("tendies.pin", tendy.name))
+    const told = toldOf(await client.call("tendies.pin", { tendy: tendy.id, on: { kind: "route", route: { program: runsOn.program, credential: pinnedCredential(hosting, runsOn), model: offer.id, effort: next } } }), procedureWords("tendies.pin", tendy.name))
     if (told !== null && told.tone === "error") {
       setStepped(null)
       return setRouteRefusal(told.words)
