@@ -1,6 +1,7 @@
 import { lineBetween, textsOf, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type Texts } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { answerOf, dataReader, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
+import { UNREACHABLE } from "./real"
 
 export type Frame = { readonly kind: "answer"; readonly body: unknown } | { readonly kind: "error"; readonly status: number; readonly error: WireError } | { readonly kind: "waits"; readonly id: string; readonly machine: string }
 
@@ -28,8 +29,6 @@ export const answered = (body: unknown): Frame => ({ kind: "answer", body })
 export const failed = (status: number, kind: string, why: string): Frame => ({ kind: "error", status, error: { kind, why } })
 
 export const waiting = (id: string, machine: string): Frame => ({ kind: "waits", id, machine })
-
-const UNREACHABLE = "nothing answers at the daemon's address"
 
 const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 

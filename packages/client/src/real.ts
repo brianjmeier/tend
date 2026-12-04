@@ -1,16 +1,9 @@
-import { decodeWith, type ProcedureName } from "../../protocol/src/index"
-import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
+import type { ProcedureName } from "../../protocol/src/index"
+import { answerOf, parsedJson, readingData, readingLive, refusal, refusedWords, type Client, type Read } from "./index"
 
 export const UNREACHABLE = "nothing answers at the daemon's address"
 
-const refusedStream = async (what: string, response: Response): Promise<Error> => {
-  const parsed = parsedJson(await response.text())
-  const frame = parsed.kind === "parsed" ? decodeWith(errorFrame, parsed.value) : null
-  if (frame?.kind === "decoded") return new Error(`${what} was refused: ${frame.value.error.why}`)
-  return new Error(`${what} answered ${response.status}`)
-}
-
-const follow = async (what: string, body: ReadableStream<Uint8Array>, signal: AbortSignal, seen: (text: string) => void): Promise<void> => {
+const follow = async (what: string, body: ReadableStream<Uint8Array>, signal: AbortSignal, read: (text: string) => Read): Promise<void> => {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let held = ""
@@ -22,7 +15,10 @@ const follow = async (what: string, body: ReadableStream<Uint8Array>, signal: Ab
     }
     const lines = (held + decoder.decode(chunk.value, { stream: true })).split("\n")
     held = lines.pop()!
-    for (const text of lines.filter((line) => line.trim().length > 0)) seen(text)
+    for (const text of lines.filter((line) => line.trim().length > 0)) {
+      const line = read(text)
+      if (line.kind === "broken") throw line.error
+    }
   }
 }
 
@@ -32,13 +28,13 @@ const sent = (url: string, init: RequestInit): Promise<Response | null> =>
     () => null,
   )
 
-const streamed = async (what: string, sending: Promise<Response | null>, signal: AbortSignal, seen: (text: string) => void): Promise<void> => {
+const streamed = async (what: string, sending: Promise<Response | null>, signal: AbortSignal, read: (text: string) => Read): Promise<void> => {
   const response = await sending
   if (signal.aborted) return
   if (response === null) throw new Error(UNREACHABLE)
-  if (response.status !== 200 || response.body === null) throw await refusedStream(what, response)
+  if (response.status !== 200 || response.body === null) throw new Error(refusedWords(what, response.status, await response.text()))
   try {
-    await follow(what, response.body, signal, seen)
+    await follow(what, response.body, signal, read)
   } catch (error) {
     if (signal.aborted) return
     throw error
@@ -53,18 +49,7 @@ export const realClient = (origin: string): Client => ({
     if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
     return answerOf(name, response.status, parsed.value)
   },
-  data: (signal, seen) => {
-    const read = dataReader()
-    return streamed("the data stream", sent(`${origin}/v1/data/stream`, { signal }), signal, (text) => {
-      const line = read(text)
-      if (line.kind === "broken") throw line.error
-      seen(line.data)
-    })
-  },
+  data: (signal, seen) => streamed("the data stream", sent(`${origin}/v1/data/stream`, { signal }), signal, readingData(seen)),
   live: (ask, signal, seen) =>
-    streamed("the line of changes", sent(`${origin}/v1/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), signal }), signal, (text) => {
-      const followed = followedOf(text)
-      if (followed.kind === "broken") throw new Error(followed.why)
-      seen(followed.line)
-    }),
+    streamed("the line of changes", sent(`${origin}/v1/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), signal }), signal, readingLive(seen)),
 })

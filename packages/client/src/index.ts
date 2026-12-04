@@ -200,6 +200,32 @@ export const followedOf = (line: string): Followed => {
   return { kind: "line", line: decoded.value }
 }
 
+export type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly error: Error }
+
+export const readingData = (seen: (data: Data) => void): ((text: string) => Read) => {
+  const read = dataReader()
+  return (text) => {
+    const line = read(text)
+    if (line.kind === "broken") return line
+    seen(line.data)
+    return { kind: "read" }
+  }
+}
+
+export const readingLive = (seen: (line: LiveLine) => void): ((text: string) => Read) => (text) => {
+  const line = followedOf(text)
+  if (line.kind === "broken") return { kind: "broken", error: new Error(line.why) }
+  seen(line.line)
+  return { kind: "read" }
+}
+
+export const refusedWords = (what: string, status: number, body: string): string => {
+  const parsed = parsedJson(body)
+  const frame = parsed.kind === "parsed" ? decodeWith(errorFrame, parsed.value) : null
+  if (frame?.kind === "decoded") return `${what} was refused: ${frame.value.error.why}`
+  return `${what} answered ${status}`
+}
+
 type Parsed = { readonly kind: "parsed"; readonly value: unknown } | { readonly kind: "broken"; readonly why: string }
 
 export const parsedJson = (body: string): Parsed => {

@@ -1,8 +1,8 @@
-import { decodeWith, HEALTH_PATH, type LineMethod, type ProcedureName } from "../../protocol/src/index"
+import { HEALTH_PATH, type LineMethod, type ProcedureName } from "../../protocol/src/index"
 import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
-import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
+import { answerOf, parsedJson, readingData, readingLive, refusal, refusedWords, type Client, type Read } from "./index"
 import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
@@ -35,15 +35,6 @@ const onItsWay = (state: RelayState): boolean => state.kind === "dialling" || st
 export const rungOf = (failures: number): number => Math.min(FIRST_RUNG_MS * 2 ** (failures - 1), LAST_RUNG_MS)
 
 const encoded = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
-
-const refusedWords = (what: string, status: number, body: string): string => {
-  const parsed = parsedJson(body)
-  const frame = parsed.kind === "parsed" ? decodeWith(errorFrame, parsed.value) : null
-  if (frame?.kind === "decoded") return `${what} was refused: ${frame.value.error.why}`
-  return `${what} answered ${status}`
-}
-
-type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly error: Error }
 
 export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, tooBig: string): RelayClient => {
   const { clock } = reach
@@ -195,22 +186,8 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
       return answerOf(name, answered.status, parsed.value)
     },
-    data: (signal, seen) => {
-      const read = dataReader()
-      return followed("the data stream", "GET", "/v1/data/stream", new Uint8Array(), signal, (text) => {
-        const line = read(text)
-        if (line.kind === "broken") return line
-        seen(line.data)
-        return { kind: "read" }
-      })
-    },
-    live: (ask, signal, seen) =>
-      followed("the line of changes", "POST", "/v1/live", encoded(ask), signal, (text) => {
-        const line = followedOf(text)
-        if (line.kind === "broken") return { kind: "broken", error: new Error(line.why) }
-        seen(line.line)
-        return { kind: "read" }
-      }),
+    data: (signal, seen) => followed("the data stream", "GET", "/v1/data/stream", new Uint8Array(), signal, readingData(seen)),
+    live: (ask, signal, seen) => followed("the line of changes", "POST", "/v1/live", encoded(ask), signal, readingLive(seen)),
     state: () => state,
     watch: (seen) => {
       watchers.add(seen)

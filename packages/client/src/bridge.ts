@@ -1,5 +1,6 @@
-import { decodeWith, type ProcedureName } from "../../protocol/src/index"
-import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
+import type { ProcedureName } from "../../protocol/src/index"
+import { thrownWords } from "../../world/src/index"
+import { answerOf, parsedJson, readingData, readingLive, refusal, refusedWords, type Client, type Read } from "./index"
 import { UNREACHABLE } from "./real"
 
 export type Route = { readonly kind: "data" } | { readonly kind: "live"; readonly ask: string }
@@ -21,13 +22,6 @@ export type Bridge = {
   readonly stream: (route: Route, signal: AbortSignal, seen: (line: string) => void) => Promise<Ended>
 }
 
-const refusedWords = (what: string, status: number, body: string): string => {
-  const parsed = parsedJson(body)
-  const frame = parsed.kind === "parsed" ? decodeWith(errorFrame, parsed.value) : null
-  if (frame?.kind === "decoded") return `${what} was refused: ${frame.value.error.why}`
-  return `${what} answered ${status}`
-}
-
 export const endedWords = (what: string, ended: Ended): string => {
   if (ended.kind === "closed") return `the daemon ended ${what}`
   if (ended.kind === "stopped") return `the window stopped reading ${what}`
@@ -35,8 +29,6 @@ export const endedWords = (what: string, ended: Ended): string => {
   if (ended.kind === "refused") return refusedWords(what, ended.status, ended.body)
   return `a line of ${what} was longer than ${ended.bound} bytes, so the window stopped reading it`
 }
-
-type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly error: Error }
 
 export const bridgeClient = (bridge: Bridge): Client => {
   const followed = (what: string, route: Route, signal: AbortSignal, read: (text: string) => Read): Promise<void> =>
@@ -61,7 +53,7 @@ export const bridgeClient = (bridge: Bridge): Client => {
       }
       bridge.stream(route, own.signal, handed).then(
         (ended) => over(endedWords(what, ended)),
-        (error: unknown) => over(error instanceof Error ? error.message : String(error)),
+        (error: unknown) => over(thrownWords(error)),
       )
     })
 
@@ -74,21 +66,7 @@ export const bridgeClient = (bridge: Bridge): Client => {
       if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
       return answerOf(name, called.status, parsed.value)
     },
-    data: (signal, seen) => {
-      const read = dataReader()
-      return followed("the data stream", { kind: "data" }, signal, (text) => {
-        const line = read(text)
-        if (line.kind === "broken") return line
-        seen(line.data)
-        return { kind: "read" }
-      })
-    },
-    live: (ask, signal, seen) =>
-      followed("the line of changes", { kind: "live", ask: JSON.stringify(ask) }, signal, (text) => {
-        const line = followedOf(text)
-        if (line.kind === "broken") return { kind: "broken", error: new Error(line.why) }
-        seen(line.line)
-        return { kind: "read" }
-      }),
+    data: (signal, seen) => followed("the data stream", { kind: "data" }, signal, readingData(seen)),
+    live: (ask, signal, seen) => followed("the line of changes", { kind: "live", ask: JSON.stringify(ask) }, signal, readingLive(seen)),
   }
 }
