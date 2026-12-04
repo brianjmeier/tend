@@ -5787,13 +5787,12 @@ export default defineToolkit({
     await until(async () => sentOf(pair, FAR_HOME_BACK), (seen) => seen > hellos)
   }
 
-  test("Home's machine keeps a copy of Home, its board and its gardens directly under it on devbox, sends a change within one cycle, and sends nothing while Home is quiet", async () => {
+  test("Home's machine keeps a copy of Home and its board on devbox, sends a change within one cycle, and sends nothing while Home is quiet", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
-    const garden = await startOn(pair.home, root, "devbox", "yolo")
     await homeIdle(pair.home, root)
     await cycled(pair)
-    const first = await until(() => keptCopyOn(pair.far()), (copy) => copy?.gardens.some((one) => one.id === garden) === true)
+    const first = await until(() => keptCopyOn(pair.far()), (copy) => copy !== null)
     const sentFirst = sentOf(pair, FAR_HOME_COPY)
     await cycled(pair)
     await cycled(pair)
@@ -5802,10 +5801,9 @@ export default defineToolkit({
     await cycled(pair)
     const changed = await until(() => keptCopyOn(pair.far()), (copy) => copy?.revision !== first?.revision)
     const board = (copy: Copy | null): Json | null => copy?.home.parts.find((part) => part.key === `boards/${root}`)?.value ?? null
-    const gardenLine = (await linesOf(pair.home)).find((one) => one.id === garden)!
     const record = first?.home.record ?? null
     await pair.stop()
-    expect([first?.home.from, isRecord(record) ? record.id : null, first?.gardens]).toEqual(["local", root, [{ id: garden, name: gardenLine.name, role: gardenLine.role, machine: "devbox" }]])
+    expect([first?.home.from, isRecord(record) ? record.id : null]).toEqual(["local", root])
     expect([quiet, sentOf(pair, FAR_HOME_COPY) - sentFirst, board(changed) !== null, JSON.stringify(board(changed)) !== JSON.stringify(board(first))]).toEqual([0, 1, true, true])
   })
 
@@ -5865,7 +5863,7 @@ export default defineToolkit({
     const there = await startOn(pair.home, root, "devbox", "yolo")
     await homeIdle(pair.home, root)
     await cycled(pair)
-    await until(() => keptCopyOn(pair.far()), (copy) => copy?.gardens.some((one) => one.id === there) === true)
+    await until(() => keptCopyOn(pair.far()), (copy) => copy !== null)
     const reached = homeKnownOf(await dataUntil(pair.far(), (data) => data.tendies.some((one) => one.id === near))).kind
     await pair.cut()
     const known = homeKnownOf(await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data, (data) => homeKnownOf(data).kind === "unreached"))

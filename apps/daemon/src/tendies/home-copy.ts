@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, json, list, RoleId, SettingId, struct, TendyId, text, whole, type Json, type MachineEntry, type Unreached } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, json, list, SettingId, struct, TendyId, text, whole, type Json, type MachineEntry, type Unreached } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Files } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
@@ -30,11 +30,9 @@ export const sentCodec = struct<Sent>({
   secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
 })
 
-export type CopiedGarden = { readonly id: TendyId; readonly name: string; readonly role: RoleId; readonly machine: string }
+export type Copy = { readonly revision: string; readonly home: Sent }
 
-export type Copy = { readonly revision: string; readonly home: Sent; readonly gardens: readonly CopiedGarden[] }
-
-const copyCodec = struct<Copy>({ revision: text, home: sentCodec, gardens: list(struct<CopiedGarden>({ id: TendyId, name: text, role: RoleId, machine: text })) })
+const copyCodec = struct<Copy>({ revision: text, home: sentCodec })
 
 export const asideFolderOf = (at: Stamp): string => `home-aside/${at.epoch}-${Bun.hash(at.by).toString(36)}`
 
@@ -134,14 +132,13 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const held = roster.homeHeld()
     const here = held === null ? undefined : roster.homes()[held.tendy]
     if (held === null || here === undefined || !actsHome(here)) return
-    const gardens = options.entries().flatMap((one): readonly CopiedGarden[] => (one.parent === held.tendy ? [{ id: one.id, name: one.name, role: one.role, machine: one.machine }] : []))
     const folder = conversationOf(held.tendy)
     const stamps = await walkedIn(files, folder, folder, async (path, at) => [path, await files.stamp(at)])
-    const revision = Bun.hash(JSON.stringify([held.record, partsOf(keysOf(held.tendy)), gardens, stamps])).toString(36)
+    const revision = Bun.hash(JSON.stringify([held.record, partsOf(keysOf(held.tendy)), stamps])).toString(36)
     const due = peers.filter((peer) => acked.get(peer) !== revision)
     const home = due.length === 0 ? null : await payloadOf(held.at)
     if (home === null) return
-    const copy: Copy = { revision, home, gardens }
+    const copy: Copy = { revision, home }
     for (const peer of due) if ((await ask(peer, copy as unknown as Json)) === revision) acked.set(peer, revision)
   }
 
