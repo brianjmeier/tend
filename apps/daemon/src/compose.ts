@@ -1,6 +1,6 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
-import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
-import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
+import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -86,7 +86,7 @@ import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
-import { homeRunsWords, homeWritesWaitWords, openTendies, type Tendies } from "./tendies/index"
+import { homeRunsWords, openTendies, type Tendies } from "./tendies/index"
 import { FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -143,7 +143,6 @@ export type Composed =
 
 const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer")
 
-
 const DECISIONS_SETTING = SettingId.spelled(DECISIONS)
 
 const CREDENTIAL_BYTES = 32
@@ -169,7 +168,6 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
 ]
-
 
 const KEY_BYTES = 16
 
@@ -366,7 +364,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const machineSigning = machineSignIns({ signing: signIns({ processes: world.processes, clock: world.clock, scope: runtime.scope("programs"), report, key: () => unguessable(world), home: world.env.var("HOME") }), link: machines.link, reaches: machines.reaches, env: () => onDaemon(world.env.vars()) })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
-  const keptCatalogs = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
+  const made: Made = { world, homes: `${under}/homes` }
+  const keptCatalogs = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, made, entry).models(signal), report })
   catalogued = keptCatalogs
   const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => ["runs", "refused"].includes(choices.startsOn(standing(garden), SAFETY_REVIEWER).kind) })
@@ -375,13 +374,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return entry === null ? tendy : standsIn(entry)
   }
   const machineWords = (one: MachineId): string => placeWordsOf(one)
+  const programsHere: ProgramsHere = { machine, words: machineWords, called: (kind) => adapters[kind].called }
+  const chosenIn = (garden: TendyId, program: ProgramName): Chosen => chosenEntry(programsIn(garden), programsHere, program)
   const usable = (garden: TendyId, program: ProgramName): Usable => {
-    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords, called: (kind) => adapters[kind].called }, program)
+    const chosen = chosenIn(garden, program)
     return chosen.kind === "chosen" ? { kind: "here" } : chosen
   }
   const toolsRefusal = (garden: TendyId, role: RoleId, program: ProgramName): string | null => {
-    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords, called: (kind) => adapters[kind].called }, program)
-    return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
+    const chosen = chosenIn(garden, program)
+    return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, made, chosen.entry)) : null
   }
   const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
@@ -392,7 +393,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
   }
-  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: {
+  const accountsHere = accounts({ world, homes: made.homes, programs: listedHere, adapters, models: {
     ...choices,
     signedIn: async (account) => {
       await choices.signedIn(account)
@@ -423,7 +424,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const ran = runs({
     world,
     adapters,
-    here: { machine, words: machineWords, called: (kind) => adapters[kind].called },
+    here: programsHere,
     entries: (tendy) => programsIn(standing(tendy)),
     scope: runtime.scope("programs"),
     report,
@@ -924,37 +925,40 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ]
 
   const yoursNow = () => loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
+  const listedSettings = (tendy: TendyId) => (getTendy(showing.roster(), tendy) === null ? [] : settings.listed(tendy))
+  const endedAt = (tendy: TendyId): Refusal | null => {
+    const at = showing.host(tendy)
+    return at.kind === "ended" ? endedRefusal(at.name, at.machine) : null
+  }
+  const unrostered = (tendy: TendyId): Answer | null => {
+    const ended = endedAt(tendy)
+    if (ended !== null) return { kind: "refused", refusal: ended }
+    const held = showing.roster()
+    return getTendy(held, tendy) === null ? refused({ kind: "unknown", closest: closest(tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${tendy} is on the roster`) : null
+  }
   const gardenSettings: readonly Handler[] = [
     reading("tendies.settings", "app", async (input) => {
-      const at = showing.host(input.tendy)
-      if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
-      return answered(getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy))
+      const ended = endedAt(input.tendy)
+      return ended === null ? answered(listedSettings(input.tendy)) : unread(ended)
     }),
     reading("tendies.carried", "app", async (input) => {
-      const at = showing.host(input.tendy)
-      if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
-      return answered(rolesCarriedOf(registry(), yoursNow(), getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
+      const ended = endedAt(input.tendy)
+      return ended === null ? answered(rolesCarriedOf(registry(), yoursNow(), listedSettings(input.tendy))) : unread(ended)
     }),
     reading("tendies.starts", "app", async (input) => {
-      const at = showing.host(input.tendy)
-      if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
-      return answered(rolesStartedOf(registry(), yoursNow(), getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
+      const ended = endedAt(input.tendy)
+      return ended === null ? answered(rolesStartedOf(registry(), yoursNow(), listedSettings(input.tendy))) : unread(ended)
     }),
     reading("settings.write", "app", async (input) => {
-      const at = showing.host(input.tendy)
-      if (at.kind === "ended") return answered({ kind: "refused", refusal: endedRefusal(at.name, at.machine) })
-      const held = showing.roster()
-      if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
-      return answered(await writeSetting(input.tendy, input.id, input.path, input.value))
+      const refusal = unrostered(input.tendy)
+      return answered(refusal === null ? await writeSetting(input.tendy, input.id, input.path, input.value) : refusal)
     }),
     procedure("settings.read", "app", async (input) => changing.read({ kind: "page" }, input.garden)),
     procedure("settings.change", "app", (input) => changing.byPerson(input)),
     reading("settings.add", "app", async (input) => {
       if (input.id !== DECISIONS_SETTING) return answered(refused("invalid", `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`))
-      const at = showing.host(input.tendy)
-      if (at.kind === "ended") return answered({ kind: "refused", refusal: endedRefusal(at.name, at.machine) })
-      const held = showing.roster()
-      if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
+      const refusal = unrostered(input.tendy)
+      if (refusal !== null) return answered(refusal)
       return answered(await settings.add(input.tendy === roster.root() ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.item))
     }),
   ]
