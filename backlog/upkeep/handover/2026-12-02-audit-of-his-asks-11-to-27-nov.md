@@ -95,7 +95,7 @@ The four not-done classes come first, newest first inside each.
 | Day | Rule | Class | Where it is / is not | Upkeep backlog should hold |
 |---|---|---|---|---|
 | 27 Nov | Before an install, say what will be visible and what is missing ("0.1.7 looks nothing like the design") | NOTES | Memory `brian-say-what-an-install-will-look-like.md`; one line in the decisions file; not in `AGENTS.md` | A line in Upkeep's own instructions (installs are its job). |
-| 27 Nov | Keep the number of agents and background jobs down, and clean up after each report ("41 background tasks… do we need them all?", asked again the same day at 22) | NOTES | Memory `brian-seven-agents-and-clean-up.md` only | A line in Upkeep's instructions. AFTER-05 for leftovers. |
+| 27 Nov | Keep the number of agents and background jobs down, and clean up after each report ("41 background tasks… do we need them all?", asked again the same day at 22) | NOTES | Memory `brian-seven-agents-and-clean-up.md` only | A line in Upkeep's instructions. MACH-14 for leftovers. |
 | 26 Nov | Design from the concepts: Tendy is right and the rest must match it; "I dont like that warm color" | NOTES | Memory `tend-design-from-concepts.md`; the design-system tokens follow it, but no design rule file holds it | A short "look" section next to `design-system.css`, or leave it. |
 | 22 Nov | "We should never wake a parent agent just to tell me to go talk to its child or make the parent a messenger" | NOTES (partly) | `own-toolkits/spec.md`, `board-not-chat/rulings.md`, the decisions file, memory `tend-loops-hand-parts.md`. `AGENTS.md` has only the nearby rule "an agent never picks… who receives its output" | One line in `AGENTS.md` › Architecture. |
 | 13 Nov (and older) | No text-only buttons (a press carries a glyph); no left-border accent | NOTES | Memory `brian-ui-rulings.md`. "No dashed border" is in `gardens/README.md`; the glyph rule shows only as notes inside FRAME tickets; the left-border rule is in no current file | One "UI rulings" list in the repo the design reviewer reads. |
@@ -104,8 +104,8 @@ The four not-done classes come first, newest first inside each.
 
 | Day | What | Class | Evidence | Upkeep backlog should hold |
 |---|---|---|---|---|
-| 27 Nov | Opening a PR turns the Builder into the Fixer, in core | BNL (superseded) | Branch `brian/builder-turns-fixer`, 9 commits, none on main; worktree `tend-worktrees/fixer-turn`. FD-R18 ruled it user space | Delete the branch and worktree (AFTER-05). |
-| 27 Nov | Kit lanes with commits whose subjects are not on main | BNL? | `brian/kit-frame` 1, `brian/kit-templates` 13, `brian/kit-fixes` 15 (e.g. "the Models row is the fallbacks seat") | Check whether they were rewritten while landing, then delete (AFTER-05). |
+| 27 Nov | Opening a PR turns the Builder into the Fixer, in core | BNL (superseded) | Branch `brian/builder-turns-fixer`, 9 commits, none on main; worktree `tend-worktrees/fixer-turn`. FD-R18 ruled it user space | Delete the branch and worktree (MACH-14). |
+| 27 Nov | Kit lanes with commits whose subjects are not on main | BNL? | `brian/kit-frame` 1, `brian/kit-templates` 13, `brian/kit-fixes` 15 (e.g. "the Models row is the fallbacks seat") | Check whether they were rewritten while landing, then delete (MACH-14). |
 | 26 Nov | The overlay spike | BNL (by design) | `brian/tendy-overlay`: 2 spike commits marked "not for main"; OVR-01 `done` | Delete after OVR-02/03 are looked at. |
 | 25 Nov | PAGE-1 spike, route 2 (WebRTC off in the window) | BNL | `keep/page1-webrtc-private-switch`, 1 commit | Keep or delete; ask once. |
 | 24 Nov | The reader lane, PR-2 to PR-6 (a toolkit starting a Tendy from an ended hook) | BNL (superseded) | `t3/reader-lane-pr2-pr6`, 22 commits, none on main. The decisions file says "PR-6: stepped back, not patched" and K2 | Delete. |

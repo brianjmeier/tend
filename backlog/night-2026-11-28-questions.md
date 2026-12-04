@@ -194,10 +194,10 @@
 - Taken: (a) for the night, as a ticket; (b) is what the rule "a press does what it says" asks for.
 - **Ruled 28 Nov:** "Plain words". As installed: nothing looks pressable that is not.
 
-## Q32. An ask's toast while its parent's garden is open (AFTER-13)
+## Q32. An ask's toast while its parent's garden is open (ASK-11)
 - What it is about: new this night. A toast now leaves once the asking Tendy's own garden is open. An ask from a Tendy is also drawn as a card in the garden of the Tendy that started it, and there the toast still shows, so it is said twice.
 - Options: (a) leave it; (b) every garden that draws the ask's card counts as "in view" for the toast.
-- Taken: (a), noted on the ticket "The ask toast sits over the composer's context line" (AFTER-13), since where the toast lives at all is yours to say.
+- Taken: (a), noted on the ticket "The ask toast sits over the composer's context line" (ASK-11), since where the toast lives at all is yours to say.
 - **Ruled 28 Nov:** "Leave it (as installed)". Said twice in a parent's garden, over the composer's context line.
 
 ## Q33. A question's new fields across machines and to the phone (BNC-03)

@@ -241,7 +241,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect([await tend.call("pr.requestReview", { reviewers: ["someone"] }), g.record().mails.length - before, g.record().starts.length]).toEqual([done("checked", false), 0, 0])
   })
 
-  test("pr.keepRules made by a toolkit's listener and left open by the shared rules goes to a reviewer, while another call it leaves open from the same listener runs as a repeat (AFTER-193)", async () => {
+  test("pr.keepRules made by a toolkit's listener and left open by the shared rules goes to a reviewer, while another call it leaves open from the same listener runs as a repeat (PULL-10)", async () => {
     const outcomes: string[] = []
     const keeps = defineToolkit({
       id: "pr",

@@ -8,7 +8,7 @@ Spec: [After the first install](../spec.md)
 
 # What the machine sign-in press leaves
 
-**Joined into AFTER-130** (What the third review of Home's move left) on 4 Dec. Its items are carried there; this file stays as the record.
+**Joined into MACH-12** (What the third review of Home's move left) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 1 Dec (FD-R316): the sign-in press for a machine whose sign-in has run out (AFTER-158) is on main; its two reviews and its builder left these.
 
@@ -23,4 +23,4 @@ Spec: [After the first install](../spec.md)
 
 **How**: The first two are builds of their own; the next three are words and sizes in one file each.
 
-- 4 Dec: joined into AFTER-130. Brian, 4 Dec: "Merge the 16 into 9."
+- 4 Dec: joined into MACH-12. Brian, 4 Dec: "Merge the 16 into 9."

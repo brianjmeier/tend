@@ -17,4 +17,4 @@ Spec: [Review of 4 December 2026](../README.md)
 
 ## Comments
 
-- 4 Dec: the train this race belongs to is AFTER-193, "A merge train: pull requests wait for others in a tree, and code runs when one merges".
+- 4 Dec: the train this race belongs to is PULL-10, "A merge train: pull requests wait for others in a tree, and code runs when one merges".

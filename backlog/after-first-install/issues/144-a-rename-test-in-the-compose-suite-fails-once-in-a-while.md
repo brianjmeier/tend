@@ -15,4 +15,4 @@ Spec: [After the first install](../spec.md)
 
 **How**: Run it alone many times to get the failing order of events; fix the cause, never the limit.
 
-- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 6a824d2119; the Thistle rename fix, under AFTER-179.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 6a824d2119; the Thistle rename fix, under TEST-01.

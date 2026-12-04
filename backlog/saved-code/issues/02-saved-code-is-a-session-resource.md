@@ -1,5 +1,5 @@
 ID: SC-02
-Status: in-review
+Status: wontfix
 Status was: built, on branch
 Type: task
 Created: 2026-10-23
@@ -22,3 +22,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: A sprout's working code, kept where Tendy can see it and offer to lock it (SC-05).
 
 ## Comments
+
+- 4 Dec: station app retired; what is still wanted, a program kept as the Tendy's own resource, is SC-11.

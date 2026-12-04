@@ -1,5 +1,5 @@
 ID: SC-06
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
@@ -19,3 +19,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: The locked components of Q7 and Q9. A sprout's tile on Tendy's board is its locked renders filled from state.
 
 ## Comments
+
+- 4 Dec: station app retired; a render is a page on a Tendy's board in Gardens, and a board region filled live is BOARD-01.

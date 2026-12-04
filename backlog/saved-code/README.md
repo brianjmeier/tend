@@ -1,5 +1,17 @@
 # Saved code
 
+## Gardens, 4 December 2026
+
+The station app left main on 20 Nov, and with it everything SC-01 to SC-10 were written for: sessions, kits, scarves, sprouts and monitors. Brian, 4 Dec, still wants saved code. SC-01 to SC-10 are closed as wontfix ("station app retired"), each with a line naming what replaced it, and what is still wanted is restated in Gardens' terms: a Tendy's named program with arguments, run through the gate, as the Tendy's own resource.
+
+| ID | Ticket | Blocked by |
+|---|---|---|
+| SC-11 | [A Tendy saves a named program and runs it again with new arguments, every call judged as its own](issues/11-a-tendy-saves-a-named-program-and-runs-it-again.md) | — |
+| SC-12 | [The person sees what a Tendy saved and what its listeners are doing](issues/12-the-person-sees-what-a-tendy-saved.md) | SC-11 for the saved half |
+| SC-13 | [A saved program outlives its Tendy only as a tool in the person's folder, on his press](issues/13-a-saved-program-outlives-its-tendy-only-on-his-press.md) | SC-11 |
+
+Below is the station era's record, as it was.
+
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1), written 2026-10-23 from
 `backlog/tendy-path/saved-code-brief.md`.
 

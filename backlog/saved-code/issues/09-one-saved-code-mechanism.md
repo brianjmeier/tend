@@ -1,5 +1,5 @@
 ID: SC-09
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
@@ -19,3 +19,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: One way to keep code, whichever program a sprout runs.
 
 ## Comments
+
+- 4 Dec: station app retired; its rule, one route for saved code, is carried into SC-11.

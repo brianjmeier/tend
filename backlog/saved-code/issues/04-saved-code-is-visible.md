@@ -1,5 +1,5 @@
 ID: SC-04
-Status: in-review
+Status: wontfix
 Status was: built, on branch
 Type: task
 Created: 2026-10-23
@@ -26,3 +26,4 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 - 2026-10-26 (SC-04 review), awaiting Brian: `readSavedCode` is delegable and in the Lead's reads, so the Workers lead can read a Worker's unlocked sources. The spec says unlocked code is never on another session's path ("no other session can read it"; SC-Q7 "no sharing before lock"). Options: (a) keep `readSavedCode` person-only and name it as a page-action policy exception; (b) delegate a listing only (names, kinds, revisions, no sources) and keep sources person-only; (c) accept Lead reads and record that as a ruling in the spec. It stays as built until Brian rules.
 - 2026-10-26 (SC-04b built): the page shows runs. `code.run` notes each run of a program on its record (`runs: {count, recent}`, the last 20, each `{at, ms, ok}` or `{at, ms, ok: false, error}` with the error's first line cut at 200 characters); a save starts a fresh ledger, and a run whose revision was replaced or removed, or whose session left, is not noted. `code.list`, `code.get` and `code.heldList` carry it; `SavedCodeFact` keeps the last run and the count, and the page shows them under each program (`never run` before the first). The chip is unchanged. Open for Brian: whether a new revision should keep the old revision's runs.
 - 2026-10-26 (SC-04b review fixes): a note names the saved instance by revision, `savedAt` and `sha256`, so a run of a removed record is not noted on a re-save that restarts at revision 1; a run's `ms` is kept as a whole number of at least 0, so a clock that steps back cannot leave a ledger the next start refuses; the run is noted once after its outcome is settled, and a note that cannot be written goes to the daemon log, never into the answer or over the program's own error.
+- 4 Dec: station app retired; what is still wanted is SC-12.

@@ -1,5 +1,5 @@
 ID: SC-01
-Status: in-review
+Status: wontfix
 Status was: built, on branch; superseded by SC-03 (03-code-modes-run-saved-code.md)
 Type: task
 Created: 2026-10-23
@@ -22,3 +22,5 @@ Superseded by SC-03 as amended: Tend runs saved code with code.run.
 **Toward Tendy**: Retired by SC-03, which gives both programs the same route.
 
 ## Comments
+
+- 4 Dec: station app retired; superseded by SC-03 already; in Gardens SC-11 says one thing to every program.

@@ -49,7 +49,7 @@ shared by every worktree. Set work aside with a commit on your branch.
   chunks of about twelve files.
 - The seal's layout bed (`bun run test:seal`) has run past its limit in
   whole-suite runs since 30 Nov. Run it alone before calling it red
-  ("Tests that fail now and then on timing", AFTER-179).
+  ("Tests that fail now and then on timing", TEST-01).
 - Run app tests from the repository root. From `apps/app` the DOM preload
   is skipped and input events never fire.
 

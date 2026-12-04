@@ -59,5 +59,5 @@ what the Tendy reads and is in the store's kept history. Pictures at
 1440 and 390, light and dark.
 
 - 2 Dec, 10:47 (FD-R424): found in use, read, filed and in build.
-- 2 Dec, 12:31 (FD-R434): on main. Leftovers in AFTER-226.
-- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 11ff46af71; its leftovers are in AFTER-226.
+- 2 Dec, 12:31 (FD-R434): on main. Leftovers in BOARD-04.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 11ff46af71; its leftovers are in BOARD-04.

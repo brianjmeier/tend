@@ -147,7 +147,7 @@ const waitsIn = async (g: Garden, holder: Tend, number: number, rules: readonly 
 
 const READY_NOTE = "comment: 🌱 Tendy here. Every merge rule holds now, so I moved this pull request back to ready."
 
-describe("the keeper looks when a pull request another waits on merges (AFTER-193)", () => {
+describe("the keeper looks when a pull request another waits on merges (PULL-10)", () => {
   test("A merges: one look later B, which Tend drafted with auto-merge on, is ready with auto-merge on again and one comment saying why; a second look reads B alone and writes nothing", async () => {
     const { g, from } = await waitingOn(4, [])
     stands(g, 4, "merged", 2)
@@ -436,7 +436,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
   })
 })
 
-describe("every waiting record is read on every look, each wait write is done once, a refusal GitHub answered is not a fault, and the record follows the effect (AFTER-193, round 4)", () => {
+describe("every waiting record is read on every look, each wait write is done once, a refusal GitHub answered is not a fault, and the record follows the effect (PULL-10, round 4)", () => {
   test("S1: an auto-merge off GitHub failed under an accepted draft is sent again on the next look, and the draft is not", async () => {
     const g = planted("t0ken")
     const holder = g.wear("fixer")

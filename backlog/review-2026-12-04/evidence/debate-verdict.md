@@ -12,4 +12,4 @@ Inputs: architecture-candidates.md, debate-advocate.md, debate-skeptic.md (with 
 | 3 | Roster store | TICKET only if a persistence bug appears | Evidence partly misread (`end` keeps parts for restore on purpose). |
 | 4 | Home module | DROP | Claimed import cycle is false. |
 | 8 | Shrink `Tendies` | DROP as a change | Roadmap, reached through the others. |
-| – | Unknown-call suggestion drift (daemon suggests from role tools, fake from all calls) | TICKET (AFTER-266 family) | Contract-test material. |
+| – | Unknown-call suggestion drift (daemon suggests from role tools, fake from all calls) | TICKET (PLUG-20 family) | Contract-test material. |

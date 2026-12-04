@@ -8,7 +8,7 @@ Spec: [After the first install](../spec.md)
 
 # What the small-fixes batch leaves
 
-**Joined into AFTER-133** (What the look at 0.1.23 in the real app found) on 4 Dec. Its items are carried there; this file stays as the record.
+**Joined into FRAME-43** (What the look at 0.1.23 in the real app found) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 30 Nov (FD-R300): the code review and the design look of the small-fixes batch (AFTER-31, AFTER-32, UPK-505) left these as "may wait".
 
@@ -24,4 +24,4 @@ Spec: [After the first install](../spec.md)
 
 **How**: The first three are one pass over the words a person reads about a Tendy that has ended. The rest go with the next pass on asks in Talk.
 
-- 4 Dec: joined into AFTER-133. Brian, 4 Dec: "Merge the 16 into 9."
+- 4 Dec: joined into FRAME-43. Brian, 4 Dec: "Merge the 16 into 9."

@@ -8,7 +8,7 @@ Spec: [After the first install](../spec.md)
 
 # What the touch-sizes batch leaves
 
-**Joined into AFTER-133** (What the look at 0.1.23 in the real app found) on 4 Dec. Its items are carried there; this file stays as the record.
+**Joined into FRAME-43** (What the look at 0.1.23 in the real app found) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 30 Nov (FD-R301): the design look of the touch-sizes batch left these as "may wait".
 
@@ -22,4 +22,4 @@ Spec: [After the first install](../spec.md)
 
 **How**: The first four are words and sizes in one file each. The last is a choice about the canvas, not a defect.
 
-- 4 Dec: joined into AFTER-133. Brian, 4 Dec: "Merge the 16 into 9."
+- 4 Dec: joined into FRAME-43. Brian, 4 Dec: "Merge the 16 into 9."

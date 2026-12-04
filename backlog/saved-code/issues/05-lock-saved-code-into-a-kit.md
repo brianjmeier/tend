@@ -1,5 +1,5 @@
 ID: SC-05
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
@@ -19,3 +19,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: This is how a proposed scarf part becomes part of the scarf. A later `stationSource` → `replaceStation` → `landReplacement` carries a locked kit file into station code, on a second press.
 
 ## Comments
+
+- 4 Dec: station app retired; what is still wanted, keeping a program past its Tendy on the person's press, is SC-13.

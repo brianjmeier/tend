@@ -9,7 +9,7 @@ Spec: [After the first install](../spec.md)
 
 # garden.about lists the machines a start can name
 
-**Why**: AFTER-104 lets a Tendy's `garden.start` name a linked machine, as the form can. But `garden.about` with "you" says only "You run on the machine X", so a Tendy learns the linked machines' names only by naming a wrong one and reading the closest names in the refusal. Second review of 1 Dec, finding 7.
+**Why**: GDN-07 lets a Tendy's `garden.start` name a linked machine, as the form can. But `garden.about` with "you" says only "You run on the machine X", so a Tendy learns the linked machines' names only by naming a wrong one and reading the closest names in the refusal. Second review of 1 Dec, finding 7.
 
 **What**: `garden.about` with "you" lists the machines this daemon links, by the names a start takes, beside the one the Tendy runs on, and says which are reached now.
 

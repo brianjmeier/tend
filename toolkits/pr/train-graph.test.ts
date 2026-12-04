@@ -37,7 +37,7 @@ const FIVE_SEEN: readonly Seen[] = [
   seen(5, "Tray API docs", "Fern", { queuePosition: 1 }, after(1)),
 ]
 
-describe("the train is drawn (AFTER-193)", () => {
+describe("the train is drawn (PULL-10)", () => {
   test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its holder only; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
     const drawn = drawTrain(FIVE, FIVE_SEEN, DEFAULT_RULINGS)
     expect(drawn).toEqual({

@@ -11,7 +11,7 @@ The test I applied to each candidate: does it concentrate complexity, or only mo
   - Recording happens in `called` (`runtime:378`) in the daemon and in `recordedCall` in the fake.
 - A `callThrough` with six or more ports holds mostly its own parameters, so it fails the deletion test.
 - It would also add a concept to the exported SDK (`packages/tend/src/index.ts`, pinned by `sdk.signature.ts`).
-- The owner already chose the remedy for this kind of drift: AFTER-266 says "put each as a rule in `contract.ts`, which runs on both".
+- The owner already chose the remedy for this kind of drift: PLUG-20 says "put each as a rule in `contract.ts`, which runs on both".
 - One drift is worth a contract test: on an unknown call, the `closest` list comes from the caller's role tools in the daemon (`runtime:345`) but from all calls in the fake (`garden.ts:1033`).
 
 ## 2. Caller guards once in `openTend`: the one I endorse, scoped
@@ -68,7 +68,7 @@ It is a roadmap, not a change.
   - #6, the Effect-or-plain question;
   - #7;
   - #3, but only if a measured or concrete persistence bug appears;
-  - a contract test for the `closest`-list drift found under #1, which fits AFTER-266.
+  - a contract test for the `closest`-list drift found under #1, which fits PLUG-20.
 - **Drop:**
   - #1, as a shared pipeline;
   - #4, whose premise is wrong;
@@ -81,9 +81,9 @@ It is a roadmap, not a change.
 - The daemon refuses a non-Tendy caller with `noWorktree` (`runtime/index.ts:626-627`, words at `:213`).
 - The fake has no guard. Its `push` (`garden.ts:1251-1257`) records the push and answers `pushed`, and its `squash` (`:1258-1261`) answers a sha.
 - `openTend` guards only the person (`notThePerson`, `tend.ts:535-536`), so a supervisor or toolkit hand reaches the fake unguarded.
-- Aligning the fake is an acceptable change. The fake is the daemon's contract twin, and AFTER-266 already rules that it must not answer what the daemon never does. The only fake test that pushes is `garden.test.ts:691`, and it wears a role, which makes the caller a Tendy, so it should stay green.
+- Aligning the fake is an acceptable change. The fake is the daemon's contract twin, and PLUG-20 already rules that it must not answer what the daemon never does. The only fake test that pushes is `garden.test.ts:691`, and it wears a role, which makes the caller a Tendy, so it should stay green.
 - Add the contract case "a supervisor's push is refused" so the drift cannot return.
-- Out of scope, for AFTER-266: the fake also answers `pushed` for a Tendy that holds no worktree (`own === undefined`).
+- Out of scope, for PLUG-20: the fake also answers `pushed` for a Tendy that holds no worktree (`own === undefined`).
 
 **(b) #1 narrowed: it passes the deletion test, narrowly.**
 - `settleTool` puts one real behaviour in one place: decoding, the deadline, a throw becoming `unreachable`, and optional abort and crash reporting. My objection was to a pipeline with six ports, not to this.

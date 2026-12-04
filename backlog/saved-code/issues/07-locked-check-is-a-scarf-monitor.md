@@ -1,5 +1,5 @@
 ID: SC-07
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
@@ -19,3 +19,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: The herald as a flow the PRs scarf ships (TP-10), with no session of its own.
 
 ## Comments
+
+- 4 Dec: station app retired; a check is a listener in Gardens (`tendy.listen`); scarves and sprouts are gone.

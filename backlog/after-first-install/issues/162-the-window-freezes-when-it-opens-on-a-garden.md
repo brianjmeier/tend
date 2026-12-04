@@ -21,4 +21,4 @@ Spec: [After the first install](../spec.md)
 
 **Left**: the line does not say it retries by itself; a failed region sits under "Nothing is drawn on this board yet"; the retry marks look like close presses; "could not draw" and "cannot be drawn" are both used; the drawing library logs an error on each try; the 44 px press on a canvas is proved by its style rule only, to be checked on the phone simulator at the install.
 
-- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 9ecdbc225a; its small "Left" wording items are carried into AFTER-133.
+- 4 Dec: closed as landed. Brian, 4 Dec: "Close those 51." Evidence: 9ecdbc225a; its small "Left" wording items are carried into FRAME-43.

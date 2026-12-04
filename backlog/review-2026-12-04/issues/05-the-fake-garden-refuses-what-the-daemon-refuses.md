@@ -13,6 +13,6 @@ Spec: [Review of 4 December 2026](../README.md)
 
 **How it is proved**: Cases red on the fake first, green on both.
 
-**Ref**: AFTER-266.
+**Ref**: PLUG-20.
 
 ## Comments

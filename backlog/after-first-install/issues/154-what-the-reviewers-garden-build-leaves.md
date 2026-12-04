@@ -8,9 +8,9 @@ Spec: [After the first install](../spec.md)
 
 # What the Reviewers garden build leaves
 
-**Joined into AFTER-129** (What the review of the roles' pull-request tools left) on 4 Dec. Its items are carried there; this file stays as the record.
+**Joined into PULL-16** (What the review of the roles' pull-request tools left) on 4 Dec. Its items are carried there; this file stays as the record.
 
-**Why**: 1 Dec (FD-R304): three isolated reviews, the design look and the trials of AFTER-106 left these as "may wait". None posts anything the rulings forbid.
+**Why**: 1 Dec (FD-R304): three isolated reviews, the design look and the trials of PULL-12 left these as "may wait". None posts anything the rulings forbid.
 
 **What**:
 
@@ -30,5 +30,5 @@ Spec: [After the first install](../spec.md)
 
 **How**: Small, in the toolkit, except the first (a general SDK piece if the second way is taken). The trials follow the folder `reviewers-TRIAL` beside the worktrees.
 
-- 3 Dec, 10:43: the first real use, in Brian's own garden for reviews (he asked for its conversation to be read). It could start no Reviewer at all (AFTER-262). What its Gardener told him a Reviewer lacks against the old Reviewers station, each to be checked against AFTER-106 before it is built: a review goes to GitHub at once, with no way to draft it, hold it or ask him first; only approve or ask for changes, in a body, with no comment-only verdict and no comments on lines; a new head is reviewed again only when someone says so; the security and leanness passes of his review skill are not in the role; a Gardener cannot see which pull requests another garden's Fixer holds; no setting caps how many reviews run at once; and a Gardener can start only a Builder, a Fixer or a Gardener besides, so its way round was a Builder that drafts on its board and posts nothing. The setup questions it asked him stand open in that garden: which pull requests, post at once or hold, start by itself or on his yes, how many at once.
-- 4 Dec: joined into AFTER-129. Brian, 4 Dec: "Merge the 16 into 9."
+- 3 Dec, 10:43: the first real use, in Brian's own garden for reviews (he asked for its conversation to be read). It could start no Reviewer at all (AFTER-262). What its Gardener told him a Reviewer lacks against the old Reviewers station, each to be checked against PULL-12 before it is built: a review goes to GitHub at once, with no way to draft it, hold it or ask him first; only approve or ask for changes, in a body, with no comment-only verdict and no comments on lines; a new head is reviewed again only when someone says so; the security and leanness passes of his review skill are not in the role; a Gardener cannot see which pull requests another garden's Fixer holds; no setting caps how many reviews run at once; and a Gardener can start only a Builder, a Fixer or a Gardener besides, so its way round was a Builder that drafts on its board and posts nothing. The setup questions it asked him stand open in that garden: which pull requests, post at once or hold, start by itself or on his yes, how many at once.
+- 4 Dec: joined into PULL-16. Brian, 4 Dec: "Merge the 16 into 9."

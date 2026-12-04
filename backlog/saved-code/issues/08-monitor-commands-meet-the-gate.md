@@ -1,5 +1,5 @@
 ID: SC-08
-Status: in-review
+Status: wontfix
 Status was: built, on branch
 Type: bug
 Created: 2026-10-23
@@ -22,3 +22,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: Scarf monitors (SC-07) run unattended. They need this before anyone locks one.
 
 ## Comments
+
+- 4 Dec: station app retired; in Gardens every call a listener makes is judged as its Tendy's own (`apps/daemon/src/isolate`).

@@ -13,4 +13,4 @@ Spec: [After the first install](../spec.md)
 
 **How**: Lane `brian/answered`. Left out: an agent reading the same record through a tool. A design reviewer looks at the shots before it lands (FD-R258).
 
-**Landed**: 30 Nov (FD-R298). The way in is the entry Answered in every board's "..." menu, not a part in the templates. What it leaves is AFTER-145.
+**Landed**: 30 Nov (FD-R298). The way in is the entry Answered in every board's "..." menu, not a part in the templates. What it leaves is ASK-12.

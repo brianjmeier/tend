@@ -13,7 +13,7 @@ Spec: [After the first install](../spec.md)
 
 **How it is proved**: Two uses from the same part, on invented data: a review board and a project's work in three columns. Tests on what is drawn and what a press calls; both looked at wide and narrow, light and dark.
 
-**Ref**: FD-R240. First user: the Reviewers garden (AFTER-106). Later: each project garden's pull requests.
+**Ref**: FD-R240. First user: the Reviewers garden (PULL-12). Later: each project garden's pull requests.
 
 ## Comments
 

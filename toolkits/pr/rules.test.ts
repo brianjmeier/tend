@@ -110,7 +110,7 @@ describe("judging the rules", () => {
   })
 })
 
-describe("what a keep owes (581a0e2bda, eeb329f39, AFTER-193)", () => {
+describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   const unmet = book([set("preview", "person")], {})
   const took = (...accepted: readonly Write[]): Done => ({ accepted, answeredNo: [] })
 

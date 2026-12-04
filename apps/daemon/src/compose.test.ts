@@ -9291,7 +9291,7 @@ export default defineRole({
     expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
   })
 
-  test("a listener's call its tool refused as unreachable is made again, the same, on the next look, and goes through once the fault clears (AFTER-193)", async () => {
+  test("a listener's call its tool refused as unreachable is made again, the same, on the next look, and goes through once the fault clears (PULL-10)", async () => {
     const code = await watchCode()
     const flaky = SEEN_TOOL.replace('import { defineToolkit, done, type Json } from "tend"', 'import { defineToolkit, done, refused, type Json } from "tend"').replace(
       "      call: async (tend) => {\n",

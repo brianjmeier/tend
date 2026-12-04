@@ -123,7 +123,7 @@ describe("what each rule rules", () => {
     expect([byListener.kind === "ruled" && byListener.ruling.kind, sharedRuling(left, CALLER, VIEW)]).toEqual(["allow", { kind: "review", reason: left.reason, needsWords: false }])
   })
 
-  test("pr.keepRules left to judgment goes to the reviewer when a listener makes it, as a Tendy's own call does: the clock's keep is judged like a Tendy's (AFTER-193)", () => {
+  test("pr.keepRules left to judgment goes to the reviewer when a listener makes it, as a Tendy's own call does: the clock's keep is judged like a Tendy's (PULL-10)", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
     const keeps = toolCall("pr.keepRules", { owner: "o", repo: "r", number: 1 }).gated
     expect([sharedRuling(left, LISTENER, keeps), sharedRuling(left, CALLER, keeps)]).toEqual([

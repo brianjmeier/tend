@@ -29,7 +29,7 @@ for changes reaches the Fixer whatever a model says.
 
 A map of the old check on the kept branch against the reader main
 already has (`pr.readFirst`, off); the core of `messages.fyi`
-(AFTER-199); then the reader made fit to be relied on.
+(ASK-03); then the reader made fit to be relied on.
 
 **How it is proved**
 

@@ -23,11 +23,11 @@ owner's messages run beside this (`HANDOVER-AUDIT-EARLY.md`,
 
 | Lane | Ticket | Branch, head | State | What is left |
 |---|---|---|---|---|
-| Ready when green, plus the fix for a listener test that failed now and then | AFTER-240 | `brian/join-g` 20ef68d22a (14 commits on main) | Reviewed four times, landing suite green (the seal step on its second run). **Not pushed: held by the pause.** | One push; then build |
-| A Tendy's worktree and branch record | AFTER-238 | `brian/worktree-truth` a8873528a2 | Rounds 1 to 4 built and reviewed twice. Round 5 (a Tendy pushes a branch it named: his bug of tonight) written as a brief, not started | Round 5, a third review, move onto main, land |
-| Typed answers, slice 1 | AFTER-242 | `brian/typed-answers-s1b` | Reviewed once; fix round (one blocking, ten smaller) in progress when paused | The round, a re-read, **and his word**: landing it stops his own toolkits loading until they declare answers |
-| A Tendy working when Tend restarts wakes after | AFTER-244 | `brian/revive-cut` | Diagnosis and first fixes in progress when paused | Finish, independent review, land |
-| The Fixer lane's earlier copy | AFTER-241 area | `brian/builder-turns-fixer` (9 ahead) | Not looked at tonight | Find out whether it landed under other ids |
+| Ready when green, plus the fix for a listener test that failed now and then | PULL-01 | `brian/join-g` 20ef68d22a (14 commits on main) | Reviewed four times, landing suite green (the seal step on its second run). **Not pushed: held by the pause.** | One push; then build |
+| A Tendy's worktree and branch record | PULL-05 | `brian/worktree-truth` a8873528a2 | Rounds 1 to 4 built and reviewed twice. Round 5 (a Tendy pushes a branch it named: his bug of tonight) written as a brief, not started | Round 5, a third review, move onto main, land |
+| Typed answers, slice 1 | PLUG-23 | `brian/typed-answers-s1b` | Reviewed once; fix round (one blocking, ten smaller) in progress when paused | The round, a re-read, **and his word**: landing it stops his own toolkits loading until they declare answers |
+| A Tendy working when Tend restarts wakes after | MACH-04 | `brian/revive-cut` | Diagnosis and first fixes in progress when paused | Finish, independent review, land |
+| The Fixer lane's earlier copy | ASK-01 area | `brian/builder-turns-fixer` (9 ahead) | Not looked at tonight | Find out whether it landed under other ids |
 
 Each paused builder was told to stop at a clean point and write a
 "Paused 2 Dec" section in its report. Reports:
@@ -35,7 +35,7 @@ Each paused builder was told to stop at a clean point and write a
 `revive-cut-REPORT.md`, `ready-wish-REPORT.md`, all in
 `~/dev/tend-worktrees/`.
 
-Decision rows FD-R484 to FD-R496 and tickets AFTER-244, AFTER-245 are
+Decision rows FD-R484 to FD-R496 and tickets MACH-04, ASK-02 are
 on main as of tonight's backlog commit.
 
 ## 3. Waiting on him, some for days
@@ -47,17 +47,17 @@ on main as of tonight's backlog commit.
 3. The devbox pull of the set-up repository (tonight's Reviewers fix
    is on its main) is on his word each time.
 4. Three choices on live boards where the lean was taken and never
-   confirmed (AFTER-234).
+   confirmed (BOARD-01).
 5. Whether his Tendies are told that Tend's push now reaches GitHub.
 6. A Safety rule that denies a program's own subagents.
 7. Files on the devbox left by earlier work (`.bak` files, a babysit
    folder): deleting there needs his word.
 8. Whether there is a fixed garden for one-off fixes.
 9. Whether a Reviewers garden's list of authors outlives its heading
-   Tendy (AFTER-210), and what a Tendy on Claude Code reads of his own
-   set-up (AFTER-97).
+   Tendy (PULL-18), and what a Tendy on Claude Code reads of his own
+   set-up (GDN-06).
 10. The acceptance test on his real pull requests (AFTER-02) and the
-    first run hosted by Tendy (AFTER-30): both need-info.
+    first run hosted by Tendy (FRAME-44): both need-info.
 
 ## 4. Said "not checked" and never gone back to
 
@@ -72,10 +72,10 @@ on main as of tonight's backlog commit.
 - The devbox daemon's log showed its main thread blocked 1 to 2.4 s
   and busy about half the time: seen, not looked into, no ticket.
 - The seal's layout bed timed out in 9 landing suites since 30 Nov
-  (AFTER-179 holds the note; nobody has timed it alone).
+  (TEST-01 holds the note; nobody has timed it alone).
 - The architecture-label wording and several role texts: not tried on
   a weak model.
-- Whether his Tendies use `messages.fyi` at all (AFTER-245).
+- Whether his Tendies use `messages.fyi` at all (ASK-02).
 
 ## 5. Rules of his that live only in the lead's notes
 

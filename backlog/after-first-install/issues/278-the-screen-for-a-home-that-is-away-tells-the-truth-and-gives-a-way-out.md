@@ -18,4 +18,4 @@ Spec: [After the first install](../spec.md)
 
 - 3 Dec, 19:28 (FD-R547): filed from the incident on the devbox; being built on `brian/away-out`.
 - 3 Dec, 20:55 (FD-R548): reviewed twice with pictures. The press reads "Start a new, empty Home" and counts every linked machine; with no machine linked the screen says so and offers it. Held at the landing by one red test: the field added to what the window reads must move the protocol's fixture and the wire's mark.
-- 3 Dec, 21:41 (FD-R550): on main as f1686ca2c7. Reviewed twice by an independent reviewer, and looked at in pictures. The wire's mark moved, so a phone must be updated with the build that carries this. Left: no tool gives an agent what the screen shows (AFTER-284).
+- 3 Dec, 21:41 (FD-R550): on main as f1686ca2c7. Reviewed twice by an independent reviewer, and looked at in pictures. The wire's mark moved, so a phone must be updated with the build that carries this. Left: no tool gives an agent what the screen shows (MACH-07).

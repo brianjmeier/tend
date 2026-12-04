@@ -66,7 +66,7 @@ const twoOn = async (): Promise<{ readonly g: Garden; readonly fern: Tend; reado
   return { g, fern, moss }
 }
 
-describe("the train holds pull requests and edges (AFTER-193)", () => {
+describe("the train holds pull requests and edges (PULL-10)", () => {
   test("Fern adds A and B and draws A→B: B's record has after: #A set by Fern; Moss's removal is refused in words; the person's removal goes through; a Tendy's add waits for the person", async () => {
     const { g, fern, moss } = await twoOn()
     doneOf(await after(g, fern, 1, 2))

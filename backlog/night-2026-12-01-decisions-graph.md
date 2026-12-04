@@ -98,7 +98,7 @@ flowchart TD
     Q16 --> B16["Find a way round the display or the sign-in"]
 
     Q17{"Which backlog item first?"}
-    Q17 ==> A17["The Reviewers garden (AFTER-106): your deadline is 1 Dec"]
+    Q17 ==> A17["The Reviewers garden (PULL-12): your deadline is 1 Dec"]
     Q17 --> B17["The parked UI lanes or the small tickets"]
 
     Q18{"03:16: the Reviewers branch is green, and my push of it to main was refused by the permission layer"}
@@ -1288,7 +1288,7 @@ flowchart TD
 | 2 | Land kit samples, ticket the flake | The three tests pass alone and on two whole reruns; the lane touches none of that code. A flake is a defect, so it has a ticket, not an excuse. | Nothing to undo; AFTER-146 stays open. |
 | 3 | Keep the SDK number at 4 | It gates only plugins; your own toolkits make no claim against it; the other way gives the words a second owner. | Lower the number and move the words into the toolkit. |
 | 4 | Reorder the commits | Your rule: the failing test is its own commit before the code. The branch was not pushed, so it cost a rewrite only. | Nothing; history only. |
-| 5 | Bound the notice | Unbounded, a 1000-character question ran off the top of the screen. A short notice is now two lines (name over question) where it was one. | Where it stands is still AFTER-13, yours. |
+| 5 | Bound the notice | Unbounded, a 1000-character question ran off the top of the screen. A short notice is now two lines (name over question) where it was one. | Where it stands is still ASK-11, yours. |
 | 6 | Fix the check, not the app | The old tap point was under the bubble on main too; it passed by an edge touching. A card under the bubble drawing no bar is right. | If you want a bar on a covered card, that is an app change. |
 | 7 | A picked option is your word | Tend draws an ask, so you see the whole question and the option; that is as much your word as a typed yes. A press on a board is still not, because a Tendy draws those. | The reviewer's text and one kind of line; trialled on a weak model before it lands. |
 | 8 | I press nothing on your asks | Standing rule: the yes is yours. | Say so and I press. |

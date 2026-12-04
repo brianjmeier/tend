@@ -8,7 +8,7 @@ Spec: [After the first install](../spec.md)
 
 # What clearing old asks leaves
 
-**Joined into AFTER-145** (What the Answered part leaves) on 4 Dec. Its items are carried there; this file stays as the record.
+**Joined into ASK-12** (What the Answered part leaves) on 4 Dec. Its items are carried there; this file stays as the record.
 
 **Why**: 1 Dec (FD-R326): clearing old asks (AFTER-159) is on main; its two reviews and its builder left these.
 
@@ -23,4 +23,4 @@ Spec: [After the first install](../spec.md)
 
 **How**: The first two are one change: a required version on the wire, read forgivingly from an older sender. The kit test wants one "without" drawing per part instead of one per sample box.
 
-- 4 Dec: joined into AFTER-145. Brian, 4 Dec: "Merge the 16 into 9."
+- 4 Dec: joined into ASK-12. Brian, 4 Dec: "Merge the 16 into 9."

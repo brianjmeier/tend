@@ -21,7 +21,7 @@ Nothing: this shape is not built.
 
 **How**
 
-The work is AFTER-104 (one tool for the page and an agent), AFTER-109
+The work is GDN-07 (one tool for the page and an agent), GDN-12
 (an agent sets up an MCP server on his yes) and AFTER-195 (a garden
 is set up by asking its Tendy).
 
