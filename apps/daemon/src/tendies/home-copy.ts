@@ -4,7 +4,7 @@ import type { Files } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { actsHome, sameStamp, type Stamp } from "./home-rule"
+import { above, actsHome, sameStamp, type Stamp } from "./home-rule"
 import type { Tendies } from "./index"
 
 export const crossesHome = (tendy: TendyId, key: string, value: Json | null): boolean => {
@@ -124,7 +124,8 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const decoded = decodeWith(copyCodec, input)
     if (decoded.kind === "refused") throw new Error(`the copy of Home does not read: ${decoded.why}`)
     const copy = decoded.value
-    if ((await read())?.revision === copy.revision) return copy.revision
+    const was = await read()
+    if (was !== null && (was.revision === copy.revision || above(was.home.at, copy.home.at))) return was.revision
     await files.writeDurable(kept, new TextEncoder().encode(JSON.stringify(copy)))
     await files.flushFolder(options.state)
     return copy.revision
