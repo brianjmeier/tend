@@ -55,6 +55,9 @@ const UNOFFERED = /\s+though it is not offered$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
 const WAIT_SILENT = /^wait in silence until stopped$/i
+const WORK = /^work (\d+) rounds, a word every (\d+) ms$/i
+const THINKING = "I read the file the person named, then the tests beside it, and I see the change they want touches the reader and the writer both, so I will put the next step on the shelf before I go on and check what the shelf holds after it lands in the store."
+const WORKED = "The step is on the shelf, and the next one is the writer, which I read now before I change anything in it."
 const MCP_PROXY_SEARCH = /^search the MCP tools for "([^"]*)"$/i
 const MCP_PROXY_CALL = /^call the MCP tool (\S+) with (\{.*\})$/i
 const TEND_CALL = /^call the Tend tool (\S+) with (\{.*\})$/i
@@ -251,7 +254,19 @@ const main = async (): Promise<void> => {
     const whole = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text, signature: "stand-in" }
     say(tagged({ type: "assistant", message: { id, role: "assistant", content: [whole] } }))
   }
-  const init = (): void => say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`), slash_commands: COMMANDS.map((command) => command.name) })
+  const paced = async (kind: keyof typeof BLOCKS, text: string, gapMs: number): Promise<void> => {
+    const block = BLOCKS[kind]
+    const id = begun()
+    streamed({ type: "content_block_start", index: 0, content_block: block.start })
+    for (const piece of pieces(text)) {
+      await Bun.sleep(gapMs)
+      streamed({ type: "content_block_delta", index: 0, delta: { type: block.delta, [block.field]: piece } })
+    }
+    streamed({ type: "content_block_stop", index: 0 })
+    const whole = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text, signature: "stand-in" }
+    say(tagged({ type: "assistant", message: { id, role: "assistant", content: [whole] } }))
+  }
+  const init =(): void => say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`), slash_commands: COMMANDS.map((command) => command.name) })
   init()
 
   const compacted = (): void => {
@@ -532,8 +547,19 @@ const main = async (): Promise<void> => {
       opening("thinking", "Waiting to be stopped.")
       return
     }
+    const work = WORK.exec(text.trim())
+    if (work !== null) {
+      const rounds = Number(work[1])
+      for (let round = 1; round <= rounds; round += 1) {
+        await paced("thinking", THINKING, Number(work[2]))
+        await shelved(`round ${round}`)
+        await paced("text", WORKED, Number(work[2]))
+      }
+      say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: WORKED, usage: { input_tokens: 0, output_tokens: 0 } })
+      return
+    }
     written("thinking", `Reading what was asked: ${text.trim().split("\n")[0]!.slice(0, 60)}`)
-    const thing = SHELF.exec(text.trim())?.[1] ?? null
+    const thing =SHELF.exec(text.trim())?.[1] ?? null
     const line = COMMAND.exec(text)?.[1] ?? null
     const question = ASK.exec(text.trim())?.[1] ?? null
     const answered = await replyTo(text, thing, line, question)
