@@ -175,6 +175,8 @@ type Pipe = {
   unadmittedBytes: number
 }
 
+type Closing = { readonly code: number; readonly reason: string } | "already-closed"
+
 type Endpoint = {
   readonly route: string
   readonly generation: string
@@ -183,9 +185,20 @@ type Endpoint = {
   nextPipe: number
   lastHeard: number
   unadmittedBytes: number
+  readonly letGo: (closing: Closing) => void
 }
 
-type Closing = { readonly code: number; readonly reason: string } | "already-closed"
+type Challenged = { readonly phase: "challenged"; readonly nonce: string; readonly origin: string; readonly host: string }
+
+// Ended is final: no session leaves it, so a socket the relay let go is never sent to or remembered as anything but retired again.
+type EndpointTurn =
+  | Challenged
+  | { readonly phase: "verifying" }
+  | { readonly phase: "claimed"; readonly endpoint: Endpoint }
+  | { readonly phase: "ended" }
+
+const VERIFYING: EndpointTurn = { phase: "verifying" }
+const ENDED: EndpointTurn = { phase: "ended" }
 
 export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
   const { clock } = options
@@ -217,17 +230,21 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
     }
   }
 
+  const letGoOf = (socket: RouteSocket, closing: Closing): void => {
+    if (closing === "already-closed") options.remember(socket, RETIRED)
+    else retire(socket, closing.code, closing.reason)
+  }
+
   const dropEndpoint = (endpoint: Endpoint, closing: Closing): void => {
     if (endpoints.get(endpoint.route) === endpoint) endpoints.delete(endpoint.route)
-    if (closing === "already-closed") options.remember(endpoint.socket, RETIRED)
-    else retire(endpoint.socket, closing.code, closing.reason)
+    letGoOf(endpoint.socket, closing)
     const pipes = [...endpoint.pipes.values()]
     endpoint.pipes.clear()
     endpoint.unadmittedBytes = 0
     for (const pipe of pipes) retire(pipe.socket, ROUTE_ENDPOINT_AWAY_CODE, "the endpoint left")
   }
 
-  const loseEndpoint = (endpoint: Endpoint): void => dropEndpoint(endpoint, { code: STOP_CODE, reason: "the endpoint stopped taking frames" })
+  const loseEndpoint = (endpoint: Endpoint): void => endpoint.letGo({ code: STOP_CODE, reason: "the endpoint stopped taking frames" })
 
   const tellEndpoint = (endpoint: Endpoint, control: RouteControl): void => deliver(endpoint.socket, encodeRouteControl(control), () => loseEndpoint(endpoint))
 
@@ -309,7 +326,7 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
   const sweep = (): void => {
     const at = clock.now()
     for (const endpoint of [...endpoints.values()]) {
-      if (at - endpoint.lastHeard > ROUTE_PONG_GRACE_MS) dropEndpoint(endpoint, { code: ROUTE_SILENT_CODE, reason: "silent" })
+      if (at - endpoint.lastHeard > ROUTE_PONG_GRACE_MS) endpoint.letGo({ code: ROUTE_SILENT_CODE, reason: "silent" })
       else pingOrLose(endpoint)
     }
   }
@@ -334,11 +351,11 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
 
   const buildEndpoint = (socket: RouteSocket, facts: RouteEndpointFacts, announce: boolean): EndpointSession => {
     const route = facts.route
-    let pending: { readonly nonce: string; readonly origin: string; readonly host: string } | null = null
-    let endpoint: Endpoint | null = null
-    let isEnded = false
+    let turn: EndpointTurn = ENDED
     let queue: Promise<void> = Promise.resolve()
     let claimTimer: unknown = null
+
+    const isEnded = (): boolean => turn.phase === "ended"
 
     const clearClaim = (): void => {
       if (claimTimer === null) return
@@ -347,55 +364,58 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
       claimTimer = null
     }
 
-    const end = (): boolean => {
-      if (isEnded) return false
-      isEnded = true
+    const letGo = (closing: Closing): void => {
+      const was = turn
+      if (was.phase === "ended") return
+      turn = ENDED
       clearClaim()
-      return true
+      if (was.phase === "claimed") dropEndpoint(was.endpoint, closing)
+      else letGoOf(socket, closing)
     }
 
-    const malformed = (reason: string): void => {
-      if (end()) hangUp(socket, ROUTE_MALFORMED_CODE, reason)
-    }
+    const malformed = (reason: string): void => letGo({ code: ROUTE_MALFORMED_CODE, reason })
 
     const refuse = (reason: string): void => {
-      if (!end()) return
+      if (isEnded()) return
       deliver(socket, encodeRouteControl({ t: "refused", reason }), () => {})
-      hangUp(socket, ROUTE_REFUSED_CODE, reason)
+      letGo({ code: ROUTE_REFUSED_CODE, reason })
     }
 
     const armClaim = (delayMs: number): void => {
       const handle = clock.setTimeout(() => {
         claimTimers.delete(handle)
         claimTimer = null
-        if (endpoint === null && end()) hangUp(socket, ROUTE_CLAIM_TIMEOUT_CODE, "the claim took too long")
+        if (turn.phase === "challenged" || turn.phase === "verifying") letGo({ code: ROUTE_CLAIM_TIMEOUT_CODE, reason: "the claim took too long" })
       }, delayMs)
       claimTimer = handle
       claimTimers.add(handle)
+    }
+
+    const held = (generation: string, nextPipe: number, lastHeard: number): Endpoint => {
+      const endpoint: Endpoint = { route, generation, socket, pipes: new Map(), nextPipe, lastHeard, unadmittedBytes: 0, letGo }
+      turn = { phase: "claimed", endpoint }
+      hold(endpoint)
+      return endpoint
     }
 
     const register = (generation: string): Endpoint => {
       const standing = endpoints.get(route)
       if (standing !== undefined) {
         deliver(standing.socket, encodeRouteControl({ t: "refused", reason: "replaced by a newer claim" }), () => {})
-        dropEndpoint(standing, { code: ROUTE_REPLACED_CODE, reason: "replaced by a newer claim" })
+        standing.letGo({ code: ROUTE_REPLACED_CODE, reason: "replaced by a newer claim" })
       }
-      const registered: Endpoint = { route, generation, socket, pipes: new Map(), nextPipe: 1, lastHeard: clock.now(), unadmittedBytes: 0 }
-      endpoint = registered
-      hold(registered)
-      return registered
+      return held(generation, 1, clock.now())
     }
 
-    const claim = async (message: string): Promise<void> => {
+    const claim = async (presented: Challenged, message: string): Promise<void> => {
       const control = parseRouteControl(message)
-      const presented = pending
-      pending = null
-      if (control?.t !== "claim" || presented === null) {
+      if (control?.t !== "claim") {
         malformed("the endpoint must claim first")
         return
       }
+      turn = VERIFYING
       const owns = await verifyClaim(options.crypto, presented.host, route, presented.nonce, control)
-      if (isEnded) return
+      if (isEnded()) return
       if (!owns) {
         refuse("the claim does not own this route")
         return
@@ -436,21 +456,20 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
     }
 
     const receiveText = async (message: string): Promise<void> => {
-      if (isEnded) return
+      const now = turn
+      if (now.phase === "ended") return
       if (message.length > ROUTE_CONTROL_FRAME_BOUND) malformed("a route frame is too large")
-      else if (endpoint === null) await claim(message)
-      else control(endpoint, message)
+      else if (now.phase === "challenged") await claim(now, message)
+      else if (now.phase === "claimed") control(now.endpoint, message)
+      else malformed("the endpoint must claim first")
     }
 
     if (facts.phase === "challenged") {
-      pending = { nonce: facts.nonce, origin: facts.origin, host: facts.host }
-      if (announce) deliver(socket, encodeRouteControl({ t: "challenge", nonce: facts.nonce }), () => malformed("the endpoint stopped taking frames"))
+      turn = { phase: "challenged", nonce: facts.nonce, origin: facts.origin, host: facts.host }
       options.remember(socket, facts)
       armClaim(Math.max(0, facts.deadline - clock.now()))
-    } else {
-      endpoint = { route, generation: facts.generation, socket, pipes: new Map(), nextPipe: facts.nextPipeId, lastHeard: facts.heardAt, unadmittedBytes: 0 }
-      hold(endpoint)
-    }
+      if (announce) deliver(socket, encodeRouteControl({ t: "challenge", nonce: facts.nonce }), () => malformed("the endpoint stopped taking frames"))
+    } else held(facts.generation, facts.nextPipeId, facts.heardAt)
 
     return {
       text: (message) => {
@@ -458,12 +477,13 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
         return queue
       },
       bytes: (message) => {
-        if (isEnded) return
-        const current = endpoint
-        if (current === null) {
+        const now = turn
+        if (now.phase === "ended") return
+        if (now.phase !== "claimed") {
           malformed("the endpoint must claim first")
           return
         }
+        const current = now.endpoint
         current.lastHeard = clock.now()
         const chunk = decodeChunk(message)
         const pipe = chunk === null ? undefined : current.pipes.get(chunk.id)
@@ -476,14 +496,9 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
         deliver(pipe.socket, chunk.data, () => phoneLeft(current, chunk.id, pipe))
       },
       heard: () => {
-        if (endpoint !== null) endpoint.lastHeard = clock.now()
+        if (turn.phase === "claimed") turn.endpoint.lastHeard = clock.now()
       },
-      closed: () => {
-        isEnded = true
-        clearClaim()
-        if (endpoint !== null) dropEndpoint(endpoint, "already-closed")
-        endpoint = null
-      },
+      closed: () => letGo("already-closed"),
     }
   }
 
@@ -530,10 +545,10 @@ export const createRelayCore = (options: RelayCoreOptions): RelayCore => {
       sweepTimer = null
       for (const handle of claimTimers) clock.clearTimeout(handle)
       claimTimers.clear()
-      for (const endpoint of endpoints.values()) {
+      for (const endpoint of [...endpoints.values()]) {
         for (const pipe of endpoint.pipes.values()) hangUp(pipe.socket, STOP_CODE, "relay stopping")
         endpoint.pipes.clear()
-        hangUp(endpoint.socket, STOP_CODE, "relay stopping")
+        endpoint.letGo({ code: STOP_CODE, reason: "relay stopping" })
       }
       endpoints.clear()
     },
