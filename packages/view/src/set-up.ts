@@ -10,6 +10,8 @@ const newHomeOf = (data: Data): NewHome => data.machines.flatMap((one) => (one.k
 const unreachedOf = (data: Data): Unreached | null => data.machines.flatMap((one) => (one.kind === "here" && one.unreached !== null ? [one.unreached] : []))[0] ?? null
 
 export const homeKnownOf = (data: Data): HomeKnown => {
+  const unreached = unreachedOf(data)
+  if (unreached !== null) return { kind: "unreached", ...unreached }
   const home = homeOf(data)
   if (home !== null) return { kind: "home", home }
   const away = data.homesAway[0]
