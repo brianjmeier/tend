@@ -432,6 +432,65 @@ test("a ping is answered once", async () => {
   expect(controls(endpoint.socket).filter((control) => control.t === "pong")).toEqual([{ t: "pong", nonce: 9 }])
 })
 
+test("a daemon replaced by a newer claim stays let go: its late ping is not answered, it stays retired, and a relay woken from what it remembered holds the newer one", async () => {
+  const remembered: Remembered[] = []
+  const core = coreOf(manualClock(0), remembered)
+  const { key, route } = await keyed()
+  const older = await openEndpoint(core, route, key)
+  const newer = await openEndpoint(core, route, key)
+  const sentToOlder = older.socket.sent.length
+
+  await older.session.text(encodeRouteControl({ t: "ping", nonce: 1 }))
+  older.session.bytes(encodeChunk(1, new Uint8Array([1])))
+
+  expect(older.socket.sent).toHaveLength(sentToOlder)
+  expect(lastFactFor(remembered, older.socket)).toEqual({ role: "retired" })
+  const woken = coreAt(0)
+  for (const socket of [newer.socket, older.socket]) {
+    const facts = lastFactFor(remembered, socket)
+    if (facts?.role === "endpoint") woken.restoreEndpoint(socket, facts)
+  }
+  openPipe(woken, route)
+  expect(lastPipeOpenId(newer.socket)).toBe(1)
+  expect(controls(older.socket).some((control) => control.t === "pipe-open")).toBe(false)
+  expect(older.socket.closes.map((close) => close.code)).toEqual([ROUTE_REPLACED_CODE])
+})
+
+test("a daemon that speaks out of turn after its claim is let go whole: retired, its route and pipes dropped, and nothing more sent to it", async () => {
+  const remembered: Remembered[] = []
+  const core = coreOf(manualClock(0), remembered)
+  const { key, route } = await keyed()
+  const endpoint = await openEndpoint(core, route, key)
+  const phone = fakeSocket()
+  const pipe = openPipe(core, route, phone)
+  const sentToEndpoint = endpoint.socket.sent.length
+
+  await endpoint.session.text(JSON.stringify({ t: "what" }))
+  pipe.bytes(new Uint8Array([1]))
+
+  expect(endpoint.socket.closes.map((close) => close.code)).toEqual([ROUTE_MALFORMED_CODE])
+  expect(endpoint.socket.sent).toHaveLength(sentToEndpoint)
+  expect(lastFactFor(remembered, endpoint.socket)).toEqual({ role: "retired" })
+  expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_ENDPOINT_AWAY_CODE])
+  expect(core.liveRoutes()).toEqual([])
+})
+
+test("a daemon refused before its claim lands is remembered as retired, so a relay that wakes never restores it", async () => {
+  const remembered: Remembered[] = []
+  const core = coreOf(manualClock(0), remembered)
+  const { route } = await keyed()
+  const other = await keyed()
+  const refused = beginEndpoint(core, route)
+  await refused.session.text(await claimText(other.key, route, challengeNonce(refused.socket)))
+  const silent = beginEndpoint(core, route)
+  await silent.session.text(encodeRouteControl({ t: "ping", nonce: 1 }))
+
+  expect(refused.socket.closes.map((close) => close.code)).toEqual([ROUTE_REFUSED_CODE])
+  expect(lastFactFor(remembered, refused.socket)).toEqual({ role: "retired" })
+  expect(silent.socket.closes.map((close) => close.code)).toEqual([ROUTE_MALFORMED_CODE])
+  expect(lastFactFor(remembered, silent.socket)).toEqual({ role: "retired" })
+})
+
 test("a socket that dies before hello is let go: the failure is reported, never thrown, and its route is dropped", async () => {
   const reports: string[] = []
   const core = createRelayCore({ clock: manualClock(0), random: seededRandom(5n), crypto, remember: () => {}, report: (line) => reports.push(line) })
