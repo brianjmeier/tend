@@ -10,7 +10,7 @@ import { diff, fresh, repositoryIn } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
 import { sameLogin, type PrFacts } from "../github/facts"
 import { invalid, named, wrote, type Wrote } from "./send"
-import { answered, PR, refOf as refOfInput, refusing } from "./tools/answers"
+import { answered, PR, refOf, refusing } from "./tools/answers"
 import type { PrRef } from "./reads"
 
 export const REVIEW_BRIEF = "Review the pull request you are handed. Read it with `review.work`, and post your review with `review.post`."
@@ -71,8 +71,6 @@ const handedPull = async (tend: Tend, owner: Tend): Promise<Kept | Answer> => {
 
 const isKept = (found: Kept | Answer): found is Kept => "pull" in found
 
-const refOf = (pull: Handed): PrRef => ({ owner: pull.owner, repo: pull.repo, number: pull.number })
-
 const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const kept = await handedPull(tend, owner)
   if (!isKept(kept)) return kept
@@ -114,7 +112,7 @@ export const startReviewer = defineTool({
     const started = await tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: null, from: "brief" }, ["reviewer"])
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
-    const kept = await tend.store.put(keyOf(head, reviewer.value as TendyId), { ...refOfInput(input), shown: null })
+    const kept = await tend.store.put(keyOf(head, reviewer.value as TendyId), { ...refOf(input), shown: null })
     return kept.kind === "written" ? started : refused("unreachable", `the Reviewer ${reviewer.value} started, but which pull request it reviews was not kept: end it and start it again`)
   },
 })

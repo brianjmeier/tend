@@ -3,13 +3,12 @@ import { decodeWith, isRecord, list, refusal, struct, text, type Answer, type Js
 import type { PrFacts } from "../github/facts"
 import { callerOf, linkOf, type Held } from "./holder"
 import { afterMsOf } from "./nudge"
+import { tellOnceIn } from "./orphans"
 import { keyOf } from "./record"
 import { sameReviewer, together } from "./reviewers"
 import { REFUSED_BY_GITHUB } from "./writes"
 
 export const ASKING_TOLD = "asking:told"
-
-const TOLD_AT_MOST = 200
 
 const SETTLED: Outcome = { kind: "settled" }
 
@@ -61,21 +60,7 @@ const writtenAsTend = (facts: PrFacts): boolean => facts.tend !== null && sameRe
 
 const ready = (tend: Tend, facts: PrFacts): boolean => writtenAsTend(facts) && facts.state === "open" && !facts.draft && checksAllow(facts, tend.world.clock.now(), afterMsOf(tend))
 
-const toldOf = async (tend: Tend): Promise<readonly string[]> => {
-  const kept = decodeWith(list(text), await tend.store.get(ASKING_TOLD))
-  return kept.kind === "decoded" ? kept.value : []
-}
-
-const tellOnce = async (tend: Tend, me: TendyId, entry: string, words: string): Promise<string | null> => {
-  if ((await toldOf(tend)).includes(entry)) return null
-  const mailed = await tend.mail(me, words)
-  if (mailed.kind !== "done") return `${words} was not said in the conversation: ${mailed.kind === "refused" ? mailed.refusal.why : "the letter waits to be let through"}`
-  const kept = await tend.store.update(ASKING_TOLD, (now) => {
-    const was = decodeWith(list(text), now)
-    return [...(was.kind === "decoded" ? was.value : []), entry].slice(-TOLD_AT_MOST)
-  })
-  return kept.kind === "written" ? null : `${words} was said, and pr could not keep that it was`
-}
+const tellOnce = (tend: Tend, me: TendyId, entry: string, words: string): Promise<string | null> => tellOnceIn(tend, ASKING_TOLD, me, entry, words)
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "the request waits to be let through")
 
