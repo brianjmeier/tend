@@ -6,6 +6,7 @@ import {
   KILLED,
   command,
   groupIdText,
+  hexOf,
   parseGroupId,
   sleep,
   succeeded,
@@ -152,7 +153,7 @@ export const randomContract = (adapter: string, make: () => Random): void => {
   })
 }
 
-const hex = (bytes: Uint8Array | null): string | null => (bytes === null ? null : [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join(""))
+const hex = (bytes: Uint8Array | null): string | null => (bytes === null ? null : hexOf(bytes))
 
 const unhex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16))
 
@@ -191,19 +192,19 @@ export const cryptographyContract = (adapter: string, make: () => Cryptography):
       const crypto = make()
       const key = await crypto.mint("sign")
       const other = await crypto.mint("sign")
-      const words = new TextEncoder().encode("these words")
+      const words = bytes("these words")
       const signature = await crypto.sign(key.privateJwk, words)
       expect(signature.length).toBe(64)
       expect(await crypto.verify(key.publicJwk, words, signature)).toBe(true)
       expect(await crypto.verify(other.publicJwk, words, signature)).toBe(false)
-      expect(await crypto.verify(key.publicJwk, new TextEncoder().encode("other words"), signature)).toBe(false)
+      expect(await crypto.verify(key.publicJwk, bytes("other words"), signature)).toBe(false)
       expect(await crypto.verify(key.publicJwk, words, signature.subarray(1))).toBe(false)
       expect(await crypto.verify({ kty: "EC", crv: "P-256", x: "AA", y: "AA" }, words, signature)).toBe(false)
     })
 
     test("a digest and a derived key are the published answers", async () => {
       const crypto = make()
-      expect(hex(await crypto.digest(new TextEncoder().encode("abc")))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+      expect(hex(await crypto.digest(bytes("abc")))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
       const derived = await crypto.derive(unhex("0b".repeat(22)), unhex("000102030405060708090a0b0c"), unhex("f0f1f2f3f4f5f6f7f8f9"), 42)
       expect(hex(derived)).toBe("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
     })
@@ -213,9 +214,9 @@ export const cryptographyContract = (adapter: string, make: () => Cryptography):
       const key = new Uint8Array(32).fill(7)
       const nonce = new Uint8Array(12).fill(1)
       const sealer = await crypto.sealer(key)
-      const sealed = await sealer.seal(nonce, new TextEncoder().encode("hidden"))
+      const sealed = await sealer.seal(nonce, bytes("hidden"))
       expect(sealed.length).toBe(6 + 16)
-      expect(new TextDecoder().decode((await sealer.open(nonce, sealed)) ?? new Uint8Array())).toBe("hidden")
+      expect(text((await sealer.open(nonce, sealed)) ?? new Uint8Array())).toBe("hidden")
       expect(await sealer.open(new Uint8Array(12).fill(2), sealed)).toBeNull()
       expect(await (await crypto.sealer(new Uint8Array(32).fill(8))).open(nonce, sealed)).toBeNull()
       const changed = sealed.slice()
@@ -393,10 +394,10 @@ export const processesContract = (adapter: string, make: () => Promise<Processes
       const started = await processes.terminal(command(programs.cat, [], cwd), { rows: 24, cols: 80 }, { data: () => {}, end: () => {} })
       if (started.kind !== "started") throw new Error(`the terminal did not start: ${JSON.stringify(started)}`)
       const terminal: Terminal = started.terminal
-      expect([terminal.write(new TextEncoder().encode("a")), terminal.resize({ rows: 30, cols: 100 })]).toEqual([true, true])
+      expect([terminal.write(bytes("a")), terminal.resize({ rows: 30, cols: 100 })]).toEqual([true, true])
       await terminal.stop()
       await terminal.stop()
-      expect([terminal.write(new TextEncoder().encode("b")), terminal.resize({ rows: 31, cols: 101 })]).toEqual([false, false])
+      expect([terminal.write(bytes("b")), terminal.resize({ rows: 31, cols: 101 })]).toEqual([false, false])
     })
   })
 }
