@@ -426,7 +426,7 @@ export const models = (options: ModelsOptions): Models => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
     const window = refused.kind === "spent" ? refused.window : null
     const key = JSON.stringify([marked, window])
-    const guess = guessAfter(marks().find((one) => sameAccount(one.account, marked) && one.window === window) ?? null, guessed.get(key) ?? FIRST_GUESS_MS)
+    const guess = guessAfter(marks().find((one) => sameAccount(one.account, marked) && one.window === window) ?? null, guessed.get(key) ?? FIRST_GUESS_MS, now())
     const left = markOf(marked, refused, now(), resets, guess)
     if (left === null) return
     if (left.end === "guessed") guessed.set(key, guess)

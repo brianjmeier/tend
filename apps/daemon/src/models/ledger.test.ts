@@ -47,11 +47,20 @@ describe("a mark", () => {
     ]).toEqual([["2026-01-05T10:00:00.000Z", "guessed"], ["2026-01-09T00:00:00.000Z", "known"], ["2026-01-05T12:00:00.000Z", "known"]])
   })
 
-  test("a guess after a guess on the same window is twice as long, up to a week; after a known end or none it is an hour again", () => {
+  test("a guess after a guess on the same window that ran out within its own length is twice as long, up to a week; after a known end, none, or one long run out it is an hour again", () => {
     const guessed = markOf(claude, spent(FIVE_HOUR, null), NOW, [], FIRST_GUESS_MS)
     const known = markOf(claude, spent(FIVE_HOUR, "2026-01-05T13:00:00.000Z"), NOW, [], FIRST_GUESS_MS)
+    const ranOut = "2026-01-05T10:00:00.000Z"
     const hours = (ms: number): number => ms / FIRST_GUESS_MS
-    expect([guessAfter(guessed, 2 * FIRST_GUESS_MS), guessAfter(guessed, 100 * FIRST_GUESS_MS), guessAfter(known, 4 * FIRST_GUESS_MS), guessAfter(null, 4 * FIRST_GUESS_MS)].map(hours)).toEqual([4, 168, 1, 1])
+    expect(
+      [
+        guessAfter(guessed, 2 * FIRST_GUESS_MS, ranOut),
+        guessAfter(guessed, 100 * FIRST_GUESS_MS, ranOut),
+        guessAfter(guessed, 2 * FIRST_GUESS_MS, "2026-01-05T12:00:00.000Z"),
+        guessAfter(known, 4 * FIRST_GUESS_MS, ranOut),
+        guessAfter(null, 4 * FIRST_GUESS_MS, ranOut),
+      ].map(hours),
+    ).toEqual([4, 168, 1, 1, 1])
   })
 
   test("a rate limit holds five minutes", () => {

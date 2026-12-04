@@ -131,7 +131,10 @@ const ENDS: Readonly<Record<Evidence, (mark: Mark) => boolean>> = {
 
 export const endedBy = (evidence: Evidence, account: Account) => (mark: Mark): boolean => sameAccount(mark.account, account) && ENDS[evidence](mark)
 
-export const guessAfter = (previous: Mark | null, last: number): number => (previous !== null && previous.end === "guessed" ? Math.min(2 * last, LONGEST_GUESS_MS) : FIRST_GUESS_MS)
+export const guessAfter = (previous: Mark | null, last: number, now: At): number => {
+  const recent = previous !== null && previous.end === "guessed" && previous.until !== null && msOf(now) - msOf(previous.until) < last
+  return recent ? Math.min(2 * last, LONGEST_GUESS_MS) : FIRST_GUESS_MS
+}
 
 export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[], guessMs: number): Mark | null => {
   const nowMs = msOf(now)
