@@ -31,7 +31,7 @@ import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import type { FramedBody } from "../../../../apps/app/src/descriptions/region-kinds/page-frame"
 import { CanvasShown, RENDERS } from "../../../../apps/app/src/descriptions/region-kinds/regions"
 import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
-import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { split, steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
@@ -263,7 +263,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   const data = above === "nothing" ? given : { ...given, asks: [0, 1, 2].map((n) => ({ ...given.asks[0]!, id: AskId.spelled(`ask-seal-${n}`), from: tendy.id })) }
   const crowded = above === "three asks, review notes and widgets"
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
-  const hosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], interrupted: false }
+  const hosting: TendyHosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), credential: null, model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], continues: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
   const talk = createElement(Talk, { key, platform: "mac", asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, readingAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(
