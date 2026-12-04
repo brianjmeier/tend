@@ -5833,7 +5833,7 @@ export default defineToolkit({
     const onDevbox = await rootsOn(pair.far())
     pair.mend()
     const roots = await leapedUntil(pair.clock, () => rootsOn(pair.home), (seen) => seen.length === 1 && seen[0]![1] === "devbox")
-    const folder = asideFolderOf({ epoch: 1, by: "devbox", generation: 0 })
+    const folder = asideFolderOf({ epoch: 0, by: "", generation: 0 })
     const aside = await until(() => textUnder(join(pair.home.under, "state", folder)), (seen) => seen.includes("said while cut off") && seen.includes("automations"))
     const asked = await dataUntil(pair.far(), (data) => data.asks.some((one) => one.from === root))
     await pair.stop()

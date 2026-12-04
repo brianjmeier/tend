@@ -1227,7 +1227,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const said = saidIn(event)
     if (said === null || was?.kind !== "holds") return null
     const by = said.kind === "holds" ? said.at : said.seen
-    return by.epoch === was.at.epoch && by.by === was.at.by ? null : by
+    return by.epoch === was.at.epoch && by.by === was.at.by ? null : was.at
   }
 
   const homeHolderOf = (event: HomeEvent): string | null => {

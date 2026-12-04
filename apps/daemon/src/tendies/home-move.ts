@@ -409,7 +409,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const took = await serial(() => taking(kept.home as unknown as Json, (home, sent) => ({ kind: "claim", home, copy: sent.at, by: machine })))
     if (took.kind === "refused") return refused("invalid", took.why === "another" ? homeRefusedThereWords(machine, "another") : homeThereWords(machine))
     const held = roster.homeHeld()
-    if (held !== null) await options.asks()?.raiseAs(held.tendy, asideTrouble(asideFolderOf(held.at), options.clock.now()), "reminder")
+    if (held !== null) await options.asks()?.raiseAs(held.tendy, asideTrouble(asideFolderOf(kept.home.at), options.clock.now()), "reminder")
     return took.missing.length === 0 ? doneAll({ claimed: machine }) : doneAll({ claimed: machine, secrets: secretsAgainWords(machine, took.missing) })
   }
 
