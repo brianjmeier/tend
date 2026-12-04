@@ -1416,7 +1416,8 @@
         "newHome": {
           "kind": "runs",
           "machine": "local"
-        }
+        },
+        "unreached": null
       },
       {
         "kind": "connected",
