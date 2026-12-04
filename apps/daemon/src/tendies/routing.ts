@@ -242,8 +242,7 @@ export const routing = (options: RoutingOptions): Routing => {
     if (event.kind !== "ended") return
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return
     settle(tendy)
-    const run = runs.live(tendy)
-    if (event.of === "work" && event.how === "itself" && run !== null) await models.answered(accountOf(run.plan.route))
+    if (event.of === "work" && event.how === "itself") await models.answered(accountOf(event.on))
     const warned = event.of === "work" && conversations.warning(tendy) !== null ? await route(tendy, WARNED) : null
     if (warned === null || warned.kind === "stay") await route(tendy, IDLE)
   }
