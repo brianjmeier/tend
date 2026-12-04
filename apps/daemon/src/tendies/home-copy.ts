@@ -36,7 +36,7 @@ export type Copy = { readonly revision: string; readonly home: Sent; readonly ga
 
 const copyCodec = struct<Copy>({ revision: text, home: sentCodec, gardens: list(struct<CopiedGarden>({ id: TendyId, name: text, role: RoleId, machine: text })) })
 
-export const asideFolderOf = (at: Stamp): string => `home-aside/${at.epoch}-${at.by}`
+export const asideFolderOf = (at: Stamp): string => `home-aside/${at.epoch}-${Bun.hash(at.by).toString(36)}`
 
 const walkedIn = async <T,>(files: Pick<Files, "kind" | "list">, folder: string, at: string, each: (path: string, at: string) => Promise<T>): Promise<readonly T[]> => {
   const kind = await files.kind(at)
