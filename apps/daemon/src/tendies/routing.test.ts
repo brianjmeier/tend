@@ -100,7 +100,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
       await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
       await settle()
     },
-    rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row),
+    rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row).filter((row) => row.kind !== "turn"),
     stop: async () => {
       await runtime.dispose()
       await following

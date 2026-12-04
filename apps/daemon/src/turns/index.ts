@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type At, type HowSaid, type PickedHow, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type At, type HowSaid, type PickedHow, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -31,7 +31,7 @@ import type { Diagnostics } from "../diagnostics/index"
 import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
-import { openedAfter, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
+import { lastEdge, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Edge, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
 export type { HandOffWhy } from "./hand-off"
@@ -144,7 +144,9 @@ export type Conversations = {
   resume(tendy: TendyId, by: Hand): Promise<void>
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
-  openedAfter(tendy: TendyId, since: At): Promise<At | null>
+  edge(tendy: TendyId): Edge | null
+  readEdges(tendies: readonly TendyId[]): Promise<void>
+  opened(tendy: TendyId): Promise<void>
   wordsWaiting(tendy: TendyId): Promise<boolean>
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
@@ -249,6 +251,10 @@ const compacted = (summary: string | null): Kept => {
 }
 
 const STARTED_OVER: TurnRow = { kind: "startedOver" }
+
+const edgeOf = (edge: TurnEdge): TurnRow => ({ kind: "turn", edge })
+
+const OPENED = edgeOf("opened")
 
 export const ranOn = (route: Route): RunsOn => ({ program: route.program, credential: route.credential, model: route.model, effort: route.effort })
 
@@ -557,7 +563,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       closing = false
     }
     if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null)
-    if (live !== null && !life.aborted && live.of === "work" && (live.interrupted || gone)) tell(tendy, { kind: "interrupted" })
+    if (live !== null && !life.aborted && (live.interrupted || !gone)) await write([edgeOf(live.of === "work" && live.interrupted ? "stopped" : "ended")])
     if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: live.aborted || gone ? "stopped" : "itself", on })
     await dispatch()
   }
@@ -787,7 +793,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
-    await write([...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), said(delivery)])
+    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), said(delivery)])
     if (since < stops && !live.aborted) interrupt(live)
     await restIfStoppedAndOver()
     return STARTED
@@ -892,13 +898,14 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     return into(delivery)
   }
 
-  const started = (): void => {
+  const started = async (): Promise<void> => {
     if (turn === null) {
       turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, interrupted: false, seen: false, unanswered: null, grace: null }
       compactionAsked = false
+      await write([OPENED])
       tell(tendy, { kind: "started" })
     }
-    if (turn.seen) return
+    if (turn === null || turn.seen) return
     turn.seen = true
     if (!turn.aborted && (stopped || turn.stops < stops)) interrupt(turn)
   }
@@ -936,7 +943,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   const read = async (event: ProgramEvent): Promise<void> => {
     if (rested) return
     if (draining !== null) return drained(event)
-    if (event.kind === "turn-started") started()
+    if (event.kind === "turn-started") await started()
     if (event.kind === "steered-in") await readIn()
     const over = minded(event)
     if (event.kind === "widget") keepWidget(event)
@@ -1377,10 +1384,16 @@ export const conversations = (
     hub.told(tendy, changes)
   }
 
+  const edges = new Map<TendyId, Edge>()
+
   const appended = (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]): void => {
     if (rows.length === 0) return
     const agent = rows.map(({ row }) => row).filter((row) => row.kind === "agent").at(-1)
     if (agent?.kind === "agent") spoken.set(tendy, agent.words)
+    for (const { row, at } of rows) {
+      if (row.kind === "turn") edges.set(tendy, { edge: row.edge, at })
+      if (row.kind === "startedOver" || row.kind === "wentBack") edges.delete(tendy)
+    }
     hub.told(tendy, rows.flatMap((row, at): LiveChange[] => {
       const item = items[at] ?? null
       return item === null ? [{ kind: "row", row }] : [{ kind: "row", row }, { kind: "closed", item }]
@@ -1486,7 +1499,11 @@ export const conversations = (
       const { transcript: kept } = ownerOf(tendy)
       return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
     },
-    openedAfter: (tendy, since) => openedAfter(world.files, rowsAt(tendy), since, TAIL_BYTES),
+    edge: (tendy) => edges.get(tendy) ?? null,
+    readEdges: async (tendies) => {
+      const read = await Promise.all(tendies.map(async (tendy) => [tendy, await lastEdge(world.files, rowsAt(tendy), TAIL_BYTES)] as const))
+      for (const [tendy, edge] of read) if (edge !== null) edges.set(tendy, edge)
+    },
     wordsWaiting: async (tendy) => {
       const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
       return read.kind === "read" && !read.held.stopped && read.held.words.length > 0
@@ -1497,6 +1514,7 @@ export const conversations = (
     },
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
+    opened: (tendy) => written(tendy, async (kept) => kept.append([OPENED])),
     picked: (tendy, option, how, at) =>
       written(tendy, async (kept) => ((await kept.every()).some((one) => isPick(one.row, how) || isMarkAfter(one, at)) ? [] : kept.appendAt(at, [{ kind: "person", words: option, id: null, files: [], how }]))),
     startedOver: (tendy) => {
@@ -1577,6 +1595,7 @@ export const conversations = (
       if (owner !== undefined) await Promise.all([owner.chain, owner.drafts])
       owners.delete(tendy)
       spoken.delete(tendy)
+      edges.delete(tendy)
       await world.files.remove(`${under}/${tendy}`)
       hub.reset(tendy)
     },

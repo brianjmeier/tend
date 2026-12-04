@@ -61,7 +61,7 @@ const HOSTING: TendyHosting = {
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],
-  interrupted: false,
+  continues: false,
 }
 
 const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
@@ -1751,7 +1751,7 @@ describe("the skills line at the foot of the / menu (from SessionSurface.tsx's g
 })
 
 describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun and the kit's chat.tsx send press)", () => {
-  const STOPPED: TendyHosting = { ...HOSTING, interrupted: true }
+  const STOPPED: TendyHosting = { ...HOSTING, continues: true }
   const CONTINUED = { kind: "done", done: { continued: REED } } as const
   const quiet = (): Data => ({ ...fixture(), waiting: [] })
   const press = (): HTMLButtonElement => body().getByRole("button", { name: "Continue interrupted turn" }) as HTMLButtonElement
@@ -1776,7 +1776,7 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
   })
 
   test("a Tendy whose turn the restart cut off is offered Continue, though no stop of a hand interrupted it", async () => {
-    talking(hostingScript(HOSTING), REED, resting(quiet(), REED, { kind: "stoppedByDaemon" }), [])
+    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "stoppedByDaemon" }), [])
     await waitFor(() => expect(press().getAttribute("aria-label")).toBe("Continue interrupted turn"))
   })
 
@@ -1832,8 +1832,8 @@ describe("a Tendy held with every rung of its ladder spent", () => {
 describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted turn)", () => {
   const line = (): string | null => document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
 
-  test("says Tend stopped during the turn and that Continue carries it on while Continue is there, that writing carries it on while it is not, and says nothing of it otherwise", async () => {
-    talking(hostingScript(HOSTING), REED, resting({ ...fixture(), waiting: [] }, REED, { kind: "stoppedByDaemon" }), [])
+  test("says the same line whether Continue is there or words are in the box, and says nothing of it otherwise", async () => {
+    talking(hostingScript({ ...HOSTING, continues: true }), REED, resting({ ...fixture(), waiting: [] }, REED, { kind: "stoppedByDaemon" }), [])
     await waitFor(() => body().getByRole("button", { name: "Continue interrupted turn" }))
     const offered = line()
     await typed("the honey first")
@@ -1841,7 +1841,7 @@ describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted t
     cleanup()
     talking(hostingScript(HOSTING), REED, fixture(), [])
     await box()
-    expect([offered, typing, line()]).toEqual(["Tend stopped during this turn. Press Continue to carry it on, or write to the agent first.", "Tend stopped during this turn. Write to the agent to carry it on.", null])
+    expect([offered !== null, typing === offered, line()]).toEqual([true, true, null])
   })
 })
 

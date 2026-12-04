@@ -124,7 +124,7 @@ describe("a call a Tendy's work owes", () => {
   test("a Tendy the person stops twice is reminded of nothing and asked nothing, and the next turn that ends by itself without the call is the first counted", async () => {
     const b = bench()
     b.handed.set(WORKER, [JOB])
-    for (let stops = 0; stops < 2; stops += 1) await b.turn({ kind: "started" }, { kind: "stopped", by: { kind: "person" } }, { kind: "interrupted" }, ENDED_STOPPED)
+    for (let stops = 0; stops < 2; stops += 1) await b.turn({ kind: "started" }, { kind: "stopped", by: { kind: "person" } }, ENDED_STOPPED)
     const stopped = [...b.told]
     await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
     await b.stop()
@@ -136,7 +136,7 @@ describe("a call a Tendy's work owes", () => {
     b.handed.set(WORKER, [JOB])
     await b.turn({ kind: "started" })
     b.made(FINISH)
-    await b.turn({ kind: "stopped", by: { kind: "person" } }, { kind: "interrupted" }, ENDED_STOPPED)
+    await b.turn({ kind: "stopped", by: { kind: "person" } }, ENDED_STOPPED)
     await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
     await b.stop()
     expect(b.told).toEqual([`${WORKER} reminded: ${owedReminder(FINISH)}`])

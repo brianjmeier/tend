@@ -442,7 +442,6 @@ export type TurnEnding = "itself" | "stopped"
 export type TurnEvent =
   | { readonly kind: "started" }
   | { readonly kind: "ended"; readonly of: TurnOf; readonly how: TurnEnding; readonly on: Route }
-  | { readonly kind: "interrupted" }
   | { readonly kind: "person-said"; readonly how: "typed" | "pressed" }
   | { readonly kind: "words-held" }
   | { readonly kind: "stalled"; readonly silentForMs: number }

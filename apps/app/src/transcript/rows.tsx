@@ -617,6 +617,8 @@ const askedRightAbove = (above: TranscriptRow | null, question: string): boolean
 
 export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly above: TranscriptRow | null; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null }) {
   switch (row.kind) {
+    case "turn":
+      return null
     case "person":
       if (row.how.kind === "answered") return <PickedWords question={askedRightAbove(above, row.how.question) ? null : row.how.question} words={row.words} />
       return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />

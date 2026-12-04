@@ -30,7 +30,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
@@ -147,9 +147,7 @@ const commandsOf = (hosting: Hosting, offered: Offered): Commands => {
 
 const widgetsOf = (hosting: Hosting): readonly ProgramWidget[] => lastRead(hosting)?.widgets ?? []
 
-const STOPPED_CONTINUE = "Tend stopped during this turn. Press Continue to carry it on, or write to the agent first."
-
-const STOPPED_WRITE = "Tend stopped during this turn. Write to the agent to carry it on."
+const STOPPED = "Tend stopped during this turn."
 
 type Continuing = { readonly going: boolean; readonly offered: boolean; readonly press: () => void }
 
@@ -739,10 +737,9 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     if (why !== null) refused(why)
     hostAgain()
   }
-  const interruptedTurn = lastRead(hosting)?.interrupted ?? false
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
-  const cutOff = (interruptedTurn && tendy.state.kind === "idle") || tendy.state.kind === "stoppedByDaemon"
-  const offered = offers.continueTurns && cutOff && asks.length === 0 && boxAnswer === null && nothingOnTheWay
+  const cutOff = lastRead(hosting)?.continues ?? false
+  const offered = offers.continueTurns && cutOff && !working && asks.length === 0 && boxAnswer === null && nothingOnTheWay
   const carriedOn = carryOnOf({ going: goingOn, offered, press: () => void carryOn() })
 
   const boxed = (command: ComposerCommand) => {
@@ -871,7 +868,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             ) : null}
             {tendy.state.kind === "stoppedByDaemon" ? (
               <p role="status" data-stopped-by-daemon="" className="m-0 pt-2 text-meta text-muted">
-                {continueShows(carriedOn, held.draft, held.files) ? STOPPED_CONTINUE : STOPPED_WRITE}
+                {STOPPED}
               </p>
             ) : null}
             <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />

@@ -269,7 +269,7 @@ const rpcAnswer = async <N extends ProcedureName>(daemon: Pick<Daemon, "socket">
 }
 
 const rowsOf = async (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> =>
-  (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.map((one) => one.row)
+  (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; readonly data: Data }> => {
   const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
@@ -1900,7 +1900,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { credential: { kind: "home", name: "first" }, model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], continues: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: homeName, role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })
@@ -3391,22 +3391,22 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox", "yolo")
     await listedOn(pair.home, far)
-    type Offered = { readonly alive: boolean; readonly widgets: readonly Json[]; readonly interrupted: boolean }
+    type Offered = { readonly alive: boolean; readonly widgets: readonly Json[]; readonly continues: boolean }
     const hostingOf = async (): Promise<Offered> => await rpcAnswer(pair.home, "tendies.hosting", pair.home.app, { tendy: far })
     await until(hostingOf, (seen) => seen.alive)
     pair.far().program.play([{ kind: "tell", event: { kind: "widget", key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next build the shelf"] } }, { kind: "say", text: "on it" }, { kind: "pause" }])
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
     const shown = await until(hostingOf, (seen) => seen.widgets.length > 0)
     await rpc(pair.home, "tendies.stop", pair.home.app, { tendy: far })
-    const offered = await until(hostingOf, (seen) => seen.interrupted)
+    const offered = await until(hostingOf, (seen) => seen.continues)
     pair.far().program.play([{ kind: "say", text: "carrying on" }])
     const carried = (await rpc(pair.home, "tendies.continue", pair.home.app, { tendy: far })).body
-    const after = await until(hostingOf, (seen) => !seen.interrupted)
+    const after = await until(hostingOf, (seen) => !seen.continues)
     const deliveries = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.length === 2)
     const again = (await rpc(pair.home, "tendies.continue", pair.home.app, { tendy: far })).body
     const homes = [pair.home.program.deliveries().length]
     await pair.stop()
-    expect([shown.widgets, shown.interrupted, offered.interrupted, after.interrupted]).toEqual([[{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next build the shelf"] }], false, true, false])
+    expect([shown.widgets, shown.continues, offered.continues, after.continues]).toEqual([[{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next build the shelf"] }], false, true, false])
     expect([carried, deliveries, kindOfBody(again), homes]).toEqual([{ kind: "done", done: { continued: far } }, ["build the shelf", "Continue the interrupted work."], "refused invalid", [0]])
   })
 
@@ -11115,7 +11115,7 @@ export default defineToolkit({
 describe("a Tendy cut off mid-turn by a restart carries on", () => {
   const CONTINUED = "Continue the interrupted work."
 
-  type Restarted = Daemon & { readonly reports: readonly string[]; readonly logged: readonly string[]; readonly ahead: (ms: number) => void }
+  type Restarted = Daemon & { readonly reports: readonly string[]; readonly ahead: (ms: number) => void }
 
   const untouchedAt = async (under: string, home: string): Promise<Restarted> => {
     const real = helperStandIn(realWorld())
@@ -11130,7 +11130,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const watched = diagnosed(world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: watched.diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, reports, logged: watched.lines, ahead: (ms: number) => { skew += ms }, stop: () => runtime.dispose() })
+    return yolo({ under, socket: composed.socket, app, program, reports, ahead: (ms: number) => { skew += ms }, stop: () => runtime.dispose() })
   }
 
   const daemonAt = async (under: string, home: string): Promise<Restarted> => automationsOn(await untouchedAt(under, home))
@@ -11150,27 +11150,22 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     return { cut, resting }
   }
 
-  const turnKept = async (state: string, tendy: TendyId): Promise<string> => {
-    const opened = await openWriter(realWorld(), state, "the compose test")
-    if (opened.kind !== "opened") return opened.kind
-    const record = opened.writer.doc().part(partKey(["roster", "tendies", tendy])) as { readonly turn: { readonly kind: string } } | null
-    await opened.writer.close()
-    return record?.turn.kind ?? "missing"
-  }
-
-  const copiedAs = async (under: string, tendy: TendyId, turn: "running" | "resting"): Promise<string> => {
+  const copiedWith = async (under: string, tendy: TendyId): Promise<string> => {
     const crash = await scratch()
-    const copied = async (): Promise<string> => {
+    const copied = async (): Promise<boolean> => {
       await rm(`${crash}/state`, { recursive: true, force: true })
       await cp(`${under}/state`, `${crash}/state`, { recursive: true, filter: (path) => !path.endsWith("/writer.lock") })
-      return turnKept(`${crash}/state`, tendy)
+      const opened = await openWriter(realWorld(), `${crash}/state`, "the compose test")
+      if (opened.kind !== "opened") return false
+      const record = opened.writer.doc().part(partKey(["roster", "tendies", tendy]))
+      await opened.writer.close()
+      return record !== null
     }
     for (let tries = 0; tries < 500; tries += 1) {
-      const kept = await copied().catch(() => "torn by a write under the copy")
-      if (kept === turn) return `${crash}/state`
+      if (await copied().catch(() => false)) return `${crash}/state`
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
-    throw new Error(`${tendy}'s turn was never kept as ${turn}`)
+    throw new Error(`${tendy}'s record was never copied whole`)
   }
 
   test("a second daemon on the folder launches the cut Tendy and tells it once, from Tend, to continue; an idle one is not launched; a third start tells nobody anything", async () => {
@@ -11190,7 +11185,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     const later = [launchedIn(third), continues(await rowsOf(third, cut)).length, await stateOf(third, cut), third.reports]
     await third.stop()
-    expect([launched, restingState, second.reports, corrections(second), corrections(third)]).toEqual([[cut], "idle", [], [], []])
+    expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
     expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }])
     expect(later).toEqual([[], 1, "idle", []])
   })
@@ -11216,7 +11211,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const home = await scratch()
     const first = await daemonAt(under, home)
     const { cut } = await midTurn(first)
-    const crash = await copiedAs(under, cut, "running")
+    const crash = await copiedWith(under, cut)
     await first.stop()
     await rm(`${under}/state`, { recursive: true, force: true })
     await cp(crash, `${under}/state`, { recursive: true })
@@ -11227,19 +11222,11 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect([launched, continues(rows).length, second.reports]).toEqual([[cut], 1, []])
   })
 
-  test("the daemon's own stop keeps the turn as running on the state document", async () => {
-    const under = await scratch()
-    const first = await daemonAt(under, await scratch())
-    const { cut, resting } = await midTurn(first)
-    await first.stop()
-    expect([await turnKept(`${under}/state`, cut), await turnKept(`${under}/state`, resting)]).toEqual(["running", "resting"])
-  })
-
   const putBackFromBefore = async (under: string, home: string, opened: (daemon: Restarted) => Promise<Restarted>): Promise<{ readonly cut: TendyId; readonly resting: TendyId }> => {
     const first = await opened(await untouchedAt(under, home))
     const cut = await startBuilder(first)
     const resting = await startBuilder(first)
-    const older = await copiedAs(under, cut, "resting")
+    const older = await copiedWith(under, cut)
     first.ahead(60_000)
     first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
     await rpc(first, "tendies.say", first.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
@@ -11250,9 +11237,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     return { cut, resting }
   }
 
-  const corrections = (daemon: Restarted): readonly string[] => daemon.logged.filter((line) => line.includes("records made cut from their conversations"))
-
-  test("the state document put back from before the turn started: the next start finds the turn in the conversation, says so once in the log, and tells it once to continue; the resting one is left alone", async () => {
+  test("the state document put back from before the turn started: the next start finds the turn in the conversation and tells it once to continue; the resting one is left alone", async () => {
     const under = await scratch()
     const home = await scratch()
     const { cut, resting } = await putBackFromBefore(under, home, automationsOn)
@@ -11261,8 +11246,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const launched = launchedIn(second)
     const restingState = await stateOf(second, resting)
     await second.stop()
-    expect([launched, continues(rows).length, restingState, corrections(second).length, second.reports]).toEqual([[cut], 1, "idle", 1, []])
-    expect(corrections(second)[0]).toContain("records made cut from their conversations: 1")
+    expect([launched, continues(rows).length, restingState, second.reports]).toEqual([[cut], 1, "idle", []])
   })
 
   test("the state document put back from before the turn started, with nothing chosen: the Tendy is not launched, shows it was stopped by the restart, and the Continue press tells it once to continue", async () => {
@@ -11270,7 +11254,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const home = await scratch()
     const { cut } = await putBackFromBefore(under, home, async (daemon) => daemon)
     const second = await untouchedAt(under, home)
-    await until(async () => corrections(second), (seen) => seen.length > 0)
+    await until(() => stateOf(second, cut), (state) => state === "stoppedByDaemon")
     const left = [launchedIn(second), await stateOf(second, cut)]
     second.program.play([{ kind: "say", text: "carrying on" }])
     const carried = (await rpc(second, "tendies.continue", second.app, { tendy: cut })).body

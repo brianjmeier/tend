@@ -1,4 +1,4 @@
-import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type TurnEdge, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
 import { FileError, folderOf, nameOf, nowAt, type Clock, type Files } from "../../../../packages/world/src/index"
 
 export type { Cursor, PersonLine, Row, TranscriptPage } from "../../../../packages/protocol/src/index"
@@ -97,21 +97,22 @@ export const TAIL_BYTES = 64 * 1024
 
 const NEWLINE = 0x0a
 
-const isStoppedNote = (row: TurnRow): boolean => row.kind === "note" && row.words === STOPPED_NOTE.words && row.detail === null
+export type Edge = { readonly edge: TurnEdge; readonly at: At }
 
-const opens = (row: TurnRow): boolean => (row.kind === "person" && row.how.kind !== "answered") || row.kind === "mail"
+const BOUNDS = ['"kind":"turn"', '"kind":"startedOver"', '"kind":"wentBack"']
 
-type Seen = { readonly kind: "opened"; readonly at: At } | { readonly kind: "settled" } | { readonly kind: "older" }
+type Seen = { readonly kind: "edge"; readonly edge: Edge } | { readonly kind: "bound" }
 
-const seenIn = (line: string, since: At): Seen | null => {
+const seenIn = (line: string): Seen | null => {
+  if (!BOUNDS.some((bound) => line.includes(bound))) return null
   const read = decodeWith(stored, parsed(line))
   if (read.kind !== "decoded") return null
-  if (read.value.at.localeCompare(since) <= 0) return { kind: "older" }
-  if (isStoppedNote(read.value.row)) return { kind: "settled" }
-  return opens(read.value.row) ? { kind: "opened", at: read.value.at } : null
+  const row = read.value.row
+  if (row.kind === "turn") return { kind: "edge", edge: { edge: row.edge, at: read.value.at } }
+  return row.kind === "startedOver" || row.kind === "wentBack" ? { kind: "bound" } : null
 }
 
-export const openedAfter = async (files: Files, path: string, since: At, chunk: number): Promise<At | null> => {
+export const lastEdge = async (files: Files, path: string, chunk: number): Promise<Edge | null> => {
   let end = await files.size(path)
   if (end === null) return null
   let rest = new Uint8Array()
@@ -125,8 +126,8 @@ export const openedAfter = async (files: Files, path: string, since: At, chunk: 
     const whole = from === 0 || first >= 0
     rest = whole ? bytes.slice(0, Math.max(first, 0)) : bytes
     for (const line of whole ? linesOf(bytes.subarray(first + 1)).reverse() : []) {
-      const seen = seenIn(line, since)
-      if (seen?.kind === "opened") return seen.at
+      const seen = seenIn(line)
+      if (seen?.kind === "edge") return seen.edge
       if (seen !== null) return null
     }
     end = from

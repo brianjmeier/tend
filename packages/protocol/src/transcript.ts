@@ -72,7 +72,10 @@ export const typedWhenUnsaid = <T>(codec: Decoder<T>, kept: (value: Record<strin
   decode: (value, where, refuse) => codec.decode(isRecord(value) && kept(value) && !Object.hasOwn(value, "how") ? { ...value, how: TYPED } : value, where, refuse),
 })
 
+export type TurnEdge = "opened" | "ended" | "stopped"
+
 export type TranscriptRow =
+  | { readonly kind: "turn"; readonly edge: TurnEdge }
   | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly how: HowSaid }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
@@ -85,6 +88,7 @@ export type TranscriptRow =
   | { readonly kind: "compacted"; readonly summary: Summary }
 
 const rowKinds = union<TranscriptRow>({
+  turn: { edge: words<TurnEdge>(["opened", "ended", "stopped"]) },
   person: { words: text, id: nullable(SayId), files: list(fileFacts), how: howSaid },
   agent: { words: text, ended },
   thinking: { words: text, cut },

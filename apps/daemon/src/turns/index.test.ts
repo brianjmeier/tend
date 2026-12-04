@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
 import { attached } from "../attached/index"
 
-import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits } from "../../../../packages/protocol/src/index"
+import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits, type TurnEdge } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { askedId, CONVERSATION_HANDED, CredentialName, gated, itemRef, NONE, nothingToPick, STOP_GRACE_MS, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
@@ -83,6 +83,7 @@ type Bench = {
   open(program: FakeProgram): Promise<Counted & { readonly conversation: Conversation }>
   again(): Conversations
   rows(): Promise<readonly TurnRow[]>
+  edges(): Promise<readonly TurnEdge[]>
   holdCalls(): void
   freeCalls(): void
   launching(launcher: Launcher): void
@@ -133,7 +134,8 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       return { ...counted, conversation }
     },
     again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held),
-    rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
+    rows: async () => (await kept.pages(BUILDER).page(null)).rows.flatMap((row) => (row.row.kind === "turn" ? [] : [row.row])),
+    edges: async () => (await kept.pages(BUILDER).page(null)).rows.flatMap((row) => (row.row.kind === "turn" ? [row.row.edge] : [])),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
     launching: (given) => { launcher = given },
@@ -645,7 +647,7 @@ describe("notices, wakes and notes", () => {
     await b.kept.note(BUILDER, "Started over.")
     await resting
     expect([b.kept.of(BUILDER), (await b.rows()).slice(-2), b.touches() > touches]).toEqual([null, [{ kind: "note", words: "Stopped.", detail: null }, { kind: "note", words: "Started over.", detail: null }], true])
-    expect((await b.again().pages(BUILDER).page(null)).rows.map((one) => [one.n, one.row.kind])).toEqual([[0, "person"], [1, "tool"], [2, "note"], [3, "note"]])
+    expect((await b.again().pages(BUILDER).page(null)).rows.map((one) => [one.n, one.row.kind])).toEqual([[0, "turn"], [1, "person"], [2, "tool"], [3, "note"], [4, "turn"], [5, "note"]])
   })
 })
 
@@ -674,7 +676,7 @@ describe("pages", () => {
     expect(b.told.some((event) => event.kind === "ended")).toBe(false)
     expect(page.rows.length).toBeLessThan(50)
     while (!b.told.some((event) => event.kind === "ended")) await settle()
-    expect((await conversation.page(null)).rows.at(-1)?.row).toEqual({ kind: "agent", words: "said 999", ended: { kind: "whole" } })
+    expect((await conversation.page(null)).rows.filter((row) => row.row.kind !== "turn").at(-1)?.row).toEqual({ kind: "agent", words: "said 999", ended: { kind: "whole" } })
   })
 
   test("a long conversation keeps one folder across runs (R-633), and a new reader pages them all", async () => {
@@ -688,7 +690,7 @@ describe("pages", () => {
     b.program.play([{ kind: "say", text: "two" }])
     await second.conversation.deliver(person("b"))
     await settle()
-    expect((await b.again().pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual([
+    expect((await b.again().pages(BUILDER).page(null)).rows.flatMap((row) => (row.row.kind === "turn" ? [] : [row.row]))).toEqual([
       { kind: "person", words: "a", id: null, files: [], how: { kind: "typed" } },
       { kind: "agent", words: "one", ended: { kind: "whole" } },
       { kind: "person", words: "b", id: null, files: [], how: { kind: "typed" } },
@@ -1249,10 +1251,10 @@ describe("a conversation's line of changes", () => {
     stop.abort()
     expect(changesIn(seen)).toEqual([
       "stand",
-      "row person",
+      "row turn", "row person",
       "opened thinking", "grew words", "grew words", "row thinking", "closed",
       "opened tool", "grew input", "grew output", "grew replaced", "row tool", "closed",
-      "opened message", "grew words", "grew words", "row agent", "closed",
+      "opened message", "grew words", "grew words", "row agent", "closed", "row turn",
     ])
     expect(seen.map((line) => line.n)).toEqual(Array.from({ length: seen.length }, (_, n) => n))
   })
@@ -1269,7 +1271,7 @@ describe("a conversation's line of changes", () => {
     await settle()
     expect(seen[0]?.kind === "stand" ? [seen[0].open, seen[0].page.rows.map((row) => row.row.kind)] : null).toEqual([
       [{ kind: "tool", item: expect.any(String), tool: "shelf.put", input: { kind: "unsaid" }, output: "" }],
-      ["person"],
+      ["turn", "person"],
     ])
     b.freeCalls()
     await settle()
@@ -1846,7 +1848,7 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     b.freeCalls()
     await settle()
     await settle()
-    const start = (await b.rows()).findIndex((row) => row.kind === "person" && row.words === "start")
+    const start = (await b.kept.pages(BUILDER).page(null)).rows.find((one) => one.row.kind === "person" && one.row.words === "start")!.n
     expect(await b.kept.goBack(BUILDER, start, async () => null)).toEqual({ kind: "wentBack", words: "start" })
     const kept = await keptKeep(b)
     const program = await restartedWith(b)
@@ -2427,32 +2429,30 @@ describe("the program's widgets (from conversation-state.ts)", () => {
   })
 })
 
-describe("a turn of work cut before it ended (from conversation-host.ts's continuationStop)", () => {
-  const cutOf = (told: readonly TurnEvent[]): readonly string[] => told.flatMap((event) => (event.kind === "interrupted" || event.kind === "ended" || event.kind === "started" ? [event.kind] : []))
-
-  test("is told once a person's Stop of a running turn has settled, before the turn's end", async () => {
+describe("a turn's edges in its conversation (from conversation-host.ts's continuationStop)", () => {
+  test("a person's Stop of a running turn ends it as stopped once it has settled", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
     await conversation.deliver(person("go"))
     await settle()
-    const before = cutOf(b.told)
+    const before = await b.edges()
     await conversation.stop(PERSON)
     while (conversation.state().kind !== "idle") await settle()
     await settle()
-    expect([before, cutOf(b.told)]).toEqual([["started"], ["started", "interrupted", "ended"]])
+    expect([before, await b.edges()]).toEqual([["opened"], ["opened", "stopped"]])
   })
 
-  test("is told when the program ends while its turn runs", async () => {
+  test("a program that ends while its turn runs leaves the turn opened", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "exit", code: 1 }])
     await conversation.deliver(person("go"))
     while (!b.told.some((event) => event.kind === "ended")) await settle()
-    expect(cutOf(b.told)).toEqual(["started", "interrupted", "ended"])
+    expect(await b.edges()).toEqual(["opened"])
   })
 
-  test("is not told for a Stop with no turn running, a turn that ends of itself, or a turn Tend stops", async () => {
+  test("a Stop with no turn running opens nothing, and a turn that ends of itself or that Tend stops ends as ended", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
     await conversation.stop(PERSON)
@@ -2465,7 +2465,7 @@ describe("a turn of work cut before it ended (from conversation-host.ts's contin
     await settle()
     await b.kept.events.stop(BUILDER, TEND)
     while (b.told.filter((event) => event.kind === "ended").length < 2) await settle()
-    expect(cutOf(b.told)).toEqual(["started", "ended", "started", "ended"])
+    expect(await b.edges()).toEqual(["opened", "ended", "opened", "ended"])
   })
 })
 
@@ -2586,7 +2586,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     const { second } = await twoTurns(b)
     const gone = await b.kept.goBack(BUILDER, second, ENDED)
     const file = new TextDecoder().decode(await b.w.world.files.read(`${UNDER}/${BUILDER}/rows.ndjson`)).split("\n").filter((line) => line !== "").length
-    expect([gone, b.kept.of(BUILDER), await b.kept.draft(BUILDER), await b.again().draft(BUILDER), file]).toEqual([{ kind: "wentBack", words: "two" }, null, "two", "two", 5])
+    expect([gone, b.kept.of(BUILDER), await b.kept.draft(BUILDER), await b.again().draft(BUILDER), file]).toEqual([{ kind: "wentBack", words: "two" }, null, "two", "two", 9])
     expect(await b.rows()).toEqual([
       { kind: "person", words: "one", id: SayId.spelled("s-1"), files: [], how: { kind: "typed" } },
       { kind: "agent", words: "first answer", ended: { kind: "whole" } },
@@ -2630,7 +2630,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     await b.kept.goBack(BUILDER, second, ENDED)
     const after = await b.kept.live(BUILDER)({ epoch: before.epoch, n: before.n }, signal)
     const stood = after.find((line) => line.kind === "stand")
-    expect([stood?.kind, stood?.kind === "stand" && stood.epoch !== before.epoch, stood?.kind === "stand" ? stood.page.rows.map((row) => row.row.kind) : null]).toEqual(["stand", true, ["person", "agent", "wentBack"]])
+    expect([stood?.kind, stood?.kind === "stand" && stood.epoch !== before.epoch, stood?.kind === "stand" ? stood.page.rows.map((row) => row.row.kind) : null]).toEqual(["stand", true, ["turn", "person", "agent", "turn", "turn", "wentBack"]])
   })
 
   test("refused while a turn runs, while it compacts, while it switches, and while words wait in its queue or are held", async () => {

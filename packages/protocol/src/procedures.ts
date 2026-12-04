@@ -112,7 +112,7 @@ export type TendyHosting = {
   readonly can: ProgramCan
   readonly commands: readonly ProgramCommand[]
   readonly widgets: readonly ProgramWidget[]
-  readonly interrupted: boolean
+  readonly continues: boolean
 }
 
 export const tendyHosting = struct<TendyHosting>({
@@ -129,7 +129,7 @@ export const tendyHosting = struct<TendyHosting>({
   can: programCan,
   commands: list(programCommand),
   widgets: list(programWidget),
-  interrupted: flag,
+  continues: flag,
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }

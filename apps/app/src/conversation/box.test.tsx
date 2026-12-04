@@ -56,7 +56,7 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],
-  interrupted: false,
+  continues: false,
 })
 
 type Daemon = {

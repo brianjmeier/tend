@@ -69,10 +69,12 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     expect(await conversation.deliver({ by: { kind: "person" }, words: "put jam on the shelf", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })).toEqual({ kind: "started" })
     await ended
     const rows: TurnRow[] = [
+      { kind: "turn", edge: "opened" },
       { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } },
       { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
       { kind: "tool", tool: "shelf_put", input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
+      { kind: "turn", edge: "ended" },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
     const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())

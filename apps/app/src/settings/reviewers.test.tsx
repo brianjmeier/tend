@@ -25,7 +25,7 @@ const HOSTING: TendyHosting = {
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],
-  interrupted: false,
+  continues: false,
 }
 
 const oneReviewer = (data: Data): Data => ({ ...data, tendies: data.tendies.filter((one) => one.id !== TendyId.spelled("t-pale-rush")) })

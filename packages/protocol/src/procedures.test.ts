@@ -202,7 +202,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: "opus", effort: "high" } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: null, effort: null } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: null, programs: [] }))).toBe(true)
@@ -232,7 +232,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting lists the garden's programs, each by its name and its kind, and is refused without them", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
     expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude", kind: "claude-code", shown: "Claude Code" }, { name: "work-pi", kind: "pi", shown: "Pi" }] }))).toBe(true)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
     expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude" }] }))).toBe(false)
@@ -241,7 +241,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting says whether its program steers and compacts, and the commands it lists, each named with its description or none", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, widgets: [], interrupted: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, widgets: [], continues: false }
     const can = { steer: true, compact: false }
     expect(decodes(decodeWith(hosting, { ...facts, can, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "unsaid" }] }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, can, commands: [{ name: "review", description: null }] }))).toBe(false)
@@ -252,7 +252,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a program's command says whether it is a skill Tend gave it, a skill of its own, another command, or the program does not say", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, widgets: [], interrupted: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, widgets: [], continues: false }
     const said = (kind: string) => decodes(decodeWith(hosting, { ...facts, commands: [{ name: "skill:gardening", description: null, kind }] }))
     expect(["tendSkill", "ownSkill", "command", "unsaid", "skill"].map(said)).toEqual([true, true, true, true, false])
   })
@@ -261,11 +261,11 @@ describe("the procedures the acceptance run drives", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, commands: [] }
     const plan = { key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ read", "○ build"] }
-    expect(decodes(decodeWith(hosting, { ...facts, widgets: [plan, { key: "clock", placement: "below", lines: [] }], interrupted: true }))).toBe(true)
-    expect(decodes(decodeWith(hosting, { ...facts, widgets: [{ ...plan, placement: "aboveEditor" }], interrupted: false }))).toBe(false)
-    expect(decodes(decodeWith(hosting, { ...facts, widgets: [{ ...plan, lines: null }], interrupted: false }))).toBe(false)
+    expect(decodes(decodeWith(hosting, { ...facts, widgets: [plan, { key: "clock", placement: "below", lines: [] }], continues: true }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, widgets: [{ ...plan, placement: "aboveEditor" }], continues: false }))).toBe(false)
+    expect(decodes(decodeWith(hosting, { ...facts, widgets: [{ ...plan, lines: null }], continues: false }))).toBe(false)
     expect(decodes(decodeWith(hosting, { ...facts, widgets: [] }))).toBe(false)
-    expect(decodes(decodeWith(hosting, { ...facts, interrupted: false }))).toBe(false)
+    expect(decodes(decodeWith(hosting, { ...facts, continues: false }))).toBe(false)
   })
 
   test("the person carries an interrupted turn on by the Tendy alone, answered by the daemon that runs it and refused with the link down", () => {

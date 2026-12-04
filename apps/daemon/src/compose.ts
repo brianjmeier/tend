@@ -1291,11 +1291,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await asks.resume()
   await steps.next("the revive")
   await shelf?.start()
-  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, async (signal) => {
-    const corrected = await roster.cutFromConversations()
-    if (corrected > 0) diagnostics.log({ kind: "start", reason: "cut turns found in conversations", subject: "the Tendies", words: `resting records made cut from their conversations: ${corrected}` })
-    await reviveCut(roster, automationsFor, world.clock, report, signal)
-  })
+  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))

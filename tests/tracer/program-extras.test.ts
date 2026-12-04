@@ -69,11 +69,11 @@ const ran = async (): Promise<Seen> => {
     await rpc("tendies.say", { tendy: builder, words: "wait until stopped", id: "say-stopped", goes: "now", files: [] })
     const working = await until("the builder at work", async () => (await rpc("tendies.state", { tendy: builder })) as WorkState, (state) => state.kind === "working")
     await rpc("tendies.stop", { tendy: builder })
-    const stopped = await until("the builder interrupted", hostingOf(builder), (hosting) => hosting.interrupted)
+    const stopped = await until("the builder interrupted", hostingOf(builder), (hosting) => hosting.continues)
     const continued = await rpc("tendies.continue", { tendy: builder })
     const transcript = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
     const rows = await until("the builder's answer after continuing", transcript, (seen) => seen.at(-1)?.kind === "agent")
-    const carried = await until("the builder no longer interrupted", hostingOf(builder), (hosting) => !hosting.interrupted)
+    const carried = await until("the builder no longer interrupted", hostingOf(builder), (hosting) => !hosting.continues)
     return { printed, builder, working, stopped, continued, carried, rows }
   } finally {
     daemon.kill("SIGTERM")
@@ -101,7 +101,7 @@ describe("the tracer: a program's widget and an interrupted turn carried on, thr
 
   test("a Claude Code stand-in's turn the person stopped is offered to carry on, and tendies.continue hands it Tend's words", () => {
     const words = seen!.rows.filter((row) => row.kind === "mail").map((row) => (row as { words: string }).words)
-    expect([seen!.working.kind, seen!.stopped.interrupted, seen!.continued, words, seen!.carried.interrupted]).toEqual(["working", true, { kind: "done", done: { continued: seen!.builder } }, ["Continue the interrupted work."], false])
+    expect([seen!.working.kind, seen!.stopped.continues, seen!.continued, words, seen!.carried.continues]).toEqual(["working", true, { kind: "done", done: { continued: seen!.builder } }, ["Continue the interrupted work."], false])
     expect(seen!.rows.at(-1)).toEqual({ kind: "agent", words: expect.stringContaining("Continue the interrupted work."), ended: { kind: "whole" } })
   })
 })

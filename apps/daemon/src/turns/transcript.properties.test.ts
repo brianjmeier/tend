@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import type { Random } from "../../../../packages/world/src/index"
 import { FAKE_START, manualClock, memFiles, seededRandom } from "../../../../packages/world/src/fake"
-import { SEGMENT_BYTES } from "../../../../packages/protocol/src/index"
+import { SEGMENT_BYTES, type TurnEdge } from "../../../../packages/protocol/src/index"
 import { KEPT_BYTES, kept } from "./caps"
-import { openedAfter, rowLine, STOPPED_NOTE, transcript, WHOLES_BYTES, type TurnRow } from "./transcript"
+import { lastEdge, rowLine, transcript, WHOLES_BYTES, type Edge, type TurnRow } from "./transcript"
 
 const PATH = "/tend/turns/t-builder/rows.ndjson"
 const SEED = 20261204n
@@ -25,55 +25,56 @@ const at = (seconds: number): string => new Date(FAKE_START + seconds * 1_000).t
 
 const WORDS = ["build the shelf", "é", "naïve café", "😀 done", "日本語の行", "a\nb", " "] as const
 
-type Meaning = { readonly kind: "opened"; readonly seconds: number } | { readonly kind: "settled" } | { readonly kind: "neither" }
+type Meaning = { readonly kind: "edge"; readonly edge: Edge } | { readonly kind: "bound" } | { readonly kind: "neither" }
 
-type Line = { readonly text: string; readonly seconds: number | null; readonly meaning: Meaning }
+type Line = { readonly text: string; readonly meaning: Meaning }
 
 const NEITHER: Meaning = { kind: "neither" }
 
-const rowsOf = (draw: Draw): readonly [TurnRow, Meaning][] => {
+const EDGES: readonly TurnEdge[] = ["opened", "ended", "stopped"]
+
+const rowsOf = (draw: Draw): readonly TurnRow[] => {
   const words = draw.pick(WORDS)
   return [
-    [{ kind: "person", words, id: null, files: [], how: { kind: "typed" } }, NEITHER],
-    [{ kind: "mail", from: { kind: "tend" }, words, about: { kind: "nothing" } }, NEITHER],
-    [{ kind: "agent", words, ended: WHOLE }, NEITHER],
-    [STOPPED_NOTE, { kind: "settled" }],
-    [{ kind: "note", words, detail: null }, NEITHER],
+    { kind: "person", words: `${words} "kind":"turn"`, id: null, files: [], how: { kind: "typed" } },
+    { kind: "mail", from: { kind: "tend" }, words, about: { kind: "nothing" } },
+    { kind: "agent", words, ended: WHOLE },
+    { kind: "turn", edge: draw.pick(EDGES) },
+    { kind: "startedOver" },
   ]
+}
+
+const meaningOf = (row: TurnRow, seconds: number): Meaning => {
+  if (row.kind === "turn") return { kind: "edge", edge: { edge: row.edge, at: at(seconds) } }
+  return row.kind === "startedOver" ? { kind: "bound" } : NEITHER
 }
 
 const lineDrawn = (draw: Draw): Line => {
   const roll = draw.below(7)
-  if (roll === 5) return { text: `{"at":"${draw.pick(WORDS)}", not json}\n`, seconds: null, meaning: NEITHER }
-  if (roll === 6) return { text: "\n", seconds: null, meaning: NEITHER }
-  const [row, meaning] = rowsOf(draw)[roll]!
+  if (roll === 5) return { text: `{"at":"${draw.pick(WORDS)}", not json}\n`, meaning: NEITHER }
+  if (roll === 6) return { text: "\n", meaning: NEITHER }
+  const row = rowsOf(draw)[roll]!
   const seconds = draw.below(20)
-  const opens = roll === 0 || roll === 1
-  return { text: rowLine(at(seconds), row), seconds, meaning: opens ? { kind: "opened", seconds } : meaning }
+  return { text: rowLine(at(seconds), row), meaning: meaningOf(row, seconds) }
 }
 
-const forwardOracle = (lines: readonly Line[], since: number): string | null => {
-  const seen = lines.flatMap((line): Meaning[] => {
-    if (line.seconds === null) return []
-    if (line.seconds <= since) return [{ kind: "settled" }]
-    return line.meaning.kind === "neither" ? [] : [line.meaning]
-  })
-  const last = seen[seen.length - 1]
-  return last !== undefined && last.kind === "opened" ? at(last.seconds) : null
+const forwardOracle = (lines: readonly Line[]): Edge | null => {
+  const last = lines.filter((line) => line.meaning.kind !== "neither").at(-1)?.meaning
+  return last?.kind === "edge" ? last.edge : null
 }
 
 const conversationDrawn = (draw: Draw): { readonly bytes: Uint8Array; readonly lines: readonly Line[] } => {
   const lines = Array.from({ length: draw.below(12) }, () => lineDrawn(draw))
   const whole = new TextEncoder().encode(lines.map((line) => line.text).join(""))
   const torn = new TextEncoder().encode(lineDrawn(draw).text)
-  const tail = draw.coin() ? torn.subarray(0, draw.below(torn.length)) : new Uint8Array()
+  const tail = draw.coin() ? torn.subarray(0, draw.below(Math.max(1, torn.length - 1))) : new Uint8Array()
   const bytes = new Uint8Array(whole.length + tail.length)
   bytes.set(whole)
   bytes.set(tail, whole.length)
   return { bytes, lines }
 }
 
-describe("whether a conversation opened a turn after a time, over drawn conversations", () => {
+describe("a conversation's last turn edge, over drawn conversations", () => {
   test("any chunk size gives what one whole read gives, and both give what a forward scan gives", async () => {
     const draw = drawing(seededRandom(SEED))
     const wrong: unknown[] = []
@@ -81,11 +82,10 @@ describe("whether a conversation opened a turn after a time, over drawn conversa
       const { bytes, lines } = conversationDrawn(draw)
       const files = memFiles()
       await files.writePrivate(PATH, bytes)
-      const since = draw.below(20)
-      const expected = forwardOracle(lines, since)
+      const expected = JSON.stringify(forwardOracle(lines))
       const chunks = [1 + draw.below(4), 1 + draw.below(64), 1 + draw.below(bytes.length + 2), bytes.length + 1]
-      const found = await Promise.all(chunks.map((chunk) => openedAfter(files, PATH, at(since), chunk)))
-      if (found.some((answer) => answer !== expected)) wrong.push({ text: new TextDecoder().decode(bytes), since, chunks, found, expected })
+      const found = await Promise.all(chunks.map((chunk) => lastEdge(files, PATH, chunk)))
+      if (found.some((answer) => JSON.stringify(answer) !== expected)) wrong.push({ text: new TextDecoder().decode(bytes), chunks, found, expected })
     }
     expect(wrong).toEqual([])
   })
