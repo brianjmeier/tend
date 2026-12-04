@@ -44,7 +44,7 @@ const brokenWhy = (method: string): string =>
     ? "The connection to Tend dropped during the call: it may or may not have run, and it was not sent again."
     : "The connection to Tend dropped before it answered."
 
-const whyOf = (body: string): string | null => {
+export const whyOf = (body: string): string | null => {
   try {
     const why = (JSON.parse(body) as { readonly error?: { readonly why?: unknown } }).error?.why
     return typeof why === "string" ? why : null

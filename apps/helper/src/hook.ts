@@ -1,6 +1,7 @@
 import type { HookDoor, HookSaid } from "../../../packages/programs/src/index"
 import { decodeWith, PROCEDURES, type GateAnswer } from "../../../packages/protocol/src/index"
 import { sleep, type Clock, type Http, type HttpAnswer, type HttpRequest } from "../../../packages/world/src/index"
+import { whyOf } from "./relay"
 
 export const JUDGE_URL = "http://tend/v1/rpc/gate.judge"
 
@@ -16,15 +17,6 @@ export type HookJob = {
 }
 
 type Heard = { readonly kind: "answered"; readonly answer: GateAnswer } | { readonly kind: "blocked"; readonly why: string }
-
-const whyOf = (body: string): string | null => {
-  try {
-    const why = (JSON.parse(body) as { readonly error?: { readonly why?: unknown } }).error?.why
-    return typeof why === "string" ? why : null
-  } catch {
-    return null
-  }
-}
 
 const heardOf = (answer: HttpAnswer): Heard => {
   if (answer.kind === "unreachable") return { kind: "blocked", why: `Tend could not be reached: ${answer.why}` }
