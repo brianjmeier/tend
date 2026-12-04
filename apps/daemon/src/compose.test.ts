@@ -786,7 +786,7 @@ describe("the daemon's account of itself", () => {
     expect([report.status, body.build, body.startedAt, body.phases.map((phase) => phase.name)]).toEqual([200, "compose-test.1", STARTED, [...START_PHASES]])
     expect(body.phases.every((phase) => Number.isInteger(phase.ms) && phase.ms >= 0)).toBe(true)
     const [newest, ...older] = body.groups
-    expect(newest).toEqual({ kind: "error", reason: "failed", subject: "carrying mail", words: "carrying mail: the link to devbox is down again", count: 2, firstSeen: STARTED, lastSeen: STARTED } as never)
+    expect(newest).toEqual({ kind: "error", reason: "failed", subject: "carrying mail", words: "carrying mail: the link to devbox is down again", count: 2, firstSeen: STARTED, lastSeen: STARTED, giveUp: null } as never)
     expect(older.map((group) => group.kind)).toEqual(["start"])
   })
 
@@ -11135,21 +11135,30 @@ describe("the daemon's start, measured, through its socket", () => {
     expect(JSON.parse(await readFile(`${beforeSlotOf(`${under}/state`, older)}/state.json`, "utf8")).build).toBe(older)
   })
 
-  test("a start that set the state aside says so, and neither it nor the next start gives up the worktree of a Tendy the roster does not know: each keeps and reports it", async () => {
+  test("a start that set the state aside says so, and neither it nor the next start gives up the worktree of a Tendy the roster does not know: each keeps it and lists it to be given up", async () => {
     const world = helperStandIn(realWorld())
     const under = await scratch()
     const repo = fakeRepo()
     const shed = parseRemote("ssh://git.example/o/shed.git") as Remote
     repo.serve(shed)
     const root = `${under}/worktrees`
-    const startOnce = async (until: (said: readonly string[]) => boolean): Promise<readonly string[]> => {
+    const strayIn = async (daemon: Pick<Daemon, "socket">, app: string): Promise<readonly string[]> => {
+      const body = (await rpc(daemon, "daemon.report", app, { machine: "local" })).body as { readonly groups: readonly { readonly giveUp: { readonly owner: string } | null }[] }
+      return body.groups.flatMap((group) => (group.giveUp === null ? [] : [group.giveUp.owner]))
+    }
+    const startOnce = async (looks: boolean): Promise<{ readonly said: readonly string[]; readonly strays: readonly string[] }> => {
       const watched = diagnosed(world)
       const reported: string[] = []
       const runtime = createDaemonRuntime()
-      running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)), helper: HELPER, isolate: ISOLATE, build: imported, report: (what, error) => { reported.push(`${what}: ${String(error)}`) }, repo, worktrees: root, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: watched.diagnostics }))
-      for (let tries = 0; tries < 500 && !until([...watched.lines, ...reported]); tries += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+      const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)), helper: HELPER, isolate: ISOLATE, build: imported, report: (what, error) => { reported.push(`${what}: ${String(error)}`) }, repo, worktrees: root, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: watched.diagnostics }))
+      const app = new TextDecoder().decode(await world.files.read(composed.credential))
+      let strays: readonly string[] = []
+      for (let tries = 0; looks && tries < 500 && strays.length === 0; tries += 1) {
+        strays = await strayIn(composed, app)
+        if (strays.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+      }
       await runtime.dispose()
-      return [...watched.lines, ...reported]
+      return { said: [...watched.lines, ...reported], strays }
     }
     const owners = async (): Promise<readonly TendyId[]> => {
       const trees = worktrees(repo, world.files, root)
@@ -11158,7 +11167,7 @@ describe("the daemon's start, measured, through its socket", () => {
       if (held.kind !== "held") throw new Error(JSON.stringify(held))
       return held.held.map((one) => one.owner)
     }
-    await startOnce(() => true)
+    await startOnce(false)
     for (const name of ["state.json", "state.json.1", "state.json.2", "state.json.3"]) await writeFile(`${under}/state/${name}`, "")
     const fern = TendyId.spelled("t-fern")
     const trees = worktrees(repo, world.files, root)
@@ -11166,13 +11175,12 @@ describe("the daemon's start, measured, through its socket", () => {
     const out = await trees.checkout(fern, { remote: shed, branch: parseBranch("fern-work") as Branch, from: "kept-or-default" }, null)
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
 
-    const kept = `the worktree ${out.worktree.at} of t-fern was kept: Error: the roster does not know t-fern, and no record says it ended`
-    const aside = await startOnce((said) => said.includes(kept))
-    expect(aside.filter((line) => line.startsWith("Set aside the state")).map((line) => line.endsWith("and started on an empty document instead, as no older copy could be read."))).toEqual([true])
-    expect([aside.filter((line) => line === kept), await owners()]).toEqual([[kept], [fern]])
+    const aside = await startOnce(true)
+    expect(aside.said.filter((line) => line.startsWith("Set aside the state")).map((line) => line.endsWith("and started on an empty document instead, as no older copy could be read."))).toEqual([true])
+    expect([aside.strays, aside.said.filter((line) => line.includes(out.worktree.at)), await owners()]).toEqual([[fern], [], [fern]])
 
-    const next = await startOnce((said) => said.includes(kept))
-    expect([next.filter((line) => line === kept || line.startsWith("Set aside the state")), await owners()]).toEqual([[kept], [fern]])
+    const next = await startOnce(true)
+    expect([next.strays, next.said.filter((line) => line.includes(out.worktree.at) || line.startsWith("Set aside the state")), await owners()]).toEqual([[fern], [], [fern]])
   })
 
   test("a start refused while the roster opens is stamped as far as the Tendies", async () => {
