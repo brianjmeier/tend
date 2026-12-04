@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
-import { fillBoard, gardenFactsOf, gardenLineOf, gardenPathOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
+import { fillBoard, gardenFactsOf, gardenLineOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
 import { homeOf, isListed, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
@@ -134,8 +134,6 @@ export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
   if (tendy === null) return []
   return tendy.parent === null ? [tendy] : [...pathTo(data, tendy.parent), tendy]
 }
-
-export const linesTo = (data: Data, id: TendyId): readonly GardenLine[] => gardenPathOf(data, id)
 
 export const stepInto = (live: Live, line: GardenLine) => live.act({ kind: "open", subject: line.subject })
 

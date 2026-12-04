@@ -121,7 +121,10 @@ export function NamePress({ tendy, name, spot, act, children }: { readonly tendy
   }, [renaming])
   if (!offers.tendTendies) return <span>{children}</span>
   if (renaming !== null) return <NameField tendy={tendy} name={name} renaming={renaming} act={act} onKeyed={(was) => void (keyed.current = was)} />
-  const rename = () => void act({ kind: "rename", tendy, spot })
+  const renamed = (event: MouseEvent) => {
+    stopped(event)
+    void act({ kind: "rename", tendy, spot })
+  }
   const words = `Rename ${name}`
   return (
     <Tip text={withKey(words, printedFor("rename", "none"))}>
@@ -132,14 +135,8 @@ export function NamePress({ tendy, name, spot, act, children }: { readonly tendy
         data-name-in-place={spot}
         className={NAME_PRESS}
         onMouseDown={noWordPicked}
-        onDoubleClick={(event) => {
-          stopped(event)
-          rename()
-        }}
-        onClick={(event) => {
-          stopped(event)
-          rename()
-        }}
+        onDoubleClick={renamed}
+        onClick={renamed}
       >
         {children}
       </button>

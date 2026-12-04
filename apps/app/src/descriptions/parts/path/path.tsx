@@ -1,8 +1,8 @@
 import { Path } from "../../../../../../packages/kit/src/parts/path/path"
-import type { GardenLine } from "../../../../../../packages/view/src/fill"
+import { gardenPathOf, type GardenLine } from "../../../../../../packages/view/src/fill"
 import { cx, Icon } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { linesTo, Reading, stepInto, type Live } from "../../live"
+import { Reading, stepInto, type Live } from "../../live"
 import { drawn } from "../drawing"
 
 const NOT_HERE = "The garden in view is not here."
@@ -10,7 +10,7 @@ const NOT_HERE = "The garden in view is not here."
 const STEP = cx("inline-flex min-w-0 cursor-pointer items-center gap-0.5 rounded-press border-0 bg-transparent px-1 text-left text-ui leading-7 text-muted hover:bg-hover hover:text-ink touch:min-h-11 [overflow-wrap:anywhere]", FOCUS_RING)
 
 const aroundIn = (live: Live): { readonly around: readonly GardenLine[] } | null => {
-  const path = linesTo(live.data, live.here)
+  const path = gardenPathOf(live.data, live.here)
   return path.length === 0 ? null : { around: path.slice(0, -1) }
 }
 

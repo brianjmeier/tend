@@ -627,6 +627,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const pin = pinOf(key)
     if (pin !== null) seat.bring(pin)
   }
+  const panel = (layout: Layout, onClose: () => void) => <CommentPanel layout={layout} board={commentsShown} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onBring={bringPin} onClose={onClose} />
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   return (
@@ -683,12 +684,12 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
-      {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} board={commentsShown} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onBring={bringPin} onClose={() => (docked ? comment(false) : setListed(false))} />}
+      {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => (docked ? comment(false) : setListed(false)))}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
       {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
             <>
               <Dimmed onTap={null} />
-              <CommentPanel layout={panelLayout} board={commentsShown} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onBring={bringPin} onClose={() => setListed(false)} />
+              {panel(panelLayout, () => setListed(false))}
             </>,
             sheet,
           ) : null}

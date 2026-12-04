@@ -7,6 +7,8 @@ import { useCanvasSeat } from "./selection"
 
 const UNREADABLE = "unreadable"
 
+const errorOf = (thrown: unknown): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)))
+
 const valueOf = (value: unknown): string => {
   try {
     return JSON.stringify(value) ?? UNREADABLE
@@ -162,11 +164,11 @@ class CouldNotDraw extends Component<Guarded, Caught> {
   }
 
   static getDerivedStateFromError(error: unknown): Pick<Caught, "error"> {
-    return { error: error instanceof Error ? error : new Error(String(error)) }
+    return { error: errorOf(error) }
   }
 
   override componentDidCatch(error: unknown): void {
-    const caught = error instanceof Error ? error : new Error(String(error))
+    const caught = errorOf(error)
     this.props.troubles.write(`${this.props.name}\n${caught.message}`, lineOf(this.props.name, caught.message, 1), caught)
     this.stopWaiting()
     this.timer = this.props.timers.setTimeout(this.again, waitAfter(this.state.tries))

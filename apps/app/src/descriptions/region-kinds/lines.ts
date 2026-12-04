@@ -7,7 +7,6 @@ export type Fold = "leaf" | "open" | "folded"
 
 export type ListedLine = { readonly row: TendyRowView; readonly depth: number; readonly fold: Fold; readonly hides: readonly TendyRowView[] }
 
-
 export const URGENCY: readonly FaceState[] = ["needs", "working", "idle"]
 
 const under = (rows: readonly TendyRowView[]): readonly TendyRowView[] => rows.flatMap((each) => [each, ...below(each)])
@@ -28,21 +27,23 @@ export const foldOf = (row: TendyRowView, folding: readonly TendyRowView[], { cu
 
 export const leafLine = (row: TendyRowView, depth: number, unseen: readonly TendyRowView[]): ListedLine => ({ row, depth, fold: "leaf", hides: unseen })
 
+const foldedLine = (row: TendyRowView, depth: number, folds: Folds): ListedLine => {
+  const folding = below(row)
+  const fold = foldOf(row, folding, folds)
+  return { row, depth, fold, hides: fold === "folded" ? folding : [] }
+}
+
 export const gardenLines = (rows: readonly TendyRowView[], folds: Folds): readonly ListedLine[] =>
   byPressing(rows).flatMap((row) => {
-    const folding = below(row)
-    const fold = foldOf(row, folding, folds)
-    const line: ListedLine = { row, depth: 0, fold, hides: fold === "folded" ? folding : [] }
-    if (fold !== "open") return [line]
+    const line = foldedLine(row, 0, folds)
+    if (line.fold !== "open") return [line]
     return [line, ...byPressing(row.started).map((started) => leafLine(started, 1, under(started.started)))]
   })
 
 export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
   rows.flatMap((row) => {
-    const folding = below(row)
-    const fold = foldOf(row, folding, folds)
-    const line: ListedLine = { row, depth, fold, hides: fold === "folded" ? folding : [] }
-    return fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds)] : [line]
+    const line = foldedLine(row, depth, folds)
+    return line.fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds)] : [line]
   })
 
 export const startedLines = (rows: readonly TendyRowView[], depth: number): readonly ListedLine[] => rows.flatMap((row) => [leafLine(row, depth, []), ...startedLines(row.started, depth + 1)])
