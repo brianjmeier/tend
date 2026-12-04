@@ -488,7 +488,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return "unknown"
   }
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, fateOf, world.clock, report, diagnostics.log, signal))
-  const showing = shown({ machine, tendies: { root: roster.root, roster: () => diagnostics.held("the roster", roster.roster), lines: roster.lines, data: roster.data, known: roster.known, placed: roster.placed }, far: farListings, elsewhere: farEntries, report })
+  const showing = shown({ machine, tendies: { root: roster.root, roster: () => diagnostics.held("the roster", roster.roster), lines: roster.lines, data: roster.data, known: roster.known, placed: roster.placed, placedOf: roster.placedOf }, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)

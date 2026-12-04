@@ -16,15 +16,18 @@ export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads
 
 export type ShownOptions = {
   readonly machine: MachineId
-  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placed">
+  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placed" | "placedOf">
   readonly far: Listed
   readonly elsewhere: () => readonly RosterEntry[]
   readonly report: Report
 }
 
+export type Standing = { readonly kind: "on"; readonly garden: TendyId } | { readonly kind: "off" }
+
 export type Shown = {
   roster(): Roster
   above(garden: TendyId): readonly TendyId[]
+  gardenOf(tendy: TendyId): Standing
   lines(): readonly TendyLine[]
   data(near: Near): Data
   host(tendy: TendyId): Host
@@ -69,9 +72,14 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
     }
     return chain
   }
+  const gardenOf = (tendy: TendyId): Standing => {
+    const entry = joinedOf(tendies.placed(), far.tendies().map(({ id, parent }) => ({ id, parent }))).find((one) => one.id === tendy)
+    return entry === undefined ? { kind: "off" } : { kind: "on", garden: entry.parent ?? entry.id }
+  }
   return {
     roster,
     above,
+    gardenOf,
     lines: () => joinedOf(tendies.lines(), far.tendies().map(believedLine)),
     data: (near) => {
       const own = tendies.data()

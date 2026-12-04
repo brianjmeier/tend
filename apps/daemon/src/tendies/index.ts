@@ -207,6 +207,7 @@ export type Tendies = {
   state(tendy: TendyId): WorkState
   roster(): Roster
   placed(): readonly Pick<RosterEntry, "id" | "parent">[]
+  placedOf(tendy: TendyId): Placement
   lines(): readonly TendyLine[]
   archived(): readonly ArchivedLine[]
   archivedEntries(): readonly ArchivedEntry[]
@@ -229,6 +230,8 @@ const PERSON_READS: Reader = { kind: "person" }
 const READ_MS = 60_000
 
 const FORK_WAIT_MS = 30_000
+
+export type Placement = { readonly kind: "live"; readonly parent: TendyId | null } | { readonly kind: "none" }
 
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
 
@@ -2436,6 +2439,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     state,
     roster: rosterNow,
     placed: () => alive().map(({ id, parent }) => ({ id, parent })),
+    placedOf: (tendy) => {
+      const kept = find(tendy)
+      return kept === null || kept.kind === "ended" ? { kind: "none" } : { kind: "live", parent: kept.parent }
+    },
     lines: () => alive().map(line),
     archived,
     archivedEntries,
