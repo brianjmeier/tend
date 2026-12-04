@@ -12,6 +12,8 @@ export const filledTextOf = (value: unknown): string | null => (typeof value ===
 
 export const countOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
 
+export const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
+
 export const parsed = (line: string): Fields | null => {
   try {
     const value: unknown = JSON.parse(line)

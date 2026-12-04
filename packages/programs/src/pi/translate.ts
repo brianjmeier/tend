@@ -1,8 +1,8 @@
 import type { Fact, Json } from "../../../protocol/src/index"
-import { amountOf, tokensOf, wholePercent } from "../facts"
-import { countOf, fieldsOf, isFields, listOf, parsed, textOf, type Fields } from "../fields"
+import { costFact, tokensOf, wholePercent } from "../facts"
+import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
-import { WindowName, itemOf, itemRef, providerReason, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { WindowName, itemOf, itemRef, providerReason, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { pairOf, pairsIn, unnumbered } from "../edits"
 
@@ -60,10 +60,7 @@ const message = (said: Fields): readonly ProgramEvent[] => {
   const name = textOf(said.responseId) ?? (at === null ? null : String(at))
   const refusal = said.stopReason === "error" ? refusalOf(textOf(said.errorMessage) ?? "") : null
   const spoken = spokenIn(said, name === null ? null : itemRef(name), words, refusal)
-  const usage = fieldsOf(said.usage)
-  const inputTokens = countOf(usage.input)
-  const outputTokens = countOf(usage.output)
-  const counted: readonly ProgramEvent[] = inputTokens === null || outputTokens === null ? [] : [{ kind: "usage", inputTokens, outputTokens }]
+  const counted = usageIn(fieldsOf(said.usage), "input", "output")
   return [...spoken, ...counted, ...(refusal === null ? [] : [{ kind: "model-refused", refusal } as const])]
 }
 
@@ -163,8 +160,6 @@ const HAND_KEY = "hand"
 
 const MODEL_LISTING_KEY = "tend:model-listing"
 
-const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
-
 type Stats = { readonly tokens: number | null; readonly window: number | null; readonly percent: number | null; readonly cost: number | null; readonly cache: number | null }
 
 const NO_STATS: Stats = { tokens: null, window: null, percent: null, cost: null, cache: null }
@@ -190,7 +185,7 @@ const piFacts = (stats: Stats, pace: number | null, statuses: ReadonlyMap<string
   const context = contextValue(stats)
   return [
     ...(context === null ? [] : [{ id: "context", label: "context", value: context }]),
-    ...(stats.cost === null ? [] : [{ id: "cost", label: "cost", value: `$${amountOf(stats.cost)}` }]),
+    ...(stats.cost === null ? [] : [costFact(stats.cost)]),
     ...(stats.cache === null ? [] : [{ id: "cache", label: "cache", value: `${stats.cache}%` }]),
     ...(pace === null ? [] : [{ id: "outputRate", label: "Pace", value: `${Math.round(pace)} tok/s` }]),
     ...[...statuses].map(([key, value]) => ({ id: key, label: key, value })),

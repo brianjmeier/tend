@@ -2,7 +2,7 @@ import type { At, Fact, FileEdit, Json } from "../../../protocol/src/index"
 import { stampOf } from "../../../world/src/index"
 import { contextFact } from "../facts"
 import { countOf, fieldsOf, parsed, textOf, type Fields } from "../fields"
-import { WindowName, itemRef, providerReason, resumeToken, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import { WindowName, itemRef, providerReason, resumeToken, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { PATCH } from "./hook"
 
@@ -202,10 +202,7 @@ const outputGrew = (params: Fields): readonly ProgramEvent[] => {
 }
 
 const usage = (params: Fields): readonly ProgramEvent[] => {
-  const last = fieldsOf(fieldsOf(params.tokenUsage).last)
-  const inputTokens = countOf(last.inputTokens)
-  const outputTokens = countOf(last.outputTokens)
-  return inputTokens === null || outputTokens === null ? [] : [{ kind: "usage", inputTokens, outputTokens }]
+  return usageIn(fieldsOf(fieldsOf(params.tokenUsage).last), "inputTokens", "outputTokens")
 }
 
 const NOTICES: Readonly<Record<string, (params: Fields, standing: Standing | null) => readonly ProgramEvent[]>> = {

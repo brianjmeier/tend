@@ -1,12 +1,12 @@
 import { tendTool } from "../server"
 import type { At, Fact, Json } from "../../../protocol/src/index"
 import { stampOf } from "../../../world/src/index"
-import { commandsOf, UNSAID } from "../commands"
+import { listedCommands } from "../commands"
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
 import { contextFact, costFact } from "../facts"
-import { countOf, fieldsOf, isFields, listOf, parsed, textOf, type Fields } from "../fields"
+import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
-import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { WindowName, itemOf, itemRef, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 
@@ -26,16 +26,11 @@ const compaction = (frame: Fields): readonly ProgramEvent[] => {
   return []
 }
 
-const listed = (value: unknown): readonly ProgramEvent[] => {
-  const commands = commandsOf(value, UNSAID)
-  return commands === null ? [] : [{ kind: "commands", commands }]
-}
-
 const system = (frame: Fields): readonly ProgramEvent[] => {
   const conversation = textOf(frame.session_id)
-  if (frame.subtype === "commands_changed") return listed(frame.commands)
+  if (frame.subtype === "commands_changed") return listedCommands(frame.commands)
   if (frame.subtype !== "init" || conversation === null) return compaction(frame)
-  return [{ kind: "resumable", token: resumeToken(conversation) }, ...listed(frame.slash_commands)]
+  return [{ kind: "resumable", token: resumeToken(conversation) }, ...listedCommands(frame.slash_commands)]
 }
 
 export const messagesReplayed = (line: string): number => {
@@ -58,7 +53,7 @@ export const commandsAnswer = (line: string): readonly ProgramEvent[] => {
   if (frame === null || frame.type !== "control_response") return []
   const response = fieldsOf(frame.response)
   if (response.request_id !== COMMANDS_REQUEST || response.subtype !== "success") return []
-  return listed(fieldsOf(response.response).commands)
+  return listedCommands(fieldsOf(response.response).commands)
 }
 
 const rejected = (frame: Fields, id: string): boolean =>
@@ -143,11 +138,7 @@ const assistant = (frame: Fields): readonly ProgramEvent[] => {
 }
 
 const result = (frame: Fields): readonly ProgramEvent[] => {
-  const usage = fieldsOf(frame.usage)
-  const inputTokens = countOf(usage.input_tokens)
-  const outputTokens = countOf(usage.output_tokens)
-  const counted: readonly ProgramEvent[] = inputTokens === null || outputTokens === null ? [] : [{ kind: "usage", inputTokens, outputTokens }]
-  return [...counted, { kind: "turn-ended" }]
+  return [...usageIn(fieldsOf(frame.usage), "input_tokens", "output_tokens"), { kind: "turn-ended" }]
 }
 
 export const translate = (line: string): readonly ProgramEvent[] => {
@@ -181,8 +172,6 @@ const UPSTREAM_DOWN = /API Error: 5\d\d\b/
 const LOCAL_ECHO = /^\s*<(command-name|local-command-stdout|local-command-stderr|local-command-caveat)>/
 
 const contextOf = (usage: Fields): number => (countOf(usage.input_tokens) ?? 0) + (countOf(usage.cache_creation_input_tokens) ?? 0) + (countOf(usage.cache_read_input_tokens) ?? 0)
-
-const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
 
 const resetOf = (seconds: number | null): At | null => (seconds === null || Math.abs(seconds) > LATEST_EPOCH_SECONDS ? null : stampOf(seconds * 1000))
 

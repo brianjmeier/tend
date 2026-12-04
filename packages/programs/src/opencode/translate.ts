@@ -1,8 +1,8 @@
 import type { Json } from "../../../protocol/src/index"
-import { commandsOf, UNSAID } from "../commands"
-import { countOf, fieldsOf, isFields, parsed, textOf, type Fields } from "../fields"
+import { listedCommands } from "../commands"
+import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
-import { itemRef, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import { itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 
 export const DECLINED = "Tend's gate declined OpenCode's ask for it"
 
@@ -96,8 +96,6 @@ const toolCallUpdate = (update: Fields): readonly ProgramEvent[] => {
   return [...reopened, ...inputOf(update), ...outputOf(update), ...closed(update, command ?? textOf(update.title) ?? "tool")]
 }
 
-const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
-
 const DOLLARS = "USD"
 
 const used = (update: Fields): readonly ProgramEvent[] => {
@@ -112,11 +110,6 @@ const used = (update: Fields): readonly ProgramEvent[] => {
   return [{ kind: "facts", facts: [contextFact(tokens, size), ...costs] }]
 }
 
-const listed = (value: unknown): readonly ProgramEvent[] => {
-  const commands = commandsOf(value, UNSAID)
-  return commands === null ? [] : [{ kind: "commands", commands }]
-}
-
 const updated = (update: Fields): readonly ProgramEvent[] => {
   const kind = textOf(update.sessionUpdate) ?? ""
   if (kind === "usage_update") return used(update)
@@ -124,16 +117,13 @@ const updated = (update: Fields): readonly ProgramEvent[] => {
   if (words !== null) return chunk(update, words)
   if (kind === "tool_call") return toolCall(update)
   if (kind === "tool_call_update") return toolCallUpdate(update)
-  if (kind === "available_commands_update") return listed(update.availableCommands)
+  if (kind === "available_commands_update") return listedCommands(update.availableCommands)
   return []
 }
 
 const answered = (result: Fields): readonly ProgramEvent[] => {
   if (typeof result.stopReason !== "string") return []
-  const usage = fieldsOf(result.usage)
-  const inputTokens = countOf(usage.inputTokens)
-  const outputTokens = countOf(usage.outputTokens)
-  const used: readonly ProgramEvent[] = inputTokens === null || outputTokens === null ? [] : [{ kind: "usage", inputTokens, outputTokens }]
+  const used = usageIn(fieldsOf(result.usage), "inputTokens", "outputTokens")
   const refused: readonly ProgramEvent[] = result.stopReason === "refusal" ? [{ kind: "model-refused", refusal: { kind: "content-refused" } }] : []
   return [...used, ...refused, { kind: "turn-ended" }]
 }

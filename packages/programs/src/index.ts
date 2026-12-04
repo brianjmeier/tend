@@ -1,5 +1,6 @@
 import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
 import type { KINDS } from "./entries"
+import { countOf, type Fields } from "./fields"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -295,6 +296,12 @@ export type ProgramEvent =
 export const itemOf = (event: ProgramEvent): ItemRef | null => {
   if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "tool-edits" || event.kind === "item-closed") return event.item
   return null
+}
+
+export const usageIn = (usage: Fields, input: string, output: string): readonly ProgramEvent[] => {
+  const inputTokens = countOf(usage[input])
+  const outputTokens = countOf(usage[output])
+  return inputTokens === null || outputTokens === null ? [] : [{ kind: "usage", inputTokens, outputTokens }]
 }
 
 export type Running = {
