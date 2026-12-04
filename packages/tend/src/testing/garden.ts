@@ -134,9 +134,11 @@ import {
   type Gated,
   type GatedCall,
   type MadeBy,
+  type Over,
   type RoleBook,
   type Roster,
   type RosterEntry,
+  type Ruled,
 } from "../ports"
 import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, notHeldWords, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -148,7 +150,7 @@ import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate
 import { describedBy, keptText, pressFoundIn, type Describer, type TendyKept } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
-import { onceOf, startedAgain, type StartedOnce } from "../once"
+import { onceOf, startedAgain, type HandedPart, type StartedOnce } from "../once"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
@@ -349,6 +351,10 @@ const foundIn = (tool: Tool | null, toolkit: ToolkitId): ToolFound | null => (to
 
 type Held = { readonly check: CheckId; readonly call: CallName; readonly tool: Tool; readonly toolkit: ToolkitId; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly machine: MachineId }
 
+
+const partsHanded = (handing: Handing): readonly HandedPart[] => (handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
+
+const handedAtStartBy = (by: Hand, handing: Handing): readonly Handed[] => (by.kind === "tendy" ? partsHanded(handing).map((one) => ({ ...one, by: by.tendy })) : [])
 
 const MICROTASKS = 50
 
@@ -647,7 +653,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const forking = handing !== null && handing.from === "conversation" ? forkedRefusal(input, tend.machine) : null
     if (forking !== null) return forking
     const by = tend.caller.who
-    const handedAtStart = handing === null || by.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: by.tendy }))
+    const handedAtStart = handedAtStartBy(by, handing)
     const briefed = (role: RoleId, brief: string, parent: TendyId): Answer | null => (roles.has(role) ? briefFor(role, brief, parent, handedAtStart) : null)
     const wrong = parentRefusal(tend.caller, input, handing)
     if (wrong !== null) return wrong
@@ -658,17 +664,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const startedWith = (tend: Tend, input: TendyStart, place: Place, handing: Handing): Answer => {
     const { role, name, brief, once, parent } = input
     const by = tend.caller.who
-    const handedAtStart = handing === null || by.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: by.tendy }))
+    const handedAtStart = handedAtStartBy(by, handing)
     const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
-    const asked = onceOf(input, tend.machine, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
+    const asked = onceOf(input, tend.machine, partsHanded(handing))
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined && once !== null) return startedAgain(once, first, asked, !archive.has(first.tendy))
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}: you can start ${oneOf(startable())}`)
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
-    const unfilled = unfilledRefusal(code, roleOf(role), handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
+    const unfilled = unfilledRefusal(code, roleOf(role), partsHanded(handing))
     if (unfilled !== null) return unfilled
     const tidied = name === null ? null : tidiedName(name)
     const misnamed = tidied === null ? null : nameRefused(tidied, "the new Tendy", null)
@@ -894,6 +900,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const release = (held: Held): Promise<Settled> => runToolOutcome(opening(held.caller, held.madeBy, toolkitStore(held.toolkit, held.machine), held.toolkit, held.machine), held.call, held.tool, held.input)
 
+  const heardOver = (over: readonly Over[], gated: GatedCall, machine: MachineId): Promise<Ruled[]> =>
+    hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), one.toolkit, machine))
+
   const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, found: ToolFound, input: Json, machine: MachineId): Promise<Settled> => {
     const check = `check-${mint()}` as CheckId
     const held: Held = { check, call, tool: found.tool, toolkit: found.toolkit, input, caller, madeBy, machine }
@@ -902,7 +911,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const over = supervisorsOver(roster.roster(), supervising(), subject)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: found.tool.onlyReads }, at: at(), madeBy }
-    const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), one.toolkit, machine)))
+    const weighed = weigh(await heardOver(over, gated, machine))
     if (weighed.kind === "refused") {
       refusedAt(gated, weighed.reason)
       return { kind: "answered", answer: refusedBy(weighed.by, call, weighed.reason) }
@@ -923,14 +932,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     ownRepositories.set(garden, repository)
     return done("chosen", repository)
   }
-  const aboveIn = (garden: TendyId): readonly TendyId[] => {
-    const parent = getTendy(roster.roster(), garden)?.parent ?? null
-    return parent === null || parent === garden ? [] : [parent, ...aboveIn(parent)]
-  }
   const worksIn = (garden: TendyId): Works => {
     const own = ownRepository(garden)
     if (own !== null) return { kind: "own", repository: own }
-    const above = [...aboveIn(garden), HOME].map(ownRepository).find((one) => one !== null) ?? null
+    const above = [...gardensAbove(roster.roster(), garden), HOME].map(ownRepository).find((one) => one !== null) ?? null
     return above === null ? { kind: "none" } : { kind: "above", repository: above }
   }
   const repositoryAt = (garden: TendyId): string | null => {
@@ -946,7 +951,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const over = supervisorsOver(roster.roster(), supervising(), tendy)
     const call: GatedCall = { check: `check-${mint()}` as CheckId, caller: tendyCaller(entry), gated, at: at(), madeBy: { kind: "caller" } }
-    const heard = await hear(over, call, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, entry.machine), one.toolkit, entry.machine))
+    const heard = await heardOver(over, call, entry.machine)
     if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
     const weighed = weigh(heard)
     if (weighed.kind === "refused") refusedAt(call, weighed.reason)
