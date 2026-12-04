@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { ProgramName, TendyId, type Json, type ProgramAccounts } from "../../../../packages/protocol/src/index"
+import { ProgramName, TendyId, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type PipedProgram } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
-import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
 import { accounts } from "./accounts"
@@ -144,19 +143,6 @@ describe("a machine's accounts", () => {
     await kept.add(PI, "team")
     await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("seven_day"), resets: null, reason: null })
     expect(rowsOf(await kept.list(), PI)[1]).toEqual({ kind: "tag", name: "team", reset: null, spent: { window: "seven_day", until: null, reason: null } })
-  })
-
-  test("a limit kept with no end before limits had one shows no limit; a spend limit and a sign-out with no end still show", async () => {
-    const { accounts: kept, writer } = await bench(ENTRIES)
-    await kept.add(PI, "two")
-    await kept.add(PI, "four")
-    const noEnd = (credential: Json, window: string): Json => ({ account: { program: PI, credential }, window, until: null, reason: null })
-    await writer.commit(() => new Map([[partKey(["models", "marks"]), [noEnd({ kind: "tag", name: "two" }, "five_hour"), noEnd({ kind: "tag", name: "four" }, "spend_limit"), noEnd({ kind: "own" }, "signed_out")]]]))
-    expect(rowsOf(await kept.list(), PI)).toEqual([
-      { kind: "own", spent: { window: "signed_out", until: null, reason: null } },
-      { kind: "tag", name: "two", reset: null, spent: null },
-      { kind: "tag", name: "four", reset: null, spent: { window: "spend_limit", until: null, reason: null } },
-    ])
   })
 })
 

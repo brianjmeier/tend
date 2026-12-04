@@ -78,7 +78,7 @@ describe("the ledger", () => {
     const signedOut: Mark = { account: claude, window: WindowName.spelled("signed_out"), until: null, end: "known", reason: null }
     const spendLimit: Mark = { ...signedOut, window: WindowName.spelled("spend_limit") }
     const marks = [passed, ahead, fiveHour, weekly, rateLimited, budget, signedOut, spendLimit, { ...passed, account: other }]
-    expect([marks.map(endedBy("answered", claude, NOW)), marks.map(endedBy("signedIn", claude, NOW))]).toEqual([
+    expect([marks.map(endedBy("answered", claude)), marks.map(endedBy("signedIn", claude))]).toEqual([
       [true, true, true, true, true, false, false, false, false],
       [false, false, false, false, false, false, true, false, false],
     ])

@@ -51,7 +51,7 @@ export type Mark = { readonly account: Account; readonly window: WindowName; rea
 
 export type Ledger = { readonly at: At; readonly marks: readonly Mark[] }
 
-type Free = { readonly at: At; readonly end: Ending }
+export type Free = { readonly at: At; readonly end: Ending }
 
 export { stampOf }
 
@@ -71,17 +71,7 @@ export const freeAt = (ledger: Ledger, account: Account): Free | null => {
   return { at: stampOf(Math.max(msOf(ledger.at), last)), end }
 }
 
-export const knownFreeAt = (ledger: Ledger, account: Account): At | null => {
-  const free = freeAt(ledger, account)
-  return free === null || free.end === "guessed" ? null : free.at
-}
-
 export const isFree = (ledger: Ledger, account: Account): boolean => {
-  const free = knownFreeAt(ledger, account)
-  return free !== null && msOf(free) <= msOf(ledger.at)
-}
-
-export const worthATry = (ledger: Ledger, account: Account): boolean => {
   const free = freeAt(ledger, account)
   return free !== null && msOf(free.at) <= msOf(ledger.at)
 }
@@ -126,16 +116,14 @@ const SPEND_LIMIT = WindowName.spelled("spend_limit")
 
 export type Evidence = "signedIn" | "answered"
 
-const DISPROVED_BY_AN_ANSWER: readonly WindowName[] = [WindowName.spelled("five_hour"), WindowName.spelled("seven_day"), RATE_LIMITED]
+const ACCOUNT_WIDE: readonly WindowName[] = [WindowName.spelled("five_hour"), WindowName.spelled("seven_day"), RATE_LIMITED]
 
-export const endedBy = (evidence: Evidence, account: Account, now: At) => (mark: Mark): boolean => {
-  if (!sameAccount(mark.account, account)) return false
-  if (evidence === "signedIn") return mark.window === SIGNED_OUT
-  if (mark.end === "known") return DISPROVED_BY_AN_ANSWER.includes(mark.window)
-  return mark.until !== null && msOf(mark.until) <= msOf(now)
+const ENDS: Readonly<Record<Evidence, (mark: Mark) => boolean>> = {
+  signedIn: (mark) => mark.window === SIGNED_OUT,
+  answered: (mark) => mark.end === "guessed" || ACCOUNT_WIDE.includes(mark.window),
 }
 
-export const stillHolds = (mark: Mark): boolean => mark.until !== null || mark.window === SIGNED_OUT || mark.window === SPEND_LIMIT
+export const endedBy = (evidence: Evidence, account: Account) => (mark: Mark): boolean => sameAccount(mark.account, account) && ENDS[evidence](mark)
 
 export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {
   const nowMs = msOf(now)

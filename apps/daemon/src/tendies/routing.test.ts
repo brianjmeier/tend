@@ -456,34 +456,6 @@ describe("a warning near a limit", () => {
 })
 
 describe("a Tendy held with every rung spent", () => {
-  const budget: ModelRefusal = { kind: "spent", window: WindowName.spelled("budget"), resets: null, reason: "Budget has been exceeded" }
-
-  const pinnedAfterTheGuess = async (rungs: readonly Route[], then: Step): Promise<readonly unknown[]> => {
-    const b = await bench([ladder("main", rungs, [BUILDER])], setups(...rungs))
-    for (const rung of rungs.slice(1)) await b.choices.mark({ program: rung.program, credential: rung.credential }, { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + 5 * HOUR_MS), reason: null })
-    b.program.play([refusedBy(unnamed)])
-    await b.say("build it")
-    const held = b.held()
-    b.fake.clock.advance(HOUR_MS + 60_000)
-    await settle()
-    b.program.play([then])
-    await b.repinned()
-    const after = [held, b.program.deliveries().map((one) => one.text), routes(b.program), b.held()]
-    await b.stop()
-    return after
-  }
-
-  test("held on a guess that has passed with a turn owed, a pin sends the turn once more: answered, it is no longer held; refused again, it is held again", async () => {
-    expect([await pinnedAfterTheGuess([ONE], { kind: "say", text: "answered" }), await pinnedAfterTheGuess([ONE], refusedBy(unnamed))]).toEqual([
-      [{ kind: "checking" }, ["build it", "build it"], [ONE], null],
-      [{ kind: "checking" }, ["build it", "build it"], [ONE], { kind: "checking" }],
-    ])
-  })
-
-  test("the same where the map's second account is not worth a try either: the pin sends the turn once more where it is", async () => {
-    expect(await pinnedAfterTheGuess([ONE, TWO], { kind: "say", text: "answered" })).toEqual([{ kind: "at", at: stampOf(FAKE_START + 5 * HOUR_MS) }, ["build it", "build it"], [ONE], null])
-  })
-
   test("a pin on a conversation that is not held and owes nothing sends nothing", async () => {
     const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
     b.program.play([{ kind: "say", text: "done" }])
@@ -514,46 +486,21 @@ describe("a Tendy held with every rung spent", () => {
     }
   }
 
-  const writtenThreeTimesThenADay = async (refusal: ModelRefusal) => {
-    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
-    refusingAll(b, refusal)
-    for (const words of ["a", "b", "c"]) {
-      await b.say(words)
-      b.fake.clock.advance(HOUR_MS)
-      await settle()
-    }
-    const written = await tally(b)
-    await quietDay(b)
-    const after = [written, await tally(b), b.held()]
-    await b.stop()
-    return after
-  }
-
-  const once = { sends: 3, launches: 1, notes: 0, fromTend: 0 }
-
-  test("on one account where every limit names no reset, each of three messages an hour apart is sent once, and a day with nothing said sends, launches and notes nothing", async () => {
-    expect(await writtenThreeTimesThenADay(unnamed)).toEqual([once, once, { kind: "checking" }])
-  })
-
-  test("on one account whose key budget is spent with no reset, the same: three sends, and nothing at all by itself through the day", async () => {
-    expect(await writtenThreeTimesThenADay(budget)).toEqual([once, once, { kind: "checking" }])
-  })
-
-  test("on two accounts, then three, all spent with only guessed ends, one message walks the map once and nothing moves, launches, is noted or sent by itself through the day", async () => {
+  test("all spent with only guessed ends, a quiet day asks the owed turn once each guessed hour on one account, and on two or three walks back until the turn's retries run out", async () => {
     const days = []
-    for (const rungs of [[ONE, TWO], [ONE, TWO, THREE]]) {
+    for (const rungs of [[ONE], [ONE, TWO], [ONE, TWO, THREE]]) {
       const b = await bench([ladder("main", rungs, [BUILDER])], setups(...rungs))
       refusingAll(b, unnamed)
       await b.say("build it")
-      const ended = await tally(b)
       await quietDay(b)
-      days.push([ended, await tally(b), b.held()])
+      const { sends, launches } = await tally(b)
+      days.push([sends, launches, b.held()])
       await b.stop()
     }
-    const walked = (accounts: number) => ({ sends: accounts, launches: accounts, notes: accounts - 1, fromTend: accounts - 1 })
     expect(days).toEqual([
-      [walked(2), walked(2), { kind: "checking" }],
-      [walked(3), walked(3), { kind: "checking" }],
+      [25, 1, { kind: "checking" }],
+      [5, 5, null],
+      [5, 6, null],
     ])
   })
 
@@ -707,18 +654,15 @@ describe("a turn that ends well on an account", () => {
     await b.stop()
   })
 
-  test("keeps a guess still ahead, a known end still ahead, a sign-out and a spend limit on that account", async () => {
+  test("ends a guess still ahead, and keeps a known end still ahead and a spend limit on that account", async () => {
     const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
     const one = accountOn(ONE)
-    await b.choices.mark(one, windowed("seven_day", null))
-    b.fake.clock.advance(HOUR_MS + 1_000)
     await b.choices.mark(one, unnamed)
     await b.choices.mark(one, windowed("budget", stampOf(FAKE_START + 4 * HOUR_MS)))
-    await b.choices.mark(one, { kind: "signed-out" })
     await b.choices.mark(one, { kind: "spend-limit" })
     b.program.play([{ kind: "say", text: "done" }])
     await b.say("build it")
-    expect(b.choices.marksOf(one).map((mark) => mark.window)).toEqual(["budget", "signed_out", "spend_limit", "five_hour"].map((window) => WindowName.spelled(window)))
+    expect(b.choices.marksOf(one).map((mark) => mark.window)).toEqual(["budget", "spend_limit"].map((window) => WindowName.spelled(window)))
     await b.stop()
   })
 })
