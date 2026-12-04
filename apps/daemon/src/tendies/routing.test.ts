@@ -323,6 +323,31 @@ describe("a move whose launch is refused", () => {
   })
 })
 
+describe("an owed turn and the timer", () => {
+  test("refused on its own account with nothing marked, and its move's launch refused, the owed turn is asked again where it stays, once", async () => {
+    const PI = on(ProgramName.spelled("pi"), "two")
+    const b = await bench([ladder("main", [ONE, PI], [BUILDER])], setups(ONE, PI))
+    b.program.play([refusedBy({ kind: "overloaded" })])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), b.held()]).toEqual([[ONE], ["build it", "build it"], null])
+    await b.stop()
+  })
+
+  test("the timer of a Tendy it holds walks on from the spent account it stands on to the one that freed", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark({ program: TWO.program, credential: TWO.credential }, spent)
+    b.program.play([refusedBy({ ...spent, resets: stampOf(FAKE_START + 5 * HOUR_MS) })])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    const held = b.held()
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    expect([held, routes(b.program), b.held()]).toEqual([{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, [ONE, TWO], null])
+    await b.stop()
+  })
+})
+
 describe("a move to another program", () => {
   test("launches it with no resume, the cut-off words reach it after the history, a note says so, and nothing is marked spent or limited for the move", async () => {
     const PI = on(ProgramName.spelled("pi"), "two")
@@ -598,6 +623,18 @@ describe("a turn that ends well on an account", () => {
     await b.say("build it")
     return b
   }
+
+  test("the timer of a Tendy not held returns it to the first account once that frees, never on to the third, though the account it stands on was spent meanwhile", async () => {
+    const b = await mapped(twoToThreeFirst(itemsOf(ladder("main", [ONE, TWO, THREE], [BUILDER]))), setups(ONE, TWO, THREE))
+    b.program.play([refusedBy(spent)])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    await b.choices.mark(accountOn(TWO), { ...spent, resets: stampOf(FAKE_START + 5 * HOUR_MS) })
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    expect([routes(b.program), b.held()]).toEqual([[ONE, TWO, ONE], null])
+    await b.stop()
+  })
 
   const backToOne = async (b: Bench) => {
     const notes = (await b.rows()).filter((row) => row.kind === "switched")
