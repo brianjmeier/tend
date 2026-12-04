@@ -216,6 +216,11 @@ const guarded = (verdict: Classified, link: string, cwd: string): Classified => 
   return unvouchable(link) ? said("check", UNVOUCHED) : verdict
 }
 
+const throughInner = (ruled: Classified, found: readonly string[], on: Link): Classified => {
+  const within = { ...on, alone: on.alone && found.length === 1 }
+  return found.reduce<Classified>((verdict, link) => stricter(verdict, linkVerdict(link, within)) ?? verdict, ruled)
+}
+
 const linkVerdict = (link: string, on: Link): Classified => {
   const { rules, narrow, granted, cwd, home } = on
   const judged = (tiers: Tiers): Classified | null => stricter(matchOf(tiers, link, cwd, home), matchOf(tiers, unquoted(link), cwd, home))
@@ -224,7 +229,7 @@ const linkVerdict = (link: string, on: Link): Classified => {
   const ruled = readOnly ? said("allow", `${decided(granted.readOnlyGit)}: read-only git`) : (own ?? unmatched)
   const inner = innerOf(link)
   if (inner.kind === "unread") return guarded(ruled.tier === "allow" ? said("check", WRAPPED) : ruled, link, cwd)
-  const withInner = inner.kind === "inner" ? (stricter(ruled, linkVerdict(inner.link, on)) ?? ruled) : ruled
+  const withInner = inner.kind === "inner" ? throughInner(ruled, inner.links, on) : ruled
   return guarded(withInner, link, cwd)
 }
 

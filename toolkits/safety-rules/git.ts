@@ -1,3 +1,5 @@
+import { links, unquoted } from "./shell"
+
 export const wordsOf = (link: string): readonly string[] => {
   const words: string[] = []
   let word = ""
@@ -21,23 +23,79 @@ export const wordsOf = (link: string): readonly string[] => {
   return words
 }
 
-type Wrapper = { readonly flags: readonly string[]; readonly valued: readonly string[]; readonly long: readonly string[]; readonly operands: number; readonly assignments: boolean }
+type Wrapper = {
+  readonly flags: readonly string[]
+  readonly valued: readonly string[]
+  readonly long: readonly string[]
+  readonly operands: number
+  readonly assignments: boolean
+  readonly runs: "words" | "line"
+}
 
+// watch and parallel hand their words to a shell as one line, so a separator quoted on the outer line still separates there.
 const WRAPPERS: Readonly<Record<string, Wrapper>> = {
-  timeout: { flags: ["--preserve-status", "--foreground", "-v", "--verbose"], valued: ["-k", "-s"], long: ["--kill-after=", "--signal="], operands: 1, assignments: false },
-  env: { flags: ["-i", "--ignore-environment", "-"], valued: ["-u"], long: ["--unset="], operands: 0, assignments: true },
-  nice: { flags: [], valued: ["-n"], long: ["--adjustment="], operands: 0, assignments: false },
-  command: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false },
-  nohup: { flags: [], valued: [], long: [], operands: 0, assignments: false },
-  time: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false },
-  stdbuf: { flags: [], valued: ["-i", "-o", "-e"], long: ["--input=", "--output=", "--error="], operands: 0, assignments: false },
+  timeout: { flags: ["--preserve-status", "--foreground", "-v", "--verbose"], valued: ["-k", "-s"], long: ["--kill-after=", "--signal="], operands: 1, assignments: false, runs: "words" },
+  env: { flags: ["-i", "--ignore-environment", "-"], valued: ["-u"], long: ["--unset="], operands: 0, assignments: true, runs: "words" },
+  nice: { flags: [], valued: ["-n"], long: ["--adjustment="], operands: 0, assignments: false, runs: "words" },
+  command: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false, runs: "words" },
+  nohup: { flags: [], valued: [], long: [], operands: 0, assignments: false, runs: "words" },
+  time: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false, runs: "words" },
+  stdbuf: { flags: [], valued: ["-i", "-o", "-e"], long: ["--input=", "--output=", "--error="], operands: 0, assignments: false, runs: "words" },
   xargs: {
     flags: ["-0", "-r", "-t", "-p", "-x", "--null", "--no-run-if-empty", "--verbose", "--interactive", "--exit"],
     valued: ["-n", "-I", "-P", "-L", "-s", "-d", "-E", "-a"],
     long: ["--max-args=", "--max-procs=", "--max-lines=", "--max-chars=", "--delimiter=", "--arg-file=", "--replace=", "--eof="],
     operands: 0,
     assignments: false,
+    runs: "words",
   },
+  setsid: { flags: ["-f", "--fork", "-w", "--wait", "-c", "--ctty"], valued: [], long: [], operands: 0, assignments: false, runs: "words" },
+  ionice: { flags: ["-t", "--ignore"], valued: ["-c", "-n", "-p", "-P", "-u", "--class", "--classdata"], long: ["--class=", "--classdata="], operands: 0, assignments: false, runs: "words" },
+  taskset: { flags: ["-a", "--all-tasks", "-c", "--cpu-list", "-p", "--pid"], valued: [], long: [], operands: 1, assignments: false, runs: "words" },
+  flock: {
+    flags: ["-s", "--shared", "-x", "-e", "--exclusive", "-n", "--nb", "--nonblock", "-u", "--unlock", "-o", "--close", "-F", "--no-fork", "--verbose"],
+    valued: ["-w", "--wait", "--timeout", "-E", "--conflict-exit-code"],
+    long: ["--wait=", "--timeout=", "--conflict-exit-code="],
+    operands: 1,
+    assignments: false,
+    runs: "words",
+  },
+  chrt: {
+    flags: ["-a", "--all-tasks", "-b", "--batch", "-d", "--deadline", "-f", "--fifo", "-i", "--idle", "-m", "--max", "-o", "--other", "-p", "--pid", "-r", "--rr", "-R", "--reset-on-fork", "-v", "--verbose"],
+    valued: ["-T", "--sched-runtime", "-P", "--sched-period", "-D", "--sched-deadline"],
+    long: ["--sched-runtime=", "--sched-period=", "--sched-deadline="],
+    operands: 1,
+    assignments: false,
+    runs: "words",
+  },
+  unbuffer: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false, runs: "words" },
+  caffeinate: { flags: ["-d", "-i", "-m", "-s", "-u"], valued: ["-t", "-w"], long: [], operands: 0, assignments: false, runs: "words" },
+  watch: {
+    flags: ["-b", "--beep", "-c", "--color", "-C", "--no-color", "-d", "--differences", "-e", "--errexit", "-g", "--chgexit", "-p", "--precise", "-r", "--no-rerun", "-t", "--no-title", "-w", "--no-wrap", "-x", "--exec"],
+    valued: ["-n", "--interval", "-q", "--equexit"],
+    long: ["--interval=", "--differences=", "--equexit="],
+    operands: 0,
+    assignments: false,
+    runs: "line",
+  },
+  parallel: {
+    flags: ["-0", "--null", "-k", "--keep-order", "-u", "--ungroup", "--line-buffer", "--group", "--tag", "--bar", "--eta", "--progress", "-v", "--verbose", "--dry-run", "-q", "--quote"],
+    valued: ["-j", "--jobs", "-P", "--max-procs", "-n", "--max-args", "-N", "--delay", "--timeout", "--joblog", "--halt"],
+    long: ["--jobs=", "--max-procs=", "--max-args=", "--delay=", "--timeout=", "--joblog=", "--halt="],
+    operands: 0,
+    assignments: false,
+    runs: "line",
+  },
+}
+
+// find closes a clause at ";", or at "+" only right after "{}"; fd reads bundled short flags and "--exec=", so "-Hx" opens a clause too.
+type Finder = { readonly opens: readonly string[]; readonly batches: boolean; readonly respelled: RegExp }
+
+const NO_OTHER_SPELLING = /(?!)/
+
+const FINDERS: Readonly<Record<string, Finder>> = {
+  find: { opens: ["-exec", "-execdir", "-ok", "-okdir"], batches: true, respelled: NO_OTHER_SPELLING },
+  fd: { opens: ["-x", "--exec", "-X", "--exec-batch"], batches: false, respelled: /^--exec(?:-batch)?=|^-[A-Za-z]*[xX]/ },
 }
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
@@ -56,7 +114,12 @@ const afterWrapper = (words: readonly string[], at: number, wrapper: Wrapper): n
   return next + wrapper.operands
 }
 
-export type Inner = { readonly kind: "none" } | { readonly kind: "inner"; readonly link: string } | { readonly kind: "unread" }
+export type Inner = { readonly kind: "none" } | { readonly kind: "inner"; readonly links: readonly string[] } | { readonly kind: "unread" }
+
+const NONE: Inner = { kind: "none" }
+const UNREAD: Inner = { kind: "unread" }
+
+const innerLinks = (found: readonly string[]): Inner => (found.length === 0 ? NONE : { kind: "inner", links: found })
 
 const commandAt = (words: readonly string[]): number | null => {
   let at = 0
@@ -71,12 +134,39 @@ const commandAt = (words: readonly string[]): number | null => {
   return at
 }
 
+const wrappedOf = (words: readonly string[], plain: readonly string[], at: number, wrapper: Wrapper): Inner => {
+  const after = afterWrapper(plain, at, wrapper)
+  if (after === null) return UNREAD
+  if (after >= words.length) return NONE
+  const rest = words.slice(after).join(" ")
+  return innerLinks(wrapper.runs === "words" ? [rest] : links(unquoted(rest)))
+}
+
+const closesClause = (plain: readonly string[], at: number, finder: Finder): boolean => plain[at] === ";" || (finder.batches && plain[at] === "+" && plain[at - 1] === "{}")
+
+const clausesOf = (words: readonly string[], plain: readonly string[], at: number, finder: Finder): Inner => {
+  const clauses: string[][] = []
+  let open: string[] | null = null
+  for (let next = at + 1; next < words.length; next += 1) {
+    if (open === null && finder.opens.includes(plain[next]!)) open = []
+    else if (open === null && finder.respelled.test(plain[next]!)) return UNREAD
+    else if (open !== null && closesClause(plain, next, finder)) {
+      clauses.push(open)
+      open = null
+    } else if (open !== null) open.push(words[next]!)
+  }
+  return innerLinks([...clauses, ...(open === null ? [] : [open])].filter((clause) => clause.length > 0).map((clause) => clause.join(" ")))
+}
+
 export const innerOf = (link: string): Inner => {
   const words = wordsOf(link)
-  const at = commandAt(words)
-  if (at === null) return { kind: "unread" }
-  if (at === 0 || at >= words.length) return { kind: "none" }
-  return { kind: "inner", link: words.slice(at).join(" ") }
+  const plain = words.map(unquoted)
+  const at = plain.findIndex((word) => !ASSIGNMENT.test(word))
+  if (at < 0) return NONE
+  const program = plain[at]!
+  if (Object.hasOwn(WRAPPERS, program)) return wrappedOf(words, plain, at, WRAPPERS[program]!)
+  if (Object.hasOwn(FINDERS, program)) return clausesOf(words, plain, at, FINDERS[program]!)
+  return at === 0 ? NONE : innerLinks([words.slice(at).join(" ")])
 }
 
 const GIT_DIRECTORY = /(?:^|[\s/=~{,])(?:\.git(?:\/|$|[\s,}])|\.?gitconfig(?:$|[\s,}])|git\/config(?:$|[\s,}]))/i
