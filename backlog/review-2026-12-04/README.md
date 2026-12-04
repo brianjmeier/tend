@@ -42,8 +42,15 @@ the lead judged ([verdict](evidence/debate-verdict.md)).
   answered `pushed` where the daemon refused. A contract case now runs on
   both hosts, and a table test calls every Tendy-only verb as a supervisor,
   a toolkit and the person with a host that throws if reached.
-- Built only if green with no test changing its answer: the tool-run step
-  shared by the daemon and the SDK (see the last section).
+- Built, narrowed as the skeptic conceded: one tool-run step, `settleTool` in
+  `packages/tend/src/run.ts`, for the daemon and the SDK and fake garden:
+  input decoding, the invalid and deadline words, a throw becoming
+  `unreachable`, opening and ending the Tend; and one `heldToolFor` for which
+  tool answers a call. A watch is `unwatched` or `watched` (signal, span,
+  report). Each keeps the microtask timing its side always had: unifying it
+  made two tickets tests answer differently, so it was backed out, under the
+  stop condition the debate set. The whole call pipeline was not merged: its
+  differences (Safety's pending, admission, recording) are deliberate.
 - Tickets: an indexed roster view (REV-01, measure first, FD-R552), the serial
   queue (REV-02), Continue decided once (REV-03), the fake's call
   suggestions (REV-04).
