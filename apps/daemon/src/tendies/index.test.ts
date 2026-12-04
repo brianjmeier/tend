@@ -4738,6 +4738,28 @@ describe("a turn cut off by a restart", () => {
     expect([before, corrected, cut, state, revived, told, twice]).toEqual([["idle", 0], 1, [[tendy, new Date(FAKE_START).toISOString()]], "stoppedByDaemon", { kind: "revived" }, [CONTINUED], 0])
   })
 
+  test("a turn the program began by itself, with no words or letter opening it, is cut when the record is put back from before it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    first.program.play([{ kind: "say", text: "on it" }, { kind: "tell", event: { kind: "turn-ended" } }, { kind: "pause" }, { kind: "tell", event: { kind: "turn-started" } }, { kind: "say", text: "and one more of my own" }, { kind: "agent", name: "helper" }])
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await until(() => first.roster.state(tendy).kind === "idle")
+    const record = recordOf(first, tendy)
+    fake.clock.advance(60_000)
+    first.program.carryOn()
+    await until(() => first.roster.state(tendy).kind === "working")
+    await first.stop()
+    const writer = await stateWriter(fake.world)
+    await writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, record]]))
+    await writer.close()
+    const again = await bench(fake)
+    await again.roster.cutFromConversations()
+    const seen = [again.roster.state(tendy).kind, again.roster.cut().map((one) => one.tendy)]
+    await again.stop()
+    expect(seen).toEqual(["stoppedByDaemon", [tendy]])
+  })
+
   test("a record put back as resting whose conversation shows the person stopped the turn is left alone and hears nothing", async () => {
     const fake = fakeWorld(FAKE_START)
     const { b: first, tendy } = await midTurnOf(fake, OPEN, STILL_RUNNING)
