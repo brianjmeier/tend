@@ -309,7 +309,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     signal.addEventListener("abort", stop, { once: true })
     const late = sleep(world.clock, TOOL_DEADLINE_MS, over.signal).then(
       (): Settled => {
-        const why = `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled`
+        const why = `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled. ${tool.onlyReads ? "It only reads, so calling it again changes nothing." : "It had started and it changes things, so look whether its change was made before calling it again."}`
         report(`${call} ran past its deadline`, new Error(why))
         return unreached(why)
       },
