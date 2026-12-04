@@ -430,6 +430,7 @@ const leavesFor = (reason: "outside-press" | "focus-out", event: Event, from: HT
 export function RoutePicker(props: RoutePickerProps) {
   const opener = useOpener()
   const [from, setFrom] = useState<HTMLElement | null>(null)
+  const [settled, setSettled] = useState(false)
   const anchor = props.anchor
   useLayoutEffect(() => setFrom(anchor.kind === "press" ? anchor.press.current : opener), [])
   useEffect(
@@ -442,6 +443,7 @@ export function RoutePicker(props: RoutePickerProps) {
     <Popover.Root
       open
       modal={false}
+      onOpenChangeComplete={setSettled}
       onOpenChange={(open, change) => {
         if (!open && change.reason === "escape-key") return props.onClose()
         if (!open && (change.reason === "outside-press" || change.reason === "focus-out") && leavesFor(change.reason, change.event, from)) props.onClose()
@@ -460,7 +462,7 @@ export function RoutePicker(props: RoutePickerProps) {
             if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.hasAttribute(FOCUS_GUARD)) props.onClose()
           }}
         >
-          <Picker {...props} />
+          <Picker {...props} settled={settled} />
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
@@ -469,13 +471,27 @@ export function RoutePicker(props: RoutePickerProps) {
 
 const SEARCH_FIRST = ':root:not([data-phone]):not([data-tablet]) input[type="search"]'
 
+const headOver = (row: HTMLElement): number => row.closest("[role=group]")?.querySelector<HTMLElement>("[data-section-head]")?.offsetHeight ?? 0
+
 const intoView = (row: HTMLElement, block: ScrollLogicalPosition): void => {
-  const head = row.closest("[role=group]")?.querySelector<HTMLElement>("[data-section-head]")
-  row.style.scrollMarginTop = `${String(head?.offsetHeight ?? 0)}px`
+  row.style.scrollMarginTop = `${String(headOver(row))}px`
   row.scrollIntoView?.({ block })
 }
 
-function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onModel, onChoose, onSettings }: RoutePickerProps) {
+const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
+  const top = list.getBoundingClientRect().top
+  const cut = [...list.querySelectorAll<HTMLElement>("[role=option]")].find((row) => {
+    const box = row.getBoundingClientRect()
+    return box.top < top + headOver(row) && box.bottom > top + headOver(row)
+  })
+  if (cut === undefined) return
+  const by = cut.getBoundingClientRect().top - (top + headOver(cut))
+  const was = list.scrollTop
+  list.scrollTop = was + by
+  if (ticked.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) list.scrollTop = was
+}
+
+function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, settled }: RoutePickerProps & { readonly settled: boolean }) {
   const pickable = picks.kind === "read" ? picks.pickable : null
   const rail = pickable === null ? [] : railOf(pickable, ladders, chosen)
   const truth = truthOf(pickedOf(chosen), now)
@@ -507,8 +523,10 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
   const lookedAt = item?.key ?? null
   useEffect(() => {
     const ticked = list.current?.querySelector<HTMLElement>("[role=option][data-chosen]") ?? null
-    if (ticked !== null) intoView(ticked, "start")
-  }, [lookedAt])
+    if (ticked === null || list.current === null) return
+    intoView(ticked, "start")
+    onARowsEdge(list.current, ticked)
+  }, [lookedAt, settled])
   useEffect(() => {
     const shown = underId === null ? null : document.getElementById(underId)
     if (shown !== null) intoView(shown, "nearest")
@@ -644,7 +662,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {onAny ? (
-            <label className={cx("flex h-10 flex-none cursor-text items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
+            <label className={cx("flex h-10 flex-none cursor-text phone:h-11 items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
               <Icon name="search" size={14} />
               <input
                 ref={search}
@@ -666,39 +684,41 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
               <SettingsPress onSettings={onSettings} />
             </label>
           ) : null}
-          <div ref={list} data-picker-list="" className="min-h-0 flex-1 overflow-y-auto p-[6px]">
-            {picks.kind === "reading" ? <p className="m-0 px-3 py-2 text-meta text-muted">Reading what may be picked…</p> : null}
-            {picks.kind === "refused" ? (
-              <p role="alert" className="m-0 px-3 py-2 text-meta text-red">
-                {picks.why}
-              </p>
-            ) : null}
-            {pickable !== null && !onAny ? <NoteLine note={{ words: "No program is on for this machine.", tone: "plain" }} /> : null}
-            {!following || pickable === null ? null : <Maps maps={mapsOf(pickable, ladders, chosen, now)} gardenLine={gardenLineOf(pickable, ladders, chosen)} pickable={pickable} onFollow={choose} />}
-            {entry === null || searching ? null : programNotes(entry).map((note) => <NoteLine key={note.words} note={note} />)}
-            {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
-            {listName === "" || (searching && rows.length === 0) ? null : (
-              <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className="flex flex-col">
-                {sections.map((section, place) => {
-                  const drawn = section.rows.map(drawRow)
-                  if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
-                  return (
-                    <div key={section.key} role="group" aria-label={section.label} className="flex flex-col">
-                      <div data-section-head="" className="sticky top-0 z-[1] bg-surface">
-                        {section.program === null || sections[place - 1]?.program?.name === section.program.name ? null : (
-                          <div className={cx(HEAD, "flex items-center gap-2 text-ink")}>
-                            <ProgramMark kind={section.program.kind} size={14} />
-                            <span>{section.program.shown}</span>
-                          </div>
-                        )}
-                        {section.account === null ? null : <div className={HEAD}>{section.account}</div>}
+          <div ref={list} data-picker-list="" className="min-h-0 flex-1 overflow-y-auto">
+            <div className="p-[6px]">
+              {picks.kind === "reading" ? <p className="m-0 px-3 py-2 text-meta text-muted">Reading what may be picked…</p> : null}
+              {picks.kind === "refused" ? (
+                <p role="alert" className="m-0 px-3 py-2 text-meta text-red">
+                  {picks.why}
+                </p>
+              ) : null}
+              {pickable !== null && !onAny ? <NoteLine note={{ words: "No program is on for this machine.", tone: "plain" }} /> : null}
+              {!following || pickable === null ? null : <Maps maps={mapsOf(pickable, ladders, chosen, now)} gardenLine={gardenLineOf(pickable, ladders, chosen)} pickable={pickable} onFollow={choose} />}
+              {entry === null || searching ? null : programNotes(entry).map((note) => <NoteLine key={note.words} note={note} />)}
+              {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
+              {listName === "" || (searching && rows.length === 0) ? null : (
+                <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className="flex flex-col">
+                  {sections.map((section, place) => {
+                    const drawn = section.rows.map(drawRow)
+                    if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
+                    return (
+                      <div key={section.key} role="group" aria-label={section.label} className="flex flex-col">
+                        <div data-section-head="" className="sticky top-0 z-[1] bg-surface">
+                          {section.program === null || sections[place - 1]?.program?.name === section.program.name ? null : (
+                            <div className={cx(HEAD, "flex items-center gap-2 text-ink")}>
+                              <ProgramMark kind={section.program.kind} size={14} />
+                              <span>{section.program.shown}</span>
+                            </div>
+                          )}
+                          {section.account === null ? null : <div className={HEAD}>{section.account}</div>}
+                        </div>
+                        {drawn}
                       </div>
-                      {drawn}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
         {levels.length === 0 || row === null || row.offer === null ? null : (
