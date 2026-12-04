@@ -260,6 +260,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     forget: async (tendy) => choices.forget(tendy),
     elsewhere: () => [],
     endedElsewhere: () => null,
+    unanswered: () => [],
     homeGoes: async () => {},
     worktrees: trees,
     setting: (_garden, id) => (id === REPOSITORY && placed !== null ? { chosen: placed, default: "" } : null),

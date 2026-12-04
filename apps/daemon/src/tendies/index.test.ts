@@ -123,6 +123,7 @@ type Setup = {
   readonly registry: Registry
   readonly elsewhere: readonly RosterEntry[]
   readonly endedElsewhere: ReadonlyMap<TendyId, string>
+  readonly unanswered: () => readonly string[]
   readonly repo: FakeRepo
   readonly chosen: Map<string, Json>
   readonly starts: Map<TendyId, readonly KeptStart[]>
@@ -141,7 +142,7 @@ type Setup = {
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made" }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made" }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -314,6 +315,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
     elsewhere: () => setup.elsewhere,
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
+    unanswered: setup.unanswered,
     homeGoes: async () => {},
     worktrees: trees,
     setting: (garden, id) => {
@@ -509,6 +511,16 @@ describe("the roster", () => {
     expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", "Home already runs on devbox. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines."], [], "devbox"])
     await b.stop()
     await far.stop()
+  })
+
+  test("a new Home is refused while a linked machine has not answered, and started once every one has answered with no Home", async () => {
+    let waiting: readonly string[] = ["the loft"]
+    const b = await rootless(fakeWorld(FAKE_START), { ...OPEN, unanswered: () => waiting })
+    const early = await b.roster.startHome("local", PERSON)
+    waiting = []
+    const later = await b.roster.startHome("local", PERSON)
+    expect([refusalOf(early)[0], later.kind, b.roster.lines().length]).toEqual(["invalid", "done", 1])
+    await b.stop()
   })
 
   test("Home is started by the person alone, and only on the machine the start names", async () => {

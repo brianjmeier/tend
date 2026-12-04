@@ -463,6 +463,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     elsewhere: farEntries,
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
+    unanswered: () => machines.reaches().filter((one) => !farListings.listed(one)),
     homeGoes: async (tendy, to) => {
       const entry = roster.roster().entries.find((one) => one.id === tendy)
       const line = roster.data().tendies.find((one) => one.id === tendy)

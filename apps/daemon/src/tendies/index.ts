@@ -129,6 +129,7 @@ export type TendiesOptions = {
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
+  readonly unanswered: () => readonly string[]
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
   readonly worktrees: Pick<Worktrees, "checkout" | "held" | "release" | "giveUp" | "read" | "unread" | "readers">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
