@@ -1,6 +1,6 @@
 import { list, nullable, struct, text, words, type Json, type View } from "tend"
 
-import { ASK_INSTEAD, POST_ASKS } from "./words"
+import { ASK_INSTEAD, DRAFT_HELD_GROUP, POST_ASKS, POST_DRAFT_ASKS } from "./words"
 
 export const REASONS = ["not shown safe", "critical code", "deploy step first"] as const
 
@@ -40,6 +40,17 @@ export const heldCard = (pull: Pulled, held: Held): View => ({
   ],
 })
 
+export const draftCard = (link: string, why: string, words: string): View => ({
+  kind: "card",
+  items: [
+    { kind: "heading", text: DRAFT_HELD_GROUP, level: 2 },
+    { kind: "heading", text: link, level: 1 },
+    { kind: "row", items: [{ kind: "word", words: why, tone: "amber" }] },
+    { kind: "heading", text: "The review", level: 2 },
+    wordsOf(words),
+  ],
+})
+
 export type Settled = "approved" | "changes asked" | "moved"
 
 const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = { approved: "Approved", "changes asked": "Changes asked", moved: "The held approval is out of date" }
@@ -48,7 +59,9 @@ const settledWords = (what: Settled): string => (what === "moved" ? "New commits
 
 export const CLEARED: View = { kind: "stack", items: [] }
 
-export type HeldStanding = { readonly kind: "held"; readonly hold: Held } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
+export type HeldDraft = { readonly head: string; readonly why: string }
+
+export type HeldStanding = { readonly kind: "held"; readonly hold: Held } | { readonly kind: "drafted"; readonly draft: HeldDraft } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
 
 export type Shown = { readonly number: number; readonly link: string; readonly title: string; readonly author: string }
 
@@ -73,6 +86,7 @@ const rowOf = (pull: Shown, group: string, word: string, press: Json, asks: Json
 const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
   if (standing.kind === "none") return []
   if (standing.kind === "settled") return [rowOf(pull, SETTLED_HEADINGS[standing.what], settledWords(standing.what), null, null, [])]
+  if (standing.kind === "drafted") return [rowOf(pull, DRAFT_HELD_GROUP, standing.draft.why, { label: "Post it", tool: "reviewers.postHeld", input: { pullRequest: pull.link, head: standing.draft.head }, open: [], glyph: "play" }, POST_DRAFT_ASKS, [])]
   const press = { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: pull.link, head: standing.hold.head }, open: [], glyph: "play" }
   return [rowOf(pull, HELD_GROUP, ASK_INSTEAD, press, POST_ASKS, standing.hold.reasons.map(reasonWords))]
 }
@@ -80,6 +94,7 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
 const groupsOf = (standing: HeldStanding): readonly Json[] => {
   if (standing.kind === "held") return [{ name: HELD_GROUP, waits: true }]
   if (standing.kind === "settled") return [{ name: SETTLED_HEADINGS[standing.what], waits: false }]
+  if (standing.kind === "drafted") return [{ name: DRAFT_HELD_GROUP, waits: true }]
   return []
 }
 

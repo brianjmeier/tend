@@ -155,3 +155,71 @@ export const LOOKOUT_ENDS = "the Lookout that watched its pull request ended"
 export const reviewedAbout = (link: string, verdict: string): string => `Reviewed ${link}: ${verdict}`
 
 export const HELD_FOR_THE_PERSON = "approve, held for a person"
+
+const FINDING_SHOWN_AT_MOST = 80
+
+const quoted = (words: string): string => JSON.stringify(words.length > FINDING_SHOWN_AT_MOST ? `${words.slice(0, FINDING_SHOWN_AT_MOST - 1)}…` : words)
+
+const LINES = "The first line of your words names the commit you read, and with approve what you checked; each line after it is one finding, citing the line of the change it is about as path:line"
+
+export const uncitedWords = (finding: string): string => `the finding ${quoted(finding)} cites no path:line, so nothing was posted. ${LINES}.`
+
+export const unchangedPathWords = (finding: string, path: string): string => `the finding ${quoted(finding)} cites ${path}, which this pull request does not change, so nothing was posted. ${LINES}: cite a changed file, or leave the finding out.`
+
+export const unchangedLineWords = (finding: string, path: string, line: number): string =>
+  `the finding ${quoted(finding)} cites line ${line} of ${path}, which no hunk of this pull request's diff shows, so nothing was posted. ${LINES}: cite a line the diff shows, or leave the finding out.`
+
+export const NO_FINDING = `an ask for changes names what must change, and these words name no finding, so nothing was posted. ${LINES}.`
+
+export const CHECKED_FIRST = "Your review is kept, and each finding is checked against the lines it cites before it posts. Nothing more is needed from you now: you are told if it does not post."
+
+export const BEING_CHECKED = "your review of this head is being checked already, so nothing more was kept: it posts once each finding is checked"
+
+export const DRAFT_HELD = "your review of this head is held for the person, so nothing more was kept: the person posts it, or tells you what to change"
+
+export const draftHeldWords = (why: string): string => `Your review is kept for the person and not posted: ${why}. Nothing more is needed from you now.`
+
+export const checkerBrief = (link: string): string => `Check each finding of a review of ${link} before it posts. Read them one at a time with \`pr.unread\`, and judge each with \`pr.judge\`.`
+
+export const NOTHING_TO_CHECK = "no review's findings are handed to you to check"
+
+export const notShownWords = (finding: string, shown: string | null): string => `${quoted(finding)} is not the finding pr.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown}`}: judge only that one, and read the next with pr.unread`
+
+export const ONE_SENTENCE = "a verdict says why in one sentence on one line, of at most 300 characters"
+
+export const CHECKED_ENDS = "every finding it was handed is judged"
+
+export const CHECKING_OVER = "the review whose findings it checked is posted, held or gone"
+
+export const allDroppedLetter = (link: string, reasons: readonly { readonly finding: string; readonly why: string }[]): string =>
+  [
+    `Your request for changes on ${link} was not posted: the lines each finding cites did not bear it out as work for the author.`,
+    ...reasons.map((one) => `- ${one.finding}\n  ${one.why}`),
+    'If nothing must change, post "approve" with `review.post`. If something must, post "ask for changes" again, each finding citing the line that shows it; findings posted again at this head wait for the person.',
+  ].join("\n")
+
+export const notPostedLetter = (link: string, why: string): string => `Your checked review of ${link} was not posted: ${why}.`
+
+export const READER_UNSTARTED = "its findings could not be handed to be checked"
+
+export const unstartedWhy = (why: string): string => `${READER_UNSTARTED}: ${why}`
+
+export const CHECKED_BEFORE = "its findings were checked once at this head already, and were posted again"
+
+export const READER_ENDED = "the Tendy checking its findings ended before it judged them all"
+
+export const READER_REFUSED = "the model checking its findings refused or reached a limit"
+
+export const READER_STOPPED = "the Tendy checking its findings was stopped"
+
+export const READER_IDLE = "the Tendy checking its findings ended its turn without judging them all"
+
+export const notJudgedWithin = (minutes: number): string => `its findings were not all judged within ${minutes} minutes`
+
+export const DRAFT_HELD_GROUP = "Review held for you"
+
+export const POST_DRAFT_ASKS = { question: "Post this review?", says: "It is posted on GitHub under your name, at the commit that was read, with every finding its check did not drop." }
+
+export const NOTHING_DRAFTED = "no review is held for you at that commit of this pull request any more, so nothing was posted"
+
+export const ONLY_THE_PERSON_POSTS = "only the person posts a held review, with its press on the board of the Reviewer that wrote it"

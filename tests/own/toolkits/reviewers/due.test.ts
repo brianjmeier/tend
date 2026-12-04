@@ -4,10 +4,10 @@ import { head, ok } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import type { Json } from "tend"
 
-import { changedLetter, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
+import { CHECKED_MS, changedLetter, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
 import { GROUPS } from "./board"
 import { ASKED_AGAIN_LETTER, conflictLine, failingLine, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
-import { askedAgain, deskRows, startIt, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+import { askedAgain, deskRows, filesAt, judgeAll, startIt, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const lettersTo = (g: Parameters<typeof shownAt>[0], reviewer: string): readonly string[] => g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
 
@@ -142,9 +142,14 @@ describe("a review is posted only while one is still due", () => {
     const { g, as } = await reviewerOn()
     await read(g, as, 1)
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
+    filesAt(g)
+    const asked = await as.call("review.post", { verdict: "ask for changes", words: "abc1234\nsrc/kettle.ts:1 boils dry." })
+    await judgeAll(g, ["needs-change"])
+    shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
     g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
+    await g.advance(CHECKED_MS)
+    await g.acted()
     expect([asked.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["done", ["REQUEST_CHANGES"]] as never)
   })
 

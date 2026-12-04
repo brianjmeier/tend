@@ -1,7 +1,7 @@
 import type { Json } from "tend"
 
 import type { Guard } from "./guardians"
-import { isHeld, reasonWords, type Hold } from "./hold"
+import { isHeld, reasonWords, type HeldDraft, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
 import { askedWords, guardsWords, hereWords, listed, refusedRowWords, STARTS_ON_THE_NEXT_LOOK, wouldGuardWords } from "./words"
 
@@ -11,7 +11,7 @@ type Group = (typeof GROUPS)[keyof typeof GROUPS]
 
 export type Posted = { readonly head: string; readonly verdict: "approve" | "ask for changes"; readonly by: "reviewer" | "person" }
 
-export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null }
+export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null; readonly drafted: HeldDraft | null }
 
 const POSTED_WORDS: Readonly<Record<Posted["verdict"], string>> = { approve: "Approved", "ask for changes": "Changes asked" }
 
@@ -47,6 +47,7 @@ type Placed = { readonly group: Group; readonly word: string | null; readonly to
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
+  if (it.drafted !== null && it.drafted.head === it.facts.head) return { group: GROUPS.held, word: it.drafted.why, tone: "waits", tags: [], pressing: null, opens: it.reading }
   if (isHeld(it.hold) && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
   if (!auto && it.intake.kind === "review" && !it.covered) return { group: GROUPS.notStarted, word: null, tone: "plain", tags: [], pressing: START(it.facts.url), opens: null }
   if (it.reading !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: it.reading }

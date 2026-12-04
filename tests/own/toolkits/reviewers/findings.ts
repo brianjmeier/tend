@@ -22,7 +22,7 @@ const AROUND = 6
 const markOf = (raw: string): Row["mark"] | null => {
   const first = raw.charAt(0)
   if (first === "+" || first === "-" || first === " ") return first
-  return raw === "" ? " " : null
+  return null
 }
 
 const hunkFrom = (header: RegExpExecArray, body: readonly string[]): Hunk => {

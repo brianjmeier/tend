@@ -5,7 +5,7 @@ import type { Json } from "tend"
 import { answer, head, ok, status, TEND } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
-import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { asksForChanges, BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
 describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
@@ -111,11 +111,8 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
   test("the started Reviewer's ask for changes is a request for changes on GitHub, pinned to the commit it read", async () => {
     const { g, as } = await reviewerOn()
     await read(g, as, 1)
-    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
-    expect([asked.kind, reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", head(7, 1), "src/kettle.ts:1 boils dry."]]] as never)
+    const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.")
+    expect([asked.kind, reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", head(7, 1), "abc1234\nsrc/kettle.ts:1 boils dry."]]] as never)
     expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${head(7, 1).slice(0, 7)}\` and asks for changes.`])
   })
 
@@ -149,10 +146,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
   test("a Reviewer started on a new head after the last one ended is briefed with the head of the last review posted", async () => {
     const { g, look, starts, reviewer, as } = await reviewerOn()
     await read(g, as, 1)
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
+    await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.")
     await g.leave(reviewer, { kind: "tendy", tendy: g.home })
     await look([opened(7, 2, KIM)])
     expect(starts().map((one) => one.brief)).toEqual([briefOf(LINK, null, false), briefOf(LINK, head(7, 1), false)])

@@ -9,7 +9,7 @@ import { head, ok, status } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { heldCard } from "./hold"
 import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, NOTHING_HELD, REPOSITORY_MOVED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
-import { COMMENTS, failing, KIM, LINK, LOOKED, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
+import { asksForChanges, COMMENTS, failing, KIM, LINK, LOOKED, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
@@ -103,8 +103,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const { g, as } = await reviewerOn()
     await read(g, as, 1)
     await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
-    posting(g)
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "Say when the backfill runs." })
+    const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 say when the backfill runs.")
     posting(g)
     const approved = await as.call("review.post", { verdict: "approve", words: "The order is written down now." })
     expect([asked.kind, refusal(approved), reviewsSent(g).map(([event]) => event), said(g)]).toEqual(["done", `invalid: ${ALREADY_POSTED}`, ["REQUEST_CHANGES"], []] as never)
@@ -151,8 +150,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("after a kept approval, the Reviewer's ask for changes at the same head posts, drops the hold, and its board settles to Changes asked with no press", async () => {
     const { g, as, reviewer, approved } = await held()
-    posting(g)
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "Cover the one-cent refund with a test first." })
+    const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 cover the one-cent refund with a test first.")
     const rows = await heldRows(g, reviewer)
     expect([approved.kind === "done" ? approved.done : null, asked.kind, reviewsSent(g).map(([event]) => event), rows.map((row) => [row.group, row.word, row.press]), headingsOn(cardOn(g, reviewer))]).toEqual([
       { kept: APPROVAL_KEPT },

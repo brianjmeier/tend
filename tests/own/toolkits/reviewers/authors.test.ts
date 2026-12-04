@@ -5,7 +5,7 @@ import type { Answer, Json } from "tend"
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { RegionId } from "../../../../packages/protocol/src/index"
-import { BOT, COMMENTS, idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { asksForChanges, BOT, COMMENTS, idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 import { briefOf, CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
 
 const BASIL = { __typename: "User", login: "basil" }
@@ -140,10 +140,7 @@ describe("the list of authors who get the closer look", () => {
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
     const approved = await as.call("review.post", { verdict: "approve", words: "Reads well." })
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "Name the ticket." })
+    const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 name the ticket.")
     const card = g.record().draws.filter((one) => one.on === reviewer).at(0)?.view
     const said = g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => (JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body)
     expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("Author on your list")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [commented(heldLine(head(7, 1)))], true] as never)

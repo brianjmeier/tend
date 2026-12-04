@@ -10,7 +10,7 @@ import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
 
 const OLIVE = handFacts({ number: 11, title: "Fold the towels in thirds", url: "https://github.com/fernway/pantry/pull/11", author: person("olive"), head: "a1b2c3d4e5f6" })
 
-const standing = (changes: Partial<Standing>): Standing => ({ facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, posted: null, told: false, hold: null, covered: false, guard: null, ...changes })
+const standing = (changes: Partial<Standing>): Standing => ({ facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, posted: null, told: false, hold: null, covered: false, guard: null, drafted: null, ...changes })
 
 type Row = { readonly id: string; readonly title: string; readonly word: string | null; readonly group: string | null; readonly tags: readonly { readonly word: string }[]; readonly press: { readonly label: string; readonly glyph: string | null } | null; readonly also: Json; readonly opens: string | null; readonly end: string }
 

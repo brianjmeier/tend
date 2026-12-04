@@ -4,6 +4,7 @@ import { actsFor, defineRole, getTendy, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { RegionId, startedBy } from "../../../../packages/protocol/src/index"
+import readerRole from "../../../../roles/reader/index"
 import reviewerRole from "../../../../roles/reviewer/index"
 import github from "../../../../toolkits/github/index"
 import { head, ok, signedIn } from "../../../../toolkits/github/fixtures"
@@ -11,7 +12,7 @@ import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import type { Script } from "../../../../packages/world/src/fake"
-import { COMMENTS, FILES, idOf, KIM, LINK, leadOn, lookerOn, opened, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { asksForChanges, readerStarts, COMMENTS, FILES, idOf, KIM, LINK, leadOn, lookerOn, opened, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, TAKE_MS, WATCH } from "./index"
 import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
@@ -48,7 +49,7 @@ const scripted = (g: Garden, one: Worktree): void => {
 }
 
 const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("reviewers.desk"), reviewerRole, builder, bystander] })
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("reviewers.desk"), reviewerRole, readerRole, builder, bystander] })
   signedIn(g.world.processes, "t0ken")
   g.clone(REPOSITORY)
   g.choose(AUTO_REVIEW, true)
@@ -153,15 +154,13 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     ] as never)
   })
 
-  test("the guardian's Reviewer reads the work, posts its review on GitHub, and keeps a memory of it in its own hand", async () => {
-    const { g, as, reviewer } = await handedOver()
+  test("the guardian's Reviewer reads the work, a reader beside it in the guardian's garden checks its finding, the review posts on GitHub, and a memory of it is kept in the Reviewer's own hand", async () => {
+    const { g, as, reviewer, fern, parentOf } = await handedOver()
     const work = await read(g, as, 1)
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    const posted = await as.call("review.post", { verdict: "ask for changes", words: "abc1234\nsrc/kettle.ts:1 boils dry." })
+    const posted = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.")
     const recalled = await as.call("memory.recall", { about: "", touching: [] })
     const kept = recalled.kind === "done" ? (recalled.done["inFull"] as readonly { readonly about: string; readonly words: string; readonly paths: readonly string[]; readonly by: string }[]) : []
+    expect([readerStarts(g).map((one) => one.by), parentOf(reviewer)]).toEqual([[{ kind: "tendy", tendy: fern }], fern] as never)
     expect([work.kind, refusal(posted), reviewsSent(g)]).toEqual(["done", "done", [["REQUEST_CHANGES", head(7, 1), "abc1234\nsrc/kettle.ts:1 boils dry."]]] as never)
     expect(kept.map((one) => [one.about, one.words, one.paths, one.by])).toEqual([[`Reviewed ${LINK}: ask for changes`, "abc1234\nsrc/kettle.ts:1 boils dry.", ["src/kettle.ts"], getTendy(g.roster.roster(), reviewer as TendyId)!.name]])
   })

@@ -4,12 +4,14 @@ import { defineRole, type Answer, type Json, type Tend, type TendyId } from "ten
 import { garden, type Garden } from "tend/testing"
 
 import { RegionId } from "../../../../packages/protocol/src/index"
+import readerRole from "../../../../roles/reader/index"
 import reviewerRole from "../../../../roles/reviewer/index"
 import github from "../../../../toolkits/github/index"
 import { answer, detailOf, head, listed, ok, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
+import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
-import reviewers, { AUTO_REVIEW, LOOK_MS, WATCH } from "./index"
+import reviewers, { AUTO_REVIEW, CHECKED_MS, LOOK_MS, WATCH } from "./index"
 
 export const LOOKED = 60_000
 
@@ -82,7 +84,7 @@ export const lookerOn = (g: Garden) => {
 }
 
 export const plantedOn = (auto: boolean, board: string) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review], roles: [leadOn(board), reviewerRole] })
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn(board), reviewerRole, readerRole] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", "https://github.com/o/r")
   g.choose(AUTO_REVIEW, auto)
@@ -150,4 +152,50 @@ export const deskRows = async (g: Garden, lead: Tend): Promise<readonly DeskRow[
 export const startIt = async (g: Garden, lead: Tend): Promise<Answer> => {
   await g.advance(LOOKED)
   return g.pressOn(idOf(lead), { region: RegionId.spelled("pulls"), at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
+}
+
+export const KETTLE_FILES = [{ filename: "src/kettle.ts", status: "modified", additions: 1, deletions: 1, changes: 2, patch: "@@ -1 +1 @@\n-cold\n+hot\n" }]
+
+export const filesAt = (g: Garden): void => g.world.http.respond("GET", FILES, ok(KETTLE_FILES))
+
+export const readerStarts = (g: Garden) => g.record().starts.filter((one) => one.role === "reader")
+
+export const lastReader = (g: Garden): TendyId => {
+  const reader = readerStarts(g).at(-1)
+  if (reader === undefined) throw new Error("no reader started")
+  return reader.tendy
+}
+
+// The Reviewer posts words with findings at the head it read: one read of the pull request, one of its files.
+export const drafting = async (g: Garden, as: Tend, verdict: "approve" | "ask for changes", words: string): Promise<Answer> => {
+  shownAt(g, 1, "OPEN")
+  filesAt(g)
+  return as.call("review.post", { verdict, words })
+}
+
+export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<readonly Answer[]> => {
+  const reader = g.tendOf(lastReader(g))
+  const answers: Answer[] = []
+  for (const verdict of verdicts) {
+    const next = await reader.call("pr.unread", {})
+    const id = next.kind === "done" ? ((next.done["finding"] as { readonly id: string } | null)?.id ?? "none") : "none"
+    answers.push(await reader.call("pr.judge", { finding: id, verdict, why: `It is ${verdict}.` }))
+  }
+  return answers
+}
+
+// The Reviewer's own listener posts what was kept: the pull request is read twice and the review is posted.
+export const checkedPosts = async (g: Garden): Promise<void> => {
+  shownAt(g, 1, "OPEN")
+  shownAt(g, 1, "OPEN")
+  g.world.http.respond("POST", REVIEWS, ok({ id: 42, html_url: `${LINK}#pullrequestreview-42` }))
+  await g.advance(CHECKED_MS)
+  await g.acted()
+}
+
+export const asksForChanges = async (g: Garden, as: Tend, words: string): Promise<Answer> => {
+  const asked = await drafting(g, as, "ask for changes", words)
+  await judgeAll(g, words.split("\n").slice(1).map(() => "needs-change"))
+  await checkedPosts(g)
+  return asked
 }
