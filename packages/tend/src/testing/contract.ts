@@ -4744,5 +4744,29 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
         done("pushed", `refs/heads/${again}`),
       ])
     })
+
+    test("after two commits on its own branch, a push to a branch it does not hold is refused in words that name push.stand; push.stand takes both commits along and push.push sends them", async () => {
+      const b = await make([push], [builder])
+      const fern = await b.stand("builder", SHED)
+      const on = async (): Promise<string> => {
+        const here = await fern.worktree()
+        return here.kind === "worktree" ? here.branch : here.why
+      }
+      const own = await on()
+      await b.commit(fern)
+      await b.commit(fern)
+      const elsewhere = await fern.call("push.push", { branch: LAMP })
+      const stood = await fern.call("push.stand", { branch: LAMP })
+      const pushed = await fern.call("push.push", { branch: LAMP })
+      const back = await fern.call("push.stand", { branch: own })
+      const carried = await fern.call("push.stand", { branch: LAMP })
+      expect([elsewhere, stood, pushed, back, carried]).toEqual([
+        refused("denied", `this worktree may push only refs/heads/${own}, the branch it holds, not refs/heads/${LAMP}: put the worktree on that branch with push.stand first, then push again`),
+        done("on", LAMP),
+        done("pushed", `refs/heads/${LAMP}`),
+        done("on", own),
+        done("on", LAMP),
+      ])
+    })
   })
 }
