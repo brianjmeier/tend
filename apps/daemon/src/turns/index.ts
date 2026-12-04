@@ -333,6 +333,7 @@ type Parts = {
   readonly end: Ender
   readonly report: Report
   readonly names: () => RouteNames
+  readonly timed: Diagnostics["held"]
 }
 
 const STEERING: SayWaits = { kind: "steering" }
@@ -376,7 +377,7 @@ export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (pro
 
 export const routeWords = (route: Route, names: RouteNames): string => `${names.program(route.program)} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${names.model(route.program, route.model)})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -1082,7 +1083,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   const listening = async (): Promise<void> => {
     for await (const event of running.events()) {
       if (rested || life.aborted) return
-      await job(() => read(event)).catch(noted)
+      await job(() => timed("a program's events", () => read(event))).catch(noted)
     }
     if (!gone) await job(() => read({ kind: "exited", code: null })).catch(noted)
   }
@@ -1327,7 +1328,7 @@ export const conversations = (
   end: Ender,
   report: Report,
   names: (tendy: TendyId) => RouteNames,
-  held: Diagnostics["held"],
+  timed: Diagnostics["held"],
 ): Conversations => {
   const listeners = new Set<Listener>()
   const owners = new Map<TendyId, Owner>()
@@ -1457,7 +1458,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy) })
+      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
       owner.current = made
       return made.conversation
     },
