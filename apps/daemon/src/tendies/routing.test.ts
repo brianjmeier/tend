@@ -3,12 +3,12 @@ import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { attached } from "../attached/index"
 
 import { ModelId, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
-import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
+import { fakeAdapters, fakeEntry, fakeProgram, fakeTurnEvents, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
-import { runs, type Runs } from "../runs/index"
+import { runs, type RunRecord, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
 import { CLOSES, HANDOFF_ASKED, NO_HANDOFF_WRITTEN, OPENS } from "../turns/hand-off"
@@ -713,6 +713,26 @@ describe("a refusal is charged to the account that gave it", () => {
     expect([marked(b), routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[1, 0, 0, 0], [ONE, TWO], TWO])
     expect(moves).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."])
     expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "and on", ended: { kind: "whole" } })
+    await b.stop()
+  })
+
+  test("a refusal from the account it left, read once the next account's run is live, marks the account it left and not the live one", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    const turns = fakeTurnEvents()
+    const first = b.ran.live(TENDY)!
+    let live: RunRecord = first
+    const life = new AbortController()
+    const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
+    const following = routed.follow(life.signal)
+    turns.send(TENDY, { kind: "started" })
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    await settle()
+    live = { ...first, plan: { ...first.plan, route: TWO } }
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    await settle()
+    expect([marked(b), turns.switches().map((one) => one.route)]).toEqual([[1, 0, 0, 0], [TWO]])
+    life.abort()
+    await following
     await b.stop()
   })
 })
