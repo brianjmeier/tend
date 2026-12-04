@@ -716,3 +716,36 @@ describe("a refusal is charged to the account that gave it", () => {
     await b.stop()
   })
 })
+
+describe("a person's pick of a marked account is tried", () => {
+  const limited: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: null }
+  const pickTwo = { program: STAND_IN, credential: { kind: "home" as const, name: CredentialName.spelled("two") }, model: null, effort: null }
+
+  const pickedOnMarked = async (): Promise<Bench> => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark({ program: TWO.program, credential: TWO.credential }, limited)
+    b.program.play([{ kind: "say", text: "on one" }])
+    await b.say("build it")
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: pickTwo }, PERSON)
+    await b.repinned()
+    return b
+  }
+
+  test("the Tendy moves to the picked account for its next turn, though that account is marked, and says its pin moved it", async () => {
+    const b = await pickedOnMarked()
+    b.program.play([{ kind: "say", text: "on two" }])
+    await b.say("and the tests")
+    expect([routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[ONE, TWO], TWO])
+    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: its pin changed."])
+    expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "on two", ended: { kind: "whole" } })
+    await b.stop()
+  })
+
+  test("refused there, it stops at the picked account's limit and holds until it frees, and never falls back", async () => {
+    const b = await pickedOnMarked()
+    b.program.play([refusedBy(limited)])
+    await b.say("and the tests")
+    expect([routes(b.program), b.held()]).toEqual([[ONE, TWO], { kind: "at", at: stampOf(FAKE_START + HOUR_MS) }])
+    await b.stop()
+  })
+})
