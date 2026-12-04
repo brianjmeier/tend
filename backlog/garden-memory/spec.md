@@ -75,9 +75,12 @@ draft went to an advocate and a skeptic, each reading the tree and
 
 ## What the Reviewers garden becomes
 
-`tests/own/toolkits/reviewers`, his set-up, rewritten in place (two watchers
+`tests/own/toolkits/reviewers`, his set-up, rewritten in place (two Lookouts
 on one repository would review twice, and its holds, authors and Auto Review
-stay). It watches; it does not have to review.
+stay). The Tendy that heads the garden is its Lookout, after his ruling on
+MEM-02 ([tandem verdict](tandem-verdict.md)): it watches; it does not have
+to review. The toolkit keeps the name Reviewers, its setting ids and its
+store keys.
 
 - Before it starts a review, code picks a guardian: a Tendy whose worktree
   on the same repository changes the pull request's files, ranked by shared
@@ -88,11 +91,26 @@ stay). It watches; it does not have to review.
 - With hand, the guardian's own listener `take` (Reviewers carried on its
   role) starts the Reviewer inside the guardian's garden, holding the same
   part, so posting stays gated and the holds apply. No agent is woken.
-- With no guardian, or one that does not take it, the watcher takes it
+- With no guardian, or one that does not take it, the Lookout takes it
   itself: a Reviewer inside its own garden, as before.
-- A posted review is kept as the Reviewer's memory, and rises into the
-  guardian's or the watcher's garden when the Reviewer ends: the history the
-  next pick reads.
+- The Reviewer drafts; code and a reader check each finding; only kept
+  findings post. `review.post` refuses a finding that cites no `path:line`
+  of a changed hunk, in that call. An approval with no findings posts at
+  once. Any other review is kept as a draft, and whoever handed the
+  Reviewer its part, the Lookout or a guardian, starts the stock `reader`
+  role beside it, once per head and round, holding the part
+  `reviewers.checker`: it fills `pr.unread` with one finding and the lines it
+  cites, cut from the diff by code, and `pr.judge` with `pr`'s verdicts
+  (`needs-change` and `needs-answer` keep, `nothing` drops). After the last
+  judgment the kept findings post under the Reviewer's verdict, through the
+  same holds and Auto Review. An ask for changes with every finding dropped
+  posts nothing, and the Reviewer gets one letter with the reasons.
+- A reader that ends, is refused, or is silent for fifteen minutes leaves
+  the draft held for the person, with why on the board; it is never posted
+  unchecked and never becomes an approval.
+- A posted review is kept as the Reviewer's memory, only what was posted,
+  and rises into the guardian's or the Lookout's garden when the Reviewer
+  ends: the history the next pick reads.
 
 ## Tickets
 
