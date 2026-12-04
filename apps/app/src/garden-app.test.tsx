@@ -1426,7 +1426,21 @@ describe("the garden shell on the daemon's data", () => {
       const shed = linkOf("the shed", DOWN, { kind: "failed", why: "the ssh host the shed did not answer" })
       mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([shed]) } })
       const row = await waitFor(() => document.querySelector<HTMLElement>('[data-out-row="the shed"]') ?? Promise.reject(new Error("no row for the shed")))
-      expect(within(row).queryByRole("button", { name: "Try again" })?.textContent ?? null).toBe("Try again")
+      expect([row.dataset.stage, within(row).queryByRole("button", { name: "Try again" }) !== null]).toEqual(["failed", true])
+    })
+
+    test("the out screen reads the links again only while a row is connecting or failed", async () => {
+      const readsOver = async (link: unknown, stage: string): Promise<number> => {
+        const { client, ticks } = mounted({ stream: [awayTo(LOFT_EMPTY, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([link]) } })
+        await waitFor(async () => expect((await outSeen()).rows).toEqual([["the loft", stage]]))
+        await act(async () => ticks.tick(LINKS_EVERY_MS))
+        await act(async () => ticks.tick(LINKS_EVERY_MS))
+        const reads = inputsOf(client.calls, "machines.links").length
+        cleanup()
+        return reads
+      }
+      const reads = [await readsOver(linkOf("the loft", { kind: "connected" }, { kind: "steady" }), "connected"), await readsOver(linkOf("the loft", DOWN, { kind: "starting" }), "connecting"), await readsOver(linkOf("the loft", DOWN, { kind: "failed", why: "the disk is full" }), "failed")]
+      expect(reads).toEqual([1, 3, 3])
     })
 
     test("Machine settings opens the machines with no Home and no tabs, and Back comes back to the screen", async () => {
