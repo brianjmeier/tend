@@ -1409,6 +1409,21 @@ describe("what waits queued is on the line", () => {
 })
 
 describe("a queued letter", () => {
+  test("kept across a restart, is handed to the next run once, and a second restart hands it to none", async () => {
+    const { b, conversation } = await busy(NONE)
+    const queued = await conversation.deliver(letter("the shelf is ready", "mail-1"))
+    const handed = async (): Promise<number> => {
+      const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+      const { running } = await launched(program)
+      const next = b.again().open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
+      await settle()
+      await next.carry()
+      await settle()
+      return modes(program).filter(([, text]) => String(text).includes("the shelf is ready")).length
+    }
+    expect([queued.kind, await handed(), await handed()]).toEqual(["queued", 1, 0])
+  })
+
   test("is on the line with who it is from and its own words, beside the person's, and a letter is not taken back", async () => {
     const { b, conversation } = await busy(NONE)
     const stop = new AbortController()
