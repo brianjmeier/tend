@@ -15,6 +15,8 @@ export const FAR_HOME = "tendies.takeHome"
 
 export const FAR_HOME_BACK = "tendies.callBackHome"
 
+export const FAR_HOME_COPY = "tendies.keepHome"
+
 export const MOVE_AGAIN_MS = 60_000
 
 export const ASK_DEADLINE_MS = 15_000

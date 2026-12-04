@@ -68,7 +68,8 @@ import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
+import { type Copy } from "./tendies/home-copy"
+import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
 import { SETTINGS_PROVIDED } from "./settings/test-support/provided"
 
 
@@ -2947,6 +2948,7 @@ type Severable = Pair & {
   callBacksOutHeld(): number
   refuseCallBacksOut(on: boolean): void
   heard(): readonly string[]
+  sent(): readonly string[]
   restartHome(): Promise<Daemon>
   restartFar(): Promise<Daemon>
 }
@@ -3000,7 +3002,7 @@ const TAKE_ASKED = `"procedure":"${FAR_HOME}"`
 
 const REFUSED_CALL_BACK = `"procedure":"${FAR_HOME_BACK}Unknown"`
 
-const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, string])[], refusing: () => boolean, heard: string[]): Channel => {
+const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, string])[], refusing: () => boolean, heard: string[], told: string[]): Channel => {
   const decoder = new TextDecoder()
   let partial = ""
   const incoming = channel.incoming.pipeThrough(
@@ -3016,6 +3018,7 @@ const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, str
   )
   const send = (bytes: Uint8Array): ReturnType<Channel["outgoing"]["send"]> => {
     const line = new TextDecoder().decode(bytes)
+    told.push(line)
     const holding = held.find(([one, asked]) => one.held && line.includes(asked))?.[0]
     const sent = refusing() ? new TextEncoder().encode(line.replaceAll(CALL_BACK_ASKED, REFUSED_CALL_BACK)) : bytes
     if (holding === undefined) return channel.outgoing.send(sent)
@@ -3065,6 +3068,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
   const listingsOut = listingsHeld()
   let refusingCallBacks = false
   const heard: string[] = []
+  const sent: string[] = []
   const clock = restingLeaps()
   const linkSockets = clock.world(realWorld()).sockets
   const lanes = new Set<Channel>()
@@ -3087,7 +3091,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       const opened = await socketPipe(installUnder(farUnder).linkSocket, linkSockets).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED]], () => refusingCallBacks, heard) }
+      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED]], () => refusingCallBacks, heard, sent) }
     }),
     run: clock.counted("devbox started", async (...[, script]: Parameters<Pipe["run"]>): ReturnType<Pipe["run"]> => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -3176,6 +3180,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       refusingCallBacks = on
     },
     heard: () => heard,
+    sent: () => sent,
     restartHome: async () => {
       await home.stop()
       home = await socketOf(await composedWith(code, build, repoOf, told, homeUnder, reports, clock), homeUnder)
@@ -5751,6 +5756,41 @@ export default defineToolkit({
     await pair.stopFar()
     const there = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
     expect([placed.homesAway, data.homesAway, placed.machines[0], data.machines[0]]).toEqual([there, there, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" } }, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" } }] as never)
+  })
+
+  const keptCopyOn = async (daemon: Daemon): Promise<Copy | null> => {
+    const at = join(daemon.under, "state", "home-copy.json")
+    return existsSync(at) ? (JSON.parse(await readFile(at, "utf8")) as Copy) : null
+  }
+
+  const sentOf = (pair: Severable, procedure: string): number => pair.sent().filter((line) => line.includes(`"procedure":"${procedure}"`)).length
+
+  const cycled = async (pair: Severable): Promise<void> => {
+    const hellos = sentOf(pair, FAR_HOME_BACK)
+    pair.clock.leap(MOVE_AGAIN_MS)
+    await until(async () => sentOf(pair, FAR_HOME_BACK), (seen) => seen > hellos)
+  }
+
+  test("Home's machine keeps a copy of Home, its board and its gardens directly under it on devbox, sends a change within one cycle, and sends nothing while Home is quiet", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    const garden = await startOn(pair.home, root, "devbox", "yolo")
+    await homeIdle(pair.home, root)
+    await cycled(pair)
+    const first = await until(() => keptCopyOn(pair.far()), (copy) => copy?.gardens.some((one) => one.id === garden) === true)
+    const sentFirst = sentOf(pair, FAR_HOME_COPY)
+    await cycled(pair)
+    await cycled(pair)
+    const quiet = sentOf(pair, FAR_HOME_COPY) - sentFirst
+    await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
+    await cycled(pair)
+    const changed = await until(() => keptCopyOn(pair.far()), (copy) => copy?.revision !== first?.revision)
+    const board = (copy: Copy | null): Json | null => copy?.home.parts.find((part) => part.key === `boards/${root}`)?.value ?? null
+    const gardenLine = (await linesOf(pair.home)).find((one) => one.id === garden)!
+    const record = first?.home.record ?? null
+    await pair.stop()
+    expect([first?.home.from, isRecord(record) ? record.id : null, first?.gardens]).toEqual(["local", root, [{ id: garden, name: gardenLine.name, role: gardenLine.role, machine: "devbox" }]])
+    expect([quiet, sentOf(pair, FAR_HOME_COPY) - sentFirst, board(changed) !== null, JSON.stringify(board(changed)) !== JSON.stringify(board(first))]).toEqual([0, 1, true, true])
   })
 
   const refusalOfBody = (body: Json): readonly [string, string] => {
@@ -12140,7 +12180,7 @@ const linkedThree = async (code: string, build: (under: string) => Build): Promi
     hand: async () => ({ kind: "unreachable" }),
     open: async (machine, lane, signal) => {
       const opened = await socketPipe(installUnder(underOf(machine)).linkSocket, realWorld().sockets).open(machine, lane, signal)
-      return opened.kind === "opened" ? { kind: "opened", channel: heldOutIn(listingHeldIn(listingHeldIn(quietWhileStalled(machine, opened.channel), holding, LISTING_ASKED), heldOn(callBacks, machine), CALL_BACK_ASKED), [[heldOn(listingsOut, machine), LISTING_ASKED]], () => false, []) } : opened
+      return opened.kind === "opened" ? { kind: "opened", channel: heldOutIn(listingHeldIn(listingHeldIn(quietWhileStalled(machine, opened.channel), holding, LISTING_ASKED), heldOn(callBacks, machine), CALL_BACK_ASKED), [[heldOn(listingsOut, machine), LISTING_ASKED]], () => false, [], []) } : opened
     },
     run: async (machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
