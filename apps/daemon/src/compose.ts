@@ -87,6 +87,7 @@ import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
+import { homeCopy } from "./tendies/home-copy"
 import { FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -575,7 +576,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const asks = askOpening.asks
   asking = asks
   homeGate = homeWritesGate(roster, machine)
-  const moves = homeMoves({ machine, roster, writer, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
+  const copy = homeCopy({ machine, roster, writer, asks: () => asking, files: world.files, conversations: `${under}/conversations`, secrets: () => settings.secretsGiven() })
+  const moves = homeMoves({ machine, roster, copy, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
     world,

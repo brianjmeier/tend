@@ -4,7 +4,8 @@ import { DIALING_MACHINE, TendyId, type Json } from "../../../../packages/protoc
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { partKey } from "../runtime/stores"
 import { openWriter, type PartKey } from "../state/index"
-import { crossesHome, homeGated, homeOlderWords, homeRefusedThereWords, homeStoppedThereWords, homeUnansweredWords, homeUnlinkedWords, homeUnreadWords, homeUntakenWords, homeWaitsWords, leaveUnansweredWords, leftUnheldWords, secretsAgainWords, stopUnansweredWords, unlinkMovingWords } from "./home-move"
+import { crossesHome } from "./home-copy"
+import { homeGated, homeOlderWords, homeRefusedThereWords, homeStoppedThereWords, homeUnansweredWords, homeUnlinkedWords, homeUnreadWords, homeUntakenWords, homeWaitsWords, leaveUnansweredWords, leftUnheldWords, secretsAgainWords, stopUnansweredWords, unlinkMovingWords } from "./home-move"
 import { homeAlreadyMovingWords, homeArrivingWords, homeMovingWords, homeRunsWords, homeThereWords, homeWritesWaitWords } from "./index"
 
 type Said = (...said: readonly string[]) => string

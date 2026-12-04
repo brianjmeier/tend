@@ -1,12 +1,13 @@
-import { closest, decodeWith, placeWordsOf, isRecord, json, list, SettingId, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, type Files, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
-import { HOME_PART, type SecretGiven } from "../settings/index"
+import type { SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import { crossesHome, sentCodec, type HomeCopy, type SentFile, type SentPart } from "./home-copy"
 import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
@@ -46,31 +47,16 @@ const messageCodec = union<Message>({ take: { home: TendyId, generation: whole }
 
 const callBackCodec = struct<CallBack>({ from: text, message: messageCodec })
 
-type SentPart = { readonly key: string; readonly value: Json }
-
-type SentFile = { readonly path: string; readonly bytes: string }
-
-type Sent = { readonly record: Json; readonly from: string; readonly generation: number; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
-
 type Took = { readonly kind: "taken"; readonly about: About; readonly missing: readonly string[] } | { readonly kind: "refused"; readonly about: About; readonly why: TakeRefusal }
-
-const sentCodec = struct<Sent>({
-  record: json,
-  from: text,
-  generation: whole,
-  parts: list(struct<SentPart>({ key: text, value: json })),
-  files: list(struct<SentFile>({ path: text, bytes: text })),
-  secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
-})
 
 const tookCodec = union<Took>({ taken: { about: aboutCodec, missing: list(text) }, refused: { about: aboutCodec, why: words<TakeRefusal>(["another", "unread", "turn", "behind"]) } })
 
 export type HomeMoveOptions = {
   readonly machine: MachineId
   readonly roster: Pick<Tendies, "homeMoving" | "homeStill" | "homeStep" | "homeOn" | "root">
-  readonly writer: Writer
-  readonly asks: () => Pick<Asks, "keysOf" | "took" | "gave"> | null
-  readonly files: Pick<Files, "list" | "kind" | "read" | "writePrivate" | "createDirAll" | "remove">
+  readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf">
+  readonly asks: () => Pick<Asks, "took" | "gave"> | null
+  readonly files: Pick<Files, "list" | "kind" | "writePrivate" | "createDirAll" | "remove">
   readonly conversations: string
   readonly link: (machine: MachineId) => Link | null
   readonly linked: () => readonly MachineId[]
@@ -128,12 +114,6 @@ export const homeRefusedThereWords = (to: string, why: TakeRefusal): string => {
 
 const unservedBy = (name: string, why: string): boolean => why.startsWith(`${unservedWords(name)}:`)
 
-export const crossesHome = (tendy: TendyId, key: string, value: Json | null): boolean => {
-  if (key === HOME_PART) return true
-  if (key.startsWith("asks/")) return isRecord(value) && isRecord(value.ask) && value.ask.from === tendy
-  return key.split("/").includes(tendy) && !key.startsWith("roster/") && !key.startsWith("models/tendies/") && !key.startsWith("moved/")
-}
-
 export const homeRunsElsewhereWords = (on: string): string => `Home runs on ${placeWordsOf(on)}, so nothing of it is written here.`
 
 export const homeWritesGate = (roster: Pick<Tendies, "root" | "homeOn" | "homeStill">, machine: string) => (key: PartKey, value: Json | null, was: Json | null): string | null => {
@@ -156,40 +136,14 @@ export const homeGated = (writer: Writer, refusal: (key: PartKey, value: Json | 
 })
 
 export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
-  const { machine, roster, writer, files, conversations, report } = options
+  const { machine, roster, files, conversations, copy, report } = options
+  const { keysOf } = copy
   let chain: Promise<unknown> = Promise.resolve()
 
   const serial = <T,>(work: () => Promise<T>): Promise<T> => {
     const next = chain.then(work)
     chain = next.catch(() => undefined)
     return next
-  }
-
-  const keysOf = (tendy: TendyId): readonly PartKey[] => {
-    const doc = writer.doc()
-    const own = doc.keys().filter((key) => key !== HOME_PART && crossesHome(tendy, key, doc.part(key)))
-    const home = doc.part(HOME_PART) === null ? [] : [HOME_PART]
-    return [...new Set([...own, ...home, ...(options.asks()?.keysOf(tendy) ?? [])])]
-  }
-
-  const filesUnder = async (folder: string, at: string): Promise<readonly SentFile[]> => {
-    const kind = await files.kind(at)
-    if (kind.kind === "file") return [{ path: at.slice(folder.length + 1), bytes: Buffer.from(await files.read(at)).toString("base64") }]
-    if (kind.kind !== "folder") return []
-    return (await Promise.all((await files.list(at)).map((path) => filesUnder(folder, path)))).flat()
-  }
-
-  const sentOf = async (generation: number): Promise<Sent | null> => {
-    const moving = roster.homeMoving()
-    if (moving === null || moving.generation !== generation) return null
-    const doc = writer.doc()
-    const parts = moving.keys.flatMap((key) => {
-      const parsed = parsePartKey(key)
-      const value = typeof parsed === "string" ? doc.part(parsed) : null
-      return value === null ? [] : [{ key, value }]
-    })
-    const folder = `${conversations}/${moving.tendy}`
-    return { record: moving.record, from: machine, generation, parts, files: await filesUnder(folder, folder), secrets: options.secrets() }
   }
 
   const deadline = (ms: number, signal: AbortSignal): { readonly signal: AbortSignal; readonly done: () => void } => {
@@ -228,7 +182,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   }
 
   const sentTake = async (link: Link, to: string, generation: number, signal: AbortSignal): Promise<Heard> => {
-    const payload = await sentOf(generation).catch((error: unknown) => {
+    const payload = await copy.payloadOf(generation).catch((error: unknown) => {
       report(`reading Home to send it to ${placeWordsOf(to)}`, error)
       return undefined
     })

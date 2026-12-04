@@ -1,0 +1,84 @@
+import { isRecord, json, list, SettingId, struct, text, whole, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import type { Files } from "../../../../packages/world/src/index"
+import type { Asks } from "../asks/index"
+import { HOME_PART, type SecretGiven } from "../settings/index"
+import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import type { Tendies } from "./index"
+
+export const crossesHome = (tendy: TendyId, key: string, value: Json | null): boolean => {
+  if (key === HOME_PART) return true
+  if (key.startsWith("asks/")) return isRecord(value) && isRecord(value.ask) && value.ask.from === tendy
+  return key.split("/").includes(tendy) && !key.startsWith("roster/") && !key.startsWith("models/tendies/") && !key.startsWith("moved/")
+}
+
+export type SentPart = { readonly key: string; readonly value: Json }
+
+export type SentFile = { readonly path: string; readonly bytes: string }
+
+export type Sent = { readonly record: Json; readonly from: string; readonly generation: number; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
+
+export const sentCodec = struct<Sent>({
+  record: json,
+  from: text,
+  generation: whole,
+  parts: list(struct<SentPart>({ key: text, value: json })),
+  files: list(struct<SentFile>({ path: text, bytes: text })),
+  secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
+})
+
+export type HomeCopyOptions = {
+  readonly machine: string
+  readonly roster: Pick<Tendies, "homeMoving" | "homeHeld">
+  readonly writer: Writer
+  readonly asks: () => Pick<Asks, "keysOf"> | null
+  readonly files: Pick<Files, "list" | "kind" | "read">
+  readonly conversations: string
+  readonly secrets: () => readonly SecretGiven[]
+}
+
+export type HomeCopy = {
+  keysOf(tendy: TendyId): readonly PartKey[]
+  payloadOf(generation: number): Promise<Sent | null>
+}
+
+type Held = { readonly tendy: TendyId; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
+
+export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
+  const { machine, roster, writer, files, conversations } = options
+
+  const keysOf = (tendy: TendyId): readonly PartKey[] => {
+    const doc = writer.doc()
+    const own = doc.keys().filter((key) => key !== HOME_PART && crossesHome(tendy, key, doc.part(key)))
+    const home = doc.part(HOME_PART) === null ? [] : [HOME_PART]
+    return [...new Set([...own, ...home, ...(options.asks()?.keysOf(tendy) ?? [])])]
+  }
+
+  const filesUnder = async (folder: string, at: string): Promise<readonly SentFile[]> => {
+    const kind = await files.kind(at)
+    if (kind.kind === "file") return [{ path: at.slice(folder.length + 1), bytes: Buffer.from(await files.read(at)).toString("base64") }]
+    if (kind.kind !== "folder") return []
+    return (await Promise.all((await files.list(at)).map((path) => filesUnder(folder, path)))).flat()
+  }
+
+  const heldNow = (): Held | null => {
+    const moving = roster.homeMoving()
+    if (moving !== null) return moving
+    const held = roster.homeHeld()
+    return held === null ? null : { ...held, keys: keysOf(held.tendy) }
+  }
+
+  const payloadOf = async (generation: number): Promise<Sent | null> => {
+    const held = heldNow()
+    if (held === null || held.generation !== generation) return null
+    const doc = writer.doc()
+    const parts = held.keys.flatMap((key) => {
+      const parsed = parsePartKey(key)
+      const value = typeof parsed === "string" ? doc.part(parsed) : null
+      return value === null ? [] : [{ key, value }]
+    })
+    const folder = `${conversations}/${held.tendy}`
+    return { record: held.record, from: machine, generation, parts, files: await filesUnder(folder, folder), secrets: options.secrets() }
+  }
+
+  return { keysOf, payloadOf }
+}

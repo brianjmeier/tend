@@ -158,6 +158,7 @@ export type Tendies = {
   homeStartedOn(home: TendyId, on: string): Promise<void>
   homes(): Homes
   homeMoving(): HomeMoving | null
+  homeHeld(): HomeHeld | null
   homeStill(tendy: TendyId): string | null
   homeStep(event: HomeEvent, taking: HomeTaking | null, keys: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
@@ -544,7 +545,9 @@ export const homeRunsThereWords = (machine: string): string => `${homeRunsWords(
 
 export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
 
-export type HomeTaking = { readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
+export type HomeHeld = { readonly tendy: TendyId; readonly generation: number; readonly record: Json }
+
+export type HomeTaking ={ readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
 
 export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly reply: About | null }
 
@@ -1121,6 +1124,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const mark = heldMark()
     if (home === null || (mark.kind !== "moving" && mark.kind !== "chooses")) return null
     return { tendy: home.id, mark: mark.kind, to: mark.to, generation: mark.generation, keys: mark.keys, record: { ...home, generation: mark.generation } as Json }
+  }
+
+  const homeHeld = (): HomeHeld | null => {
+    const home = hostedHome()
+    return home === null ? null : { tendy: home.id, generation: home.generation, record: home as Json }
   }
 
   const homeStill = (tendy: TendyId): string | null => {
@@ -2424,6 +2432,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     homeStartedOn,
     homes,
     homeMoving,
+    homeHeld,
     homeStill,
     homeStep,
     start,
