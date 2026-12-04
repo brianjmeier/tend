@@ -161,11 +161,12 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
 })
 
 export const HOME_DESCRIPTION = [
-  'root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])',
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips])",
   "strips = Strips()",
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
+  'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions])',
   'gardens = Plots("Growing here", "cards")',
   'databases = Listed("databases")',
   'safety = Listed("safety")',

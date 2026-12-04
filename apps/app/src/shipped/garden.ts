@@ -8,4 +8,3 @@ export const GARDEN_WITHOUT_ASKS = lines(...SHARED, 'talk = Conversation("Talk",
 
 export const HEAD_ALONE = 'root = Stack("stack", [Head([])])'
 
-export const TENDY_ALONE = 'root = Stack("stack", [Tendy()])'

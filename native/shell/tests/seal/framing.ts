@@ -50,7 +50,6 @@ import { VisibilityContext } from "../../../../apps/app/src/transcript/visibilit
 import { GardenShell } from "../../../../apps/app/src/shell/shell"
 import { openingOf, useTabs } from "../../../../apps/app/src/shell/tabs"
 import { fakeStored } from "../../../../apps/app/src/stored/fake"
-import { TendyAlone } from "../../../../apps/app/src/tendy-alone"
 import { IN_THE_GARDEN } from "../../../../apps/app/src/descriptions/place"
 import type { Shown } from "../../../../apps/app/src/descriptions/seats"
 import type { Face } from "../../../../apps/app/src/settings/appearance"
@@ -635,7 +634,7 @@ function HomeShell() {
   return createElement(GardenShell, {
     layout: "panes",
     held,
-    drawnOf: (tab) => (tab.kind === "home" ? [createElement(TendyAlone, { key: "tendy", ports }), createElement("div", { key: "tall", style: { height: "3000px" } }, "Growing here")] : null),
+    drawnOf: (tab) => (tab.kind === "home" ? [createElement(Surface, { key: "home", text: HOME_DESCRIPTION, ports })] : null),
     presses: PRESSES,
     ended: (_tendy, gone) => gone,
     onWindow: () => {},

@@ -20,13 +20,12 @@ import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
 import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
-import { coveredBy, namesHead, namesTendy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
+import { coveredBy, namesHead, NOTHING_COVERED, onCanvas, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
 import { GARDEN, GARDEN_WITHOUT_ASKS, HEAD_ALONE } from "./shipped/garden"
-import { TendyAlone } from "./tendy-alone"
 import { SETTINGS } from "./shipped/settings"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -387,8 +386,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return (
       <>
         {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
-        {namesTendy(text) ? null : <TendyAlone ports={drawnOf("tend", live, NOTHING_TOLD, talking, IN_THE_GARDEN, covered, inside, listing)} />}
-        <Surface text={text} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
+        <Surface text={onCanvas(text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
         {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
     )

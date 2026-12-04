@@ -108,7 +108,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
   test("is shown on Home's board, which has no page of its own, above the gardens growing there, with no proposal", async () => {
     const g = planted()
     const noted = await g.tendOf(g.home).call("board.note", ORDER)
-    expect([noted.kind, JSON.stringify(g.described(g.home)).includes("[head, asks, waiting, plan, gardens, databases, safety, regions]"), g.board(g.home).proposals]).toEqual(["done", true, []] as never)
+    expect([noted.kind, JSON.stringify(g.described(g.home)).includes("[asks, waiting, plan, gardens, databases, safety, regions]"), g.board(g.home).proposals]).toEqual(["done", true, []] as never)
   })
 
   test("a page Home's Gardener tries on its board, which has no region for one, is refused with words that send it to board.note before any proposal", async () => {

@@ -40,7 +40,7 @@ export const namesHead = (text: string): boolean => partsIn(text).some((one) => 
 
 const TENDY_DRAWN: ReadonlySet<string> = new Set(["Tendy", "Conversation"])
 
-export const namesTendy = (text: string): boolean => partsIn(text).some((one) => TENDY_DRAWN.has(one.part))
+export const onCanvas = (text: string): string => (partsIn(text).some((one) => TENDY_DRAWN.has(one.part)) ? text : text.replace(/^root\s*=\s*(.*)$/m, 'root = Stack("stack", [Conversation("Talk", [$1])])'))
 
 export const NOTHING_COVERED: Covered = { drawn: new Set(), named: new Set(), kinds: new Set(DRAWN_BY_THE_FRAME) }
 
