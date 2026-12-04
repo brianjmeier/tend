@@ -1395,6 +1395,16 @@ describe("the garden shell on the daemon's data", () => {
       ]).toEqual([true, null, null])
     })
 
+    test("the old Home that came back and is moved away again shows the screen out of Home, not the setup left behind", async () => {
+      const { client, clock } = mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: LINKS_READ })
+      await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Start a new, empty Home" })))
+      await question()
+      await act(async () => client.show(homeBack()))
+      await waited(clock, 0)
+      await act(async () => client.show(awayTo(LOFT_EMPTY, OFFERED)))
+      expect(await outSeen()).toEqual({ out: "away", newHome: "offered", rows: [["the loft", "holdsNoHome"]] })
+    })
+
     test("the Home this setup started goes on to its programs step", async () => {
       const { client } = mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: { ...LINKS_READ, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-home" } }) } })
       const anew = await body().findByRole("button", { name: "Start a new, empty Home" })
