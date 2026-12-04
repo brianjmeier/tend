@@ -84,6 +84,15 @@ describe("a line of the data stream", () => {
     expect([line.kind === "data" ? line.data.descriptions : line.why, lineOf(frame({ ...without, machines, automations: [] })).kind]).toEqual([descriptions as never, "broken"])
   })
 
+  test("reads a line from the last release, whose connected link says whether its listing was read and whose Home away says nothing of a new Home, as the same line this release sends, offering no new Home", () => {
+    const away = { home: "t-fern", to: { kind: "machine", machine: "the loft" } }
+    const lastRelease = { ...empty, automations: [], machines: [machines[0], { kind: "connected", machine: "the loft", listed: true }], homesAway: [away] }
+    const thisRelease = { ...lastRelease, machines: [machines[0], { kind: "connected", machine: "the loft" }], homesAway: [{ ...away, newHome: { kind: "waiting", machines: [] } }] }
+    const [last, now] = [lineOf(frame(lastRelease)), lineOf(frame(thisRelease))]
+    expect(last.kind === "data" ? last.data : last.why).toEqual(now.kind === "data" ? now.data : (now.why as never))
+    expect(now.kind).toBe("data")
+  })
+
   test("is broken when it does not name the machines", () => {
     expect(lineOf(frame(empty)).kind).toBe("broken")
   })
