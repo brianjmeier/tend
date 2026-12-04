@@ -125,7 +125,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "openedAfter" | "wordsKept" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "openedAfter" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -2164,7 +2164,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const wakeHeldForSignIn = async (): Promise<void> => {
     for (const entry of alive().filter((one) => one.machine === machine && one.routes !== null && models.signedOut(accountOf(one.routes.on)))) {
-      if (await conversations.wordsKept(entry.id)) await wake(entry.id)
+      if (await conversations.wordsWaiting(entry.id)) await wake(entry.id)
     }
   }
 

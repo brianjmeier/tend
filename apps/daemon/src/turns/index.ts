@@ -144,7 +144,7 @@ export type Conversations = {
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
   openedAfter(tendy: TendyId, since: At): Promise<At | null>
-  wordsKept(tendy: TendyId): Promise<boolean>
+  wordsWaiting(tendy: TendyId): Promise<boolean>
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
@@ -1124,7 +1124,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     kept = heldText(taken)
     loaded = true
     showQueue()
-    heldForSignIn()
+    if (!stopped) heldForSignIn()
   }).catch(noted)
   void listening().catch(noted)
   life.addEventListener("abort", () => {
@@ -1493,9 +1493,9 @@ export const conversations = (
       return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
     },
     openedAfter: (tendy, since) => openedAfter(world.files, rowsAt(tendy), since, TAIL_BYTES),
-    wordsKept: async (tendy) => {
+    wordsWaiting: async (tendy) => {
       const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
-      return read.kind === "read" && read.held.words.length > 0
+      return read.kind === "read" && !read.held.stopped && read.held.words.length > 0
     },
     live: (tendy) => (since, signal) => {
       const { transcript: kept } = ownerOf(tendy)
