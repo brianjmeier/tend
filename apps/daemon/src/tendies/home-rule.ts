@@ -110,7 +110,7 @@ const received = (here: HomeHere, from: string, message: Message, carried: Carri
     const kept = here.kind === "holds" && !above(message.at, here.at) ? here : { ...here, seen: highest(here.seen, message.at) }
     return { ...stays(kept, "none"), reply: saidOf(kept) }
   }
-  if (!above(message.at, here.seen) || actsHome(here)) return { ...stays(here, "none"), reply: saidOf(here) }
+  if (!above(message.at, here.seen) || (here.kind === "holds" && !sameClaim(here.at, message.at))) return { ...stays(here, "none"), reply: saidOf(here) }
   const taken: HomeHere = { kind: "holds", at: message.at, seen: message.at, mark: { kind: "arriving", from } }
   return { here: taken, effect: "took", sends: [], reply: saidOf(taken), told: "none" }
 }
