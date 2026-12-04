@@ -1084,6 +1084,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       ...(["app", "runtime"] as const).map((opens) => procedure("tendies.start", opens, (input, as) => running.start(handOf(as), madeBy(as), claimOf(as), input))),
       procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
       procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.choice, signal)),
+      procedure("tendies.claimHome", "app", () => moves.claim()),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
         const started = await roster.startHome(input.machine, handOf(as))
         return started.kind === "done" ? lettingThrough(started) : started

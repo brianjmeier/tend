@@ -21,6 +21,7 @@ const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
   "gardens.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told`,
   "tendies.stopMove": (from) => `${from} sent a stop of Home's move in the person's hand, and a stop is the person's only when the machine they sit at relays it from their window: nothing was stopped`,
   "tendies.moveHome": (from) => `${from} sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved`,
+  "tendies.claimHome": (from) => `${from} sent Move Home here in the person's hand, which is the person's only from the window of the machine they sit at: nothing was moved`,
   "boards.again": (from) => `${from} sent Again in the person's hand, and Again is the person's only when the machine they sit at relays it from their window: nothing was read`,
   "boards.tell": (from) => `${from} sent a page's words in the person's hand, and a page sends its words only from the window that shows it, relayed by the machine the person sits at: nothing was sent`,
 }

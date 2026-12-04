@@ -431,6 +431,12 @@
       "stopped": "box"
     }
   },
+  "tendies.claimHome": {
+    "kind": "done",
+    "done": {
+      "claimed": "box"
+    }
+  },
   "tendies.end": {
     "kind": "done",
     "done": {

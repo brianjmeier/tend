@@ -5793,6 +5793,36 @@ export default defineToolkit({
     expect([quiet, sentOf(pair, FAR_HOME_COPY) - sentFirst, board(changed) !== null, JSON.stringify(board(changed)) !== JSON.stringify(board(first))]).toEqual([0, 1, true, true])
   })
 
+  const textUnder = async (folder: string): Promise<string> => {
+    if (!existsSync(folder)) return ""
+    const names = await readdir(folder, { recursive: true })
+    const read = await Promise.all(names.map(async (name) => ((await stat(join(folder, name))).isFile() ? await readFile(join(folder, name), "utf8") : "")))
+    return read.join("\n")
+  }
+
+  test("with the first machine cut off, Move Home here on devbox claims Home from its copy; once the link is back the first machine holds none, what Home said there since is set aside, and an ask on devbox's Home names the folder", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    await cycled(pair)
+    await until(() => keptCopyOn(pair.far()), (copy) => copy !== null)
+    await pair.cut()
+    pair.home.program.play([{ kind: "say", text: "heard while cut off" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "said while cut off", id: sayOf("said while cut off"), goes: "now", files: [] })
+    await until(() => rowsOf(pair.home, root), (rows) => rows.some((row) => row.kind === "agent"))
+    await homeIdle(pair.home, root)
+    const byTendy = await rpc(pair.home, "tendies.claimHome", tendyToken(pair.home, pair.home.program.launches().length - 1), {})
+    const claimed = kindOfBody((await rpc(pair.far(), "tendies.claimHome", pair.far().app, {})).body)
+    const onDevbox = await rootsOn(pair.far())
+    pair.mend()
+    const roots = await leapedUntil(pair.clock, () => rootsOn(pair.home), (seen) => seen.length === 1 && seen[0]![1] === "devbox")
+    const aside = await until(() => textUnder(join(pair.home.under, "state", "home-aside", "1-devbox")), (seen) => seen.includes("said while cut off"))
+    const asked = await dataUntil(pair.far(), (data) => data.asks.some((one) => one.from === root))
+    await pair.stop()
+    expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
+    expect([aside.includes("said while cut off"), asked.asks.find((one) => one.from === root)?.context.includes("home-aside/1-devbox")]).toEqual([true, true])
+  })
+
   const refusalOfBody = (body: Json): readonly [string, string] => {
     const answer = decoded(answerCodec, body)
     return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind, ""]

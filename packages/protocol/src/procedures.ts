@@ -413,6 +413,7 @@ export const PROCEDURES = {
   "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
   "tendies.moveHome": procedure(homeMove, answer, theRoot, unkept),
   "tendies.stopMove": procedure(homeMoveStop, answer, theRoot, unkept),
+  "tendies.claimHome": procedure(heldInput, answer, daemon, unkept),
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
   "tendies.say": procedure(saying, answer, itsTendy, "kept"),
   "tendies.draft": procedure(tendyOf, text, itsTendy, unkept),

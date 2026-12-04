@@ -73,6 +73,7 @@ export type HomeMoves = {
   move(to: string, signal: AbortSignal): Promise<Answer>
   take(input: Json): Promise<Json>
   stop(choice: MoveChoice, signal: AbortSignal): Promise<Answer>
+  claim(): Promise<Answer>
   callBack(input: Json, sender: MachineId): Promise<Json>
   follow(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
 }
@@ -372,5 +373,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const take = async (input: Json): Promise<Json> => (await taking(input)) as unknown as Json
 
-  return { move, take, stop, callBack, follow }
+  const claim = async (): Promise<Answer> => refused("invalid", "not built")
+
+  return { move, take, stop, claim, callBack, follow }
 }

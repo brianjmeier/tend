@@ -248,6 +248,7 @@
   "tendies.stopMove": {
     "choice": "ask"
   },
+  "tendies.claimHome": {},
   "tendies.end": {
     "tendy": "t-builder-1",
     "why": "the checkout shipped"
