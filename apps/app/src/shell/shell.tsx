@@ -21,6 +21,7 @@ import {
   focusedLeaf,
   focusedOn,
   HOME,
+  leafIn,
   leaves,
   movedInto,
   othersClosed,
@@ -97,13 +98,16 @@ const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_
 
 const GARDEN_BODY = cx(UNDER_THE_TABS, "px-8 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5")
 
+function EmptyPanel({ children }: { readonly children: ReactNode }) {
+  return (
+    <div role="tabpanel" className={cx("flex min-h-0 flex-1 items-center justify-center", PAGE_PADDING)}>
+      <EmptyState icon="sprout">{children}</EmptyState>
+    </div>
+  )
+}
+
 function Gone({ label, archived, onAct }: { readonly label: string; readonly archived: boolean; readonly onAct: Acts }) {
-  if (!archived)
-    return (
-      <div role="tabpanel" className={cx("flex min-h-0 flex-1 items-center justify-center", PAGE_PADDING)}>
-        <EmptyState icon="sprout">{label} has ended.</EmptyState>
-      </div>
-    )
+  if (!archived) return <EmptyPanel>{label} has ended.</EmptyPanel>
   return (
     <div role="tabpanel" className={cx("flex min-h-0 flex-1 flex-col items-center justify-center gap-3", PAGE_PADDING)}>
       <EmptyState icon="sprout">{label} is no longer here. It may have been archived.</EmptyState>
@@ -137,9 +141,7 @@ function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
     shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy) ? (
       <Gone label={label} archived={offers.readArchive} onAct={presses.send} />
     ) : (
-      <div role="tabpanel" className={cx("flex min-h-0 flex-1 items-center justify-center", PAGE_PADDING)}>
-        <EmptyState icon="sprout">{label} has no board yet.</EmptyState>
-      </div>
+      <EmptyPanel>{label} has no board yet.</EmptyPanel>
     )
   return shownTab.kind === "tendy" && offers.readArchive ? ended(shownTab.tendy, gone) : gone
 }
@@ -317,8 +319,10 @@ function Pane(props: PaneProps) {
     shown?.focus()
   }, [held.archives])
   const begin = (event: ReactPointerEvent<HTMLElement>) => {
-    const tabElement = (event.target as Element).closest<HTMLElement>("[data-tab-id]")
-    if (tabElement === null || (event.target as Element).closest("button") !== null) return
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const tabElement = target.closest<HTMLElement>("[data-tab-id]")
+    if (tabElement === null || target.closest("button") !== null) return
     const tab = leaf.tabs.find((each) => tabKey(each) === tabElement.dataset.tabId)
     if (tab !== undefined) drag.begin(event, { tab, key: tabKey(tab), label: tabs.labelOf(tab), from: leaf.id }, tabElement)
   }
@@ -476,8 +480,7 @@ const dropped = (workspace: Workspace, drop: DragDrop): Workspace | "narrow" => 
   const moving = { tab: dragged.tab, from: dragged.from }
   if (target.kind === "into") return movedInto(workspace, moving, target.pane, null)
   if (target.kind === "tab") {
-    const leaf = leaves(workspace.panes).find((each) => each.id === target.pane)
-    const before = leaf?.tabs.find((tab) => tabKey(tab) === target.before) ?? null
+    const before = leafIn(workspace, target.pane)?.tabs.find((tab) => tabKey(tab) === target.before) ?? null
     return movedInto(workspace, moving, target.pane, before)
   }
   const splitting = splitWith(workspace, target.pane, target.edge, moving, roomOf(target.pane))

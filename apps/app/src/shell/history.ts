@@ -1,3 +1,5 @@
+import { isRecord } from "../../../../packages/protocol/src/index"
+
 export type Trail<T> = {
   readonly entries: readonly T[]
   readonly at: number
@@ -33,8 +35,8 @@ export const stepped = <T>(trail: Trail<T>, delta: -1 | 1, live: (entry: T) => b
 }
 
 export const parseTrail = <T>(value: unknown, entryOf: (value: unknown) => T | null): Trail<T> | null => {
-  if (typeof value !== "object" || value === null) return null
-  const { entries, at } = value as { readonly entries: unknown; readonly at: unknown }
+  if (!isRecord(value)) return null
+  const { entries, at } = value
   if (!Array.isArray(entries)) return null
   const read = entries.map(entryOf)
   if (!read.every((entry): entry is T => entry !== null)) return null

@@ -1,4 +1,4 @@
-import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import { isRecord, TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { EMPTY_TRAIL, parseTrail, stepped, TRAIL_CAP, visited, without, type Step, type Trail } from "./history"
 
 export type PaneId = number
@@ -47,6 +47,8 @@ export const sameTab = (a: Subject, b: Subject): boolean => tabKey(a) === tabKey
 const holds = (leaf: Leaf, tab: Subject): boolean => leaf.tabs.some((each) => sameTab(each, tab))
 
 const visit = (leaf: Leaf, tab: Subject): Leaf => ({ ...leaf, active: tab, trail: visited(leaf.trail, tab, sameTab) })
+
+const homeOnly = (leaf: Leaf): Leaf => visit({ ...leaf, tabs: [HOME] }, HOME)
 
 const leafOf = (id: PaneId, tabs: readonly Subject[], active: Subject): Leaf => ({ kind: "leaf", id, tabs, active, trail: visited(EMPTY_TRAIL, active, sameTab) })
 
@@ -135,7 +137,7 @@ export const openedIn = (workspace: Workspace, id: PaneId, tab: Subject, before:
 const lastLeft = (workspace: Workspace, id: PaneId, tab: Subject): Workspace | null => {
   const leaf = leafIn(workspace, id)
   if (leaf === null || leaves(workspace.panes).length > 1 || leaf.tabs.length !== 1 || !holds(leaf, tab)) return null
-  return editing(workspace, (each) => (each.id === id ? visit({ ...each, tabs: [HOME] }, HOME) : each), id)
+  return editing(workspace, (each) => (each.id === id ? homeOnly(each) : each), id)
 }
 
 export const closedIn = (workspace: Workspace, id: PaneId, tab: Subject): Workspace => {
@@ -145,7 +147,7 @@ export const closedIn = (workspace: Workspace, id: PaneId, tab: Subject): Worksp
 
 export const closedEverywhere = (workspace: Workspace, tab: Subject): Workspace => {
   if (!closable(workspace, tab)) return workspace
-  if (tabsOf(workspace).every((each) => sameTab(each, tab))) return editing(workspace, (leaf) => (leaf.id === workspace.focus ? visit({ ...leaf, tabs: [HOME] }, HOME) : null), workspace.focus)
+  if (tabsOf(workspace).every((each) => sameTab(each, tab))) return editing(workspace, (leaf) => (leaf.id === workspace.focus ? homeOnly(leaf) : null), workspace.focus)
   return editing(workspace, (leaf) => withoutTab(leaf, tab), workspace.focus)
 }
 
@@ -186,7 +188,7 @@ export const allClosed = (workspace: Workspace, id: PaneId): Workspace => {
   if (leaves(workspace.panes).length > 1) return paneClosed(workspace, id)
   const leaf = leafIn(workspace, id)
   if (leaf === null || (leaf.tabs.length === 1 && holds(leaf, HOME))) return workspace
-  return editing(workspace, (each) => (each.id === id ? visit({ ...each, tabs: [HOME] }, HOME) : each), id)
+  return editing(workspace, (each) => (each.id === id ? homeOnly(each) : each), id)
 }
 
 export const paneClosed = (workspace: Workspace, id: PaneId): Workspace => {
@@ -336,8 +338,8 @@ export const pruned = (workspace: Workspace, live: (tab: Subject) => boolean): W
 }
 
 const subjectOf = (value: unknown): Subject | null => {
-  if (typeof value !== "object" || value === null) return null
-  const { kind, tendy } = value as { readonly kind: unknown; readonly tendy: unknown }
+  if (!isRecord(value)) return null
+  const { kind, tendy } = value
   if (kind === "home" || kind === "settings" || kind === "archive" || kind === "health" || kind === "kit") return { kind }
   if ((kind !== "tendy" && kind !== "terminal") || typeof tendy !== "string") return null
   const parsed = TendyId.parse(tendy)
@@ -358,14 +360,13 @@ const leafRead = (value: Record<string, unknown>): Leaf | null => {
 }
 
 const panesRead = (value: unknown): Panes | null => {
-  if (typeof value !== "object" || value === null) return null
-  const record = value as Record<string, unknown>
-  if (record.kind === "leaf") return leafRead(record)
-  const { direction, children } = record
-  if (record.kind !== "split" || (direction !== "row" && direction !== "column") || !Array.isArray(children) || children.length < 2) return null
+  if (!isRecord(value)) return null
+  if (value.kind === "leaf") return leafRead(value)
+  const { direction, children } = value
+  if (value.kind !== "split" || (direction !== "row" && direction !== "column") || !Array.isArray(children) || children.length < 2) return null
   const parts = children.map((child): Part | null => {
-    if (typeof child !== "object" || child === null) return null
-    const { node, ratio } = child as { readonly node: unknown; readonly ratio: unknown }
+    if (!isRecord(child)) return null
+    const { node, ratio } = child
     const read = panesRead(node)
     return read === null || typeof ratio !== "number" || !Number.isFinite(ratio) || ratio <= 0 ? null : { node: read, ratio }
   })
@@ -380,8 +381,8 @@ export const workspaceRead = (text: string): Workspace | null => {
       return null
     }
   })()
-  if (typeof value !== "object" || value === null) return null
-  const { panes, focus, minted } = value as Record<string, unknown>
+  if (!isRecord(value)) return null
+  const { panes, focus, minted } = value
   const read = panesRead(panes)
   if (read === null || !isPaneId(focus) || !isPaneId(minted)) return null
   const ids = leaves(read).map((leaf) => leaf.id)
