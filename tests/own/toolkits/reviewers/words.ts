@@ -107,3 +107,41 @@ export const RECORD_GONE = "this pull request is no longer kept in this garden, 
 export const ADR_WHY = "it carries the label adr"
 
 export const TAKEN_OFF_BY_THE_PERSON = "only the person takes an author off the list, with the press on the author's row under Closer look on the Reviewers' board, so nothing changed: you may ask the person to"
+
+const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
+
+const someOf = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 3).join(", ")}, …` : names.join(", "))
+
+export const sharedFilesWords = (files: readonly string[]): string => `${plural(files.length, "file", "files")} it changes: ${someOf(files)}`
+
+export const sharedFoldersWords = (folders: readonly string[]): string => `${plural(folders.length, "folder", "folders")} it changes in: ${someOf(folders)}`
+
+export const keptWords = (count: number): string => `${plural(count, "memory", "memories")} of its garden about them`
+
+export const noWorktreeWords = (repository: string): string => `no other Tendy works in a worktree of ${repository}`
+
+export const NO_SHARED_PATHS = "no Tendy changes these paths"
+
+export const awayWords = (name: string, machine: string): string => `${name} changes these paths on ${machine}, and a guardian on another machine is not picked yet`
+
+export const notTakingWords = (name: string): string => `${name} changes these paths, but nothing takes reviews for it: its role carries no Reviewers, or its garden's Automations are off`
+
+export const unseenWords = (why: string): string => `who works on what could not be read: ${why}`
+
+export const unlistedWords = (why: string): string => `the pull request's files could not be read: ${why}`
+
+export const wouldGuardWords = (name: string, reason: string): string => `${name} would guard it: ${reason}.`
+
+export const askedWords = (name: string, reason: string): string => `Handed to ${name}, which takes it within a minute: ${reason}.`
+
+export const guardsWords = (name: string, reason: string): string => `${name} guards it: ${reason}.`
+
+export const hereWords = (why: string): string => `Read here: ${why}.`
+
+export const untakenWords = (name: string, minutes: number): string => `${name} did not take it within ${minutes} minutes`
+
+export const endedFirstWords = (name: string): string => `${name} ended before it took it`
+
+export const lostWords = (name: string): string => `${name}'s Reviewer ended with no review posted`
+
+export const reviewedAbout = (link: string, verdict: string): string => `Reviewed ${link}: ${verdict}`
