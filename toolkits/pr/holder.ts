@@ -5,7 +5,7 @@ import { client } from "../github/client"
 import { byHeadWords, byHolderWords, byPersonWords, leftByYouWords, pickedUpWords, toldHolderWords, unheldLeftWords } from "./left"
 import { fresh, repositoryIn, type PrRef, type Refused } from "./reads"
 import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Fixers, type Holding, type PrRecord } from "./record"
-import { blank, invalid, named, wrote, type Wrote } from "./send"
+import { blank, denied, invalid, named, wrote, type Wrote } from "./send"
 
 export type Held = PrRef & { readonly link: string }
 
@@ -19,7 +19,7 @@ const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
 
 const BEFORE_RECORDS = "holders:before"
 
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
+export const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
 export const holderOf = (tend: Tend, holding: Holding | null): TendyId | null => (holding !== null && alive(tend, holding.tendy) ? holding.tendy : null)
 
@@ -245,8 +245,6 @@ export const endHoldings = async (tend: Tend, ending: Ending): Promise<void> => 
 }
 
 type Leaving = { readonly kind: "left"; readonly holding: Holding; readonly told: TendyId | null } | Refused
-
-const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
 
 const leavingOf = (tend: Tend, me: TendyId, ref: PrRef, holding: Holding | null, why: string): Leaving => {
   if (holding === null) return invalid(`pr keeps no holder for ${named(ref)}: it knows a pull request a Tendy opened with pr.open or took with pr.take`)

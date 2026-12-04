@@ -2,7 +2,8 @@ import { actsFor, decodeWith, doneAll, getTendy, isRecord, list, nullable, refus
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
-import { heldByCaller, holdersOf, sameRef, type Held } from "./holder"
+import { alive, heldByCaller, holdersOf, sameRef, type Held } from "./holder"
+import { short } from "./landing"
 import { findings, lapsedOf, READ_WITHIN_MS, readKey, type Finding } from "./owes"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { change, FINDING_VERDICTS, readRecord, type Judged, type Wait } from "./record"
@@ -35,8 +36,6 @@ Your sentence is read by whoever fixes the pull request: say what the finding as
 Go on until \`pr.unread\` says nothing waits. When more comes, you are told.`
 
 export const moreLetter = (count: number): string => `${count === 1 ? "One more finding waits" : `${count} more findings wait`} to be read. Read each with \`pr.unread\`, and judge it with \`pr.judge\`.`
-
-const short = (head: string): string => head.slice(0, 7)
 
 const notWaiting = (finding: string, link: string, head: string): string => `${echoed(finding)} does not wait to be read on ${link} at ${short(head)}: read the next one with pr.unread`
 
@@ -87,8 +86,6 @@ const readingIn = (raw: Json | null): Reading | null => {
 const freshReading = (holder: TendyId): Reading => ({ holder, reader: null, starting: null, told: [], shown: null })
 
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
-
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
 const readerUnder = (tend: Tend, kept: Reading): TendyId | null => {
   const reader = kept.reader

@@ -8,7 +8,7 @@ import { fresh, type PrRef } from "./reads"
 import { EMPTY, keyOf, readRecord, type PrRecord } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
-import { readTrain, trainGarden, type Train } from "./train"
+import { readTrain, sameRepository, trainGarden, type Train } from "./train"
 
 export const TRAIN = "train"
 
@@ -47,8 +47,6 @@ const clipped = (said: string, most: number): string => {
 }
 
 const idOf = (train: Train, pull: PrRef): string => `pr-${train.members.findIndex((one) => keyOf(one.pull) === keyOf(pull)) + 1}`
-
-const sameRepository = (one: PrRef, other: PrRef): boolean => one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase()
 
 const ciWords = (facts: PrFacts): Stands => {
   if (facts.ci === "red") return ["CI red", "warn"]

@@ -14,6 +14,8 @@ export const clipped = (words: string, limit: number): string => {
   return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 1).join("")}…`
 }
 
+export const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
+
 export const blank = (words: string): boolean => words.trim() === ""
 
 export const named = (ref: PrRef): string => `${ref.owner}/${ref.repo}#${ref.number}`

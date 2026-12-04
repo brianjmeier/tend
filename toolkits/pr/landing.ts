@@ -33,7 +33,7 @@ import {
   type Note,
   type Write,
 } from "./rules"
-import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
+import { blank, BODY_LIMIT, clipped, commentsPath, denied, invalid, named, pullPath, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
 const TENDY = "tendy:"
 
@@ -51,8 +51,6 @@ export type MergeHow = (typeof MERGE_HOWS)[number]
 export const thePerson = (tend: Tend): boolean => tend.caller.kind === "person"
 
 const ownCode = (tend: Tend): boolean => tend.caller.kind === "toolkit" || tend.caller.kind === "supervisor"
-
-const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
 
 const entryOf = (tend: Tend, hand: string) => (hand.startsWith(TENDY) ? (tend.roster().entries.find((entry) => entry.id === hand.slice(TENDY.length)) ?? null) : null)
 

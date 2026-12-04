@@ -6,7 +6,7 @@ import { moveRules, namesOf, startedBy, thePerson, type Moved } from "./landing"
 import { handOf } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { decodeRecord, keyOf, readRecord, RECORD_PREFIX, refOfKey } from "./record"
-import { named, wrote, type Wrote } from "./send"
+import { denied, named, wrote, type Wrote } from "./send"
 
 export const TRAIN_PREFIX = "train:"
 
@@ -49,8 +49,6 @@ export const trainGarden = (tend: Tend): string => {
 
 const trainKey = (tend: Tend): string => `${TRAIN_PREFIX}${trainGarden(tend)}`
 
-const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
-
 const refusedWith = (why: string): Refused => ({ kind: "refused", refusing: "invalid", why })
 
 type Read = { readonly kind: "train"; readonly train: Train } | Refused
@@ -88,7 +86,7 @@ const changeTrain = (tend: Tend, move: (now: Train) => Train | string): Promise<
 
 const same = (one: PrRef, other: PrRef): boolean => keyOf(one) === keyOf(other)
 
-const sameRepository = (one: PrRef, other: PrRef): boolean => one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase()
+export const sameRepository = (one: PrRef, other: PrRef): boolean => one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase()
 
 const isMember = (now: Train, ref: PrRef): boolean => now.members.some((one) => same(one.pull, ref))
 
