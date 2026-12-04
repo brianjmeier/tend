@@ -242,31 +242,22 @@ const main = async (): Promise<void> => {
   }
   const BLOCKS = { text: { start: { type: "text", text: "" }, delta: "text_delta", field: "text" }, thinking: { start: { type: "thinking", thinking: "", signature: "" }, delta: "thinking_delta", field: "thinking" } } as const
   const pieces = (text: string): readonly string[] => text.match(/\S+\s*|\s+/g) ?? []
-  const opening = (kind: keyof typeof BLOCKS, text: string): void => {
+  const opening = async (kind: keyof typeof BLOCKS, text: string, gapMs: number): Promise<void> => {
     const block = BLOCKS[kind]
-    streamed({ type: "content_block_start", index: 0, content_block: block.start })
-    for (const piece of pieces(text)) streamed({ type: "content_block_delta", index: 0, delta: { type: block.delta, [block.field]: piece } })
-  }
-  const written = (kind: keyof typeof BLOCKS, text: string): void => {
-    const id = begun()
-    opening(kind, text)
-    streamed({ type: "content_block_stop", index: 0 })
-    const whole = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text, signature: "stand-in" }
-    say(tagged({ type: "assistant", message: { id, role: "assistant", content: [whole] } }))
-  }
-  const paced = async (kind: keyof typeof BLOCKS, text: string, gapMs: number): Promise<void> => {
-    const block = BLOCKS[kind]
-    const id = begun()
     streamed({ type: "content_block_start", index: 0, content_block: block.start })
     for (const piece of pieces(text)) {
-      await Bun.sleep(gapMs)
+      if (gapMs > 0) await Bun.sleep(gapMs)
       streamed({ type: "content_block_delta", index: 0, delta: { type: block.delta, [block.field]: piece } })
     }
+  }
+  const written = async (kind: keyof typeof BLOCKS, text: string, gapMs: number): Promise<void> => {
+    const id = begun()
+    await opening(kind, text, gapMs)
     streamed({ type: "content_block_stop", index: 0 })
     const whole = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text, signature: "stand-in" }
     say(tagged({ type: "assistant", message: { id, role: "assistant", content: [whole] } }))
   }
-  const init =(): void => say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`), slash_commands: COMMANDS.map((command) => command.name) })
+  const init = (): void => say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`), slash_commands: COMMANDS.map((command) => command.name) })
   init()
 
   const compacted = (): void => {
@@ -533,7 +524,7 @@ const main = async (): Promise<void> => {
     }
     if (USAGE.test(text.trim())) {
       streamed({ type: "message_start", message: { id: "msg_stand_in_usage", type: "message", role: "assistant", content: [], model: STAND_IN_MODEL, usage: { input_tokens: 900, cache_creation_input_tokens: 100, cache_read_input_tokens: 11_000, output_tokens: 1 } } })
-      written("text", "My usage is on the line.")
+      await written("text", "My usage is on the line.", 0)
       say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: "My usage is on the line.", usage: { input_tokens: 900, output_tokens: 12 }, total_cost_usd: 0.0412, modelUsage: { [STAND_IN_MODEL]: { contextWindow: 200_000 } } })
       return
     }
@@ -544,28 +535,28 @@ const main = async (): Promise<void> => {
     if (WAIT.test(text.trim())) {
       waiting = true
       begun()
-      opening("thinking", "Waiting to be stopped.")
+      await opening("thinking", "Waiting to be stopped.", 0)
       return
     }
     const work = WORK.exec(text.trim())
     if (work !== null) {
       const rounds = Number(work[1])
       for (let round = 1; round <= rounds; round += 1) {
-        await paced("thinking", THINKING, Number(work[2]))
+        await written("thinking", THINKING, Number(work[2]))
         await shelved(`round ${round}`)
-        await paced("text", WORKED, Number(work[2]))
+        await written("text", WORKED, Number(work[2]))
       }
       say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: WORKED, usage: { input_tokens: 0, output_tokens: 0 } })
       return
     }
-    written("thinking", `Reading what was asked: ${text.trim().split("\n")[0]!.slice(0, 60)}`)
-    const thing =SHELF.exec(text.trim())?.[1] ?? null
+    await written("thinking", `Reading what was asked: ${text.trim().split("\n")[0]!.slice(0, 60)}`, 0)
+    const thing = SHELF.exec(text.trim())?.[1] ?? null
     const line = COMMAND.exec(text)?.[1] ?? null
     const question = ASK.exec(text.trim())?.[1] ?? null
     const answered = await replyTo(text, thing, line, question)
     const steered = line === null && question === null && !ASKS.test(text) ? null : takenIn()
     const reply = steered === null ? answered : `${answered} I heard: ${steered}`
-    written("text", reply)
+    await written("text", reply, 0)
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
   }
 
