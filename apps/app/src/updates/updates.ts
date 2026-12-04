@@ -1,4 +1,4 @@
-import { versionOfBuild } from "../../../../packages/protocol/src/index"
+import { newerVersion, versionOfBuild } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
 
 export const UPDATE_STATE_EVENT = "tend://update-state"
@@ -233,53 +233,23 @@ export const buildStandingOf = (builds: Builds, sinceStartMs: number): BuildStan
   return { kind: "differ", window: builds.window, daemon: builds.daemon }
 }
 
-type Version = { readonly core: readonly [number, number, number]; readonly pre: readonly string[] }
-
-const versionOf = (build: string): Version | null => {
-  const matched = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(build)
-  if (matched === null) return null
-  return { core: [Number(matched[1]), Number(matched[2]), Number(matched[3])], pre: matched[4] === undefined ? [] : matched[4].split(".") }
-}
-
-const comparedPart = (one: string, other: string): number => {
-  const numeric = /^\d+$/
-  if (numeric.test(one) && numeric.test(other)) return Number(one) - Number(other)
-  if (numeric.test(one)) return -1
-  if (numeric.test(other)) return 1
-  if (one === other) return 0
-  return one < other ? -1 : 1
-}
-
-const compared = (one: Version, other: Version): number => {
-  const core = one.core.map((part, at) => part - other.core[at]!).find((difference) => difference !== 0)
-  if (core !== undefined) return core
-  if (one.pre.length === 0 || other.pre.length === 0) return other.pre.length - one.pre.length
-  const part = one.pre.map((each, at) => (at < other.pre.length ? comparedPart(each, other.pre[at]!) : 1)).find((difference) => difference !== 0)
-  if (part !== undefined) return part
-  return one.pre.length - other.pre.length
-}
-
 const REMEDY = {
   daemonNewer: "Restart this app to open the build that is installed.",
   daemonOlder: "Update Tend there, then open this app again.",
   neither: "Install the same Tend build on both, then open this app again.",
 } as const
 
-const remedyOf = (window: string, daemon: string): keyof typeof REMEDY => {
-  const ours = versionOf(window)
-  const theirs = versionOf(daemon)
-  if (ours === null || theirs === null) return "neither"
-  const order = compared(ours, theirs)
-  if (order < 0) return "daemonNewer"
-  return order > 0 ? "daemonOlder" : "neither"
+const remedyOf = (ours: string, theirs: string): keyof typeof REMEDY => {
+  if (newerVersion(theirs, ours)) return "daemonNewer"
+  return newerVersion(ours, theirs) ? "daemonOlder" : "neither"
 }
 
 export type BuildsShown = { readonly words: string; readonly restarts: boolean }
 
 export const buildsShown = (window: string, daemon: string): BuildsShown => {
-  const remedy = remedyOf(window, daemon)
   const ours = versionOfBuild(window)
   const theirs = versionOfBuild(daemon)
+  const remedy = remedyOf(ours, theirs)
   const runs = ours === theirs ? `${theirs}, the same version as this app but another build` : theirs
   return { words: `This app runs Tend ${ours}; the daemon it reached runs ${runs}. ${REMEDY[remedy]}`, restarts: remedy === "daemonNewer" }
 }
