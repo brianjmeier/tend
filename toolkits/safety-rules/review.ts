@@ -1,5 +1,7 @@
 import { actsFor, callHash, done, INLINE_BYTES, gardensAbove, getTendy, refused, sleep, valueOf, text, type Answer, type CallName, type Cited, type Gated, type GatedCall, type Json, type PressCited, type Quoted, type Reviewed, type Settle, type Tend, type TendyId, type Telling } from "tend"
 
+import { isFields, type Fields } from "./decisions"
+
 export const WAIT_MS = 40_000
 export const POLL_MS = 250
 export const CHECKS_PER_REVIEWER = 50
@@ -25,9 +27,7 @@ type Held = { readonly check: string; readonly tendy: TendyId; readonly needsWor
 
 type Chain = readonly { readonly tendy: TendyId; readonly telling: Telling }[]
 
-type Fields = { readonly [field: string]: Json }
-
-const fieldsOf = (value: Json | null): Fields | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Fields) : null)
+const fieldsOf = (value: Json | null): Fields | null => (isFields(value) ? value : null)
 
 const words = (value: Json | undefined): string | null => (typeof value === "string" ? value : null)
 
