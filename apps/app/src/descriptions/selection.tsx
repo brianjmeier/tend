@@ -36,7 +36,7 @@ const SelectionContext = createContext<Selection | null>(null)
 
 const aiming = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-spot-layer]") !== null
 
-const threadOpen = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-dot-thread], [data-comments-list]") !== null
+const threadOpen = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-dot-thread]") !== null
 
 const talking = (target: EventTarget | null): boolean => target instanceof Element && (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ?? null) !== null
 
