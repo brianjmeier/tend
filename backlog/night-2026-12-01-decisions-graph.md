@@ -1158,6 +1158,9 @@ flowchart TD
     Q269{"4 Dec: he says to generically fix an issue, right after asking for just a ticket. Build or ticket?"}
     Q269 ==> A269["His ruling: just a ticket"]
     Q269 --> B269["A builder: started by the lead by mistake, stopped"]
+    Q270{"4 Dec: is the flow a toolkit of its own or something on top of the train?"}
+    Q270 ==> A270["His direction: a preset on the train and five small pieces, validated when built"]
+    Q270 --> B270["A toolkit of its own in his folder, as the ticket first said"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

@@ -42,11 +42,41 @@ The flow as prose: the letters that restate it, the timer that mails a checklist
 
 **What**: A flow named "onboard of the train" that he starts on a garden's train by a press or by an agent's one tool call. Tend holds which step each pull request is on and hands the holding Tendy that step; nothing is restated in a letter. A change to the flow is made once and holds in every garden. The reviewers are configurable: one or several, picked from the repository's people, never typed. So are how many approvals by a person are enough, which bot's review counts, and at which weight of finding the bot is asked again.
 
-**How**: A toolkit in the person's own folder, never core, built on the train that exists. The steps are the train's own facts read from GitHub (draft or ready, the bot's last review and its findings' weight, who is requested, who approved, who asked for changes), so the step is derived, not kept. The acts are the toolkit's existing ones. Settings per garden with one for all gardens behind them. The board's card is drawn from the train. Dismissing a review and merging are done on his work's pull requests, so the lane gets an independent review before it lands. Open, his to say: whether a Gardener or the holding Tendy merges; whether the bot's weights are read from its comment or judged by the Tendy; what happens to a pull request under a gate that asks for more approvals than the setting.
+## Direction: a preset on the train, not a flow engine of its own
+
+Ruled by him on 4 Dec as the direction to build in, with every line below to be tested and validated when it is built. It rests on a reading of the pull request toolkit's code and of one garden's records, not on a run from end to end.
+
+| Step of the flow | On the train today | To build |
+| --- | --- | --- |
+| 1. Pull requests on a train in their order | Members, with "stacked" and "after" edges | Nothing |
+| 2. The bottom one is marked ready, the rest stay drafts | A setting keeps stacked pull requests drafts; Tend marks one ready once its rules hold | Nothing |
+| 3. The bot reviews, the Tendy fixes | The fix is a push, and the bot is asked at every new head | Nothing |
+| 4. Medium or more: ask again. Only low and nits: resolve | Findings carry a weight; the bot is asked at every new head whatever the last review held | The bot is not asked again when its last review held only low findings, and is asked to resolve instead |
+| 5. The configured reviewers are requested | Only people who already reviewed are requested again | A reviewers setting, requested when the bot's round ends |
+| 6. One approval and the bot's is enough; fix, dismiss, merge | An `approvals: 1` merge rule and `pr.dismiss`; a train member only "waits for you" to merge | A second way a member merges: by itself once its rules hold. His ruling for each garden, since it merges his work without him |
+| 7. After the merge the stack is rebased and the next one goes | The after rule is lifted and the edge's kept steps run when the first merges; the holder then owes a rebase | Nothing |
+| 8. The board stays true | The train's card, drawn by Tend | The waits on the card (AFTER-304) |
+
+The name "onboard of the train" is then one call: it puts a whole stack on the train with its edges and its rules. A Gardener must be able to make that call and to read the pull requests on its train, which it cannot fully today (AFTER-301).
+
+**How**: The five pieces of the table's last column, each in the pull request toolkit where its neighbour already lives, and the preset in the person's own folder: his reviewers, his bot, his count of approvals and his choice of who merges are settings, never core. The step each pull request is on is derived from GitHub at its head, not kept. Dismissing a review and merging are done on his work's pull requests, so the lane gets an independent review before it lands. Open, his to say: whether the bot's weights are read from its comment or judged by the Tendy; what happens to a pull request under a gate that asks for more approvals than the setting.
+
+## To be tested and validated when it is built
+
+Each is a claim of the table that was read, not run. A claim that fails changes the direction for its step only.
+
+1. Tend marks the bottom pull request ready by itself once its rules hold, and a stacked one stays a draft until its base is main.
+2. A push after the bot approved makes Tend ask the bot again at the new head, with no call by any Tendy.
+3. A person whose review is at an older head is requested again by Tend after a push, once the checks allow.
+4. An `approvals: 1` rule is met by one person's approval at the head while another person's request for changes stands, once that request is dismissed; and it is not met by an approval at an older head.
+5. An edge's kept steps run when the first pull request merges, once and only once, and the after rule is lifted.
+6. The holder of the next pull request is told it owes a rebase when its base moved, and its base becomes main.
+7. The train's card follows each of these with no board call by any Tendy.
+8. On the devbox, in one garden first: the whole flow on a real stack of two, watched by him, before any garden merges by itself.
 
 **How it is proved**: In the shed, Fern, Moss and Sorrel hold three stacked pull requests on one train. The flow is started once. The bottom one is readied; a bot review with a medium finding leads to a second ask, one with only nits to a resolve and a request to the two configured reviewers; one approval and the bot's lead to a dismissal of the other's request and a merge; the stack is rebased and the second pull request is readied. The board shows each step as it happens with no board call by any Tendy. The reviewers are changed in the setting and the next pull request asks the new ones.
 
 - 4 Dec, 11:47 (FD-R567): filed on his word, a ticket only. Not begun.
 - 4 Dec, 11:53 (FD-R568): his addition to the prompt, sent to all three Gardeners word for word, gives the flow its last steps. It asks the configured reviewer or reviewers for a review. It does not wait for every approval: one approval by a person together with the review bot's pass is enough. When another reviewer asked for changes, the Tendy makes those changes, dismisses that review and merges. So three things are settings beside the reviewers, never written into the flow: how many approvals by a person are enough (one), which bot's pass counts, and that an answered request for changes may be dismissed. Dismissing a review and merging are done on his work's pull requests, so the lane gets an independent review before it lands. The earlier steps of the prompt are still not read.
 - 4 Dec, 11:59 (FD-R569): rewritten after reading, on his word, his three messages and what three Gardeners did with them. Still a ticket only.
-- 4 Dec, 12:08: he asked whether the flow can be done with something on top of the train. The lead's reading of the toolkit, not yet run end to end: yes, no new flow engine. Already there: the train and its order (step 1), stacked pull requests staying drafts and Tend marking one ready once its rules hold (2), the bot asked at every new head (3), an `approvals: 1` merge rule with `pr.dismiss` (6), the after rule lifted and an edge's steps run when the first merges (7), the live card (8). Missing, each small: the bot is not asked again when its last review held only low findings, and is asked to resolve instead (4); a reviewers setting requested when the bot's round ends (5); a second way a train member merges, by itself once its rules hold, beside "waits for you" (6, his ruling, since it merges his work without him); the waits said on the card (AFTER-304); one call that puts a whole stack on the train with its edges and rules, and a Gardener able to use it. So this ticket is a preset on the train plus those pieces, not a toolkit of its own.
+- 4 Dec, 12:09 (FD-R571): the direction is written into the ticket on his word: a preset on the train and five pieces, each claim to be tested and validated when it is built.
