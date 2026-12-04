@@ -1145,6 +1145,9 @@ flowchart TD
     Q265{"4 Dec: at a daemon start, a Tendy the person stopped has words waiting. Is it woken?"}
     Q265 ==> A265["No: it stays stopped and its words stay held"]
     Q265 --> B265["Yes, with every other Tendy whose words wait"]
+    Q266{"4 Dec: he says to push the kept branch with its open questions in a file. Where does it go?"}
+    Q266 ==> A266["To the remote as its own branch, the questions in a file on it"]
+    Q266 --> B266["Onto main, overruling the wontfix: his one word"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
