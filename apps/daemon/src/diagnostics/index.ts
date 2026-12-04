@@ -170,14 +170,20 @@ export const diagnostics = ({ clock, gauges, write: sink }: DiagnosticsWorld): D
     }
   }
 
+  let heldInside = 0
+
   const held = <A>(name: string, work: () => A): A => {
     const startedAt = clock.monotonic()
+    const outside = heldInside
+    heldInside = 0
     try {
       return work()
     } finally {
       const ms = clock.monotonic() - startedAt
-      heldSinceBeat.set(name, (heldSinceBeat.get(name) ?? 0) + ms)
-      heldInWindow.set(name, (heldInWindow.get(name) ?? 0) + ms)
+      const own = ms - heldInside
+      heldInside = outside + ms
+      heldSinceBeat.set(name, (heldSinceBeat.get(name) ?? 0) + own)
+      heldInWindow.set(name, (heldInWindow.get(name) ?? 0) + own)
     }
   }
 

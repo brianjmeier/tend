@@ -165,7 +165,7 @@ export const serve = (options: ServeOptions): Serve => {
     return answered(await options.held(name, () => handler.run(input.value, caller, arrived.signal)))
   }
 
-  const lines = dataLines(pulse, options.data)
+  const lines = dataLines(pulse, () => options.held("the window's data", options.data))
 
   const stream = (arrived: Arrived): Served => {
     const caller = callerOf(arrived)
