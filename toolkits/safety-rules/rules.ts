@@ -21,13 +21,11 @@ export const UNVOUCHED = "Substitution, redirection or words only the shell can 
 export const UNREAD = "The call names what it acts on in a way the rules cannot read."
 export const GIT_FILES = "Git's own files: a pattern cannot vouch for a change to them."
 export const WRAPPED = "A wrapper whose options the rules cannot read past: a pattern cannot vouch for what it runs."
-export const DELEGATE = "A program's own subagents run off the board, where nobody sees or judges them: hand the work to a Tendy with garden.start instead, so it shows on the board and each of its calls is judged."
 export const CHAIN_ALLOWED = "Every link of the chain is allowed."
 export { PLANTED }
 
 const TIER_NAMES = ["allow", "deny", "check", "denyAbsolute"] as const
 const PROGRAM_KINDS: readonly CallKind[] = ["edit", "read", "mcp", "web", "other"]
-const SUBAGENTS: readonly string[] = ["Agent", "Task", "subagent"]
 const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] }
 const STRICTNESS: Readonly<Record<Tier, number>> = { allow: 1, check: 2, deny: 3 }
 
@@ -286,7 +284,6 @@ const judge = (call: GatedCall, rules: readonly Rules[], narrow: Rules | null, h
     const subject = toolSubject(gated)
     return settled(granting(layered(rules, (layer) => matchOf(layer.tools, subject, null, home)), granted, subject, null, home))
   }
-  if (gated.callKind === "other" && SUBAGENTS.includes(gated.tool)) return said("deny", DELEGATE)
   const subject = programSubject(gated, home)
   if (subject === null) return said("check", UNREAD)
   const verdict = settled(granting(layered(rules, (layer) => matchOf(layer.program[gated.callKind], subject, gated.cwd, home)), granted, subject, gated.cwd, home))

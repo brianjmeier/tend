@@ -4,7 +4,7 @@ import type { RoleId } from "tend"
 
 import { callerIn, command, commands, HOME, programCall } from "./calls"
 import type { Decision, Grants } from "./decisions"
-import { DELEGATE, GIT_FILES, PLANTED, ruleOn, type Answered, type Rules } from "./rules"
+import { GIT_FILES, PLANTED, ruleOn, type Answered, type Rules } from "./rules"
 
 const decision = (says: string, grants: Grants, role: string | null): Decision => ({ says, grants, role: role as RoleId | null, until: { kind: "at", at: "2026-02-01T00:00:00.000Z" } })
 
@@ -157,13 +157,11 @@ test("R-625: no pattern vouches for a write to git's own files, however the shel
   expect(edit).toEqual({ kind: "review", reason: GIT_FILES })
 })
 
-test("R-615: a program's own subagents are refused and pointed at garden.start, whatever a rule or decision allows", () => {
+test("a program's own subagent is judged like any other call: with no rule for it the reviewer reads it, and a decision that allows it lets it through", () => {
   const allowEverything = decision("anything goes", { kind: "allow", on: "other", pattern: "*" }, null)
-  for (const tool of ["Agent", "Task", "subagent"]) {
-    const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: [NO_RULES], narrow: null, home: HOME, decisions: [allowEverything] })
-    expect(answer).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: DELEGATE } })
-  }
-  expect(DELEGATE).toContain("garden.start")
-  const todo = ruleOn(programCall("other", "TodoWrite {}", "TodoWrite"), { rules: [NO_RULES], narrow: null, home: HOME, decisions: [allowEverything] })
-  expect(todo.kind).toBe("ruled")
+  const judged = (decisions: readonly Decision[]): readonly string[] => ["Agent", "Task", "subagent"].map((tool) => {
+    const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: [NO_RULES], narrow: null, home: HOME, decisions })
+    return answer.kind === "ruled" ? answer.ruling.kind : answer.kind
+  })
+  expect([judged([]), judged([allowEverything])]).toEqual([["review", "review", "review"], ["allow", "allow", "allow"]])
 })
