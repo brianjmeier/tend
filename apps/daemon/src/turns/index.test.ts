@@ -765,9 +765,9 @@ describe("turn events", () => {
       await settle()
     }
     expect(b.told.filter((event) => event.kind === "ended")).toEqual([
-      { kind: "ended", of: "work", how: "itself" },
-      { kind: "ended", of: "work", how: "stopped" },
-      { kind: "ended", of: "work", how: "stopped" },
+      { kind: "ended", of: "work", how: "itself", on: ON_FAKE },
+      { kind: "ended", of: "work", how: "stopped", on: ON_FAKE },
+      { kind: "ended", of: "work", how: "stopped", on: ON_FAKE },
     ])
   })
 
@@ -1897,7 +1897,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work", how: "itself" }, { kind: "ended", of: "work", how: "itself" }]])
+    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work", how: "itself", on: ON_FAKE }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE }]])
   })
 
   test("after a compaction that failed, a turn the program begins by itself ends as work", async () => {
@@ -1909,7 +1909,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "compacting" }, { kind: "compaction-failed" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself" }])
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE }])
   })
 
   test("a turn the program begins by itself, with no compaction asked, ends as work, and so does a compaction the program runs inside a turn of work", async () => {
@@ -1920,7 +1920,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself" }, { kind: "ended", of: "work", how: "itself" }])
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE }])
   })
 })
 

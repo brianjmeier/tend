@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { GARDENER, RoleId, TendyId, type TendyId as Tendy } from "../../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, RoleId, TendyId, type TendyId as Tendy } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
-import type { TurnEvent } from "../../../../packages/programs/src/index"
+import type { Route, TurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued } from "../../../../packages/tend/src/answers"
 import { holding, type Handed } from "../../../../packages/tend/src/holding"
 import { PartName, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -41,9 +41,11 @@ const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 10; turn += 1) await new Promise<void>((resolve) => { setImmediate(resolve) })
 }
 
-const ENDED_BY_ITSELF: TurnEvent = { kind: "ended", of: "work", how: "itself" }
+const ON: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }
 
-const ENDED_STOPPED: TurnEvent = { kind: "ended", of: "work", how: "stopped" }
+const ENDED_BY_ITSELF: TurnEvent = { kind: "ended", of: "work", how: "itself", on: ON }
+
+const ENDED_STOPPED: TurnEvent = { kind: "ended", of: "work", how: "stopped", on: ON }
 
 const bench = () => {
   const fake = fakeWorld(FAKE_START)

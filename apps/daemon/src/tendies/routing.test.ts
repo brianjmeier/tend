@@ -736,6 +736,25 @@ describe("a refusal is charged to the account that gave it", () => {
     await b.stop()
   })
 
+  test("a turn that answered on the account it left, read once the next account's run is live, clears the limits of the account it left and not the live one", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    const turns = fakeTurnEvents()
+    const first = b.ran.live(TENDY)!
+    const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } }
+    const life = new AbortController()
+    const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
+    const following = routed.follow(life.signal)
+    await b.choices.mark(accountOf(ONE), individual)
+    await b.choices.mark(accountOf(TWO), individual)
+    turns.send(TENDY, { kind: "started" })
+    turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ONE })
+    await settle()
+    expect(marked(b)).toEqual([0, 1, 0, 0])
+    life.abort()
+    await following
+    await b.stop()
+  })
+
   test("a move waiting behind launches that do not end has not started: a refusal where the Tendy still runs is routed, and with the account it waited for now spent, it holds and the waiting move is dropped", async () => {
     const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
     const turns = fakeTurnEvents()
@@ -755,7 +774,7 @@ describe("a refusal is charged to the account that gave it", () => {
     turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
     await settle()
     const held = routed.held(TENDY)
-    for (const tendy of ahead) turns.send(tendy, { kind: "ended", of: "work", how: "itself" })
+    for (const tendy of ahead) turns.send(tendy, { kind: "ended", of: "work", how: "itself", on: ONE })
     await settle()
     expect([held, turns.switches().map((one) => one.tendy)]).toEqual([{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, ahead])
     life.abort()

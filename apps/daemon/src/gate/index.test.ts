@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { CheckId, RoleId, TendyId, type Hand, type Refusal } from "../../../../packages/protocol/src/index"
+import { CheckId, ProgramName, RoleId, TendyId, type Hand, type Refusal } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { CallName, ListenerId, ToolkitId } from "../../../../packages/tend/src/ids"
 import { tendyCaller, weigh, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type Ruled, type RosterEntry } from "../../../../packages/tend/src/ports"
@@ -248,7 +248,7 @@ describe("gate", () => {
     await flush()
     const later: (string | undefined)[] = []
     for (let turn = 1; turn <= 3; turn += 1) {
-      turns.send(FIXER, { kind: "ended", of: "work", how: "stopped" })
+      turns.send(FIXER, { kind: "ended", of: "work", how: "stopped", on: { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null } })
       await flush()
       const one = await kept.judge(by(FIXER, merge), null)
       await flush()
