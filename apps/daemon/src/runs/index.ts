@@ -1,7 +1,7 @@
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening } from "../../../../packages/programs/src/index"
+import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import { skillDescription, skillText } from "../../../../packages/tend/src/role"
 import { nowAt, tokenOf, type World } from "../../../../packages/world/src/index"
@@ -105,6 +105,12 @@ export const opensRole = (skills: readonly Skill[], programTools: ProgramTools):
 
 const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
 
+export const launchGuidance = (launching: Pick<Launching, "tools" | "skills" | "brief">, programTools: ProgramTools): Guidance => {
+  const others = launching.skills.filter((skill) => !isOpening(skill))
+  const guidance = tendGuidance({ tools: launching.tools, opening: openingOf(launching.skills, programTools), skills: programTools === "none" ? [] : others.map((skill) => ({ name: String(skill.name), description: skillDescription(skill) })) })
+  return { items: [...guidance.items, ...briefed(launching.brief), ...(programTools === "none" ? others.map(skillInWords) : [])] }
+}
+
 export const runs = (options: RunsOptions): Runs => {
   const { world, adapters, here, entries, scope, report, under, socket, helper, opened, fresh, answer } = options
   const records: RunRecord[] = []
@@ -146,11 +152,10 @@ export const runs = (options: RunsOptions): Runs => {
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
-    const guidance = tendGuidance({ tools: launching.tools, opening: openingOf(launching.skills, programTools), skills: programTools === "none" ? [] : launching.skills.filter((skill) => !isOpening(skill)).map((skill) => ({ name: String(skill.name), description: skillDescription(skill) })) })
     return {
       cwd,
       folder: await folderOf(run),
-      guidance: { items: [...guidance.items, ...briefed(launching.brief), ...(programTools === "none" ? launching.skills.filter((skill) => !isOpening(skill)).map(skillInWords) : [])] },
+      guidance: launchGuidance(launching, programTools),
       skills: programTools === "none" ? [] : launching.skills,
       route: launching.route,
       ...helpers(token, program),
