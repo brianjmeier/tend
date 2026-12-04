@@ -4,7 +4,7 @@ import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import type { Stance } from "../garden/voice"
 import { post, work, type Verdict } from "../review/index"
-import { sameRef } from "./holder"
+import { callerOf, sameRef } from "./holder"
 import { short } from "./landing"
 import { diff, fresh, repositoryIn } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
@@ -54,15 +54,13 @@ const pulled = struct<Handed>({ owner: text, repo: text, number: whole, shown: n
 
 const NOT_A_TENDY = refused("denied", "a review of a pull request is handed by a Tendy's call to pr.startReviewer")
 
-const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
-
 const keyOf = (head: TendyId, reviewer: TendyId): string => `reviewing/${head}/${reviewer}`
 
 type Kept = { readonly key: string; readonly pull: Handed }
 
 const handedPull = async (tend: Tend, owner: Tend): Promise<Kept | Answer> => {
-  const reviewer = whoOf(tend)
-  const head = whoOf(owner)
+  const reviewer = callerOf(tend)
+  const head = callerOf(owner)
   if (reviewer === null || head === null) return NOT_A_TENDY
   const key = keyOf(head, reviewer)
   const kept = decodeWith(pulled, await owner.store.get(key))
@@ -103,7 +101,7 @@ export const startReviewer = defineTool({
   input: PR,
   onlyReads: false,
   call: async (tend, input) => {
-    const head = whoOf(tend)
+    const head = callerOf(tend)
     if (head === null) return NOT_A_TENDY
     const mine = await gardenRepository(tend)
     if (!isMine(mine)) return mine
@@ -121,7 +119,7 @@ const notHanded = (ref: PrRef): string =>
   `nothing was posted on ${named(ref)}: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub`
 
 const handedHere = async (tend: Tend, ref: PrRef): Promise<boolean> => {
-  const me = whoOf(tend)
+  const me = callerOf(tend)
   if (me === null) return false
   const keys = (await tend.store.keys()).filter((key) => key.startsWith("reviewing/") && key.endsWith(`/${me}`))
   const kept = await Promise.all(keys.map(async (key) => decodeWith(pulled, await tend.store.get(key))))

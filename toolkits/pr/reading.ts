@@ -2,7 +2,7 @@ import { actsFor, decodeWith, doneAll, getTendy, isRecord, list, nullable, refus
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
-import { alive, heldByCaller, holdersOf, sameRef, type Held } from "./holder"
+import { alive, callerOf, heldByCaller, holdersOf, sameRef, type Held } from "./holder"
 import { short } from "./landing"
 import { findings, lapsedOf, READ_WITHIN_MS, readKey, type Finding } from "./owes"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -85,8 +85,6 @@ const readingIn = (raw: Json | null): Reading | null => {
 
 const freshReading = (holder: TendyId): Reading => ({ holder, reader: null, starting: null, told: [], shown: null })
 
-const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
-
 const readerUnder = (tend: Tend, kept: Reading): TendyId | null => {
   const reader = kept.reader
   if (!alive(tend, reader)) return null
@@ -110,7 +108,7 @@ type Read = { readonly kind: "read"; readonly held: Held; readonly facts: PrFact
 type Mine = { readonly held: Held; readonly key: string; readonly kept: Reading }
 
 const readingOf = async (owner: Tend, me: TendyId): Promise<Mine | null> => {
-  const holder = whoOf(owner)
+  const holder = callerOf(owner)
   for (const held of await heldByCaller(owner)) {
     const key = readingKey(held)
     const kept = readingIn(await owner.store.get(key))
@@ -160,7 +158,7 @@ const readBy = async (owner: Tend, me: TendyId): Promise<{ readonly read: Read; 
 const isMine = (found: { readonly read: Read } | Answer): found is { readonly read: Read; readonly key: string; readonly kept: Reading } => "read" in found
 
 export const unreadOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
-  const me = whoOf(tend)
+  const me = callerOf(tend)
   if (me === null) return NOT_A_TENDY
   const found = await readBy(owner, me)
   if (!isMine(found)) return found
@@ -177,7 +175,7 @@ export const unreadOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
 type Judging = { readonly finding: string; readonly verdict: string; readonly why: string }
 
 export const judgeOf = async (tend: Tend, input: Judging, owner: Tend): Promise<Answer> => {
-  const me = whoOf(tend)
+  const me = callerOf(tend)
   if (me === null) return NOT_A_TENDY
   const found = await readBy(owner, me)
   if (!isMine(found)) return found
@@ -300,7 +298,7 @@ const started = async (tend: Tend, held: Held, key: string, me: TendyId, asked: 
 }
 
 export const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
-  const me = whoOf(tend)
+  const me = callerOf(tend)
   if (me === null) return NOT_A_TENDY
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "refused", refusal: ruled.refusal }
@@ -331,8 +329,8 @@ export const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
 }
 
 const endingWhy = async (tend: Tend, owner: Tend): Promise<string | null> => {
-  const me = whoOf(tend)
-  const holder = whoOf(owner)
+  const me = callerOf(tend)
+  const holder = callerOf(owner)
   if (me === null || holder === null) return null
   const ruled = rulingsOf(owner)
   if (ruled.kind === "rulings" && !ruled.rulings.readFirst) return READ_FIRST_OFF
@@ -340,7 +338,7 @@ const endingWhy = async (tend: Tend, owner: Tend): Promise<string | null> => {
 }
 
 const endReader = async (tend: Tend, why: string, owner: Tend): Promise<Outcome> => {
-  const me = whoOf(tend)
+  const me = callerOf(tend)
   if (me === null) return SETTLED
   const ended = await owner.end(me, why)
   return ended.kind === "refused" ? { kind: "failed", refusal: ended.refusal } : SETTLED
