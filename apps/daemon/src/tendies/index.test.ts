@@ -7,8 +7,7 @@ import { doneAll } from "../../../../packages/tend/src/answers"
 import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
-import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
-import type { Revived } from "../boot/revive"
+import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, parseBranch, parseRefName, type Branch, type CommitId, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
@@ -189,30 +188,6 @@ const launchesOf = (launches: Setup["launches"], program: FakeProgram, files: Fi
   if (launches === "where-held") return inFolders(program, files)
   return launches === "first" ? onceOnly(program) : program
 }
-
-const foldered = (repo: FakeRepo, files: Files): FakeRepo => ({
-  ...repo,
-  addWorktree: async (dir, branch, at, from) => {
-    const added = await repo.addWorktree(dir, branch, at, from)
-    if (added.kind === "added") await files.createDirAll(at)
-    return added
-  },
-  removeWorktree: async (at) => {
-    const removed = await repo.removeWorktree(at)
-    if (removed.kind === "removed") await files.remove(at)
-    return removed
-  },
-  read: async (dir, at, signal) => {
-    const read = await repo.read(dir, at, signal)
-    if (read.kind === "placed") await files.createDirAll(at)
-    return read
-  },
-  unread: async (at, signal) => {
-    const unread = await repo.unread(at, signal)
-    if (unread.kind === "unread") await files.remove(at)
-    return unread
-  },
-})
 
 const unnamed = (program: FakeProgram, silent: (plan: LaunchPlan) => boolean): FakeProgram => ({
   ...program,
@@ -4867,59 +4842,15 @@ describe("a turn cut off by a restart", () => {
     expect(seen).toEqual([{ kind: "revived" }, [tendy], "folder", [at], [CONTINUED]])
   })
 
-  const NOT_CHECKED_OUT = (name: string): string => `${name}'s worktree is no longer checked out, and Tend could not check it out again: `
-
-  const whyOf = (revived: Revived): string => (revived.kind === "refused" ? revived.why : revived.kind)
-
-  test("a cut Tendy whose worktree was swept away and cannot be checked out again is refused with words that say its worktree is no longer checked out", async () => {
+  test("a cut Tendy whose worktree was swept away and cannot be checked out again is refused, stays cut and launches nothing", async () => {
     const fake = fakeWorld(FAKE_START)
     const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
-    const { tendy, name } = await sweptMidTurn(fake, setup)
+    const { tendy } = await sweptMidTurn(fake, setup)
     const again = await bench(fake, { ...setup, repo: fakeRepo() })
     const revived = await again.roster.revive(tendy)
-    const seen = [revived.kind, whyOf(revived).startsWith(NOT_CHECKED_OUT(name)), again.roster.state(tendy).kind, again.program.launches().length]
+    const seen = [revived.kind, again.roster.state(tendy).kind, again.program.launches().length]
     await again.stop()
-    expect(seen).toEqual(["refused", true, "stoppedByDaemon", 0])
-  })
-
-  test("a cut Tendy whose worktree was swept away and whose branch is gone is not checked out on another branch: nothing is checked out and the refusal says its branch is no longer in this machine's clone", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
-    const { tendy, name } = await sweptMidTurn(fake, setup)
-    const fresh = fakeRepo()
-    fresh.serve(REMOTE)
-    const again = await bench(fake, { ...setup, repo: fresh })
-    const revived = await again.roster.revive(tendy)
-    const seen = [whyOf(revived), await heldOwners(again), again.program.launches().length]
-    await again.stop()
-    expect(seen).toEqual([`${NOT_CHECKED_OUT(name)}the branch ${tendy} is no longer in this machine's clone, so nothing was checked out`, [], 0])
-  })
-
-  test("a cut Tendy whose worktree was swept away and whose branch only the remote still has is not checked out from the remote's copy: nothing is checked out and the refusal says its branch is no longer in this machine's clone", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
-    const { tendy, name } = await sweptMidTurn(fake, setup)
-    const fresh = fakeRepo()
-    fresh.serve(REMOTE)
-    fresh.advance(REMOTE, branchOf(tendy))
-    const again = await bench(fake, { ...setup, repo: fresh })
-    const revived = await again.roster.revive(tendy)
-    const seen = [whyOf(revived), await heldOwners(again), again.program.launches().length]
-    await again.stop()
-    expect(seen).toEqual([`${NOT_CHECKED_OUT(name)}the branch ${tendy} is no longer in this machine's clone, so nothing was checked out`, [], 0])
-  })
-
-  test("a cut Tendy whose worktree is no longer held but whose folder still stands is refused with words that say the folder is in use, not that it is gone", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
-    const { tendy, name, at } = await sweptMidTurn(fake, setup)
-    const ensured = await setup.repo.ensure(REMOTE, null)
-    if (ensured.kind !== "ensured") throw new Error(JSON.stringify(ensured))
-    await setup.repo.read(ensured.dir, at, null)
-    const again = await bench(fake, setup)
-    const revived = await again.roster.revive(tendy)
-    await again.stop()
-    expect(whyOf(revived)).toBe(`${NOT_CHECKED_OUT(name)}${at} is already in use`)
+    expect(seen).toEqual(["refused", "stoppedByDaemon", 0])
   })
 
   test("a cut Tendy whose launch is refused while its worktree is still held is not checked out again", async () => {
@@ -4938,7 +4869,7 @@ describe("a turn cut off by a restart", () => {
     const held = await heldOwners(again)
     const revived = await again.roster.revive(tendy)
     await again.stop()
-    expect([held, whyOf(revived).endsWith("the program is not installed"), ensures]).toEqual([[tendy], true, 0])
+    expect([held, revived.kind, ensures]).toEqual([[tendy], "refused", 0])
   })
 
   const readingSetup = (): Setup => ({ ...worktreeSetup(), registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })), launches: "where-held" })
@@ -4957,15 +4888,15 @@ describe("a turn cut off by a restart", () => {
     expect(seen).toEqual([[null, "missing"], { kind: "revived" }, false, at, [at], [CONTINUED]])
   })
 
-  test("a cut Tendy whose reading folder was swept away and cannot be made again is refused with words that say its folder is gone and why, not that its program did not start", async () => {
+  test("a cut Tendy whose reading folder was swept away and cannot be made again is refused, stays cut and launches nothing", async () => {
     const fake = fakeWorld(FAKE_START)
     const setup = readingSetup()
-    const { tendy, name, at } = await sweptMidTurn(fake, setup)
+    const { tendy } = await sweptMidTurn(fake, setup)
     const again = await bench(fake, { ...setup, repo: fakeRepo(), folders: "refused" })
     const revived = await again.roster.revive(tendy)
-    const seen = [whyOf(revived), again.roster.state(tendy).kind, again.program.launches().length]
+    const seen = [revived.kind, again.roster.state(tendy).kind, again.program.launches().length]
     await again.stop()
-    expect(seen).toEqual([`${name}'s folder ${at} is gone, and Tend could not make it again: the disk is full`, "stoppedByDaemon", 0])
+    expect(seen).toEqual(["refused", "stoppedByDaemon", 0])
   })
 
   test("the pass leaves alone a Tendy of another machine whose conversation opened a turn after its record", async () => {

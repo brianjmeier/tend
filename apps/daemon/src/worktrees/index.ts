@@ -1,10 +1,10 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
-import { signedOutWords, type BranchFrom, type Remote, type Repo, type RepoFault, type Worktree } from "../../../../packages/repo/src/index"
+import { signedOutWords, type Remote, type Repo, type RepoFault, type Worktree } from "../../../../packages/repo/src/index"
 import { parseRefName, sleep, thrownWords, type Branch, type Clock, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import type { Report } from "../scope/task"
 
-export type CheckoutSpec = { readonly remote: Remote; readonly branch: Branch; readonly from: BranchFrom }
+export type CheckoutSpec = { readonly remote: Remote; readonly branch: Branch }
 
 export type Held = { readonly owner: TendyId; readonly remote: Remote; readonly worktree: Worktree }
 
@@ -49,6 +49,7 @@ export type Worktrees = {
   read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading>
   unread(owner: TendyId): Promise<GaveUp>
   readers(): Promise<{ readonly kind: "readers"; readonly readers: readonly { readonly at: string; readonly owner: TendyId }[] } | RepoFault>
+  standing(at: string): Promise<boolean>
 }
 
 export const SWEEP_EVERY_MS = 60 * 60 * 1000
@@ -68,7 +69,6 @@ export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "taken") return `the branch ${fault.branch} is checked out at ${fault.at}`
   if (fault.kind === "dirty") return `${fault.path} has changes that are not committed`
   if (fault.kind === "rejected") return `the remote refused ${fault.to}: ${fault.why}`
-  if (fault.kind === "no-branch") return `the branch ${fault.branch} is no longer in this machine's clone, so nothing was checked out`
   if (fault.kind === "signed-out") return signedOutWords(fault)
   return fault.why
 }
@@ -92,6 +92,8 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   if (why !== null) return { kind: "refused", why }
 
   const pathOf = (owner: TendyId): string => `${root}/${owner}`
+
+  const standing = async (at: string): Promise<boolean> => (await files.kind(at)).kind !== "missing"
 
   const ownerOf = (at: string): TendyId | null => {
     if (!at.startsWith(`${root}/`)) return null
@@ -121,8 +123,8 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     const worktree = { at: pathOf(owner), branch: spec.branch }
     const listed = await repo.worktrees(ensured.dir)
     if (listed.kind !== "worktrees") return listed
-    if (listed.worktrees.some((each) => each.at === worktree.at && each.branch === worktree.branch)) return { kind: "checked-out", worktree }
-    const added = await repo.addWorktree(ensured.dir, spec.branch, worktree.at, spec.from)
+    if (listed.worktrees.some((each) => each.at === worktree.at && each.branch === worktree.branch) && (await standing(worktree.at))) return { kind: "checked-out", worktree }
+    const added = await repo.addWorktree(ensured.dir, spec.branch, worktree.at)
     if (added.kind === "added") return { kind: "checked-out", worktree }
     const by = added.kind === "taken" ? ownerOf(added.at) : null
     return by === null ? added : { kind: "branch-held", by }
@@ -247,7 +249,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return { kind: "readers", readers: found }
   }
 
-  return { checkout, release, archive, giveUp, held, sweep, read, unread, readers }
+  return { checkout, release, archive, giveUp, held, sweep, read, unread, readers, standing }
 }
 
 export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], found: Strays["found"], signal: AbortSignal): Promise<void> => {

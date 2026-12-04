@@ -24,7 +24,7 @@ const bench = async (over: (repo: FakeRepo) => Repo = (repo) => repo): Promise<B
   repo.serve(ORIGIN)
   const ensured = await repo.ensure(ORIGIN, null)
   if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
-  await repo.addWorktree(ensured.dir, OWN, AT, "kept-or-default")
+  await repo.addWorktree(ensured.dir, OWN, AT)
   repo.commit(AT)
   let held: RosterEntry | null = entry(AT)
   return { repo, acts: worktreeActs({ get: (id) => (held !== null && held.id === id ? held : null) }, over(repo)), put: (one) => { held = one } }
@@ -109,7 +109,7 @@ describe("a landing from a Tendy's worktree", () => {
     const b = await bench()
     const ensured = await b.repo.ensure(ORIGIN, null)
     if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
-    await b.repo.addWorktree(ensured.dir, branchOf("moss"), MOSS_AT, "kept-or-default")
+    await b.repo.addWorktree(ensured.dir, branchOf("moss"), MOSS_AT)
     b.repo.commit(MOSS_AT)
     const moss: RosterEntry = { ...entry(MOSS_AT), id: MOSS, name: "Moss" }
     const fern = entry(AT)
@@ -203,7 +203,7 @@ const moves = async (): Promise<Moves> => {
   if (made.kind !== "advanced") throw new Error("the fake remote did not take the pull request's branch")
   const ensured = await repo.ensure(ORIGIN, null)
   if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
-  await repo.addWorktree(ensured.dir, parseBranch("t-fixer") as Branch, FIXER_AT, "kept-or-default")
+  await repo.addWorktree(ensured.dir, parseBranch("t-fixer") as Branch, FIXER_AT)
   const held = new Map<TendyId, RosterEntry>([[FIXER, tendyAt(FIXER, "Fennel", FIXER_AT)], [HOLDER, tendyAt(HOLDER, "Sorrel", HOLDER_AT)]])
   const acts = worktreeActs({ get: (id) => held.get(id) ?? null }, repo)
   return { repo, acts, head: made.commit, put: (one) => held.set(one.id, one) }
@@ -263,7 +263,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
     const absent = await m.acts.move(FIXER, { kind: "branch", branch: parseBranch("fix/nowhere") as Branch }, "open", live())
     const ensured = await m.repo.ensure(ORIGIN, null)
     if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
-    await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT, "kept-or-default")
+    await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT)
     const taken = await m.acts.move(FIXER, onHead, "open", live())
     expect([dirty, stranded, main, absent, taken].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", "Fennel's worktree has changes that are not committed, so it stays on t-fixer: commit them or drop them first"],

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
-import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
+import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
 import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
 import { parseBranch, parseRefName, type Branch, type Files, type RefName } from "../../../../packages/world/src/index"
@@ -21,7 +21,7 @@ const served = (): FakeRepo => {
 }
 
 const overIn = (repo: Repo, files: Files): Worktrees => {
-  const made = worktrees(repo, files, ROOT)
+  const made = worktrees(foldered(repo, files), files, ROOT)
   if ("kind" in made) throw new Error(made.why)
   return made
 }
@@ -67,8 +67,8 @@ describe("worktrees", () => {
     const { repo, ensures } = counted(fake)
     const kept = over(repo)
 
-    const first = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const second = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
+    const first = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const second = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
 
     const clones = await fake.clones()
     expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1)
@@ -82,15 +82,15 @@ describe("worktrees", () => {
 
   test("a branch another Tendy holds is refused naming the holder", async () => {
     const kept = over(served())
-    tree(await kept.checkout(ash, { remote, branch: branch("shared"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(ash, { remote, branch: branch("shared") }, null))
 
-    expect(await kept.checkout(birch, { remote, branch: branch("shared"), from: "kept-or-default" }, null)).toEqual({ kind: "branch-held", by: ash })
+    expect(await kept.checkout(birch, { remote, branch: branch("shared") }, null)).toEqual({ kind: "branch-held", by: ash })
   })
 
   test("release removes the worktree and keeps the clone, and held no longer lists it", async () => {
     const fake = served()
     const kept = over(fake)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
 
     expect(await kept.release(held, null)).toEqual({ kind: "removed" })
     expect(await heldBy(kept)).toEqual([])
@@ -102,7 +102,7 @@ describe("worktrees", () => {
   test("release with unpushed commits removes nothing, archive pushes them to an archive ref, and a release after that removes the worktree", async () => {
     const fake = served()
     const kept = over(fake)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     const made = fake.commit(held.at)
     if (made.kind !== "committed") throw new Error("no commit")
 
@@ -125,8 +125,8 @@ describe("worktrees", () => {
   test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
     const fake = served()
     const before = over(fake)
-    const first = tree(await before.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const second = tree(await before.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
+    const first = tree(await before.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const second = tree(await before.checkout(birch, { remote, branch: branch("birch-work") }, null))
 
     expect(await heldBy(over(fake))).toEqual([
       { owner: ash, remote, worktree: first },
@@ -139,8 +139,8 @@ describe("worktrees", () => {
     const kept = over(fake)
     const ensured = await fake.ensure(remote, null)
     if (ensured.kind !== "ensured") throw new Error("no clone")
-    await fake.addWorktree(ensured.dir, branch("by-hand"), "/elsewhere/by-hand", "kept-or-default")
-    await fake.addWorktree(ensured.dir, branch("deeper"), `${ROOT}/t-ash/deeper`, "kept-or-default")
+    await fake.addWorktree(ensured.dir, branch("by-hand"), "/elsewhere/by-hand")
+    await fake.addWorktree(ensured.dir, branch("deeper"), `${ROOT}/t-ash/deeper`)
 
     expect(await heldBy(kept)).toEqual([])
   })
@@ -168,7 +168,7 @@ describe("worktrees", () => {
     }
     const kept = over(repo)
     const live = TendyId.spelled("t-live")
-    for (const owner of [ash, birch, cedar, live]) tree(await kept.checkout(owner, { remote, branch: branch(`${owner}-work`), from: "kept-or-default" }, null))
+    for (const owner of [ash, birch, cedar, live]) tree(await kept.checkout(owner, { remote, branch: branch(`${owner}-work`) }, null))
 
     expect(await sweptBy(kept, [live])).toEqual([
       { at: `${ROOT}/t-ash`, owner: ash, given: { kind: "removed" } },
@@ -181,7 +181,7 @@ describe("worktrees", () => {
   test("sweep reads who is live after it has listed the worktrees, so a Tendy that checked out while it looked is not swept", async () => {
     const fake = served()
     const kept = over(fake)
-    tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     let listed = false
     const watched = over({ ...fake, worktrees: async (dir) => {
       listed = true
@@ -195,7 +195,7 @@ describe("worktrees", () => {
   test("sweep archives a gone owner's unpushed commits before it removes the worktree", async () => {
     const fake = served()
     const kept = over(fake)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     const made = fake.commit(held.at)
     if (made.kind !== "committed") throw new Error("no commit")
     const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
@@ -207,9 +207,9 @@ describe("worktrees", () => {
   test("give up removes a worktree with nothing unpushed, archives then removes one with unpushed commits, and keeps one it cannot archive or remove, saying why", async () => {
     const fake = served()
     const kept = over(fake)
-    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
+    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
     fake.commit(ahead.at)
     fake.touch(dirty.at)
 
@@ -223,7 +223,7 @@ describe("worktrees", () => {
     const fake = served()
     const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
     const kept = over({ ...fake, push: async () => ({ kind: "rejected", to: archive, why: "the remote is read-only" }) })
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     fake.commit(held.at)
 
     expect(await kept.giveUp(held, null)).toEqual({ kind: "unarchived", at: held.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
@@ -239,11 +239,11 @@ describe("worktrees", () => {
     const settle = async (): Promise<void> => {
       for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
     }
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     fake.touch(held.at)
     const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, () => undefined, stop.signal)
     await settle()
-    tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
     const afterFirst = (await heldBy(kept)).map((one) => one.owner)
     clock.advance(SWEEP_EVERY_MS - 1)
     await settle()
@@ -262,10 +262,10 @@ describe("worktrees", () => {
     const fake = served()
     const kept = over(fake)
     const fern = TendyId.spelled("t-fern")
-    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
-    const stray = tree(await kept.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
+    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
+    const stray = tree(await kept.checkout(fern, { remote, branch: branch("fern-work") }, null))
     fake.commit(ahead.at)
     fake.touch(dirty.at)
     const logged: string[] = []
@@ -288,8 +288,8 @@ describe("worktrees", () => {
     const fern = TendyId.spelled("t-fern")
     const moss = TendyId.spelled("t-moss")
     const sorrel = TendyId.spelled("t-sorrel")
-    const ended = tree(await kept.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
-    const stray = tree(await kept.checkout(moss, { remote, branch: branch("moss-work"), from: "kept-or-default" }, null))
+    const ended = tree(await kept.checkout(fern, { remote, branch: branch("fern-work") }, null))
+    const stray = tree(await kept.checkout(moss, { remote, branch: branch("moss-work") }, null))
     await kept.read(sorrel, remote, null)
     const fate = (owner: TendyId): Fate => (owner === fern ? "ended" : "unknown")
 
@@ -304,7 +304,7 @@ describe("worktrees", () => {
   test("a sweep whose reading checkouts cannot be listed still gives up the worktrees of owners that are not live, and answers why", async () => {
     const fake = served()
     const kept = over({ ...fake, readings: async () => ({ kind: "refused", why: "the record of readings cannot be read" }) })
-    tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
 
     expect([await kept.sweep(endedBut([]), null), await heldBy(kept)]).toEqual([{ kind: "refused", why: "the record of readings cannot be read" }, []])
   })
@@ -313,7 +313,7 @@ describe("worktrees", () => {
     const fake = served()
     let broken = true
     const kept = over({ ...fake, clones: async () => (broken ? { kind: "refused", why: "the record of clones cannot be read" } : fake.clones()) })
-    tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     const clock = manualClock(FAKE_START)
     const reports: string[] = []
     const stop = new AbortController()
@@ -344,8 +344,8 @@ describe("worktrees", () => {
       },
     })
 
-    await expect(kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, stop.signal)).rejects.toBe("stopped")
-    expect(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
+    await expect(kept.checkout(ash, { remote, branch: branch("ash-work") }, stop.signal)).rejects.toBe("stopped")
+    expect(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
   })
 
   test("a checkout stopped while its worktree is added leaves nothing that fails the same owner's next checkout", async () => {
@@ -355,27 +355,27 @@ describe("worktrees", () => {
       ...fake,
       addWorktree: async (dir, on, at) => {
         stop.abort("stopped")
-        return fake.addWorktree(dir, on, at, "kept-or-default")
+        return fake.addWorktree(dir, on, at)
       },
     })
 
-    await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, stop.signal)
-    expect(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
+    await kept.checkout(ash, { remote, branch: branch("ash-work") }, stop.signal)
+    expect(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
     expect((await heldBy(kept)).length).toBe(1)
   })
 
   test("an owner already holding another branch is refused by the repository, not checked out twice", async () => {
     const kept = over(served())
-    tree(await kept.checkout(ash, { remote, branch: branch("one"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(ash, { remote, branch: branch("one") }, null))
 
-    expect((await kept.checkout(ash, { remote, branch: branch("two"), from: "kept-or-default" }, null)).kind).toBe("refused")
+    expect((await kept.checkout(ash, { remote, branch: branch("two") }, null)).kind).toBe("refused")
   })
 
   test("a remote nothing serves answers the repository's fault", async () => {
     const kept = over(served())
     const elsewhere = parseRemote("ssh://git.example/other.git") as Remote
 
-    expect((await kept.checkout(ash, { remote: elsewhere, branch: branch("x"), from: "kept-or-default" }, null)).kind).toBe("unreachable")
+    expect((await kept.checkout(ash, { remote: elsewhere, branch: branch("x") }, null)).kind).toBe("unreachable")
   })
 
   test("a branch or remote git would read as an option is refused before it can be named", () => {
@@ -383,7 +383,7 @@ describe("worktrees", () => {
     expect(parseRemote("-uupload-pack=touch /tmp/x")).toEqual({ kind: "refused", name: "remote", text: "-uupload-pack=touch /tmp/x" })
     const unparsed = (kept: Worktrees): Promise<CheckedOut> =>
       // @ts-expect-error
-      kept.checkout(ash, { remote: "--mirror", branch: "--force", from: "kept-or-default" }, null)
+      kept.checkout(ash, { remote: "--mirror", branch: "--force" }, null)
     expect(typeof unparsed).toBe("function")
   })
 
@@ -398,10 +398,10 @@ describe("worktrees", () => {
 
 describe("a worktree given up is checked out again by its owner's next checkout", () => {
   const given = async (repo: FakeRepo, kept: Worktrees, prepare: (at: string) => void) => {
-    const at = tree(await kept.checkout(ash, { remote, branch: branch("ash"), from: "kept-or-default" }, null))
+    const at = tree(await kept.checkout(ash, { remote, branch: branch("ash") }, null))
     prepare(at.at)
     const up = await kept.giveUp(at, null)
-    const again = tree(await kept.checkout(ash, { remote, branch: branch("ash"), from: "kept-or-default" }, null))
+    const again = tree(await kept.checkout(ash, { remote, branch: branch("ash") }, null))
     const read = await repo.checkout(again.at)
     if (read.kind !== "checkout") throw new Error(JSON.stringify(read))
     return { up, again, read: read.checkout, held: (await heldBy(kept)).map((one) => one.owner) }
@@ -480,7 +480,7 @@ describe("a reader of code", () => {
     const kept = overIn(repo, files)
     await kept.read(ash, remote, null)
     await kept.read(birch, remote, null)
-    tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
+    tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
 
     expect(await kept.unread(ash)).toEqual({ kind: "unread" })
     expect((await files.kind(at)).kind).toBe("missing")
@@ -493,7 +493,7 @@ describe("a reader of code", () => {
 describe("giving up a worktree answers what happened, one reason for each way it ends", () => {
   const givenUp = async (repo: Repo, prepare: (fake: FakeRepo, at: string) => unknown, fake: FakeRepo) => {
     const kept = over(repo)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     await prepare(fake, held.at)
     return { up: await kept.giveUp(held, null), at: held.at }
   }
@@ -576,9 +576,9 @@ describe("a worktree no Tendy owns", () => {
     const fake = served()
     const trees = over(fake)
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
-    const ahead = tree(await trees.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const dirty = tree(await trees.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const clean = tree(await trees.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
+    const ahead = tree(await trees.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const dirty = tree(await trees.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const clean = tree(await trees.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
     fake.commit(ahead.at)
     fake.touch(dirty.at)
     kept.found([ahead, dirty, clean].map((one, at) => ({ at: one.at, owner: [ash, birch, cedar][at] as TendyId })))
@@ -593,7 +593,7 @@ describe("a worktree no Tendy owns", () => {
   test("is refused when the roster knows its Tendy, and answers none when nothing is there", async () => {
     const trees = over(served())
     const kept = strays(trees, unknownBut([fern]), manualClock(FAKE_START))
-    tree(await trees.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
+    tree(await trees.checkout(fern, { remote, branch: branch("fern-work") }, null))
 
     expect([(await kept.release(fern, null)).kind, (await kept.release(moss, null)).kind]).toEqual(["known", "none"])
     expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern])

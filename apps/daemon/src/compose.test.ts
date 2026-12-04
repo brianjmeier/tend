@@ -6776,7 +6776,7 @@ const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Re
     await writeFile(`${under}/tend-daemon-folder`, "")
     const left = worktrees(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]], GITHUB, "the bench machine"), world.files, root)
     if ("kind" in left) throw new Error(left.why)
-    const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch, from: "kept-or-default" }, null)
+    const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch }, null)
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
   }
   const runtime = createDaemonRuntime()
@@ -11385,7 +11385,7 @@ describe("the daemon's start, measured, through its socket", () => {
     const fern = TendyId.spelled("t-fern")
     const trees = worktrees(repo, world.files, root)
     if ("kind" in trees) throw new Error(trees.why)
-    const out = await trees.checkout(fern, { remote: shed, branch: parseBranch("fern-work") as Branch, from: "kept-or-default" }, null)
+    const out = await trees.checkout(fern, { remote: shed, branch: parseBranch("fern-work") as Branch }, null)
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
 
     const aside = await startOnce(true)

@@ -97,7 +97,7 @@ const bent = (bend: Bend): RepoSubject => {
       return fake.clones()
     },
     addWorktree: async (dir, on, at) => {
-      const answer = await fake.addWorktree(dir, on, at, "kept-or-default")
+      const answer = await fake.addWorktree(dir, on, at)
       if (answer.kind === "taken" && bend === "canonicalises-holders") return { ...answer, at: `/private${answer.at}` }
       return answer
     },
@@ -201,7 +201,7 @@ describe("the fake repo", () => {
   test("rejects a push under a lease on a ref the remote lacks, and the ref stays absent", async () => {
     const repo = served()
     const dir = answered(await repo.ensure(remote, null), "ensured").dir
-    answered(await repo.addWorktree(dir, branch("hours"), "/work/hours", "kept-or-default"), "added")
+    answered(await repo.addWorktree(dir, branch("hours"), "/work/hours"), "added")
     const head = repo.commit("/work/hours")
     if (head.kind !== "committed") throw new Error("no commit")
     const archive = ref("refs/tend/archive/hours")
@@ -215,10 +215,10 @@ describe("the fake repo", () => {
   test("starts a branch neither the clone nor the remote has at the remote's default branch, and refuses a remote with neither", async () => {
     const repo = served()
     const dir = answered(await repo.ensure(remote, null), "ensured").dir
-    answered(await repo.addWorktree(dir, branch("fresh"), "/work/fresh", "kept-or-default"), "added")
+    answered(await repo.addWorktree(dir, branch("fresh"), "/work/fresh"), "added")
     expect(await repo.unpushed("/work/fresh", null)).toEqual({ kind: "unpushed", commits: [] })
-    expect((await repo.addWorktree(dir, branch("again"), "/work/fresh", "kept-or-default")).kind).toBe("refused")
-    expect((await repo.addWorktree({ path: "/repos/none" }, branch("x"), "/work/x", "kept-or-default")).kind).toBe("missing")
+    expect((await repo.addWorktree(dir, branch("again"), "/work/fresh")).kind).toBe("refused")
+    expect((await repo.addWorktree({ path: "/repos/none" }, branch("x"), "/work/x")).kind).toBe("missing")
   })
 
   test("answers unreachable for a remote nothing serves, and moves the remote on while it is cut off", async () => {

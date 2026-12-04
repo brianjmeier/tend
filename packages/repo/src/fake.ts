@@ -1,4 +1,4 @@
-import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
+import { branchRef, type Branch, type CommitId, type Files, type Push, type RefName } from "../../world/src/index"
 import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
@@ -26,6 +26,30 @@ type Head = { readonly dir: string; readonly local: Local; readonly branch: Bran
 
 const MAIN = "main" as Branch
 const DEFAULT = branchRef(MAIN)
+
+export const foldered = <Kept extends Repo>(repo: Kept, files: Files): Kept => ({
+  ...repo,
+  addWorktree: async (dir, branch, at) => {
+    const added = await repo.addWorktree(dir, branch, at)
+    if (added.kind === "added") await files.createDirAll(at)
+    return added
+  },
+  removeWorktree: async (at) => {
+    const removed = await repo.removeWorktree(at)
+    if (removed.kind === "removed") await files.remove(at)
+    return removed
+  },
+  read: async (dir, at, signal) => {
+    const read = await repo.read(dir, at, signal)
+    if (read.kind === "placed") await files.createDirAll(at)
+    return read
+  },
+  unread: async (at, signal) => {
+    const unread = await repo.unread(at, signal)
+    if (unread.kind === "unread") await files.remove(at)
+    return unread
+  },
+})
 
 export const fakeRepo = (): FakeRepo => {
   const parents = new Map<CommitId, CommitId | null>()
@@ -189,13 +213,14 @@ export const fakeRepo = (): FakeRepo => {
       kind: "clones",
       clones: [...clones.entries()].map(([path, local]) => ({ remote: local.remote, dir: { path } })),
     }),
-    addWorktree: async (dir, branch, at, from) => {
+    addWorktree: async (dir, branch, at) => {
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
-      if (trees.has(at) || readings.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
-      const held = [...trees.entries()].find(([, tree]) => tree.dir === dir.path && tree.branch === branch)
+      const same = trees.get(at)
+      const again = same !== undefined && same.dir === dir.path && same.branch === branch
+      if ((trees.has(at) && !again) || readings.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
+      const held = [...trees.entries()].find(([where, tree]) => where !== at && tree.dir === dir.path && tree.branch === branch)
       if (held !== undefined) return { kind: "taken", branch, at: held[0] }
-      if (!local.branches.has(branch) && from === "kept") return { kind: "no-branch", branch }
       if (!local.branches.has(branch)) {
         const start = local.fetched.get(branchRef(branch)) ?? local.fetched.get(DEFAULT)
         if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${branch} and no default branch` }
