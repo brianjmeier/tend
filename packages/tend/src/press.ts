@@ -2,7 +2,7 @@ import { bindsSource, isToolkitCard, filledInput, FILLED_BY_TENDY, pressesIn, ty
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
-import { InputShapeRefused, isRequiredNode, validateToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
+import { isRequiredNode, readToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
 
 export type Sent = { readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
 
@@ -42,16 +42,6 @@ const refusing = (why: string): PressHeld => ({ kind: "refused", answer: refused
 
 type Filled = { readonly kind: "filled" } | { readonly kind: "refused"; readonly why: string }
 
-const fitted = (schema: ToolInputSchema, input: Json): Filled => {
-  try {
-    validateToolInput(schema, input)
-    return { kind: "filled" }
-  } catch (error) {
-    if (error instanceof InputShapeRefused) return { kind: "refused", why: error.message }
-    throw error
-  }
-}
-
 const NOT_DRAWN = "the input is not the one drawn"
 
 const filledIn = (press: Press, schema: ToolInputSchema, sent: Json): Filled => {
@@ -62,8 +52,8 @@ const filledIn = (press: Press, schema: ToolInputSchema, sent: Json): Filled => 
   const unopened = Object.keys(given).find((field) => !Object.hasOwn(fixed, field) && !press.open.includes(field))
   if (unopened !== undefined) return { kind: "refused", why: `"${press.label}" sent "${unopened}", which was not left open: only ${press.open.map((field) => `"${field}"`).join(", ")} may be filled in` }
   if (!sameInput(filledInput(press, given), sent)) return sentOthers
-  const fit = fitted(schema, sent)
-  return fit.kind === "filled" ? fit : { kind: "refused", why: `what was filled in for "${press.label}" does not fit ${press.tool}: ${fit.why}` }
+  const fit = readToolInput(schema, sent)
+  return fit.kind === "fits" ? { kind: "filled" } : { kind: "refused", why: `what was filled in for "${press.label}" does not fit ${press.tool}: ${fit.why}` }
 }
 
 const inputHeld = (press: Press, schema: ToolInputSchema, sent: Json): Filled => {

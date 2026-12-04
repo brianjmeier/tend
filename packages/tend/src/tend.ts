@@ -36,7 +36,7 @@ import {
 } from "../../protocol/src/index"
 import { inReach, rulingOf, settledAnswer, tendiesNamed, type Settled, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
-import { InputShapeRefused, validateToolInput } from "./tool-schema"
+import { readToolInput } from "./tool-schema"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import { inItsOwnNameRefusal } from "./press"
@@ -558,15 +558,8 @@ export const openTend = (opening: Opening): Opened => {
 export { wordsOf }
 
 export const runToolOutcome = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Settled> => {
-  const decoded = ((): { readonly kind: "decoded"; readonly input: Json } | { readonly kind: "refused"; readonly answer: Answer } => {
-    try {
-      return { kind: "decoded", input: validateToolInput(tool.input, input) as Json }
-    } catch (error) {
-      if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", `${call}: ${error.message}`) }
-      throw error
-    }
-  })()
-  if (decoded.kind === "refused") return { kind: "answered", answer: decoded.answer }
+  const decoded = readToolInput(tool.input, input)
+  if (decoded.kind === "refused") return { kind: "answered", answer: refused("invalid", `${call}: ${decoded.why}`) }
   const opened = openTend(opening)
   const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().then(
     (answer): Settled => ({ kind: "answered", answer }),

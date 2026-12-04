@@ -277,3 +277,14 @@ export const validateToolInput = (schema: ToolInputSchema, value: unknown): Reco
     throw new InputShapeRefused(`${error.message} This tool now takes ${shapeHintOf(schema)}.${stale}`)
   }
 }
+
+export type ToolInputRead = { readonly kind: "fits"; readonly input: Record<string, unknown> } | { readonly kind: "refused"; readonly why: string }
+
+export const readToolInput = (schema: ToolInputSchema, value: unknown): ToolInputRead => {
+  try {
+    return { kind: "fits", input: validateToolInput(schema, value) }
+  } catch (error) {
+    if (error instanceof InputShapeRefused) return { kind: "refused", why: error.message }
+    throw error
+  }
+}
