@@ -121,7 +121,10 @@ const printedOf = (hosting: Hosting, now: number, zone: string, state: WorkState
   return read === null ? NO_PRINT_LINE : printLineOf(read.facts, read.limit, stampOf(now), zone, state.kind === "held" ? "held" : "free")
 }
 
-export const waitingWords = (until: Until, now: number, zone: string): string => `Waiting for an agent: ${untilWords(until, stampOf(now), zone)}`
+export const waitingWords = (until: Until, now: number, zone: string, machine: string): string => {
+  if (until.kind === "signIn") return `Waiting for a sign-in: ${until.account} is signed out on ${machine}. Settings › Accounts signs it in.`
+  return `Waiting for an agent: ${untilWords(until, stampOf(now), zone)}`
+}
 
 const steersOf = (hosting: Hosting): boolean => lastRead(hosting)?.can.steer ?? true
 
@@ -861,7 +864,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
             {tendy.state.kind === "held" ? (
               <p role="status" data-waiting-for-agent="" className="m-0 pt-2 text-meta text-muted">
-                {waitingWords(tendy.state.until, now, viewer.timeZone)}
+                {waitingWords(tendy.state.until, now, viewer.timeZone, machineWords(tendy.machine))}
               </p>
             ) : null}
             {tendy.state.kind === "stoppedByDaemon" ? (
