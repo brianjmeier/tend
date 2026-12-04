@@ -190,8 +190,7 @@ const endedWords = (pull: PullRequest, end: Ended): string => {
 const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy" || (end.kind === "closed" && end.toldByItsRules)) return SETTLED
   const entry = `${pull.link} ${end.kind}`
-  const kept = await tend.store.get(ENDED_TOLD)
-  const told = Array.isArray(kept) ? kept.filter((one): one is string => typeof one === "string") : []
+  const told = await toldOf(tend, ENDED_TOLD)
   if (told.includes(entry)) return SETTLED
   const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: endedWords(pull, end) })
   if (mailed.kind !== "done") return outcomeOf(mailed)
