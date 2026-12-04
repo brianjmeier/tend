@@ -88,11 +88,13 @@ installing them, and the lockfile installs clean.
 
 `bun run check-types` and `bun run check-deps` green on the branch's head.
 `bun run test` run in chunks on a Linux container (the whole suite in one
-process ran out of memory beside the agents): every failure is one of the
-ten that fail on `778123d` for the platform alone, listed in REV-18. The
+process ran out of memory beside the agents): 12,735 pass, and the 12 that
+fail are the same 12 that fail on `778123d` for the platform alone, listed in
+REV-18. `tests/tracer` but `window.test.ts`, in chunks of twelve files: 212
+pass, and its 13 failures (compiled macOS binaries, a Mac's tar and ssh) are
+the same on `778123d`. The
 window's Rust could not be built here (no GTK): two Rust lines are
-unverified, REV-16. `tests/tracer` was run in part, as `landing.md` says.
-
+unverified, REV-16. 
 ## Tickets
 
 | Ticket | Type | Status |
