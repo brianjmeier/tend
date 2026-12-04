@@ -29,9 +29,9 @@ const headOf = (line: string): Head | null => {
 
 const headsIn = (lines: readonly string[]): readonly Head[] => lines.flatMap((line) => headOf(line) ?? [])
 
-const listedIn = (line: string, name: string): boolean => new RegExp(`[[,]\\s*${name}\\s*[,\\]]`).test(line)
-
 const listedAt = (line: string, name: string): number => line.search(new RegExp(`[[,]\\s*${name}\\s*[,\\]]`))
+
+const listedIn = (line: string, name: string): boolean => listedAt(line, name) >= 0
 
 type Anchor = { readonly line: string; readonly name: string; readonly side: "before" | "after" }
 
