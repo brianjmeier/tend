@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, usageLimitWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -30,7 +30,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
+import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, routeWords, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
@@ -46,7 +46,7 @@ import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
+import { NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
@@ -168,6 +168,14 @@ const shownRoute = (on: RunsOn | null, kept: KeptProgram | null, stepped: Steppe
   const shown = { ...on, program: kept?.shown ?? on.program, kind: kept?.kind ?? null }
   return stepped === null || stepped.on !== on ? shown : { ...shown, effort: stepped.effort }
 }
+
+const heldWords = (hosting: Hosting, now: number, zone: string): string | null => {
+  const limit = lastRead(hosting)?.limit ?? null
+  if (limit === null || limit.kind !== "spent") return null
+  return usageLimitWords({ account: limit.account, limit: limit.limit, reason: limit.reason, then: limit.then }, stampOf(now), zone)
+}
+
+const runsNowOf = (on: RunsOn | null, route: Route | null, held: string | null): RunsNow => (on === null || route === null ? NOT_STARTED : { kind: "runs", program: on.program, words: routeWords(route), held })
 
 const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
   if (hosting.kind === "reading") return { kind: "reading" }
@@ -877,10 +885,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     title={`What ${tendy.name} runs on`}
                     picks={picking}
                     chosen={chosenOf(hosting)}
+                    now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
                     ladders="each"
                     opens={opens}
-                    host={{ now, viewer, recents: recentsOf(client.call) }}
-                    working={working}
+                    host={{ recents: recentsOf(client.call) }}
                     onModel={null}
                     onChoose={choose}
                     onSettings={() => {

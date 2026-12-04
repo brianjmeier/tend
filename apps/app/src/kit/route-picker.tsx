@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
-import { CREDENTIAL_WORDS, credentialWords, OWN_SIGN_IN, OWN_SIGN_IN_WORDS, PROGRAMS_OWN_CHOICE, sameCredential, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
-import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { CREDENTIAL_WORDS, credentialWords, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "./icons"
-import { ProgramMark, shownIn } from "./program-mark"
+import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { UNDERLINE_FOCUS_RING, Press } from "./primitives"
 import { useRecentModels } from "./use-recent-models"
@@ -18,18 +17,22 @@ export type PickerOpens = { readonly kind: "route" } | { readonly kind: "effort"
 
 export const OPENS_ON_ROUTE: PickerOpens = { kind: "route" }
 
+export type RunsNow = { readonly kind: "unstarted" } | { readonly kind: "runs"; readonly program: ProgramName; readonly words: string; readonly held: string | null }
+
+export const NOT_STARTED: RunsNow = { kind: "unstarted" }
+
 export type Recents = { readonly read: () => Promise<readonly RecentModel[]>; readonly note: (model: RecentModel) => void }
 
-export type PickerHost = { readonly now: number; readonly viewer: ViewerClock; readonly recents: Recents }
+export type PickerHost = { readonly recents: Recents }
 
 export type RoutePickerProps = {
   readonly title: string
   readonly picks: Picks
   readonly chosen: RouteChoice | null
+  readonly now: RunsNow
   readonly ladders: LaddersOffered
   readonly opens: PickerOpens
   readonly host: PickerHost
-  readonly working: boolean
   readonly onModel: ((picked: Picked) => void) | null
   readonly onChoose: (choice: RouteChoice) => void
   readonly onSettings: () => void
@@ -38,19 +41,31 @@ export type RoutePickerProps = {
 
 export const MODELS_OWN = "the model's own"
 
-const FOLLOW_GARDEN = "Follow the garden's fallbacks"
+export const FOLLOW_GARDEN = "Follow the garden's fallbacks"
 
 const GARDENS_LADDER = "The garden's fallbacks"
 
+const OWN_SIGN_IN_SHORT = "the machine's own sign-in"
+
+type Path = { readonly program: ProgramName; readonly credential: PickedCredential }
+
 type Draft = { readonly program: ProgramName | null; readonly credential: PickedCredential; readonly model: ModelId | null }
 
-type RowPress = { readonly kind: "program"; readonly program: ProgramName } | { readonly kind: "account"; readonly credential: PickedCredential } | { readonly kind: "model"; readonly model: ModelOffer | null } | { readonly kind: "effort"; readonly effort: Effort | null } | { readonly kind: "choose"; readonly choice: RouteChoice }
+const NO_DRAFT: Draft = { program: null, credential: OWN_SIGN_IN, model: null }
 
-type Row = { readonly key: string; readonly mark: Marked; readonly label: string; readonly sub: string | null; readonly facts: readonly string[]; readonly hover: string | null; readonly chosen: boolean; readonly press: RowPress; readonly under: Group | null }
+type RowPress =
+  | { readonly kind: "program"; readonly path: Path }
+  | { readonly kind: "model"; readonly path: Path; readonly model: ModelOffer | null }
+  | { readonly kind: "effort"; readonly path: Path; readonly model: ModelId; readonly effort: Effort | null }
+  | { readonly kind: "choose"; readonly choice: RouteChoice }
+
+type Row = { readonly key: string; readonly mark: Marked; readonly label: string; readonly sub: string | null; readonly facts: readonly string[]; readonly hover: string | null; readonly chosen: boolean; readonly press: RowPress; readonly opens: Opens; readonly under: Group | null }
+
+type Opens = "nothing" | "more"
 
 type Marked = { readonly kind: string } | null
 
-type Group = { readonly label: string; readonly mark: Marked; readonly notes: readonly Note[]; readonly rows: readonly Row[] }
+type Group = { readonly label: string; readonly drawn: "headed" | "bare"; readonly notes: readonly Note[]; readonly rows: readonly Row[] }
 
 type Note = { readonly words: string; readonly tone: "plain" | "failed" }
 
@@ -123,27 +138,9 @@ export const offerHover = (offer: ModelOffer): string | null => {
   return said.length === 0 ? null : said.join(" · ")
 }
 
-export const NEXT_TURN = "Model changes apply to the next turn."
-
-const STALE_AFTER_MS = 60 * 60_000
-
-export const listedWords = (models: KeptModels, now: number, viewer: ViewerClock): string | null => {
-  if (models.listed === null) return null
-  const at = Date.parse(models.listed.at)
-  const stale = failedLast(models) || now - at >= STALE_AFTER_MS
-  return `Models listed ${instantWords(at, now, viewer)}${stale ? " · may be stale" : ""}`
-}
-
 export const recentFirst = (offers: readonly ModelOffer[], program: ProgramName, recent: readonly RecentModel[]): readonly ModelOffer[] => {
   const leading = recent.filter((one) => one.program === program).flatMap((one) => offers.filter((offer) => offer.id === one.model))
   return [...leading, ...offers.filter((offer) => !leading.includes(offer))]
-}
-
-type Seen = { readonly now: number; readonly viewer: ViewerClock; readonly working: boolean; readonly recent: readonly RecentModel[] }
-
-const ageNotes = (entry: PickEntry, seen: Seen): readonly Note[] => {
-  const words = [entry.models === null ? null : listedWords(entry.models, seen.now, seen.viewer), seen.working ? NEXT_TURN : null].filter((one) => one !== null)
-  return words.length === 0 ? [] : [{ words: words.join(" · "), tone: "plain" }]
 }
 
 export const modelMatches = (offer: ModelOffer, program: ProgramName, query: string): boolean => {
@@ -159,75 +156,113 @@ const credentialOn = (chosen: RouteChoice | null, program: ProgramName): PickedC
   return was !== null && was.program === program ? was.credential : OWN_SIGN_IN
 }
 
-const startDraft = (picks: Picks, chosen: RouteChoice | null, opens: PickerOpens): Draft => {
+const startDraft = (picks: Picks, chosen: RouteChoice | null, opens: PickerOpens, now: RunsNow): Draft => {
   if (opens.kind === "effort") return { program: opens.program, credential: credentialOn(chosen, opens.program), model: opens.model }
   const on = picks.kind === "read" ? picks.pickable.entries.filter((entry) => entry.on) : []
   const was = pickedOf(chosen)
   if (was !== null && on.some((entry) => entry.name === was.program)) return { program: was.program, credential: was.credential, model: was.model }
-  return { program: on[0]?.name ?? null, credential: OWN_SIGN_IN, model: null }
+  const running = now.kind === "runs" ? (on.find((entry) => entry.name === now.program) ?? null) : null
+  if (running !== null && running.accounts.length > 0) return NO_DRAFT
+  return { program: running?.name ?? on[0]?.name ?? null, credential: OWN_SIGN_IN, model: null }
 }
 
-const accountRow = (credential: PickedCredential, draft: Draft): Row => ({
-  key: credential.kind === "own" ? "account-own" : `account-${credential.kind}-${credential.name}`,
-  mark: null,
-  label: credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${credential.name} · ${CREDENTIAL_WORDS[credential.kind]}`,
-  sub: null,
-  facts: [],
-  hover: null,
-  chosen: sameCredential(credential, draft.credential),
-  press: { kind: "account", credential },
-  under: null,
-})
+const credentialKey = (credential: PickedCredential): string => (credential.kind === "own" ? "own" : `${credential.kind}:${credential.name}`)
+
+const pathKey = (path: Path): string => `${path.program}/${credentialKey(path.credential)}`
+
+const effortKey = (path: Path, effort: Effort | null): string => `${pathKey(path)}:effort-${effort ?? "own"}`
+
+const credentialsOf = (entry: PickEntry): readonly PickedCredential[] => [OWN_SIGN_IN, ...entry.accounts]
+
+const accountSub = (credential: PickedCredential): string => (credential.kind === "own" ? OWN_SIGN_IN_SHORT : `${credential.name} · ${CREDENTIAL_WORDS[credential.kind]}`)
 
 const sameChoice = (one: RouteChoice | null, other: RouteChoice): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, ladders: LaddersOffered, query: string, seen: Seen): readonly Group[] => {
+const followRows = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): readonly Row[] => {
+  const choose = (key: string, label: string, choice: RouteChoice): Row => ({ key, mark: null, label, sub: null, facts: [], hover: null, chosen: sameChoice(chosen, choice), press: { kind: "choose", choice }, opens: "nothing", under: null })
+  const garden = choose("garden", FOLLOW_GARDEN, { kind: "garden" })
+  if (ladders === "none") return []
+  if (ladders === "garden") return pickable.ladders.length > 0 ? [garden] : []
+  if (pickable.ladders.length < 2) return [garden]
+  return [garden, ...pickable.ladders.map((ladder) => choose(`ladder-${ladder}`, `Follow ${ladder}`, { kind: "ladder", ladder }))]
+}
+
+type Seen = { readonly query: string; readonly recent: readonly RecentModel[] }
+
+const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, ladders: LaddersOffered, seen: Seen): readonly Group[] => {
   const on = pickable.entries.filter((entry) => entry.on)
   const was = pickedOf(chosen)
-  const entry = on.find((one) => one.name === draft.program) ?? null
-  const model = entry === null ? null : (modelsOf(entry).find((offer) => offer.id === draft.model) ?? null)
+  const searching = seen.query.trim() !== ""
+  const pickedOn = (path: Path): boolean => was !== null && was.program === path.program && sameCredential(was.credential, path.credential)
+  const drafted = (path: Path): boolean => draft.program === path.program && sameCredential(draft.credential, path.credential)
+  const matching = (entry: PickEntry): readonly ModelOffer[] => recentFirst(modelsOf(entry), entry.name, seen.recent).filter((offer) => modelMatches(offer, entry.name, seen.query))
+  const searchedOn = (entry: PickEntry): PickedCredential => (draft.program === entry.name ? draft.credential : OWN_SIGN_IN)
+  const opened = (entry: PickEntry, path: Path): boolean => drafted(path) || (searching && matching(entry).length > 0 && sameCredential(path.credential, searchedOn(entry)))
+  const efforts = (path: Path, model: ModelOffer): Group => ({
+    label: `Effort of ${model.name}`,
+    drawn: "bare",
+    notes: [],
+    rows: [null, ...model.efforts].map((effort): Row => ({
+      key: effortKey(path, effort),
+      mark: null,
+      label: effort ?? MODELS_OWN,
+      sub: null,
+      facts: [],
+      hover: null,
+      chosen: pickedOn(path) && was?.model === model.id && was.effort === effort,
+      press: { kind: "effort", path, model: model.id, effort },
+      opens: "nothing",
+      under: null,
+    })),
+  })
+  const modelRow = (path: Path, offer: ModelOffer): Row => {
+    const open = offer.efforts.length > 0 && drafted(path) && draft.model === offer.id
+    return {
+      key: `${pathKey(path)}:model-${offer.id}`,
+      mark: null,
+      label: offer.name,
+      sub: null,
+      facts: offerFacts(offer),
+      hover: offerHover(offer),
+      chosen: offer.efforts.length === 0 && pickedOn(path) && was?.model === offer.id,
+      press: { kind: "model", path, model: offer },
+      opens: offer.efforts.length > 0 ? "more" : "nothing",
+      under: open ? efforts(path, offer) : null,
+    }
+  }
+  const unmatched = (entry: PickEntry): readonly Note[] => (searching && matching(entry).length === 0 ? [{ words: NO_MATCH, tone: "plain" }] : [])
+  const models = (entry: PickEntry, path: Path): Group => ({
+    label: entry.accounts.length === 0 ? `Models of ${entry.shown}` : `Models of ${entry.shown} on ${accountSub(path.credential)}`,
+    drawn: "bare",
+    notes: [...programNotes(entry), ...unmatched(entry)],
+    rows: [
+      { key: `${pathKey(path)}:model-own`, mark: null, label: PROGRAMS_OWN_CHOICE, sub: null, facts: [], hover: null, chosen: pickedOn(path) && was?.model === null, press: { kind: "model", path, model: null }, opens: "nothing", under: null },
+      ...matching(entry).map((offer) => modelRow(path, offer)),
+    ],
+  })
+  const programRow = (entry: PickEntry, credential: PickedCredential): Row => {
+    const path: Path = { program: entry.name, credential }
+    return {
+      key: `program-${pathKey(path)}`,
+      mark: { kind: entry.kind },
+      label: entry.shown,
+      sub: entry.accounts.length === 0 ? programSub(entry) : accountSub(credential),
+      facts: [],
+      hover: null,
+      chosen: false,
+      press: { kind: "program", path },
+      opens: "more",
+      under: opened(entry, path) ? models(entry, path) : null,
+    }
+  }
+  const follow = followRows(pickable, ladders, chosen)
   const programs: Group = {
     label: "Programs",
-    mark: null,
+    drawn: follow.length === 0 ? "bare" : "headed",
     notes: on.length === 0 ? [{ words: "No program is on for this machine.", tone: "plain" }] : [],
-    rows: on.map((one) => ({ key: `program-${one.name}`, mark: { kind: one.kind }, label: one.shown, sub: programSub(one), facts: [], hover: null, chosen: was !== null && was.program === one.name, press: { kind: "program", program: one.name }, under: null })),
+    rows: on.flatMap((entry) => credentialsOf(entry).map((credential) => programRow(entry, credential))),
   }
-  const matching = (shown: PickEntry): readonly ModelOffer[] => recentFirst(modelsOf(shown), shown.name, seen.recent).filter((offer) => modelMatches(offer, shown.name, query))
-  const efforts: Group | null =
-    model === null || model.efforts.length === 0
-      ? null
-      : {
-          label: `Effort of ${model.name}`,
-          mark: null,
-          notes: [],
-          rows: [null, ...model.efforts].map((effort): Row => ({
-            key: `effort-${effort ?? "own"}`,
-            mark: null,
-            label: effort ?? MODELS_OWN,
-            sub: null,
-            facts: [],
-            hover: null,
-            chosen: was !== null && was.program === draft.program && was.model === model.id && was.effort === effort,
-            press: { kind: "effort", effort },
-            under: null,
-          })),
-        }
-  const modelRows = (shown: PickEntry): readonly Row[] => [
-    { key: "model-own", mark: null, label: PROGRAMS_OWN_CHOICE, sub: null, facts: [], hover: null, chosen: was !== null && was.program === shown.name && was.model === null, press: { kind: "model", model: null }, under: null },
-    ...matching(shown).map((offer): Row => ({ key: `model-${offer.id}`, mark: null, label: offer.name, sub: null, facts: offerFacts(offer), hover: offerHover(offer), chosen: was !== null && was.program === shown.name && was.model === offer.id, press: { kind: "model", model: offer }, under: offer === model ? efforts : null })),
-  ]
-  const unmatched = (shown: PickEntry): readonly Note[] => (query.trim() !== "" && matching(shown).length === 0 ? [{ words: NO_MATCH, tone: "plain" }] : [])
-  const accounts: readonly Group[] = entry === null || entry.accounts.length === 0 ? [] : [{ label: `Accounts of ${entry.shown}`, mark: { kind: entry.kind }, notes: [], rows: [OWN_SIGN_IN, ...entry.accounts].map((credential) => accountRow(credential, draft)) }]
-  const models: readonly Group[] = entry === null ? [] : [{ label: `Models of ${entry.shown}`, mark: { kind: entry.kind }, notes: [...ageNotes(entry, seen), ...programNotes(entry), ...unmatched(entry)], rows: modelRows(entry) }]
-  const choose = (key: string, label: string, choice: RouteChoice): Row => ({ key, mark: null, label, sub: null, facts: [], hover: null, chosen: sameChoice(chosen, choice), press: { kind: "choose", choice }, under: null })
-  const ladderRows: readonly Row[] =
-    ladders === "each"
-      ? [choose("garden", FOLLOW_GARDEN, { kind: "garden" }), ...pickable.ladders.map((ladder) => choose(`ladder-${ladder}`, ladder, { kind: "ladder", ladder }))]
-      : ladders === "garden" && pickable.ladders.length > 0
-        ? [choose("garden", GARDENS_LADDER, { kind: "garden" })]
-        : []
-  const laddersGroup: readonly Group[] = ladderRows.length === 0 ? [] : [{ label: "Fallbacks", mark: null, notes: [], rows: ladderRows }]
-  return [...laddersGroup, programs, ...accounts, ...models]
+  return [...(follow.length === 0 ? [] : [{ label: "Fallbacks", drawn: "bare", notes: [], rows: follow } satisfies Group]), programs]
 }
 
 const rowsIn = (rows: readonly Row[]): readonly Row[] => rows.flatMap((row) => [row, ...(row.under === null ? [] : rowsIn(row.under.rows))])
@@ -238,27 +273,18 @@ const described = (row: Row): Readonly<Record<string, string>> => {
   return { "aria-label": row.label, "aria-description": told.join(" · "), ...(row.hover === null ? {} : { title: row.hover }) }
 }
 
-function MarkOf({ marked, size }: { readonly marked: Marked; readonly size: number }) {
-  return marked === null ? null : <ProgramMark kind={marked.kind} size={size} />
-}
-
 function NoteLine({ note }: { readonly note: Note }) {
   return <p className={cx("m-0 px-3 py-1 text-meta", note.tone === "failed" ? "text-red" : "text-muted")}>{note.words}</p>
 }
 
-const opensMore = (row: Row): boolean => row.press.kind === "program" || (row.press.kind === "model" && row.press.model !== null && row.press.model.efforts.length > 0)
-
 function GroupRows({ group, under, optionId, onPress }: { readonly group: Group; readonly under: Row | null; readonly optionId: (row: Row) => string; readonly onPress: (row: Row) => void }) {
   return (
     <div role="group" aria-label={group.label}>
-      <div aria-hidden="true" className="flex items-start gap-[6px] px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint">
-        {group.mark === null ? null : (
-          <span className="flex h-[1lh] flex-none items-center">
-            <MarkOf marked={group.mark} size={11} />
-          </span>
-        )}
-        <span className="min-w-0 [overflow-wrap:anywhere]">{group.label}</span>
-      </div>
+      {group.drawn === "headed" ? (
+        <div aria-hidden="true" className="mt-1 border-t border-line px-3 pb-1 pt-[10px] text-eyebrow uppercase text-faint">
+          {group.label}
+        </div>
+      ) : null}
       {group.notes.map((note) => (
         <NoteLine key={note.words} note={note} />
       ))}
@@ -268,13 +294,14 @@ function GroupRows({ group, under, optionId, onPress }: { readonly group: Group;
             role="option"
             id={optionId(row)}
             aria-selected={row === under}
+            data-opened={row.under === null ? undefined : ""}
             data-chosen={row.chosen ? "" : undefined}
             {...described(row)}
-            className={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-tab px-3 py-1 text-ink", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
+            className={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-tab px-3 py-1 text-ink touch:min-h-10", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPress(row)}
           >
-            <MarkOf marked={row.mark} size={14} />
+            {row.mark === null ? null : <ProgramMark kind={row.mark.kind} size={14} />}
             <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">
               {row.label}
               {row.sub === null ? null : <span className="text-meta text-faint">{` · ${row.sub}`}</span>}
@@ -289,7 +316,7 @@ function GroupRows({ group, under, optionId, onPress }: { readonly group: Group;
                 <Icon name="check" size={13} />
               </span>
             ) : null}
-            {opensMore(row) ? (
+            {row.opens === "more" ? (
               <span className="text-faint">
                 <Icon name={row.under === null ? "chevron_r" : "chevron_d"} size={12} />
               </span>
@@ -302,6 +329,21 @@ function GroupRows({ group, under, optionId, onPress }: { readonly group: Group;
           )}
         </Fragment>
       ))}
+    </div>
+  )
+}
+
+function RunsNowLine({ now, picks }: { readonly now: RunsNow; readonly picks: Picks }) {
+  if (now.kind === "unstarted") return null
+  return (
+    <div data-runs-now="" className="flex-none border-b border-line px-3 py-2">
+      <p className="m-0 flex items-start gap-2 text-ui text-ink">
+        <span className="flex h-[1lh] flex-none items-center">
+          <ProgramMark kind={picks.kind === "read" ? kindIn(picks.pickable.entries, now.program) : null} size={14} />
+        </span>
+        <span className="min-w-0 break-words">{now.words}</span>
+      </p>
+      {now.held === null ? null : <p className="m-0 pt-1 text-meta text-red">{now.held}</p>}
     </div>
   )
 }
@@ -320,20 +362,20 @@ export function RoutePicker(props: RoutePickerProps) {
   )
 }
 
-const startCursor = (opens: PickerOpens): string | null => (opens.kind === "effort" ? `effort-${opens.effort ?? "own"}` : null)
+const startCursor = (opens: PickerOpens, chosen: RouteChoice | null): string | null => (opens.kind === "effort" ? effortKey({ program: opens.program, credential: credentialOn(chosen, opens.program) }, opens.effort) : null)
 
 const recorded = (choice: RouteChoice): RecentModel | null => (choice.kind === "picked" && choice.picked.model !== null ? { program: choice.picked.program, model: choice.picked.model } : null)
 
-function Picker({ title, picks, chosen, ladders, opens, host, working, onModel, onChoose, onSettings, onClose }: RoutePickerProps) {
-  const [draft, setDraft] = useState<Draft>(() => startDraft(picks, chosen, opens))
-  const [cursor, setCursor] = useState<string | null>(() => startCursor(opens))
+function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose }: RoutePickerProps) {
+  const [drafted, setDraft] = useState<Draft | null>(null)
+  const [cursor, setCursor] = useState<string | null>(() => startCursor(opens, chosen))
   const [query, setQuery] = useState("")
   const recent = useRecentModels(host.recents)
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, '[role="listbox"]', ALWAYS_RETURNS_FOCUS)
   const ids = useId()
-  const program = picks.kind === "read" && draft.program === null ? startDraft(picks, chosen, opens) : draft
-  const groups = picks.kind === "read" ? groupsOf(picks.pickable, program, chosen, ladders, query, { now: host.now, viewer: host.viewer, working, recent }) : []
+  const draft = drafted ?? startDraft(picks, chosen, opens, now)
+  const groups = picks.kind === "read" ? groupsOf(picks.pickable, draft, chosen, ladders, { query, recent }) : []
   const rows = groups.flatMap((group) => rowsIn(group.rows))
   const found = rows.findIndex((row) => row.key === cursor)
   const firstMatch = query.trim() === "" ? -1 : rows.findIndex((row) => row.press.kind === "model" && row.press.model !== null)
@@ -358,15 +400,13 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onModel, 
     if (act.kind === "choose") return choose(act.choice)
     if (act.kind === "program") {
       setQuery("")
-      return setDraft({ program: act.program, credential: credentialOn(chosen, act.program), model: null })
+      return setDraft({ ...act.path, model: null })
     }
-    if (program.program === null) return
-    if (act.kind === "account") return setDraft({ ...program, credential: act.credential })
-    if (act.kind === "effort") return choose({ kind: "picked", picked: { program: program.program, credential: program.credential, model: program.model, effort: act.effort } })
-    if (act.model === null || act.model.efforts.length === 0) return choose({ kind: "picked", picked: { program: program.program, credential: program.credential, model: act.model?.id ?? null, effort: null } })
-    setDraft({ ...program, model: act.model.id })
-    setCursor("effort-own")
-    if (onModel !== null) onModel({ program: program.program, credential: program.credential, model: act.model.id, effort: null })
+    if (act.kind === "effort") return choose({ kind: "picked", picked: { ...act.path, model: act.model, effort: act.effort } })
+    if (act.model === null || act.model.efforts.length === 0) return choose({ kind: "picked", picked: { ...act.path, model: act.model?.id ?? null, effort: null } })
+    setDraft({ ...act.path, model: act.model.id })
+    setCursor(effortKey(act.path, null))
+    if (onModel !== null) onModel({ ...act.path, model: act.model.id, effort: null })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === "Escape") {
@@ -396,11 +436,12 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onModel, 
     <div ref={root} role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[min(520px,calc(100dvh-140px))] w-[340px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop" onKeyDown={onKeyDown} data-route-picker="">
       <div className="flex h-9 flex-none items-center gap-2 border-b border-line pl-3 pr-1 text-meta font-semibold text-muted">
         <span className="flex-1 truncate">{title}</span>
-        <button type="button" aria-label="Close" title="Close" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover" onClick={onClose}>
+        <button type="button" aria-label="Close" title="Close" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover touch:size-10" onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </div>
-      {picks.kind === "read" && program.program !== null ? (
+      <RunsNowLine now={now} picks={picks} />
+      {picks.kind === "read" && picks.pickable.entries.some((entry) => entry.on) ? (
         <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
           <Icon name="search" size={14} />
           <input

@@ -10,6 +10,6 @@ export const heldRecents = (recent: readonly RecentModel[], noted: RecentModel[]
   },
 })
 
-export const pickerHost = (now: number, recents: Recents): PickerHost => ({ now, viewer: TEST_VIEWER, recents })
+export const pickerHost = (recents: Recents): PickerHost => ({ recents })
 
 export const UNSAID = { route: null, price: null, context: null, output: null, reasoning: null, images: null } as const

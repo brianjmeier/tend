@@ -83,7 +83,7 @@ export function SafetyRow({ listed, state, place, row }: { readonly listed: List
     none ? (
       <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
         <p className="m-0 text-meta text-amber">{offWords(place.name)}</p>
-        <ReviewerPick picks={picks} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} chosen={null} onChoose={(picked) => void keep(picked)} />
+        <ReviewerPick picks={picks} host={{ recents: place.recents }} chosen={null} onChoose={(picked) => void keep(picked)} />
       </div>
     ) : (
       perMachine

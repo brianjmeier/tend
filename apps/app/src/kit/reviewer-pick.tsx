@@ -3,7 +3,7 @@ import { useState } from "react"
 import type { Picked } from "../../../../packages/protocol/src/index"
 import { NOTHING_PICKED } from "../../../../packages/view/src/safety-setup"
 import { Press } from "./primitives"
-import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks } from "./route-picker"
+import { NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks } from "./route-picker"
 
 export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks: Picks; readonly host: PickerHost; readonly chosen: Picked | null; readonly onChoose: (picked: Picked) => void }) {
   const [open, setOpen] = useState(false)
@@ -21,7 +21,7 @@ export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks
           ladders="none"
           opens={OPENS_ON_ROUTE}
           host={host}
-          working={false}
+          now={NOT_STARTED}
           onModel={null}
           onChoose={(choice) => {
             if (choice.kind === "picked") onChoose(choice.picked)

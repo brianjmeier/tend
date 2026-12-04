@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react"
 
 import { RouteField } from "../../../../../../packages/kit/src/parts/routefield/routefield"
-import { OPENS_ON_ROUTE, routeChoiceWords, RoutePicker, type LaddersOffered, type PickerHost, type Picks } from "../../../kit/route-picker"
+import { NOT_STARTED, OPENS_ON_ROUTE, routeChoiceWords, RoutePicker, type LaddersOffered, type PickerHost, type Picks } from "../../../kit/route-picker"
 import { drawn, type Setting } from "../drawing"
 import { FieldRow, useField } from "../fields"
 import { PressButton } from "../press/press"
@@ -36,7 +36,7 @@ function Chosen({ name, chosen, told }: { readonly name: string; readonly chosen
           ladders={routes.ladders}
           opens={OPENS_ON_ROUTE}
           host={routes.host}
-          working={false}
+          now={NOT_STARTED}
           onModel={null}
           onChoose={(choice) => {
             setOpen(false)

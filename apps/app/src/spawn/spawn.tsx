@@ -7,7 +7,7 @@ import { cx } from "../kit/icons"
 import { Intake, IntakeChoice, type Submits, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, LABELLED_PRESS, Press } from "../kit/primitives"
-import { ChosenRoute, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
+import { ChosenRoute, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { Notice } from "../kit/refusal"
 import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
@@ -201,7 +201,7 @@ export function SpawnTendyDialog({
                     ladders="garden"
                     opens={OPENS_ON_ROUTE}
                     host={host}
-                    working={false}
+                    now={NOT_STARTED}
                     onModel={null}
                     onChoose={(next) => {
                       setChoice(next)

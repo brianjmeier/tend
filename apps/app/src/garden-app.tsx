@@ -823,7 +823,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           machines={machineChoices(data, now)}
           machine={startingIn.machine}
           readPicks={readPicks}
-          host={{ now, viewer, recents: recentsOf(client.call) }}
+          host={{ recents: recentsOf(client.call) }}
           repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
           foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
           onSettings={() => {
@@ -950,7 +950,6 @@ export function GardenApp(props: GardenAppProps) {
         client={props.client}
         data={data}
         now={now}
-        viewer={props.viewer}
         every={props.every}
         onStarting={(starting) => setAgain((was) => againOn(was, starting))}
         onOpen={() => {

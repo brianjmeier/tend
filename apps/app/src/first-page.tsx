@@ -17,7 +17,6 @@ import { ProgramMark } from "./kit/program-mark"
 import { ReviewerPick } from "./kit/reviewer-pick"
 import { GATE_SAFETY } from "./settings/safety-row"
 import type { PickerHost, Picks } from "./kit/route-picker"
-import type { ViewerClock } from "./transcript/turn-time"
 
 export { LINKS_EVERY_MS } from "./use-machine-links"
 
@@ -260,7 +259,7 @@ const usePicksOn = (client: Client, home: Tendy | null, step: Step): Picks => {
   return picks
 }
 
-export function FirstPage({ client, data, now, viewer, every, onStarting, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly viewer: ViewerClock; readonly every: Every; readonly onStarting: (starting: boolean) => void; readonly onOpen: () => void }) {
+export function FirstPage({ client, data, now, every, onStarting, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly every: Every; readonly onStarting: (starting: boolean) => void; readonly onOpen: () => void }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [pressed, setPressed] = useState<Pressed>(READY)
   const [step, setStep] = useState<Step>("programs")
@@ -365,7 +364,7 @@ export function FirstPage({ client, data, now, viewer, every, onStarting, onOpen
         {onSafety ? (
           <SafetyStep
             picks={picks}
-            host={{ now, viewer, recents }}
+            host={{ recents }}
             ladders={ladders}
             pressed={pressed}
             onSetUp={(picked, kept) => safetyWritten([[LADDERS, reviewerLadders(kept, picked)], [GATE_SAFETY, "reviewing"], [FIRST_RUN, "answered"]])}

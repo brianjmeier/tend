@@ -8,7 +8,7 @@ import type { MenuEntry } from "../kit/menu"
 import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
-import { OPENS_ON_ROUTE, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
+import { NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
 import { SourceMarkOrNone } from "../kit/source-mark"
 import {
@@ -208,7 +208,7 @@ function ModelPicker({ title, seen, picker, onModel, onPicked, onClose }: { read
       ladders="none"
       opens={OPENS_ON_ROUTE}
       host={picker}
-      working={false}
+      now={NOT_STARTED}
       onModel={onModel}
       onChoose={(choice) => {
         onClose()

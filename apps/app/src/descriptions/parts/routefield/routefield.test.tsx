@@ -16,7 +16,7 @@ const FIELD = 'root = Stack("stack", [RouteField("Runs on", "Follow the garden\'
 const ROUTES: RoutesOffered = {
   picks: { kind: "read", pickable: { entries: [], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")] } },
   ladders: "each",
-  host: pickerHost(0, heldRecents([], [])),
+  host: pickerHost(heldRecents([], [])),
   onSettings: () => {},
 }
 
@@ -35,7 +35,7 @@ test("a RouteField shows what is chosen, opens the route picker on the picks the
     fireEvent.click(view.getByRole("button", { name: "Choose" }))
   })
   const picker = view.getByRole("dialog", { name: "Runs on" })
-  fireEvent.click(within(picker).getByRole("option", { name: "strong" }))
+  fireEvent.click(within(picker).getByRole("option", { name: "Follow strong" }))
   expect(heard).toEqual([["Run this Tendy on what the person chose.", { kind: "set", value: "strong" }]])
   expect([view.queryByRole("dialog"), view.getByText("strong") !== null]).toEqual([null, true])
 })

@@ -105,7 +105,7 @@ const hostedBy = (maps: readonly KeptMap[], answer: (writes: Writes) => Promise<
       <FallbackMaps
         maps={maps}
         offers={OFFERS}
-        picker={pickerHost(0, heldRecents([], []))}
+        picker={pickerHost(heldRecents([], []))}
         measure={measure}
         write={async (own) => {
           writes.push(own)
@@ -126,7 +126,7 @@ function FedBack({ first, writes }: { readonly first: readonly KeptMap[]; readon
       <FallbackMaps
         maps={maps}
         offers={OFFERS}
-        picker={pickerHost(0, heldRecents([], []))}
+        picker={pickerHost(heldRecents([], []))}
         measure={sized(AS_ESTIMATED)}
         write={async (own) => {
           writes.push(own)
@@ -238,7 +238,7 @@ describe("an account card", () => {
   test("while its programs are still being read a card names its program as Programs does, Reading its name…, never by the kept name", async () => {
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <FallbackMaps maps={kept(DAILY)} offers={{ ...OFFERS, picks: new Map([["local", { kind: "reading" }]]) }} picker={pickerHost(0, heldRecents([], []))} measure={sized(AS_ESTIMATED)} write={async () => null} />
+        <FallbackMaps maps={kept(DAILY)} offers={{ ...OFFERS, picks: new Map([["local", { kind: "reading" }]]) }} picker={pickerHost(heldRecents([], []))} measure={sized(AS_ESTIMATED)} write={async () => null} />
       </TimersContext.Provider>,
     )
     await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
@@ -334,7 +334,7 @@ describe("an account card", () => {
         <FallbackMaps
           maps={kept(SERVING)}
           offers={offers}
-          picker={pickerHost(0, heldRecents([], []))}
+          picker={pickerHost(heldRecents([], []))}
           measure={sized(AS_ESTIMATED)}
           write={async (own) => {
             writes.push(own)
@@ -371,7 +371,7 @@ describe("an Accounts map on two machines", () => {
           <FallbackMaps
             maps={shown}
             offers={TWO}
-            picker={pickerHost(0, heldRecents([], []))}
+            picker={pickerHost(heldRecents([], []))}
             measure={sized(AS_ESTIMATED)}
             write={async (own) => {
               writes.push(own)
