@@ -166,4 +166,18 @@ describe("the lines the finding named", () => {
     expect(tierOf("find . -exec curl https://example.com \\;", ABSOLUTE)).toBe("check")
     expect(tierOf("watch -n1 curl https://example.com", ABSOLUTE)).toBe("check")
   })
+
+  test("wrappers stacked on one line are peeled together, so only the outer one and what they run are judged, as before the finders were read", () => {
+    const STACKED = commands(["timeout *", "bun test*", "fd *"], [], [], ["rm -rf *"])
+    expect(tierOf("timeout 60 env FOO=1 bun test", STACKED)).toBe("allow")
+    expect(tierOf("timeout 60 nice bun test", STACKED)).toBe("allow")
+    expect(tierOf("timeout 60 nice -n 5 env A=1 rm -rf ~", STACKED)).toBe("deny")
+    expect(tierOf("timeout 60 watch -n1 'bun test; rm -rf ~'", STACKED)).toBe("deny")
+  })
+
+  test("a value after fd's own short option is not its exec flag", () => {
+    expect(tierOf("fd -tx foo", ABSOLUTE)).toBe("allow")
+    expect(tierOf("fd -tf -ex foo", ABSOLUTE)).toBe("allow")
+    expect(tierOf("fd -Hx rm -rf ~", ABSOLUTE)).toBe("check")
+  })
 })

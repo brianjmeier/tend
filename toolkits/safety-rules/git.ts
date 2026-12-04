@@ -88,14 +88,15 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
   },
 }
 
-// find closes a clause at ";", or at "+" only right after "{}"; fd reads bundled short flags and "--exec=", so "-Hx" opens a clause too.
+// find closes a clause at ";", or at "+" only right after "{}"; fd reads bundled short flags and "--exec=", so "-Hx" opens a clause too,
+// while in "-tx" the x is the value of fd's -t, as it is after any of fd's short options that take one.
 type Finder = { readonly opens: readonly string[]; readonly batches: boolean; readonly respelled: RegExp }
 
 const NO_OTHER_SPELLING = /(?!)/
 
 const FINDERS: Readonly<Record<string, Finder>> = {
   find: { opens: ["-exec", "-execdir", "-ok", "-okdir"], batches: true, respelled: NO_OTHER_SPELLING },
-  fd: { opens: ["-x", "--exec", "-X", "--exec-batch"], batches: false, respelled: /^--exec(?:-batch)?=|^-[A-Za-z]*[xX]/ },
+  fd: { opens: ["-x", "--exec", "-X", "--exec-batch"], batches: false, respelled: /^--exec(?:-batch)?=|^-(?:(?![dEetScjo])[A-Za-z])*[xX]/ },
 }
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
@@ -134,12 +135,15 @@ const commandAt = (words: readonly string[]): number | null => {
   return at
 }
 
+// A wrapper that runs its words runs the next wrapper's words too, so wrappers stacked on one line are peeled together and only the outer one and what they run are judged.
 const wrappedOf = (words: readonly string[], plain: readonly string[], at: number, wrapper: Wrapper): Inner => {
   const after = afterWrapper(plain, at, wrapper)
   if (after === null) return UNREAD
   if (after >= words.length) return NONE
   const rest = words.slice(after).join(" ")
-  return innerLinks(wrapper.runs === "words" ? [rest] : links(unquoted(rest)))
+  if (wrapper.runs === "line") return innerLinks(links(unquoted(rest)))
+  const stacked = plain[after]!
+  return Object.hasOwn(WRAPPERS, stacked) ? wrappedOf(words, plain, after, WRAPPERS[stacked]!) : innerLinks([rest])
 }
 
 const closesClause = (plain: readonly string[], at: number, finder: Finder): boolean => plain[at] === ";" || (finder.batches && plain[at] === "+" && plain[at - 1] === "{}")
