@@ -110,7 +110,7 @@ export const forgotten = (doc: Doc, tendy: TendyId, before: GardenBoard, after: 
     return gone.includes(one.region) && at !== null && one.since !== null && one.since >= at
   }
   if (held.kind === "unread" || !held.part.draws.some(sinceProposed)) return new Map()
-  return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => !sinceProposed(one)) }) as unknown as Json]])
+  return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => !sinceProposed(one)) })]])
 }
 
 const unreadWords = (name: string): string => `${name}'s board keeps what it drew in a shape this version cannot read, so it is left as it is`
@@ -163,7 +163,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       }
       if (JSON.stringify(next) === JSON.stringify(held.part)) return new Map()
       outcome.wrote = true
-      return new Map([[drawsKey(tendy), next as unknown as Json]])
+      return new Map([[drawsKey(tendy), next]])
     })
     if (outcome.wrote) touched()
     return outcome.answer

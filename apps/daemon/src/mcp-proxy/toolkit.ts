@@ -12,7 +12,7 @@ const parsedArguments = (text: string): { readonly kind: "read"; readonly value:
   }
 }
 
-const answerOf = <T>(read: Proxying<T>, field: string, value: (answer: T) => Json): Answer => (read.kind === "refused" ? refused("unreachable", read.why) : done(field, value(read.value)))
+const answerOf = (read: Proxying<Json>, field: string): Answer => (read.kind === "refused" ? refused("unreachable", read.why) : done(field, read.value))
 
 export const mcpProxyToolkit = (proxying: McpProxy): Toolkit =>
   defineToolkit({
@@ -25,13 +25,13 @@ export const mcpProxyToolkit = (proxying: McpProxy): Toolkit =>
         says: "Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all, at most 50. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why.",
         input: { query: "string" },
         onlyReads: true,
-        call: async (_tend, input) => answerOf(await proxying.search(input.query), "found", (found) => found as unknown as Json),
+        call: async (_tend, input) => answerOf(await proxying.search(input.query), "found"),
       },
       describe: {
         says: "Describe one tool found with mcp_proxy.search, by its <server>.<tool> name: what it does and the input it takes.",
         input: { name: "string" },
         onlyReads: true,
-        call: async (_tend, input) => answerOf(await proxying.describe(input.name), "tool", (tool) => tool as unknown as Json),
+        call: async (_tend, input) => answerOf(await proxying.describe(input.name), "tool"),
       },
       call: {
         says: "Call one tool of an MCP server Tend signs in to, by its <server>.<tool> name as target, with its arguments as a JSON object written out as text. The server's answer comes back as it gave it.",
@@ -40,7 +40,7 @@ export const mcpProxyToolkit = (proxying: McpProxy): Toolkit =>
         call: async (_tend, input) => {
           const read = parsedArguments(input.arguments)
           if (read.kind === "unread") return refused("invalid", `the arguments of ${input.target} are a JSON object written out as text, and these do not read: ${read.why}`)
-          return answerOf(await proxying.call(input.target, read.value), MCP_PROXY_RESULT, (result) => result)
+          return answerOf(await proxying.call(input.target, read.value), MCP_PROXY_RESULT)
         },
       },
     },

@@ -37,16 +37,16 @@ const textOf = (value: unknown, what: string): string => {
 const jsonOf = (value: unknown): Json => (value === undefined ? null : (value as Json))
 
 const BRIDGE: Readonly<Record<string, Bridged>> = {
-  call: async (tend, [call, input]) => (await tend.call(textOf(call, "a call's name"), jsonOf(input))) as unknown as Json,
+  call: async (tend, [call, input]) => tend.call(textOf(call, "a call's name"), jsonOf(input)),
   mail: async (tend, [to, body]) => {
     const parsed = TendyId.parse(textOf(to, "whom mail goes to"))
     if (parsed.kind === "refused") throw new Error(`mail goes to a Tendy by its id: ${idRefusalWords(parsed.refusal)}`)
     if (tend.caller.who.kind !== "tendy" || tend.caller.who.tendy !== parsed.id) throw new Error(OWN_MAIL_ONLY)
-    return (await tend.mail(parsed.id, textOf(body, "a letter's body"))) as unknown as Json
+    return tend.mail(parsed.id, textOf(body, "a letter's body"))
   },
   "store.get": async (tend, [key]) => tend.store.get(textOf(key, "a store's key")),
-  "store.put": async (tend, [key, value]) => (await tend.store.put(textOf(key, "a store's key"), jsonOf(value))) as unknown as Json,
-  "store.remove": async (tend, [key]) => (await tend.store.remove(textOf(key, "a store's key"))) as unknown as Json,
+  "store.put": async (tend, [key, value]) => tend.store.put(textOf(key, "a store's key"), jsonOf(value)),
+  "store.remove": async (tend, [key]) => tend.store.remove(textOf(key, "a store's key")),
   "store.keys": async (tend) => [...(await tend.store.keys())],
 }
 

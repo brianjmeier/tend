@@ -22,7 +22,7 @@ export const farLive = (local: (tendy: TendyId) => LiveNext | null): Procedure =
   if (ask.kind === "refused") return { kind: "failed", why: ask.why }
   const next = local(ask.value.tendy)
   if (next === null) return { kind: "failed", why: `no Tendy ${ask.value.tendy} is kept here` }
-  return { kind: "answered", value: (await next(ask.value.since, signal)) as unknown as Json }
+  return { kind: "answered", value: await next(ask.value.since, signal) }
 }
 
 const asked = (ask: LiveAsk): Json => ({ tendy: ask.tendy, since: ask.since === null ? null : { epoch: ask.since.epoch, n: ask.since.n } })

@@ -40,12 +40,12 @@ export const heardKept = (writer: Writer, report: Report): HeardKept => {
 
   const written = async (next: readonly Kept[]): Promise<void> => {
     times = next
-    await writer.commit(() => new Map<PartKey, Json | null>([[HEARD, times.length === 0 ? null : (times as unknown as Json)]]))
+    await writer.commit(() => new Map<PartKey, Json | null>([[HEARD, times.length === 0 ? null : times]]))
   }
 
   const markedNow = async (next: readonly Mark[]): Promise<void> => {
     marks = next
-    await writer.commit(() => new Map<PartKey, Json | null>([[STOPPED, marks.length === 0 ? null : (marks as unknown as Json)]]))
+    await writer.commit(() => new Map<PartKey, Json | null>([[STOPPED, marks.length === 0 ? null : marks]]))
   }
 
   return {

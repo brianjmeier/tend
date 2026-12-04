@@ -38,7 +38,7 @@ export const openPaletteRuns = (writer: Writer, clock: Pick<Clock, "now">): Pale
         const held = heldIn(writer)
         if (held.kind === "refused") return held
         const runs = withRun(held.runs, { row: run.row, query: run.query, at: clock.now() })
-        await writer.commit(() => new Map<PartKey, Json | null>([[KEY, runs as unknown as Json]]))
+        await writer.commit(() => new Map<PartKey, Json | null>([[KEY, runs]]))
         return { kind: "recorded" }
       }),
   }

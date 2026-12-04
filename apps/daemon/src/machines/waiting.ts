@@ -131,7 +131,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const waitedWords = (call: Waiting): string => `after waiting ${spanWords(clock.now() - Date.parse(call.at))} for the link to ${placeWordsOf(call.machine)}`
 
   const written = async (): Promise<void> => {
-    await writer.commit(() => new Map<PartKey, Json | null>([[WAITING, calls.length === 0 ? null : (calls as unknown as Json)]]))
+    await writer.commit(() => new Map<PartKey, Json | null>([[WAITING, calls.length === 0 ? null : calls]]))
     touched()
   }
 

@@ -238,7 +238,7 @@ const installLook = (ports: PluginPorts, wanted: Wanted, signal: AbortSignal): P
     return opened(ports, wantedOpening(wanted), signal, async (read) => {
       installedAlready(lines, read.manifest.name)
       await checked(ports, folder, read, null)
-      return done("sheet", sheetOf(read) as unknown as Json)
+      return done("sheet", sheetOf(read))
     })
   })
 
@@ -350,7 +350,7 @@ const updateLook = (ports: PluginPorts, name: string, signal: AbortSignal): Prom
       if (read.sha256 === line.sha256) refuse(`${line.name} is as its source has it: there is nothing to update`)
       await checked(ports, folder, read, line)
       const sheet: PluginSheet = { kind: "update", name: line.name, was: line.version, version: read.manifest.version, from: sourceWords(read.source), changes: await changesIn(ports.files, folder, line, read), press: { kind: "update", name: line.name, source: read.source, sha256: read.shown } }
-      return done("sheet", sheet as unknown as Json)
+      return done("sheet", sheet)
     })
   })
 
@@ -405,7 +405,7 @@ const removeLook = (ports: PluginPorts, name: string): Promise<Answer> =>
     const folder = await yoursOf(ports)
     const line = lineNamed(await lockOf(ports, folder), name)
     const sheet: PluginSheet = { kind: "remove", name: line.name, version: line.version, files: line.files, carried: ports.carriers(line), changed: !(await asPlaced(ports, folder, line)), press: { kind: "remove", name: line.name, sha256: line.sha256 } }
-    return done("sheet", sheet as unknown as Json)
+    return done("sheet", sheet)
   })
 
 const removePress = (ports: PluginPorts, name: string, sha256: string): Promise<Answer> =>

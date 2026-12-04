@@ -117,7 +117,7 @@ export const roleRuns = (options: RunsOptions) => {
 
   const nowOf = (garden: TendyId, role: RoleId, part: RunPart): Json => {
     const served = options.served(garden, role)
-    return (part === "models" ? modelsNow(served.models) : accountsNow(served.accounts)) as unknown as Json
+    return part === "models" ? modelsNow(served.models) : accountsNow(served.accounts)
   }
 
   const wordsOf = (offered: readonly Offered[], part: RunPart, value: Json): string => (part === "models" ? modelsWords(offered, value as unknown as readonly ModelPick[]) : accountsWords(offered, value as unknown as readonly AccountPick[]))
@@ -147,7 +147,7 @@ export const roleRuns = (options: RunsOptions) => {
             })),
           },
     )
-    return { runs: runs as unknown as Json, machines: machines as unknown as Json }
+    return { runs, machines: machines as unknown as Json }
   }
 
   const modelPicksOf = (value: Json): readonly ModelPick[] | null => {
@@ -329,7 +329,7 @@ export const roleRuns = (options: RunsOptions) => {
         const refusing = modelsRefusal(offered, garden, change.role, picks)
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, part, change.role)
-        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, part, roleName), change.role, picks) as unknown as Json]
+        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, part, roleName), change.role, picks)]
         const trying = triesOf(offered, garden, change.role, [...laddersIn(maps), ...inherited], picks)
         if (trying.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}` }
         lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), tries: trying.words })
@@ -340,7 +340,7 @@ export const roleRuns = (options: RunsOptions) => {
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, part, change.role)
         const map = accountsMapOf(offered, garden, without.name ?? uniqueName(garden, part, roleName), change.role, picks)
-        maps = [...without.kept, map as unknown as Json]
+        maps = [...without.kept, map]
         lines.push({ label, now: runningWords(offered, garden, change.role, map), was: wordsOf(offered, part, now), tries: null })
       }
     }

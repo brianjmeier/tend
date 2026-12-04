@@ -25,7 +25,7 @@ const handedOn = (answer: Answer): Json | null => {
   return fields.length === 1 && fields[0] === MCP_PROXY_RESULT ? answer.done[MCP_PROXY_RESULT]! : null
 }
 
-const toolResult = (answer: Answer): Json => handedOn(answer) ?? { content: [{ type: "text", text: JSON.stringify(answer) }], structuredContent: answer as Json, isError: answer.kind === "refused" }
+const toolResult = (answer: Answer): Json => handedOn(answer) ?? { content: [{ type: "text", text: JSON.stringify(answer) }], structuredContent: answer, isError: answer.kind === "refused" }
 
 const initialized = (params: unknown): Json => {
   const asked = isRecord(params) && typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL

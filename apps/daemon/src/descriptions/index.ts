@@ -61,7 +61,7 @@ export const descriptions = ({ describer, writer, place, touched, tell, template
       await writer.commit((doc) => {
         const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, { standingOf: (id) => standingIn(id, place), kept })
         outcome.written = written
-        return written.described === null ? new Map() : new Map([[descriptionKey(tendy), written.described as unknown as Json]])
+        return written.described === null ? new Map() : new Map([[descriptionKey(tendy), written.described]])
       })
     } catch (error) {
       return refused("unreachable", `${placed.name}'s description could not be kept: ${thrownWords(error)}`)

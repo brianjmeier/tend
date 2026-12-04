@@ -200,7 +200,7 @@ export const listings = (options: ListingsOptions): Listings => {
       heardUpTo()
       return
     }
-    await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(machine), { machine, ...listing } as unknown as Json]]))
+    await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(machine), { machine, ...listing }]]))
     held.set(machine, listing)
     touched()
     heardUpTo()

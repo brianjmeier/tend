@@ -159,7 +159,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
       outcome.made = made
       if ("kind" in made) return new Map()
       outcome.wrote = true
-      return new Map([[commentsKey(tendy), made as unknown as Json]])
+      return new Map([[commentsKey(tendy), made]])
     })
     if (outcome.wrote) touched()
     return outcome.made
@@ -183,9 +183,9 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
       const at = nowAt(world.clock)
       const put: PutAway = { threads: [...was.threads, ...moving.map((thread): Put => ({ thread, by, at, how }))] }
       const part: Part = { ...held.part, threads: held.part.threads.filter((thread) => !which(thread)) }
-      return new Map([
-        [commentsKey(tendy), part as unknown as Json],
-        [commentsPutKey(tendy), put as unknown as Json],
+      return new Map<PartKey, Json>([
+        [commentsKey(tendy), part],
+        [commentsPutKey(tendy), put],
       ])
     })
     if (typeof outcome.made === "number" && outcome.made > 0) touched()

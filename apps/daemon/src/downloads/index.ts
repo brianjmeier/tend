@@ -142,7 +142,7 @@ export const downloads = (options: DownloadsOptions): Downloads => {
 
   const persist = (record: Download, gone: boolean): Promise<void> =>
     writer
-      .commit(() => new Map<PartKey, Json | null>([[keyOf(record.id), gone ? null : (record as unknown as Json)]]))
+      .commit(() => new Map<PartKey, Json | null>([[keyOf(record.id), gone ? null : record]]))
       .then(
         () => touched(),
         (error: unknown) => report("the downloads list could not be kept", error),
