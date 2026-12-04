@@ -368,6 +368,16 @@ describe("a document the writer cannot read", () => {
     await again.writer.close()
   })
 
+  test("opening removes no part file while a kept document's index does not read", async () => {
+    const { place, fake } = bench()
+    await strayAfterTwoCommits(place, fake)
+    await fake.files.writePrivate(`${DIR}/state.json.1`, new TextEncoder().encode("not an index"))
+
+    await (await opened(place, "daemon 2")).writer.close()
+
+    expect((await fake.files.kind(STRAY)).kind).toBe("file")
+  })
+
   test("opening removes no part file while a kept document was written by a newer state version", async () => {
     const { place, fake } = bench()
     await strayAfterTwoCommits(place, fake)
