@@ -316,10 +316,13 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return (result.kind === "refused" ? result.reply : result.stepped.reply) ?? { home: message.home, said: NONE_HELD }
   }
 
+  const unserved = new Set<string>()
+
   const kept = async (peer: string, input: Json, signal: AbortSignal): Promise<Json | null> => {
     const link = options.link(peer as MachineId)
     if (link === null || link.state().kind !== "connected") return null
     const heard = await asked(link, FAR_HOME_COPY, input, TAKE_DEADLINE_MS, signal)
+    if (heard.kind === "refused" && unservedBy(FAR_HOME_COPY, heard.why)) unserved.add(peer)
     return heard.kind === "value" ? heard.value : null
   }
 
@@ -327,10 +330,14 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const tryAgain = (): Promise<void> =>
       serial(async () => {
         await run({ kind: "follow", linked: options.linked() }, null, signal)
-        await copy.send(options.linked(), (peer, input) => kept(peer, input, signal))
+        await copy.send(options.linked().filter((peer) => !unserved.has(peer)), (peer, input) => kept(peer, input, signal))
       })
         .catch((error: unknown) => report("moving Home on, or telling the machines it links where Home stands", error))
-    connected(() => void tryAgain(), signal)
+    const reconnected = (): Promise<void> => {
+      unserved.clear()
+      return tryAgain()
+    }
+    connected(() => void reconnected(), signal)
     await tryAgain()
     while (!signal.aborted) {
       await sleep(options.clock, MOVE_AGAIN_MS, signal).catch(() => undefined)
