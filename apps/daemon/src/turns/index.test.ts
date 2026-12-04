@@ -10,7 +10,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
+import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -1408,20 +1408,40 @@ describe("what waits queued is on the line", () => {
   })
 })
 
+const shelfAfterRestart = async (b: Bench): Promise<readonly string[]> => {
+  const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+  const { running } = await launched(program)
+  const next = b.again().open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
+  await settle()
+  await next.carry()
+  await settle()
+  return modes(program).map(([, text]) => String(text)).filter((text) => text.includes("the shelf is ready"))
+}
+
+const markedBeforeRestart = (texts: readonly string[]): readonly boolean[] => texts.map((text) => text.startsWith(HANDED_BEFORE_RESTART))
+
 describe("a queued letter", () => {
-  test("kept across a restart, is handed to the next run once, and a second restart hands it to none", async () => {
+  test("kept across a restart, is handed to the next run once and unmarked, and a second restart hands it to none", async () => {
     const { b, conversation } = await busy(NONE)
     const queued = await conversation.deliver(letter("the shelf is ready", "mail-1"))
-    const handed = async (): Promise<number> => {
-      const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
-      const { running } = await launched(program)
-      const next = b.again().open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
-      await settle()
-      await next.carry()
-      await settle()
-      return modes(program).filter(([, text]) => String(text).includes("the shelf is ready")).length
-    }
-    expect([queued.kind, await handed(), await handed()]).toEqual(["queued", 1, 0])
+    const first = await shelfAfterRestart(b)
+    const second = await shelfAfterRestart(b)
+    expect([queued.kind, markedBeforeRestart(first), second]).toEqual(["queued", [false], []])
+  })
+
+  test("steered into a turn and not yet read by its program when the daemon stopped, is handed to the next run once, marked as handed before the restart, and a second restart hands it to none", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await conversation.deliver(say("put jam on the shelf", "say-jam"))
+    fed.feed({ kind: "turn-started" })
+    await settle()
+    const steered = await conversation.deliver(letter("the shelf is ready", "mail-1"))
+    await settle()
+    const first = await shelfAfterRestart(b)
+    const second = await shelfAfterRestart(b)
+    expect([steered.kind, markedBeforeRestart(first), second]).toEqual(["steered", [true], []])
   })
 
   test("is on the line with who it is from and its own words, beside the person's, and a letter is not taken back", async () => {

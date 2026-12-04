@@ -176,6 +176,8 @@ export const SAYS_KEPT = 256
 
 export const NO_LONGER_QUEUED = "That message is no longer queued; it may have been sent already."
 
+export const HANDED_BEFORE_RESTART = "Tend handed you this before it restarted, and you had not read it yet. Check whether you already acted on it."
+
 const TEND: Hand = { kind: "tend" }
 
 export const noLongerAsked = (tendy: TendyId, id: AskedId): AskTaken => ({ kind: "not-waiting", why: `${tendy}'s program no longer waits on the question ${id}` })
@@ -226,6 +228,8 @@ const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery)
 const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && (isPerson(delivery) || delivery.kind === "mail" || delivery.kind === "fyi")
 
 const isAnFyi = (delivery: Delivery): boolean => delivery.kind === "fyi"
+
+const handedBeforeRestart = (delivery: Delivery): Delivery => (delivery.kind === "mail" ? { ...delivery, words: `${HANDED_BEFORE_RESTART}\n\n${delivery.words}` } : delivery)
 
 const isPersonsWords = (delivery: Delivery): boolean => isPerson(delivery) && !isAnFyi(delivery)
 
@@ -476,7 +480,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const keep = async (): Promise<void> => {
     showQueue()
-    const now = { stopped, words: [...unread.filter((delivery) => !isAnFyi(delivery)), ...queue], notice, keep: armed, fyis: [...unread.filter(isAnFyi), ...fyis] }
+    const now = { stopped, words: [...unread.filter((delivery) => !isAnFyi(delivery)).map(handedBeforeRestart), ...queue], notice, keep: armed, fyis: [...unread.filter(isAnFyi), ...fyis] }
     const text = heldText(now)
     if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
