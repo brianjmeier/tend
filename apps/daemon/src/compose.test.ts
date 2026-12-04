@@ -69,7 +69,7 @@ import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
 import { asideFolderOf, type Copy } from "./tendies/home-copy"
-import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
+import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeOlderWords, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
 import { SETTINGS_PROVIDED } from "./settings/test-support/provided"
 
 
@@ -5906,6 +5906,17 @@ export default defineToolkit({
     expect(there).toEqual(["invalid", "Home already runs on the machine you sit at, so there is nothing to move."])
     expect(silent).toEqual(["unreachable", "Home stays where it runs: devbox does not answer, so move Home once it is connected again."])
     expect([roots, parts.includes(`roster/tendies/${root}`), parts.includes("roster/handing")]).toEqual([[[root, "local"]], true, false])
+  })
+
+  test("a move to a machine whose Tend cannot read the Home sent says that machine runs an older Tend, and Home stays", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    pair.readsOld(true)
+    const moved = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+    const roots = await rootsOn(pair.home)
+    await pair.stop()
+    expect([moved, roots]).toEqual([["invalid", homeOlderWords("devbox")], [[root, "local"]]])
   })
 
   const partValue = async (daemon: Daemon, key: string): Promise<Json> => {
