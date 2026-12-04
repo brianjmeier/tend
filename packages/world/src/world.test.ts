@@ -198,10 +198,8 @@ describe("real adapters, beyond the shared contract", () => {
     const lockFile = `${await scratch()}/dropped.lock`
     const dropped = async (): Promise<string> => (await real.files.lock(lockFile, "the first")).kind
     expect(await dropped()).toBe("locked")
-    for (let pass = 0; pass < 5; pass += 1) {
-      Bun.gc(true)
-      await sleep(real.clock, 5, null)
-    }
+    Bun.gc(true)
+    for (let pass = 0; pass < 5; pass += 1) await sleep(real.clock, 5, null)
     expect(await real.files.lock(lockFile, "the second")).toEqual({ kind: "held", by: "the first" })
   })
 
