@@ -599,12 +599,14 @@ describe("a worktree no Tendy owns", () => {
     expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern])
   })
 
-  test("a reading copy no Tendy owns is given back", async () => {
+  test("a reading copy no Tendy owns is given back, and once given back is no longer shown", async () => {
     const trees = over(served())
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
     await trees.read(moss, remote, null)
+    kept.found([{ at: `${ROOT}/${moss}`, owner: moss }])
 
     expect((await kept.release(moss, null)).kind).toBe("removed")
     expect(await trees.readers()).toEqual({ kind: "readers", readers: [] })
+    expect(kept.shown()).toEqual([])
   })
 })
