@@ -66,9 +66,11 @@ type RolePairs<P> = { readonly id: SettingId; readonly words: string; readonly p
 const rolePair =
   <P>(field: string, make: (role: RoleId, named: string) => P | null) =>
   (item: Json): P | null => {
-    if (!isRecord(item) || typeof item.role !== "string" || typeof item[field] !== "string") return null
+    if (!isRecord(item)) return null
+    const named = item[field]
+    if (typeof item.role !== "string" || typeof named !== "string") return null
     const role = RoleId.parse(item.role)
-    return role.kind === "id" ? make(role.id, item[field] as string) : null
+    return role.kind === "id" ? make(role.id, named) : null
   }
 
 const pairsRefusal =
@@ -175,8 +177,6 @@ const ROLES_BOARD_LIST: ListControl = {
 }
 
 export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: ROLES_BOARD_LIST, refuses: pairsRefusal(STARTS), critical: null }
-
-export const startsIn = (value: SettingValue | null): readonly Starts[] => pairsIn(STARTS, valueOf(value))
 
 export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => keptPairs(STARTS, items)
 

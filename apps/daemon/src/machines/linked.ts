@@ -30,9 +30,8 @@ const refusalOf = (name: string, alias: string): string | null => {
 
 export const readLinked = (value: Json): ReadLinked => {
   if (!isRecord(value)) return { kind: "refused", why: SHAPE }
-  const entries = Object.entries(value as { readonly [name: string]: Json })
   const named: (readonly [string, string])[] = []
-  for (const [name, alias] of entries) {
+  for (const [name, alias] of Object.entries(value)) {
     if (typeof alias !== "string") return { kind: "refused", why: SHAPE }
     named.push([name, alias])
   }
