@@ -31,6 +31,7 @@ import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import type { Stamp } from "./home-rule"
 import { nameOf, PLANT_NAMES } from "./names"
 import { CallName, ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
@@ -108,6 +109,7 @@ type Bench = {
   readonly waits: Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>
   readonly holds: Map<TendyId, Until>
   readonly dismissed: TendyId[]
+  readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[]
   touches(): number
   rows(tendy: TendyId): Promise<readonly Json[]>
   stop(): Promise<void>
@@ -299,6 +301,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>()
   const holds = new Map<TendyId, Until>()
   const dismissed: TendyId[] = []
+  const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = []
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
@@ -319,8 +322,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
     unanswered: setup.unanswered,
     homeGoes: async () => {},
-    setAside: async () => {
+    setAside: async (tendy, by) => {
       if (setup.asides === "cut") throw new Error("the power went out")
+      asides.push([tendy, by, ran.live(tendy) === null ? "ended" : "running"])
     },
     worktrees: trees,
     setting: (garden, id) => {
@@ -358,7 +362,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, holds, dismissed, touches: () => touches, rows, stop, forkRead: () => reading.resolve() } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, holds, dismissed, asides, touches: () => touches, rows, stop, forkRead: () => reading.resolve() } }
 }
 
 const rootless = async (fake: FakeWorld, setup: Setup): Promise<Bench> => {
@@ -486,6 +490,19 @@ describe("Home's step on the roster", () => {
     const after = [b.roster.root(), b.roster.homes()[home]?.kind, b.writer.doc().part(partKey(["roster", "home"]))]
     await b.stop()
     expect([stepped, ...after]).toEqual(["cut", home, "holds", before])
+  })
+
+  test("a Home dropped while its turn runs sets aside again once the turn has ended, so what the turn wrote last is kept", async () => {
+    const b = await bench(fakeWorld(FAKE_START), OPEN)
+    const home = b.roster.root()!
+    b.fake.processes.script("/bun", { kind: "runs" })
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy: home, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
+    await working(b.roster, home)
+    await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "hello", home, said: { kind: "holds", at: { epoch: 1, by: "devbox", generation: 0 } } } }, null, () => [])
+    const asides = b.asides.map(([tendy, , when]) => [tendy, when])
+    await b.stop()
+    expect(asides).toEqual([[home, "running"], [home, "ended"]])
   })
 
   test("a take that says it took Home with no payload is refused as unread: nothing is written, and its answer says no generation is held here, so the sender drops nothing", async () => {
