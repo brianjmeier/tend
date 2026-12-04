@@ -30,7 +30,7 @@ const under = (path: string, root: string): boolean => (root.endsWith("/") ? pat
 
 export const touchedBy = (changed: readonly string[]): readonly TestGroup[] => TEST_GROUPS.filter((group) => changed.some((path) => group.roots.some((root) => under(path, root))))
 
-const receiptOf = (bytes: Uint8Array): Receipt | null => {
+export const receiptOf = (bytes: Uint8Array): Receipt | null => {
   try {
     return JSON.parse(new TextDecoder().decode(bytes)) as Receipt
   } catch {

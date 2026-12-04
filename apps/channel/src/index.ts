@@ -6,7 +6,7 @@ import { daemonPlace } from "../../../packages/world/src/install"
 import { place, type Machine, type Say } from "../../install/src/index"
 import { minisignPublicKey, verifyMinisign } from "./minisign"
 import { PINS, pinnedIn, releaseSubject, releaseTag, releaseVersion, repinned } from "./pins"
-import { receiptPath, selectedGroups, type Receipt, type TestMode } from "./tests"
+import { receiptOf, receiptPath, selectedGroups, type Receipt, type TestMode } from "./tests"
 
 export type Pairs = readonly (readonly [string, string])[]
 
@@ -98,7 +98,6 @@ const gitText = async (context: Context, args: readonly string[]): Promise<strin
   return textOf(output.stdout)
 }
 
-
 export const testMode = (args: readonly string[]): TestMode | string => {
   const unknown = args.filter((arg) => arg !== "--full" && arg !== "--untested")
   if (unknown.length > 0 || (args.includes("--full") && args.includes("--untested"))) return "usage: bun run install:local [--full | --untested], or bun run install:local remove"
@@ -158,13 +157,7 @@ export const signingOf = async (files: Files, home: string, env: Pairs): Promise
   ]
 }
 
-const publishedManifest = async (files: Files, folder: string): Promise<UpdateManifest | null> => {
-  const bytes = await files.read(`${folder}/${MANIFEST_NAME}`).then(
-    (read) => read,
-    () => null,
-  )
-  return bytes === null ? null : manifestOf(bytes)
-}
+const publishedManifest = (files: Files, folder: string): Promise<UpdateManifest | null> => files.read(`${folder}/${MANIFEST_NAME}`).then(manifestOf, () => null)
 
 export const bumpVersion = async (context: Context, version: string): Promise<void> => {
   const { files } = context.world
@@ -285,15 +278,7 @@ const testsRan = async (context: Context, digest: string, mode: TestMode, say: S
   await world.files.writeAtomic(receiptPath(channel.repo, digest), encoded(`${JSON.stringify(receipt, null, 2)}\n`))
 }
 
-const receiptFor = async (files: Files, repo: string, digest: string): Promise<Receipt | null> => {
-  const text = await readText(files, receiptPath(repo, digest))
-  if (text === null) return null
-  try {
-    return JSON.parse(text) as Receipt
-  } catch {
-    return null
-  }
-}
+const receiptFor = (files: Files, repo: string, digest: string): Promise<Receipt | null> => files.read(receiptPath(repo, digest)).then(receiptOf, () => null)
 
 const updaterKey = async (files: Files, repo: string): Promise<string> => {
   const path = `${repo}/${SHELL}/tauri.conf.json`
