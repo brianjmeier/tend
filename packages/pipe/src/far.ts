@@ -1,5 +1,5 @@
 import { sleep, type Timers, type Wire, type World } from "../../world/src/index"
-import { LANES, prefixed, type FarEnd, type FarEnds, type Lane, type Outgoing } from "./index"
+import { joined, LANES, prefixed, type FarEnd, type FarEnds, type Lane, type Outgoing } from "./index"
 
 export const NAME_WAIT_MS = 5_000
 
@@ -10,13 +10,6 @@ const NEWLINE = 10
 export type Serving = { readonly kind: "serving"; readonly ends: FarEnds; close(): Promise<void> } | { readonly kind: "refused"; readonly why: string }
 
 const laneNamed = (name: string): Lane | null => LANES.find((lane) => lane === name) ?? null
-
-const joined = (before: Uint8Array, more: Uint8Array): Uint8Array => {
-  const whole = new Uint8Array(before.length + more.length)
-  whole.set(before)
-  whole.set(more, before.length)
-  return whole
-}
 
 const farEndOver = (lane: Lane, wire: Wire, reader: ReadableStreamDefaultReader<Uint8Array>, rest: Uint8Array): FarEnd => {
   let letGo = false
@@ -43,7 +36,7 @@ const named = async (wire: Wire, timers: Timers): Promise<FarEnd | null> => {
     while (heard.length < NAME_MOST) {
       const next = await Promise.race([reader.read().then((read): Heard => ({ kind: "read", read })), late])
       if (next.kind === "late" || next.read.done) break
-      heard = joined(heard, next.read.value)
+      heard = joined([heard, next.read.value])
       const at = heard.indexOf(NEWLINE)
       const lane = at >= 0 && at < NAME_MOST ? laneNamed(new TextDecoder().decode(heard.subarray(0, at))) : null
       if (lane !== null) return farEndOver(lane, wire, reader, heard.slice(at + 1))

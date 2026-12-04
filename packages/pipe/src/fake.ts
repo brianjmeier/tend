@@ -48,10 +48,6 @@ type Machine = {
 
 const UNREACHABLE: LinkFault = { kind: "unreachable" }
 
-const given = (signal: AbortSignal | null): void => {
-  if (signal !== null && signal.aborted) throw signal.reason
-}
-
 const inbox = (): Inbox => {
   let controller: ReadableStreamDefaultController<Uint8Array> | null = null
   let open = true
@@ -160,7 +156,7 @@ export const fakePipe = (): FakePipe => {
     breakHands: (id) => { machine(id).breaksHands = true },
 
     open: async (id, lane, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const at = machines.get(id)
       if (at === undefined) return UNREACHABLE
       if (at.refusing !== null) return at.refusing
@@ -173,7 +169,7 @@ export const fakePipe = (): FakePipe => {
       return { kind: "opened", channel: end(id, duplex, 0) }
     },
     run: async (id, script, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const at = machines.get(id)
       if (at === undefined) return UNREACHABLE
       if (at.refusing !== null) return at.refusing
@@ -181,7 +177,7 @@ export const fakePipe = (): FakePipe => {
       return { kind: "ran", output: at.shell(script) }
     },
     hand: async (id, bytes, path, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const why = handRefusal(path)
       if (why !== null) return { kind: "refused", why }
       const at = machines.get(id)

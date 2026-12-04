@@ -48,6 +48,16 @@ export const handMs = (bytes: number): number => HAND_FLOOR_MS + Math.ceil((byte
 export const handRefusal = (path: string): string | null =>
   path.startsWith("/") && !path.endsWith("/") ? null : `a file is handed to an absolute path that names a file, and ${JSON.stringify(path)} is not one`
 
+export const joined = (chunks: readonly Uint8Array[]): Uint8Array => {
+  const whole = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0))
+  let at = 0
+  for (const chunk of chunks) {
+    whole.set(chunk, at)
+    at += chunk.length
+  }
+  return whole
+}
+
 export const prefixed = (rest: Uint8Array, reader: ReadableStreamDefaultReader<Uint8Array>, cancel: () => Promise<void>): ReadableStream<Uint8Array> =>
   new ReadableStream<Uint8Array>({
     start: (controller) => {

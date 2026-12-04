@@ -1,5 +1,5 @@
 import { shellWord, sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
-import { handMs, handRefusal, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe, type SignInCure } from "./index"
+import { handMs, handRefusal, joined, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe, type SignInCure } from "./index"
 
 export type SshConfig = {
   readonly ssh: string
@@ -74,10 +74,6 @@ export const faultOf = (said: string): LinkFault => {
   return known === undefined ? UNREACHABLE : { kind: "signed-out", cure: known.cure }
 }
 
-const given = (signal: AbortSignal | null): void => {
-  if (signal !== null && signal.aborted) throw signal.reason
-}
-
 const notStarted = (fault: SpawnFault): string => {
   if (fault.kind === "not-found") return `${fault.program} was not found`
   if (fault.kind === "denied") return `${fault.program} may not be run`
@@ -87,13 +83,6 @@ const notStarted = (fault: SpawnFault): string => {
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const READY_BYTES = encoder.encode(READY)
-
-const joined = (before: Uint8Array, more: Uint8Array): Uint8Array => {
-  const whole = new Uint8Array(before.length + more.length)
-  whole.set(before)
-  whole.set(more, before.length)
-  return whole
-}
 
 const agrees = (heard: Uint8Array): boolean => heard.subarray(0, READY_BYTES.length).every((byte, at) => byte === READY_BYTES[at])
 
@@ -116,7 +105,7 @@ const readied = async (reader: ReadableStreamDefaultReader<Uint8Array>, timers: 
       const waited = await Promise.race([reader.read().then((read): Waited => ({ kind: "read", read })), late, gaveUp])
       if (waited.kind !== "read") return waited
       if (waited.read.done) return { kind: "ended" }
-      heard = joined(heard, waited.read.value)
+      heard = joined([heard, waited.read.value])
       if (!agrees(heard)) return { kind: "stranger" }
     }
     return { kind: "ready", rest: heard.slice(READY_BYTES.length) }
@@ -189,7 +178,7 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
 
   return {
     open: async (machine, lane, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const host = aliasOf(machine)
       if (host.kind !== "alias") return host
       const started = await world.processes.pipe(sshCommand(host.alias, laneCommand(lane), new Uint8Array()))
@@ -212,7 +201,7 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
       return refused("the far end did not answer as Tend")
     },
     run: async (machine, script, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const host = aliasOf(machine)
       if (host.kind !== "alias") return host
       const output = await world.processes.run(sshCommand(host.alias, "/bin/sh -s", script), signal)
@@ -222,7 +211,7 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
       return { kind: "ran", output }
     },
     hand: async (machine, bytes, path, signal) => {
-      given(signal)
+      signal?.throwIfAborted()
       const why = handRefusal(path)
       if (why !== null) return refused(why)
       const host = aliasOf(machine)
