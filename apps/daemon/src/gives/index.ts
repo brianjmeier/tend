@@ -1,4 +1,4 @@
-import { decodeWith, given as givenCodec, GIVE_LABEL_MOST, GIVE_MOST_BYTES, GIVEN_WAIT_MOST_MS, isGiveId, nullable, PIECE_BYTES, struct, text, whole, at as atCodec, type Answer, type At, type Given, type GivenListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, given as givenCodec, GIVE_LABEL_MOST, GIVE_MOST_BYTES, GIVEN_WAIT_MOST_MS, isGiveId, nullable, PIECE_BYTES, struct, text, whole, at as atCodec, type Answer, type At, type Given, type GivenListing, type TendyId } from "../../../../packages/protocol/src/index"
 import { doneAll, refused } from "../../../../packages/tend/src/answers"
 import { FileError, nameOf, nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { FREE_FLOOR_BYTES } from "../attached/index"
@@ -153,7 +153,7 @@ export const gives = (options: GivesOptions): Gives => {
 
   const sideAt = async (tendy: TendyId, id: string): Promise<Given | null> => {
     try {
-      const read = decodeWith(side, JSON.parse(new TextDecoder().decode(await files.read(sideOf(tendy, id)))) as Json)
+      const read = decodeWith(side, JSON.parse(new TextDecoder().decode(await files.read(sideOf(tendy, id)))))
       if (read.kind !== "decoded" || (await files.size(copyOf(tendy, id))) !== read.value.bytes) return null
       const one = decodeWith(givenCodec, { id, tendy, ...read.value })
       return one.kind === "decoded" ? one.value : null
