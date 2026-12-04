@@ -143,8 +143,11 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
   const setAside = async (tendy: TendyId, by: Stamp): Promise<void> => {
     const aside = `${options.state}/${asideFolderOf(by)}`
     const folder = conversationOf(tendy)
+    const parts = `${aside}/parts.json`
+    const now = partsOf(keysOf(tendy))
+    const was = (await files.kind(parts)).kind === "file" ? (JSON.parse(new TextDecoder().decode(await files.read(parts))) as readonly SentPart[]) : []
     await files.createDirAll(aside)
-    await files.writeDurable(`${aside}/parts.json`, new TextEncoder().encode(JSON.stringify(partsOf(keysOf(tendy)))))
+    await files.writeDurable(parts, new TextEncoder().encode(JSON.stringify([...was.filter((one) => !now.some((part) => part.key === one.key)), ...now])))
     await walkedIn(files, folder, folder, async (path, at) => {
       const to = `${aside}/conversation/${path}`
       await files.createDirAll(to.slice(0, to.lastIndexOf("/")))
