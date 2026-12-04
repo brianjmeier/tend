@@ -62,7 +62,7 @@ const ran = async (): Promise<Seen> => {
   const hosts = (await running().send("machines.hosts", {})) as SshHosts
   await done("settings.writeHere", { id: "machines.linked", path: [], value: { [HOST]: HOST } })
   await until(`${HOST} connected`, async () => (await running().send("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === HOST)?.link.kind === "connected")
-  await done("tendies.startHome", { machine: HOST })
+  await until("Home started once every machine answered", () => running().send("tendies.startHome", { machine: HOST }) as Promise<Answer>, (seen) => seen.kind === "done")
   const home = (await until("Home listed", listed, (seen) => seen.some((one) => one.parent === null))).find((one) => one.parent === null)!
   const found = (await running().send("machines.programs", { machine: HOST })) as readonly ProgramFound[]
   const claude = found.find((one): one is Extract<ProgramFound, { readonly kind: "found" }> => one.kind === "found" && one.adapter === "claude-code")
