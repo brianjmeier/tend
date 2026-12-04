@@ -477,12 +477,27 @@ describe("from the keyboard", () => {
     expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["Fallbacks"])
   })
 
-  test("the cursor is drawn apart from the choice: what is chosen keeps the fill and its check, and the row under the keys only the hover tone", () => {
-    const { dialog, key } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+  test("the fill is the cursor only and the check the choice only: one fill in the whole dropdown, by keys or by pointer", () => {
+    const { dialog, key, marked } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    const filled = () => within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-hover") || one.classList.contains("bg-selected")).map((one) => one.getAttribute("aria-label"))
+    const checked = () => within(dialog).getAllByRole("option").filter((one) => one.querySelector("[data-check]") !== null).map((one) => one.getAttribute("aria-label"))
+    expect([filled(), checked(), marked()]).toEqual([["high"], ["Opus X", "high"], ["work-pi", "Opus X", "high"]])
     key("ArrowUp")
-    const filled = within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-selected")).map((one) => one.getAttribute("aria-label"))
-    const toned = within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-hover")).map((one) => one.getAttribute("aria-label"))
-    expect([filled, toned]).toEqual([["work-pi", "Opus X", "high"], ["low"]])
+    expect([filled(), checked()]).toEqual([["low"], ["Opus X", "high"]])
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Haiku X" }))
+    expect([filled(), checked()]).toEqual([["Haiku X"], ["Opus X", "high"]])
+    fireEvent.mouseLeave(within(dialog).getByRole("option", { name: "Haiku X" }))
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "the model's own" }))
+    key("ArrowDown")
+    expect(filled()).toEqual(["high"])
+  })
+
+  test("the rail shows which program's list is open as the kit's segment, raised, never with the cursor's fill", () => {
+    const { dialog, press } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    const raised = () => within(within(dialog).getByRole("listbox", { name: "Programs" })).getAllByRole("option").filter((one) => one.classList.contains("shadow-card")).map((one) => one.getAttribute("aria-label"))
+    expect(raised()).toEqual(["work-pi"])
+    press("spare")
+    expect(raised()).toEqual(["spare"])
   })
 
   test("the list opens with the row ticked on a row's edge, at the top under its account's head", () => {
