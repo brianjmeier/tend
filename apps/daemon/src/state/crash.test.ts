@@ -6,8 +6,9 @@ import type { Files } from "../../../../packages/world/src/index"
 import { BEFORE_SLOT, beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type Change, type Doc, type Opened, type Writer } from "./index"
 import { readIndex, readParts, readSlots } from "./disk"
 
-// memFiles.cut() empties every file written without a flush, but it never loses or reorders a
-// rename, so a missing folder flush after a rename-only step would pass here unseen.
+// memFiles.cut() empties every file written without a flush and drops every file made in a folder
+// not flushed since, but it never loses or reorders a rename, so a missing folder flush after a
+// rename-only step would pass here unseen.
 
 const DIR = "/home/someone/tend/state"
 

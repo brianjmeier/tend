@@ -708,6 +708,7 @@ export const memFiles = (): MemFiles => {
   const entries = new Map<string, Entry>()
   const held = new Map<string, string>()
   const unflushed = new Set<string>()
+  const unlisted = new Set<string>()
   let spared = MEM_FREE_BYTES
 
   const isFolder = (parts: readonly string[]): boolean => parts.length === 0 || entries.get(pathOf(parts))?.kind === "folder"
@@ -753,8 +754,10 @@ export const memFiles = (): MemFiles => {
   }
 
   const written = (path: string, entry: Entry, flushed: boolean): void => {
+    const made = !entries.has(reach(path, false))
     put(path, entry)
     const at = reach(path, false)
+    if (made) unlisted.add(at)
     if (flushed) unflushed.delete(at)
     else unflushed.add(at)
   }
@@ -770,6 +773,8 @@ export const memFiles = (): MemFiles => {
         if (hasBytes(entry)) entries.set(at, { kind: entry.kind, bytes: new Uint8Array() })
       }
       unflushed.clear()
+      for (const at of unlisted) entries.delete(at)
+      unlisted.clear()
     },
     read: async (path) => {
       const entry = entries.get(reach(path, true))
@@ -794,7 +799,11 @@ export const memFiles = (): MemFiles => {
     writePrivate: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, false) },
     writeDurable: async (path, bytes) => { written(path, { kind: "file", bytes: bytes.slice() }, true) },
     flushFolder: async (path) => {
-      if (!isFolder(partsOf(reach(path, true)))) throw missing(path)
+      const at = reach(path, true)
+      if (!isFolder(partsOf(at))) throw missing(path)
+      for (const key of [...unlisted]) {
+        if (parentOf(key) === at) unlisted.delete(key)
+      }
     },
     appendPrivate: async (path, bytes) => {
       const there = entries.get(reach(path, true))
@@ -829,19 +838,23 @@ export const memFiles = (): MemFiles => {
       const moving = [...entries.entries()].filter(([key]) => within(key, source))
       for (const [key] of moving) entries.delete(key)
       for (const [key, entry] of moving) entries.set(`${target}${key.slice(source.length)}`, entry)
-      const marked = [...unflushed].filter((key) => within(key, source))
-      for (const key of [...unflushed]) {
-        if (within(key, source) || within(key, target)) unflushed.delete(key)
+      for (const marks of [unflushed, unlisted]) {
+        const marked = [...marks].filter((key) => within(key, source))
+        for (const key of [...marks]) {
+          if (within(key, source) || within(key, target)) marks.delete(key)
+        }
+        for (const key of marked) marks.add(`${target}${key.slice(source.length)}`)
       }
-      for (const key of marked) unflushed.add(`${target}${key.slice(source.length)}`)
     },
     remove: async (path) => {
       const at = reach(path, false)
       for (const key of [...entries.keys()]) {
         if (within(key, at)) entries.delete(key)
       }
-      for (const key of [...unflushed]) {
-        if (within(key, at)) unflushed.delete(key)
+      for (const marks of [unflushed, unlisted]) {
+        for (const key of [...marks]) {
+          if (within(key, at)) marks.delete(key)
+        }
       }
     },
     kind: async (path): Promise<FileKind> => {
