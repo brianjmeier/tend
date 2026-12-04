@@ -45,6 +45,7 @@ type Bench = {
   readonly reported: string[]
   held(): Until | null
   repinned(): Promise<void>
+  signedIn(route: Route): Promise<void>
   say(words: string): Promise<void>
   rows(): Promise<readonly TurnRow[]>
   stop(): Promise<void>
@@ -86,6 +87,11 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
     held: () => routed.held(TENDY),
     repinned: async () => {
       routed.repinned(TENDY)
+      await settle()
+    },
+    signedIn: async (route) => {
+      await choices.signedIn(accountOf(route))
+      routed.signedIn(accountOf(route))
       await settle()
     },
     say: async (words) => {
@@ -812,6 +818,52 @@ describe("a person's pick of a marked account is tried", () => {
     b.program.play([refusedBy(limited)])
     await b.say("and the tests")
     expect([routes(b.program), b.held()]).toEqual([[ONE, TWO], { kind: "at", at: stampOf(FAKE_START + HOUR_MS) }])
+    await b.stop()
+  })
+})
+
+describe("a Tendy standing on an account marked signed out", () => {
+  const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
+
+  test("never sends the person's words to that account's program: it moves along its map and they are answered on the next account", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark(accountOf(ONE), SIGNED_OUT)
+    b.program.play([{ kind: "say", text: "built on two" }])
+    await b.say("build it")
+    const rows = await b.rows()
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), b.ran.live(TENDY)?.plan.route]).toEqual([[ONE, TWO], ["build it"], TWO])
+    expect([rows.filter((row) => row.kind === "switched").length, rows.at(-1)]).toEqual([1, { kind: "agent", words: "built on two", ended: { kind: "whole" } }])
+    await b.stop()
+  })
+
+  test("with no account free it waits as for a limit, sends nothing, and a sign-in on that account sends the words there", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark(accountOf(ONE), SIGNED_OUT)
+    await b.choices.mark(accountOf(TWO), spent)
+    b.program.play([{ kind: "say", text: "after the sign-in" }])
+    await b.say("build it")
+    const waiting = [b.program.deliveries().length, b.held()]
+    await b.signedIn(ONE)
+    const rows = await b.rows()
+    expect(waiting).toEqual([0, { kind: "at", at: stampOf(FAKE_START + HOUR_MS) }])
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), b.held(), rows.at(-1)]).toEqual([[ONE], ["build it"], null, { kind: "agent", words: "after the sign-in", ended: { kind: "whole" } }])
+    await b.stop()
+  })
+
+  test("a program's own signed-out refusal, read once the next account's run is live, marks the account that ran it", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    const turns = fakeTurnEvents()
+    const first = b.ran.live(TENDY)!
+    const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } }
+    const life = new AbortController()
+    const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
+    const following = routed.follow(life.signal)
+    turns.send(TENDY, { kind: "started" })
+    turns.send(TENDY, { kind: "model-refused", refusal: SIGNED_OUT, on: ONE })
+    await settle()
+    expect([ONE, TWO].map((route) => b.choices.marksOf(accountOf(route)).map((mark) => String(mark.window)))).toEqual([["signed_out"], []])
+    life.abort()
+    await following
     await b.stop()
   })
 })
