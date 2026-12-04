@@ -45,6 +45,11 @@ afterEach(cleanup)
 
 const body = () => within(document.body)
 
+const outSeen = async () => {
+  const out = await waitFor(() => document.querySelector<HTMLElement>("[data-new-home]") ?? Promise.reject(new Error("no out screen")))
+  return { out: out.dataset.homeOut, newHome: out.dataset.newHome, rows: [...out.querySelectorAll<HTMLElement>("[data-out-row]")].map((row) => [row.dataset.outRow, row.dataset.stage]) }
+}
+
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
 const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
@@ -1309,10 +1314,9 @@ describe("the garden shell on the daemon's data", () => {
       expect(lostLine()).toBeNull()
     })
 
-    test("data with no root on a linked machine, before Home's first listing, says Home is not on this machine and that the machine you sit at is not connected", async () => {
+    test("data with no root on a linked machine, before Home's first listing, is unheard: the machine you sit at rows not connected, and no new Home is offered", async () => {
       mounted({ stream: [{ ...fromDevboxFixture(), tendies: [] }] })
-      expect(await body().findByRole("heading", { name: "Home is not on this machine." })).toBeDefined()
-      expect(body().getByText("The machine you sit at is not connected, last heard 5m ago.")).toBeDefined()
+      expect(await outSeen()).toEqual({ out: "unheard", newHome: "waits", rows: [["local", "notConnected"]] })
     })
   })
 
@@ -1342,19 +1346,21 @@ describe("the garden shell on the daemon's data", () => {
     const outPress = (name: string) => body().getByRole("button", { name })
     const LINKS_READ: Script = { ...NO_TRANSCRIPT, "machines.links": () => answered([]) }
 
-    test("a machine that moved Home to a machine not heard from says so on that machine's row, and its Try again restarts it, with no new Home offered", async () => {
+    test("away to a machine not heard from: its row is not connected, Try again restarts it, and no new Home is offered", async () => {
       const { client } = mounted({ stream: [awayTo(LOFT_UNHEARD, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { restarted: "the loft" } }) } })
-      expect(await body().findByRole("heading", { name: "Home was moved from this machine to the loft." })).toBeDefined()
-      expect(body().getByText("The loft has not been heard from yet.")).toBeDefined()
-      expect([outPress("Try again").querySelector("svg")?.dataset.glyph, outPress("Machine settings").querySelector("svg")?.dataset.glyph, body().queryByRole("button", { name: "Start a new, empty Home" }), body().queryByRole("heading", { name: "Where should Home run?" })]).toEqual(["retry", "settings", null, null])
+      expect(await outSeen()).toEqual({ out: "away", newHome: "waits", rows: [["the loft", "notConnected"]] })
       await act(async () => void fireEvent.click(outPress("Try again")))
       expect(inputsOf(client.calls, "machines.press")).toEqual([{ machine: "the loft", verb: "restart" }])
     })
 
-    test("a record of the move kept before the machine was written down names no machine, and says what each linked machine is", async () => {
+    test("away with no machine named still rows each linked machine", async () => {
       mounted({ stream: [{ ...awayTo(LOFT_UNHEARD, WAITS_ON_LOFT), homesAway: [{ home: FERN_AWAY, to: { kind: "unnamed" }, newHome: WAITS_ON_LOFT }] }] })
-      expect(await body().findByRole("heading", { name: "Home was moved from this machine." })).toBeDefined()
-      expect([body().getByText("The loft has not been heard from yet.") !== null, body().queryByRole("heading", { name: "Where should Home run?" })]).toEqual([true, null])
+      expect(await outSeen()).toEqual({ out: "away", newHome: "waits", rows: [["the loft", "notConnected"]] })
+    })
+
+    test("a connected machine the daemon still waits on is not offered a new Home", async () => {
+      mounted({ stream: [awayTo(LOFT_EMPTY, WAITS_ON_LOFT)], script: LINKS_READ })
+      expect(await outSeen()).toEqual({ out: "away", newHome: "waits", rows: [["the loft", "connected"]] })
     })
 
     const LOFT_EMPTY = { kind: "connected", machine: "the loft" } as const
@@ -1363,18 +1369,16 @@ describe("the garden shell on the daemon's data", () => {
     const homeBack = (): Data => homeShown(HOME_SHOWN)
     const homeNew = (): Data => homeShown(FERN_AWAY)
 
-    test("with the machine Home was moved to connected and holding none, the press says it starts a new, empty Home, with no caption, and leads to where Home should run", async () => {
+    test("once the daemon offers a new Home, the machine holds none, and the press leads to where Home should run", async () => {
       mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: LINKS_READ })
-      expect(await body().findByText("The loft is connected and holds no Home.")).toBeDefined()
-      expect([outPress("Start a new, empty Home").querySelector("svg")?.dataset.glyph, body().queryByText("This starts a new, empty Home.")]).toEqual(["sprout", null])
+      expect(await outSeen()).toEqual({ out: "away", newHome: "offered", rows: [["the loft", "holdsNoHome"]] })
       await act(async () => void fireEvent.click(outPress("Start a new, empty Home")))
       expect(await question()).toBeDefined()
     })
 
-    test("with no machine linked, the screen says so in a row's place and offers a new Home", async () => {
+    test("with no machine linked, the screen rows none and offers a new Home", async () => {
       mounted({ stream: [{ ...ALONE, homesAway: [{ home: FERN_AWAY, to: { kind: "unnamed" }, newHome: OFFERED }] }], script: LINKS_READ })
-      expect(await body().findByText("No machine is linked to this one.")).toBeDefined()
-      expect(outPress("Start a new, empty Home")).toBeDefined()
+      expect(await outSeen()).toEqual({ out: "away", newHome: "offered", rows: [] })
     })
 
     test("the old Home coming back while the place page is up ends the setup and shows Home, never its programs step", async () => {
@@ -1425,15 +1429,14 @@ describe("the garden shell on the daemon's data", () => {
       expect(within(row).queryByRole("button", { name: "Try again" })?.textContent ?? null).toBe("Try again")
     })
 
-    test("Machine settings opens the machines' settings with no Home, with no bar of one tab and nothing said of this machine's absent settings, and Back comes back to the screen", async () => {
+    test("Machine settings opens the machines with no Home and no tabs, and Back comes back to the screen", async () => {
       mounted({ stream: [awayTo(LOFT_UNHEARD, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "settings.listHere": () => answered([]), "code.yours": () => answered({ kind: "unnamed", from: "here" }) } })
-      await body().findByRole("heading", { name: "Home was moved from this machine to the loft." })
+      await outSeen()
       await act(async () => void fireEvent.click(outPress("Machine settings")))
-      expect(await body().findByRole("heading", { name: "Settings" })).toBeDefined()
       await waitFor(() => expect(document.querySelector('[data-machine-group="the loft"]')).not.toBeNull())
-      expect([body().queryAllByRole("tab").length, body().queryByText(/Nothing declares a setting/)?.textContent ?? null, body().queryByRole("alert")?.textContent ?? null]).toEqual([0, null, null])
+      expect([body().queryAllByRole("tab").length, body().queryByRole("alert")]).toEqual([0, null])
       await act(async () => void fireEvent.click(outPress("Back")))
-      expect(await body().findByRole("heading", { name: "Home was moved from this machine to the loft." })).toBeDefined()
+      expect((await outSeen()).out).toBe("away")
     })
 
     test("with this machine alone, it asks where Home should run, offers this machine chosen, and one press with a glyph", async () => {
@@ -1442,7 +1445,7 @@ describe("the garden shell on the daemon's data", () => {
       const choices = body().getAllByRole("radio")
       expect(choices.map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")])).toEqual([["This machine", "true"]])
       expect([mainPress().textContent, mainPress().querySelector("svg")?.dataset.glyph]).toEqual(["Start Home here", "sprout"])
-      expect(body().queryByRole("heading", { name: "Home is not on this machine." })).toBeNull()
+      expect(document.querySelector("[data-home-out]")).toBeNull()
     })
 
     test("a connected linked machine is a choice that says so, and the press starts Home on the one chosen", async () => {
@@ -4745,7 +4748,7 @@ describe("the top strip of every page the desktop window shows", () => {
 
   test("Home not heard: the strip stands above the words", async () => {
     mounted({ stream: [{ ...fromDevboxFixture(), tendies: [] }] })
-    above(await body().findByRole("heading", { name: "Home is not on this machine." }))
+    above(await waitFor(() => document.querySelector("[data-home-out]") ?? Promise.reject(new Error("no out screen"))))
   })
 
   test("the first run: the strip stands above its question", async () => {

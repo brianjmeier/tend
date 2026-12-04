@@ -41,7 +41,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
     setPressed(why === null ? READY : { kind: "refused", why })
   }
   return (
-    <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-home-out={out.kind}>
+    <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-home-out={out.kind} data-new-home={shown.again === null ? "waits" : "offered"}>
       <section aria-labelledby="home-out-title" className="flex w-full max-w-[460px] flex-col gap-4 px-6">
         <h1 id="home-out-title" className="m-0 text-pane-title font-semibold">
           {shown.title}
@@ -57,7 +57,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
         {shown.rows.length === 0 ? null : (
           <div className="flex flex-col overflow-hidden rounded-card border border-line bg-card">
             {shown.rows.map((row) => (
-              <div key={row.machine} data-out-row={row.machine} className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] last:border-b-0">
+              <div key={row.machine} data-out-row={row.machine} data-stage={row.stage.kind} className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] last:border-b-0">
                 <span className="flex text-muted" aria-hidden="true">
                   <Icon name="machine" size={14} />
                 </span>
