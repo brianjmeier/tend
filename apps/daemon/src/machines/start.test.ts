@@ -249,6 +249,7 @@ const keptBy = (elsewhere: { now: boolean }, look: () => Started, start: () => A
   const life = new AbortController()
   const asked: Asked[] = []
   const decided: string[] = []
+  const said: string[] = []
   const starts: Starts = {
     start: async () => {
       asked.push("start")
@@ -260,8 +261,11 @@ const keptBy = (elsewhere: { now: boolean }, look: () => Started, start: () => A
     },
     starting: () => elsewhere.now,
   }
-  void keepStarted(shed, near, starts, parking(false), clock, (entry) => decided.push(entry.reason), report, life.signal)
-  return { clock, near, asked, decided, life }
+  void keepStarted(shed, near, starts, parking(false), clock, (entry) => {
+    decided.push(entry.reason)
+    said.push(entry.words)
+  }, report, life.signal)
+  return { clock, near, asked, decided, said, life }
 }
 
 const LEFT = (): Started => ({ kind: "left" })
@@ -273,15 +277,15 @@ const UNREACHED = (): Answer => refused("invalid", "shed could not be reached")
 const SILENT = "shed went silent"
 
 describe("a far daemon that is only slow is not started over", () => {
-  test("a link down for a dial's allowance looks, and a live daemon is left running", async () => {
-    const { clock, near, asked, decided, life } = keptBy({ now: false }, LEFT, STARTS)
+  test("a link down for a dial's allowance looks, the log says why the link is down, and a live daemon is left running", async () => {
+    const { clock, near, asked, decided, said, life } = keptBy({ now: false }, LEFT, STARTS)
     await settle()
     near.down(SILENT)
     await settle()
     await pass(clock, PING_WAIT_MS - 1_000)
     expect(asked).toEqual(["start"])
     await pass(clock, 1_000)
-    expect([asked, decided]).toEqual([["start", "look"], ["start", "look"]])
+    expect([asked, decided, said.at(-1)?.includes(SILENT)]).toEqual([["start", "look"], ["start", "look"], true])
     life.abort()
   })
 

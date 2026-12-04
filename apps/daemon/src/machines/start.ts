@@ -127,7 +127,8 @@ export const keepStarted = async (machine: MachineId, link: Watched, starts: Sta
     const { watch: stepped, decision } = next(watch, event, clock.now())
     watch = stepped
     if (decision === "nothing") return
-    log({ kind: "link", reason: decision, subject: machine, words: `${machine}: ${SAID[decision]}` })
+    const state = link.state()
+    log({ kind: "link", reason: decision, subject: machine, words: `${machine}: ${SAID[decision]}${"why" in state ? `; ${state.why}` : ""}` })
     const answer = decision === "look" ? await starts.look(signal) : await starts.start(signal)
     if (answer.kind === "refused" && !signal.aborted) report(`${machine}: ${SAID[decision]} refused`, new Error(answer.refusal.why))
     await step({ kind: "answered", decision, answer: answer.kind })
