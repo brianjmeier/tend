@@ -110,7 +110,7 @@ const received = (here: HomeHere, from: string, message: Message, carried: Carri
     const kept = here.kind === "holds" && !above(message.at, here.at) ? here : { ...here, seen: highest(here.seen, message.at) }
     return { ...stays(kept, "none"), reply: saidOf(kept) }
   }
-  if (!above(message.at, here.seen)) return { ...stays(here, "none"), reply: saidOf(here) }
+  if (!above(message.at, here.seen) || actsHome(here)) return { ...stays(here, "none"), reply: saidOf(here) }
   const taken: HomeHere = { kind: "holds", at: message.at, seen: message.at, mark: { kind: "arriving", from } }
   return { here: taken, effect: "took", sends: [], reply: saidOf(taken), told: "none" }
 }
@@ -120,7 +120,7 @@ const leftAt = (here: HomeHere, message: Message): here is Held =>
 
 const stopAnswered = (here: Held, to: string, at: Stamp, reply: Said): Turned | null => {
   if (reply.kind === "holds" && sameClaim(reply.at, at) && !above(at, reply.at)) return stays({ ...here, mark: { kind: "chooses", to, generation: at.generation } }, "took")
-  return stays(raised(here), "stopped")
+  return reply.kind === "holds" && !sameClaim(reply.at, at) && above(reply.at, at) ? null : stays(raised(here), "stopped")
 }
 
 const answered = (here: HomeHere, to: string, asking: Asking, message: Message, reply: Said): Turned => {
@@ -173,7 +173,11 @@ const followed = (here: HomeHere, home: string, linked: readonly string[]): Turn
   return sending(here, "none", linked.map(hello))
 }
 
-const claimed = (here: HomeHere, _copy: Stamp, _by: string): Turned => stays(here, "none")
+const claimed = (here: HomeHere, copy: Stamp, by: string): Turned => {
+  if (here.kind === "holds") return stays(here, "none")
+  const at = { epoch: Math.max(copy.epoch, here.seen.epoch) + 1, by, generation: copy.generation }
+  return { here: { kind: "holds", at, seen: at, mark: RESTING }, effect: "took", sends: [], reply: null, told: "none" }
+}
 
 const turned = (here: HomeHere, home: string, event: HomeEvent, facts: Facts): Turned => {
   if (event.kind === "press") return pressed(here, home, event.to, facts.turn)
