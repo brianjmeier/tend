@@ -694,6 +694,18 @@ describe("the build that wrote the document", () => {
     await next.writer.close()
   })
 
+  test("with every document gone but parts still on disk, the start is no first run: it opens empty and says the document is missing", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, B, [1, 2])
+    for (const path of await fake.files.list(DIR)) {
+      if (path.slice(DIR.length + 1).startsWith("state.json")) await fake.files.remove(path)
+    }
+
+    const answer = await asBuild(place, B)
+    expect([answer.fellBack, answer.writer.doc().keys()]).toEqual([{ lost: { kind: "missing", folder: DIR }, started: { kind: "empty" } }, []])
+    await answer.writer.close()
+  })
+
   test("a first start with nothing on disk sets nothing aside and keeps nothing", async () => {
     const { place } = bench()
     const answer = await asBuild(place, B)
