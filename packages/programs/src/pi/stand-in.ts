@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
+import { isFields, type Fields } from "../fields"
 import { lines } from "../lines"
-import { ASKS, COMMAND, isFields, refuserFor, runLine, SKILL_ASKED, skillFile, skillSaid, UNOFFERED, type Fields } from "../stand-in-kit"
+import { ASKS, COMMAND, refuserFor, runLine, SKILL_ASKED, skillFile, skillSaid, UNOFFERED } from "../stand-in-kit"
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]

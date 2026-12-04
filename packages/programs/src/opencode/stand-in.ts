@@ -2,8 +2,9 @@
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
+import { fieldsOf, type Fields } from "../fields"
 import { lines } from "../lines"
-import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Fields, type Server } from "../stand-in-kit"
+import { ASKS, COMMAND, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Server } from "../stand-in-kit"
 
 const COMMANDS = [
   { name: "init", description: "guided AGENTS.md setup" },

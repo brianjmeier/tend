@@ -1,16 +1,12 @@
 import type { Json } from "../../../protocol/src/index"
 import { commandsOf, UNSAID } from "../commands"
-import { fieldsOf, isFields, parsed, type Fields } from "../fields"
+import { countOf, fieldsOf, isFields, parsed, textOf, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
 import { itemRef, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 
 export const DECLINED = "Tend's gate declined OpenCode's ask for it"
 
 export const UNNAMED = "unnamed"
-
-const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null)
-
-const countOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
 
 const TENDS = /^tend_[0-9a-f]{16}_(.+)$/
 

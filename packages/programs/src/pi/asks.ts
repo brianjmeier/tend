@@ -1,5 +1,5 @@
 import type { Spoken } from "../asking"
-import { fieldsOf, isFields, parsed, type Fields } from "../fields"
+import { fieldsOf, filledTextOf, isFields, parsed, type Fields } from "../fields"
 import { askedId, headedBy, type AskAnswer, type Asked, type AskedQuestion } from "../index"
 
 export const FREEFORM = "✏️ Type custom response..."
@@ -18,8 +18,6 @@ export type Dialog = { readonly asked: Asked; readonly method: Method; readonly 
 
 export const isFreeform = (option: string): boolean => option === FREEFORM || /^✏️?\s*type (a )?custom (response|answer)/i.test(option)
 
-const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null)
-
 const isMethod = (value: unknown): value is Method => DIALOGS.some((method) => method === value)
 
 const deadlineOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null)
@@ -35,7 +33,7 @@ const questionOf = (method: Method, event: Fields, words: string): { readonly qu
   if (method === "input") return { question: { words, options: [], several: false, ownWords: isSecret(event.placeholder) ? "masked" : "shown" }, freeform: null }
   if (method === "editor") return { question: { words, options: [], several: false, ownWords: "shown" }, freeform: null }
   const offered = (Array.isArray(event.options) ? event.options : []).filter((option): option is string => typeof option === "string")
-  const lean = textOf(event.default) ?? textOf(event.recommended)
+  const lean = filledTextOf(event.default) ?? filledTextOf(event.recommended)
   const freeform = offered.find(isFreeform) ?? null
   const options = offered.filter((option) => !isFreeform(option)).map((label) => ({ label, description: "", recommended: label === lean }))
   return { question: { words, options, several: false, ownWords: freeform === null ? "none" : "shown" }, freeform }
@@ -44,10 +42,10 @@ const questionOf = (method: Method, event: Fields, words: string): { readonly qu
 export const dialogOf = (line: string): Dialog | null => {
   const event = parsed(line)
   if (event === null || event.type !== "extension_ui_request" || !isMethod(event.method)) return null
-  const id = textOf(event.id)
+  const id = filledTextOf(event.id)
   if (id === null) return null
-  const title = textOf(event.title)
-  const message = textOf(event.message)
+  const title = filledTextOf(event.title)
+  const message = filledTextOf(event.message)
   const { question, freeform } = questionOf(event.method, event, message ?? title ?? "")
   const questions = title === null || message === null ? [question] : headedBy(title, [question])
   return { asked: { id: askedId(id), title: title ?? "Pi asks", questions, deadlineMs: deadlineOf(event.timeout) }, method: event.method, freeform }
@@ -73,10 +71,10 @@ export type ToolMark = { readonly kind: "started" | "ended"; readonly call: stri
 export const toolMark = (line: string): ToolMark => {
   const frame = parsed(line)
   if (frame === null || Object.hasOwn(frame, "parentToolCallId")) return null
-  const call = textOf(frame.toolCallId)
+  const call = filledTextOf(frame.toolCallId)
   if (call === null) return null
-  if (frame.type === "tool_execution_start") return { kind: "started", call, name: textOf(frame.toolName) ?? "" }
-  if (frame.type === "tool_execution_end") return { kind: "ended", call, name: textOf(fieldsOf(frame).toolName) ?? "" }
+  if (frame.type === "tool_execution_start") return { kind: "started", call, name: filledTextOf(frame.toolName) ?? "" }
+  if (frame.type === "tool_execution_end") return { kind: "ended", call, name: filledTextOf(fieldsOf(frame).toolName) ?? "" }
   return null
 }
 

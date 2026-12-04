@@ -1,14 +1,11 @@
 import { createHash } from "node:crypto"
 
 import { ProgramName, type Json } from "../../protocol/src/index"
+import { isFields, type Fields } from "../src/fields"
 import { decodeProgramEvent, SCENARIOS, type ReadRecording, type Traffic } from "../src/record"
 import type { ProgramEvent } from "../src/index"
 
-type Fields = { readonly [key: string]: unknown }
-
 const SUMMED = ["program", "version", "scenario", "recorded", "traffic", "events", "transcript"] as const
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
 
 const kebab = (name: string): string => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
 

@@ -1,4 +1,4 @@
-import { fieldsOf, isFields, type Fields } from "./fields"
+import { fieldsOf, isFields, textOf, type Fields } from "./fields"
 import { ASK_QUESTIONS_AT_MOST, headedBy, type AskAnswer, type Asked, type AskedId, type AskedOption, type AskedQuestion, type Reply } from "./index"
 
 type FieldType = "string" | "number" | "integer" | "boolean" | "enum" | "enums"
@@ -29,8 +29,6 @@ export const ACCEPT = "Accept"
 export const DECLINE = "Decline"
 const YES = "Yes"
 const NO = "No"
-
-const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null)
 
 const option = (label: string, description: string): AskedOption => ({ label, description, recommended: false })
 

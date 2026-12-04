@@ -1,6 +1,6 @@
 import { wordsOf } from "../asking"
 import { elicitationAsked, elicitationResult, type Remembered } from "../elicitation"
-import { fieldsOf, isFields, type Fields } from "../fields"
+import { fieldsOf, filledTextOf, isFields, type Fields } from "../fields"
 import { ASK_QUESTIONS_AT_MOST, askedId, headedBy, nothingToPick, type AskAnswer, type Asked, type AskedQuestion } from "../index"
 
 export type Reply = { readonly kind: "reply"; readonly result: Fields } | { readonly kind: "refuse"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
@@ -11,8 +11,6 @@ export type Spelling =
   | { readonly kind: "unreadable"; readonly rpc: unknown; readonly why: string }
 
 export type Raised = { readonly asked: Asked; readonly spelling: Spelling }
-
-const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null)
 
 type Read = { readonly kind: "read"; readonly questions: readonly AskedQuestion[]; readonly ids: readonly string[]; readonly header: string | null } | { readonly kind: "unread"; readonly why: string }
 
@@ -31,10 +29,10 @@ const questionsOf = (raw: unknown): Read => {
   const ids: string[] = []
   for (const entry of raw) {
     if (!isFields(entry)) return { kind: "unread", why: "requestUserInput carried a malformed question." }
-    const id = textOf(entry.id)
+    const id = filledTextOf(entry.id)
     if (id === null) return { kind: "unread", why: "requestUserInput carried a question without an id." }
     if (ids.includes(id)) return { kind: "unread", why: `requestUserInput asked the question "${id}" twice; Tend cannot tell those answers apart.` }
-    const words = textOf(entry.question)
+    const words = filledTextOf(entry.question)
     if (words === null) return { kind: "unread", why: `requestUserInput's question "${id}" carried no words.` }
     const secret = flagOf(entry.isSecret)
     if (secret === null) return { kind: "unread", why: `requestUserInput's question "${id}" carried a secret marker Tend cannot read.` }
@@ -42,13 +40,13 @@ const questionsOf = (raw: unknown): Read => {
     if (other === null) return { kind: "unread", why: `requestUserInput's question "${id}" carried a freeform marker Tend cannot read.` }
     const offered = entry.options === undefined || entry.options === null ? [] : entry.options
     if (!Array.isArray(offered)) return { kind: "unread", why: `requestUserInput's question "${id}" carried options Tend cannot read.` }
-    const labels = offered.map((option) => (isFields(option) ? textOf(option.label) : null))
+    const labels = offered.map((option) => (isFields(option) ? filledTextOf(option.label) : null))
     if (labels.some((label) => label === null)) return { kind: "unread", why: `requestUserInput's question "${id}" carried an option without a label.` }
-    const options = offered.map((option, at) => ({ label: labels[at]!, description: textOf(fieldsOf(option).description) ?? "", recommended: false }))
+    const options = offered.map((option, at) => ({ label: labels[at]!, description: filledTextOf(fieldsOf(option).description) ?? "", recommended: false }))
     ids.push(id)
     questions.push({ words, options: secret ? [] : options, several: false, ownWords: ownWordsOf(secret, other, options.length) })
   }
-  return { kind: "read", questions, ids, header: raw.length === 1 ? textOf(fieldsOf(raw[0]).header) : null }
+  return { kind: "read", questions, ids, header: raw.length === 1 ? filledTextOf(fieldsOf(raw[0]).header) : null }
 }
 
 export const questionsAsked = (rpc: unknown, params: Fields): Raised => {
@@ -62,15 +60,15 @@ export const questionsAsked = (rpc: unknown, params: Fields): Raised => {
 }
 
 export const elicitationOf = (rpc: unknown, params: Fields): Raised => {
-  const mode = textOf(params.mode) ?? "form"
+  const mode = filledTextOf(params.mode) ?? "form"
   const { asked, remembered } = elicitationAsked({
     id: askedId(String(rpc)),
-    server: textOf(params.serverName) ?? "An MCP server",
-    message: textOf(params.message) ?? "",
+    server: filledTextOf(params.serverName) ?? "An MCP server",
+    message: filledTextOf(params.message) ?? "",
     mode,
     form: mode === "form" || mode === "openai/form" || mode === "openaiForm",
     schema: params.requestedSchema,
-    url: textOf(params.url),
+    url: filledTextOf(params.url),
     title: null,
   })
   return { asked, spelling: { kind: "elicitation", rpc, remembered } }

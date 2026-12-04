@@ -4,29 +4,9 @@ import { stampOf } from "../../../world/src/index"
 import { commandsOf, UNSAID } from "../commands"
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
 import { contextFact, costFact } from "../facts"
+import { countOf, fieldsOf, isFields, listOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
 import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
-
-type Fields = { readonly [key: string]: unknown }
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
-
-const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
-
-const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null)
-
-const countOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
-
-const parsed = (line: string): Fields | null => {
-  try {
-    const value: unknown = JSON.parse(line)
-    return isFields(value) ? value : null
-  } catch {
-    return null
-  }
-}
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 

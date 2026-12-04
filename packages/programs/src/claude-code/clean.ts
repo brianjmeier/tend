@@ -1,10 +1,6 @@
+import { isFields, listOf, parsed, type Fields } from "../fields"
+
 export type Identity = { readonly home: string; readonly user: string; readonly host: string }
-
-type Fields = { readonly [key: string]: unknown }
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 
 const TEMPORARY = /(?:\/private)?\/tmp\/[^"\s\\]+|\/var\/folders\/[^"\s\\]+|-(?:private-)?tmp-[^/"\s\\]+|-var-folders-[^/"\s\\]+/g
 
@@ -13,15 +9,6 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}
 const INSTRUCTIONS = ["CLAUDE.md", "AGENTS.md"] as const
 
 export const temporaryPaths = (messages: readonly string[]): ReadonlySet<string> => new Set(messages.flatMap((message) => message.match(TEMPORARY) ?? []))
-
-const parsed = (message: string): Fields | null => {
-  try {
-    const value: unknown = JSON.parse(message)
-    return isFields(value) ? value : null
-  } catch {
-    return null
-  }
-}
 
 const nameOf = (entry: unknown): string => (isFields(entry) && typeof entry.name === "string" ? entry.name : JSON.stringify(entry))
 

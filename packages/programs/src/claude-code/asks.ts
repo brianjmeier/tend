@@ -1,7 +1,7 @@
 import type { Held, Spoken } from "../asking"
 import { wordsOf } from "../asking"
 import { elicitationAsked, elicitationResult, type Remembered } from "../elicitation"
-import { fieldsOf, isFields, parsed, type Fields } from "../fields"
+import { fieldsOf, filledTextOf, isFields, parsed, type Fields } from "../fields"
 import { ASK_QUESTIONS_AT_MOST, askedId, headedBy, nothingToPick, type AskAnswer, type Asked, type AskedId, type AskedQuestion } from "../index"
 
 export const ASK_USER_QUESTION = "AskUserQuestion"
@@ -30,16 +30,14 @@ export type Control =
   | { readonly kind: "refuse"; readonly frame: string }
   | { readonly kind: "none" }
 
-const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null)
-
 type Read = { readonly kind: "read"; readonly questions: readonly AskedQuestion[]; readonly words: readonly string[]; readonly header: string | null } | { readonly kind: "unread"; readonly why: string }
 
 const optionsOf = (raw: unknown, text: string): AskedQuestion["options"] | string => {
   if (raw === undefined) return []
   if (!Array.isArray(raw)) return `AskUserQuestion's question "${text}" carried options Tend cannot read.`
-  const read = raw.map((option) => (isFields(option) ? textOf(option.label) : null))
+  const read = raw.map((option) => (isFields(option) ? filledTextOf(option.label) : null))
   if (read.some((label) => label === null)) return `AskUserQuestion's question "${text}" carried an option Tend cannot read.`
-  return raw.map((option, at) => ({ label: read[at]!, description: textOf(fieldsOf(option).description) ?? "", recommended: false }))
+  return raw.map((option, at) => ({ label: read[at]!, description: filledTextOf(fieldsOf(option).description) ?? "", recommended: false }))
 }
 
 const questionsOf = (input: Fields): Read => {
@@ -49,7 +47,7 @@ const questionsOf = (input: Fields): Read => {
   const questions: AskedQuestion[] = []
   for (const entry of raw) {
     if (!isFields(entry)) return { kind: "unread", why: "AskUserQuestion carried a malformed question." }
-    const text = textOf(entry.question)
+    const text = filledTextOf(entry.question)
     if (text === null) return { kind: "unread", why: "AskUserQuestion carried a question without words." }
     if (questions.some((one) => one.words === text)) return { kind: "unread", why: `AskUserQuestion asked "${text}" twice; Tend cannot tell those answers apart.` }
     const options = optionsOf(entry.options, text)
@@ -57,20 +55,20 @@ const questionsOf = (input: Fields): Read => {
     if (entry.multiSelect !== undefined && typeof entry.multiSelect !== "boolean") return { kind: "unread", why: `AskUserQuestion's question "${text}" carried a multi-select Tend cannot read.` }
     questions.push({ words: text, options, several: entry.multiSelect === true, ownWords: "shown" })
   }
-  const header = raw.length === 1 ? textOf(fieldsOf(raw[0]).header) : null
+  const header = raw.length === 1 ? filledTextOf(fieldsOf(raw[0]).header) : null
   return { kind: "read", questions, words: questions.map((one) => one.words), header }
 }
 
 const summaryOf = (input: unknown): string => {
   const fields = fieldsOf(input)
-  const named = textOf(fields.command) ?? textOf(fields.file_path) ?? textOf(fields.path) ?? textOf(fields.pattern) ?? textOf(fields.query) ?? textOf(fields.url)
+  const named = filledTextOf(fields.command) ?? filledTextOf(fields.file_path) ?? filledTextOf(fields.path) ?? filledTextOf(fields.pattern) ?? filledTextOf(fields.query) ?? filledTextOf(fields.url)
   if (named !== null) return named
   const text = JSON.stringify(input ?? null)
   return text.length > 200 ? `${text.slice(0, 199)}…` : text
 }
 
 const toolAsked = (id: AskedId, request: string, fields: Fields): Control => {
-  const tool = textOf(fields.tool_name) ?? "tool"
+  const tool = filledTextOf(fields.tool_name) ?? "tool"
   if (tool === ASK_USER_QUESTION) {
     const read = questionsOf(fieldsOf(fields.input))
     if (read.kind === "unread") {
@@ -81,26 +79,26 @@ const toolAsked = (id: AskedId, request: string, fields: Fields): Control => {
     return { kind: "asked", asked, spelling: { kind: "questions", request, input: fieldsOf(fields.input), words: read.words } }
   }
   const summary = summaryOf(fields.input)
-  const description = textOf(fields.description)
+  const description = filledTextOf(fields.description)
   const words = description === null ? summary : `${summary}\n\n${description}`
-  const shown = textOf(fields.display_name) ?? tool
+  const shown = filledTextOf(fields.display_name) ?? tool
   const title = shown === tool ? tool : `${shown} (${tool})`
   const question: AskedQuestion = { words, options: [{ label: ALLOW, description: "", recommended: false }, { label: DENY, description: "", recommended: false }], several: false, ownWords: "none" }
   return { kind: "asked", asked: { id, title, questions: headedBy(title, [question]), deadlineMs: null }, spelling: { kind: "tool", request } }
 }
 
 const elicited = (id: AskedId, request: string, fields: Fields): Control => {
-  const mode = textOf(fields.mode) ?? "form"
-  const message = [textOf(fields.message), textOf(fields.description)].filter((line) => line !== null).join("\n\n")
+  const mode = filledTextOf(fields.mode) ?? "form"
+  const message = [filledTextOf(fields.message), filledTextOf(fields.description)].filter((line) => line !== null).join("\n\n")
   const { asked, remembered } = elicitationAsked({
     id,
-    server: textOf(fields.display_name) ?? textOf(fields.mcp_server_name) ?? "An MCP server",
+    server: filledTextOf(fields.display_name) ?? filledTextOf(fields.mcp_server_name) ?? "An MCP server",
     message,
     mode,
     form: mode === "form",
     schema: fields.requested_schema,
-    url: textOf(fields.url),
-    title: textOf(fields.title),
+    url: filledTextOf(fields.url),
+    title: filledTextOf(fields.title),
   })
   return { kind: "asked", asked, spelling: { kind: "elicitation", request, remembered } }
 }
@@ -110,13 +108,13 @@ const refusalFrame = (request: string, error: string): string => JSON.stringify(
 export const controlOf = (line: string): Control => {
   const frame = parsed(line)
   if (frame === null) return { kind: "none" }
-  const request = textOf(frame.request_id)
+  const request = filledTextOf(frame.request_id)
   if (frame.type === "control_cancel_request") return request === null ? { kind: "none" } : { kind: "back", id: askedId(request) }
   if (frame.type !== "control_request" || request === null) return { kind: "none" }
   const fields = fieldsOf(frame.request)
   if (fields.subtype === CAN_USE_TOOL) return toolAsked(askedId(request), request, fields)
   if (fields.subtype === ELICITATION) return elicited(askedId(request), request, fields)
-  return { kind: "refuse", frame: refusalFrame(request, `Tend does not serve ${textOf(fields.subtype) ?? "unknown"} control requests.`) }
+  return { kind: "refuse", frame: refusalFrame(request, `Tend does not serve ${filledTextOf(fields.subtype) ?? "unknown"} control requests.`) }
 }
 
 const verdict = (request: string, response: Fields): string => JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: request, response } })

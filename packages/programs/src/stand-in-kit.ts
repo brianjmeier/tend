@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 
+import { fieldsOf, type Fields } from "./fields"
 import { lines } from "./lines"
-
-export type Fields = { readonly [key: string]: unknown }
 
 export type Server = { readonly name: string; readonly call: (method: string, params: Fields) => Promise<Fields>; readonly tools: readonly string[] }
 
@@ -50,10 +49,6 @@ export const refuserFor = (who: string) => (why: string): never => {
   process.stderr.write(`stand-in ${who}: ${why}\n`)
   process.exit(2)
 }
-
-export const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-export const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
 
 export const paused = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
 

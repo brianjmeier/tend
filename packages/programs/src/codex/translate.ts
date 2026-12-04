@@ -1,7 +1,7 @@
 import type { At, Fact, FileEdit, Json } from "../../../protocol/src/index"
 import { stampOf } from "../../../world/src/index"
 import { contextFact } from "../facts"
-import { fieldsOf, parsed, type Fields } from "../fields"
+import { countOf, fieldsOf, parsed, textOf, type Fields } from "../fields"
 import { WindowName, itemRef, providerReason, resumeToken, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { PATCH } from "./hook"
@@ -19,10 +19,6 @@ const MINUTES_A_DAY = 1440
 const MINUTES_AN_HOUR = 60
 
 const USAGE_LIMIT_EXCEEDED = "usageLimitExceeded"
-
-const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null)
-
-const countOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
 
 const jsonOf = (value: unknown): Json => (value === undefined ? null : (value as Json))
 

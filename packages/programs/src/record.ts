@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 
 import { ProgramName, type At, type CommandKind, type Fact, type FileEdit, type Json, type WidgetPlacement } from "../../protocol/src/index"
 import type { Files } from "../../world/src/index"
+import { isFields, type Fields } from "./fields"
 import {
   WindowName,
   itemRef,
@@ -50,10 +51,6 @@ export type ReadRecording =
   | { readonly kind: "read"; readonly recording: Recording }
   | { readonly kind: "malformed"; readonly why: string }
   | { readonly kind: "edited"; readonly says: string; readonly holds: string }
-
-type Fields = { readonly [key: string]: unknown }
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
 
 const exactly = (value: unknown, keys: readonly string[]): Fields | null => {
   if (!isFields(value)) return null

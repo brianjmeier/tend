@@ -1,5 +1,6 @@
 import type { Fact, Json } from "../../../protocol/src/index"
 import { amountOf, tokensOf, wholePercent } from "../facts"
+import { countOf, fieldsOf, isFields, listOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
 import { WindowName, itemOf, itemRef, providerReason, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
@@ -10,27 +11,6 @@ export const GATE_SAYS = "Tend's gate"
 const BUDGET = WindowName.spelled("budget")
 
 const DROPPED = ["econnreset", "etimedout", "fetch failed", "socket hang up"]
-
-type Fields = { readonly [key: string]: unknown }
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
-
-const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
-
-const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null)
-
-const countOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
-
-export const parsed = (line: string): Fields | null => {
-  try {
-    const value: unknown = JSON.parse(line)
-    return isFields(value) ? value : null
-  } catch {
-    return null
-  }
-}
 
 const startsWithStatus = (error: string, code: string): boolean => error.startsWith(code) && !/^[\p{L}\p{N}_]/u.test(error.slice(code.length))
 
