@@ -51,6 +51,9 @@ Simplify in chunks over the whole tree, two refactors chosen by debate, and prop
 | [REV-18 — Tests that need a Mac say so instead of failing elsewhere](review-2026-12-04/issues/18-tests-that-only-pass-on-a-mac.md) | task | needs-triage |
 | [REV-19 — Model the link's at-most-once calls and the Home move's liveness](review-2026-12-04/issues/19-model-the-link-and-the-home-move.md) | improvement | needs-triage |
 | [REV-20 — The link lets go of a wire it lost, and a served call that throws answers](review-2026-12-04/issues/20-the-link-lets-a-lost-wire-go.md) | bug | needs-triage |
+| [REV-21 — TypeScript and Rust order versions the same way](review-2026-12-04/issues/21-one-version-order-on-both-sides.md) | bug | needs-triage |
+| [REV-22 — Properties for the pure helpers that today have only examples](review-2026-12-04/issues/22-properties-for-the-pure-helpers.md) | improvement | needs-triage |
+| [REV-23 — The shell's updater holds one phase, not three flags](review-2026-12-04/issues/23-the-updater-holds-one-phase.md) | improvement | needs-triage |
 
 ## Parked until the first install is tested — 27 November 2026
 

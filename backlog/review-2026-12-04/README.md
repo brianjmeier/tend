@@ -119,3 +119,6 @@ unverified, REV-16.
 | [REV-18 — Tests that need a Mac say so instead of failing elsewhere](issues/18-tests-that-only-pass-on-a-mac.md) | task | needs-triage |
 | [REV-19 — Model the link's at-most-once calls and the Home move's liveness](issues/19-model-the-link-and-the-home-move.md) | improvement | needs-triage |
 | [REV-20 — The link lets go of a wire it lost, and a served call that throws answers](issues/20-the-link-lets-a-lost-wire-go.md) | bug | needs-triage |
+| [REV-21 — TypeScript and Rust order versions the same way](issues/21-one-version-order-on-both-sides.md) | bug | needs-triage |
+| [REV-22 — Properties for the pure helpers that today have only examples](issues/22-properties-for-the-pure-helpers.md) | improvement | needs-triage |
+| [REV-23 — The shell's updater holds one phase, not three flags](issues/23-the-updater-holds-one-phase.md) | improvement | needs-triage |
