@@ -1151,6 +1151,10 @@ flowchart TD
     Q267{"4 Dec: Safety refuses a dump of his Tendies' conversations. How is his prompt compared and the flow's ticket written?"}
     Q267 ==> A267["By times, lengths and likeness; the ticket leaves the steps for him to give"]
     Q267 --> B267["Wait for him to paste the prompt before filing"]
+    Q268{"4 Dec: what the Gardeners did with his flow shows several defects. Where do they go?"}
+    Q268 ==> A268["The flow's ticket holds what happened; three defects that stand alone are their own tickets"]
+    Q268 --> B268["Everything in the one ticket"]
+    Q268 --> C268["A ticket for every finding"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

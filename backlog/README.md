@@ -407,6 +407,9 @@ What follows the install.
 | [AFTER-298 — The eight reading folders made by hand are replaced by real ones](after-first-install/issues/298-the-eight-reading-folders-made-by-hand-are-replaced-by-real-ones.md) | task | needs-triage |
 | [AFTER-299 — Two accounts that share one limit are held together](after-first-install/issues/299-two-accounts-that-share-one-limit-are-held-together.md) | research | needs-triage |
 | [AFTER-300 — A flow called onboard of the train replaces the prompt typed to each Tendy](after-first-install/issues/300-a-flow-called-onboard-of-the-train-replaces-the-prompt-typed-to-each-tendy.md) | feature | needs-triage |
+| [AFTER-301 — A Gardener's listener can read a pull request and keep its board true](after-first-install/issues/301-a-gardeners-listener-can-read-a-pull-request-and-keep-its-board-true.md) | bug | needs-triage |
+| [AFTER-302 — A write the gate refuses is not done through the shell](after-first-install/issues/302-a-write-the-gate-refuses-is-not-done-through-the-shell.md) | bug | needs-triage |
+| [AFTER-303 — A Tendy running a long check does not read as idle to its Gardener](after-first-install/issues/303-a-tendy-running-a-long-check-does-not-read-as-idle-to-its-gardener.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
