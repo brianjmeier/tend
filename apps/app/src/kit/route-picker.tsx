@@ -157,7 +157,17 @@ const credentialsOf = (entry: PickEntry): readonly PickedCredential[] => [OWN_SI
 
 const programLabel = (entry: PickEntry, credential: PickedCredential): string => (entry.accounts.length === 0 ? entry.shown : `${entry.shown} · ${standsOnWords(credential)}`)
 
-const badgeOf = (credential: PickedCredential): string | null => (credential.kind === "own" ? null : credential.name.slice(0, 2).toLocaleLowerCase())
+const initialsOf = (name: string): string => {
+  const words = name.trim().split(/\s+/)
+  return (words.length > 1 ? words.map((word) => word.charAt(0)).join("") : name.trim()).slice(0, 2).toLocaleLowerCase()
+}
+
+const badgesOf = (names: readonly string[]): readonly string[] => {
+  const made = names.map(initialsOf)
+  return made.map((badge, place) => (made.filter((one) => one === badge).length > 1 ? String(place + 1) : badge))
+}
+
+const badgeOf = (badges: readonly string[], place: number): string | null => badges[place] ?? null
 
 const followsOf = (pickable: Pickable, ladders: LaddersOffered): readonly Follow[] => {
   if (ladders === "none" || pickable.ladders.length === 0) return []
@@ -167,19 +177,22 @@ const followsOf = (pickable: Pickable, ladders: LaddersOffered): readonly Follow
 
 const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): readonly RailItem[] => {
   const was = pickedOf(chosen)
-  const follows = followsOf(pickable, ladders).map((follow): RailItem => ({ key: followKey(follow), label: follow.kind === "garden" ? GARDENS_LADDER : follow.ladder, mark: { kind: "glyph", icon: follow.kind === "garden" ? "sprout" : "retry" }, badge: null, chosen: sameChoice(chosen, follow), look: { kind: "follow", follow } }))
+  const offered = followsOf(pickable, ladders)
+  const mapBadges = badgesOf(offered.flatMap((follow) => (follow.kind === "ladder" ? [follow.ladder] : [])))
+  const follows = offered.map((follow, place): RailItem => ({ key: followKey(follow), label: follow.kind === "garden" ? GARDENS_LADDER : follow.ladder, mark: { kind: "glyph", icon: follow.kind === "garden" ? "sprout" : "retry" }, badge: follow.kind === "garden" ? null : badgeOf(mapBadges, place - 1), chosen: sameChoice(chosen, follow), look: { kind: "follow", follow } }))
   const programs = pickable.entries
     .filter((entry) => entry.on)
-    .flatMap((entry) =>
-      credentialsOf(entry).map((credential): RailItem => {
+    .flatMap((entry) => {
+      const accountBadges = badgesOf(entry.accounts.map((account) => account.name))
+      return credentialsOf(entry).map((credential, place): RailItem => {
         const path: Path = { program: entry.name, credential }
-        return { key: lookKey({ kind: "program", path }), label: programLabel(entry, credential), mark: { kind: "program", of: entry.kind }, badge: badgeOf(credential), chosen: was !== null && samePath(was, path), look: { kind: "program", path } }
-      }),
-    )
+        return { key: lookKey({ kind: "program", path }), label: programLabel(entry, credential), mark: { kind: "program", of: entry.kind }, badge: credential.kind === "own" ? null : badgeOf(accountBadges, place - 1), chosen: was !== null && samePath(was, path), look: { kind: "program", path } }
+      })
+    })
   return [...follows, ...programs]
 }
 
-type Seen = { readonly query: string; readonly recent: readonly RecentModel[] }
+type Seen = { readonly query: string; readonly recent: readonly RecentModel[]; readonly now: RunsNow }
 
 const chosenModel = (was: Picked | null, path: Path, offer: ModelOffer | null): boolean => was !== null && samePath(was, path) && was.model === (offer?.id ?? null)
 
@@ -197,16 +210,17 @@ const modelRow = (path: Path, offer: ModelOffer | null, was: Picked | null, from
 
 const listOf = (entry: PickEntry, path: Path, was: Picked | null, recent: readonly RecentModel[]): readonly ListRow[] => [modelRow(path, null, was, null, null), ...recentFirst(modelsOf(entry), entry.name, recent).map((offer) => modelRow(path, offer, was, null, null))]
 
-const searchedOn = (entry: PickEntry, look: Look, was: Picked | null): PickedCredential => {
+const searchedOn = (entry: PickEntry, look: Look, was: Picked | null, now: RunsNow): PickedCredential => {
   if (look.kind === "program" && look.path.program === entry.name) return look.path.credential
-  return was !== null && was.program === entry.name ? was.credential : OWN_SIGN_IN
+  if (was !== null && was.program === entry.name) return was.credential
+  return now.kind === "runs" && now.program === entry.name && now.credential !== null ? now.credential : OWN_SIGN_IN
 }
 
 const foundOf = (pickable: Pickable, look: Look, was: Picked | null, seen: Seen): readonly ListRow[] =>
   pickable.entries
     .filter((entry) => entry.on)
     .flatMap((entry) => {
-      const path: Path = { program: entry.name, credential: searchedOn(entry, look, was) }
+      const path: Path = { program: entry.name, credential: searchedOn(entry, look, was, seen.now) }
       const from = programLabel(entry, path.credential)
       return recentFirst(modelsOf(entry), entry.name, seen.recent)
         .filter((offer) => modelMatches(offer, entry.name, seen.query))
@@ -375,7 +389,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
   const item = rail[at(rail, lookAt)] ?? null
   const look = item?.look ?? null
   const entry = pickable !== null && look !== null && look.kind === "program" ? (pickable.entries.find((one) => one.name === look.path.program) ?? null) : null
-  const rows = rowsOf(pickable, look, entry, was, { query, recent })
+  const rows = rowsOf(pickable, look, entry, was, { query, recent, now })
   const row = rows.find((one) => one.key === rowAt) ?? (searching ? (rows[0] ?? null) : null)
   const levels = levelsOf(row, was)
   const shownColumn = levels.length === 0 && column === "levels" ? "list" : column
