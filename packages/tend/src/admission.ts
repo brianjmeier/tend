@@ -1,4 +1,4 @@
-import { closest, type Json, type Refusal, type TendyId } from "../../protocol/src/index"
+import { closest, type Refusal, type TendyId } from "../../protocol/src/index"
 import { refusal } from "./answers"
 import { toolsHeld, type Holding } from "./holding"
 import { toolkitOf, type CallName } from "./ids"

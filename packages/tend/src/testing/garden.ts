@@ -103,7 +103,7 @@ import { fetchedIn, fetchesOf, UNREACHED_WORDS, type Fetching } from "../fetched
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
-import { toolOf, callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
+import { callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
 import {
   coveredFor,
   gardensAbove,

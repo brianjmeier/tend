@@ -1,4 +1,4 @@
-import { TendyId, type Above, type AboveAt, type Answer, type Json } from "../../protocol/src/index"
+import { TendyId, type Above, type AboveAt, type Answer } from "../../protocol/src/index"
 import { done, refused } from "./answers"
 
 export const FIRST_PAGE = "first"

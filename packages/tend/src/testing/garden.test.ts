@@ -938,7 +938,7 @@ describe("a supervisor's helpers", () => {
     },
   })
   const helped = () => garden({ toolkits: [hours, keeper, watch], roles: [role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
-  const asSupervisor = async (g: ReturnType<typeof helped>, tendy: Tend, script: (tend: Tend) => Promise<Answer>): Promise<Answer> => {
+  const asSupervisor = async (tendy: Tend, script: (tend: Tend) => Promise<Answer>): Promise<Answer> => {
     const kept: { answer: Answer | null } = { answer: null }
     scripted.run = async (tend) => {
       kept.answer = await script(tend)
@@ -952,14 +952,14 @@ describe("a supervisor's helpers", () => {
   test("a supervisor starts a helper its toolkit lists: it stands under the Tendy it judges, helping the toolkit, started by Tend's hand", async () => {
     const g = helped()
     const planner = g.wear("planner")
-    const aide = field(await asSupervisor(g, planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
+    const aide = field(await asSupervisor(planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
     expect(g.roster.roster().entries.find((one) => one.id === aide)).toMatchObject({ role: "aide", parent: tendyOf(planner), helping: "watch" })
     expect(g.record().starts.find((one) => one.tendy === aide)?.by).toEqual({ kind: "tend" })
   })
 
   test("a supervisor's start of a role its toolkit does not list is refused naming the list", async () => {
     const g = helped()
-    const answer = await asSupervisor(g, g.wear("planner"), (tend) => tend.start({ role: "planner", parent: actsFor(tend.caller), name: null, brief: "Plan.", machine: null, route: null, once: null }))
+    const answer = await asSupervisor(g.wear("planner"), (tend) => tend.start({ role: "planner", parent: actsFor(tend.caller), name: null, brief: "Plan.", machine: null, route: null, once: null }))
     expect([kindOf(answer), why(answer)]).toEqual(["denied", "watch starts only the helpers its supervises lists, and planner is not one: it lists aide"])
   })
 
@@ -969,9 +969,9 @@ describe("a supervisor's helpers", () => {
     const below = await startedBy(lead, "planner", "Plan below.")
     const once = (tend: Tend): Promise<Answer> => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: "for-one" })
     const underHome = g.wear("planner")
-    const first = await asSupervisor(g, underHome, once)
-    const underLead = await asSupervisor(g, g.tendOf(below), once)
-    const again = await asSupervisor(g, underHome, once)
+    const first = await asSupervisor(underHome, once)
+    const underLead = await asSupervisor(g.tendOf(below), once)
+    const again = await asSupervisor(underHome, once)
     expect(again).toEqual(first)
     expect(field(underLead, "started")).not.toEqual(field(first, "started"))
     const helpers = g.roster.roster().entries.filter((one) => one.helping !== null)
@@ -991,20 +991,20 @@ describe("a supervisor's helpers", () => {
   test("a supervisor mails its own helper, and never another Tendy it supervises", async () => {
     const g = helped()
     const planner = g.wear("planner")
-    const aide = field(await asSupervisor(g, planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
-    const mailed = await asSupervisor(g, planner, (tend) => tend.mail(aide, "a check"))
-    const refusedMail = await asSupervisor(g, planner, (tend) => tend.mail(tendyOf(planner), "a word"))
+    const aide = field(await asSupervisor(planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
+    const mailed = await asSupervisor(planner, (tend) => tend.mail(aide, "a check"))
+    const refusedMail = await asSupervisor(planner, (tend) => tend.mail(tendyOf(planner), "a word"))
     expect([mailed, kindOf(refusedMail)]).toEqual([done("mailed", aide), "denied"])
   })
 
   test("a supervisor or a toolkit's ended ends a helper, and neither ends a Tendy that helps nobody", async () => {
     const g = helped()
     const planner = g.wear("planner")
-    const first = field(await asSupervisor(g, planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
-    const second = field(await asSupervisor(g, planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch again.", machine: null, route: null, once: "second" })), "started") as TendyId
+    const first = field(await asSupervisor(planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
+    const second = field(await asSupervisor(planner, (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch again.", machine: null, route: null, once: "second" })), "started") as TendyId
     const other = await startedBy(planner, "planner", "Plan.")
-    const bySupervisor = await asSupervisor(g, planner, (tend) => tend.end(first, "done"))
-    const otherBySupervisor = await asSupervisor(g, planner, (tend) => tend.end(other, "done"))
+    const bySupervisor = await asSupervisor(planner, (tend) => tend.end(first, "done"))
+    const otherBySupervisor = await asSupervisor(planner, (tend) => tend.end(other, "done"))
     expect([bySupervisor, kindOf(otherBySupervisor)]).toEqual([done("ended", first), "denied"])
     expect(await planner.call("keeper.ended", { tendy: first })).toEqual(done("ended", { tendy: first, ended: [second], kept: "denied" }))
   })
@@ -1014,7 +1014,7 @@ describe("a supervisor's helpers", () => {
     const planner = g.wear("planner")
     const lead = await startedBy(planner, "planner", "Lead.")
     const below = await startedBy(g.tendOf(lead), "planner", "Plan below.")
-    const aide = field(await asSupervisor(g, g.tendOf(below), (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
+    const aide = field(await asSupervisor(g.tendOf(below), (tend) => tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help watch.", machine: null, route: null, once: null })), "started") as TendyId
     expect(await g.tendOf(lead).end(below, "planned")).toEqual(done("ended", below))
     expect(await planner.end(lead, "led")).toEqual(done("ended", lead))
     expect(g.record().ends.map((one) => one.tendy)).toEqual([aide, below, lead])
