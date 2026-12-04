@@ -1093,6 +1093,24 @@ flowchart TD
     Q250 --> B250["Also the daemon ahead of the programs it starts"]
     Q250 --> C250["A queue for heavy checks"]
     Q250 --> D250["A bigger machine first"]
+    Q251{"3 Dec: the cheap daemon may land, and the same pattern stands in two more places. Land now?"}
+    Q251 ==> A251["Finish it in the branch under one rule, a second review, then land"]
+    Q251 --> B251["Land the first half now, the rest as a follow-up"]
+    Q252{"3 Dec: the person picks an account that carries a mark. What happens?"}
+    Q252 ==> A252["It is tried; refused there it stops, as he ruled"]
+    Q252 --> B252["Accepted and nothing moves, as before"]
+    Q252 --> C252["Refused in words until the mark lapses"]
+    Q253{"3 Dec: a turn succeeds on an account that carries a mark. Does the mark go?"}
+    Q253 ==> A253["Its own known limits go; a model's limit, a budget, a spend limit and a sign-out stay"]
+    Q253 --> B253["Every mark on the account goes"]
+    Q253 --> C253["No mark goes before its time"]
+    Q254{"3 Dec: what shape does the picker of what a Tendy runs on take?"}
+    Q254 ==> A254["His ruling: T3 Code's rail, list and levels, built with the kit"]
+    Q254 --> B254["One panel as a tree: program on an account, model, level"]
+    Q254 --> C254["The old three presses on the composer"]
+    Q255{"3 Dec: one program on two accounts. Where do the accounts stand in the picker?"}
+    Q255 ==> A255["Two marks on the rail, the name at the head of the list"]
+    Q255 --> B255["One mark, the account chosen inside the list"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
