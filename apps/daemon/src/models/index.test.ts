@@ -474,6 +474,18 @@ describe("marks and resets", () => {
     await restart()
     expect([models().freeAt(one), models().marksOf(one)]).toEqual(["2026-01-05T10:00:00.000Z", [{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null }]])
   })
+
+  test("a guess refused again as the last one runs out is twice as long; one whose last guess ran out long ago is an hour again", async () => {
+    const { models, fake } = await bench(standard())
+    const one = { program: CLAUDE, credential: home("one") }
+    await models().mark(one, spentAt(null))
+    fake.clock.advance(60 * 60_000)
+    await models().mark(one, spentAt(null))
+    const doubled = models().freeAt(one)
+    fake.clock.advance(3 * 24 * 60 * 60_000)
+    await models().mark(one, spentAt(null))
+    expect([doubled, models().freeAt(one)]).toEqual(["2026-01-05T12:00:00.000Z", "2026-01-08T11:00:00.000Z"])
+  })
 })
 
 describe("a map applied to a garden", () => {
