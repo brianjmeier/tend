@@ -1625,6 +1625,15 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect(refused.map((one) => [one.status, (one.body as { error: { kind: string } }).error.kind])).toEqual([[404, "unknown"], [404, "unknown"]])
   })
 
+  test("each ladder the role may take comes with its cards in the map's order, each the program and the account it runs on, so the picker can say where following goes", async () => {
+    const daemon = await offered(NO_MODEL_SETTINGS)
+    const tendy = await startBuilder(daemon)
+    const seen = await picksOf(daemon, { kind: "tendy", tendy })
+    await daemon.stop()
+    const own = { kind: "own" }
+    expect((seen.body as { readonly [key: string]: Json })["maps"]).toEqual([{ name: "stand-in", cards: [{ program: "stand-in", credential: own }, { program: "stand-in-devbox", credential: own }] }])
+  })
+
   test("for a garden's settings, with no role, it lists the garden's entries for the machine named and every ladder the garden holds, even one no role may take; a garden read for another machine is refused here", async () => {
     const fenced: ModelSettings = { ...NO_MODEL_SETTINGS, fenceOf: () => ({ programs: [], kinds: [], denyProviders: [] }) }
     const daemon = await offered(fenced)

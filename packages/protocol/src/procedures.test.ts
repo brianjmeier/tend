@@ -220,6 +220,16 @@ describe("the procedures the acceptance run drives", () => {
     expect(runsOnOf({ program: "claude-code", model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: null, model: "opus", effort: "high" })
   })
 
+  test("what may be picked carries each map's cards in order; one from a build before that sent none reads as no cards told", () => {
+    const picksOf = (value: unknown): unknown => {
+      const read = decodeWith(PROCEDURES["tendies.picks"].answer, value)
+      return read.kind === "decoded" ? read.value : read.kind
+    }
+    const cards = [{ program: "claude-code", credential: { kind: "home", name: "seat one" } }, { program: "pi", credential: { kind: "own" } }]
+    expect(picksOf({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }] })).toEqual({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }] })
+    expect(picksOf({ entries: [], ladders: ["agents"] })).toEqual({ entries: [], ladders: ["agents"], maps: [] })
+  })
+
   test("a Tendy's hosting lists the garden's programs, each by its name and its kind, and is refused without them", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
