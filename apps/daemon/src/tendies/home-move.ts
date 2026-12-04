@@ -18,6 +18,8 @@ export const FAR_HOME_BACK = "tendies.callBackHome"
 
 export const FAR_HOME_COPY = "tendies.keepHome"
 
+const SENT_UNREAD = "what was sent does not read"
+
 export const MOVE_AGAIN_MS = 60_000
 
 export const ASK_DEADLINE_MS = 15_000
@@ -209,7 +211,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const heard = await asked(link, FAR_HOME, payload as unknown as Json, TAKE_DEADLINE_MS, signal)
     if (heard.kind === "value") return tookHeard(to, heard.value)
     if (heard.kind !== "refused") return heard
-    if (unservedBy(FAR_HOME, heard.why)) return { kind: "refused", why: homeOlderWords(to) }
+    if (unservedBy(FAR_HOME, heard.why) || heard.why.includes(SENT_UNREAD)) return { kind: "refused", why: homeOlderWords(to) }
     report(`moving Home to ${placeWordsOf(to)}`, new Error(heard.why))
     return { kind: "refused", why: homeUntakenWords(to) }
   }
@@ -308,7 +310,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const callBack = async (input: Json, sender: MachineId): Promise<Json> => {
     const read = decodeWith(callBackCodec, input)
-    if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
+    if (read.kind === "refused") throw new Error(`${SENT_UNREAD}: ${read.why}`)
     const { from, message } = read.value
     if (from !== sender) throw new Error(`what ${sender} sent names ${from} as its sender`)
     const result = await roster.homeStep({ kind: "received", from, message }, null, keysOf)
@@ -382,7 +384,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const taking = async (input: Json, eventOf: (home: TendyId, sent: Sent) => HomeEvent): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
-    if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
+    if (read.kind === "refused") throw new Error(`${SENT_UNREAD}: ${read.why}`)
     const sent = read.value
     const named = decodeWith(TendyId, isRecord(sent.record) ? sent.record.id : null)
     if (named.kind === "refused") throw new Error(`what was sent names no Home: ${named.why}`)
