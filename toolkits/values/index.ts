@@ -1,4 +1,6 @@
-import { actsFor, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, sleep, struct, text, thrownWords, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View } from "tend"
+import { actsFor, askedOn, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, struct, text, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View, type AskedFar } from "tend"
+
+export { FAR_READ_MS } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -7,7 +9,6 @@ export const OPTIONS_AT_MOST = 12
 export const OPTION_AT_MOST = 40
 export const WORDS_AT_MOST = 280
 export const VALUES_AT_MOST = 32
-export const FAR_READ_MS = 25_000
 
 const CONTROLS = ["toggle", "choice", "words"] as const
 
@@ -270,44 +271,13 @@ const readHere = async (tend: Tend, name: string, gardens: readonly TendyId[]): 
   })
 }
 
-type Asked = { readonly kind: "read"; readonly there: ReadThere } | { readonly kind: "unread"; readonly why: string }
-
-const unknownNaming = (answer: Answer): readonly string[] => (answer.kind === "refused" && answer.refusal.kind.kind === "unknown" ? answer.refusal.kind.closest : [])
-
-const isValuesTool = (name: string): boolean => name.startsWith("values.")
-
-const askedOf = (machine: string, answer: Answer): Asked => {
-  const naming = unknownNaming(answer)
-  if (naming.length > 0 && naming.every(isValuesTool)) return { kind: "unread", why: `${machine} runs an older Tend, which reads no values for another machine: update Tend there` }
-  if (answer.kind === "refused" && naming.length > 0 && !naming.some(isValuesTool)) return { kind: "unread", why: `there is no link from here to ${machine}, so it is not read: ${answer.refusal.why}` }
-  if (answer.kind === "refused") return { kind: "unread", why: `${machine} did not answer: ${answer.refusal.why}` }
-  if (answer.kind !== "done") return { kind: "unread", why: `${machine} answered ${answer.kind}, and not the values it holds` }
-  const read = decodeWith(readThereShape, answer.done)
-  return read.kind === "decoded" ? { kind: "read", there: read.value } : { kind: "unread", why: `${machine} answered in a shape this Tend does not read, ${read.why}: update Tend there or here` }
-}
-
-const askedOn = async (tend: Tend, name: string, machine: string, gardens: readonly TendyId[]): Promise<Asked> => {
-  const over = new AbortController()
-  const late = sleep(tend.world.clock, FAR_READ_MS, AbortSignal.any([tend.signal, over.signal])).then(
-    (): Asked => ({ kind: "unread", why: `${machine} did not answer within ${FAR_READ_MS / 1000} s, so it is not read` }),
-    () => new Promise<Asked>(() => {}),
-  )
-  const asked = tend.onMachine(machine, READ_HERE, { name, gardens: [...gardens] }).then(
-    (answer) => askedOf(machine, answer),
-    (error: unknown): Asked => ({ kind: "unread", why: `${machine} did not answer: ${thrownWords(error)}` }),
-  )
-  try {
-    return await Promise.race([asked, late])
-  } finally {
-    over.abort()
-  }
-}
+const askedOnFor = (tend: Tend, name: string, machine: string, gardens: readonly TendyId[]): Promise<AskedFar<ReadThere>> => askedOn(tend, machine, READ_HERE, { name, gardens: [...gardens] }, "values", readThereShape)
 
 type Reading = { readonly kind: "read"; readonly held: HeldThere } | { readonly kind: "unread"; readonly unread: Unread }
 
 const unreadOf = (entry: RosterEntry, why: string): Reading => ({ kind: "unread", unread: { garden: entry.id, name: entry.name, machine: entry.machine, why } })
 
-const readingThere = (entry: RosterEntry, name: string, asked: Asked): Reading => {
+const readingThere = (entry: RosterEntry, name: string, asked: AskedFar<ReadThere>): Reading => {
   if (asked.kind === "unread") return unreadOf(entry, asked.why)
   const held = asked.there.gardens.find((one) => one.garden === entry.id)
   if (held !== undefined) return { kind: "read", held: { ...held, values: held.values.filter((one) => one.name === name) } }
@@ -317,7 +287,7 @@ const readingThere = (entry: RosterEntry, name: string, asked: Asked): Reading =
 
 const readingsOf = async (tend: Tend, name: string, reach: Extract<Reach, { readonly kind: "reached" }>): Promise<readonly Reading[]> => {
   const away = [...new Set(reach.gardens.map((entry) => entry.machine).filter((machine) => machine !== reach.host))]
-  const asked = new Map(await Promise.all(away.map(async (machine) => [machine, await askedOn(tend, name, machine, reach.gardens.filter((entry) => entry.machine === machine).map((entry) => entry.id))] as const)))
+  const asked = new Map(await Promise.all(away.map(async (machine) => [machine, await askedOnFor(tend, name, machine, reach.gardens.filter((entry) => entry.machine === machine).map((entry) => entry.id))] as const)))
   return Promise.all(reach.gardens.map(async (entry): Promise<Reading> => (entry.machine === reach.host ? { kind: "read", held: await heldThere(tend, entry.id, name) } : readingThere(entry, name, asked.get(entry.machine)!))))
 }
 
