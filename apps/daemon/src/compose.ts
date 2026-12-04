@@ -576,7 +576,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const asks = askOpening.asks
   asking = asks
   homeGate = homeWritesGate(roster, machine)
-  const copy = homeCopy({ machine, roster, writer, asks: () => asking, files: world.files, conversations: `${under}/conversations`, secrets: () => settings.secretsGiven() })
+  const copy = homeCopy({ machine, roster, writer, asks: () => asking, files: world.files, conversations: `${under}/conversations`, state, secrets: () => settings.secretsGiven() })
   const moves = homeMoves({ machine, roster, copy, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({

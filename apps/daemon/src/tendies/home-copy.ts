@@ -1,4 +1,4 @@
-import { isRecord, json, list, SettingId, struct, text, whole, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, json, list, RoleId, SettingId, struct, TendyId, text, whole, type Json } from "../../../../packages/protocol/src/index"
 import type { Files } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
 import { HOME_PART, type SecretGiven } from "../settings/index"
@@ -26,19 +26,28 @@ export const sentCodec = struct<Sent>({
   secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
 })
 
+export type CopiedGarden = { readonly id: TendyId; readonly name: string; readonly role: RoleId; readonly machine: string }
+
+export type Copy = { readonly revision: string; readonly home: Sent; readonly gardens: readonly CopiedGarden[] }
+
+const copyCodec = struct<Copy>({ revision: text, home: sentCodec, gardens: list(struct<CopiedGarden>({ id: TendyId, name: text, role: RoleId, machine: text })) })
+
 export type HomeCopyOptions = {
   readonly machine: string
   readonly roster: Pick<Tendies, "homeMoving" | "homeHeld">
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf"> | null
-  readonly files: Pick<Files, "list" | "kind" | "read">
+  readonly files: Pick<Files, "list" | "kind" | "read" | "writeDurable" | "flushFolder">
   readonly conversations: string
+  readonly state: string
   readonly secrets: () => readonly SecretGiven[]
 }
 
 export type HomeCopy = {
   keysOf(tendy: TendyId): readonly PartKey[]
   payloadOf(generation: number): Promise<Sent | null>
+  keep(input: Json): Promise<string>
+  read(): Promise<Copy | null>
 }
 
 type Held = { readonly tendy: TendyId; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
@@ -80,5 +89,13 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return { record: held.record, from: machine, generation, parts, files: await filesUnder(folder, folder), secrets: options.secrets() }
   }
 
-  return { keysOf, payloadOf }
+  const keep = async (_input: Json): Promise<string> => {
+    throw new Error("not built")
+  }
+
+  const read = async (): Promise<Copy | null> => {
+    throw new Error("not built")
+  }
+
+  return { keysOf, payloadOf, keep, read }
 }
