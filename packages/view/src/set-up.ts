@@ -31,7 +31,7 @@ const TRY_AGAIN = "Try again"
 const opening = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
 
 const outTitle = (out: HomeOut): string => {
-  if (out.kind === "unheard") return "Home is not on this machine."
+  if (out.kind === "unheard") return "This machine has not heard from Home yet."
   return out.to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(out.to.machine)}.` : "Home was moved from this machine."
 }
 
