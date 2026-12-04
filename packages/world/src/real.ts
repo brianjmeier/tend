@@ -102,11 +102,13 @@ const bootOf = (): number => Math.round(Date.now() / 1000 - uptime())
 
 const errorCode = (error: unknown): string => String((error as NodeJS.ErrnoException).code ?? "")
 
+const isPathMissing = (error: unknown): boolean => {
+  const code = errorCode(error)
+  return code === "ENOENT" || code === "ENOTDIR"
+}
+
 const folderGone = (cwd: string): Promise<boolean> =>
-  stat(cwd).then(
-    (found) => !found.isDirectory(),
-    (error: unknown) => errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR",
-  )
+  stat(cwd).then((found) => !found.isDirectory(), isPathMissing)
 
 const faultOf = async (cmd: Command, error: unknown): Promise<SpawnFault> => {
   const code = errorCode(error)
@@ -432,13 +434,16 @@ const flushFolder = async (folder: string): Promise<void> => {
 
 const realFiles = (): Files => {
   let written = 0
+  const draftOf = (path: string): string => {
+    written += 1
+    return join(dirname(path), `.${basename(path)}.${process.pid}.${written}.tmp`)
+  }
   const write = (path: string, bytes: Uint8Array, access: Access, flush: Flush): Promise<void> =>
     io(path, async () => {
       const folder = dirname(path)
       await mkdir(folder, { recursive: true })
       if (access === "owner") await chmod(folder, 0o700)
-      written += 1
-      const draft = join(folder, `.${basename(path)}.${process.pid}.${written}.tmp`)
+      const draft = draftOf(path)
       try {
         const file = await open(draft, "wx", MODES[access])
         try {
@@ -463,8 +468,7 @@ const realFiles = (): Files => {
         if (found.isFile()) return { kind: "file" }
         return { kind: "other" }
       } catch (error) {
-        const code = errorCode(error)
-        if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" }
+        if (isPathMissing(error)) return { kind: "missing" }
         throw error
       }
     })
@@ -473,10 +477,8 @@ const realFiles = (): Files => {
     io(from, async () => {
       const source = await open(from, "r")
       try {
-        const folder = dirname(to)
-        await mkdir(folder, { recursive: true, mode: 0o700 })
-        written += 1
-        const draft = join(folder, `.${basename(to)}.${process.pid}.${written}.tmp`)
+        await mkdir(dirname(to), { recursive: true, mode: 0o700 })
+        const draft = draftOf(to)
         const target = await open(draft, "wx", MODES.owner)
         const piece = new Uint8Array(COPY_PIECE)
         let copied = 0
@@ -572,8 +574,7 @@ const realFiles = (): Files => {
           const found = await stat(path, { bigint: true })
           return found.isFile() ? `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}` : null
         } catch (error) {
-          const code = errorCode(error)
-          if (code === "ENOENT" || code === "ENOTDIR") return null
+          if (isPathMissing(error)) return null
           throw error
         }
       }),
@@ -583,8 +584,7 @@ const realFiles = (): Files => {
           const found = await stat(path)
           return found.isFile() ? found.size : null
         } catch (error) {
-          const code = errorCode(error)
-          if (code === "ENOENT" || code === "ENOTDIR") return null
+          if (isPathMissing(error)) return null
           throw error
         }
       }),

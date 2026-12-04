@@ -142,12 +142,18 @@ const responseOf = (served: Served): Response => {
   return new Response(streamOf(served.lines), { status: served.status, headers })
 }
 
+const answeredBy = (serve: Serve) => async (request: Request): Promise<Response> => responseOf(await serve(await arrivedOf(request)))
+
 export const realLoopback = (hostname: string, port: number, serve: Serve): { readonly port: number; close(): Promise<void> } => {
-  const server = Bun.serve({ hostname, port, fetch: async (request) => responseOf(await serve(await arrivedOf(request))) })
+  const server = Bun.serve({ hostname, port, fetch: answeredBy(serve) })
   return { port: server.port ?? port, close: () => server.stop(true) }
 }
 
 const sameFile = (found: Identity | null, ours: Identity): boolean => found !== null && found.dev === ours.dev && found.ino === ours.ino
+
+const removedIfOurs = async (socket: string, ours: Identity): Promise<void> => {
+  if (sameFile(await statOf(socket), ours)) await unlink(socket)
+}
 
 type UnixListen = Bun.Serve.UnixServeOptions<undefined> & { readonly idleTimeout: 0; fetch(request: Request): Promise<Response> }
 
@@ -177,7 +183,7 @@ export const realSockets = (): Sockets => ({
         server.close()
         controller?.close()
         controller = null
-        if (sameFile(await statOf(socket), ours)) await unlink(socket)
+        await removedIfOurs(socket, ours)
       })()
       return closing
     }
@@ -209,7 +215,7 @@ export const realSockets = (): Sockets => ({
     const server = neverIdledOut({
       unix: socket,
       idleTimeout: 0,
-      fetch: async (request) => responseOf(await serve(await arrivedOf(request))),
+      fetch: answeredBy(serve),
     })
     const ours = await madeOwnerOnly(socket)
     let closing: Promise<void> | null = null
@@ -220,7 +226,7 @@ export const realSockets = (): Sockets => ({
         close: () => {
           closing ??= (async () => {
             await server.stop(true)
-            if (sameFile(await statOf(socket), ours)) await unlink(socket)
+            await removedIfOurs(socket, ours)
           })()
           return closing
         },
