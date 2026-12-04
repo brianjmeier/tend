@@ -41,6 +41,21 @@ export const sender =
     return { status: response.status, body: text === "" ? null : JSON.parse(text) }
   }
 
+const isDone = (sent: Sent): boolean => (sent.body as { readonly kind: string }).kind === "done"
+
+type Wakers = { readonly waking: Set<() => void>; readonly wake: () => void }
+
+const wakers = (cut: AbortSignal): Wakers => {
+  const waking = new Set<() => void>()
+  const wake = (): void => {
+    const woken = [...waking]
+    waking.clear()
+    woken.forEach((one) => one())
+  }
+  cut.addEventListener("abort", wake, { once: true })
+  return { waking, wake }
+}
+
 export type Waiting = {
   readonly until: <T>(what: string, look: () => Promise<T>, holds: (seen: T) => boolean) => Promise<T>
 }
@@ -50,13 +65,7 @@ export const waiting = async (socket: string, app: string, cut: AbortSignal): Pr
   if (stream.body === null || stream.status !== 200) throw new Error(`the data stream did not open: ${stream.status}`)
   let heard = 0
   let ended: string | null = null
-  const waking = new Set<() => void>()
-  const wake = (): void => {
-    const woken = [...waking]
-    waking.clear()
-    woken.forEach((one) => one())
-  }
-  cut.addEventListener("abort", wake, { once: true })
+  const { waking, wake } = wakers(cut)
   const read = async (body: ReadableStream<Uint8Array>): Promise<string> => {
     for await (const _line of lines(body)) {
       heard += 1
@@ -96,13 +105,7 @@ export type Hearing<T> = {
 
 export const hearing = <T>(cut: AbortSignal): Hearing<T> => {
   const got: T[] = []
-  const waking = new Set<() => void>()
-  const wake = (): void => {
-    const woken = [...waking]
-    waking.clear()
-    woken.forEach((one) => one())
-  }
-  cut.addEventListener("abort", wake, { once: true })
+  const { waking, wake } = wakers(cut)
   return {
     hear: (line) => {
       got.push(line)
@@ -135,11 +138,11 @@ export const homeStarted = async (socket: string, app: string, machine: string):
   const kept = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly Line[]).find((one) => one.parent === null)
   if (kept !== undefined) return kept
   const started = await send("POST", "/v1/rpc/tendies.startHome", app, { machine })
-  if ((started.body as { readonly kind: string }).kind !== "done") throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started.body)}`)
+  if (!isDone(started)) throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started.body)}`)
   const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly Line[]).find((one) => one.parent === null)
   if (home === undefined) throw new Error(`Home was started on ${machine}, and tendies.list shows no Tendy in Home`)
   const reviewing = await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id: "gate.safety", path: [], value: "reviewing" })
-  if ((reviewing.body as { readonly kind: string }).kind !== "done") throw new Error(`gate.safety was not written: ${JSON.stringify(reviewing.body)}`)
+  if (!isDone(reviewing)) throw new Error(`gate.safety was not written: ${JSON.stringify(reviewing.body)}`)
   return home
 }
 
@@ -150,7 +153,7 @@ export const programmed = async (socket: string, app: string, chosen: Chosen): P
   const ladders = chosen.ladders.flatMap((ladder) => pairOfChain(LadderName.spelled(ladder.name), ladder.programs.map(ownRung), ladder.serves.map(RoleId.spelled), samePicked))
   for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {
     const written = await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id, path: [], value })
-    if ((written.body as { readonly kind: string }).kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(written.body)}`)
+    if (!isDone(written)) throw new Error(`${id} was not written: ${JSON.stringify(written.body)}`)
   }
 }
 

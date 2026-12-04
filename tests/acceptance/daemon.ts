@@ -13,7 +13,7 @@ import { BuildId, pairOfChain, samePicked, DIALING_MACHINE, LadderName, ProgramN
 import { fakeAdapters, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
-import { FROM_UNKNOWN, type Files, type Output, type Serve, type Sockets, type World } from "../../packages/world/src/index"
+import { folderOf, FROM_UNKNOWN, type Files, type Output, type Serve, type Sockets, type World } from "../../packages/world/src/index"
 import { filesBuild } from "./build"
 import { PROGRAM } from "./harness"
 import type { Code, Daemon, Fakes, Harness } from "./harness"
@@ -55,7 +55,7 @@ const unpacked = async (files: Files, folder: string, archive: Uint8Array, sha: 
   await files.remove(folder)
   for (const [name, text] of Object.entries(JSON.parse(new TextDecoder().decode(archive)) as Record<string, string>)) {
     const at = `${folder}/${name}`
-    await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
+    await files.createDirAll(folderOf(at))
     await files.writeAtomic(at, new TextEncoder().encode(text))
   }
   await files.writeAtomic(`${folder}/placed`, new TextEncoder().encode(`${sha}\n`))
@@ -261,7 +261,7 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
     const first = script.slice(0, script.indexOf("\n"))
     const body = script.slice(script.indexOf("\n") + 1)
     const words = first.startsWith("set -- ") ? quotedWords(first) : []
-    if (body === HELD) return shellSaid(marks.has(`${(words[0] ?? "").slice(0, (words[0] ?? "").lastIndexOf("/"))}/placed`) ? `${marks.get(words[1] ?? "") ?? ""}\n` : "")
+    if (body === HELD) return shellSaid(marks.has(`${folderOf(words[0] ?? "")}/placed`) ? `${marks.get(words[1] ?? "") ?? ""}\n` : "")
     if (body === PLACE) return placing(words)
     if (body === SWEEP) return SHELL_DONE
     if (body === PLACE_OWN) return placingOwn(words)

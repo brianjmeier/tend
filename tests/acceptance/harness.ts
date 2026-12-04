@@ -7,7 +7,7 @@ import type { Capabilities } from "../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../packages/repo/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import { FAKE_START, fakeWorld, manualClock, type FakeWorld, type ManualClock } from "../../packages/world/src/fake"
-import { parseMachineId, type Files, type Ids, type MachineId, type World } from "../../packages/world/src/index"
+import { folderOf, parseMachineId, type Files, type Ids, type MachineId, type World } from "../../packages/world/src/index"
 import { installUnder, type Install } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
 
@@ -89,15 +89,15 @@ const ownToolkits = new URL("../own/", import.meta.url).pathname
 
 const ownRoles = new URL("./own/", import.meta.url).pathname
 
-const textsIn = async (folder: string, paths: readonly string[]): Promise<readonly (readonly [string, Uint8Array])[]> => {
+export const textsIn = async (folder: string, paths: readonly string[]): Promise<readonly (readonly [string, Uint8Array])[]> => {
   const files = realWorld().files
   return Promise.all(paths.map(async (path) => [path, await files.read(`${folder}${path}`)] as const))
 }
 
-const written = async (files: Files, texts: readonly (readonly [string, Uint8Array])[], into: string): Promise<void> => {
+export const written = async (files: Files, texts: readonly (readonly [string, Uint8Array])[], into: string): Promise<void> => {
   for (const [path, text] of texts) {
     const at = `${into}/${path}`
-    await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
+    await files.createDirAll(folderOf(at))
     await files.writeAtomic(at, text)
   }
 }

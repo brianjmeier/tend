@@ -1,11 +1,10 @@
 import { expect } from "bun:test"
 
 import { SayId, SettingId, type Answer } from "../../../packages/protocol/src/index"
-import { realWorld } from "../../../packages/world/src/real"
 
 import { approvalOf, ASKED_FIRST, buildingWords } from "../../own/toolkits/project/index"
 import { NOT_A_PULL_REQUEST } from "../../own/toolkits/review-loop/index"
-import { OWN_FOLDER } from "../harness"
+import { OWN_FOLDER, textsIn, written } from "../harness"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, role, transcript, yoloAtHome } from "../steps"
 
@@ -45,11 +44,7 @@ export const projectGarden: Scenario = {
     const home = daemons.daemon(0)
     const program = daemons.program(0)
     const files = daemons.world(0).files
-    for (const path of YOURS) {
-      const at = `${OWN_FOLDER}/${path}`
-      await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
-      await files.writeAtomic(at, await realWorld().files.read(`${OWN}${path}`))
-    }
+    await written(files, await textsIn(OWN, YOURS), OWN_FOLDER)
     program.play([{ kind: "say", text: "Starting the kitchen project." }])
     program.play([{ kind: "say", text: "Planning the kitchen." }])
     program.play([{ kind: "say", text: "Handing the approved plan in." }])
