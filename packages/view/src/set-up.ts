@@ -74,6 +74,9 @@ export const homeOutOf = (out: HomeOut, data: Data, read: LinksRead, now: number
   return { title: outTitle(out), rows, none, settings: "Machine settings", again: offered ? START_ANEW : null }
 }
 
+export const outSettling = (out: HomeOut, data: Data, links: readonly MachineLink[], now: number): boolean =>
+  homeOutOf(out, data, { kind: "read", links }, now).rows.some((row) => row.stage.kind === "connecting" || row.stage.kind === "failed")
+
 export type HomeElsewhere = { readonly title: string; readonly words: string }
 
 export const homeElsewhereShown = (data: Data, elsewhere: HomeElsewhere): HomeElsewhere | null => (homeOf(data) === null ? elsewhere : null)

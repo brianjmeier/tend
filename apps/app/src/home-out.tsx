@@ -3,7 +3,7 @@ import { useState } from "react"
 import type { Client } from "../../../packages/client/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { machineWords, secretWords } from "../../../packages/view/src/machines"
-import { homeOutOf, type HomeOut } from "../../../packages/view/src/set-up"
+import { homeOutOf, outSettling, type HomeOut } from "../../../packages/view/src/set-up"
 import type { Every } from "./conversation/transcript"
 import { MachinesSection, SettingsFrame } from "./descriptions/drawn"
 import { cx, Icon } from "./kit/icons"
@@ -18,8 +18,6 @@ type Pressed = { readonly kind: "ready" } | { readonly kind: "busy" } | { readon
 
 const READY: Pressed = { kind: "ready" }
 
-const ALWAYS = (): boolean => true
-
 export type OutSettings = { readonly viewer: ViewerClock; readonly scroll: Scroll }
 
 function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
@@ -31,7 +29,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
   readonly onSettings: () => void
   readonly onSetUp: () => void
 }) {
-  const links = useMachineLinks(client.call, every, JSON.stringify(data.machines), ALWAYS)
+  const links = useMachineLinks(client.call, every, JSON.stringify(data.machines), (heard) => outSettling(out, data, heard, now))
   const [pressed, setPressed] = useState<Pressed>(READY)
   const shown = homeOutOf(out, data, links.seen, now)
   const retry = async (machine: string): Promise<void> => {
