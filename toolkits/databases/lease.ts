@@ -44,7 +44,7 @@ const needs = words<Needs>(NEEDS)
 
 const kinded = <T extends { readonly kind: string }>(variants: { readonly [K in T["kind"]]: Decoder<Extract<T, { readonly kind: K }>> }): Decoder<T> => ({
   decode: (value, where, refuse) => {
-    const kind = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { readonly kind?: unknown }).kind : undefined
+    const kind = isRecord(value) ? value.kind : undefined
     const variant = typeof kind === "string" && Object.hasOwn(variants, kind) ? variants[kind as T["kind"]] : undefined
     if (variant === undefined) return refuse(`${where}.kind is none of ${Object.keys(variants).join(", ")}`)
     return variant.decode(value, where, refuse)

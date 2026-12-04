@@ -1,4 +1,4 @@
-import { decodeWith, flag, list, nullable, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
 import { MERGE_METHODS, type MergeMethod } from "../github/facts"
 import type { PrRef, Refused } from "./reads"
@@ -96,7 +96,7 @@ const RULE: { readonly [K in Rule["kind"]]: Decoder<Rule> } = {
 
 const rule: Decoder<Rule> = {
   decode: (value, where, refuse) => {
-    const tagged = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { readonly kind: unknown }).kind : undefined
+    const tagged = isRecord(value) ? value.kind : undefined
     if (typeof tagged !== "string" || !Object.hasOwn(RULE, tagged)) return refuse(`${where}.kind is not a merge rule this version knows`)
     return RULE[tagged as Rule["kind"]].decode(value, where, refuse)
   },
@@ -120,7 +120,7 @@ const rulesWhole: Decoder<Rules> = struct<Rules>({
 const RULES_ADDED: Pick<Rules, "requeueMethod" | "answeredNo"> = { requeueMethod: null, answeredNo: [] }
 
 const rules: Decoder<Rules> = {
-  decode: (value, where, refuse) => rulesWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...RULES_ADDED, ...value } : value, where, refuse),
+  decode: (value, where, refuse) => rulesWhole.decode(isRecord(value) ? { ...RULES_ADDED, ...value } : value, where, refuse),
 }
 
 const record: Decoder<PrRecord> = struct<PrRecord>({

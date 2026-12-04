@@ -1,4 +1,4 @@
-import type { Decoder, Json } from "tend"
+import { isRecord, type Decoder, type Json } from "tend"
 
 import { NEEDS, type Connect, type Needs } from "./supabase"
 
@@ -38,14 +38,12 @@ const ACCEPTS = {
 
 const markList = MARKS.map((mark) => `{${mark}}`).join(", ")
 
-const isObject = (value: unknown): value is { readonly [key: string]: unknown } => typeof value === "object" && value !== null && !Array.isArray(value)
-
 const isInside = (path: unknown): path is string => typeof path === "string" && (path === "" || (!path.startsWith("/") && !path.split("/").includes("..")))
 
 const isMark = (named: string): named is Mark => (MARKS as readonly string[]).includes(named)
 
 const envRefuses = (env: unknown): string | null => {
-  if (!isObject(env)) return ACCEPTS.env
+  if (!isRecord(env)) return ACCEPTS.env
   const wrong = Object.entries(env).map(([name, value]): string | null => {
     if (!NAME.test(name)) return `env names "${name}", which is not a name: a name is letters, digits and _, and does not start with a digit`
     if (typeof value !== "string") return `env.${name} is not text: each value is text, such as "{dbUrl}"`
@@ -64,7 +62,7 @@ const fieldRefuses = (field: (typeof FIELDS)[number], value: unknown): string | 
 }
 
 export const recipeRefuses = (value: unknown): string | null => {
-  if (!isObject(value)) return `databases.checkout is an object with the fields ${FIELDS.join(", ")}`
+  if (!isRecord(value)) return `databases.checkout is an object with the fields ${FIELDS.join(", ")}`
   const missing = FIELDS.find((field) => !Object.hasOwn(value, field))
   if (missing !== undefined) return `${missing} is missing: ${ACCEPTS[missing]}`
   const wrong = FIELDS.map((field) => fieldRefuses(field, value[field])).find((words) => words !== null)

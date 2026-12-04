@@ -176,9 +176,8 @@ type Fields<T> = { readonly [K in keyof T]-?: Decoder<T[K]> }
 
 export const shape = <T>(fields: Fields<T>): Decoder<T> => ({
   decode: (value, where, refuse) => {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return refuse(`${where} must be an object`)
-    const record = value as Readonly<Record<string, unknown>>
-    return Object.fromEntries(Object.entries(fields).map(([name, decoder]) => [name, (decoder as Decoder<unknown>).decode(record[name], `${where}.${name}`, refuse)])) as T
+    if (!isRecord(value)) return refuse(`${where} must be an object`)
+    return Object.fromEntries(Object.entries(fields).map(([name, decoder]) => [name, (decoder as Decoder<unknown>).decode(value[name], `${where}.${name}`, refuse)])) as T
   },
 })
 
@@ -553,7 +552,7 @@ const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: kep
 const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line"> = { words: "", wordsCut: false, replies: 0, path: null, line: null }
 
 const keptThread: Decoder<Thread> = {
-  decode: (value, where, refuse) => keptThreadWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
+  decode: (value, where, refuse) => keptThreadWhole.decode(isRecord(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
 }
 
 const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
@@ -597,5 +596,5 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
 const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null }
 
 export const keptFacts: Decoder<PrFacts> = {
-  decode: (value, where, refuse) => keptWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
+  decode: (value, where, refuse) => keptWhole.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
 }
