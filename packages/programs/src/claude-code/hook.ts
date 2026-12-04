@@ -1,5 +1,6 @@
-import { isRecord, type GateAnswer, type Json, type ProgramCall } from "../../../protocol/src/index"
-import { readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
+import { isRecord, type GateAnswer, type Json } from "../../../protocol/src/index"
+import { parsed } from "../fields"
+import { callFor, readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
 
 export const CALLS: CallTable = [
   ["Bash", { kind: "shell", field: "command" }],
@@ -17,27 +18,15 @@ export const CALLS: CallTable = [
 
 export const ownCall = (tool: string, input: Json): OwnCall => readOwnCall(CALLS, tool, input)
 
-const parsed = (stdin: string): unknown => {
-  try {
-    return JSON.parse(stdin)
-  } catch {
-    return null
-  }
-}
-
 export const hookCall = (stdin: string): HookCall => {
   const read = parsed(stdin)
-  if (!isRecord(read)) return { kind: "unread", why: "Claude Code's hook input is not a JSON object" }
+  if (read === null) return { kind: "unread", why: "Claude Code's hook input is not a JSON object" }
   if (read.hook_event_name !== "PreToolUse") return { kind: "unread", why: "Claude Code's hook input is not a PreToolUse call" }
   const { tool_name: tool, tool_input: input, cwd } = read
   if (typeof tool !== "string" || tool === "") return { kind: "unread", why: "Claude Code's hook input names no tool" }
   if (!isRecord(input)) return { kind: "unread", why: `Claude Code's hook input for ${tool} carries no input object` }
   if (typeof cwd !== "string" || !cwd.startsWith("/")) return { kind: "unread", why: `Claude Code's hook input for ${tool} names no folder it runs in` }
-  const own = ownCall(tool, input as Json)
-  const call: ProgramCall = own.kind === "command"
-    ? { tool, input: input as Json, call: "command", subject: own.line, cwd }
-    : { tool, input: input as Json, call: own.call, subject: own.subject, cwd }
-  return { kind: "call", call }
+  return { kind: "call", call: callFor(ownCall(tool, input as Json), tool, input as Json, cwd) }
 }
 
 const ALLOWED: HookSaid = { code: 0, stdout: "", stderr: "" }

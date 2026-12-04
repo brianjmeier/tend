@@ -1,5 +1,6 @@
-import { isRecord, type GateAnswer, type Json, type ProgramCall } from "../../../protocol/src/index"
-import { readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
+import { isRecord, type GateAnswer, type Json } from "../../../protocol/src/index"
+import { parsed } from "../fields"
+import { callFor, readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
 import { GATE_SAYS } from "./translate"
 
 export const CALLS: CallTable = [
@@ -14,26 +15,14 @@ export const CALLS: CallTable = [
 
 export const ownCall = (tool: string, input: Json): OwnCall => readOwnCall(CALLS, tool, input)
 
-const parsed = (stdin: string): unknown => {
-  try {
-    return JSON.parse(stdin)
-  } catch {
-    return null
-  }
-}
-
 export const hookCall = (stdin: string): HookCall => {
   const read = parsed(stdin)
-  if (!isRecord(read)) return { kind: "unread", why: "Tend's Pi add-on sent no JSON object" }
+  if (read === null) return { kind: "unread", why: "Tend's Pi add-on sent no JSON object" }
   const { tool, input, cwd } = read
   if (typeof tool !== "string" || tool === "") return { kind: "unread", why: "Tend's Pi add-on named no tool" }
   if (!isRecord(input)) return { kind: "unread", why: `Tend's Pi add-on sent no input object for ${tool}` }
   if (typeof cwd !== "string" || !cwd.startsWith("/")) return { kind: "unread", why: `Tend's Pi add-on named no folder ${tool} runs in` }
-  const own = ownCall(tool, input as Json)
-  const call: ProgramCall = own.kind === "command"
-    ? { tool, input: input as Json, call: "command", subject: own.line, cwd }
-    : { tool, input: input as Json, call: own.call, subject: own.subject, cwd }
-  return { kind: "call", call }
+  return { kind: "call", call: callFor(ownCall(tool, input as Json), tool, input as Json, cwd) }
 }
 
 const BLOCKS = 2

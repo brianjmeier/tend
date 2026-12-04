@@ -334,6 +334,9 @@ export const readOwnCall = (table: CallTable, tool: string, input: Json): OwnCal
   return { kind: "tool", call: reading.call, subject: typeof named === "string" ? named : null }
 }
 
+export const callFor = (own: OwnCall, tool: string, input: Json, cwd: string): ProgramCall =>
+  own.kind === "command" ? { tool, input, call: "command", subject: own.line, cwd } : { tool, input, call: own.call, subject: own.subject, cwd }
+
 export type Shared =
   | { readonly kind: "all-except"; readonly names: readonly string[] }
   | { readonly kind: "only"; readonly names: readonly string[] }
