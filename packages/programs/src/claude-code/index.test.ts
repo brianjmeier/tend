@@ -445,6 +445,19 @@ describe("a turn Claude Code starts on its own once a background command it left
     expect(await bench.running.deliver(prompt("too soon"))).toEqual({ kind: "busy" })
   })
 
+  test("after a stop whose result came before its answer, takes a steer like any turn", async () => {
+    const bench = await steering()
+    const stopping = bench.running.stop()
+    await nextWritten(bench)
+    await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+    for (const frame of woken("WOKEN")) await said(bench, frame)
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+    expect(await bench.running.deliver(steer("and this"))).toEqual({ kind: "taken" })
+  })
+
   test("is not begun by a background subagent's words: only Claude Code's own answer begins a turn", async () => {
     const bench = await rested()
     await said(bench, { type: "stream_event", parent_tool_use_id: "toolu-agent", event: { type: "message_start", message: { id: "msg-sub", usage: { input_tokens: 1, output_tokens: 0 } } }, session_id: "conversation-1" })
@@ -525,6 +538,8 @@ describe("a message steered into Claude Code's running turn", () => {
     expect(await stopping).toEqual({ kind: "accepted" })
     await said(bench, { type: "system", subtype: "init", session_id: "conversation-1" })
     await said(bench, replayed("late words"))
+    await said(bench, { type: "stream_event", event: { type: "message_start", message: { id: "msg-late", usage: { input_tokens: 1, output_tokens: 0 } } }, session_id: "conversation-1" })
+    await said(bench, { type: "assistant", message: { id: "msg-late", role: "assistant", content: [{ type: "text", text: "late" }] }, session_id: "conversation-1" })
     await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
     expect(await kindsUntil(bench, "steered-in")).toEqual(["turn-ended", "steered-in"])
     expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })

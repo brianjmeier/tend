@@ -77,6 +77,8 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     if (open || folding || !beginsAnswer(line)) return
     open = true
     busy = true
+    stopping = false
+    unread = 0
     push({ kind: "turn-started" })
   }
 
