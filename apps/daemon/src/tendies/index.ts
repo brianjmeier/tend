@@ -93,7 +93,7 @@ import type { Missed } from "../../../../packages/tend/src/owing"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
-import type { Remote, Worktree } from "../../../../packages/repo/src/index"
+import type { BranchFrom, Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
 import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/index"
@@ -793,12 +793,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const reads = (role: RoleId): boolean => registry().role(role)?.worksIn.kind === "reading"
 
-  const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string): Promise<CheckedOut> => {
+  const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string, from: BranchFrom): Promise<CheckedOut> => {
     if (place.kind === "reading") return { kind: "checked-out", at: (await worktrees.read(entry.id, place.remote, null)).at }
     if (place.kind !== "worktree") return { kind: "checked-out", at: null }
     const branch = parseBranch(entry.id)
     if (typeof branch !== "string") return refusedWith("invalid", failed(place.remote, `its id ${entry.id} cannot name a branch`))
-    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch }, null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
+    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch, from }, null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind === "checked-out") return { kind: "checked-out", at: answer.worktree.at }
     const why = answer.kind === "branch-held" ? `its branch is checked out for ${answer.by}` : faultWords(answer)
     return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", failed(place.remote, why))
@@ -863,7 +863,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     launching.set(entry.id, entry)
     if (asked.fork !== null) calledFork(asked.fork.starter, entry.id)
-    const checkout = await checkedOut(entry, place, notStarted(entry))
+    const checkout = await checkedOut(entry, place, notStarted(entry), "kept-or-default")
     if (checkout.kind === "refused") {
       launching.delete(entry.id)
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id)
@@ -1345,7 +1345,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       )
     }
     const place = placeIn(role, gardenOf(entry), PERSON_READS)
-    return place.kind === "worktree" ? checkedOut(entry, place, (_remote, why) => goneWords(entry, at, why)) : null
+    return place.kind === "worktree" ? checkedOut(entry, place, (_remote, why) => goneWords(entry, at, why), "kept") : null
   }
 
   const movedHere = (entry: Live): boolean => entry.conversation === null && writer.doc().part(movedKey(entry.id)) !== null
@@ -1594,7 +1594,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(placed.parent, record.role, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const checkout = await checkedOut(record, place, notRestored(record))
+    const checkout = await checkedOut(record, place, notRestored(record), "kept-or-default")
     if (checkout.kind === "refused") return checkout
     const { kind: _kept, why: _why, ...was } = life
     const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turns: record.turns, result: record.result, proposedName: record.proposedName, standing: record.standing, generation: record.generation }

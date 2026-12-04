@@ -64,7 +64,7 @@ const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> => done("
 
 const worktree = async (subject: RepoSubject, at: string, of: Branch): Promise<RepoDir> => {
   const dir = await ensured(subject)
-  done("addWorktree", await subject.repo.addWorktree(dir, of, at))
+  done("addWorktree", await subject.repo.addWorktree(dir, of, at, "kept-or-default"))
   return dir
 }
 
@@ -83,6 +83,19 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("clones", clones, [{ remote: bench.remote, dir }], "the clones listed while the remote was cut off are not the one ensure made")
     await bench.mend()
     same("an ensure after a mend", await ensured(subject), dir, "an ensure after a mend made another clone")
+  },
+
+  "a worktree asked for on a kept branch is made only from the clone's own branch: one only the remote has, or nobody has, is refused as no longer in the clone and nothing is added, where a new one starts from the remote's copy": async (subject) => {
+    const { repo, bench } = subject
+    await bench.advance(branch(MAIN))
+    const remote = branch(`${WORK}-remote`)
+    await bench.advance(remote)
+    const dir = await ensured(subject)
+    const gone = branch(`${WORK}-gone`)
+    same("addWorktree", await repo.addWorktree(dir, gone, `${bench.base}/gone`, "kept"), { kind: "no-branch", branch: gone }, "a kept branch nobody has was not refused as no longer in the clone")
+    same("addWorktree", await repo.addWorktree(dir, remote, `${bench.base}/remote`, "kept"), { kind: "no-branch", branch: remote }, "a kept branch only the remote has was taken from the remote's copy")
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [], "a worktree was added for a kept branch the clone does not have")
+    done("addWorktree", await repo.addWorktree(dir, remote, `${bench.base}/fresh`, "kept-or-default"))
   },
 
   "a fetch of what a remote holds asks no clone into being, and once the remote has one it brings in what the remote gained while a reading checkout stays where it was": async (subject) => {
@@ -108,7 +121,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     const [work, at, other] = [branch(WORK), `${subject.bench.base}/work`, `${subject.bench.base}/other`]
     const dir = await worktree(subject, at, work)
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: work }], "the clone does not list just the worktree it added")
-    same("addWorktree", await repo.addWorktree(dir, work, other), { kind: "taken", branch: work, at }, "a held branch was not refused naming where it is held")
+    same("addWorktree", await repo.addWorktree(dir, work, other, "kept-or-default"), { kind: "taken", branch: work, at }, "a held branch was not refused naming where it is held")
     same("unpushed", await unpushed(subject, at), [], "a fresh worktree has commits to send")
     const theirs = branch(`${WORK}-theirs`)
     await bench.advance(theirs)
@@ -209,7 +222,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("removeWorktree", await repo.removeWorktree(at))
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [], "a removed worktree is still listed")
     faulted(await repo.removeWorktree(at), "missing", "a worktree was removed twice")
-    done("addWorktree after a remove", await repo.addWorktree(dir, work, other))
+    done("addWorktree after a remove", await repo.addWorktree(dir, work, other, "kept-or-default"))
     same("unpushed", await unpushed(subject, other), [last], "a removed worktree's branch lost the commit it had not sent")
     done("removeWorktree", await repo.removeWorktree(other))
   },
@@ -311,7 +324,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("a push of the worktree's own branch", await repo.push(at, push(branchRef(work), null), null))
     faulted(await repo.move(at, branch(MAIN), "refuse", "open", null), "refused", "a worktree was moved onto the default branch")
     faulted(await repo.move(at, branch(`${WORK}-nowhere`), "refuse", "open", null), "refused", "a worktree was moved onto a branch the remote lacks")
-    done("addWorktree", await repo.addWorktree(dir, head, other))
+    done("addWorktree", await repo.addWorktree(dir, head, other, "kept-or-default"))
     same("move", await repo.move(at, head, "refuse", "open", null), { kind: "taken", branch: head, at: other }, "a move onto a branch another worktree holds was not refused naming where it is held")
     await stays("a refused move onto a held branch moved the worktree")
   },
@@ -384,7 +397,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("head", await bench.head(at), { commit: main, changed: false }, "a reading checkout does not stand at the default branch")
     same("readings", done("readings", await repo.readings(dir)).readings, [at], "the clone does not list just the reading checkout it placed")
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [], "a reading checkout is listed as a worktree on a branch")
-    faulted(await repo.addWorktree(dir, branch(WORK), at), "refused", "a worktree was added where a reading checkout stands")
+    faulted(await repo.addWorktree(dir, branch(WORK), at, "kept-or-default"), "refused", "a worktree was added where a reading checkout stands")
     await bench.touch(at)
     await bench.create(at)
     const moved = await bench.advance(branch(MAIN))

@@ -63,14 +63,14 @@ const tree = (answer: CheckedOut): { readonly at: string; readonly branch: Branc
 describe("worktrees over real git", () => {
   test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and a release keeps unpushed work until an archive holds it", async () => {
     const { remote, bare, kept, root } = await served()
-    const mine = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
-    const theirs = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const mine = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const theirs = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
     await git(["commit", "--quiet", "--allow-empty", "-m", "ash's"], mine.at, "")
     const made = (await git(["rev-parse", "HEAD"], mine.at, "")) as CommitId
 
     expect((await world.files.list(join(ROOT, "tend"))).filter((path) => path.endsWith(".git"))).toHaveLength(1)
     expect(await git(["rev-parse", "ash-work"], theirs.at, "")).toBe(made)
-    expect(await kept.checkout(cedar, { remote, branch: branch("ash-work") }, null)).toEqual({ kind: "branch-held", by: ash })
+    expect(await kept.checkout(cedar, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null)).toEqual({ kind: "branch-held", by: ash })
     const held = await kept.held()
     expect(held.kind === "held" ? held.held.map((each) => each.owner) : held).toEqual([ash, birch])
 

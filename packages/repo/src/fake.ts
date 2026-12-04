@@ -29,8 +29,8 @@ const DEFAULT = branchRef(MAIN)
 
 export const foldered = <Kept extends Repo>(repo: Kept, files: Files): Kept => ({
   ...repo,
-  addWorktree: async (dir, branch, at) => {
-    const added = await repo.addWorktree(dir, branch, at)
+  addWorktree: async (dir, branch, at, from) => {
+    const added = await repo.addWorktree(dir, branch, at, from)
     if (added.kind === "added") await files.createDirAll(at)
     return added
   },
@@ -213,7 +213,7 @@ export const fakeRepo = (): FakeRepo => {
       kind: "clones",
       clones: [...clones.entries()].map(([path, local]) => ({ remote: local.remote, dir: { path } })),
     }),
-    addWorktree: async (dir, branch, at) => {
+    addWorktree: async (dir, branch, at, from) => {
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
       const same = trees.get(at)
@@ -221,6 +221,7 @@ export const fakeRepo = (): FakeRepo => {
       if ((trees.has(at) && !again) || readings.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
       const held = [...trees.entries()].find(([where, tree]) => where !== at && tree.dir === dir.path && tree.branch === branch)
       if (held !== undefined) return { kind: "taken", branch, at: held[0] }
+      if (!local.branches.has(branch) && from === "kept") return { kind: "no-branch", branch }
       if (!local.branches.has(branch)) {
         const start = local.fetched.get(branchRef(branch)) ?? local.fetched.get(DEFAULT)
         if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${branch} and no default branch` }

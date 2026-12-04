@@ -26,7 +26,7 @@ import { followed } from "../turns/live"
 import { rowLine, TAIL_BYTES } from "../turns/transcript"
 import { gardenFactsOf, gardenTreeOf } from "../../../../packages/view/src/fill"
 import type { TendyRowView } from "../../../../packages/view/src/index"
-import { worktrees, type Worktrees } from "../worktrees/index"
+import { faultWords, worktrees, type Worktrees } from "../worktrees/index"
 import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
@@ -4870,6 +4870,28 @@ describe("a turn cut off by a restart", () => {
     const seen = [revived.kind, again.roster.state(tendy).kind, again.program.launches().length]
     await again.stop()
     expect(seen).toEqual(["refused", "stoppedByDaemon", 0])
+  })
+
+  const branchGone = async (served: (repo: FakeRepo, tendy: TendyId) => void): Promise<readonly unknown[]> => {
+    const fake = fakeWorld(FAKE_START)
+    const setup: Setup = { ...worktreeSetup(), launches: "where-held" }
+    const { tendy } = await sweptMidTurn(fake, setup)
+    const fresh = fakeRepo()
+    fresh.serve(REMOTE)
+    served(fresh, tendy)
+    const again = await bench(fake, { ...setup, repo: fresh })
+    const revived = await again.roster.revive(tendy)
+    const seen = [revived.kind === "refused" && revived.why.includes(faultWords({ kind: "no-branch", branch: branchOf(tendy) })), await heldOwners(again), again.program.launches().length, again.roster.state(tendy).kind]
+    await again.stop()
+    return seen
+  }
+
+  test("a cut Tendy whose worktree folder and branch are both gone is not given a fresh branch of that name: nothing is checked out and the refusal says the branch is gone from this machine's clone", async () => {
+    expect(await branchGone(() => {})).toEqual([true, [], 0, "stoppedByDaemon"])
+  })
+
+  test("a cut Tendy whose worktree folder is gone and whose branch only the remote still has is not checked out from the remote's copy", async () => {
+    expect(await branchGone((repo, tendy) => repo.advance(REMOTE, branchOf(tendy)))).toEqual([true, [], 0, "stoppedByDaemon"])
   })
 
   test("a cut Tendy whose launch is refused while its worktree is still held is not checked out again", async () => {

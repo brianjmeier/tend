@@ -262,7 +262,7 @@ const check = async (given: Given): Promise<number> => {
     const before = await onRemote()
     if (!step("the remote has no scratch branch yet", `refs/heads/${given.branch} absent`, before, before === "nothing")) return
     console.log(`checking out ${given.branch} for ${owner}: a full fetch of ${given.remote} starts now`)
-    const checked = await kept.checkout(owner, { remote: given.remote, branch: given.branch }, null)
+    const checked = await kept.checkout(owner, { remote: given.remote, branch: given.branch, from: "kept-or-default" }, null)
     if (checked.kind === "checked-out") state.worktree = checked.worktree
     if (!step("1. check out the scratch branch from the remote", `checked out at ${at}`, checkedOutWords(checked), checked.kind === "checked-out" && checked.worktree.at === at)) return
 

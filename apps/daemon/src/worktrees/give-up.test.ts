@@ -41,7 +41,7 @@ const shed = async (): Promise<{ readonly trees: Worktrees; readonly call: (tend
   repo.serve(remote)
   const trees = worktrees(repo, memFiles(), ROOT)
   if ("kind" in trees) throw new Error(trees.why)
-  await trees.checkout(moss, { remote, branch: parseBranch("moss-work") as Branch }, null)
+  await trees.checkout(moss, { remote, branch: parseBranch("moss-work") as Branch, from: "kept-or-default" }, null)
   const unowned = strays(trees, (owner) => (owner === fern ? "live" : "unknown"), manualClock(FAKE_START))
   const tool = worktreesToolkit(() => unowned, SHED).tools["giveUp"]
   if (tool === undefined) throw new Error("no giveUp tool")

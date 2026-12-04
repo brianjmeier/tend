@@ -78,6 +78,9 @@ export type RepoFault =
   | { readonly kind: "dirty"; readonly path: string }
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "signed-out"; readonly remote: Remote; readonly cli: string; readonly state: SignedOut; readonly where: string }
+  | { readonly kind: "no-branch"; readonly branch: Branch }
+
+export type BranchFrom = "kept" | "kept-or-default"
 
 export type Landing =
   | { readonly kind: "landed"; readonly branch: Branch; readonly commit: CommitId }
@@ -88,7 +91,7 @@ export type Repo = {
   ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
   fetchHeld(remote: Remote, signal: AbortSignal, started: () => void): Promise<{ readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault>
   clones(): Promise<{ readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault>
-  addWorktree(dir: RepoDir, branch: Branch, at: string): Promise<{ readonly kind: "added" } | RepoFault>
+  addWorktree(dir: RepoDir, branch: Branch, at: string, from: BranchFrom): Promise<{ readonly kind: "added" } | RepoFault>
   worktrees(dir: RepoDir): Promise<{ readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] } | RepoFault>
   checkout(at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault>
   removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>
