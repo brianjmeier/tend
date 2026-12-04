@@ -17,7 +17,7 @@ const DECLS: readonly RunDecl[] = [ROLE_MODELS, ROLE_ACCOUNTS]
 
 export type Picks = { readonly kind: "read"; readonly picks: Pickable } | { readonly kind: "unanswered"; readonly why: string }
 
-export const unansweredWords = (machine: string): string => `${machine} gave no answer: nothing is offered from ${machine} until it answers`
+const unansweredWords = (machine: string): string => `${machine} gave no answer: nothing is offered from ${machine} until it answers`
 
 export const picksRead = (machine: string, read: Read<Pickable>): Picks => {
   if (read.kind === "read") return { kind: "read", picks: read.answer }
@@ -101,7 +101,7 @@ export const roleRuns = (options: RunsOptions) => {
 
   const fromOf = (garden: TendyId, map: FallbackItem | null): string | null => {
     if (map === null) return null
-    const at = options.around(garden).find((one) => laddersIn(options.own(one) as Json).some((kept) => sameMap(kept, map)))
+    const at = options.around(garden).find((one) => laddersIn(options.own(one)).some((kept) => sameMap(kept, map)))
     return at === undefined ? null : options.named(at)
   }
 
@@ -127,14 +127,10 @@ export const roleRuns = (options: RunsOptions) => {
     const runs = options.roles().map((role) => {
       const id = RoleId.spelled(role.id)
       const served = options.served(garden, id)
-      const partOf = (decl: RunDecl, map: FallbackItem | null) => ({
-        id: `roles.${role.id}.${decl.part}`,
-        label: labelOf(id, decl.part),
-        now: nowOf(garden, id, decl.part),
-        words: wordsOf(offered, decl.part, nowOf(garden, id, decl.part)),
-        from: fromOf(garden, map),
-        critical: decl.critical === null ? null : decl.critical.why,
-      })
+      const partOf = (decl: RunDecl, map: FallbackItem | null) => {
+        const now = nowOf(garden, id, decl.part)
+        return { id: `roles.${role.id}.${decl.part}`, label: labelOf(id, decl.part), now, words: wordsOf(offered, decl.part, now), from: fromOf(garden, map), critical: decl.critical === null ? null : decl.critical.why }
+      }
       return { role: role.id, name: role.name, models: partOf(ROLE_MODELS, served.models), accounts: partOf(ROLE_ACCOUNTS, served.accounts) }
     })
     const machines = offered.map((one) =>
@@ -160,7 +156,7 @@ export const roleRuns = (options: RunsOptions) => {
     return picks.length === value.length ? picks : null
   }
 
-  const credentialOf = (value: Json): PickedCredential | null => {
+  const credentialOf = (value: unknown): PickedCredential | null => {
     if (!isRecord(value)) return null
     if (value.kind === "own" && Object.keys(value).length === 1) return { kind: "own" }
     return (value.kind === "home" || value.kind === "tag") && typeof value.name === "string" && Object.keys(value).length === 2 ? { kind: value.kind, name: value.name } : null
@@ -170,7 +166,7 @@ export const roleRuns = (options: RunsOptions) => {
     if (!Array.isArray(value) || value.length === 0) return null
     const picks = value.flatMap((one) => {
       if (!isRecord(one) || Object.keys(one).length !== 2 || typeof one.program !== "string") return []
-      const account = credentialOf(one.account as Json)
+      const account = credentialOf(one.account)
       return account === null ? [] : [{ program: one.program as ProgramName, account }]
     })
     return picks.length === value.length ? picks : null
@@ -317,7 +313,7 @@ export const roleRuns = (options: RunsOptions) => {
       const which = stuck.form === "older" ? `fallback map ${stuck.at} in an older form` : `fallback map ${stuck.at}, which does not read`
       return { kind: "refused", why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again${NOTHING_CHANGED}` }
     }
-    const ownMaps = laddersIn(own as Json)
+    const ownMaps = laddersIn(own)
     const inherited = options.maps(garden).filter((one) => !ownMaps.some((kept) => sameMap(kept, one)))
     let maps = own
     const lines: Worded[] = []
@@ -326,16 +322,15 @@ export const roleRuns = (options: RunsOptions) => {
       const label = labelOf(change.role, part)
       const now = nowOf(garden, change.role, part)
       if (JSON.stringify(now) !== JSON.stringify(change.was)) return { kind: "refused", why: moved(label) }
-      const kind = part === "models" ? "models" : "accounts"
       const roleName = options.roles().find((one) => one.id === change.role)?.name ?? change.role
       if (part === "models") {
         const picks = modelPicksOf(change.value)
         if (picks === null) return { kind: "refused", why: `${label} takes a list of at least one { model, effort }: a model's id from settings.read, or null for the program's default, and an effort it takes or null${NOTHING_CHANGED}` }
         const refusing = modelsRefusal(offered, garden, change.role, picks)
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
-        const without = withoutRole(maps, kind, change.role)
-        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, kind, roleName), change.role, picks) as unknown as Json]
-        const trying = triesOf(offered, garden, change.role, [...laddersIn(maps as Json), ...inherited], picks)
+        const without = withoutRole(maps, part, change.role)
+        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, part, roleName), change.role, picks) as unknown as Json]
+        const trying = triesOf(offered, garden, change.role, [...laddersIn(maps), ...inherited], picks)
         if (trying.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}` }
         lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), tries: trying.words })
       } else {
@@ -343,13 +338,13 @@ export const roleRuns = (options: RunsOptions) => {
         if (picks === null) return { kind: "refused", why: `${label} takes a list of at least one { program, account }: a program's name from settings.read, and an account it offers there${NOTHING_CHANGED}` }
         const refusing = accountsRefusal(garden, offered, change.role, picks)
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
-        const without = withoutRole(maps, kind, change.role)
-        const map = accountsMapOf(offered, garden, without.name ?? uniqueName(garden, kind, roleName), change.role, picks)
+        const without = withoutRole(maps, part, change.role)
+        const map = accountsMapOf(offered, garden, without.name ?? uniqueName(garden, part, roleName), change.role, picks)
         maps = [...without.kept, map as unknown as Json]
         lines.push({ label, now: runningWords(offered, garden, change.role, map), was: wordsOf(offered, part, now), tries: null })
       }
     }
-    return { kind: "composed", own: maps as unknown as Json, lines }
+    return { kind: "composed", own: maps, lines }
   }
 
   const worded = async (garden: TendyId, changes: readonly RunChange[]): Promise<readonly Worded[]> => {

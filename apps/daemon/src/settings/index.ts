@@ -134,7 +134,7 @@ export const HOME_PART = partKey(["settings", "home"])
 const MACHINE_PART = partKey(["settings", "machine"])
 const GIVEN_PART = partKey(["settings", "secrets"])
 
-const choicesIn = (value: Json | null): Choices => (isRecord(value) ? (value as Choices) : {})
+const choicesIn = (value: Json | null): Choices => (isRecord(value) ? value : {})
 
 export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null => {
   const choices = choicesIn(doc.part(MACHINE_PART))
