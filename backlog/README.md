@@ -395,11 +395,14 @@ What follows the install.
 | [AFTER-286 — A turn's start and end are kept with the conversation](after-first-install/issues/286-a-turns-start-and-end-are-kept-with-the-conversation.md) | task | needs-triage |
 | [AFTER-287 — A start of a far daemon that never returns ends](after-first-install/issues/287-a-start-of-a-far-daemon-that-never-returns-ends.md) | bug | needs-triage |
 | [AFTER-288 — Tend answers on a machine that is out of CPU](after-first-install/issues/288-tend-answers-on-a-machine-that-is-out-of-cpu.md) | task | needs-info |
-| [AFTER-289 — A refusal is charged to the account that gave it](after-first-install/issues/289-a-refusal-is-charged-to-the-account-that-gave-it.md) | bug | in-review |
+| [AFTER-289 — A refusal is charged to the account that gave it](after-first-install/issues/289-a-refusal-is-charged-to-the-account-that-gave-it.md) | bug | done |
 | [AFTER-290 — The picker of what a Tendy runs on shows one truth](after-first-install/issues/290-the-picker-of-what-a-tendy-runs-on-shows-one-truth.md) | bug | done |
 | [AFTER-291 — A push to a branch the worktree does not hold says the way there](after-first-install/issues/291-a-push-to-a-branch-the-worktree-does-not-hold-says-the-way-there.md) | bug | done |
 | [AFTER-292 — The conversation says when every card of the map is held](after-first-install/issues/292-the-conversation-says-when-every-card-of-the-map-is-held.md) | feature | needs-triage |
 | [AFTER-293 — The window is told which map a Tendy follows](after-first-install/issues/293-the-window-is-told-which-map-a-tendy-follows.md) | feature | needs-triage |
+| [AFTER-294 — A pick refused on its account is not asked again on every message](after-first-install/issues/294-a-pick-refused-on-its-account-is-not-asked-again-on-every-message.md) | bug | needs-triage |
+| [AFTER-295 — An answer from a turn that began before a limit does not clear it](after-first-install/issues/295-an-answer-from-a-turn-that-began-before-a-limit-does-not-clear-it.md) | bug | needs-triage |
+| [AFTER-296 — A sign-in kept outside the account's home is not read as signed out](after-first-install/issues/296-a-sign-in-kept-outside-the-account-s-home-is-not-read-as-signed-out.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

@@ -1132,6 +1132,19 @@ flowchart TD
     Q261{"4 Dec: a level is pressed while a Tendy follows its fallbacks. Does it keep following?"}
     Q261 ==> A261["As built today: the press pins the account it stands on; his to rule"]
     Q261 --> B261["A pin of the level alone that keeps the fallbacks"]
+    Q262{"3 Dec: a Tendy stands on an account Tend has marked signed out and the person writes to it. What happens?"}
+    Q262 ==> A262["The words wait; routing moves or holds it; Tend says which account to sign in and where"]
+    Q262 --> B262["The words go to the program, which answers with its own line about logging in"]
+    Q263{"4 Dec: which accounts hold the person's words back from their program?"}
+    Q263 ==> A263["A signed-out account only; a limit is tried"]
+    Q263 --> B263["Every account routing would not try: built, and taken back after the review"]
+    Q263 --> C263["None: every message is tried, as before the branch"]
+    Q264{"4 Dec: how does the hold name the account that is signed out?"}
+    Q264 ==> A264["The account travels with the hold to the window"]
+    Q264 --> B264["A sentence that names only the Tendy, on what crosses today"]
+    Q265{"4 Dec: at a daemon start, a Tendy the person stopped has words waiting. Is it woken?"}
+    Q265 ==> A265["No: it stays stopped and its words stay held"]
+    Q265 --> B265["Yes, with every other Tendy whose words wait"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
