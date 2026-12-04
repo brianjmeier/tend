@@ -57,7 +57,7 @@ const giveUpPort =
       return drawn.kind === "done" ? done("proposed", PROPOSED) : drawn
     }
     if (tend.caller.kind !== "person" || !drawnByWorktrees(tend.madeBy)) return refused("denied", ONLY_YOUR_PRESS)
-    return pressed(tend, givenAnswer(await strays().giveUp(input.owner, tend.signal)))
+    return pressed(tend, givenAnswer(await strays().release(input.owner, tend.signal)))
   }
 
 export const worktreesToolkit = (strays: () => Strays, here: string): Toolkit => derivedToolkit("worktrees.giveUp", "Worktrees", "anyRole", giveUpPort(strays, here))

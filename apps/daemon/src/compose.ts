@@ -1002,7 +1002,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.held", "app", (_input, _as, signal) => machinesListed(signal)),
       procedure("machines.repositories", "app", () => withHeld((held) => done("held", held))),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), troubleGroups())),
-      procedure("worktrees.giveUp", "app", async (input) => givenAnswer(await unowned.giveUp(input.owner, null))),
+      procedure("worktrees.giveUp", "app", async (input) => givenAnswer(await unowned.release(input.owner, null))),
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine))),
       reading("machines.signIn.complete", "app", async (input) => answeredRead(await machineSigning.complete(input.key, input.code))),

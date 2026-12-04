@@ -583,7 +583,7 @@ describe("a worktree no Tendy owns", () => {
     fake.touch(dirty.at)
     kept.found([ahead, dirty, clean].map((one, at) => ({ at: one.at, owner: [ash, birch, cedar][at] as TendyId })))
 
-    const given = [await kept.giveUp(ash, null), await kept.giveUp(birch, null), await kept.giveUp(cedar, null)]
+    const given = [await kept.release(ash, null), await kept.release(birch, null), await kept.release(cedar, null)]
 
     expect(given.map((one) => one.kind)).toEqual(["unpushed", "dirty", "removed"])
     expect((await heldBy(trees)).map((one) => one.owner)).toEqual([ash, birch])
@@ -595,7 +595,7 @@ describe("a worktree no Tendy owns", () => {
     const kept = strays(trees, unknownBut([fern]), manualClock(FAKE_START))
     tree(await trees.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
 
-    expect([(await kept.giveUp(fern, null)).kind, (await kept.giveUp(moss, null)).kind]).toEqual(["known", "none"])
+    expect([(await kept.release(fern, null)).kind, (await kept.release(moss, null)).kind]).toEqual(["known", "none"])
     expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern])
   })
 
@@ -604,7 +604,7 @@ describe("a worktree no Tendy owns", () => {
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
     await trees.read(moss, remote, null)
 
-    expect((await kept.giveUp(moss, null)).kind).toBe("removed")
+    expect((await kept.release(moss, null)).kind).toBe("removed")
     expect(await trees.readers()).toEqual({ kind: "readers", readers: [] })
   })
 })

@@ -279,7 +279,7 @@ export type StrayGiven =
 export type Strays = {
   found(strangers: readonly Stranger[]): void
   shown(): readonly Stray[]
-  giveUp(owner: TendyId, signal: AbortSignal | null): Promise<StrayGiven>
+  release(owner: TendyId, signal: AbortSignal | null): Promise<StrayGiven>
 }
 
 export const strays = (kept: Pick<Worktrees, "held" | "readers" | "release" | "unread">, fate: (owner: TendyId) => Fate, clock: Pick<Clock, "now">): Strays => {
@@ -321,6 +321,6 @@ export const strays = (kept: Pick<Worktrees, "held" | "readers" | "release" | "u
       seen = new Map(strangers.map((one) => [one.at, seen.get(one.at) ?? { ...one, since: now }]))
     },
     shown: () => [...seen.values()],
-    giveUp: (owner, signal) => giving(owner, signal).catch((error: unknown) => ({ kind: "failed", owner, why: thrownWords(error) })),
+    release: (owner, signal) => giving(owner, signal).catch((error: unknown) => ({ kind: "failed", owner, why: thrownWords(error) })),
   }
 }
