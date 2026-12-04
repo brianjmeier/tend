@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import { placeWordsOf, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
+import { isRecord, placeWordsOf, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { Confirm } from "../kit/confirm"
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
@@ -25,7 +25,7 @@ const RESTING: Moving = { kind: "resting" }
 const doneOf = (answer: Answer, key: string): string | null => {
   if (answer.kind !== "done") return null
   const done: unknown = answer.done
-  const value = typeof done === "object" && done !== null ? (done as Record<string, unknown>)[key] : null
+  const value = isRecord(done) ? done[key] : null
   return typeof value === "string" ? value : null
 }
 

@@ -1,24 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
-import type { Answer, Json, ListedSetting, ListItem, Setting, SettingId } from "../../../../packages/protocol/src/index"
+import type { Answer, Json, ListedSetting, Setting, SettingId } from "../../../../packages/protocol/src/index"
 import { settingWords } from "../../../../packages/view/src/waiting"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf, toldOf } from "../outcome"
-import { pendingEdits, without, type Edit, type Edits } from "./edits"
+import { ownOf, pendingEdits, without, type Edit, type Edits } from "./edits"
 
 export type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
 export type WriteSetting = (id: SettingId, value: Json | null, was: Json) => Promise<Answer | Refused | Waits>
-
-const sameFrom = (one: ListItem["from"], other: ListItem["from"]): boolean => JSON.stringify(one) === JSON.stringify(other)
-
-export const ownOf = (listed: ListedSetting): Json => {
-  if (!listed.chosen) return null
-  return listed.items === null ? listed.setting.value : listed.items.filter((item) => sameFrom(item.from, listed.from)).map((item) => item.value)
-}
 
 const wasIn = (listing: Listing, id: SettingId): Json => {
   const listed = listing.kind === "read" ? listing.listed.find((one) => one.setting.id === id) : undefined

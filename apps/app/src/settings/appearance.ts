@@ -48,16 +48,17 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<KeptAppearan
   const machine = (): Face => (edge.machineDark() ? "dark" : "light")
   const face = (): Face => (chosen === "system" ? machine() : chosen)
   const paint = (): void => edge.paint(face())
-  const become = (appearance: Appearance): void => {
-    chosen = appearance
+  const repaint = (): void => {
     paint()
     watchers.forEach((changed) => changed())
   }
+  const become = (appearance: Appearance): void => {
+    chosen = appearance
+    repaint()
+  }
   paint()
   edge.onMachine(() => {
-    if (chosen !== "system") return
-    paint()
-    watchers.forEach((changed) => changed())
+    if (chosen === "system") repaint()
   })
   return {
     chosen: () => chosen,

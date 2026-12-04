@@ -47,23 +47,26 @@ function DurationField({ label, value, onCommit }: { readonly label: string; rea
   )
 }
 
+const chosenItem = (label: string, chosen: boolean, onSelect: () => void): MenuItem => (chosen ? { kind: "glyph", label, icon: "check", onSelect } : { kind: "item", label, onSelect })
+
+const noteItem = (words: string): MenuItem => ({ kind: "note", label: words })
+
+const notesWhenEmpty = <V,>(picks: Picks<V>): readonly MenuItem[] => (picks.rows.length === 0 ? picks.notes.map(noteItem) : [])
+
 function SshHostField({ label, value, read, onChoose }: { readonly label: string; readonly value: Json; readonly read: ReadHosts; readonly onChoose: (host: string) => void }) {
   const picks = hostPicksOf(useHosts(read), value)
   const items: readonly MenuItem[] = [
-    ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.host, icon: "check", onSelect: () => onChoose(row.host) } : { kind: "item", label: row.host, onSelect: () => onChoose(row.host) })),
-    ...picks.notes.map((words): MenuItem => ({ kind: "note", label: words })),
+    ...picks.rows.map((row) => chosenItem(row.host, row.chosen, () => onChoose(row.host))),
+    ...picks.notes.map(noteItem),
   ]
   return <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="machine" size={14} />} width={260} items={items} />
 }
 
-export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): readonly MenuItem[] => [
-  ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.label, icon: "check", onSelect: () => onChoose(row.value) } : { kind: "item", label: row.label, onSelect: () => onChoose(row.value) })),
-  ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
-]
+export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): readonly MenuItem[] => [...picks.rows.map((row) => chosenItem(row.label, row.chosen, () => onChoose(row.value))), ...notesWhenEmpty(picks)]
 
 export const kindItems = (picks: Picks<string>, onChoose: (value: string) => void): readonly MenuItem[] => [
   ...picks.rows.map((row): MenuItem => ({ kind: "marked", label: row.label, mark: <ProgramMark kind={row.value} size={14} />, chosen: row.chosen, onSelect: () => onChoose(row.value) })),
-  ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
+  ...notesWhenEmpty(picks),
 ]
 
 export function PickNotes({ notes }: { readonly notes: readonly string[] }) {

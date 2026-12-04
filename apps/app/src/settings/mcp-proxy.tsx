@@ -278,8 +278,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
   const added = async (server: Json): Promise<Notice | null> => {
     const told = await saved([...own, server])
     if (told !== null || !brings(server)) return told
-    const why = await keep(nameOf(server), secret)
-    setNotice(why === null ? null : { words: why, tone: "error" })
+    failed(await keep(nameOf(server), secret))
     return null
   }
   const withSecret: ItemExtra = {

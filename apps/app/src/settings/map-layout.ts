@@ -1,5 +1,5 @@
 import type { CardId, Place } from "../../../../packages/protocol/src/index"
-import type { Size } from "../kit/measure"
+import { clamp, type Size } from "../kit/measure"
 import { CARD_HEIGHT, CARD_WIDTH } from "./fallback-map"
 
 type LaidCard = { readonly id: CardId; readonly at: Place }
@@ -102,8 +102,6 @@ const roundedPath = (points: readonly Point[]): string => {
 }
 
 const distinct = (points: readonly Point[]): readonly Point[] => points.filter((one, at) => at === 0 || one.x !== points[at - 1]!.x || one.y !== points[at - 1]!.y)
-
-const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
 
 const lanesOf = (from: Spot, to: Spot, xs: readonly number[]): readonly (readonly Point[])[] => {
   const fx = (lane: number): number => clamp(lane, from.x + CLEAR_OF, from.x + from.width - CLEAR_OF)

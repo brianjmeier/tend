@@ -54,7 +54,7 @@ export const restoreOf = (chain: ShownItem, id: CardId): readonly string[] => (c
 
 export const restoreSentence = (words: readonly string[]): string => (words.length === 1 && words[0] === FREE_AGAIN ? "Back here once free again" : `Back here on ${words.join(" or ")}`)
 
-const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
+const isLimit = (on: Condition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
 
 const reportedBy = (kind: string | null): readonly string[] => (kind === null ? LIMIT_KINDS : limitsReportedBy(kind))
 
@@ -268,7 +268,7 @@ const casesWords = (cases: readonly Condition[], offered: readonly Condition[]):
   const missing = whole.filter((on) => !cases.includes(on))
   if (cases.includes("security-blocker")) return TICK_WORDS["security-blocker"]
   const nearly = cases.includes("warned") ? [TICK_WORDS.warned] : []
-  const limits = whole.filter((on) => isLimit(on as AccountCondition))
+  const limits = whole.filter(isLimit)
   const allLimits = limits.length > 0 && limits.every((on) => refused.includes(on))
   const said = (): readonly string[] => {
     if (refused.length > 0 && missing.length === 0) return [ANY]

@@ -6,7 +6,10 @@ export type Edits = ReadonlyMap<SettingId, Edit>
 
 export const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-const ownOf = (listed: ListedSetting): Json => (listed.items === null ? listed.setting.value : listed.items.filter((item) => same(item.from, listed.from)).map((item) => item.value))
+export const ownOf = (listed: ListedSetting): Json => {
+  if (!listed.chosen) return null
+  return listed.items === null ? listed.setting.value : listed.items.filter((item) => same(item.from, listed.from)).map((item) => item.value)
+}
 
 const agrees = (edit: Edit, listed: ListedSetting): boolean => (edit.kind === "default" ? !listed.chosen : listed.chosen && same(edit.value, ownOf(listed)))
 

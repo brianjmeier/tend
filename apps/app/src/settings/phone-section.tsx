@@ -49,20 +49,24 @@ export const phoneCalls = (call: Call, machine: string, copy: Copy): PhoneCalls 
   copy,
 })
 
+const readingOf = (called: PhoneShown | Refused | Waits): PhoneReading => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" ? { kind: "read", shown: outcome.answer } : { kind: "refused", why: outcome.why }
+}
+
 const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>): { readonly reading: PhoneReading; readonly reread: () => Promise<void> } => {
   const timers = useTimers()
   const [reading, setReading] = useState<PhoneReading>({ kind: "reading" })
   const reread = useCallback(async (): Promise<void> => {
-    const outcome = outcomeOf(await read())
-    setReading(outcome.kind === "answer" ? { kind: "read", shown: outcome.answer } : { kind: "refused", why: outcome.why })
+    setReading(readingOf(await read()))
   }, [read])
   useEffect(() => {
     let live = true
     let timer: unknown = null
     const ask = async (): Promise<void> => {
-      const outcome = outcomeOf(await read())
+      const next = readingOf(await read())
       if (!live) return
-      setReading(outcome.kind === "answer" ? { kind: "read", shown: outcome.answer } : { kind: "refused", why: outcome.why })
+      setReading(next)
       timer = timers.setTimeout(() => void ask(), PHONE_EVERY_MS)
     }
     void ask()
