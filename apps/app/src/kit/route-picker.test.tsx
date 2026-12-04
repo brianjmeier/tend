@@ -494,7 +494,7 @@ describe("from the keyboard", () => {
 
   test("the rail shows which program's list is open as the kit's segment, raised, never with the cursor's fill", () => {
     const { dialog, press } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
-    const raised = () => within(within(dialog).getByRole("listbox", { name: "Programs" })).getAllByRole("option").filter((one) => one.classList.contains("shadow-card")).map((one) => one.getAttribute("aria-label"))
+    const raised = () => within(within(dialog).getByRole("listbox", { name: "Programs" })).getAllByRole("option").filter((one) => one.hasAttribute("data-checked")).map((one) => one.getAttribute("aria-label"))
     expect(raised()).toEqual(["work-pi"])
     press("spare")
     expect(raised()).toEqual(["spare"])

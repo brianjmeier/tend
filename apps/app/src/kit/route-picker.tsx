@@ -6,6 +6,7 @@ import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { useOpener, useOverlayFocus } from "./use-overlay-focus"
 import { pressClass, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
+import { RAISED_WHEN_CHECKED } from "./track"
 import { useRecentModels } from "./use-recent-models"
 
 export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } | { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "garden" }
@@ -323,10 +324,11 @@ const stepped = <T extends { readonly key: string }>(items: readonly T[], key: s
 
 const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink phone:min-h-10"
 
-const tone = (chosen: boolean, under: boolean): string => {
-  if (chosen) return "bg-selected"
-  return under ? "bg-hover" : "bg-transparent hover:bg-hover"
-}
+const fill = (cursor: boolean): string => (cursor ? "bg-hover" : "bg-transparent")
+
+const pointKey = (where: Column, key: string): string => `${where}:${key}`
+
+const RAIL_MARK = cx("relative flex size-10 flex-none cursor-pointer phone:min-h-10 items-center justify-center rounded-card text-muted hover:text-ink", RAISED_WHEN_CHECKED)
 
 function Check() {
   return (
@@ -501,6 +503,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
   const [levelAt, setLevel] = useState<string | null>(start.level)
   const [column, setColumn] = useState<Column>(start.column)
   const [query, setQuery] = useState("")
+  const [pointed, setPointed] = useState<string | null>(null)
   const recent = useRecentModels(host.recents)
   const root = useRef<HTMLDivElement | null>(null)
   const search = useRef<HTMLInputElement | null>(null)
@@ -521,6 +524,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
   const optionId = (key: string): string => `${ids}-${active}-${key}`
   const underId = underKey === null ? null : optionId(underKey)
   const lookedAt = item?.key ?? null
+  const cursorOn = (where: Column, key: string): boolean => (pointed === null ? active === where && key === underKey : pointed === pointKey(where, key))
   useEffect(() => {
     const ticked = list.current?.querySelector<HTMLElement>("[role=option][data-chosen]") ?? null
     if (ticked === null || list.current === null) return
@@ -585,6 +589,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const typing = event.target instanceof HTMLInputElement
+    setPointed(null)
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && !(typing && ["Home", "End"].includes(event.key) && searching)) {
       event.preventDefault()
       event.stopPropagation()
@@ -615,7 +620,9 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
       aria-selected={active === "list" && one.key === underKey}
       data-chosen={one.chosen ? "" : undefined}
       {...described(one)}
-      className={cx(OPTION, "min-h-8 px-3 py-1", tone(one.chosen, active === "list" && one.key === underKey))}
+      className={cx(OPTION, "min-h-8 px-3 py-1", fill(cursorOn("list", one.key)))}
+      onMouseEnter={() => setPointed(pointKey("list", one.key))}
+      onMouseLeave={() => setPointed(null)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => pressRow(one)}
     >
@@ -640,7 +647,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
       {titleRow === "drawn" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
       <div className="flex min-h-0 flex-1 phone:flex-col">
         {searching || rail.length === 0 ? null : (
-          <div role="listbox" aria-label="Programs" aria-activedescendant={active === "rail" && underId !== null ? underId : undefined} className="flex w-[52px] flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line p-[6px] phone:w-auto phone:flex-row phone:overflow-x-auto phone:border-b phone:border-r-0">
+          <div role="listbox" aria-label="Programs" aria-activedescendant={active === "rail" && underId !== null ? underId : undefined} className="flex w-[52px] flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line bg-turn p-[6px] phone:w-auto phone:flex-row phone:overflow-x-auto phone:border-b phone:border-r-0">
             {rail.map((one) => (
               <div
                 key={one.key}
@@ -650,7 +657,8 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
                 title={one.label}
                 aria-selected={active === "rail" && one.key === underKey}
                 data-chosen={one.chosen ? "" : undefined}
-                className={cx(OPTION, "relative size-10 flex-none justify-center", tone(one.chosen, one.key === item?.key))}
+                data-checked={one.key === item?.key ? "" : undefined}
+                className={RAIL_MARK}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => lookInto(one)}
               >
@@ -736,7 +744,9 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
                   aria-label={one.label}
                   aria-selected={active === "levels" && one.key === underKey}
                   data-chosen={one.chosen ? "" : undefined}
-                  className={cx(OPTION, "min-h-8 px-3 py-1", tone(one.chosen, active === "levels" && one.key === underKey))}
+                  className={cx(OPTION, "min-h-8 px-3 py-1", fill(cursorOn("levels", one.key)))}
+                  onMouseEnter={() => setPointed(pointKey("levels", one.key))}
+                  onMouseLeave={() => setPointed(null)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pressLevel(one)}
                 >
