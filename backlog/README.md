@@ -406,6 +406,7 @@ What follows the install.
 | [AFTER-297 — A level change keeps the Tendy following its fallbacks](after-first-install/issues/297-a-level-change-keeps-the-tendy-following-its-fallbacks.md) | feature | needs-triage |
 | [AFTER-298 — The eight reading folders made by hand are replaced by real ones](after-first-install/issues/298-the-eight-reading-folders-made-by-hand-are-replaced-by-real-ones.md) | task | needs-triage |
 | [AFTER-299 — Two accounts that share one limit are held together](after-first-install/issues/299-two-accounts-that-share-one-limit-are-held-together.md) | research | needs-triage |
+| [AFTER-300 — A flow called onboard of the train replaces the prompt typed to each Tendy](after-first-install/issues/300-a-flow-called-onboard-of-the-train-replaces-the-prompt-typed-to-each-tendy.md) | feature | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

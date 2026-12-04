@@ -1148,6 +1148,9 @@ flowchart TD
     Q266{"4 Dec: he says to push the kept branch with its open questions in a file. Where does it go?"}
     Q266 ==> A266["To the remote as its own branch, the questions in a file on it"]
     Q266 --> B266["Onto main, overruling the wontfix: his one word"]
+    Q267{"4 Dec: Safety refuses a dump of his Tendies' conversations. How is his prompt compared and the flow's ticket written?"}
+    Q267 ==> A267["By times, lengths and likeness; the ticket leaves the steps for him to give"]
+    Q267 --> B267["Wait for him to paste the prompt before filing"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
