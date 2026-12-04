@@ -100,7 +100,7 @@ import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, R
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
 import { alreadyAnswer, landedAnswer, movedAnswer } from "../land"
 import { fetchedIn, fetchesOf, UNREACHED_WORDS, type Fetching } from "../fetched"
-import { defineRole, isOpening, noRoleWords, startableOf, type Role } from "../role"
+import { defineRole, isOpening, noRoleWords, startableOf, type Role, type Startable } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
 import { callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
@@ -601,9 +601,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("takenBack", `${toolkit}.${part}`)
   }
 
-  const startableRoles = (): readonly Role[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0 && openPicksOf(code, one).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1))
-
-  const startable = (): readonly RoleId[] => startableRoles().map((one) => one.id)
+  const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0 && openPicksOf(code, one).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
 
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
     const n = mint()
@@ -663,7 +661,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const asked = onceOf(input, tend.machine, partsHanded(handing))
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined && once !== null) return startedAgain(once, first, asked, !archive.has(first.tendy))
-    if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, noRoleWords(role, startableRoles().map(startableOf)))
+    if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, noRoleWords(role, startable()))
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
     const unfilled = unfilledRefusal(code, roleOf(role), partsHanded(handing))
@@ -820,7 +818,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (role === entry.role) return done("role", role)
-    const can = startable()
+    const can = startable().map((one) => one.role)
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
     if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
     roster.put({ ...entry, role })
@@ -1299,7 +1297,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return [...items(kept.items, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
     },
     roster: (tend) => seenBy(waitingIn(roster.roster()), tend.caller.who),
-    startable: () => startableRoles().map(startableOf),
+    startable: () => startable(),
     opensRole: (tend) => {
       const own = tend.caller.kind === "tendy" ? roles.get(tend.caller.role) : undefined
       return own !== undefined && own.programTools !== "none" && own.skills.some(isOpening)
