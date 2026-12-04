@@ -410,6 +410,7 @@ const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => strin
   compacting: (name) => `${name} to finish compacting its conversation`,
   switching: (name) => `${name} to finish switching its program`,
   ended: (name) => `${name}'s program to start again`,
+  signedOut: (name) => `${name}'s account to be signed in again in Settings, Accounts`,
 }
 
 type Refused = Extract<Answer, { readonly kind: "refused" }>

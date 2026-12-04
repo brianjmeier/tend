@@ -50,7 +50,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, knownFreeAt, markOf, sameAccount, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, knownFreeAt, markOf, sameAccount, SIGNED_OUT, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -136,6 +136,7 @@ export type Models = {
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
   accounts(): readonly CredentialSetup[]
   marksOf(account: Account): readonly Mark[]
+  signedOut(account: Account): boolean
   crossings(garden: TendyId): readonly Crossing[]
 }
 
@@ -620,6 +621,7 @@ export const models = (options: ModelsOptions): Models => {
     schedule,
     accounts: added,
     marksOf,
+    signedOut: (account) => marksOf(account).some((mark) => mark.window === SIGNED_OUT),
     signedIn: (account) => ended("signedIn", account),
     answered: (account) => ended("answered", account),
     crossings,

@@ -44,9 +44,9 @@ export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Pr
 
 export type Ready = (tendy: TendyId) => Promise<string | null>
 
-export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended"
+export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended" | "signedOut"
 
-export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
+export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly signedOut: (on: Route) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
 
 export type Delivered =
   | { readonly kind: "started" }
@@ -434,6 +434,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (switching !== null) return "switching"
     if (draining !== null || (turn !== null && turn.aborted)) return "stopping"
     if (turn === null && stopped) return "stopped"
+    if (turn === null && holding.signedOut(on)) return "signedOut"
     return null
   }
 
@@ -814,7 +815,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       beginSwitch(switching)
       return
     }
-    if (stopped || gone || switching !== null || holding.forking(tendy)) return
+    if (stopped || gone || switching !== null || holding.forking(tendy) || holding.signedOut(on)) return
     if (armed !== null) return compactArmed(armed)
     const next = queue.shift()
     if (next === undefined) return
@@ -843,6 +844,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (turn === null && stopped && !before) {
       queue.push(delivery)
       return held("stopped")
+    }
+    if (turn === null && holding.signedOut(on)) {
+      queue.push(delivery)
+      return held("signedOut")
     }
     if (draining !== null) {
       queue.push(delivery)
