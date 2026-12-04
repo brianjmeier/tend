@@ -671,13 +671,27 @@ describe("the build that wrote the document", () => {
     await answer.writer.close()
   })
 
-  test("with every generation missing and only a folder of set-aside state, the start opens empty and says so", async () => {
+  test("a folder of state an earlier start set aside is no loss: with no generation and no kept copy, the start opens empty as a first run", async () => {
     const { place, fake } = bench()
     await fake.files.writePrivate(`${DIR}/${stamp}/state.json`, new Uint8Array())
 
     const answer = await asBuild(place, B)
-    expect([answer.fellBack, answer.writer.doc().keys()]).toEqual([{ lost: { kind: "missing", folder: DIR }, started: { kind: "empty" } }, []])
+    expect([answer.fellBack, answer.writer.doc().keys()]).toEqual([null, []])
     await answer.writer.close()
+  })
+
+  test("after a start that set unreadable state aside, the next empty start is no loss", async () => {
+    const { place, fake } = bench()
+    await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("{ not json"))
+    const first = await asBuild(place, B)
+    await first.writer.close()
+    for (const path of await fake.files.list(DIR)) {
+      if (!path.slice(DIR.length + 1).startsWith("aside-")) await fake.files.remove(path)
+    }
+
+    const next = await asBuild(place, B)
+    expect([first.fellBack?.lost.kind, next.fellBack]).toEqual(["unreadable", null])
+    await next.writer.close()
   })
 
   test("a first start with nothing on disk sets nothing aside and keeps nothing", async () => {

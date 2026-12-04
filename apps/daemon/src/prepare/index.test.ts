@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { encodeIndex } from "../state/disk"
-import { openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
+import { beforeSlotOf, openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
 import { prepare, prepareArgs, runPrepare } from "./index"
 
 const UNDER = "/home/someone/tend"
@@ -81,7 +81,10 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     await written(unreadable, 2)
     await unreadable.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{\"version\":"))
     const lost = fakeWorld(FAKE_START)
-    await lost.files.writePrivate(`${STATE}/aside-1/state.json`, new TextEncoder().encode("{}"))
+    const kept = await openBuildWriter(lost.world, beforeSlotOf(STATE, BUILD), "the keeper", BUILD)
+    if (kept.kind !== "opened") throw new Error(JSON.stringify(kept))
+    await kept.writer.commit(() => new Map([[key("tendies/t0"), { said: 0 }]]))
+    await kept.writer.close()
     const [one, other] = [await prepared(unreadable), await prepared(lost)]
     expect([one.kind, other.kind]).toEqual(["refused", "refused"])
     expect(one).not.toEqual(other)
