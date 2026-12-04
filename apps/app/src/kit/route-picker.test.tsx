@@ -214,6 +214,17 @@ describe("the route picker", () => {
     expect(ticked()).toEqual(["Follow the garden's fallbacks"])
   })
 
+  test("following the fallbacks stays above the list whatever it scrolls to, so a held pick can always go back to it; the one line between them is drawn only when both are there", () => {
+    const { dialog } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each")
+    const list = dialog.querySelector("[data-picker-list]")!
+    expect([list.contains(within(dialog).getByRole("group", { name: "Fallbacks" })), list.contains(within(dialog).getByRole("group", { name: "Programs" }))]).toEqual([false, true])
+    const lines = () => [...dialog.querySelectorAll('[role="listbox"] *')].filter((one) => /\bborder-[tb]\b/.test(one.className))
+    expect(lines()).toEqual([within(dialog).getByRole("group", { name: "Fallbacks" }).parentElement!])
+    cleanup()
+    const none = shown(READ(PICKS), null, "none")
+    expect([...none.dialog.querySelectorAll('[role="listbox"] *')].filter((one) => /\bborder-[tb]\b/.test(one.className))).toEqual([])
+  })
+
   test("following the fallbacks comes first, then the programs under their heading, and a press outside the picker closes it", () => {
     const { dialog, closed } = shown(READ(PICKS), null, "each")
     expect(within(dialog).getAllByRole("group").map((one) => one.getAttribute("aria-label"))).toEqual(["Fallbacks", "Programs", "Models of work-pi"])
@@ -412,7 +423,7 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
 
   test("a program with an account added on the machine is offered once on each, the machine's own sign-in first; pressing one opens its models, and a model pressed then carries that account", () => {
     const { direct, dialog, chose, group, ticked } = shown(READ(ACCOUNTED), null, "none")
-    expect(direct("Programs")).toEqual(["work-pi · the machine's own sign-in", "work-pi · team · key tag", "work-pi · night · account", "spare · not asked yet"])
+    expect(direct("Programs")).toEqual(["work-pi · the machine's own sign-in", "work-pi · team · key tag", "work-pi · night", "spare · not asked yet"])
     expect(ticked()).toEqual([])
     fireEvent.click(within(dialog).getByRole("option", { name: "work-pi · team · key tag" }))
     expect(chose).toEqual([])
@@ -423,7 +434,7 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
   test("a program with no account added is offered once, and a pick on it runs on the machine's own sign-in", () => {
     const { dialog, chose, ticked } = shown(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, null, null), "none")
     expect(ticked()).toEqual(["the program's own choice"])
-    expect(within(dialog).getByRole("option", { name: "work-pi · night · account" }).getAttribute("data-opened")).toBe("")
+    expect(within(dialog).getByRole("option", { name: "work-pi · night" }).getAttribute("data-opened")).toBe("")
     fireEvent.click(within(dialog).getByRole("option", { name: /^spare/ }))
     fireEvent.click(within(dialog).getByRole("option", { name: "the program's own choice" }))
     expect(chose).toEqual([picked("spare", null, null)])
