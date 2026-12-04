@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { ModelId, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, fakeTurnEvents, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
-import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type Capabilities, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { CONVERSATION_HANDED, CredentialName, NONE, sameRoute, WindowName, type Capabilities, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { accountOf, ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
 import { runs, type RunRecord, type Runs } from "../runs/index"
@@ -176,6 +176,20 @@ describe("a Tendy is moved when its route is spent", () => {
     b.fake.clock.advance(HOUR_MS + 1_000)
     await settle()
     expect([away, routes(b.program), b.program.deliveries().map((one) => one.text)]).toEqual([[ONE, TWO], [ONE, TWO, ONE], ["build it", "build it"]])
+    await b.stop()
+  })
+
+  test("refused with no reset on the first account while the second answers, a turn each hour returns to the first at one, three and seven hours, as each guess doubles", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    for (let hour = 0; hour < 8; hour += 1) {
+      const live = b.ran.live(TENDY)
+      if (live !== null && sameRoute(live.plan.route, ONE)) b.program.play([refusedBy(unnamed)])
+      b.program.play([{ kind: "say", text: "answered" }])
+      await b.say(`turn ${hour}`)
+      b.fake.clock.advance(HOUR_MS)
+      await settle()
+    }
+    expect(routes(b.program).map((route) => (route.credential.kind === "home" ? route.credential.name : null)).join(" ")).toBe("one two one two one two one two")
     await b.stop()
   })
 
