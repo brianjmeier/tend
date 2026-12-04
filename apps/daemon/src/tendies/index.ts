@@ -114,7 +114,7 @@ import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing, type Reader } from "./place"
 
-import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stamp, type Stepped } from "./home-rule"
+import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -133,6 +133,7 @@ export type TendiesOptions = {
   readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly unanswered: () => readonly string[]
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
+  readonly setAside: (tendy: TendyId, by: Stamp) => Promise<void>
   readonly worktrees: Pick<Worktrees, "checkout" | "held" | "release" | "giveUp" | "read" | "unread" | "readers">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
@@ -1217,6 +1218,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return taking === null ? "none" : "payload"
   }
 
+  const saidIn = (event: HomeEvent): HomeSaid | null => {
+    if (event.kind === "received" && event.message.kind === "hello") return event.message.said
+    return event.kind === "answered" ? event.reply.said : null
+  }
+
+  const outrankedBy = (event: HomeEvent, was: HomeHere | undefined): Stamp | null => {
+    const said = saidIn(event)
+    if (said === null || was?.kind !== "holds") return null
+    const by = said.kind === "holds" ? said.at : said.seen
+    return by.epoch === was.at.epoch && by.by === was.at.by ? null : by
+  }
+
   const homeHolderOf = (event: HomeEvent): string | null => {
     if (event.kind === "received" && event.message.kind === "hello" && event.message.said.kind === "holds") return event.from
     if (event.kind === "answered" && event.reply.said.kind === "holds") return event.to
@@ -1225,9 +1238,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const homeStep = async (event: HomeEvent, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
     const keys = (): readonly PartKey[] => (hostedRoot === null ? [] : keysOf(hostedRoot))
-    const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
+    const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live; readonly aside: Stamp | null } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
       const home = hostedHome()
-      const stepped = stepHome(homes(), event, { turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(taking) })
+      const before = homes()
+      const stepped = stepHome(before, event, { turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(taking) })
       if (stepped.told === "turn" || stepped.told === "another" || stepped.told === "unread") return { kind: "refused", why: stepped.told, reply: stepped.reply }
       const was = keptHomes()
       const sent = taking === null ? null : sentLive(taking)
@@ -1239,7 +1253,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         const holder = homeHolderOf(event)
         if (holder !== null) await options.homeGoes(home.id, holder as MachineId)
         await droppedHome(home, holder, stepped.homes, was, keys)
-        return { kind: "left", stepped, left: home }
+        return { kind: "left", stepped, left: home, aside: outrankedBy(event, before[home.id]) }
       }
       const changed = await keptAfter(stepped.homes, was, keys)
       return { kind: "kept", stepped, tendy: hostedRoot, changed }
@@ -1253,6 +1267,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return { kind: "stepped", stepped: decided.stepped, tendy: decided.tendy }
     }
     if (runs.live(decided.left.id) !== null) await runs.end(decided.left.id, TEND)
+    if (decided.aside !== null) await options.setAside(decided.left.id, decided.aside)
     await homeLeft(decided.left)
     return { kind: "stepped", stepped: decided.stepped, tendy: decided.left.id }
   }

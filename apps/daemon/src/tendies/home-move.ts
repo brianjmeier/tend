@@ -1,13 +1,14 @@
 import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import { sleep, type Files, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
+import { sleep, stampOf, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
+import type { Trouble } from "../../../../packages/tend/src/owing"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import type { SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { crossesHome, sentCodec, stampCodec, type HomeCopy, type SentFile, type SentPart } from "./home-copy"
+import { asideFolderOf, crossesHome, sentCodec, stampCodec, type HomeCopy, type Sent, type SentFile, type SentPart } from "./home-copy"
 import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Stamp, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
@@ -55,16 +56,16 @@ const tookCodec = union<Took>({ taken: { about: aboutCodec, missing: list(text) 
 
 export type HomeMoveOptions = {
   readonly machine: MachineId
-  readonly roster: Pick<Tendies, "homeMoving" | "homeStill" | "homeStep" | "homeOn" | "root">
-  readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf" | "send">
-  readonly asks: () => Pick<Asks, "took" | "gave"> | null
+  readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homeStill" | "homeStep" | "homeOn" | "root">
+  readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf" | "send" | "read">
+  readonly asks: () => Pick<Asks, "took" | "gave" | "raiseAs"> | null
   readonly files: Pick<Files, "list" | "kind" | "writePrivate" | "createDirAll" | "remove">
   readonly conversations: string
   readonly link: (machine: MachineId) => Link | null
   readonly linked: () => readonly MachineId[]
   readonly secrets: () => readonly SecretGiven[]
   readonly ids: Ids
-  readonly clock: Timers
+  readonly clock: Clock
   readonly listed: (machine: MachineId, signal: AbortSignal) => Promise<boolean>
   readonly report: Report
 }
@@ -102,6 +103,20 @@ export const homeUnansweredWords = (to: string): string => `Home stays where it 
 export const homeWaitsWords = (to: string): string => `${placeWordsOf(to)} to answer: Home rests where it runs without taking a turn until then, and moves as soon as it answers`
 
 export const homeUnreadWords = (to: string): string => `Home's conversation to be read again where Home runs, which failed when it was sent: Home rests there without taking a turn, and is sent to ${placeWordsOf(to)} on the next try`
+
+export const NO_COPY_HERE = "No copy of Home is kept here, so Home cannot move here until the machine it runs on answers."
+
+const ASIDE_ANSWER_MS = 7 * 24 * 60 * 60 * 1000
+
+const asideTrouble = (from: string, folder: string, now: number): Trouble => ({
+  key: `home-aside-${folder}`,
+  holdsUp: "nothing, since Home carries on here",
+  context: `Home now runs here, from the copy ${placeWordsOf(from)} sent. When ${placeWordsOf(from)} answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`,
+  questions: [{ question: "What should happen to what was set aside?", options: [{ label: "Leave it set aside", consequence: `It stays in that folder on ${placeWordsOf(from)}.`, lean: true, whole: null }], several: false, ownWords: "shown" }],
+  wait: { kind: "assumption", assumption: "Home carries on here without it." },
+  answerBy: stampOf(now + ASIDE_ANSWER_MS),
+  field: { kind: "choice" },
+})
 
 export const homeOlderWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} runs an older Tend that cannot take Home, so update Tend there first, then move Home again.`
 
@@ -351,7 +366,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     }
   }
 
-  const taking = async (input: Json): Promise<Took> => {
+  const taking = async (input: Json, eventOf: (home: TendyId, sent: Sent) => HomeEvent): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
     if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
     const sent = read.value
@@ -361,8 +376,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const nothing: About = { home: tendy, said: NONE_HELD }
     const parts = partsOf(tendy, sent.parts)
     if (parts === null || sent.files.some((file) => climbs(file.path))) return { kind: "refused", about: nothing, why: "unread" }
-    const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", home: tendy, at: sent.at } }
-    const result = await roster.homeStep(event, { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
+    const result = await roster.homeStep(eventOf(tendy, sent), { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
     if (result.kind === "refused") return { kind: "refused", about: result.reply ?? nothing, why: result.why }
     const about = result.stepped.reply ?? nothing
     if (result.stepped.effect !== "took") return { kind: "refused", about, why: "behind" }
@@ -371,9 +385,17 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return { kind: "taken", about, missing: sent.secrets.filter((one) => !given.has(one.id)).map((one) => one.label) }
   }
 
-  const take = async (input: Json): Promise<Json> => (await taking(input)) as unknown as Json
+  const take = async (input: Json): Promise<Json> => (await taking(input, (home, sent) => ({ kind: "received", from: sent.from, message: { kind: "take", home, at: sent.at } }))) as unknown as Json
 
-  const claim = async (): Promise<Answer> => refused("invalid", "not built")
+  const claim = async (): Promise<Answer> => {
+    const kept = await copy.read()
+    if (kept === null) return refused("invalid", NO_COPY_HERE)
+    const took = await serial(() => taking(kept.home as unknown as Json, (home, sent) => ({ kind: "claim", home, copy: sent.at, by: machine })))
+    if (took.kind === "refused") return refused("invalid", took.why === "another" ? homeRefusedThereWords(machine, "another") : homeThereWords(machine))
+    const held = roster.homeHeld()
+    if (held !== null) await options.asks()?.raiseAs(held.tendy, asideTrouble(kept.home.from, asideFolderOf(held.at), options.clock.now()), "reminder")
+    return took.missing.length === 0 ? doneAll({ claimed: machine }) : doneAll({ claimed: machine, secrets: secretsAgainWords(machine, took.missing) })
+  }
 
   return { move, take, stop, claim, callBack, follow }
 }

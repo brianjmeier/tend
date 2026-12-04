@@ -262,6 +262,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     endedElsewhere: () => null,
     unanswered: () => [],
     homeGoes: async () => {},
+    setAside: async () => {},
     worktrees: trees,
     setting: (_garden, id) => (id === REPOSITORY && placed !== null ? { chosen: placed, default: "" } : null),
     starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),

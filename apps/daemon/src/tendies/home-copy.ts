@@ -36,6 +36,24 @@ export type Copy = { readonly revision: string; readonly home: Sent; readonly ga
 
 const copyCodec = struct<Copy>({ revision: text, home: sentCodec, gardens: list(struct<CopiedGarden>({ id: TendyId, name: text, role: RoleId, machine: text })) })
 
+export const asideFolderOf = (at: Stamp): string => `home-aside/${at.epoch}-${at.by}`
+
+const walkedIn = async <T,>(files: Pick<Files, "kind" | "list">, folder: string, at: string, each: (path: string, at: string) => Promise<T>): Promise<readonly T[]> => {
+  const kind = await files.kind(at)
+  if (kind.kind === "file") return [await each(at.slice(folder.length + 1), at)]
+  if (kind.kind !== "folder") return []
+  return (await Promise.all((await files.list(at)).map((path) => walkedIn(files, folder, path, each)))).flat()
+}
+
+export const homeSetAside = async (files: Pick<Files, "kind" | "list" | "read" | "createDirAll" | "writeDurable">, conversation: string, state: string, by: Stamp): Promise<void> => {
+  const aside = `${state}/${asideFolderOf(by)}`
+  await walkedIn(files, conversation, conversation, async (path, at) => {
+    const to = `${aside}/${path}`
+    await files.createDirAll(to.slice(0, to.lastIndexOf("/")))
+    await files.writeDurable(to, await files.read(at))
+  })
+}
+
 export type HomeCopyOptions = {
   readonly machine: string
   readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homes">
@@ -68,12 +86,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return [...new Set([...own, ...home, ...(options.asks()?.keysOf(tendy) ?? [])])]
   }
 
-  const walked = async <T,>(folder: string, at: string, each: (path: string, at: string) => Promise<T>): Promise<readonly T[]> => {
-    const kind = await files.kind(at)
-    if (kind.kind === "file") return [await each(at.slice(folder.length + 1), at)]
-    if (kind.kind !== "folder") return []
-    return (await Promise.all((await files.list(at)).map((path) => walked(folder, path, each)))).flat()
-  }
+  const walked = <T,>(folder: string, at: string, each: (path: string, at: string) => Promise<T>): Promise<readonly T[]> => walkedIn(files, folder, at, each)
 
   const conversationOf = (tendy: TendyId): string => `${conversations}/${tendy}`
 
