@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os"
 
-import { CallName, refused, runTool, tendyCaller, type Tool, type Answer, type Host, type Json, type Opening, type RosterEntry, type SettingValue, type Store, type World, type Written } from "tend"
+import { CallName, runTool, tendyCaller, type Tool, type Answer, type Host, type Json, type Opening, type RosterEntry, type SettingValue, type Store, type World, type Written } from "tend"
 
 import { gitReach } from "../../apps/daemon/src/git-reach"
 import { worktreeActs } from "../../apps/daemon/src/worktrees/acts"
@@ -104,7 +104,6 @@ const absent = (verb: string) => (): never => {
 const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Host => {
   const declared = [...pr.settings, ...github.settings].map((setting) => [setting.id as string, { chosen: null, default: setting.default }] as const)
   const settings = new Map<string, SettingValue>(declared)
-  const noWorktree = (kind: string): Answer => refused("invalid", `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
   return {
     call: absent("call"),
     supervises: absent("supervises"),
@@ -153,9 +152,9 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     listen: absent("listen"),
     unlisten: absent("unlisten"),
     listeners: absent("listeners"),
-    push: async (tend, push) => (tend.caller.who.kind === "tendy" ? acts.push(tend.caller.who.tendy, push, tend.signal) : noWorktree(tend.caller.kind)),
+    push: async (tend, by, push) => acts.push(by, push, tend.signal),
     land: absent("land"),
-    squash: async (tend, base, message) => (tend.caller.who.kind === "tendy" ? acts.squash(tend.caller.who.tendy, base, message, tend.signal) : noWorktree(tend.caller.kind)),
+    squash: async (tend, by, base, message) => acts.squash(by, base, message, tend.signal),
     worktree: absent("worktree"),
     moveWorktree: absent("moveWorktree"),
     step: absent("step"),

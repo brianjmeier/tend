@@ -107,7 +107,7 @@ describe("a give", () => {
   const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
   const asked: string[] = []
   const host = new Proxy({} as Host, {
-    get: (_target, verb) => (_tend: Tend, path: string, label: string | null) => {
+    get: (_target, verb) => (_tend: Tend, _by: TendyId, path: string, label: string | null) => {
       asked.push(`${String(verb)} ${path} ${String(label)}`)
       return Promise.resolve(doneAll({ id: "g-1", name: "sheet.csv", bytes: 4 }))
     },

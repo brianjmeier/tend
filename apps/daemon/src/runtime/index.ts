@@ -1,7 +1,6 @@
 import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import { LANDED_BY_ITS_TENDY } from "../../../../packages/tend/src/land"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
@@ -37,7 +36,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, COMPACTED_BY_ITS_TENDY, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, noWorktreeWords, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, deadlineWords, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, deadlineWords, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -51,9 +50,8 @@ import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Forking, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
-import { chooserRefusal, REPOSITORY_BY_A_TENDY, repositoryOf } from "../../../../packages/tend/src/repository"
+import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
@@ -210,7 +208,6 @@ const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolki
 
 const asTendy = <A>(caller: Caller, otherwise: NoInfer<Awaited<A>>, work: (tendy: TendyId) => A): A | Awaited<A> => (caller.kind === "tendy" ? work(caller.who.tendy) : otherwise)
 
-const noWorktree = (caller: Caller): Answer => refused("invalid", noWorktreeWords(caller.kind))
 
 const partsKept = (parts: Json | undefined): readonly string[] | null => {
   if (parts === undefined) return []
@@ -441,11 +438,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return briefRefusal(callsPicked(code), holding.starting(role, getTendy(lookup.now(), under), handed).tools.map((one) => one.call), role, brief)
   }
 
-  const startsUnder = (caller: Caller, place: Place): TendyId => {
-    if (caller.kind === "person" || caller.who.kind !== "tendy") return caller.garden
-    return place === "beside" ? caller.garden : caller.who.tendy
-  }
-
   const unheard = (caller: Caller, to: TendyId): Answer | null => {
     if (caller.kind !== "supervisor") return null
     const roster = lookup.now()
@@ -555,42 +547,39 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
     start: startBy,
-    fork: async (tend, role, brief, place, name) => {
-      const caller = tend.caller
-      if (caller.kind !== "tendy" || caller.who.kind !== "tendy") return notWired("a fork asked by anyone but a Tendy")
-      const refusing = briefed(role, brief, startsUnder(caller, place), [])
+    fork: async (tend, by, role, brief, place, name) => {
+      const refusing = briefed(role, brief, place === "beside" ? tend.caller.garden : by, [])
       if (refusing !== null) return refusing
-      const parent = ownStart(caller.who.tendy, caller.garden, role, place)
-      return typeof parent === "string" ? options.fork(caller.who.tendy, parent, role, name, brief) : parent
+      const parent = ownStart(by, tend.caller.garden, role, place)
+      return typeof parent === "string" ? options.fork(by, parent, role, name, brief) : parent
     },
-    hand: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => handTo(by, toolkit, tendy, part)),
-    takeBack: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => takeBackFrom(by, toolkit, tendy, part)),
+    hand: async (_tend, by, toolkit, tendy, part) => handTo(by, toolkit, tendy, part),
+    takeBack: async (_tend, by, toolkit, tendy, part) => takeBackFrom(by, toolkit, tendy, part),
     holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.toolkit} ended it: ${why}` : why),
     rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
     move: (tend, tendy, parent) => move(tend.caller.who, tendy, parent),
-    repositories: async (tend) => asTendy(tend.caller, refused("denied", REPOSITORY_BY_A_TENDY), (tendy) => options.repositories(tendy)),
-    chooseRepository: async (tend, garden, repository) =>
-      asTendy(tend.caller, refused("denied", REPOSITORY_BY_A_TENDY), (tendy) => {
-        const why = chooserRefusal(lookup.now(), tendy, garden)
-        return why === null ? options.chooseRepository(garden, repository) : refused("denied", why)
-      }),
+    repositories: async (_tend, by) => options.repositories(by),
+    chooseRepository: async (_tend, by, garden, repository) => {
+      const why = chooserRefusal(lookup.now(), by, garden)
+      return why === null ? options.chooseRepository(garden, repository) : refused("denied", why)
+    },
     proposeDeletion: (tend, tendy, why) => proposeDeletion(tend.caller.who, tendy, why),
     archived: (tend) => {
       const own = actsFor(tend.caller)
       return archived().filter((one) => one.parent === own)
     },
     above: (tend, at) => above(actsFor(tend.caller), at),
-    takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => givenRoleRefusal(registry(), roleNow(tendy), role) ?? takeRole(tendy, role, tend.caller.who, tend.madeBy)),
-    changeRole: async (tend, tendy, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (by) => givenRoleRefusal(registry(), roleNow(by), role) ?? takeRole(tendy, role, tend.caller.who, tend.madeBy)),
-    leaveResult: async (tend, outcome, words) => asTendy(tend.caller, refused("denied", RESULT_LEFT_BY_ITS_TENDY), (tendy) => leaveResult(tendy, outcome, words)),
+    takeRole: async (tend, by, role) => givenRoleRefusal(registry(), roleNow(by), role) ?? takeRole(by, role, tend.caller.who, tend.madeBy),
+    changeRole: async (tend, by, tendy, role) => givenRoleRefusal(registry(), roleNow(by), role) ?? takeRole(tendy, role, tend.caller.who, tend.madeBy),
+    leaveResult: async (_tend, by, outcome, words) => leaveResult(by, outcome, words),
     resultOf: (_tend, tendy) => resultOf(tendy),
-    proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),
-    stand: async (tend, line) => asTendy(tend.caller, refused("denied", STANDING_SET_BY_ITS_TENDY), (tendy) => stand(tendy, line)),
-    compact: async (tend, keep) => asTendy(tend.caller, refused("denied", COMPACTED_BY_ITS_TENDY), (tendy) => compactItself(tendy, keep)),
+    proposeName: async (_tend, by, name) => proposeName(by, name),
+    stand: async (_tend, by, line) => stand(by, line),
+    compact: async (_tend, by, keep) => compactItself(by, keep),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
-    trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),
+    trouble: async (_tend, by, toolkit, tendies, trouble) => owing.trouble(by, toolkit, tendies, trouble),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
@@ -611,7 +600,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
       return drawer === null ? NOT_ITS_TENDY : page(drawer.board, region, id, body, drawer.made)
     },
-    propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
+    propose: async (_tend, by, edit) => propose(by, edit),
     describe,
     described,
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
@@ -623,9 +612,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),
     listeners: (tend) => asTendy(tend.caller, [], (tendy) => heldBy(writer.doc(), tendy, automations(tendy) === "on")),
-    push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
-    squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
-    land: async (tend) => asTendy(tend.caller, refused("invalid", LANDED_BY_ITS_TENDY), (tendy) => worktree.land(tendy, tend.signal)),
+    push: async (tend, by, push) => worktree.push(by, push, tend.signal),
+    squash: async (tend, by, base, message) => worktree.squash(by, base, message, tend.signal),
+    land: async (tend, by) => worktree.land(by, tend.signal),
     worktree: async (tend) => asTendy(tend.caller, { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }, (tendy) => worktree.here(tendy)),
     fetched: (tend) => fetched(tend.caller.garden),
     moveWorktree: async (tend, tendy, to, leaving) => {
@@ -636,7 +625,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         return refused("denied", `${moved?.name ?? tendy} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
       })
     },
-    give: async (tend, path, label) => (tend.caller.kind === "tendy" && tend.madeBy.kind === "caller" ? give(tend.caller.who.tendy, path, label) : refused("denied", GIVEN_BY_A_TENDY)),
+    give: async (_tend, by, path, label) => give(by, path, label),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
