@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { chmod, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
@@ -67,7 +67,19 @@ const main = async (): Promise<void> => {
   const cpuBefore = cpuSeconds(daemon.pid)
   const loggedBefore = logged.length
   const streamBefore = { ...stream }
-  await Bun.sleep(MEASURE_MS)
+  const partsBefore = (await readdir(`${under}/state/parts`)).length
+  const index = { seen: 0, commits: 0, bytes: 0 }
+  const measuring = Date.now() + MEASURE_MS
+  while (Date.now() < measuring) {
+    const now = await stat(`${under}/state/state.json`).catch(() => null)
+    if (now !== null && now.ino !== index.seen) {
+      index.commits += index.seen === 0 ? 0 : 1
+      index.seen = now.ino
+      index.bytes = now.size
+    }
+    await Bun.sleep(20)
+  }
+  const partsWritten = (await readdir(`${under}/state/parts`)).length - partsBefore
   const cpuAfter = cpuSeconds(daemon.pid)
   const shelved = (await rpc("tendies.list", {})) as readonly TendyLine[]
   window.abort()
@@ -83,6 +95,9 @@ const main = async (): Promise<void> => {
         gapMs: GAP_MS,
         measuredMs: MEASURE_MS,
         processCpuShare: Number(((cpuAfter - cpuBefore) / (MEASURE_MS / 1_000)).toFixed(3)),
+        indexCommitsSeen: index.commits,
+        indexBytes: index.bytes,
+        partsWritten,
         streamLines: stream.lines - streamBefore.lines,
         streamBytes: stream.bytes - streamBefore.bytes,
         followedLines: followed.lines,
