@@ -67,12 +67,11 @@ describe("Settings opened from the frame", () => {
     expect(tabNames()).toEqual(["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Updates", "Home and gardens"])
   })
 
-  test("each tab shows its own sections and presses, and reads only what it shows: Home's settings once at opening, the links from opening, accounts and phones per machine", async () => {
+  test("each tab shows its own sections and presses, and reads only what it shows: Home's settings once at opening, the links on Machines, accounts and phones per machine", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS)
     await frameShown()
     const listedBefore = callsTo("settings.list").length
     await settingsFromTheFoot()
-    await waitFor(() => expect(callsTo("machines.links").length).toBe(1))
     const shown: Record<string, readonly string[]> = {}
     for (const tab of ["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"]) {
       await go(tab)
@@ -89,6 +88,7 @@ describe("Settings opened from the frame", () => {
       phone: shown["Phone"],
       gardens: shown["Home and gardens"]!.slice(0, 1),
       listed: callsTo("settings.list").length - listedBefore,
+      links: callsTo("machines.links").length > 0,
       accounts: callsTo("accounts.list"),
       here: callsTo("settings.listHere").length > 0,
       phones: callsTo("phone.state").slice(0, 2),
@@ -101,6 +101,7 @@ describe("Settings opened from the frame", () => {
       phone: ["the machine you sit at", "devbox"],
       gardens: ["Home"],
       listed: 1,
+      links: true,
       accounts: [{ machine: "local" }, { machine: "devbox" }],
       here: true,
       phones: [{ machine: "local" }, { machine: "devbox" }],
