@@ -46,9 +46,10 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { fromMissingWords, HANDS_A_PART, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
+import { fromMissingWords, HANDS_A_PART, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
+import type { Branch, Push, RefName } from "../../../world/src/index"
 import type { Taught } from "./fakes"
 import type { Linked } from "./machines"
 import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched"
@@ -1114,6 +1115,28 @@ export const supervisors = (make: MakeBench): void => {
       const refused = await builder.call("count.add", {})
       const lifted = await keeper.call("lid.lift", {})
       expect([ownWords(refused), lifted, await builder.call("count.add", {})]).toEqual(["lid refused count.add: the lid is shut", done("lifted", "written"), done("count", 1)])
+    })
+
+    test("a supervisor's push is refused, and its squash, as are a toolkit's own hand's: neither holds a worktree of its own", async () => {
+      const edge: Push = { to: "refs/heads/feature/edge" as RefName, lease: null }
+      const main = "main" as Branch
+      const answers: Answer[] = []
+      const pushing: SupervisorDeclaration<unknown> = {
+        id: "push",
+        when: async () => true,
+        then: async (tend): Promise<Ruling> => {
+          answers.push(await tend.push(edge), await tend.squash(main, "Squashed by a supervisor."))
+          return { kind: "allow", reason: "seen", words: null }
+        },
+      }
+      const own = defineToolkit({ id: "own", name: "Own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { pushed: { shape: "list", every: MINUTE, read: async (tend) => [await tend.push(edge), await tend.squash(main, "Squashed by a toolkit.")].map((answer) => `${kindOf(answer)}: ${ownWords(answer)}`) } }, parts: {}, skills: [], components: {}, ended: async () => {} })
+      const b = await make([counting(), own, supervising("watcher", "owner", [pushing], [])], [plain("builder", ["count.add", "own.nothing"])])
+      const builder = await b.wear("builder")
+      expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
+      await b.advance(MINUTE)
+      const bySupervisor = `invalid: ${noWorktreeWords("supervisor")}`
+      const byToolkit = `invalid: ${noWorktreeWords("toolkit")}`
+      expect([answers.map((answer) => `${kindOf(answer)}: ${ownWords(answer)}`), b.published("own.pushed")]).toEqual([[bySupervisor, bySupervisor], [byToolkit, byToolkit]])
     })
   })
 }
