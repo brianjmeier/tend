@@ -25,6 +25,32 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | in-review |
 | [BNC-11 — The finish line: 45 minutes away, every question answered from the board](board-not-chat/issues/11-the-finish-line.md) | task | ready-for-human |
 
+## Review of 4 December 2026
+
+Simplify in chunks over the whole tree, two refactors chosen by debate, and properties that found and fixed bugs in Safety, the relay, the state store, version order and store keys: [review-2026-12-04/README.md](review-2026-12-04/README.md). The evidence (the architecture candidates, the debate, the verification scout, the two pull requests weighed) is in [review-2026-12-04/evidence](review-2026-12-04/evidence/).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [REV-01 — Roster reads go through one indexed view a pulse, once measured](review-2026-12-04/issues/01-the-roster-is-read-through-one-view-a-pulse.md) | improvement | needs-triage |
+| [REV-02 — One serial queue and keyed single flight for the daemon: Effect or plain TypeScript](review-2026-12-04/issues/02-one-serial-queue-effect-or-plain.md) | question | needs-info |
+| [REV-03 — Whether Continue applies is decided once, by the daemon](review-2026-12-04/issues/03-continue-is-decided-once.md) | improvement | needs-triage |
+| [REV-04 — The fake garden suggests the closest calls the way the daemon does](review-2026-12-04/issues/04-the-fake-garden-suggests-as-the-daemon-does.md) | bug | ready-for-agent |
+| [REV-05 — The fake garden refuses what the daemon refuses: a push without a worktree, and ask, revise and listen by a supervisor](review-2026-12-04/issues/05-the-fake-garden-refuses-what-the-daemon-refuses.md) | bug | ready-for-agent |
+| [REV-06 — A plain deny under a reserved word or another shell stays a refusal](review-2026-12-04/issues/06-a-deny-under-a-reserved-word.md) | question | needs-info |
+| [REV-07 — What ssh, find's sh -c and parallel's arguments run is judged](review-2026-12-04/issues/07-what-ssh-and-a-shell-line-run.md) | bug | needs-triage |
+| [REV-08 — A PR train stays consistent under concurrent edits](review-2026-12-04/issues/08-the-train-under-concurrent-edits.md) | bug | needs-triage |
+| [REV-09 — Rollback prints every step it takes, so its last words are true](review-2026-12-04/issues/09-rollback-prints-every-step-it-takes.md) | bug | ready-for-agent |
+| [REV-10 — Claude Code refuses the root as a Tendy's folder, as the other programs do](review-2026-12-04/issues/10-claude-codes-folder-is-never-the-root.md) | bug | ready-for-agent |
+| [REV-11 — install's remove says what it did when the agent will not stop](review-2026-12-04/issues/11-removing-says-what-it-did.md) | bug | ready-for-agent |
+| [REV-12 — The phone asks again when the door says busy](review-2026-12-04/issues/12-the-phone-asks-again-when-busy.md) | feature | needs-triage |
+| [REV-13 — Close pull requests #550 and #557, which gardens replaced](review-2026-12-04/issues/13-close-the-pull-requests-gardens-replaced.md) | task | ready-for-human |
+| [REV-14 — Does a forked Tendy reuse its starter's prompt cache](review-2026-12-04/issues/14-does-a-fork-reuse-the-prompt-cache.md) | question | needs-info |
+| [REV-15 — A durable write cut short leaves no draft behind](review-2026-12-04/issues/15-a-durable-write-cut-short-leaves-no-draft.md) | bug | needs-triage |
+| [REV-16 — Run the window's checks on the Mac for this review's Rust lines](review-2026-12-04/issues/16-run-the-rust-checks-on-the-mac.md) | task | ready-for-human |
+| [REV-17 — The relay's stop ends sessions still waiting to claim, and a woken relay counts bytes in flight](review-2026-12-04/issues/17-the-relay-ends-what-stop-leaves.md) | bug | needs-triage |
+| [REV-18 — Tests that need a Mac say so instead of failing elsewhere](review-2026-12-04/issues/18-tests-that-only-pass-on-a-mac.md) | task | needs-triage |
+| [REV-19 — Model the link's at-most-once calls and the Home move's liveness](review-2026-12-04/issues/19-model-the-link-and-the-home-move.md) | improvement | needs-triage |
+
 ## Parked until the first install is tested — 27 November 2026
 
 The order these are built in from 28 November, with what waits for Brian and what is left out: [night-2026-11-28.md](night-2026-11-28.md) (FD-R48 to FD-R61); the questions for him, each with the lean taken: [night-2026-11-28-questions.md](night-2026-11-28-questions.md).
