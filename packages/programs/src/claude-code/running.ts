@@ -69,11 +69,12 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     if (!open && stopping) folding = true
     if (open || stopping) return readIn(messagesReplayed(line))
     open = true
+    busy = true
     return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)]
   }
 
   const unasked = (line: string): void => {
-    if (open || stopping || !beginsAnswer(line)) return
+    if (open || folding || !beginsAnswer(line)) return
     open = true
     busy = true
     push({ kind: "turn-started" })

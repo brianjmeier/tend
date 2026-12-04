@@ -42,6 +42,7 @@ export const messagesReplayed = (line: string): number => {
 export const beginsAnswer = (line: string): boolean => {
   const frame = parsed(line)
   if (frame === null) return false
+  if (typeof frame.parent_tool_use_id === "string") return false
   if (frame.type === "assistant") return true
   return frame.type === "stream_event" && fieldsOf(frame.event).type === "message_start"
 }

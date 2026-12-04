@@ -377,10 +377,14 @@ const steering = async (): Promise<Bench & { readonly end: (code: number) => voi
 const BACKGROUND_FINISHED = { type: "system", subtype: "task_notification", task_id: "bg-1", tool_use_id: "toolu-bg", status: "completed", summary: "Background command \"sleep 8\" completed (exit code 0)", session_id: "conversation-1" }
 
 const woken = (text: string): readonly object[] => [
+  { type: "system", subtype: "task_updated", task_id: "bg-1", patch: { status: "completed" }, session_id: "conversation-1" },
   BACKGROUND_FINISHED,
+  { type: "system", subtype: "background_tasks_changed", tasks: [], session_id: "conversation-1" },
   { type: "stream_event", event: { type: "message_start", message: { id: "msg-woken", model: "claude-haiku", usage: { input_tokens: 1, output_tokens: 0 } } }, session_id: "conversation-1" },
   { type: "assistant", message: { id: "msg-woken", role: "assistant", content: [{ type: "text", text }] }, session_id: "conversation-1" },
 ]
+
+const turnEdges = (kind: string): boolean => kind === "turn-started" || kind === "turn-ended"
 
 describe("a turn Claude Code starts on its own once a background command it left running finishes", () => {
   const rested = async (): Promise<Bench & { readonly end: (code: number) => void }> => {
@@ -393,14 +397,14 @@ describe("a turn Claude Code starts on its own once a background command it left
   test("is a turn: it starts at Claude Code's first words, a prompt waits while it runs, and it ends at its result", async () => {
     const bench = await rested()
     for (const frame of woken("WOKEN")) await said(bench, frame)
-    expect((await kindsUntil(bench, "turn-started")).at(-1)).toBe("turn-started")
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
     expect(await bench.running.deliver(prompt("too soon"))).toEqual({ kind: "busy" })
     await said(bench, RESULT)
-    expect((await kindsUntil(bench, "turn-ended")).filter((kind) => kind === "turn-started" || kind === "turn-ended")).toEqual(["turn-ended"])
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual(["turn-ended"])
     expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
   })
 
-  test("can be stopped like any turn", async () => {
+  test("can be stopped like any turn, and ends at the stopped turn's result", async () => {
     const bench = await rested()
     for (const frame of woken("WOKEN")) await said(bench, frame)
     await kindsUntil(bench, "turn-started")
@@ -408,6 +412,44 @@ describe("a turn Claude Code starts on its own once a background command it left
     expect(await nextWritten(bench)).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt", cancel_queued: true } })
     await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
     expect(await stopping).toEqual({ kind: "accepted" })
+    await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual(["turn-ended"])
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+  })
+
+  test("is seen after a stop that cancelled a steer and drew no result of its own", async () => {
+    const bench = await steering()
+    await bench.running.deliver(steer("never read"))
+    await nextWritten(bench)
+    await said(bench, RESULT)
+    const stopping = bench.running.stop()
+    await nextWritten(bench)
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: { still_queued: [] } } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    for (const frame of woken("WOKEN")) await said(bench, frame)
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+    await said(bench, RESULT)
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual(["turn-ended"])
+  })
+
+  test("run just before a prompt handed over at the same moment, leaves the prompt's own turn busy", async () => {
+    const bench = await rested()
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+    await nextWritten(bench)
+    for (const frame of woken("WOKEN")) await said(bench, frame)
+    await said(bench, RESULT)
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual(["turn-started", "turn-ended"])
+    await said(bench, replayed("next"))
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+    expect(await bench.running.deliver(prompt("too soon"))).toEqual({ kind: "busy" })
+  })
+
+  test("is not begun by a background subagent's words: only Claude Code's own answer begins a turn", async () => {
+    const bench = await rested()
+    await said(bench, { type: "stream_event", parent_tool_use_id: "toolu-agent", event: { type: "message_start", message: { id: "msg-sub", usage: { input_tokens: 1, output_tokens: 0 } } }, session_id: "conversation-1" })
+    await said(bench, { type: "assistant", parent_tool_use_id: "toolu-agent", message: { id: "msg-sub", role: "assistant", content: [{ type: "text", text: "sub" }] }, session_id: "conversation-1" })
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
   })
 })
 
