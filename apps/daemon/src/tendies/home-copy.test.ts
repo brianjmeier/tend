@@ -10,9 +10,9 @@ const STATE = "/loft/tend/state"
 
 const FERN = TendyId.spelled("t-fern")
 
-const copyAt = (revision: string, words: string): Copy => ({
+const copyAt = (revision: string, words: string, epoch: number): Copy => ({
   revision,
-  home: { record: { id: FERN, name: "Fern" }, from: "the shed", at: { epoch: 0, by: "", generation: 3 }, parts: [{ key: `boards/${FERN}`, value: { said: words } }], files: [{ path: "rows.jsonl", bytes: btoa(words) }], secrets: [] },
+  home: { record: { id: FERN, name: "Fern" }, from: "the shed", at: { epoch, by: epoch === 0 ? "" : "the loft", generation: 3 }, parts: [{ key: `boards/${FERN}`, value: { said: words } }], files: [{ path: "rows.jsonl", bytes: btoa(words) }], secrets: [] },
   gardens: [{ id: TendyId.spelled("t-moss"), name: "Moss", role: RoleId.spelled("builder"), machine: "the loft" }],
 })
 
@@ -36,7 +36,7 @@ test("a kept copy reads back whole, survives a power cut, and the same revision 
   const world = fakeWorld(FAKE_START)
   const written: string[] = []
   const { copy } = await benchOn(writesCounted(world.files, written))
-  const first = copyAt("r1", "hello")
+  const first = copyAt("r1", "hello", 0)
   const acks = [await copy.keep(first as unknown as Json), await copy.keep(first as unknown as Json)]
   world.files.cut()
   expect([acks, written.length, await copy.read()]).toEqual([["r1", "r1"], 1, first])
@@ -53,17 +53,17 @@ test("a keep cut off by a power cut leaves the copy kept before it whole", async
     },
   }
   const { copy } = await benchOn(files)
-  const first = copyAt("r1", "hello")
+  const first = copyAt("r1", "hello", 0)
   await copy.keep(first as unknown as Json)
   cutting = true
-  const cut = await copy.keep(copyAt("r2", "hello again") as unknown as Json).then(() => "kept", () => "cut")
+  const cut = await copy.keep(copyAt("r2", "hello again", 0) as unknown as Json).then(() => "kept", () => "cut")
   expect([cut, await copy.read()]).toEqual(["cut", first])
 })
 
 test("a kept copy never enters the state document, and the state opens again without it", async () => {
   const world = fakeWorld(FAKE_START)
   const { copy, writer } = await benchOn(world.files)
-  await copy.keep(copyAt("r1", "hello") as unknown as Json)
+  await copy.keep(copyAt("r1", "hello", 0) as unknown as Json)
   const keys = writer.doc().keys()
   await writer.close()
   const again = await openWriter(world.world, STATE, "the copy bench again")
@@ -83,4 +83,13 @@ test("what is set aside stays under the folder for set-aside conversations, what
   await world.files.writePrivate("/loft/tend/conversations/t-fern/rows.jsonl", new TextEncoder().encode("hello"))
   await homeSetAside(writesCounted(world.files, written), "/loft/tend/conversations/t-fern", STATE, { epoch: 1, by: "../../../out", generation: 4 })
   expect([written.length, written.every((path) => path.startsWith(`${STATE}/home-aside/`) && !path.includes(".."))]).toEqual([1, true])
+})
+
+test("a copy from an older claim that arrives after a newer one is not kept over it", async () => {
+  const world = fakeWorld(FAKE_START)
+  const { copy } = await benchOn(world.files)
+  const newer = copyAt("r2", "claimed", 1)
+  await copy.keep(newer as unknown as Json)
+  const answered = await copy.keep(copyAt("r1", "stale", 0) as unknown as Json)
+  expect([answered, await copy.read()]).toEqual(["r2", newer])
 })
