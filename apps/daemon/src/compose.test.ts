@@ -12959,6 +12959,7 @@ echo "OAuth error: Invalid code $code"
 exec sleep 30`)
 
 const OFFERS_NO_PAGE = `#!/bin/sh
+sleep 1
 printf 'Choose a sign-in method:\\n1. A subscription account\\n'
 exec sleep 30
 `
