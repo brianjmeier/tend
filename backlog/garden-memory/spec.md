@@ -124,3 +124,11 @@ store keys.
 | [MEM-06 — The person forgets a memory from the board](issues/06-forget-from-the-board.md) | feature | needs-triage |
 | [MEM-07 — A machine seen by no read](issues/07-a-machine-seen-by-no-read.md) | bug | needs-triage |
 | [MEM-08 — The Lookout, and a reader that checks each finding before it posts](issues/08-the-reader-checks-the-reviewers-findings.md) | feature | in-review |
+| [MEM-09 — The Lookout starts a guardian's Reviewer itself](issues/09-a-toolkit-starts-in-a-garden-that-holds-it.md) | improvement | needs-triage |
+| [MEM-10 — Each part of a toolkit keeps its tools' input types](issues/10-each-part-keeps-its-input-types.md) | bug | needs-triage |
+| [MEM-11 — A toolkit reads its own store on another machine without a public tool](issues/11-a-toolkits-own-far-read.md) | improvement | needs-triage |
+| [MEM-12 — Toolkits read far archived Tendies and the linked machines](issues/12-toolkits-read-far-archives-and-machines.md) | improvement | needs-triage |
+| [MEM-13 — Core reads what any hosted Tendy's worktree changed](issues/13-core-reads-a-tendys-changed-paths.md) | improvement | needs-triage |
+| [MEM-14 — review.post takes its findings as fields](issues/14-review-post-takes-findings.md) | improvement | needs-triage |
+| [MEM-15 — One reader loop for findings, whoever left them](issues/15-one-reader-loop.md) | improvement | needs-triage |
+| [MEM-16 — Memory's reads for code and boards are cheap](issues/16-memory-reads-once-per-tick.md) | improvement | needs-triage |
