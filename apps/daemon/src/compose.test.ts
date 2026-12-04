@@ -10766,6 +10766,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const OWED_LOOK_MS = 120_000
   const OWES = `Your pull request ${PR_LINK} at ${PR_HEAD.slice(0, 7)} owes:`
+  const FIXER_TOLD = "fixer.told"
   const CI_FAILS = `${OWES}\n- fix, owed to CI: CI fails at the head`
   const THREAD_WAITS = `${OWES}\n- answer, owed to @ana: @ana's thread is unresolved`
 
@@ -10883,12 +10884,12 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([left.kind, woken.length, later.length, letters.length, letters[0]?.includes(THREAD_WAITS)]).toEqual(["done", 1, 1, 1, true])
   })
 
-  test("the debts told are not told again after the daemon restarts", async () => {
+  test("a debt the Fixer was told, once its telling is kept, is not told again after the daemon restarts", async () => {
     const first = await fixing()
     await act(first, AS_FIXER, "pr.take", TAKEN)
     first.github.shown = shownPull("FAILURE", [APPROVAL], [])
     const told = await stepped(first.clock, async () => owedLetters(first), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    await stepped(first.clock, async () => (await linesOf(first)).find((one) => one.id === first.fixer)?.state.kind, (kind) => kind === "idle", 2 * OWED_LOOK_MS / STEP_MS)
+    const kept = await stepped(first.clock, async () => (await partsOf(first)).some((part) => part.endsWith(`/${partKey([FIXER_TOLD])}`)), (seen) => seen, 2 * OWED_LOOK_MS / STEP_MS)
     await first.stop()
     const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github, NONE)
     const askedBefore = first.github.asked.length
@@ -10897,7 +10898,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const retold = owedLetters(second)
     const letters = await lettersTo(second, first.fixer, OWES)
     await second.stop()
-    expect([told.length, looked >= 2, retold, letters.length]).toEqual([1, true, [], 1])
+    expect([told.length, kept, looked >= 2, retold, letters.length]).toEqual([1, true, true, [], 1])
   })
 
   const STAYS = `Your pull request ${PR_LINK} stays a draft: `
