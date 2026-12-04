@@ -411,6 +411,16 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
     expect(chose).toEqual([picked("spare", null, null)])
   })
 
+  test("following the fallbacks, the one tick is on following them: no account, program or model the Tendy is not running on is ticked", () => {
+    const { dialog } = shown(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents"), LadderName.spelled("solo")] }), { kind: "garden" }, "each")
+    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent)).toEqual(["Follow the garden's fallbacks"])
+  })
+
+  test("a pick on an account ticks one row, the level picked, and nothing else", () => {
+    const { dialog } = shown(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "each")
+    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent)).toEqual(["high"])
+  })
+
   test("a pick on an account names it after the program; on the machine's own sign-in it names none", () => {
     const words = [onAccount("work-pi", { kind: "tag", name: "team" }, "opus-x", "high"), picked("work-pi", "opus-x", "high")].map((one) => (one.kind === "picked" ? pickedWords(one.picked, ACCOUNTED.entries) : ""))
     expect(words).toEqual(["work-pi · key tag team · Opus X · high", "work-pi · Opus X · high"])
