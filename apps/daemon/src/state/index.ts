@@ -238,13 +238,17 @@ const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Boote
 
 const holdsKeptCopy = async (files: Files, dir: string): Promise<boolean> => (await files.list(dir)).some((path) => path.slice(dir.length + 1).startsWith(BEFORE_SLOT))
 
+const holdsParts = async (files: Files, dir: string): Promise<boolean> => (await files.kind(`${dir}/parts`)).kind === "folder" && (await files.list(`${dir}/parts`)).length > 0
+
+const heldStateBefore = async (files: Files, dir: string): Promise<boolean> => (await holdsKeptCopy(files, dir)) || (await holdsParts(files, dir))
+
 const lostOf = async (world: Place, dir: string, found: Extract<Found, { readonly kind: "found" }>): Promise<Lost | null> => {
   if (found.unreadable.length > 0) {
     const folder = await asideFolder(world.files, dir, world.clock.now())
     for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
     return { kind: "unreadable", folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)) }
   }
-  if (found.booted === null && (await holdsKeptCopy(world.files, dir))) return { kind: "missing", folder: dir }
+  if (found.booted === null && (await heldStateBefore(world.files, dir))) return { kind: "missing", folder: dir }
   return null
 }
 
