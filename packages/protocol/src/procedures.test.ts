@@ -473,6 +473,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "gate.judge": CALLER,
   "tools.published": DAEMON,
   "daemon.report": machine("mac"),
+  "worktrees.giveUp": machine("mac"),
   "mail.deliver": tendy("t-quiet-heron"),
   "waiting.drop": DAEMON,
   "terminals.open": tendy("t-builder-1"),

@@ -519,6 +519,10 @@
   "daemon.report": {
     "machine": "mac"
   },
+  "worktrees.giveUp": {
+    "machine": "mac",
+    "owner": "t-moss"
+  },
   "mail.deliver": {
     "to": "t-quiet-heron",
     "from": "soft Moss",

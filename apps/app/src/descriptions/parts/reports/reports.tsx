@@ -1,5 +1,6 @@
 import { useState } from "react"
 
+import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { Reports } from "../../../../../../packages/kit/src/parts/reports/reports"
 import { machineWords } from "../../../../../../packages/view/src/machines"
 import { cx, Icon } from "../../../kit/icons"
@@ -11,7 +12,26 @@ import { drawn, PageHead } from "../drawing"
 import { healthView, NOTHING_WRONG, type HealthBody, type MachineHealth } from "./health"
 import { useHealth } from "./use-health"
 
-function Body({ body }: { readonly body: HealthBody }) {
+function GiveUp({ machine, owner, again }: { readonly machine: string; readonly owner: TendyId; readonly again: () => void }) {
+  const ask = usePresses().ask
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const press = () => void ask({ kind: "giveUpWorktree", machine, owner }).then((answer) => (answer.kind === "done" ? again() : setRefusal(answer.why)))
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <button type="button" className={pressClass("quiet")} onClick={press}>
+        <Icon name="trash" size={14} />
+        Give up
+      </button>
+      {refusal === null ? null : (
+        <span role="alert" className="text-meta text-red">
+          Not given up: {refusal}.
+        </span>
+      )}
+    </span>
+  )
+}
+
+function Body({ body, machine, again }: { readonly body: HealthBody; readonly machine: string; readonly again: () => void }) {
   if (body.kind === "reading") return <p className="m-0 text-ui text-muted">Reading its report…</p>
   if (body.kind === "out")
     return (
@@ -58,6 +78,7 @@ function Body({ body }: { readonly body: HealthBody }) {
                 <span className="text-meta text-muted">
                   {line.about}, {line.times}, {line.when}
                 </span>
+                {line.giveUp === null ? null : <GiveUp machine={machine} owner={line.giveUp} again={again} />}
               </li>
             ))}
           </ul>
@@ -67,7 +88,7 @@ function Body({ body }: { readonly body: HealthBody }) {
   )
 }
 
-function Machine({ machine }: { readonly machine: MachineHealth }) {
+function Machine({ machine, again }: { readonly machine: MachineHealth; readonly again: () => void }) {
   return (
     <section aria-label={machine.name} data-health-machine={machine.machine} className="flex flex-col gap-3 rounded-pane border border-line bg-surface p-4">
       <h2 className="m-0 flex items-center gap-2 text-ui font-semibold text-ink">
@@ -75,7 +96,7 @@ function Machine({ machine }: { readonly machine: MachineHealth }) {
         {machine.name}
         {machine.here ? <span className="text-meta font-normal text-muted">this machine</span> : null}
       </h2>
-      <Body body={machine.body} />
+      <Body body={machine.body} machine={machine.machine} again={again} />
     </section>
   )
 }
@@ -84,12 +105,13 @@ function Shown({ title }: { readonly title: string }) {
   const live = useLive()
   const { viewer } = useWindowPorts()
   const [round, setRound] = useState(0)
+  const again = () => setRound((was) => was + 1)
   const reads = useHealth(usePresses().ask, live.data.machines, round)
   const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineWords(machine), live.now, viewer)
   return (
     <div className="flex min-h-0 flex-col">
       <PageHead title={title} sub={shown.length === 1 ? "1 machine" : `${shown.length} machines`}>
-        <button type="button" className={pressClass("quiet")} onClick={() => setRound((was) => was + 1)}>
+        <button type="button" className={pressClass("quiet")} onClick={again}>
           <Icon name="retry" size={14} />
           Read again
         </button>
@@ -100,7 +122,7 @@ function Shown({ title }: { readonly title: string }) {
         ) : (
           <div className="flex w-full max-w-[720px] flex-col gap-4">
             {shown.map((machine) => (
-              <Machine key={machine.machine} machine={machine} />
+              <Machine key={machine.machine} machine={machine} again={again} />
             ))}
           </div>
         )}

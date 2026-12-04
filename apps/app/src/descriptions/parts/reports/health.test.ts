@@ -7,7 +7,7 @@ const NOW = Date.parse("2026-11-19T15:00:00.000Z")
 const BERLIN = { timeZone: "Europe/Berlin", locale: "en-GB" }
 const named = (machine: string): string => (machine === "local" ? "the machine you sit at" : machine)
 
-const group = (words: string, subject: string, count: number, firstSeen: string, lastSeen: string): ReportedGroup => ({ kind: "error", reason: "failed", subject, words, count, firstSeen, lastSeen })
+const group = (words: string, subject: string, count: number, firstSeen: string, lastSeen: string): ReportedGroup => ({ kind: "error", reason: "failed", subject, words, count, firstSeen, lastSeen, giveUp: null })
 
 const report = (groups: readonly ReportedGroup[]): DaemonReport => ({
   build: BuildId.spelled("tend-2026.11.19-a1"),
@@ -19,7 +19,7 @@ const report = (groups: readonly ReportedGroup[]): DaemonReport => ({
   groups,
 })
 
-const STARTED: ReportedGroup = { kind: "start", reason: "started", subject: "the daemon", words: "started in 16 ms", count: 1, firstSeen: "2026-11-19T08:30:00.000Z", lastSeen: "2026-11-19T08:30:00.000Z" }
+const STARTED: ReportedGroup = { kind: "start", reason: "started", subject: "the daemon", words: "started in 16 ms", count: 1, firstSeen: "2026-11-19T08:30:00.000Z", lastSeen: "2026-11-19T08:30:00.000Z", giveUp: null }
 
 const HERE: MachineEntry = { kind: "here", machine: "local" }
 const DEVBOX: MachineEntry = { kind: "connected", machine: "devbox", listed: true }

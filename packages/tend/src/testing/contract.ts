@@ -4624,7 +4624,7 @@ export const troubles = (make: MakeTroublesBench): void => {
       },
       [],
     )
-    const DISK: ReportedGroup = { kind: "error", reason: "failed", subject: "the shelf crashed", words: "the shelf crashed: the disk is full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:05:00.000Z" }
+    const DISK: ReportedGroup = { kind: "error", reason: "failed", subject: "the shelf crashed", words: "the shelf crashed: the disk is full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:05:00.000Z", giveUp: null }
 
     test("a toolkit's tool reads the troubles Health holds on its machine, and a Tendy's own read is refused in words", async () => {
       const b = await make([watch], [plain("worker", ["watch.troubles"])])

@@ -38,7 +38,7 @@ const reportOf = (startedAt: string, groups: DaemonReport["groups"]): DaemonRepo
   groups,
 })
 
-const TROUBLE: DaemonReport["groups"] = [{ kind: "error", reason: "failed", subject: "carrying mail", words: "carrying mail: the link to devbox is down", count: 2, firstSeen: "2026-11-11T10:40:00.000Z", lastSeen: "2026-11-11T11:20:00.000Z" }]
+const TROUBLE: DaemonReport["groups"] = [{ kind: "error", reason: "failed", subject: "carrying mail", words: "carrying mail: the link to devbox is down", count: 2, firstSeen: "2026-11-11T10:40:00.000Z", lastSeen: "2026-11-11T11:20:00.000Z", giveUp: null }]
 
 const DEVBOX_DOWN = "the link to devbox is down, so daemon.report got no answer"
 

@@ -269,7 +269,7 @@ describe("a start while this machine has never heard Home's settings", () => {
 
 describe("Health's troubles", () => {
   test("a toolkit's hand reads Health's troubles on this machine, while a Tendy's own hand is refused in words", async () => {
-    const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "shelf.put crashed", words: "shelf.put crashed: disk full", count: 1, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:00:00.000Z" }
+    const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "shelf.put crashed", words: "shelf.put crashed: disk full", count: 1, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:00:00.000Z", giveUp: null }
     const { runner } = await composed("yolo", [], [GROUP], asOpened)
     const asToolkit = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"), { kind: "caller" })).tend.troubles()
     const asTendy = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend.troubles()

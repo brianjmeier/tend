@@ -33,11 +33,11 @@ export const stepsOf = (phase: Diagnostics["phase"]): Steps => {
 export const isStartPhase = (name: string): name is StartPhase => (START_PHASES as readonly string[]).includes(name)
 
 export const reportedGroupsOf = (groups: readonly LogGroup[]): readonly ReportedGroup[] =>
-  groups.map((group) => ({ kind: group.kind, reason: group.reason, subject: group.subject, words: group.words, count: group.count, firstSeen: stampOf(group.firstSeen), lastSeen: stampOf(group.lastSeen) }))
+  groups.map((group) => ({ kind: group.kind, reason: group.reason, subject: group.subject, words: group.words, count: group.count, firstSeen: stampOf(group.firstSeen), lastSeen: stampOf(group.lastSeen), giveUp: null }))
 
-export const reportOf = (buildId: BuildId, startedAt: At, phases: readonly Stamp[], diagnostics: Pick<Diagnostics, "groups">): DaemonReport => ({
+export const reportOf = (buildId: BuildId, startedAt: At, phases: readonly Stamp[], groups: readonly ReportedGroup[]): DaemonReport => ({
   build: buildId,
   startedAt,
   phases: phases.map((stamp) => ({ name: stamp.name, ms: Math.round(stamp.ms) })),
-  groups: reportedGroupsOf(diagnostics.groups()),
+  groups,
 })

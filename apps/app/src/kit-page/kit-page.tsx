@@ -131,7 +131,7 @@ const KIT_REPORT: DaemonReport = {
     { name: "the folder", ms: 3 },
     { name: "the socket", ms: 9 },
   ],
-  groups: [{ kind: "error", reason: "failed", subject: "carrying mail", words: "carrying mail: the link to devbox is down", count: 2, firstSeen: "2026-11-11T10:40:00.000Z", lastSeen: "2026-11-11T11:20:00.000Z" }],
+  groups: [{ kind: "error", reason: "failed", subject: "carrying mail", words: "carrying mail: the link to devbox is down", count: 2, firstSeen: "2026-11-11T10:40:00.000Z", lastSeen: "2026-11-11T11:20:00.000Z", giveUp: null }],
 }
 
 const kitAnswers = (did: (words: string) => void): Answering => ({
@@ -148,6 +148,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   sayTo: async ({ words }) => (did(`say to a Tendy: ${words}`), { kind: "sent" }),
   readLinks: async () => ({ kind: "read", links: [] }),
   readReport: async () => ({ kind: "read", report: KIT_REPORT }),
+  giveUpWorktree: async ({ owner }) => (did(`give up the worktree of ${owner}`), { kind: "done" }),
   readArchive: async () => ({ kind: "read", lines: archivedFixture() }),
   restoreTendy: async ({ tendy }) => (did(`restore ${tendy}`), { kind: "done" }),
   forgetTendy: async ({ tendy }) => (did(`delete ${tendy} forever`), { kind: "done" }),

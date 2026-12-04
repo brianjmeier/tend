@@ -36,6 +36,7 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
   sayTo: (question) => (seen.push(question), answering.sayTo(question)),
   readLinks: (question) => (seen.push(question), answering.readLinks(question)),
   readReport: (question) => (seen.push(question), answering.readReport(question)),
+  giveUpWorktree: (question) => (seen.push(question), answering.giveUpWorktree(question)),
   readArchive: (question) => (seen.push(question), answering.readArchive(question)),
   restoreTendy: (question) => (seen.push(question), answering.restoreTendy(question)),
   forgetTendy: (question) => (seen.push(question), answering.forgetTendy(question)),

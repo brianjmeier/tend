@@ -34,6 +34,7 @@ export type Answers = {
   readonly sayTo: SayAnswer
   readonly readLinks: LinksAnswer
   readonly readReport: ReportAnswer
+  readonly giveUpWorktree: ArchivedAnswer
   readonly readArchive: ArchiveAnswer
   readonly restoreTendy: ArchivedAnswer
   readonly forgetTendy: ArchivedAnswer
@@ -53,6 +54,7 @@ type Asks = {
   readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
   readonly readLinks: Record<never, never>
   readonly readReport: { readonly machine: string }
+  readonly giveUpWorktree: { readonly machine: string; readonly owner: TendyId }
   readonly readArchive: Record<never, never>
   readonly restoreTendy: { readonly tendy: TendyId }
   readonly forgetTendy: { readonly tendy: TendyId }

@@ -99,7 +99,8 @@ import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
-import { faultWords, sweepEvery, worktrees } from "./worktrees/index"
+import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
+import { givenAnswer, strayGroups, worktreesToolkit } from "./worktrees/give-up"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { loginShell } from "./terminals/login-shell"
@@ -309,7 +310,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -493,7 +494,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const roster: Tendies = { ...opening.tendies, roster: () => diagnostics.held("the roster", opening.tendies.roster) }
   await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
-  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, roster.fate, world.clock, report, diagnostics.log, signal))
+  const unowned = strays(trees, roster.fate, world.clock)
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, roster.fate, world.clock, report, diagnostics.log, unowned.found, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
@@ -691,10 +693,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
     owing: owed,
-    troubles: () => reportedGroupsOf(healthGroups()),
+    troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
   })
   const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
+  const troubleGroups = () => [...reportedGroupsOf(healthGroups()), ...strayGroups(unowned.shown())]
   calls = running
   const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
@@ -998,7 +1001,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.links", "app", async () => machines.links()),
       procedure("machines.held", "app", (_input, _as, signal) => machinesListed(signal)),
       procedure("machines.repositories", "app", () => withHeld((held) => done("held", held))),
-      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: healthGroups })),
+      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), troubleGroups())),
+      procedure("worktrees.giveUp", "app", async (input) => givenAnswer(await unowned.giveUp(input.owner, null))),
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine))),
       reading("machines.signIn.complete", "app", async (input) => answeredRead(await machineSigning.complete(input.key, input.code))),

@@ -1,4 +1,4 @@
-import { machineStartWords, type BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../../../packages/protocol/src/index"
+import { machineStartWords, type BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { buildWords } from "../../../../../../packages/view/src/machines"
 import { stoppedWords } from "../../../reach/away"
 import type { ReportAnswer } from "../../acts"
@@ -8,7 +8,7 @@ export type Reading = { readonly kind: "reading" } | ReportAnswer
 
 export type PhaseLine = { readonly name: string; readonly took: string }
 
-export type TroubleLine = { readonly key: string; readonly words: string; readonly about: string; readonly times: string; readonly when: string }
+export type TroubleLine = { readonly key: string; readonly words: string; readonly about: string; readonly times: string; readonly when: string; readonly giveUp: TendyId | null }
 
 export type HealthBody =
   | { readonly kind: "reading" }
@@ -50,6 +50,7 @@ const troubleOf = (groups: readonly ReportedGroup[], now: number, viewer: Viewer
       about: `About ${group.subject}`,
       times: timesWords(group.count),
       when: group.count === 1 ? `at ${at(group.lastSeen)}` : `first at ${at(group.firstSeen)}, last at ${at(group.lastSeen)}`,
+      giveUp: group.giveUp === null ? null : group.giveUp.owner,
     }))
 }
 

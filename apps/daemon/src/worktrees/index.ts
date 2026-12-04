@@ -1,6 +1,6 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { signedOutWords, type BranchFrom, type Remote, type Repo, type RepoFault, type Worktree } from "../../../../packages/repo/src/index"
-import { parseRefName, sleep, thrownWords, type Branch, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
+import { parseRefName, sleep, thrownWords, type Branch, type Clock, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import type { Report } from "../scope/task"
 
@@ -250,7 +250,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   return { checkout, release, archive, giveUp, held, sweep, read, unread, readers }
 }
 
-export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], signal: AbortSignal): Promise<void> => {
+export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], found: Strays["found"], signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
     const answer = await kept.sweep(fate, signal).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind !== "swept") report("sweeping worktrees", new Error(faultWords(answer)))
@@ -258,12 +258,69 @@ export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: T
     for (const one of swept) {
       const given = givenOf(one.given)
       if (given.kind === "kept") report(`the worktree ${one.at} of ${one.owner} was kept`, new Error(given.why))
-      if (given.kind === "removed") log({ kind: "worktree", reason: "removed", subject: one.at, words: `Removed the worktree ${one.at} of ${one.owner}, a Tendy that has ended.` })
-      if (given.kind === "archived") log({ kind: "worktree", reason: "archived", subject: one.at, words: `Archived the commits of the worktree ${one.at} of ${one.owner}, a Tendy that has ended, to ${given.ref}, and removed it.` })
+      if (given.kind === "removed") log({ kind: "worktree", reason: "removed", subject: one.at, words: `${one.at} removed, its Tendy ended` })
+      if (given.kind === "archived") log({ kind: "worktree", reason: "archived", subject: one.at, words: `${one.at} archived to ${given.ref} and removed, its Tendy ended` })
     }
-    for (const one of answer.kind === "swept" ? answer.strangers : []) {
-      report(`the worktree ${one.at} of ${one.owner} was kept`, new Error(`the roster does not know ${one.owner}, and no record says it ended`))
-    }
+    if (answer.kind === "swept") found(answer.strangers)
     await sleep(clock, SWEEP_EVERY_MS, signal).catch(() => undefined)
+  }
+}
+
+export type Stray = Stranger & { readonly since: number }
+
+export type StrayGiven =
+  | { readonly kind: "removed"; readonly at: string }
+  | { readonly kind: "unpushed"; readonly at: string; readonly commits: number }
+  | { readonly kind: "dirty"; readonly at: string }
+  | { readonly kind: "known"; readonly owner: TendyId }
+  | { readonly kind: "none"; readonly owner: TendyId }
+  | { readonly kind: "failed"; readonly owner: TendyId; readonly why: string }
+
+export type Strays = {
+  found(strangers: readonly Stranger[]): void
+  shown(): readonly Stray[]
+  giveUp(owner: TendyId, signal: AbortSignal | null): Promise<StrayGiven>
+}
+
+export const strays = (kept: Pick<Worktrees, "held" | "readers" | "release" | "unread">, fate: (owner: TendyId) => Fate, clock: Pick<Clock, "now">): Strays => {
+  let seen = new Map<string, Stray>()
+
+  const removed = (at: string): StrayGiven => {
+    seen.delete(at)
+    return { kind: "removed", at }
+  }
+
+  const released = async (owner: TendyId, worktree: Worktree, signal: AbortSignal | null): Promise<StrayGiven> => {
+    const answer = await kept.release(worktree, signal)
+    if (answer.kind === "unpushed") return { kind: "unpushed", at: worktree.at, commits: answer.commits.length }
+    if (answer.kind === "dirty") return { kind: "dirty", at: worktree.at }
+    if (answer.kind === "removed" || answer.kind === "missing") return removed(worktree.at)
+    return { kind: "failed", owner, why: faultWords(answer) }
+  }
+
+  const unread = async (owner: TendyId, at: string): Promise<StrayGiven> => {
+    const answer = await kept.unread(owner)
+    return answer.kind === "failed" ? { kind: "failed", owner, why: answer.why } : removed(at)
+  }
+
+  const giving = async (owner: TendyId, signal: AbortSignal | null): Promise<StrayGiven> => {
+    if (fate(owner) !== "unknown") return { kind: "known", owner }
+    const held = await kept.held()
+    if (held.kind !== "held") return { kind: "failed", owner, why: faultWords(held) }
+    const tree = held.held.find((one) => one.owner === owner)
+    if (tree !== undefined) return released(owner, tree.worktree, signal)
+    const reading = await kept.readers()
+    if (reading.kind !== "readers") return { kind: "failed", owner, why: faultWords(reading) }
+    const reader = reading.readers.find((one) => one.owner === owner)
+    return reader === undefined ? { kind: "none", owner } : unread(owner, reader.at)
+  }
+
+  return {
+    found: (strangers) => {
+      const now = clock.now()
+      seen = new Map(strangers.map((one) => [one.at, seen.get(one.at) ?? { ...one, since: now }]))
+    },
+    shown: () => [...seen.values()],
+    giveUp: (owner, signal) => giving(owner, signal).catch((error: unknown) => ({ kind: "failed", owner, why: thrownWords(error) })),
   }
 }

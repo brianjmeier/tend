@@ -1197,6 +1197,12 @@
     ],
     "groups": []
   },
+  "worktrees.giveUp": {
+    "kind": "done",
+    "done": {
+      "removed": "/work/tendies/t-moss"
+    }
+  },
   "mail.deliver": {
     "kind": "done",
     "done": {

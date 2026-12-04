@@ -1,5 +1,5 @@
-import { at, list, struct, text, whole, words, type At } from "./decode"
-import { idKind, type Id } from "./ids"
+import { at, list, nullable, struct, text, whole, words, type At } from "./decode"
+import { idKind, TendyId, type Id } from "./ids"
 
 export type BuildId = Id<"BuildId">
 
@@ -71,6 +71,7 @@ export type ReportedGroup = {
   readonly count: number
   readonly firstSeen: At
   readonly lastSeen: At
+  readonly giveUp: { readonly owner: TendyId } | null
 }
 
 export type DaemonReport = { readonly build: BuildId; readonly startedAt: At; readonly phases: readonly PhaseLength[]; readonly groups: readonly ReportedGroup[] }
@@ -79,9 +80,16 @@ export const daemonReport = struct<DaemonReport>({
   build: BuildId,
   startedAt: at,
   phases: list(struct<PhaseLength>({ name: text, ms: whole })),
-  groups: list(struct<ReportedGroup>({ kind: text, reason: text, subject: text, words: text, count: whole, firstSeen: at, lastSeen: at })),
+  groups: list(struct<ReportedGroup>({ kind: text, reason: text, subject: text, words: text, count: whole, firstSeen: at, lastSeen: at, giveUp: nullable(struct<{ readonly owner: TendyId }>({ owner: TendyId })) })),
 })
 
 export type ReportAsked = { readonly machine: string }
 
 export const reportAsked = struct<ReportAsked>({ machine: text })
+
+export type WorktreeGiveUp = { readonly machine: string; readonly owner: TendyId }
+
+export const worktreeGiveUp = struct<WorktreeGiveUp>({ machine: text, owner: TendyId })
+
+export const GIVE_UP_SAYS =
+  "Gives up a worktree no Tendy owns, named by the machine it is on and the owner its trouble's giveUp names: removes it. Refused when it holds commits no remote branch has, changes not committed, or a Tendy the roster knows. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it."

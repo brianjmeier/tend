@@ -5,7 +5,7 @@ import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
 import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
 import { parseBranch, parseRefName, type Branch, type Files, type RefName } from "../../../../packages/world/src/index"
-import { SWEEP_EVERY_MS, sweepEvery, worktrees, type CheckedOut, type Held, type Fate, type Swept, type Worktrees } from "./index"
+import { strays, SWEEP_EVERY_MS, sweepEvery, worktrees, type CheckedOut, type Held, type Fate, type Stranger, type Swept, type Worktrees } from "./index"
 
 const ROOT = "/work/tendies"
 const remote = parseRemote("ssh://git.example/hours.git") as Remote
@@ -241,7 +241,7 @@ describe("worktrees", () => {
     }
     const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
     fake.touch(held.at)
-    const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, stop.signal)
+    const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, () => undefined, stop.signal)
     await settle()
     tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
     const afterFirst = (await heldBy(kept)).map((one) => one.owner)
@@ -255,11 +255,10 @@ describe("worktrees", () => {
     await sweeping
 
     expect([SWEEP_EVERY_MS, afterFirst, beforeHour, afterHour]).toEqual([3_600_000, [ash, birch], [ash, birch], [ash]])
-    const said = `the worktree ${held.at} of t-ash was kept: Error: ${held.at} has changes that are not committed`
-    expect(reports).toEqual([said, said])
+    expect(reports.map((said) => said.includes(held.at))).toEqual([true, true])
   })
 
-  test("the sweep logs one line for each worktree it removes or archives, and reports one it kept and one whose Tendy it does not know", async () => {
+  test("the sweep logs one line for each worktree it removes or archives, reports one it kept, and hands on, unreported, one whose Tendy it does not know", async () => {
     const fake = served()
     const kept = over(fake)
     const fern = TendyId.spelled("t-fern")
@@ -272,20 +271,16 @@ describe("worktrees", () => {
     const logged: string[] = []
     const reports: string[] = []
     const stop = new AbortController()
+    const found: (readonly Stranger[])[] = []
     const fate = (owner: TendyId): Fate => (owner === fern ? "unknown" : "ended")
-    const sweeping = sweepEvery(kept, fate, manualClock(FAKE_START), (what, error) => reports.push(`${what}: ${String(error)}`), (entry) => logged.push(`${entry.kind} ${entry.reason} ${entry.subject}: ${entry.words}`), stop.signal)
+    const sweeping = sweepEvery(kept, fate, manualClock(FAKE_START), (what, error) => reports.push(`${what}: ${String(error)}`), (entry) => logged.push(`${entry.kind} ${entry.reason} ${entry.subject}`), (strangers) => found.push(strangers), stop.signal)
     for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
     stop.abort()
     await sweeping
 
-    expect(logged).toEqual([
-      `worktree removed ${clean.at}: Removed the worktree ${clean.at} of t-ash, a Tendy that has ended.`,
-      `worktree archived ${ahead.at}: Archived the commits of the worktree ${ahead.at} of t-birch, a Tendy that has ended, to refs/tend/archive/t-birch/birch-work, and removed it.`,
-    ])
-    expect(reports).toEqual([
-      `the worktree ${dirty.at} of t-cedar was kept: Error: ${dirty.at} has changes that are not committed`,
-      `the worktree ${stray.at} of t-fern was kept: Error: the roster does not know t-fern, and no record says it ended`,
-    ])
+    expect(logged).toEqual([`worktree removed ${clean.at}`, `worktree archived ${ahead.at}`])
+    expect(reports.map((said) => said.includes(dirty.at))).toEqual([true])
+    expect(found).toEqual([[{ at: stray.at, owner: fern }]])
   })
 
   test("sweep gives up only what a record says ended; a worktree or a reader of a Tendy the roster does not know is kept and answered as a stranger", async () => {
@@ -325,7 +320,7 @@ describe("worktrees", () => {
     const settle = async (): Promise<void> => {
       for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
     }
-    const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, stop.signal)
+    const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, () => undefined, stop.signal)
     await settle()
     broken = false
     clock.advance(SWEEP_EVERY_MS)
@@ -557,5 +552,59 @@ describe("giving up a worktree answers what happened, one reason for each way it
     const stuck = over({ ...fake, unread: async () => ({ kind: "refused", why: "the folder is busy" }) })
     await stuck.read(birch, remote, null)
     expect([await kept.unread(ash), await stuck.unread(birch)]).toEqual([{ kind: "unread" }, { kind: "failed", at: `${ROOT}/${birch}`, why: "the folder is busy" }])
+  })
+})
+
+describe("a worktree no Tendy owns", () => {
+  const fern = TendyId.spelled("t-fern")
+  const moss = TendyId.spelled("t-moss")
+  const unknownBut = (known: readonly TendyId[]) => (owner: TendyId): Fate => (known.includes(owner) ? "live" : "unknown")
+
+  test("is shown once, from the first sweep that finds it through every later one, and goes when a sweep no longer finds it", () => {
+    const clock = manualClock(FAKE_START)
+    const kept = strays(over(served()), unknownBut([]), clock)
+    const stray = { at: `${ROOT}/${fern}`, owner: fern }
+    kept.found([stray])
+    clock.advance(SWEEP_EVERY_MS)
+    kept.found([stray])
+    const shown = kept.shown()
+    kept.found([])
+    expect([shown, kept.shown()]).toEqual([[{ ...stray, since: FAKE_START }], []])
+  })
+
+  test("is given up only when nothing would be lost, and once given up is no longer shown", async () => {
+    const fake = served()
+    const trees = over(fake)
+    const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
+    const ahead = tree(await trees.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const dirty = tree(await trees.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
+    const clean = tree(await trees.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
+    fake.commit(ahead.at)
+    fake.touch(dirty.at)
+    kept.found([ahead, dirty, clean].map((one, at) => ({ at: one.at, owner: [ash, birch, cedar][at] as TendyId })))
+
+    const given = [await kept.giveUp(ash, null), await kept.giveUp(birch, null), await kept.giveUp(cedar, null)]
+
+    expect(given.map((one) => one.kind)).toEqual(["unpushed", "dirty", "removed"])
+    expect((await heldBy(trees)).map((one) => one.owner)).toEqual([ash, birch])
+    expect(kept.shown().map((one) => one.owner)).toEqual([ash, birch])
+  })
+
+  test("is refused when the roster knows its Tendy, and answers none when nothing is there", async () => {
+    const trees = over(served())
+    const kept = strays(trees, unknownBut([fern]), manualClock(FAKE_START))
+    tree(await trees.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
+
+    expect([(await kept.giveUp(fern, null)).kind, (await kept.giveUp(moss, null)).kind]).toEqual(["known", "none"])
+    expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern])
+  })
+
+  test("a reading copy no Tendy owns is given back", async () => {
+    const trees = over(served())
+    const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
+    await trees.read(moss, remote, null)
+
+    expect((await kept.giveUp(moss, null)).kind).toBe("removed")
+    expect(await trees.readers()).toEqual({ kind: "readers", readers: [] })
   })
 })

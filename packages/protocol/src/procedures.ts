@@ -10,7 +10,7 @@ import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { gardenPress } from "./described"
 import { SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
-import { daemonReport, reportAsked } from "./health"
+import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
 import { landing } from "./landing"
 import { againAnswer, boardAgain } from "./readings"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
@@ -482,6 +482,7 @@ export const PROCEDURES = {
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
   "tools.published": procedure(noInput, list(published), daemon, unkept),
   "daemon.report": procedure(reportAsked, daemonReport, itsMachine, unkept),
+  "worktrees.giveUp": withTool(worktreeGiveUp, answer, itsMachine, unkept, { calls: ["worktrees.giveUp"], says: GIVE_UP_SAYS, onlyReads: false }),
   "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), "kept"),
   "waiting.drop": procedure(waitingOf, answer, daemon, unkept),
   "terminals.open": procedure(terminalOpening, terminalOpened, itsTendy, unkept),

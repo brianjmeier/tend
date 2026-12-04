@@ -8,6 +8,8 @@ import { asked, FAILED } from "./asked"
 import { outcomeOf } from "./outcome"
 import { DELETE_REFUSED, noticeOr, READ_FAILED, RESTORE_REFUSED } from "./archive/restore"
 
+const GIVE_UP_REFUSED = "Tend could not give up this worktree."
+
 const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
 
 const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
@@ -100,4 +102,5 @@ export const answersOn = (call: Call): Answering => ({
   forgetTendy: ({ tendy }) => call("tendies.forget", { tendy }).then((called) => archivedAnswerOf(called, DELETE_REFUSED)),
   readAgain: ({ on, source }) => asked(() => call("boards.again", { board: on.board, source }), againOf, (why) => ({ kind: "refused", words: `Again failed before the daemon answered: ${why}` })),
   readReport: ({ machine }) => asked(() => call("daemon.report", { machine }), reportAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
+  giveUpWorktree: ({ machine, owner }) => call("worktrees.giveUp", { machine, owner }).then((called) => archivedAnswerOf(called, GIVE_UP_REFUSED)),
 })
