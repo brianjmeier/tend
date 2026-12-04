@@ -95,7 +95,7 @@ const FOLDERS: FoldersOn = {
 }
 
 const ROUTES: RoutesOffered = {
-  picks: { kind: "read", pickable: { entries: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")] } },
+  picks: { kind: "read", pickable: { entries: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")], maps: [] } },
   ladders: "each",
   host: { recents: { read: async () => [], note: () => {} } },
   onSettings: () => {},

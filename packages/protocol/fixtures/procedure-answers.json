@@ -894,6 +894,26 @@
     ],
     "ladders": [
       "second"
+    ],
+    "maps": [
+      {
+        "name": "second",
+        "cards": [
+          {
+            "program": "pi",
+            "credential": {
+              "kind": "tag",
+              "name": "team"
+            }
+          },
+          {
+            "program": "claude-code",
+            "credential": {
+              "kind": "own"
+            }
+          }
+        ]
+      }
     ]
   },
   "models.startsOn": {

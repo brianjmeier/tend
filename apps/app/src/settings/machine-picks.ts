@@ -35,5 +35,5 @@ export const useMachineReads = <T>(read: (machine: string) => Promise<T>, machin
 export const allPicks = (held: MachinePicks): Picks => {
   const read = [...held.values()].flatMap((picks): readonly PickEntry[] => (picks.kind === "read" ? picks.pickable.entries : []))
   if (read.length === 0 && [...held.values()].every((picks) => picks.kind !== "read")) return { kind: "reading" }
-  return { kind: "read", pickable: { entries: read, ladders: [] } }
+  return { kind: "read", pickable: { entries: read, ladders: [], maps: [] } }
 }

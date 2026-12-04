@@ -167,6 +167,8 @@ const walkedFrom = <L extends { readonly from: CardId; readonly to: CardId }>(st
 const inMapOrder = <L extends { readonly from: CardId; readonly to: CardId }>(map: { readonly start: CardId | null; readonly lines: readonly L[]; readonly cards: readonly { readonly id: CardId }[] }): readonly CardId[] =>
   [...walkedFrom(map.start, map.lines), ...map.cards.map((card) => card.id)].filter((id, at, all) => all.indexOf(id) === at)
 
+export const cardsInOrder = (map: AccountsMap): readonly AccountCard[] => inMapOrder(map).flatMap((id) => map.cards.filter((card) => card.id === id))
+
 const onTheWay = <L extends { readonly from: CardId; readonly to: CardId }>(start: CardId | null, lines: readonly L[], to: CardId): readonly CardId[] => {
   if (start === null || start === to) return []
   const before = walkedFrom(

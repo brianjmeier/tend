@@ -97,6 +97,7 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
         { name: "spare", kind: "pi", shown: "Pi", on: true, models: null, accounts: [] },
       ],
       ladders: ["agents"],
+      maps: [{ name: "agents", cards: [{ program: "pi", credential: { kind: "tag", name: "team" } }] }],
     }
     expect(decodeWith(picks.answer, answer)).toEqual({ kind: "decoded", value: answer as never })
     expect(kindOf(decodeWith(picks.answer, { ...answer, entries: [{ name: "pi", kind: "pi", shown: "Pi", on: true }] }))).toBe("refused")

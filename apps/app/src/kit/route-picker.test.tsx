@@ -23,7 +23,7 @@ const listed = (models: readonly ModelOffer[]): PickEntry["models"] => ({ listed
 
 const PICKS: Pickable = {
   entries: [entry("work-pi", true, listed([OPUS, HAIKU])), entry("spare", true, null), entry("old", false, listed([OPUS]))],
-  ladders: [LadderName.spelled("agents"), LadderName.spelled("solo")],
+  ladders: [LadderName.spelled("agents"), LadderName.spelled("solo")], maps: [],
 }
 
 type Around = { readonly recent: readonly RecentModel[]; readonly now: RunsNow }
@@ -151,7 +151,7 @@ describe("the route picker", () => {
   })
 
   test("a program whose last ask failed says why in its words, and offers its last list when there is one", () => {
-    const failed = (listing: PickEntry["models"]): Pickable => ({ entries: [entry("work-pi", true, listing)], ladders: [] })
+    const failed = (listing: PickEntry["models"]): Pickable => ({ entries: [entry("work-pi", true, listing)], ladders: [], maps: [] })
     const without = shown(READ(failed({ listed: null, failed: { why: "signed out of the provider", at: AT } })), null, "none")
     expect(within(without.group("Models of work-pi")).getByText("work-pi's last ask for its models failed: signed out of the provider")).toBeDefined()
     expect(without.options("Models of work-pi")).toEqual(["the program's own choice"])
@@ -167,7 +167,7 @@ describe("the route picker", () => {
   })
 
   test("with no program on it says so and offers one press to the garden's settings", () => {
-    const { dialog, settings } = shown(READ({ entries: [entry("old", false, null)], ladders: [] }), null, "none")
+    const { dialog, settings } = shown(READ({ entries: [entry("old", false, null)], ladders: [], maps: [] }), null, "none")
     expect(within(dialog).getByText("No program is on for this machine.")).toBeDefined()
     const press = within(dialog).getByRole("button", { name: "Open the garden's settings" })
     expect(press.querySelector("svg")).not.toBeNull()
@@ -283,7 +283,7 @@ describe("where the Tendy runs now", () => {
 
 describe("searching the models (from combined-model-picker.tsx and model-menu.tsx)", () => {
   const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
-  const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")] }
+  const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")], maps: [] }
   const work = ProgramName.spelled("work-pi")
 
   test("every word typed must be in the model's name, its id, or the program and id together, in any case", () => {
@@ -348,7 +348,7 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
 describe("the models picked lately lead (from SessionSurface.tsx)", () => {
   const recent = (program: string, model: string): RecentModel => ({ program: ProgramName.spelled(program), model: ModelId.spelled(model) })
   const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
-  const THREE: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS, HAIKU]))], ladders: [LadderName.spelled("agents")] }
+  const THREE: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS, HAIKU]))], ladders: [LadderName.spelled("agents")], maps: [] }
 
   test("a program's recent models lead its list newest first, after its own choice, then the rest in the list's order; another program's recents and models it no longer lists are passed over", async () => {
     const around: Around = { ...QUIET, recent: [recent("spare", "opus-x"), recent("work-pi", "lab/sonnet-x"), recent("work-pi", "gone-x"), recent("work-pi", "haiku-x")] }
@@ -374,7 +374,7 @@ describe("the models picked lately lead (from SessionSurface.tsx)", () => {
 describe("what a row says of its model (from model-menu.tsx)", () => {
   const WIDE: ModelOffer = { ...offer("router/lab/wide", "Wide", []), route: "router/lab", price: { input: 3, output: 15 }, context: 200000, output: 64000, reasoning: true, images: true }
   const PRICED: ModelOffer = { ...offer("local/small", "Small", []), price: { input: 0.8, output: 4 }, reasoning: false, images: false }
-  const DETAILED: Pickable = { entries: [entry("work-pi", true, listed([WIDE, PRICED, HAIKU]))], ladders: [] }
+  const DETAILED: Pickable = { entries: [entry("work-pi", true, listed([WIDE, PRICED, HAIKU]))], ladders: [], maps: [] }
 
   test("under the name, on one line, the route it goes through and its price per million tokens in and out, a part of a dollar in cents; on hover, its context, the most it writes, Reasoning and Images", () => {
     const { dialog } = shown(READ(DETAILED), null, "none")
@@ -415,6 +415,7 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
   const ACCOUNTED: Pickable = {
     entries: [{ ...entry("work-pi", true, listed([OPUS, HAIKU])), accounts: [{ kind: "tag", name: "team" }, { kind: "home", name: "night" }] }, entry("spare", true, null)],
     ladders: [],
+    maps: [],
   }
   const onAccount = (program: string, credential: PickAccount, model: string | null, effort: string | null): RouteChoice => {
     const plain = picked(program, model, effort)
@@ -477,6 +478,7 @@ describe("the route picker draws each program's mark", () => {
       { ...entry("my-own", true, null), kind: "my-own-agent" },
     ],
     ladders: [],
+    maps: [],
   }
 
   test("beside each program's name, the mark of its kind, and the plain glyph for a kind Tend has no mark for, while the row is still read by its name", () => {

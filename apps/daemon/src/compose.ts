@@ -54,7 +54,7 @@ import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
-import { ANYTHING, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
+import { ANYTHING, cardsInOrder, isAccounts, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { signIns } from "./models/sign-in"
 import { recents } from "./models/recents"
@@ -834,6 +834,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         .filter((entry) => entry.machine === machine)
         .map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name), on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
       ladders,
+      maps: laddersFor(garden).flatMap((map) => (isAccounts(map) && ladders.includes(map.name) ? [{ name: map.name, cards: cardsInOrder(map).map((card) => ({ program: card.program, credential: card.credential })) }] : [])),
     }
   }
 

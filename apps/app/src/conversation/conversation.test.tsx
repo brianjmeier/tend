@@ -1037,7 +1037,7 @@ describe("the conversation region", () => {
 
   const PICKS: Pickable = {
     entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
-    ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
+    ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")], maps: [],
   }
 
   const pinning = (hosted: { current: TendyHosting }): Script => ({
@@ -1328,7 +1328,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"opus-x", effort: "high" } }
   const PICKS: Pickable = {
     entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
-    ladders: [],
+    ladders: [], maps: [],
   }
   const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }] }
   const SAID = { kind: "done", done: { said: true } } as const

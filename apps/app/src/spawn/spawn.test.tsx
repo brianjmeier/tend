@@ -30,7 +30,7 @@ const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.s
 
 const SERVED: Pickable = {
   entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
-  ladders: [LadderName.spelled("agents")],
+  ladders: [LadderName.spelled("agents")], maps: [],
 }
 
 const UNSERVED: Pickable = { ...SERVED, ladders: [] }
@@ -479,7 +479,7 @@ describe("what a Start that cannot be pressed waits for", () => {
       cleanup()
       return said
     }
-    const off: Pickable = { entries: SERVED.entries.map((entry) => ({ ...entry, on: false })), ladders: [] }
+    const off: Pickable = { entries: SERVED.entries.map((entry) => ({ ...entry, on: false })), ladders: [], maps: [] }
     expect([await saidWith(() => ({ kind: "reading" })), await saidWith(() => ({ kind: "refused", why: "The machine did not answer." })), await saidWith(() => ({ kind: "read", pickable: off }))]).toEqual([
       { waits: true, says: "Start waits while the programs are read." },
       { waits: true, says: "Start waits: the programs could not be read." },

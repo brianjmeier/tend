@@ -26,7 +26,7 @@ const PI: PickEntry = { name: ProgramName.spelled("pi"), kind: "pi", shown: "pi"
 const roleOf = (id: string, name: string, pickable: boolean): RoleInfo => ({ id: RoleId.spelled(id), name, palette: "role-1", offeredFirst: false, pickable, worksIn: "folder" })
 const ROLES: readonly RoleInfo[] = [roleOf("builder", "Builder", true), roleOf("reviewer", "Reviewer", true), roleOf("safety-reviewer", "Safety reviewer", false)]
 const OFFERS: MapOffers = {
-  picks: new Map([["local", { kind: "read", pickable: { entries: [CLAUDE, PI], ladders: [] } }]]),
+  picks: new Map([["local", { kind: "read", pickable: { entries: [CLAUDE, PI], ladders: [], maps: [] } }]]),
   machines: [{ value: "local", label: "This Mac" }],
   roles: mapRolesOf(ROLES),
   gardens: [{ value: TendyId.spelled("t-home"), label: "Home" }, { value: TendyId.spelled("t-shop"), label: "Shop" }],
@@ -326,7 +326,7 @@ describe("an account card", () => {
     const TWIN_A = { ...ELM, id: ModelId.spelled("twin/a"), name: "Twin", route: "acme" }
     const TWIN_B = { ...ELM, id: ModelId.spelled("twin/b"), name: "Twin", route: "birch" }
     const TWINNED: PickEntry = { ...CLAUDE, models: { listed: { models: [TWIN_A, TWIN_B], at: CHECKED }, failed: null } }
-    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", { kind: "read", pickable: { entries: [TWINNED, PI], ladders: [] } }]]) }
+    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", { kind: "read", pickable: { entries: [TWINNED, PI], ladders: [], maps: [] } }]]) }
     const SERVING = { ...DAILY, cards: [{ ...DAILY.cards[0], serves: [DEFAULT, model("twin/a")] }, DAILY.cards[1], DAILY.cards[2], DAILY.cards[3]] }
     const writes: Writes = []
     const view = renderOnTheMac(
@@ -359,7 +359,7 @@ describe("an account card", () => {
 })
 
 describe("an Accounts map on two machines", () => {
-  const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [] } }) as const
+  const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [], maps: [] } }) as const
   const CX: PickEntry = { name: ProgramName.spelled("cx"), kind: "codex", shown: "Codex", on: true, models: { listed: { models: [OAK], at: CHECKED }, failed: null }, accounts: [] }
   const TWO: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["box", read([PI])], ["spare", read([CX])]]), machines: [{ value: "local", label: "the machine you sit at" }, { value: "box", label: "box" }, { value: "spare", label: "spare" }] }
   const hostedOnTwo = async (maps: readonly KeptMap[]) => {

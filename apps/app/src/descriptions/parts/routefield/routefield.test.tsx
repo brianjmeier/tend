@@ -14,7 +14,7 @@ afterEach(cleanup)
 const FIELD = 'root = Stack("stack", [RouteField("Runs on", "Follow the garden\'s fallbacks", @Do("Run this Tendy on what the person chose."))])'
 
 const ROUTES: RoutesOffered = {
-  picks: { kind: "read", pickable: { entries: [], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")] } },
+  picks: { kind: "read", pickable: { entries: [], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")], maps: [] } },
   ladders: "each",
   host: pickerHost(heldRecents([], [])),
   onSettings: () => {},

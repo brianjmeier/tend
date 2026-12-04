@@ -1,4 +1,4 @@
-import { at, flag, list, nullable, real, refined, struct, text, union, whole, words, type At } from "./decode"
+import { at, filledSince, flag, list, nullable, real, refined, struct, text, union, whole, words, type At } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 
 export type PickedCredential = { readonly kind: "own" } | { readonly kind: "home"; readonly name: string } | { readonly kind: "tag"; readonly name: string }
@@ -84,8 +84,15 @@ export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, show
 
 export const REST: RoleId = RoleId.spelled("rest")
 
-export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[] }
-export const pickable = struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName) })
+export type MapCard = { readonly program: ProgramName; readonly credential: PickedCredential }
+export const mapCard = struct<MapCard>({ program: ProgramName, credential: pickedCredential })
+
+export type PickMap = { readonly name: LadderName; readonly cards: readonly MapCard[] }
+export const pickMap = struct<PickMap>({ name: LadderName, cards: list(mapCard) })
+
+export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[]; readonly maps: readonly PickMap[] }
+const BEFORE_MAPS: Pick<Pickable, "maps"> = { maps: [] }
+export const pickable = filledSince(BEFORE_MAPS, struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName), maps: list(pickMap) }))
 
 export type PicksOf =
   | { readonly kind: "tendy"; readonly tendy: TendyId }
