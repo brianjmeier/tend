@@ -1,4 +1,4 @@
-import { decodeWith, json, nullable, struct, text, whole, words, type Json, type Store } from "tend"
+import { decodeWith, isRecord, json, nullable, struct, text, whole, words, type Json, type Store } from "tend"
 
 export const FILINGS = "filings"
 
@@ -17,13 +17,7 @@ export type Filing = {
   readonly follows: string | null
 }
 
-export type Filed = {
-  readonly key: string
-  readonly kind: FilingKind
-  readonly team: string
-  readonly title: string
-  readonly description: string
-  readonly follows: string | null
+export type Filed = Filing & {
   readonly generation: number
   readonly ticket: string | null
   readonly sending: number | null
@@ -54,14 +48,19 @@ const footer = (kind: FilingKind): string => `Filed by Tend as a ${kind === "fla
 
 export const generationOf = (all: readonly Filed[], ticket: string): number => all.find((one) => one.ticket === ticket)?.generation ?? 0
 
+const generationFor = (filing: Filing, all: readonly Filed[]): number => {
+  if (filing.kind === "flake") return 0
+  if (filing.follows === null) return 1
+  return generationOf(all, filing.follows) + 1
+}
+
 export const filedOf = (filing: Filing, all: readonly Filed[]): Filed => {
   const titled = filing.follows !== null && !filing.title.startsWith(FOLLOWS_FROM) ? `${FOLLOWS_FROM}${filing.follows}] ${filing.title}` : filing.title
-  const generation = filing.kind === "flake" ? 0 : (filing.follows === null ? 0 : generationOf(all, filing.follows)) + 1
   return {
     ...filing,
     title: clipped(titled),
     description: `${filing.description}\n\n${footer(filing.kind)}`,
-    generation,
+    generation: generationFor(filing, all),
     ticket: null,
     sending: null,
   }
@@ -70,7 +69,7 @@ export const filedOf = (filing: Filing, all: readonly Filed[]): Filed => {
 export type Healed = { readonly filings: readonly Filed[]; readonly asides: readonly Json[]; readonly warnings: readonly string[] }
 
 const nameOf = (raw: Json, at: number): string => {
-  const key = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as { readonly [field: string]: Json }).key : null
+  const key = isRecord(raw) ? raw.key : null
   return typeof key === "string" ? key : `filing ${at + 1}`
 }
 

@@ -105,9 +105,11 @@ const VERDICT_WORDS: { readonly [V in Owning]: string } = { "needs-change": "rea
 
 const verdictOn = (verdicts: readonly Judged[], facts: PrFacts, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.read === readKey(facts, finding)) ?? null
 
+const lapsedWords = (failed: Lapsed): string => (failed.why === null ? "not read in time" : `could not be read: ${failed.why}`)
+
 const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly Lapsed[]): readonly Debt[] => {
   const failed = lapsed.find((one) => one.finding === debt.id) ?? null
-  if (judged === null) return failed === null ? [] : [{ ...debt, why: `${debt.why}; ${failed.why === null ? "not read in time" : `could not be read: ${failed.why}`}` }]
+  if (judged === null) return failed === null ? [] : [{ ...debt, why: `${debt.why}; ${lapsedWords(failed)}` }]
   if (judged.verdict === "nothing") return []
   return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}` }]
 }
