@@ -744,6 +744,15 @@ pub(crate) mod tests {
         staged.token.unwrap()
     }
 
+    #[test]
+    fn newer_build_agrees_with_the_version_cases_the_daemon_reads() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!("../../../packages/protocol/src/version-order-cases.json")).unwrap();
+        for case in cases["cases"].as_array().unwrap() {
+            let (candidate, than) = (case["candidate"].as_str().unwrap(), case["than"].as_str().unwrap());
+            assert_eq!(is_newer_build(than, candidate), case["newer"].as_bool().unwrap(), "{}", case["name"]);
+        }
+    }
+
     #[tokio::test]
     async fn a_check_downloads_and_stages_a_newer_build_on_its_own_and_holds_no_bytes() {
         let (owner, backend, restarts) = world(false);
