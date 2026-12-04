@@ -257,7 +257,7 @@ A garden and its Tendies: how a garden is started, set up, moved, stored and end
 | [GDN-04 — A brief that mentions a tool is refused as if it told the Tendy to call it](gardens/issues/04-a-brief-that-mentions-a-tool-is-refused-as-if-it-told-the-tendy-to-call-it.md) | bug | needs-triage |
 | [GDN-05 — A Tendy cannot read what a role is before it starts one](gardens/issues/05-a-tendy-cannot-read-what-a-role-is-before-it-starts-one.md) | feature | needs-triage |
 | [GDN-06 — A Tendy loads the person's own set-up as it is, and Tend only adds what it needs to know Tend](gardens/issues/06-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | bug | in-review |
-| [GDN-18 — The sidebar reorders gardens and moves one into any other by drag, at any depth](gardens/issues/18-the-sidebar-reorders-and-moves-gardens-by-drag.md) | feature | needs-info |
+| [GDN-18 — The sidebar reorders gardens and moves one into any other by drag, at any depth](gardens/issues/18-the-sidebar-reorders-and-moves-gardens-by-drag.md) | feature | ready-for-agent |
 
 **Then**
 

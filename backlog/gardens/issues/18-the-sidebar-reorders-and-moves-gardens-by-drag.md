@@ -1,5 +1,5 @@
 ID: GDN-18
-Status: needs-info
+Status: ready-for-agent
 Type: feature
 Created: 2026-12-04
 Project: gardens
@@ -117,3 +117,5 @@ The winner is design 3, "move asks", with parts taken from design 1. A move is a
 2. **A head that never answers:** (a) after one day the request lapses and nothing moves; (b) silence counts as agreeing; (c) it becomes a needs-you for you. **Lean (a).** Silence must never hand over control of a Tendy.
 3. **Does the mover's own side count as agreed?** (a) yes, when the mover heads that side; (b) every head is always asked. **Lean (a).** Asking yourself adds nothing, and question 1's rule still covers Safety.
 4. **Who may reorder siblings?** (a) anyone, with nobody asked or told; (b) only that garden's head or you. **Lean (a).** Order changes no setting and no control.
+
+- 2026-12-04, ruled: open question 1 is (b). Even a move that changes Safety or another critical setting lands when both Gardeners agree; the person is told afterwards, never asked. So slice 3 drops "the person's card for critical changes": the heads' mail still names what changes (Safety before and after, inherited settings by name, control), and the notice after landing goes to the person as well when a critical setting changed. Questions 2 to 4 take their leans: an unanswered request lapses after one day and nothing moves; the mover's own side counts as agreed; anyone reorders siblings, nobody asked.
