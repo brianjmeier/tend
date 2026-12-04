@@ -894,9 +894,9 @@ export function GardenApp(props: GardenAppProps) {
   const known = data === null ? null : homeKnownOf(data)
   const returned = known?.kind === "home" && data !== null && data.homesAway.some((away) => away.home === known.home.id)
   useEffect(() => {
-    if (known?.kind === "place") setUpBy("needed")
+    if (known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
     if (returned && setUp === "again") setUpBy("left")
-  }, [known?.kind, returned, setUp])
+  }, [known?.kind, returned, setUp, props.reach.homeElsewhere])
   useEffect(() => {
     if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
     let live = true
