@@ -101,11 +101,15 @@ const UNFIELDED = 'is missing: a list says the fields of its item, like fields: 
 
 const UNTRIMMED = 'is missing: a text field says whether what is typed is trimmed, true for a name, an address or a path and false for a person\'s own words, like control: { kind: "text", trims: true }'
 
+const inListFields = <T>(control: Record<string, unknown>, at: string, look: (control: unknown, at: string) => T | null): T | null => {
+  if (control.kind !== "list" || !Array.isArray(control.fields)) return null
+  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? look(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
+}
+
 const untrimmedIn = (control: unknown, at: string): string | null => {
   if (!isRecord(control)) return null
   if (control.kind === "text") return Object.hasOwn(control, "trims") ? null : `${at}.trims`
-  if (control.kind !== "list" || !Array.isArray(control.fields)) return null
-  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? untrimmedIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
+  return inListFields(control, at, untrimmedIn)
 }
 
 const UNWHENED = 'is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }'
@@ -126,8 +130,7 @@ const unwordedIn = (control: unknown, at: string): string | null => {
     const index = control.options.findIndex((option: unknown) => !isWorded(option))
     return index < 0 ? null : `${at}.options[${index}]`
   }
-  if (control.kind !== "list" || !Array.isArray(control.fields)) return null
-  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? unwordedIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
+  return inListFields(control, at, unwordedIn)
 }
 
 const UNDRAWN: Readonly<Partial<Record<FieldControl["kind"], string>>> = {
@@ -141,8 +144,7 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
   if (!isRecord(control)) return null
   const words = typeof control.kind === "string" ? declaredIn<string | undefined>(UNDRAWN, control.kind) : null
   if (typeof words === "string") return { at, words }
-  if (control.kind !== "list" || !Array.isArray(control.fields)) return null
-  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? undrawnIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
+  return inListFields(control, at, undrawnIn)
 }
 
 const UNCRITICAL = 'is missing: a setting says whether a Tendy\'s change to it waits for the person\'s press, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }'

@@ -249,7 +249,7 @@ const coded = (name: string, tool: ToolDeclaration<ToolInputs[string]>, fault: F
 type Opens = { readonly toolkit: ToolkitId; readonly opens: { readonly [name: string]: OpenTool } }
 
 const fillsOf = (declared: unknown, own: Opens, fault: Fault): { readonly [name: string]: PartTool } => {
-  if (typeof declared !== "object" || declared === null || Array.isArray(declared)) return fault("fills", "must be a record of the open tools the part fills: {} when it fills none")
+  if (!isRecord(declared)) return fault("fills", "must be a record of the open tools the part fills: {} when it fills none")
   const fills = declared as { readonly [call: string]: Partial<Fill> | null }
   const named = Object.keys(own.opens)
   return Object.fromEntries(
@@ -296,7 +296,7 @@ const partOf = (named: string, declared: PartDeclaration<ToolInputs>, own: Opens
 }
 
 const partsOf = (declared: unknown, own: Opens, fault: Fault): readonly Part[] => {
-  if (typeof declared !== "object" || declared === null || Array.isArray(declared)) return fault("parts", PARTS_WORDS)
+  if (!isRecord(declared)) return fault("parts", PARTS_WORDS)
   const parts = declared as { readonly [name: string]: PartDeclaration<ToolInputs> }
   return Object.keys(parts).map((name) => partOf(name, parts[name]!, own, fault))
 }
