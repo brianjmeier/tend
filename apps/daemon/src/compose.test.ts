@@ -49,7 +49,7 @@ import { pointsAt } from "./loader/sdk"
 import { TOKEN_VARIABLE } from "./runs/index"
 import { partKey } from "./runtime/stores"
 import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "./state/index"
-import { diagnostics } from "./diagnostics/index"
+import { diagnostics, type Diagnostics } from "./diagnostics/index"
 import { createDaemonRuntime, type DaemonRuntime } from "./scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
@@ -227,11 +227,13 @@ const automationsOn = async <D extends Daemon>(daemon: D): Promise<D> => {
 
 const started = async (safety: Safety): Promise<Daemon> => startedOn(helperStandIn(realWorld()), ACCEPTANCE, () => imported, NONE, safety)
 
-const startedOn = async (world: World, code: string, build: (under: string) => Build, can: Capabilities, safety: Safety): Promise<Daemon> => {
+const startedOn = async (world: World, code: string, build: (under: string) => Build, can: Capabilities, safety: Safety): Promise<Daemon> => startedWith(world, code, build, can, safety, diagnosed(world).diagnostics)
+
+const startedWith = async (world: World, code: string, build: (under: string) => Build, can: Capabilities, safety: Safety, watched: Diagnostics): Promise<Daemon> => {
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
-  const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+  const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: watched }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   const daemon: Daemon = { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   await programmed(daemon)
@@ -393,6 +395,51 @@ const leapedFor = async (clock: LeapingClock, spanMs: number): Promise<void> => 
     await paced()
   }
 }
+
+const SETTLED_MS = 150
+
+const settledCount = async (count: () => number): Promise<number> => {
+  let seen = -1
+  while (seen !== count()) {
+    seen = count()
+    await new Promise((resolve) => setTimeout(resolve, SETTLED_MS))
+  }
+  return seen
+}
+
+const rostersInOnePulse = async (tendies: number): Promise<number> => {
+  const world = helperStandIn(realWorld())
+  const watched = diagnosed(world).diagnostics
+  const built = { rosters: 0 }
+  const counted: Diagnostics = {
+    ...watched,
+    held: (name, work) => {
+      if (name === "the roster") built.rosters += 1
+      return watched.held(name, work)
+    },
+  }
+  const daemon = await startedWith(world, ACCEPTANCE, () => imported, NONE, "yolo", counted)
+  try {
+    for (let at = 0; at < tendies; at += 1) await startBuilder(daemon)
+    const window = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+    const reading = window.body!.getReader()
+    await reading.read()
+    const before = await settledCount(() => built.rosters)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: await homeOf(daemon), id: "automations", path: [], value: "off" })
+    await reading.read()
+    const after = await settledCount(() => built.rosters)
+    await reading.cancel()
+    return after - before
+  } finally {
+    await daemon.stop()
+  }
+}
+
+describe("the roster in one pulse", () => {
+  test("one pulse and the window's data push build the roster as often with six Tendies as with one", async () => {
+    expect(await rostersInOnePulse(6)).toBe(await rostersInOnePulse(1))
+  })
+})
 
 describe("the leaping clock the linked daemons share", () => {
   test("a due timer cleared by another due timer's callback in the same leap does not fire", () => {
