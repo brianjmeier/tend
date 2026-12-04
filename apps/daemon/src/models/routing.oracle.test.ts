@@ -100,7 +100,7 @@ const standingOf = (draw: Draw, ladder: Ladder): Standing => {
     ...(refusal === null ? [] : [{ program: refusal.program, credential: refusal.credential ?? rung.credential, model: refusal.model, effort: refusal.effort }]),
   ]
   const warnedOff = draw.coin() ? null : accountOf(routeOf(draw))
-  return { route: draw.pick(choices), wanted: null, startedHere: draw.coin(), warnedOff, held: true }
+  return { route: draw.pick(choices), wanted: null, startedHere: draw.coin(), warnedOff }
 }
 
 const fenceOf = (draw: Draw): Fence => draw.pick<Fence>([ANYTHING, ANYTHING, { ...ANYTHING, denyProviders: ["acme"] }, { ...ANYTHING, kinds: [{ program: PI, kinds: ["tag"] }] }])
@@ -162,7 +162,7 @@ describe("a ladder walked step by step as a fallback map, every standing held, a
       const old = ladderWalkOf(ladder, fence, has)
       const walk = walkOf(pairOf(ladder), fence, has)
       const start = old.rungs[0]
-      let standing: Standing | null = start === undefined ? null : { route: start, wanted: null, startedHere: true, warnedOff: null, held: true }
+      let standing: Standing | null = start === undefined ? null : { route: start, wanted: null, startedHere: true, warnedOff: null }
       for (let step = 0; step < STEPS && standing !== null && differ.length === 0; step += 1) {
         const event = eventOf(draw)
         const ledger = ledgerOf(draw)
@@ -173,7 +173,7 @@ describe("a ladder walked step by step as a fallback map, every standing held, a
         if (was.kind === "move" && decided.kind === "move") {
           const from: Standing = standing
           const warnedOff = was.why.kind === "warned" ? accountOf(from.route) : stillWarnedOff(from.warnedOff, was.to)
-          standing = { route: was.to, wanted: decided.wanted, startedHere: false, warnedOff, held: true }
+          standing = { route: was.to, wanted: decided.wanted, startedHere: false, warnedOff }
         }
       }
     }

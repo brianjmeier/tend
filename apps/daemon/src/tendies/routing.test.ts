@@ -592,7 +592,7 @@ describe("a turn that ends well on an account", () => {
 
   test("on an account tried on a passed guess, a wake with the first account still spent is a plain stay, not a hold", async () => {
     const b = await onTwoAfterItsGuess([{ kind: "say", text: "carried on" }])
-    expect([routes(b.program), b.choices.decide(TENDY, BUILDER, { route: TWO, startedHere: false, held: false }, { kind: "wake" })]).toEqual([[ONE, TWO], { kind: "stay" }])
+    expect([routes(b.program), b.choices.decide(TENDY, BUILDER, { route: TWO, startedHere: false }, { kind: "wake" })]).toEqual([[ONE, TWO], { kind: "stay" }])
     await b.stop()
   })
 

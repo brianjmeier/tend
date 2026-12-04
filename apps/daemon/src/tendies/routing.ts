@@ -62,6 +62,8 @@ const DROPPED = "dropped"
 
 const WARNED: RoutingEvent = { kind: "warned" }
 
+const WAKE: RoutingEvent = { kind: "wake" }
+
 export const routing = (options: RoutingOptions): Routing => {
   const { world, models, turns, runs, conversations, roleOf, touched, report, names } = options
   const pending = new Set<TendyId>()
@@ -82,7 +84,7 @@ export const routing = (options: RoutingOptions): Routing => {
     for (const one of woken) inOrder(() => rang(one))
   })
 
-  const standingOf = (tendy: TendyId, run: RunRecord): Placed => ({ route: run.plan.route, startedHere: sameRoute(run.plan.route, run.built.home), held: holds.has(tendy) })
+  const standingOf = (run: RunRecord): Placed => ({ route: run.plan.route, startedHere: sameRoute(run.plan.route, run.built.home) })
 
   const holding = (tendy: TendyId, until: Until | null): void => {
     const was = holds.get(tendy) ?? null
@@ -203,8 +205,8 @@ export const routing = (options: RoutingOptions): Routing => {
     const run = runs.live(tendy)
     const role = roleOf(tendy)
     if (run === null || role === null) return null
-    const decision = models.decide(tendy, role, standingOf(tendy, run), event)
-    if (decision.kind === "stay" && (event.kind === "wake" || event.kind === "pinned") && pending.has(tendy)) {
+    const decision = models.decide(tendy, role, standingOf(run), event)
+    if (decision.kind === "stay" && pending.has(tendy)) {
       await again(tendy)
       return decision
     }
@@ -226,7 +228,7 @@ export const routing = (options: RoutingOptions): Routing => {
     const retried = streaks.get(tendy) ?? 0
     const retry = await models.retry(tendy, refusal, retried)
     streaks.set(tendy, retried + 1)
-    const decision = models.decide(tendy, role, standingOf(tendy, run), { kind: "refused", refusal })
+    const decision = models.decide(tendy, role, standingOf(run), { kind: "refused", refusal })
     if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
       paid(tendy)
       act(tendy, from, { kind: "stay" })
@@ -257,7 +259,7 @@ export const routing = (options: RoutingOptions): Routing => {
 
   const rang = async (woken: Woken): Promise<void> => {
     if (woken.wake === "wake") {
-      await route(woken.tendy, { kind: "wake" })
+      await route(woken.tendy, holds.has(woken.tendy) ? WAKE : IDLE)
       await conversations.of(woken.tendy)?.carry()
       return
     }
@@ -275,7 +277,7 @@ export const routing = (options: RoutingOptions): Routing => {
       inOrder(async () => {
         const waiting = [...holds.keys()].filter((tendy) => heldOn(tendy, account))
         for (const tendy of waiting) {
-          await route(tendy, { kind: "wake" })
+          await route(tendy, WAKE)
           await conversations.of(tendy)?.carry()
         }
       }),

@@ -145,7 +145,7 @@ export const onMachine = (walk: Walk, runsHere: (card: AccountCard) => boolean):
 
 export type Wanted = { readonly map: LadderName; readonly target: ModelTarget; readonly effort: Effort | null; readonly locked: boolean }
 
-export type Standing = { readonly route: Route; readonly wanted: Wanted | null; readonly startedHere: boolean; readonly warnedOff: Account | null; readonly held: boolean }
+export type Standing = { readonly route: Route; readonly wanted: Wanted | null; readonly startedHere: boolean; readonly warnedOff: Account | null }
 
 export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "warned" } | { readonly kind: "wake" } | { readonly kind: "idle" } | { readonly kind: "pinned" }
 
@@ -300,7 +300,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
     if (best === null) return card !== null && firstIn([current], freed) !== null ? STAY : hold
     return rankOf(best) < rankOf(current) ? move(best, { kind: "pinned" }) : STAY
   }
-  if (event.kind === "wake" && standing.held && !freed(current)) {
+  if (event.kind === "wake" && !freed(current)) {
     const onward = firstIn(along(followed(live.map(conditionOfMark))), freed)
     return onward === null ? hold : move(onward, { kind: "freed" })
   }
