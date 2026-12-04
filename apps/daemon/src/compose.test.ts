@@ -5597,6 +5597,36 @@ export default defineToolkit({
     expect(pair.reports).toEqual([])
   })
 
+  test("the phone paired with devbox, which holds Home, reconnects through the relay with the dialing daemon stopped and devbox started again without it, sees Home and talks to it", async () => {
+    const pair = await devboxPair()
+    const root = await homeOf(pair.home)
+    const real = realWorld()
+    const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: real.clock, random: real.random, crypto: real.crypto, publicUrl: null, report: () => {} })
+    await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "phone.relay", path: [], value: relay.url })
+    await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "phone.on", path: [], value: "on" })
+    await until(async () => (await rpc(pair.home, "phone.state", pair.home.app, { machine: "devbox" })).body as { line: { kind: string } }, (shown) => shown.line.kind === "up")
+    const link = new URL(((await rpc(pair.home, "phone.pair", pair.home.app, { machine: "devbox" })).body as { link: string }).link)
+    const route = `${relay.url}/r/${link.searchParams.get("route")}`
+    const seal = link.searchParams.get("seal")!
+    const device = await real.crypto.mint("sign")
+    const first = await sealedClient(real.lines, real.crypto, route, seal)
+    const paired = await first.pair(link.searchParams.get("code")!, device, "the far phone", seal)
+    first.close()
+    await pair.home.stop()
+    const far = await pair.restartFar()
+    await until(async () => (await rpc(far, "phone.state", far.app, { machine: "devbox" })).body as { line: { kind: string } }, (shown) => shown.line.kind === "up")
+    const phone = await sealedClient(real.lines, real.crypto, route, seal)
+    const proved = await phone.prove(device, seal)
+    const listed = JSON.parse(new TextDecoder().decode((await phone.request("POST", "/v1/rpc/tendies.list", {})).body)) as readonly TendyLine[]
+    const words = "hello Home, from the phone alone"
+    const said = await phone.request("POST", "/v1/rpc/tendies.say", { tendy: root, words, id: sayOf(words), goes: "now", files: [] })
+    const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
+    phone.close()
+    await pair.stopFar()
+    await relay.stop()
+    expect([paired.kind, proved.kind, listed.find((one) => one.parent === null)?.id, said.status, heard.includes(words)]).toEqual(["admitted", "admitted", root, 200, true])
+  })
+
   test("with Home on devbox, Home's settings written from the dialing daemon's socket are kept on devbox and read up the chain by a garden on the dialing machine; a secret is never written across and given on one machine is not given on the other", async () => {
     const pair = await devboxPair()
     const root = await homeOf(pair.home)
