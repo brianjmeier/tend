@@ -1049,15 +1049,16 @@ describe("the board each role starts from, as the page picks it", () => {
       ["component", "component"],
     ])
     const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead"]]
+    const memory = ["memory", "Memory", "tend", ["memory.near"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]]
-    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, pr])
+    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, memory, pr])
     const kits = kitsOf(rolesStartedOf(both, yours, []))
     const declaringYours = both
       .toolkits()
       .filter((toolkit) => yours.includes(toolkit.id) && Object.keys(toolkit.components).length > 0)
       .map((toolkit) => toolkit.id)
     expect([kits.filter((kit) => kit[2] === "tend"), kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]), kits.find((kit) => kit[0] === GREETING)]).toEqual([
-      [board, pr],
+      [board, memory, pr],
       [...declaringYours].sort(),
       ["greeting", "Greeting", "yours", ["greeting.desk", "greeting.note", "greeting.wide", "greeting.tall"]],
     ])
@@ -1079,7 +1080,7 @@ describe("the board each role starts from, as the page picks it", () => {
     loaded = shipped
     const answer = rolesStartedOf(shipped, [], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
-    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "pr"], false])
+    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "memory", "pr"], false])
     expect(answer.started).toEqual([
       {
         role: "builder",

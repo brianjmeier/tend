@@ -32,7 +32,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "memory",
-    says: "What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew is read as the garden it stood in's. Keep with `memory.keep`, read with `memory.recall`, and see who works on what with `memory.snapshot`.",
+    says: "What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew is read from then on as part of the garden it stood in. Keep with `memory.keep`, read with `memory.recall`, and see who works on what with `memory.snapshot`.",
   },
   {
     word: "ask",
