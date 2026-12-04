@@ -1,6 +1,6 @@
 import { list, nullable, struct, text, union, whole, words, type WorkState } from "tend"
 
-import { wordsWith } from "./findings"
+import { VERDICTS, wordsWith, type Finding, type Verdict } from "./findings"
 import { notJudgedWithin, READER_ENDED, READER_IDLE, READER_REFUSED, READER_STOPPED } from "./words"
 
 export const JUDGMENTS = ["needs-change", "needs-answer", "nothing"] as const
@@ -9,18 +9,16 @@ export type Judgment = (typeof JUDGMENTS)[number]
 
 export type Judged = { readonly verdict: Judgment; readonly why: string }
 
-export type Checked = { readonly words: string; readonly path: string; readonly line: number; readonly lines: string; readonly judged: Judged | null }
+export type Checked = Finding & { readonly judged: Judged | null }
 
 export type Checking = { readonly kind: "starting"; readonly since: number } | { readonly kind: "reading"; readonly reader: string; readonly since: number } | { readonly kind: "held"; readonly why: string }
-
-export type DraftVerdict = "approve" | "ask for changes"
 
 export type Draft = {
   readonly link: string
   readonly reviewer: string
   readonly head: string
   readonly round: number
-  readonly verdict: DraftVerdict
+  readonly verdict: Verdict
   readonly opening: string
   readonly findings: readonly Checked[]
   readonly shown: number | null
@@ -32,7 +30,7 @@ export const draft = struct<Draft>({
   reviewer: text,
   head: text,
   round: whole,
-  verdict: words<DraftVerdict>(["approve", "ask for changes"]),
+  verdict: words<Verdict>(VERDICTS),
   opening: text,
   findings: list(struct<Checked>({ words: text, path: text, line: whole, lines: text, judged: nullable(struct<Judged>({ verdict: words<Judgment>(JUDGMENTS), why: text })) })),
   shown: nullable(whole),

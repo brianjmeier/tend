@@ -1,3 +1,7 @@
+export const VERDICTS = ["approve", "ask for changes"] as const
+
+export type Verdict = (typeof VERDICTS)[number]
+
 export type Patch = { readonly path: string; readonly patch: string }
 
 export type Finding = { readonly words: string; readonly path: string; readonly line: number; readonly lines: string }
@@ -81,12 +85,11 @@ const patchesOf = (patches: readonly Patch[]): ReadonlyMap<string, readonly Hunk
   return new Map([...joined].map(([path, patch]) => [path, hunksOf(patch)]))
 }
 
+export const linesOf = (words: string): readonly string[] => words.split("\n").filter((line) => line.trim() !== "")
+
 // The first line names the commit read, and with approve what was checked; each line after it is one finding. A finding cites a line of the change, so a citation off the diff is refused by code and never reaches a reader.
 export const splitReview = (words: string, patches: readonly Patch[]): Split => {
-  const lines = words
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line) => line.trim() !== "")
+  const lines = linesOf(words).map((line) => line.trimEnd())
   const hunks = patchesOf(patches)
   const findings: Finding[] = []
   for (const line of lines.slice(1)) {
@@ -94,7 +97,7 @@ export const splitReview = (words: string, patches: readonly Patch[]): Split => 
     if (!isFinding(one)) return { kind: "wrong", words: line, wrong: one }
     findings.push(one)
   }
-  return { kind: "split", opening: lines[0] ?? "", findings }
+  return { kind: "split", opening: lines.slice(0, 1).join(""), findings }
 }
 
 export const wordsWith = (opening: string, findings: readonly { readonly words: string }[]): string => [opening, ...findings.map((one) => one.words)].join("\n")

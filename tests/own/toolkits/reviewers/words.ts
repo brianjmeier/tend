@@ -200,7 +200,7 @@ export const allDroppedLetter = (link: string, reasons: readonly { readonly find
 
 export const notPostedLetter = (link: string, why: string): string => `Your checked review of ${link} was not posted: ${why}.`
 
-export const READER_UNSTARTED = "its findings could not be handed to be checked"
+const READER_UNSTARTED = "its findings could not be handed to be checked"
 
 export const unstartedWhy = (why: string): string => `${READER_UNSTARTED}: ${why}`
 

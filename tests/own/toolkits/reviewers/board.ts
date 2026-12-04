@@ -1,5 +1,6 @@
 import type { Json } from "tend"
 
+import type { Verdict } from "./findings"
 import type { Guard } from "./guardians"
 import { isHeld, reasonWords, type HeldDraft, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
@@ -9,7 +10,7 @@ export const GROUPS = { held: "Held for you", answered: "Waiting on a fix", read
 
 type Group = (typeof GROUPS)[keyof typeof GROUPS]
 
-export type Posted = { readonly head: string; readonly verdict: "approve" | "ask for changes"; readonly by: "reviewer" | "person" }
+export type Posted = { readonly head: string; readonly verdict: Verdict; readonly by: "reviewer" | "person" }
 
 export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null; readonly drafted: HeldDraft | null }
 
@@ -34,8 +35,10 @@ const guardWords = (guard: Guard | null): string | null => {
   return hereWords(guard.why)
 }
 
-// Until a Reviewer reads it, the row opens the guardian the review was handed to.
 const guardianOf = (guard: Guard | null): string | null => (guard !== null && (guard.kind === "asked" || guard.kind === "taking" || guard.kind === "refused") ? guard.tendy : null)
+
+// Until a Reviewer reads it, the row opens the guardian the review was handed to.
+const openerOf = (it: Standing): string | null => (it.reading !== null ? it.reading : guardianOf(it.guard))
 
 const START_ASKS = { question: "Start its review?", says: STARTS_ON_THE_NEXT_LOOK }
 
@@ -50,9 +53,8 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   if (it.drafted !== null && it.drafted.head === it.facts.head) return { group: GROUPS.held, word: it.drafted.why, tone: "waits", tags: [], pressing: null, opens: it.reading }
   if (isHeld(it.hold) && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
   if (!auto && it.intake.kind === "review" && !it.covered) return { group: GROUPS.notStarted, word: null, tone: "plain", tags: [], pressing: START(it.facts.url), opens: null }
-  if (it.reading !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: it.reading }
-  const waitingOn = guardianOf(it.guard)
-  if (waitingOn !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: waitingOn }
+  const opener = openerOf(it)
+  if (opener !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: opener }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
   if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }
   if (auto || it.intake.kind === "out") return null

@@ -33,7 +33,9 @@ type Working = Seen & { readonly work: Extract<Work, { readonly kind: "worktree"
 
 type Ranked = { readonly one: Working; readonly files: readonly string[]; readonly folders: readonly string[]; readonly kept: number }
 
-export const FOLDER_DEPTH = 3
+type Changing = { readonly one: Working; readonly paths: ReadonlySet<string>; readonly folders: ReadonlySet<string> }
+
+const FOLDER_DEPTH = 3
 
 const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
 
@@ -42,7 +44,7 @@ export const repositoryIn = (address: string): Repository | null => {
   return found === null ? null : { owner: found[1]!, repo: found[2]! }
 }
 
-const sameRepository = (one: Repository | null, other: Repository): boolean => one !== null && one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase()
+export const isSameRepository = (one: Repository | null, other: Repository): boolean => one !== null && one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase()
 
 const isWorking = (one: Seen): one is Working => one.work.kind === "worktree"
 
@@ -50,7 +52,7 @@ const isWorking = (one: Seen): one is Working => one.work.kind === "worktree"
 const isAuthor = (pull: Pull, one: Working): boolean => pull.head.kind === "here" && one.work.branch === pull.head.branch
 
 export const eligibleOf = (pull: Pull, all: readonly Seen[]): readonly Working[] =>
-  all.filter(isWorking).filter((one) => one.tendy !== pull.lookout && sameRepository(repositoryIn(one.work.remote), pull.repository) && !isAuthor(pull, one))
+  all.filter(isWorking).filter((one) => one.tendy !== pull.lookout && isSameRepository(repositoryIn(one.work.remote), pull.repository) && !isAuthor(pull, one))
 
 const foldersOf = (path: string): readonly string[] => {
   const parts = path.split("/").slice(0, -1)
@@ -59,36 +61,35 @@ const foldersOf = (path: string): readonly string[] => {
 
 const deepFolders = (paths: readonly string[]): readonly string[] => [...new Set(paths.flatMap(foldersOf))]
 
+const changingOf = (one: Working): Changing => ({ one, paths: new Set(one.work.paths), folders: new Set(deepFolders(one.work.paths)) })
+
 // A path or folder most Tendies change, a lockfile or a package's source root, says nothing about who knows this change: more than half the candidates, and at least three, leave it out.
-const crowdedOf = (names: readonly string[], candidates: readonly Working[], theirs: (one: Working) => readonly string[]): ReadonlySet<string> =>
+const crowdedOf = (names: readonly string[], candidates: readonly Changing[], theirs: (one: Changing) => ReadonlySet<string>): ReadonlySet<string> =>
   new Set(
     names.filter((name) => {
-      const changing = candidates.filter((one) => theirs(one).includes(name)).length
+      const changing = candidates.filter((one) => theirs(one).has(name)).length
       return changing >= 3 && changing * 2 > candidates.length
     }),
   )
 
-const rankedOf = (pull: Pull, candidates: readonly Working[], kept: Known["kept"]) => {
-  const crowdedFiles = crowdedOf(pull.paths, candidates, (one) => one.work.paths)
+const rankedOf = (pull: Pull, candidates: readonly Changing[], kept: Known["kept"]) => {
+  const crowdedFiles = crowdedOf(pull.paths, candidates, (one) => one.paths)
   const folders = deepFolders(pull.paths)
-  const crowdedFolders = crowdedOf(folders, candidates, (one) => deepFolders(one.work.paths))
-  return (one: Working): Ranked => {
-    const theirFolders = deepFolders(one.work.paths)
-    return {
-      one,
-      files: pull.paths.filter((path) => !crowdedFiles.has(path) && one.work.paths.includes(path)),
-      folders: folders.filter((folder) => !crowdedFolders.has(folder) && theirFolders.includes(folder)),
-      kept: kept[one.tendy] ?? 0,
-    }
-  }
+  const crowdedFolders = crowdedOf(folders, candidates, (one) => one.folders)
+  return ({ one, paths, folders: theirFolders }: Changing): Ranked => ({
+    one,
+    files: pull.paths.filter((path) => !crowdedFiles.has(path) && paths.has(path)),
+    folders: folders.filter((folder) => !crowdedFolders.has(folder) && theirFolders.has(folder)),
+    kept: kept[one.tendy] ?? 0,
+  })
 }
 
 const before = (one: Ranked, other: Ranked): number =>
   other.files.length - one.files.length || other.folders.length - one.folders.length || other.kept - one.kept || one.one.distance - other.one.distance || one.one.name.localeCompare(other.one.name)
 
-const sharesAny = (one: Ranked): boolean => one.files.length > 0 || one.folders.length > 0
+const doesShareAny = (one: Ranked): boolean => one.files.length > 0 || one.folders.length > 0
 
-const bestOf = (all: readonly Ranked[]): Ranked | null => [...all].filter(sharesAny).sort(before)[0] ?? null
+const bestOf = (all: readonly Ranked[]): Ranked | null => [...all].filter(doesShareAny).sort(before)[0] ?? null
 
 const reasonOf = (best: Ranked): string => {
   const basis = best.files.length > 0 ? sharedFilesWords(best.files) : sharedFoldersWords(best.folders)
@@ -101,9 +102,9 @@ const leftOutWhy = (pull: Pull, left: Ranked | null): string => {
 }
 
 export const guardianOf = (pull: Pull, known: Known): Pick => {
-  const eligible = eligibleOf(pull, known.seen)
+  const eligible = eligibleOf(pull, known.seen).map(changingOf)
   if (eligible.length === 0) return { kind: "none", why: noWorktreeWords(`${pull.repository.owner}/${pull.repository.repo}`) }
-  const isCandidate = (one: Working): boolean => one.machine === pull.machine && known.taking.includes(one.tendy)
+  const isCandidate = ({ one }: Changing): boolean => one.machine === pull.machine && known.taking.includes(one.tendy)
   const candidates = eligible.filter(isCandidate)
   const rank = rankedOf(pull, candidates, known.kept)
   const best = bestOf(candidates.map(rank))
@@ -111,13 +112,17 @@ export const guardianOf = (pull: Pull, known: Known): Pick => {
   return { kind: "none", why: leftOutWhy(pull, bestOf(eligible.filter((one) => !isCandidate(one)).map(rank))) }
 }
 
+export type At = { readonly head: string; readonly round: number }
+
+type Picked = At & { readonly tendy: string; readonly name: string; readonly reason: string }
+
 export type Guard =
-  | { readonly kind: "would"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string }
-  | { readonly kind: "asked"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string; readonly since: number }
-  | { readonly kind: "taking"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string; readonly since: number }
-  | { readonly kind: "refused"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string; readonly why: string }
-  | { readonly kind: "taken"; readonly head: string; readonly round: number; readonly tendy: string; readonly name: string; readonly reason: string; readonly reviewer: string }
-  | { readonly kind: "here"; readonly head: string; readonly round: number; readonly why: string }
+  | (Picked & { readonly kind: "would" })
+  | (Picked & { readonly kind: "asked"; readonly since: number })
+  | (Picked & { readonly kind: "taking"; readonly since: number })
+  | (Picked & { readonly kind: "refused"; readonly why: string })
+  | (Picked & { readonly kind: "taken"; readonly reviewer: string })
+  | (At & { readonly kind: "here"; readonly why: string })
 
 const AT = { head: text, round: whole }
 
@@ -131,7 +136,7 @@ export type Guardian = { readonly alive: boolean; readonly taking: boolean }
 
 export type Waited = { readonly kind: "wait" } | { readonly kind: "back"; readonly why: string }
 
-export const UNTAKEN_MINUTES = 15
+const UNTAKEN_MINUTES = 15
 
 const UNTAKEN_MS = UNTAKEN_MINUTES * 60_000
 
@@ -143,24 +148,24 @@ export const waitedOn = (waiting: Waiting, guardian: Guardian, now: number): Wai
   return { kind: "wait" }
 }
 
-export type At = { readonly head: string; readonly round: number }
+type PickedGuard = Exclude<Guard, { readonly kind: "here" }>
 
-type Picked = Exclude<Guard, { readonly kind: "here" }>
-
-const isOn = <K extends Picked["kind"]>(was: Guard | null, kind: K, tendy: string, at: At): was is Extract<Picked, { readonly kind: K }> =>
+const isOn = <K extends PickedGuard["kind"]>(was: Guard | null, kind: K, tendy: string, at: At): was is Extract<PickedGuard, { readonly kind: K }> =>
   was !== null && was.kind === kind && "tendy" in was && was.tendy === tendy && was.head === at.head && was.round === at.round
+
+const pickedOf = (was: PickedGuard): Picked => ({ head: was.head, round: was.round, tendy: was.tendy, name: was.name, reason: was.reason })
 
 // Each change below is made in one conditional store update on the guard: the guardian's claim and the Lookout's fallback cannot both win, so a Reviewer that lost is never started.
 export const claimOf = (was: Guard | null, tendy: string, at: At, now: number): Guard | null => {
   if (isOn(was, "taking", tendy, at)) return was
-  return isOn(was, "asked", tendy, at) ? { kind: "taking", head: was.head, round: was.round, tendy: was.tendy, name: was.name, reason: was.reason, since: now } : null
+  return isOn(was, "asked", tendy, at) ? { kind: "taking", ...pickedOf(was), since: now } : null
 }
 
 export const takenOf = (was: Guard | null, tendy: string, at: At, reviewer: string): Guard | null =>
-  isOn(was, "taking", tendy, at) ? { kind: "taken", head: was.head, round: was.round, tendy: was.tendy, name: was.name, reason: was.reason, reviewer } : null
+  isOn(was, "taking", tendy, at) ? { kind: "taken", ...pickedOf(was), reviewer } : null
 
 export const refusedOf = (was: Guard | null, tendy: string, at: At, why: string): Guard | null =>
-  isOn(was, "taking", tendy, at) ? { kind: "refused", head: was.head, round: was.round, tendy: was.tendy, name: was.name, reason: was.reason, why } : null
+  isOn(was, "taking", tendy, at) ? { kind: "refused", ...pickedOf(was), why } : null
 
 const spelled = (one: Guard | null): string => JSON.stringify(one === null ? null : Object.entries(one).sort(([name], [other]) => name.localeCompare(other)))
 
