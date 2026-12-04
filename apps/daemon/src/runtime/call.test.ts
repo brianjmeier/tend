@@ -142,6 +142,12 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
           return new Promise<Answer>(() => {})
         },
       },
+      stall: {
+        says: "Starts a change and never answers.",
+        input: {},
+        onlyReads: false,
+        call: async () => new Promise<Answer>(() => {}),
+      },
       fall: {
         says: "Throws.",
         input: {},
@@ -241,7 +247,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     components: {},
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash", "git.land", "git.move", "git.where"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash", "git.land", "git.move", "git.where"]
   return {
     toolkits: [shelf, probe, git, { ...safetyRulesToolkit, supervises: null }, watch],
     roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict", "git.move"])],
@@ -930,7 +936,16 @@ describe("deadlines, crashes and cancels", () => {
     b.fake.clock.advance(TOOL_DEADLINE_MS)
     const answer = await hang
     await flush()
-    expect([kindOf(answer), whyOf(answer), b.c.events, b.reports]).toEqual(["unreachable", "probe.hang did not answer within 60 s, so it was cancelled", ["hang aborted"], ["probe.hang ran past its deadline"]])
+    expect([kindOf(answer), whyOf(answer), b.c.events, b.reports]).toEqual(["unreachable", "probe.hang did not answer within 60 s, so it was cancelled. It only reads, so calling it again changes nothing.", ["hang aborted"], ["probe.hang ran past its deadline"]])
+  })
+
+  test("a call that changes things and passes its deadline says it had started and may have made its change, so the caller looks before calling again", async () => {
+    const b = await bench(asIs)
+    const stall = call(b, "probe.stall", {})
+    await flush()
+    b.fake.clock.advance(TOOL_DEADLINE_MS)
+    const answer = await stall
+    expect([kindOf(answer), whyOf(answer)]).toEqual(["unreachable", "probe.stall did not answer within 60 s, so it was cancelled. It had started and it changes things, so look whether its change was made before calling it again."])
   })
 
   test("a tool that throws ends its call as unreachable with its message reported once, and the next call runs", async () => {
