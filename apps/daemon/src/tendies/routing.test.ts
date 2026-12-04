@@ -749,3 +749,18 @@ describe("a person's pick of a marked account is tried", () => {
     await b.stop()
   })
 })
+
+describe("a turn that answers disproves the account-wide limits on its account", () => {
+  const known = (window: string): ModelRefusal => ({ kind: "spent", window: WindowName.spelled(window), resets: stampOf(FAKE_START + 4 * HOUR_MS), reason: null })
+
+  test("a known five-hour, weekly and rate limit go; a limit scoped to one model, a budget and a spend limit stay", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    const one = { program: ONE.program, credential: ONE.credential }
+    for (const refusal of [known("five_hour"), known("seven_day"), { kind: "rate-limited", resets: null } as const, known("seven_day_opus"), known("budget"), { kind: "spend-limit" } as const]) await b.choices.mark(one, refusal)
+    await b.choices.mark({ program: TWO.program, credential: TWO.credential }, known("five_hour"))
+    b.program.play([{ kind: "say", text: "on one" }])
+    await b.say("build it")
+    expect([routes(b.program), b.choices.marksOf(one).map((mark) => mark.window), b.choices.marksOf({ program: TWO.program, credential: TWO.credential }).length]).toEqual([[ONE], ["seven_day_opus", "budget", "spend_limit"].map((window) => WindowName.spelled(window)), 1])
+    await b.stop()
+  })
+})
