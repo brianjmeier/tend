@@ -445,6 +445,11 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
     expect(ticked()).toEqual(["high"])
   })
 
+  test("the cursor opens on the row ticked, so no other row is lit as if it were chosen", () => {
+    const { dialog } = shown(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "each")
+    expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("high")
+  })
+
   test("a pick on an account names it after the program; on the machine's own sign-in it names none", () => {
     const words = [onAccount("work-pi", { kind: "tag", name: "team" }, "opus-x", "high"), picked("work-pi", "opus-x", "high")].map((one) => (one.kind === "picked" ? pickedWords(one.picked, ACCOUNTED.entries) : ""))
     expect(words).toEqual(["work-pi · key tag team · Opus X · high", "work-pi · Opus X · high"])
