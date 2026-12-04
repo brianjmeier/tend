@@ -54,7 +54,7 @@ describe("a push from a Tendy's worktree", () => {
     const main = b.repo.tip(ORIGIN, ref("refs/heads/main"))
     const others = await Promise.all(["refs/heads/main", "refs/tend/builder-1", "refs/tags/v1"].map((to) => b.acts.push(BUILDER, { to: ref(to), lease: null }, live())))
     expect(others.map(kindOf)).toEqual(["denied", "denied", "denied"])
-    expect(whyOf(others[0]!)).toBe("this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main")
+    expect(whyOf(others[0]!)).toBe("this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again")
     expect([b.repo.tip(ORIGIN, ref("refs/heads/main")), b.repo.tip(ORIGIN, ref("refs/tend/builder-1")), b.repo.tip(ORIGIN, ref("refs/tags/v1"))]).toEqual([main, null, null])
   })
 
@@ -137,7 +137,7 @@ describe("a landing from a Tendy's worktree", () => {
     const { acts } = await shared()
     await acts.land(BUILDER, live())
     const pushed = await acts.push(BUILDER, { to: MAIN, lease: null }, live())
-    expect([kindOf(pushed), whyOf(pushed)]).toEqual(["denied", "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main"])
+    expect([kindOf(pushed), whyOf(pushed)]).toEqual(["denied", "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again"])
   })
 
   test("a Tendy with no worktree, one not on the roster, and a remote cut off are refused as a push is, and nothing lands", async () => {
@@ -218,7 +218,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
     m.repo.commit(FIXER_AT)
     const pushed = await m.acts.push(FIXER, { to: ref("refs/heads/fix/shelf-7"), lease: m.head }, live())
     const own = await m.acts.push(FIXER, { to: ref("refs/heads/t-fixer"), lease: null }, live())
-    expect([kindOf(moved), pushed, kindOf(own), whyOf(own)]).toEqual(["done", done("pushed", "refs/heads/fix/shelf-7"), "denied", "this worktree may push only refs/heads/fix/shelf-7, the branch it holds, not refs/heads/t-fixer"])
+    expect([kindOf(moved), pushed, kindOf(own), whyOf(own)]).toEqual(["done", done("pushed", "refs/heads/fix/shelf-7"), "denied", "this worktree may push only refs/heads/fix/shelf-7, the branch it holds, not refs/heads/t-fixer: put the worktree on that branch with push.stand first, then push again"])
     expect(m.repo.tip(ORIGIN, ref("refs/heads/fix/shelf-7"))).not.toBe(m.head)
   })
 
@@ -228,7 +228,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
     const back = await m.acts.move(FIXER, { kind: "own" }, "open", live())
     const other = await m.acts.push(FIXER, { to: ref("refs/heads/fix/shelf-7"), lease: m.head }, live())
     const own = await m.acts.push(FIXER, { to: ref("refs/heads/t-fixer"), lease: null }, live())
-    expect([kindOf(back), kindOf(other), whyOf(other), own]).toEqual(["done", "denied", "this worktree may push only refs/heads/t-fixer, the branch it holds, not refs/heads/fix/shelf-7", done("pushed", "refs/heads/t-fixer")])
+    expect([kindOf(back), kindOf(other), whyOf(other), own]).toEqual(["done", "denied", "this worktree may push only refs/heads/t-fixer, the branch it holds, not refs/heads/fix/shelf-7: put the worktree on that branch with push.stand first, then push again", done("pushed", "refs/heads/t-fixer")])
   })
 
   test("answers where the worktree stands, and that a Tendy with none has none", async () => {

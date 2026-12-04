@@ -35,7 +35,7 @@ import {
   type YourFolder,
 } from "../../protocol/src/index"
 import { inReach, rulingOf, settledAnswer, tendiesNamed, type Settled, type TendyRef } from "./ports"
-import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
+import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
@@ -94,6 +94,9 @@ export type WorktreeHere = { readonly kind: "worktree"; readonly remote: string;
 export type WorktreeLeaving = "landed" | "open"
 
 export const TOOLKIT_MOVES_OFF = "a toolkit's own code moves a worktree only off a branch, back onto its Tendy's own: a Tendy moves its worktree onto a branch, or the worktree of a Tendy one level below it"
+
+export const notHeldWords = (own: RefName, to: RefName): string =>
+  `this worktree may push only ${own}, the branch it holds, not ${to}: put the worktree on that branch with push.stand first, then push again`
 
 export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "make"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 

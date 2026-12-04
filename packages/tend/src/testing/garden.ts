@@ -138,7 +138,7 @@ import {
   type Roster,
   type RosterEntry,
 } from "../ports"
-import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, notHeldWords, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
@@ -1250,7 +1250,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     listeners: (tend) => ownSources(tend.caller.who).map((source) => heldOfSource(source, automationsIn(tend.caller.garden) === "on")),
     push: async (tend, push) => {
       const own = tend.caller.who.kind === "tendy" ? worktrees.get(tend.caller.who.tendy) : undefined
-      if (own !== undefined && push.to !== branchRef(own.branch)) return refused("denied", `this worktree may push only ${branchRef(own.branch)}, the branch it holds, not ${push.to}`)
+      if (own !== undefined && push.to !== branchRef(own.branch)) return refused("denied", notHeldWords(branchRef(own.branch), push.to))
       if (own !== undefined) pushedOn(own.remote).set(own.branch, own.head)
       kept.pushes.push({ by: tend.caller.who, push })
       return done("pushed", push.to)

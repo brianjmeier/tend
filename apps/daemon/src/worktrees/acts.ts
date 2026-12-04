@@ -3,7 +3,7 @@ import { signedOutWords, type Leaving, type Repo, type RepoFault } from "../../.
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { alreadyAnswer, landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
 import type { TendyLookup } from "../../../../packages/tend/src/ports"
-import { wordsOf, type WorktreeMove } from "../../../../packages/tend/src/tend"
+import { notHeldWords, wordsOf, type WorktreeMove } from "../../../../packages/tend/src/tend"
 import { branchRef, parseBranch, type Branch, type Push } from "../../../../packages/world/src/index"
 
 export type Here = { readonly kind: "worktree"; readonly remote: string; readonly branch: Branch } | { readonly kind: "none"; readonly why: string }
@@ -77,7 +77,7 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       const from = await worktreeOf(tendy)
       if (from.kind === "refused") return from.answer
       const own = branchRef(from.branch)
-      if (push.to !== own) return refused("denied", `this worktree may push only ${own}, the branch it holds, not ${push.to}`)
+      if (push.to !== own) return refused("denied", notHeldWords(own, push.to))
       const pushed = await repo.push(from.at, push, signal)
       return pushed.kind === "pushed" ? done("pushed", push.to) : faulted(pushed)
     },

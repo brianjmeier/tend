@@ -39,7 +39,7 @@ export default defineToolkit({
       },
     },
     stand: {
-      says: "Puts your worktree on the branch named, before your first commit; one no one has is made where your worktree stands. It pushes nothing: push.push that branch afterwards.",
+      says: "Puts your worktree on the branch named; one no one has is made where your worktree stands, so the commits you already made come along. It pushes nothing: push.push that branch afterwards.",
       input: { branch: "string" },
       onlyReads: false,
       call: async (tend, input) => {

@@ -73,7 +73,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const g = planted()
     const stranger = fixer(g, ORIGIN)
     const pushed = await pushes(stranger, "robin/pr-1")
-    expect([kindOf(pushed), why(pushed)]).toEqual(["denied", `this worktree may push only refs/heads/${idOf(stranger)}, the branch it holds, not refs/heads/robin/pr-1`])
+    expect([kindOf(pushed), why(pushed)]).toEqual(["denied", `this worktree may push only refs/heads/${idOf(stranger)}, the branch it holds, not refs/heads/robin/pr-1: put the worktree on that branch with push.stand first, then push again`])
   })
 
   test("a holder is refused the default branch and another pull request's branch", async () => {

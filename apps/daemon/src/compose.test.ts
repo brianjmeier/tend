@@ -7417,7 +7417,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const clones = [homeClones, await clonesIn(pair.far().under)]
     await pair.stopFar()
     expect([pushed.body, landed]).toEqual([{ kind: "done", done: { pushed: `refs/heads/${tendy}` } }, first])
-    expect(other.body).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `this worktree may push only refs/heads/${tendy}, the branch it holds, not refs/heads/main` } })
+    expect(other.body).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `this worktree may push only refs/heads/${tendy}, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again` } })
     expect([squashed.body, after !== first, commits, clones]).toEqual([{ kind: "done", done: { squashed: after } }, true, "1", [0, 1]])
   })
 })
