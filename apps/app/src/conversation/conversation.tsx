@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, usageLimitWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -172,7 +172,7 @@ const shownRoute = (on: RunsOn | null, kept: KeptProgram | null, stepped: Steppe
 const heldWords = (hosting: Hosting, now: number, zone: string): string | null => {
   const limit = lastRead(hosting)?.limit ?? null
   if (limit === null || limit.kind !== "spent") return null
-  return usageLimitWords({ account: limit.account, limit: limit.limit, reason: limit.reason, then: limit.then }, stampOf(now), zone)
+  return heldLimitWords(limit, stampOf(now), zone)
 }
 
 const runsNowOf = (on: RunsOn | null, route: Route | null, held: string | null): RunsNow => (on === null || route === null ? NOT_STARTED : { kind: "runs", program: on.program, words: routeWords(route), held })

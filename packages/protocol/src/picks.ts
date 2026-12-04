@@ -12,6 +12,11 @@ export const CREDENTIAL_WORDS: Readonly<Record<"home" | "tag", string>> = { home
 
 export const credentialWords = (credential: PickedCredential): string => (credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${CREDENTIAL_WORDS[credential.kind]} ${credential.name}`)
 
+export const accountNamed = (credential: PickedCredential): string | null => {
+  if (credential.kind === "own") return null
+  return credential.kind === "home" ? credential.name : `${CREDENTIAL_WORDS.tag} ${credential.name}`
+}
+
 export type Picked = { readonly program: ProgramName; readonly credential: PickedCredential; readonly model: ModelId | null; readonly effort: Effort | null }
 export const picked = struct<Picked>({ program: ProgramName, credential: pickedCredential, model: nullable(ModelId), effort: nullable(Effort) })
 

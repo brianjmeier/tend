@@ -179,10 +179,17 @@ export const duplicateWords = <C>({ existing, added }: DuplicateMap<C>, said: Du
   return said === "two" ? `${named} and ${added.name}, which differ only by spacing: give each its own name` : `${named}, which differs only by spacing: give each its own name`
 }
 
+export const LIMIT_WORDS: Readonly<Record<LimitKind, string>> = { "five-hour": "5h limit", weekly: "weekly limit", budget: "budget", usage: "limit" }
+
+const reached = (kind: LimitKind): string => {
+  const said = `${LIMIT_WORDS[kind]} reached`
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}`
+}
+
 export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition, string>> = {
-  "five-hour": "5h limit reached",
-  weekly: "Weekly limit reached",
-  budget: "Budget reached",
+  "five-hour": reached("five-hour"),
+  weekly: reached("weekly"),
+  budget: reached("budget"),
   usage: "Any other limit reached",
   "rate-limited": "Too many requests (429)",
   overloaded: "Overloaded (529)",

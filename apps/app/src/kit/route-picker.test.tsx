@@ -423,11 +423,11 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
 
   test("a program with an account added on the machine is offered once on each, the machine's own sign-in first; pressing one opens its models, and a model pressed then carries that account", () => {
     const { direct, dialog, chose, group, ticked } = shown(READ(ACCOUNTED), null, "none")
-    expect(direct("Programs")).toEqual(["work-pi · the machine's own sign-in", "work-pi · team · key tag", "work-pi · night", "spare · not asked yet"])
+    expect(direct("Programs")).toEqual(["work-pi · the machine's own sign-in", "work-pi · key tag team", "work-pi · night", "spare · not asked yet"])
     expect(ticked()).toEqual([])
-    fireEvent.click(within(dialog).getByRole("option", { name: "work-pi · team · key tag" }))
+    fireEvent.click(within(dialog).getByRole("option", { name: "work-pi · key tag team" }))
     expect(chose).toEqual([])
-    fireEvent.click(within(group("Models of work-pi on team · key tag")).getByRole("option", { name: "Haiku X" }))
+    fireEvent.click(within(group("Models of work-pi on key tag team")).getByRole("option", { name: "Haiku X" }))
     expect(chose).toEqual([onAccount("work-pi", { kind: "tag", name: "team" }, "haiku-x", null)])
   })
 

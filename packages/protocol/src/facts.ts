@@ -1,5 +1,6 @@
 import { at, nullable, real, struct, text, union, type At } from "./decode"
-import { limitThen, type LimitThen } from "./landing"
+import { LIMIT_WORDS, limitOf } from "./fallback-maps"
+import { limitThen, untilWords, type LimitThen } from "./landing"
 
 export type Fact = { readonly id: string; readonly label: string; readonly value: string }
 
@@ -28,4 +29,15 @@ const windowWords = (window: string): string => window.replaceAll("_", "-")
 
 export const limitKindWords = (window: string, reason: string | null): string => kindIn(reason ?? "") ?? kindIn(window) ?? `${windowWords(window)} limit`
 
-export const warningWords = (window: string, utilization: number): string => `${windowWords(window)} limit ${Math.round(utilization * 100)}% used`
+export type SpentLimit = Extract<LimitShown, { readonly kind: "spent" }>
+
+const thenWords = (then: LimitThen, now: At, zone: string): string => {
+  if (then.kind === "moved") return `, and the Tendy moved to ${then.to}`
+  if (then.until.kind === "at") return ` and is ${untilWords(then.until, now, zone)}`
+  if (then.until.kind === "signIn") return ` and waits ${untilWords(then.until, now, zone)}`
+  return `, with ${untilWords(then.until, now, zone)}`
+}
+
+export const heldLimitWords = (limit: SpentLimit, now: At, zone: string): string => `${limit.account} reached its ${LIMIT_WORDS[limitOf(limit.limit)]}${thenWords(limit.then, now, zone)}.`
+
+export const warningWords =(window: string, utilization: number): string => `${windowWords(window)} limit ${Math.round(utilization * 100)}% used`
