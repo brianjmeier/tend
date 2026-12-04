@@ -26,19 +26,17 @@ export type Releasing = {
   forget(tendy: TendyId): void
 }
 
-type Armed = { readonly timer: unknown; readonly since: number }
-
 const SETTLES: readonly TurnEvent["kind"][] = ["ended", "switched"]
 
 const STIRS: readonly TurnEvent["kind"][] = ["started", "person-said", "working", "compacting", "asked", "model-refused"]
 
 export const releasing = ({ world, turns, minutesOf, release, report }: ReleasingOptions): Releasing => {
   const { clock } = world
-  const armed = new Map<TendyId, Armed>()
+  const armed = new Map<TendyId, unknown>()
 
   const clear = (tendy: TendyId): void => {
-    const was = armed.get(tendy)
-    if (was !== undefined) clock.clearTimeout(was.timer)
+    const timer = armed.get(tendy)
+    if (timer !== undefined) clock.clearTimeout(timer)
     armed.delete(tendy)
   }
 
@@ -53,7 +51,7 @@ export const releasing = ({ world, turns, minutesOf, release, report }: Releasin
 
   const arm = (tendy: TendyId, since: number, after: number): void => {
     clear(tendy)
-    armed.set(tendy, { timer: clock.setTimeout(() => due(tendy, since), after), since })
+    armed.set(tendy, clock.setTimeout(() => due(tendy, since), after))
   }
 
   const settled = (tendy: TendyId): void => {
