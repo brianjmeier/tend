@@ -140,7 +140,8 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, hear, notHeldWords, nobodyRuled, openTend, refusedBy, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { runTool, settleTool, UNWATCHED } from "../run"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
@@ -889,7 +890,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
   }
 
-  const release = (held: Held): Promise<Settled> => runToolOutcome(opening(held.caller, held.madeBy, toolkitStore(held.toolkit, held.machine), held.toolkit, held.machine), held.call, held.tool, held.input)
+  const release = (held: Held): Promise<Settled> => settleTool(opening(held.caller, held.madeBy, toolkitStore(held.toolkit, held.machine), held.toolkit, held.machine), held.call, held.tool, held.input, UNWATCHED)
 
   const heardOver = (over: readonly Over[], gated: GatedCall, machine: MachineId): Promise<Ruled[]> =>
     hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), one.toolkit, machine))

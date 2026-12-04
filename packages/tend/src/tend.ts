@@ -34,9 +34,8 @@ import {
   type View,
   type YourFolder,
 } from "../../protocol/src/index"
-import { inReach, rulingOf, settledAnswer, tendiesNamed, type Settled, type TendyRef } from "./ports"
+import { inReach, rulingOf, tendiesNamed, type Settled, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
-import { readToolInput } from "./tool-schema"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import { inItsOwnNameRefusal } from "./press"
@@ -282,9 +281,6 @@ export type Opened = { readonly tend: Tend; end(): void }
 const CALL_ENDED = "the call this was handed to has ended"
 
 export const TOOL_DEADLINE_MS = 60_000
-
-export const deadlineWords = (call: CallName, onlyReads: boolean): string =>
-  `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled. ${onlyReads ? "It only reads, so calling it again changes nothing." : "It had started and it changes things, so look whether its change was made before calling it again."}`
 
 const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool would ask them, their own press has already said"
 
@@ -559,23 +555,6 @@ export const openTend = (opening: Opening): Opened => {
 }
 
 export { wordsOf }
-
-export const runToolOutcome = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Settled> => {
-  const decoded = readToolInput(tool.input, input)
-  if (decoded.kind === "refused") return { kind: "answered", answer: refused("invalid", `${call}: ${decoded.why}`) }
-  const opened = openTend(opening)
-  const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().then(
-    (answer): Settled => ({ kind: "answered", answer }),
-    (error: unknown): Settled => ({ kind: "failed", refusal: refusal("unreachable", `${call} failed: ${wordsOf(error)}`) }),
-  )
-  try {
-    return await within(opening.world.clock, TOOL_DEADLINE_MS, calling, (): Settled => ({ kind: "failed", refusal: refusal("unreachable", deadlineWords(call, tool.onlyReads)) }))
-  } finally {
-    opened.end()
-  }
-}
-
-export const runTool = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Answer> => settledAnswer(await runToolOutcome(opening, call, tool, input))
 
 export const withTend = async <T>(opening: Opening, work: (tend: Tend) => Promise<T>): Promise<T> => {
   const opened = openTend(opening)

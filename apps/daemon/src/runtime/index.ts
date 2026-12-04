@@ -1,5 +1,5 @@
 import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
-import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
+import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -36,7 +36,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, deadlineWords, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -202,8 +202,6 @@ const notWired = (verb: string): Answer => refused("unreachable", `${verb} is no
 
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
 
-const cancelled = (signal: AbortSignal): Settled => ({ kind: "failed", refusal: refusal("gone", `the call was cancelled: ${wordsOf(signal.reason)}`) })
-
 const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
 
 const asTendy = <A>(caller: Caller, otherwise: NoInfer<Awaited<A>>, work: (tendy: TendyId) => A): A | Awaited<A> => (caller.kind === "tendy" ? work(caller.who.tendy) : otherwise)
@@ -288,45 +286,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const unreached = (why: string): Settled => ({ kind: "failed", refusal: refusal("unreachable", why) })
 
-  const runTool = async (on: Opening, call: CallName, tool: Tool, input: Json, signal: AbortSignal): Promise<Settled> => {
-    const decoded = ((): { readonly kind: "decoded"; readonly input: unknown } | { readonly kind: "refused"; readonly answer: Answer } => {
-      try {
-        return { kind: "decoded", input: validateToolInput(tool.input, input) }
-      } catch (error) {
-        if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", `${call}: ${error.message}`) }
-        throw error
-      }
-    })()
-    if (decoded.kind === "refused") return answered(decoded.answer)
-    if (signal.aborted) return cancelled(signal)
-    const opened = openTend(on)
-    const over = new AbortController()
-    const stopped = Promise.withResolvers<Settled>()
-    const stop = (): void => stopped.resolve(cancelled(signal))
-    signal.addEventListener("abort", stop, { once: true })
-    const late = sleep(world.clock, TOOL_DEADLINE_MS, over.signal).then(
-      (): Settled => {
-        const why = deadlineWords(call, tool.onlyReads)
-        report(`${call} ran past its deadline`, new Error(why))
-        return unreached(why)
-      },
-      () => new Promise<Settled>(() => {}),
-    )
-    const calling = Promise.resolve()
-      .then(() => held(call, () => tool.call(opened.tend, decoded.input as never)))
-      .then(answered)
-      .catch((error: unknown): Settled => {
-        if (!opened.tend.signal.aborted) report(`${call} crashed`, error)
-        return unreached(`${call} failed: ${wordsOf(error)}`)
-      })
-    try {
-      return await Promise.race([calling, stopped.promise, late])
-    } finally {
-      signal.removeEventListener("abort", stop)
-      over.abort()
-      opened.end()
-    }
-  }
+  const watched = (signal: AbortSignal): RunWatch => ({ kind: "watched", signal, span: held, report })
 
   const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Settled> => {
     if (signal.aborted) return cancelled(signal)
@@ -346,7 +306,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (caller.kind === "person") {
       const heard = await checker.check(gated)
       if (heard.kind === "refused") return answered(heard.by === null ? refused("denied", `${call} was refused: ${heard.reason}`) : refusedBy(heard.by, call, heard.reason))
-      return runTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, signal)
+      return settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
     }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
@@ -355,7 +315,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (judgment === null || signal.aborted) return cancelled(signal)
     if (judgment.kind === "pending") return answered(queued(`the gate to decide ${check}`, "gate"))
     if (judgment.kind === "refused") return answered(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
-    const result = await runTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, signal)
+    const result = await settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
     if (caller.kind === "tendy" && caller.who.kind === "tendy" && result.kind === "answered" && result.answer.kind !== "refused") owing.made(caller.who.tendy, call)
     return result
   }
@@ -481,7 +441,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const tool = registry().tool(call)
     if (tool === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().toolkit(toolkitOf(call))?.tools ?? {}).map((one) => `${toolkitOf(call)}.${one}`)) }, `no tool is called ${call}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
-    return settledAnswer(await runTool(toolkitHand(over, toolkitOf(call), { kind: "caller" }), call, tool, input, signal))
+    return settledAnswer(await settleTool(toolkitHand(over, toolkitOf(call), { kind: "caller" }), call, tool, input, watched(signal)))
   }
 
   const roleNow = (tendy: TendyId): RoleId => getTendy(lookup.now(), tendy)?.role ?? UNWORN
