@@ -297,6 +297,12 @@ type Owner = {
   warning: (Warning & { readonly fresh: boolean }) | null
 }
 
+const onChain = <T>(owner: Owner, work: () => Promise<T>): Promise<T> => {
+  const done = owner.chain.then(work)
+  owner.chain = done.catch(() => undefined)
+  return done
+}
+
 type Owned = {
   readonly conversation: Conversation
   supersede(): void
@@ -424,11 +430,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     else inTurn.add(delivery.id)
   }
 
-  const run = <T>(work: () => Promise<T>): Promise<T> => {
-    const done = owner.chain.then(work)
-    owner.chain = done.catch(() => undefined)
-    return done
-  }
+  const run = <T>(work: () => Promise<T>): Promise<T> => onChain(owner, work)
 
   const holdNow = (): HeldWhy | null => {
     if (holding.forking(tendy)) return "forking"
@@ -1367,6 +1369,8 @@ export const conversations = (
   const hub = liveHub(world.ids)
 
   const rowsAt = (tendy: TendyId): string => `${under}/${tendy}/rows.ndjson`
+  const heldAt = (tendy: TendyId): string => `${under}/${tendy}/held.json`
+  const draftAt = (tendy: TendyId): string => `${under}/${tendy}/${DRAFT_FILE}`
 
   const heard = (tendy: TendyId, changes: readonly LiveChange[]): void => {
     hub.told(tendy, changes)
@@ -1397,68 +1401,56 @@ export const conversations = (
 
   const owedWhileResting = (tendy: TendyId, owing: (kept: Transcript) => Promise<Owing | null>): Promise<void> => {
     const owner = ownerOf(tendy)
-    const heldAt = `${under}/${tendy}/held.json`
-    const written = owner.chain.then(async () => {
+    return onChain(owner, async () => {
       const owed = await owing(owner.transcript)
       if (owed === null) return
-      const read = await readHeld(world.files, heldAt)
+      const read = await readHeld(world.files, heldAt(tendy))
       const rows: readonly TurnRow[] = [...(read.kind === "unreadable" ? [{ kind: "note", words: UNREADABLE_HELD, detail: read.why } as const] : []), ...owed.rows]
       const made = await owner.transcript.append(rows)
       appended(tendy, made, nothingClosed(made))
       const was = read.kind === "read" ? read.held : NOTHING_HELD
-      await writeHeld(world.files, heldAt, { ...was, notice: owed.change(was.notice) })
+      await writeHeld(world.files, heldAt(tendy), { ...was, notice: owed.change(was.notice) })
     })
-    owner.chain = written.catch(() => undefined)
-    return written
   }
 
   const heldWhileResting = <T>(tendy: TendyId, change: (was: Held) => { readonly held: Held; readonly answer: T }): Promise<T> => {
-    const owner = ownerOf(tendy)
-    const heldAt = `${under}/${tendy}/held.json`
-    const done = owner.chain.then(async () => {
-      const read = await readHeld(world.files, heldAt)
+    return onChain(ownerOf(tendy), async () => {
+      const read = await readHeld(world.files, heldAt(tendy))
       const was = read.kind === "read" ? read.held : NOTHING_HELD
       const changed = change(was)
-      if (changed.held !== was) await writeHeld(world.files, heldAt, changed.held)
+      if (changed.held !== was) await writeHeld(world.files, heldAt(tendy), changed.held)
       hub.told(tendy, [{ kind: "queued", queued: [...queuedOf(changed.held.words, null, { kind: "queued" }), ...changed.held.fyis.flatMap((one) => sayOf(one, FYI_WAITS))] }])
       return changed.answer
     })
-    owner.chain = done.catch(() => undefined)
-    return done
   }
 
   const unarmed = async (tendy: TendyId): Promise<void> => {
-    const heldAt = `${under}/${tendy}/held.json`
-    const read = await readHeld(world.files, heldAt)
-    if (read.kind === "read" && read.held.keep !== null) await writeHeld(world.files, heldAt, { ...read.held, keep: null })
+    const read = await readHeld(world.files, heldAt(tendy))
+    if (read.kind === "read" && read.held.keep !== null) await writeHeld(world.files, heldAt(tendy), { ...read.held, keep: null })
   }
 
   const pointWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
     const owner = ownerOf(tendy)
-    const done = owner.chain.then(async (): Promise<GoneBack> => {
-      const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
+    return onChain(owner, async (): Promise<GoneBack> => {
+      const read = await readHeld(world.files, heldAt(tendy))
       if (read.kind === "read" && read.held.words.length > 0) return backRefused(BACK_WORDS_WAIT)
       return pointOf(owner.transcript, row)
     })
-    owner.chain = done.catch(() => undefined)
-    return done
   }
 
   const keepDraft = (tendy: TendyId, draft: string): Promise<void> => {
     const owner = ownerOf(tendy)
-    const written = owner.drafts.then(() => writeDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`, draft))
+    const written = owner.drafts.then(() => writeDraft(world.files, draftAt(tendy), draft))
     owner.drafts = written.catch(() => undefined)
     return written
   }
 
   const written = (tendy: TendyId, writing: (kept: Transcript) => Promise<readonly Row[]>): Promise<void> => {
     const owner = ownerOf(tendy)
-    const done = owner.chain.then(async () => {
+    return onChain(owner, async () => {
       const made = await writing(owner.transcript)
       appended(tendy, made, nothingClosed(made))
     })
-    owner.chain = done.catch(() => undefined)
-    return done
   }
 
   const openOwned = (tendy: TendyId): Owned | null => {
@@ -1483,7 +1475,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
+      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: heldAt(tendy), tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
       owner.current = made
       return made.conversation
     },
@@ -1563,8 +1555,8 @@ export const conversations = (
     },
     broughtBack: (tendy, kept) => {
       const owner = ownerOf(tendy)
-      const done = owner.chain.then(async (): Promise<BroughtBack> => {
-        const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
+      return onChain(owner, async (): Promise<BroughtBack> => {
+        const read = await readHeld(world.files, heldAt(tendy))
         const over = overAtEnd(await owner.transcript.standing())
         if (over === null || (read.kind === "read" && read.held.words.length > 0)) return { kind: "holds" }
         const refusal = await kept()
@@ -1574,10 +1566,8 @@ export const conversations = (
         hub.reset(tendy)
         return { kind: "broughtBack" }
       })
-      owner.chain = done.catch(() => undefined)
-      return done
     },
-    draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`)),
+    draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, draftAt(tendy))),
     keepDraft,
     sent: async (tendy) => sentOf((await ownerOf(tendy).transcript.personLines()).map((line) => line.line)),
     forget: async (tendy) => {
