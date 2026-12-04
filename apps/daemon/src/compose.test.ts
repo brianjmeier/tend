@@ -39,7 +39,7 @@ import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf
 import type { Safety } from "./gate/index"
 import { loadRegistry } from "./registry/index"
 import { BEAT_MS, type Build } from "./loader/index"
-import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, type Link, type LinkCredential, type ListedAt } from "./link/index"
+import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, PING_WAIT_MS, type Link, type LinkCredential, type ListedAt } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { FAR_LISTED, LISTED_WAIT_MS } from "./machines/listings"
 import { ASK_AGAIN_MS } from "./machines/waiting"
@@ -5840,6 +5840,22 @@ export default defineToolkit({
     expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
     const context = asked.asks.find((one) => one.from === root)?.context ?? ""
     expect([aside.includes("said while cut off") && aside.includes("automations"), context.includes(folder), context.includes(placeWordsOf("local"))]).toEqual([true, true, false])
+  })
+
+  test("devbox started again while the first machine, which holds Home, is stopped says Home is unreached once a ping's wait passes, and not before", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    await pair.home.stop()
+    const far = await pair.restartFar()
+    const knownOn = async (): Promise<string> => homeKnownOf((await firstData(far)).data).kind
+    const started = await knownOn()
+    pair.clock.leap(PING_WAIT_MS - 1_000)
+    const almost = await knownOn()
+    pair.clock.leap(1_000)
+    const passed = await until(knownOn, (kind) => kind === "unreached")
+    await pair.stopFar()
+    expect([started, almost, passed]).toEqual(["home", "home", "unreached"])
   })
 
   test("with the first machine cut off, devbox shows Home unreached: the garden on devbox is here and takes words, the garden on the first machine is faint, and Move Home here is offered", async () => {
