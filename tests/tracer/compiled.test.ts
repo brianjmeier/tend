@@ -120,7 +120,7 @@ const ran = async (root: string): Promise<Seen> => {
     const waits = await waiting(socket, app, AbortSignal.timeout(100_000))
     const rpc = (procedure: string, credential: string, input: unknown): Promise<Sent> => send("POST", `/v1/rpc/${procedure}`, credential, input)
     const gardener = ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
-    const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (): Promise<number> => (await rowsOf(gardener.id)).filter((row) => row.kind === "agent").length
     const before = await agentRows()
     await rpc("tendies.say", app, { tendy: gardener.id, words: "run `touch hooked`", id: "say-123", goes: "now", files: [] })

@@ -69,7 +69,7 @@ const ran = async (): Promise<Seen> => {
       await rpc("tendies.say", { tendy, words: "hello", id: nextSay(), goes: "now", files: [] })
       return await waits.until(
         `${tendy}'s answer`,
-        async () => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row),
+        async () => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn"),
         (rows) => rows.some((row) => row.kind === "agent"),
       )
     }

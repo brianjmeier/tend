@@ -99,7 +99,7 @@ const ran = async (): Promise<Seen> => {
     const now = await steeredNow(running, tendy)
     const rows = await running.waits.until(
       `${tendy}'s turn said after`,
-      async () => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      async () => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn"),
       (seen) => seen.some((row) => row.kind === "person" && row.words === "then the honey"),
     )
     return { kept, before, after, later, now, rows }

@@ -50,7 +50,7 @@ const ran = async (root: string): Promise<Seen> => {
       "the compacted row",
       async () => {
         const read = await call("tendies.transcript", { tendy: builder, at: null })
-        return isRefused(read) ? [] : read.rows.map((one) => one.row)
+        return isRefused(read) ? [] : read.rows.map((one) => one.row).filter((row) => row.kind !== "turn")
       },
       (read) => read.some((row) => row.kind === "compacted"),
     )

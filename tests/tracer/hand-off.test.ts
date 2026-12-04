@@ -53,7 +53,7 @@ const ran = async (): Promise<Seen> => {
     const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null })) as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(answer)}`)
-    const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
+    const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const heard = await waiting(socket, app, AbortSignal.timeout(50_000))
     const until = (what: string, met: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => heard.until(what, rowsNow, met)
     const agents = (rows: readonly TranscriptRow[]): number => rows.filter((row) => row.kind === "agent").length

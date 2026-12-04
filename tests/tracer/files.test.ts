@@ -63,7 +63,7 @@ const uploaded = async (running: Running, tendy: string, name: string, mimeType:
   return done.file
 }
 
-const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const answered = (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => running.waits.until(`${tendy}'s answer`, () => rowsOf(running, tendy), (rows) => rows.some((row) => row.kind === "agent"))
 

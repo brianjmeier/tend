@@ -64,7 +64,7 @@ const ran = async (): Promise<Seen> => {
     const started = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: { program: "claude-code", credential: { kind: "own" }, model: "stand-in-large", effort: "high" }, once: null })) as Answer
     const builder = startedBy(started)
     if (builder === null) throw new Error(`tendies.start did not start a builder on its route: ${JSON.stringify(started)}`)
-    const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
+    const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const answeredTo = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.at(-1)?.kind === "agent" && rows.some((row) => row.kind === "person" && row.words === words)
     await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-78", goes: "now", files: [] })

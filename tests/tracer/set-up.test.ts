@@ -72,7 +72,7 @@ const ran = async (): Promise<Seen> => {
   await done("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
   await done("tendies.pin", { tendy: home.id, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: null, effort: null } } })
   await done("tendies.say", { tendy: home.id, words: "hello from set-up", id: SAID, goes: "now", files: [] })
-  const rowsOf = async (): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: home.id, at: null })) as TranscriptPage).rows.map((one) => one.row)
+  const rowsOf = async (): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: home.id, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
   const turn = (await until("Home's answer", rowsOf, (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
   return { hosts, home, found, entry, turn }
 }

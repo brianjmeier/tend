@@ -51,7 +51,7 @@ const listed = async (): Promise<readonly TendyLine[]> => (await running().send(
 const connected = (): Promise<readonly MachineLink[]> =>
   until("devbox connected", async () => (await running().send("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
 
-const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const treeOf = (seen: readonly TendyLine[]): readonly (readonly [string, string | null, string])[] => seen.map((one) => [String(one.id), one.parent === null ? null : String(one.parent), one.machine] as const)
 

@@ -71,7 +71,7 @@ const ran = async (): Promise<Seen> => {
     await rpc("tendies.stop", { tendy: builder })
     const stopped = await until("the builder interrupted", hostingOf(builder), (hosting) => hosting.continues)
     const continued = await rpc("tendies.continue", { tendy: builder })
-    const transcript = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
+    const transcript = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const rows = await until("the builder's answer after continuing", transcript, (seen) => seen.at(-1)?.kind === "agent")
     const carried = await until("the builder no longer interrupted", hostingOf(builder), (hosting) => !hosting.continues)
     return { printed, builder, working, stopped, continued, carried, rows }

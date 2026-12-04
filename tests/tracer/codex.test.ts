@@ -137,7 +137,7 @@ const ran = async (): Promise<Seen> => {
       if (id === null) throw new Error(`tendies.start did not start a ${role}: ${JSON.stringify(answer)}`)
       return id
     }
-    const rows = async (tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+    const rows = async (tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
     const turn = async (tendy: TendyId, words: string): Promise<void> => {
       const before = await agentRows(tendy)

@@ -87,7 +87,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("prober"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null })).body as Answer
     const prober = startedBy(answer)
     if (prober === null) throw new Error(`tendies.start did not start a prober: ${JSON.stringify(answer)}`)
-    const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: prober, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: prober, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (): Promise<readonly string[]> => (await rows()).flatMap((row) => (row.kind === "agent" ? [row.words] : []))
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const turn = async (words: string, id: string): Promise<void> => {

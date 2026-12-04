@@ -102,7 +102,7 @@ describe("the tracer: the person goes back to an earlier message of a Builder on
   })
 
   test("the transcript read back holds the first turn, the divider and the new words, and not the turn after the point", () => {
-    const kinds = seen.rows.map((one) => one.row.kind).filter((kind) => kind !== "thinking")
+    const kinds = seen.rows.map((one) => one.row.kind).filter((kind) => kind !== "thinking" && kind !== "turn")
     const said = seen.rows.flatMap((one) => (one.row.kind === "person" ? [one.row.words] : []))
     expect([kinds, said]).toEqual([["person", "agent", "person", "agent", "wentBack", "person", "agent"], ["build the shelf", "first light", "fresh start"]])
   })

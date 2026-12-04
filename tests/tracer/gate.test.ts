@@ -74,7 +74,7 @@ const gated = async (root: string): Promise<Seen> => {
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
 
-    const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: builder, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: builder, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string, id: string): Promise<void> => {
       const before = await agentRows()

@@ -39,7 +39,7 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
     await rpc("tendies.say", { tendy: builder, words: `run \`printf '%s' "$${NAMED_BY_NO_CODE}"\``, id: "say-1", goes: "now", files: [] })
     return await waits.until(
       `${builder}'s answer`,
-      async () => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      async () => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn"),
       (seen) => seen.some((row) => row.kind === "agent"),
     )
   } finally {

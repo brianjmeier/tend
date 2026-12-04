@@ -10888,6 +10888,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(first, AS_FIXER, "pr.take", TAKEN)
     first.github.shown = shownPull("FAILURE", [APPROVAL], [])
     const told = await stepped(first.clock, async () => owedLetters(first), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
+    await stepped(first.clock, async () => (await linesOf(first)).find((one) => one.id === first.fixer)?.state.kind, (kind) => kind === "idle", 2 * OWED_LOOK_MS / STEP_MS)
     await first.stop()
     const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github, NONE)
     const askedBefore = first.github.asked.length

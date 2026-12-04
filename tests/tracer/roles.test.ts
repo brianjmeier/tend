@@ -100,7 +100,7 @@ const ran = async (root: string): Promise<Seen> => {
     const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = (procedure: string, credential: string, input: unknown): Promise<Sent> => send("POST", `/v1/rpc/${procedure}`, credential, input)
     const home = ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
-    const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: home.id, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: home.id, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string): Promise<string> => {
       const before = await agentRows()
@@ -134,7 +134,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builderWork = `${under}/worktrees/${builderId}`
     const launched = builderId !== null && (await appeared(waits, `${builderWork}/conversations`))
     const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
-    const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     await waits.until("the Builder's first words", builderRows, (seen) => lastWords(seen) !== "")
     const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local", route: null, once: null })).body as Answer)
     const fixerWork = `${under}/worktrees/${fixerId}`

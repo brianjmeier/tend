@@ -120,7 +120,7 @@ const held = async (root: string): Promise<Seen> => {
     const reader = await started("reader")
     const builder = await started("builder")
     const piReader = await started("pi-reader")
-    const rows = async (tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const rows = async (tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
     const turn = async (tendy: TendyId, words: string, id: string): Promise<void> => {
       const before = await agentRows(tendy)

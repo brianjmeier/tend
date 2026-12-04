@@ -51,7 +51,7 @@ const builderOf = async (running: Running, under: string): Promise<{ readonly id
 }
 
 const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> =>
-  ((await running.send("POST", "/v1/rpc/tendies.transcript", running.app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+  ((await running.send("POST", "/v1/rpc/tendies.transcript", running.app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const restarted = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
@@ -148,7 +148,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
       { kind: "agent", words: "I heard: hello", ended: { kind: "whole" } },
     ])
     expect(seen.after.status).toBe(200)
-    expect((seen.after.body as TranscriptPage).rows.map((one): TranscriptRow => one.row)).toEqual([...seen.before])
+    expect((seen.after.body as TranscriptPage).rows.map((one): TranscriptRow => one.row).filter((row): boolean => row.kind !== "turn")).toEqual([...seen.before])
   })
 
   test("a second daemon started on the same folder while the first runs exits non-zero, saying who holds it", () => {

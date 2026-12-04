@@ -58,7 +58,7 @@ const builderUnder = async (running: Running, parent: string): Promise<{ readonl
 }
 
 const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> =>
-  ((await rpc(running, "tendies.transcript", running.app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+  ((await rpc(running, "tendies.transcript", running.app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const answeredRows = async (running: Running, tendy: string, agents: number): Promise<readonly TranscriptRow[]> => {
   return running.waits.until(`${agents} answers from ${tendy}`, () => rowsOf(running, tendy), (rows) => rows.filter((row) => row.kind === "agent").length >= agents)

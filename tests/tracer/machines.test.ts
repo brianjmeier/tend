@@ -88,7 +88,7 @@ const exists = (path: string): Promise<boolean> => stat(path).then(() => true, (
 
 const listed = async (): Promise<readonly TendyLine[]> => (await running().send("tendies.list", {})) as readonly TendyLine[]
 
-const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const answeredBy = (of: string, holds: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => heard(`${of}'s answer`, () => rowsOf(of), holds)
 

@@ -68,7 +68,7 @@ const stopped = async (running: Running): Promise<number> => {
 
 const linesOf = async (running: Running): Promise<readonly TendyLine[]> => (await running.rpc("tendies.list", {})).body as readonly TendyLine[]
 
-const rowsOf = async (running: Running, tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (running: Running, tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const agentWords = (rows: readonly TranscriptRow[]): readonly string[] => rows.flatMap((row) => (row.kind === "agent" ? [row.words] : []))
 

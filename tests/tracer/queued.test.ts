@@ -72,7 +72,7 @@ const ran = async (): Promise<Seen> => {
     )
     const rows = await until(
       `${tendy}'s answer to the steered message`,
-      async () => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      async () => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn"),
       (seen) => seen.some((row) => row.kind === "agent"),
     )
     return { queued, early, taken, twice, steered, rows }

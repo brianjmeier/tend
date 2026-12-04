@@ -114,7 +114,7 @@ const traced = async (root: string): Promise<Seen> => {
     const rows = await until(
       async () => {
         const read = await call("tendies.transcript", { tendy: started, at: null })
-        return isRefused(read) ? [] : read.rows.map((one) => one.row)
+        return isRefused(read) ? [] : read.rows.map((one) => one.row).filter((row) => row.kind !== "turn")
       },
       (read) => read.some((row) => row.kind === "agent"),
     )

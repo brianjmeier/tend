@@ -716,7 +716,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const cutHere = (record: Kept | null): record is Live =>
-    record !== null && record.kind === "live" && record.machine === machine && conversations.edge(record.id)?.edge === "opened" && conversations.of(record.id) === null
+    record !== null && record.kind === "live" && record.machine === machine && conversations.edge(record.id)?.edge === "opened" && conversations.of(record.id) === null && runs.live(record.id) === null
 
   const state = (tendy: TendyId): WorkState => {
     const mark = tendy === hostedRoot ? heldMark() : RESTING
@@ -1922,7 +1922,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry) || run === null) return false
     const now = programToolsOf(registry(), entry.role)
     if (run.plan.programTools === now) return false
-    await (now === "none" ? retireNow(tendy, by) : retire(tendy))
+    await changed(tendy, now === "none" ? retireNow(tendy, by) : retire(tendy))
     return true
   }
 
@@ -1938,7 +1938,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await leave(tendy, conversation.retire(), TEND, forNewRole)
   }
 
-  const changed = (tendy: TendyId, work: Promise<Answer>): Promise<Answer> => {
+  const changed = <Done>(tendy: TendyId, work: Promise<Done>): Promise<Done> => {
     const settled: Promise<void> = Promise.allSettled([changing.get(tendy), work]).then(() => {
       if (changing.get(tendy) === settled) changing.delete(tendy)
     })
@@ -2133,7 +2133,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const continues = (entry: Live): boolean => {
     const now = state(entry.id).kind
     const edge = conversations.edge(entry.id)?.edge
-    return now === "stoppedByDaemon" || (now === "idle" && (edge === "stopped" || edge === "opened"))
+    return now === "stoppedByDaemon" || (now === "idle" && (edge === "stopped" || (edge === "opened" && runs.live(entry.id) === null)))
   }
 
   const carryRefusal = (entry: Live, by: Hand): Answer | null => {

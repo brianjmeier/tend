@@ -53,7 +53,7 @@ const ran = async (root: string): Promise<Seen> => {
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(started)}`)
     const rows = async (): Promise<readonly TranscriptRow[]> => {
       const page = await call("tendies.transcript", { tendy: builder, at: null })
-      return isRefused(page) ? [] : page.rows.map((one) => one.row)
+      return isRefused(page) ? [] : page.rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     }
     const folder = `${under}/work/${builder}`
     const launch = async (): Promise<Launch> => ({ pid: await read(`${folder}/pid`), args: (await read(`${folder}/args`)).split("\n") })

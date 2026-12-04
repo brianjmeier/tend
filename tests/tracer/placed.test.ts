@@ -120,7 +120,7 @@ const madeRemote = async (): Promise<string> => {
   return `file://${bare}`
 }
 
-const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 beforeAll(async () => {
   root = await mkdtemp("/tmp/tend-placed-")

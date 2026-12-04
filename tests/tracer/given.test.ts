@@ -41,7 +41,7 @@ const daemonOn = async (under: string, home: string, program: string): Promise<R
   return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body, waits: await waiting(socket, app, AbortSignal.timeout(80_000)) }
 }
 
-const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const markOf = async (path: string): Promise<string> => {
   if (!existsSync(XATTR)) return "no marker on this machine"

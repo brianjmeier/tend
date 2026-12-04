@@ -83,7 +83,7 @@ const ran = async (root: string): Promise<Seen> => {
   const first = await daemonOn(under, program)
   const started: Running[] = [first]
   try {
-    const rowsOn = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const rowsOn = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const listed = async (running: Running): Promise<readonly TendyLine[]> => (await running.rpc("tendies.list", {})).body as readonly TendyLine[]
     const home = (await listed(first)).find((tendy) => tendy.parent === null)!
     await first.rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: `file://${bare}` })

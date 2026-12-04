@@ -60,7 +60,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), waits: await waiting(socket, app, AbortSignal.timeout(110_000)) }
 }
 
-const rowsOf = async (running: Running, tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (running: Running, tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
 
 const agentWords = (rows: readonly TranscriptRow[]): readonly string[] => rows.flatMap((row) => (row.kind === "agent" ? [row.words] : []))
 

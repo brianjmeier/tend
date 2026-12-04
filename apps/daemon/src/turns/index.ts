@@ -538,6 +538,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (owner.warning === null) touched()
   }
 
+  const edgeAfter = (live: Live): readonly TurnRow[] => {
+    if (life.aborted || (gone && !live.aborted)) return []
+    return [edgeOf(live.of === "work" && live.interrupted ? "stopped" : "ended")]
+  }
+
   const restTurn = async (): Promise<void> => {
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
@@ -558,12 +563,14 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     closing = live !== null
     try {
       await move(left)
-      if (live?.aborted === true) await write([STOPPED_NOTE])
+      if (live !== null) {
+        const closed = [...(live.aborted ? [STOPPED_NOTE] : []), ...edgeAfter(live)]
+        if (closed.length > 0) await write(closed)
+      }
     } finally {
       closing = false
     }
     if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null)
-    if (live !== null && !life.aborted && (live.interrupted || !gone)) await write([edgeOf(live.of === "work" && live.interrupted ? "stopped" : "ended")])
     if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: live.aborted || gone ? "stopped" : "itself", on })
     await dispatch()
   }
