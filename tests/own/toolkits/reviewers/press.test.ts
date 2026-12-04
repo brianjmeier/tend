@@ -52,7 +52,7 @@ describe("only a press this toolkit drew posts, starts a review or changes the l
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`denied: ${ONLY_ITS_OWN_PRESS}`, []] as never)
   })
 
-  test("a press the head of the garden drew to start a review is refused, and none starts", async () => {
+  test("a press the Lookout drew to start a review is refused, and none starts", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
     await look([opened(7, 1, KIM)])
     await lead.draw("canvas", pressOf("Open it", "reviewers.start", { pullRequest: LINK }), "caller")
@@ -61,7 +61,7 @@ describe("only a press this toolkit drew posts, starts a review or changes the l
     expect([refusal(pressed), starts().length]).toEqual([`denied: ${ONLY_ITS_OWN_PRESS}`, 0] as never)
   })
 
-  test("a press the head of the garden drew to take an author off the list is refused and the list is unchanged, while the head's own call still changes it", async () => {
+  test("a press the Lookout drew to take an author off the list is refused and the list is unchanged, while the Lookout's own call still changes it", async () => {
     const { g, head: lead, look } = plantedOn(true, "reviewers.desk")
     await look([opened(7, 1, KIM)])
     const added = await lead.call("reviewers.addAuthor", { author: "kim-okafor" })

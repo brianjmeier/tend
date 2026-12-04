@@ -7,7 +7,7 @@ import { commented } from "../../../../toolkits/garden/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
 import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
-describe("reviewers, carried by the head of a garden, reviews what others open in its repository", () => {
+describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
     const { look, starts } = planted(true)
     await look([shownWith(opened(7, 1, KIM), { reviewRequests: { nodes: [{ requestedReviewer: { login: "quince" } }] } })])
@@ -49,7 +49,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([said(), starts()]).toEqual([[], []] as never)
   })
 
-  test("a pull request another login opened starts one Reviewer inside the head's garden, briefed on that pull request alone, once however often the listener looks", async () => {
+  test("a pull request another login opened starts one Reviewer inside the Lookout's garden, briefed on that pull request alone, once however often the listener looks", async () => {
     const { g, head, look, starts } = planted(true)
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
@@ -177,7 +177,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
   })
 })
 
-describe("the head's lists when GitHub refuses a look", () => {
+describe("the Lookout's lists when GitHub refuses a look", () => {
   const LISTS = ["reviewers.pulls", "reviewers.authors"] as const
 
   test("with its GitHub read refused, the pull requests, the closer look and a Reviewer's decision keep the rows they last read and say why, and the next good look reads them again", async () => {

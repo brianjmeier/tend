@@ -219,7 +219,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`gone: ${NOTHING_HELD}`, []] as never)
   })
 
-  test("Approve it called by a Tendy, the Reviewer or the head of the garden, is refused and GitHub is not called", async () => {
+  test("Approve it called by a Tendy, the Reviewer or the Lookout, is refused and GitHub is not called", async () => {
     const { g, as, head: lead } = await held()
     const sent = g.world.http.sent().length
     const tries = await Promise.all([

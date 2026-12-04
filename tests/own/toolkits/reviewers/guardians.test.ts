@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { claimOf, guardianOf, hereOf, refusedOf, takenOf, waitedOn, type Guard, type Known, type Pick, type Pull, type Seen, type Waiting } from "./guardians"
 import { awayWords, endedFirstWords, NO_SHARED_PATHS, notTakingWords, noWorktreeWords, staleWords, untakenWords } from "./words"
 
-const PULL: Pull = { watcher: "t-watch", machine: "mac", repository: { owner: "o", repo: "r" }, head: { kind: "here", branch: "kim/kettle" }, paths: ["apps/daemon/src/link/retry.ts", "apps/daemon/src/link/index.ts", "bun.lock"] }
+const PULL: Pull = { lookout: "t-watch", machine: "mac", repository: { owner: "o", repo: "r" }, head: { kind: "here", branch: "kim/kettle" }, paths: ["apps/daemon/src/link/retry.ts", "apps/daemon/src/link/index.ts", "bun.lock"] }
 
 type Place = { readonly distance: number; readonly machine: string; readonly remote: string; readonly branch: string }
 
@@ -31,7 +31,7 @@ describe("the guardian of a pull request, picked by code from who changes what",
     ["more shared files beat more shared folders", [working("t-fern", ["apps/daemon/src/link/retry.ts"], HERE), working("t-sage", ["apps/daemon/src/link/other.ts", "apps/daemon/src/a/b.ts"], HERE)], {}, "Fern"],
     ["with files equal, more shared folders three levels deep win", [working("t-fern", ["apps/daemon/src/x.ts"], HERE), working("t-sage", ["apps/daemon/src/link/other.ts"], HERE)], {}, "Sage"],
     ["with files and folders equal, more memories of its garden win", [working("t-fern", ["apps/daemon/src/link/retry.ts"], HERE), working("t-sage", ["apps/daemon/src/link/retry.ts"], HERE)], { "t-sage": 2 }, "Sage"],
-    ["with all else equal, the nearest the watcher wins", [working("t-fern", ["apps/daemon/src/link/retry.ts"], { ...HERE, distance: 3 }), working("t-sage", ["apps/daemon/src/link/retry.ts"], { ...HERE, distance: 1 })], {}, "Sage"],
+    ["with all else equal, the nearest the Lookout wins", [working("t-fern", ["apps/daemon/src/link/retry.ts"], { ...HERE, distance: 3 }), working("t-sage", ["apps/daemon/src/link/retry.ts"], { ...HERE, distance: 1 })], {}, "Sage"],
   ] as const)("%s", (_, seen, kept, name) => {
     expect(picked(guardianOf(PULL, known(seen, kept)))).toBe(name)
   })
@@ -69,7 +69,7 @@ describe("the guardian of a pull request, picked by code from who changes what",
 
 describe("who never guards", () => {
   test.each([
-    ["the watcher itself", working("t-watch", ["bun.lock"], HERE)],
+    ["the Lookout itself", working("t-watch", ["bun.lock"], HERE)],
     ["a Tendy on the pull request's own branch, its author", working("t-fern", ["bun.lock"], { ...HERE, branch: "kim/kettle" })],
     ["a worktree of another repository", working("t-fern", ["bun.lock"], { ...HERE, remote: "git@github.com:o/elsewhere.git" })],
     ["a Tendy with no worktree", { tendy: "t-fern", name: "Fern", distance: 1, machine: "mac", work: { kind: "none" } } as Seen],
@@ -113,7 +113,7 @@ describe("the pick, as properties", () => {
     return { pull: { ...PULL, paths: some() }, known: { seen, taking: seen.filter(() => random() < 0.8).map((one) => one.tendy), kept: {} } }
   })
 
-  test("a guardian is always on this machine, taking, not the watcher, and shares a file or a folder three levels deep with the pull request", () => {
+  test("a guardian is always on this machine, taking, not the Lookout, and shares a file or a folder three levels deep with the pull request", () => {
     const wrong = cases.flatMap(({ pull, known: given }) => {
       const pick = guardianOf(pull, given)
       if (pick.kind === "none") return []
@@ -121,7 +121,7 @@ describe("the pick, as properties", () => {
       const theirs = one.work.kind === "worktree" ? one.work.paths : []
       const folders = (paths: readonly string[]) => paths.flatMap((path) => path.split("/").slice(0, -1).flatMap((_, at, parts) => (at >= 2 ? [parts.slice(0, at + 1).join("/")] : [])))
       const shares = theirs.some((path) => pull.paths.includes(path)) || folders(theirs).some((folder) => folders(pull.paths).includes(folder))
-      return one.machine === "mac" && given.taking.includes(one.tendy) && one.tendy !== pull.watcher && shares ? [] : [pick]
+      return one.machine === "mac" && given.taking.includes(one.tendy) && one.tendy !== pull.lookout && shares ? [] : [pick]
     })
     expect(wrong).toEqual([])
   })
@@ -142,12 +142,12 @@ const AT = { head: "abc", round: 0 }
 const ASKED: Guard = { kind: "asked", ...AT, tendy: "t-fern", name: "Fern", reason: "1 file", since: 0 }
 
 describe("who reads the review is decided on the guard alone, by one conditional change each", () => {
-  test("the guardian claims first: it takes, and the watcher's fallback finds the ask gone", () => {
+  test("the guardian claims first: it takes, and the Lookout's fallback finds the ask gone", () => {
     const claim = claimOf(ASKED, "t-fern", AT, 9)
     expect([claim, hereOf(claim, ASKED, "untaken")]).toEqual([{ kind: "taking", ...AT, tendy: "t-fern", name: "Fern", reason: "1 file", since: 9 }, null])
   })
 
-  test("the watcher falls back first: it reads here, and the guardian's claim loses", () => {
+  test("the Lookout falls back first: it reads here, and the guardian's claim loses", () => {
     const here = hereOf(ASKED, ASKED, "untaken")
     expect([here, claimOf(here, "t-fern", AT, 9)]).toEqual([{ kind: "here", ...AT, why: "untaken" }, null])
   })
@@ -170,7 +170,7 @@ describe("who reads the review is decided on the guard alone, by one conditional
   })
 })
 
-describe("how long the watcher waits on a guardian", () => {
+describe("how long the Lookout waits on a guardian", () => {
   const MINUTE = 60_000
   const waiting: Waiting = { kind: "asked", ...AT, tendy: "t-fern", name: "Fern", reason: "1 file", since: 0 }
 

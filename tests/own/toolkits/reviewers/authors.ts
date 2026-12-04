@@ -8,7 +8,7 @@ export const authors = struct<Authors>({ listed: list(text), seen: list(text) })
 
 export const NO_AUTHORS: Authors = { listed: [], seen: [] }
 
-export const authorsKey = (head: string): string => `${head}/authors`.toLowerCase()
+export const authorsKey = (lookout: string): string => `${lookout}/authors`.toLowerCase()
 
 export const sameLogin = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase()
 

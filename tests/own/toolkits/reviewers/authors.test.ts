@@ -70,7 +70,7 @@ describe("the list of authors who get the closer look", () => {
     ] as never)
   })
 
-  test("the head of the garden adds an author, and adding twice keeps one", async () => {
+  test("the Lookout adds an author, and adding twice keeps one", async () => {
     const { g, head: lead, lead: id } = await seen()
     const added = await lead.call("reviewers.addAuthor", { author: "Basil" })
     await lead.call("reviewers.addAuthor", { author: "basil" })
@@ -78,7 +78,7 @@ describe("the list of authors who get the closer look", () => {
     expect([added.kind, rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual(["done", ["basil"]] as never)
   })
 
-  test("the head of the garden cannot take an author off: it is refused in words naming the person's press, and the list is unchanged", async () => {
+  test("the Lookout cannot take an author off: it is refused in words naming the person's press, and the list is unchanged", async () => {
     const { g, head: lead, lead: id } = await seen()
     await lead.call("reviewers.addAuthor", { author: "basil" })
     const taken = await lead.call("reviewers.removeAuthor", { author: "basil" })
@@ -86,7 +86,7 @@ describe("the list of authors who get the closer look", () => {
     expect([refusal(taken), rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual([`denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
   })
 
-  test("after the head's refused remove, the same author's approval is still held for the person", async () => {
+  test("after the Lookout's refused remove, the same author's approval is still held for the person", async () => {
     const { g, head: lead, starts } = await seen()
     await lead.call("reviewers.addAuthor", { author: "kim-okafor" })
     await lead.call("reviewers.removeAuthor", { author: "kim-okafor" })

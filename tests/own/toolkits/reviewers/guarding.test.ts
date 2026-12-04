@@ -13,7 +13,7 @@ import review from "../../../../toolkits/review/index"
 import type { Script } from "../../../../packages/world/src/fake"
 import { COMMENTS, FILES, idOf, KIM, LINK, leadOn, lookerOn, opened, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, TAKE_MS, WATCH } from "./index"
-import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, WATCHER_ENDS, wouldGuardWords } from "./words"
+import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
 const REPOSITORY = "https://github.com/o/r"
 
@@ -39,7 +39,7 @@ const REASON = "1 file it changes: src/kettle.ts"
 
 type Guarding = "off" | "show" | "hand"
 
-// Settings in the fake garden are one for every garden, so the watcher's garden holds the repository and the guardian's holds none: the guardian's own look finds nothing to watch, as with Watch off in its garden.
+// Settings in the fake garden are one for every garden, so the Lookout's garden holds the repository and the guardian's holds none: the guardian's own look finds nothing to watch, as with Watch off in its garden.
 const scripted = (g: Garden, one: Worktree): void => {
   g.world.processes.scriptArgs("git", ["-C", one.folder, "rev-parse"], ends(`${one.branch}\n`))
   g.world.processes.scriptArgs("git", ["-C", one.folder, "remote"], ends(`${REPOSITORY}.git\n`))
@@ -56,8 +56,8 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
   g.choose(GUARDIANS, guarding)
   const keeper = g.wear("lead")
   expect((await keeper.chooseRepository("own", REPOSITORY)).kind).toBe("done")
-  const watcher = startedBy(await keeper.start({ role: "lead", parent: actsFor(keeper.caller), name: "Watch", brief: "Watch the pull requests.", machine: null, route: null, once: null }))!
-  for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(watcher, "lead", toolkit).kind).toBe("done")
+  const lookout = startedBy(await keeper.start({ role: "lead", parent: actsFor(keeper.caller), name: "Watch", brief: "Watch the pull requests.", machine: null, route: null, once: null }))!
+  for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(lookout, "lead", toolkit).kind).toBe("done")
   const fern = idOf(g.wear(role))
   g.roster.put({ ...getTendy(g.roster.roster(), fern)!, name: "Fern", worktree: "/w/fern" })
   for (const toolkit of ["reviewers", "pr"]) expect(g.carry(fern, role, toolkit).kind).toBe("done")
@@ -68,16 +68,16 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
   const parentOf = (tendy: string): string | null => getTendy(g.roster.roster(), tendy as TendyId)?.parent ?? null
   const row = async (): Promise<{ readonly word: string | null; readonly opens: string | null; readonly group: string | null }> => {
     await g.advance(AGAIN_GAP_MS)
-    expect((await g.again(watcher, "reviewers.pulls", {})).kind).toBe("read")
-    const shown = g.reading(watcher, "reviewers.pulls", {})
+    expect((await g.again(lookout, "reviewers.pulls", {})).kind).toBe("read")
+    const shown = g.reading(lookout, "reviewers.pulls", {})
     const items = shown !== null && shown.kind === "read" ? (shown.value as unknown as { readonly items: readonly { readonly word: string | null; readonly opens: string | null; readonly group: string | null }[] }).items : []
     const [first] = items
     return first === undefined ? { word: null, opens: null, group: null } : { word: first.word, opens: first.opens, group: first.group }
   }
-  // The guardian stands in Home's garden and the watcher in the keeper's, so Home's Automations stop the guardian's take alone.
+  // The guardian stands in Home's garden and the Lookout in the keeper's, so Home's Automations stop the guardian's take alone.
   const takes = (on: boolean): void => g.automate(g.home, on ? "on" : "off")
   const asks = async (): Promise<readonly string[]> => (await g.keys("reviewers")).filter((key) => key.startsWith("ask "))
-  return { g, keeper: idOf(keeper), watcher, fern, files, parentOf, row, takes, asks, ...looker }
+  return { g, keeper: idOf(keeper), lookout, fern, files, parentOf, row, takes, asks, ...looker }
 }
 
 const plantedWith = (guarding: Guarding) => plantedAs(guarding, "builder")
@@ -93,7 +93,7 @@ const handedOver = async () => {
   return { ...planting, reviewer: first.tendy, as: planting.g.tendOf(first.tendy) }
 }
 
-describe("the watcher looks only where Watch is on", () => {
+describe("the Lookout looks only where Watch is on", () => {
   test("with Watch off the listener asks nothing of GitHub and starts nothing", async () => {
     const { g, look, starts } = await plantedWith("off")
     g.choose(WATCH, false)
@@ -107,11 +107,11 @@ describe("with guardians shown, the pick is on the row and the review is read he
     expect(reviewers.settings.find((one) => one.id === GUARDIANS)?.default).toBe("off")
   })
 
-  test("the Tendy that changes the pull request's files would guard it, and its Reviewer starts in the watcher's garden", async () => {
-    const { files, look, starts, parentOf, watcher, row } = await plantedWith("show")
+  test("the Tendy that changes the pull request's files would guard it, and its Reviewer starts in the Lookout's garden", async () => {
+    const { files, look, starts, parentOf, lookout, row } = await plantedWith("show")
     files()
     await look([opened(7, 1, KIM)])
-    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[watcher], wouldGuardWords("Fern", REASON)])
+    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[lookout], wouldGuardWords("Fern", REASON)])
   })
 
   test("with two Tendies changing the same file, the one whose garden kept more memories of it would guard it", async () => {
@@ -127,15 +127,15 @@ describe("with guardians shown, the pick is on the row and the review is read he
   })
 
   test("with guardians off, nothing is read of who works on what, and the row says nothing of guardians", async () => {
-    const { g, files, look, starts, parentOf, watcher, row } = await plantedWith("off")
+    const { g, files, look, starts, parentOf, lookout, row } = await plantedWith("off")
     files()
     await look([opened(7, 1, KIM)])
-    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word, g.record().ranOn, g.world.processes.ran().filter((one) => one.args.includes("/w/fern")).length]).toEqual([[watcher], null, [], 0] as never)
+    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word, g.record().ranOn, g.world.processes.ran().filter((one) => one.args.includes("/w/fern")).length]).toEqual([[lookout], null, [], 0] as never)
   })
 })
 
 describe("with guardians handed, the guardian's garden takes the review", () => {
-  test("the watcher keeps an ask and starts nothing; the guardian's take starts one Reviewer inside its own garden, once", async () => {
+  test("the Lookout keeps an ask and starts nothing; the guardian's take starts one Reviewer inside its own garden, once", async () => {
     const planting = await plantedWith("hand")
     planting.files()
     const { g, look, starts, parentOf, fern, row, takes } = planting
@@ -186,7 +186,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     expect([refusal(kept), refusal(pressed), reviewsSent(g).map(([event]) => event), g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why), memories]).toEqual(["done", "done", ["APPROVE"], [POSTED_ENDS], [reviewedAbout(LINK, HELD_FOR_THE_PERSON)]] as never)
   })
 
-  test("once the pull request closes, the watcher forgets it and the guardian's take ends its Reviewer", async () => {
+  test("once the pull request closes, the Lookout forgets it and the guardian's take ends its Reviewer", async () => {
     const { g, look, reviewer } = await handedOver()
     const outcome = await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
     await g.advance(TAKE_MS)
@@ -194,16 +194,16 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     expect([outcome.filter((one) => JSON.stringify(one).includes("failed")).length, g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why)]).toEqual([0, [CLOSED_ENDS]] as never)
   })
 
-  test("once the watcher ends, the guardian's take ends its Reviewer with words that say so", async () => {
-    const { g, keeper, watcher, reviewer } = await handedOver()
-    await g.leave(watcher, { kind: "tendy", tendy: keeper })
+  test("once the Lookout ends, the guardian's take ends its Reviewer with words that say so", async () => {
+    const { g, keeper, lookout, reviewer } = await handedOver()
+    await g.leave(lookout, { kind: "tendy", tendy: keeper })
     await g.advance(TAKE_MS)
     await g.acted()
-    expect(g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why)).toEqual([WATCHER_ENDS])
+    expect(g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why)).toEqual([LOOKOUT_ENDS])
   })
 })
 
-describe("the guardian's claim and the watcher's fallback never both start a Reviewer", () => {
+describe("the guardian's claim and the Lookout's fallback never both start a Reviewer", () => {
   const askedWhileAway = async () => {
     const planting = await plantedWith("hand")
     planting.files()
@@ -213,7 +213,7 @@ describe("the guardian's claim and the watcher's fallback never both start a Rev
     return planting
   }
 
-  test("a guardian that claims the ask before the watcher looks again takes it, and the watcher then starts none", async () => {
+  test("a guardian that claims the ask before the Lookout looks again takes it, and the Lookout then starts none", async () => {
     const { g, keeper, fern, look, starts, parentOf, takes, asks, row } = await askedWhileAway()
     g.automate(keeper, "off")
     await g.advance(20 * TAKE_MS)
@@ -225,25 +225,25 @@ describe("the guardian's claim and the watcher's fallback never both start a Rev
     expect([starts().map((one) => parentOf(one.tendy)), await asks(), (await row()).word]).toEqual([[fern], [], guardsWords("Fern", REASON)] as never)
   })
 
-  test("a watcher that falls back before the guardian claims reads it here, and the guardian's take then starts none and drops the ask", async () => {
-    const { g, look, starts, parentOf, watcher, takes, asks } = await askedWhileAway()
+  test("the Lookout that falls back before the guardian claims reads it here, and the guardian's take then starts none and drops the ask", async () => {
+    const { g, look, starts, parentOf, lookout, takes, asks } = await askedWhileAway()
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
     const fellBack = starts().map((one) => parentOf(one.tendy))
     takes(true)
     await g.advance(TAKE_MS)
     await g.acted()
-    expect([fellBack, starts().map((one) => parentOf(one.tendy)), await asks()]).toEqual([[watcher], [watcher], []] as never)
+    expect([fellBack, starts().map((one) => parentOf(one.tendy)), await asks()]).toEqual([[lookout], [lookout], []] as never)
   })
 })
 
-describe("when the guardian's garden does not take it, the watcher reads it here, saying why on the row", () => {
+describe("when the guardian's garden does not take it, the Lookout reads it here, saying why on the row", () => {
   test("with no Tendy working on the repository, it is read here", async () => {
-    const { g, fern, files, look, starts, parentOf, watcher, row } = await plantedWith("hand")
+    const { g, fern, files, look, starts, parentOf, lookout, row } = await plantedWith("hand")
     g.roster.put({ ...getTendy(g.roster.roster(), fern as TendyId)!, worktree: null })
     files()
     await look([opened(7, 1, KIM)])
-    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[watcher], hereWords(noWorktreeWords("o/r"))])
+    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[lookout], hereWords(noWorktreeWords("o/r"))])
   })
 
   const untaken = async () => {
@@ -256,35 +256,35 @@ describe("when the guardian's garden does not take it, the watcher reads it here
   }
 
   test("an ask whose guardian's take stopped running is withdrawn once its take mark is stale, and its Reviewer starts here", async () => {
-    const { look, starts, watcher, row } = await untaken()
+    const { look, starts, lookout, row } = await untaken()
     const waiting = [starts().length, (await row()).word]
     await look([opened(7, 1, KIM)])
-    expect([waiting, starts().map((one) => one.by), (await row()).word]).toEqual([[0, askedWords("Fern", REASON)], [{ kind: "tendy", tendy: watcher }], hereWords(staleWords("Fern"))] as never)
+    expect([waiting, starts().map((one) => one.by), (await row()).word]).toEqual([[0, askedWords("Fern", REASON)], [{ kind: "tendy", tendy: lookout }], hereWords(staleWords("Fern"))] as never)
   })
 
-  test("a guardian whose start of a Reviewer is refused keeps the refusal on the ask, and the watcher reads it here at its next look", async () => {
-    const { g, files, look, starts, parentOf, watcher, row, asks } = await plantedAs("hand", "bystander")
+  test("a guardian whose start of a Reviewer is refused keeps the refusal on the ask, and the Lookout reads it here at its next look", async () => {
+    const { g, files, look, starts, parentOf, lookout, row, asks } = await plantedAs("hand", "bystander")
     files()
     await look([opened(7, 1, KIM)])
     await g.advance(TAKE_MS)
     await g.acted()
     const refusedThere = [starts().length, (await row()).word, await asks()]
     await look([opened(7, 1, KIM)])
-    expect([refusedThere, starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[0, refusedRowWords("Fern", REFUSED_WHY), []], [watcher], hereWords(refusedStartWords("Fern", REFUSED_WHY))] as never)
+    expect([refusedThere, starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[0, refusedRowWords("Fern", REFUSED_WHY), []], [lookout], hereWords(refusedStartWords("Fern", REFUSED_WHY))] as never)
   })
 
-  test("a guardian that ended before it took the ask leaves it to the watcher at the next look", async () => {
-    const { g, fern, look, starts, parentOf, watcher, row } = await untaken()
+  test("a guardian that ended before it took the ask leaves it to the Lookout at the next look", async () => {
+    const { g, fern, look, starts, parentOf, lookout, row } = await untaken()
     await g.leave(fern as TendyId, { kind: "tendy", tendy: g.home })
     await look([opened(7, 1, KIM)])
-    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[watcher], hereWords(endedFirstWords("Fern"))])
+    expect([starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[lookout], hereWords(endedFirstWords("Fern"))])
   })
 
   test("a guardian's Reviewer that ended with no review posted is followed by one here", async () => {
-    const { g, fern, look, starts, parentOf, watcher, reviewer, row } = await handedOver()
+    const { g, fern, look, starts, parentOf, lookout, reviewer, row } = await handedOver()
     await g.leave(reviewer as TendyId, { kind: "tendy", tendy: fern as TendyId })
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
-    expect([starts().map((one) => one.by), (await row()).word]).toEqual([[{ kind: "tendy", tendy: fern }, { kind: "tendy", tendy: watcher }], hereWords(lostWords("Fern"))] as never)
+    expect([starts().map((one) => one.by), (await row()).word]).toEqual([[{ kind: "tendy", tendy: fern }, { kind: "tendy", tendy: lookout }], hereWords(lostWords("Fern"))] as never)
   })
 })

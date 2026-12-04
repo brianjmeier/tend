@@ -107,8 +107,8 @@ const boardRead = (g: ReturnType<typeof plantedOn>["g"], garden: string): Board 
   return read !== null && read.kind === "read" ? (read.value as unknown as Board) : null
 }
 
-describe("the board on the head of a garden", () => {
-  test("is published for the head's garden, and with Auto Review off the person's press asks for a review that the next look starts, once", async () => {
+describe("the board of the Lookout's garden", () => {
+  test("is published for the Lookout's garden, and with Auto Review off the person's press asks for a review that the next look starts, once", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, DESK)
     await look([opened(7, 1, KIM)])
     await g.advance(LOOKED)

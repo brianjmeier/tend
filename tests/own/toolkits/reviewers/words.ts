@@ -59,7 +59,7 @@ export const CLOSER_LOOK = "The author gets the closer look: judge the change ag
 export const notAnAuthor = (login: string, seen: readonly string[]): string =>
   seen.length === 0 ? `${login} has opened no pull request this garden has seen, and nobody has yet, so nobody can be picked` : `${login} has opened no pull request this garden has seen: pick ${listed(seen)}`
 
-export const ONLY_HERE = "an author is added to the list by the person, or by the Tendy that heads a garden looking at a repository, for that garden"
+export const ONLY_HERE = "an author is added to the list by the person, or by the Lookout of a garden looking at a repository, for that garden"
 
 export const ALREADY_POSTED = "your review of this head is posted already, so nothing more was posted: the pull request waits on its author now"
 
@@ -150,7 +150,7 @@ export const refusedStartWords = (name: string, why: string): string => `${name}
 
 export const refusedRowWords = (name: string, why: string): string => `${refusedStartWords(name, why)}. It is read here at the next look.`
 
-export const WATCHER_ENDS = "the garden that watched its pull request ended"
+export const LOOKOUT_ENDS = "the Lookout that watched its pull request ended"
 
 export const reviewedAbout = (link: string, verdict: string): string => `Reviewed ${link}: ${verdict}`
 

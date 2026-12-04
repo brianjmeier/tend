@@ -14,7 +14,7 @@ export type Repository = { readonly owner: string; readonly repo: string }
 export type Head = { readonly kind: "here"; readonly branch: string } | { readonly kind: "fork" }
 
 export type Pull = {
-  readonly watcher: string
+  readonly lookout: string
   readonly machine: string
   readonly repository: Repository
   readonly head: Head
@@ -50,7 +50,7 @@ const isWorking = (one: Seen): one is Working => one.work.kind === "worktree"
 const isAuthor = (pull: Pull, one: Working): boolean => pull.head.kind === "here" && one.work.branch === pull.head.branch
 
 export const eligibleOf = (pull: Pull, all: readonly Seen[]): readonly Working[] =>
-  all.filter(isWorking).filter((one) => one.tendy !== pull.watcher && sameRepository(repositoryIn(one.work.remote), pull.repository) && !isAuthor(pull, one))
+  all.filter(isWorking).filter((one) => one.tendy !== pull.lookout && sameRepository(repositoryIn(one.work.remote), pull.repository) && !isAuthor(pull, one))
 
 const foldersOf = (path: string): readonly string[] => {
   const parts = path.split("/").slice(0, -1)
@@ -135,7 +135,7 @@ export const UNTAKEN_MINUTES = 15
 
 const UNTAKEN_MS = UNTAKEN_MINUTES * 60_000
 
-// A guardian that claimed the ask is starting its Reviewer: only its end or the timeout takes the review back, so a take that resumes after a pause never races the watcher on a stale mark.
+// A guardian that claimed the ask is starting its Reviewer: only its end or the timeout takes the review back, so a take that resumes after a pause never races the Lookout on a stale mark.
 export const waitedOn = (waiting: Waiting, guardian: Guardian, now: number): Waited => {
   if (!guardian.alive) return { kind: "back", why: endedFirstWords(waiting.name) }
   if (now - waiting.since >= UNTAKEN_MS) return { kind: "back", why: untakenWords(waiting.name, UNTAKEN_MINUTES) }
@@ -150,7 +150,7 @@ type Picked = Exclude<Guard, { readonly kind: "here" }>
 const isOn = <K extends Picked["kind"]>(was: Guard | null, kind: K, tendy: string, at: At): was is Extract<Picked, { readonly kind: K }> =>
   was !== null && was.kind === kind && "tendy" in was && was.tendy === tendy && was.head === at.head && was.round === at.round
 
-// Each change below is made in one conditional store update on the guard: the guardian's claim and the watcher's fallback cannot both win, so a Reviewer that lost is never started.
+// Each change below is made in one conditional store update on the guard: the guardian's claim and the Lookout's fallback cannot both win, so a Reviewer that lost is never started.
 export const claimOf = (was: Guard | null, tendy: string, at: At, now: number): Guard | null => {
   if (isOn(was, "taking", tendy, at)) return was
   return isOn(was, "asked", tendy, at) ? { kind: "taking", head: was.head, round: was.round, tendy: was.tendy, name: was.name, reason: was.reason, since: now } : null
