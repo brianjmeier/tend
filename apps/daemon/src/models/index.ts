@@ -50,7 +50,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, knownFreeAt, markOf, refusalOf, sameAccount, stampOf, worthATry, stillHolds, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, knownFreeAt, markOf, sameAccount, SIGNED_OUT, stampOf, stillHolds, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -136,7 +136,7 @@ export type Models = {
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
   accounts(): readonly CredentialSetup[]
   marksOf(account: Account): readonly Mark[]
-  untried(tendy: TendyId, account: Account): ModelRefusal | null
+  signedOut(account: Account): boolean
   crossings(garden: TendyId): readonly Crossing[]
 }
 
@@ -425,16 +425,6 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "move", to: picked, wanted: null, why: { kind: "pinned" } }
   }
 
-  const endOf = (mark: Mark): number => (mark.until === null ? Number.POSITIVE_INFINITY : Date.parse(mark.until))
-
-  const untried = (tendy: TendyId, account: Account): ModelRefusal | null => {
-    const pin = kept(tendy).pin
-    const picked = pin !== null && pin.on.kind === "route" && sameAccount(accountOf(pickedRoute(pin.on.route)), account)
-    if (picked || worthATry(ledger(), account)) return null
-    const standing = marksOf(account).reduce<Mark | null>((latest, mark) => (latest === null || endOf(mark) > endOf(latest) ? mark : latest), null)
-    return standing === null ? null : refusalOf(standing)
-  }
-
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
     const left = markOf(marked, refused, now(), resets)
@@ -633,7 +623,7 @@ export const models = (options: ModelsOptions): Models => {
     schedule,
     accounts: added,
     marksOf,
-    untried,
+    signedOut: (account) => marksOf(account).some((mark) => mark.window === SIGNED_OUT),
     signedIn: (account) => ended("signedIn", account),
     answered: (account) => ended("answered", account),
     crossings,

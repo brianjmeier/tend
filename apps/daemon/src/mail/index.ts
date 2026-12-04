@@ -85,7 +85,7 @@ const heldWords = (why: Extract<Delivered, { readonly kind: "held" }>["why"]): s
   if (why === "stopping") return "to finish stopping its turn"
   if (why === "compacting") return "to finish compacting its context"
   if (why === "forking") return "to finish starting the Tendy it forked from its conversation"
-  if (why === "accountHeld") return "for an account free to answer"
+  if (why === "signedOut") return "for its account to be signed in again"
   return "to finish moving to another program"
 }
 

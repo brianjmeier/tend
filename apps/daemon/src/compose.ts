@@ -392,7 +392,18 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
   }
-  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: { ...choices, signedIn: async (account) => { await choices.signedIn(account); following.signedIn(account) } }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
+  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: {
+    ...choices,
+    signedIn: async (account) => {
+      await choices.signedIn(account)
+      following.released(account)
+    },
+    removeAccount: async (account) => {
+      const removed = await choices.removeAccount(account)
+      following.released(account)
+      return removed
+    },
+  }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
   const picked = recents(writer)
   const routeNames = (tendy: TendyId): RouteNames => {
     const garden = standing(tendy)
@@ -402,7 +413,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const given = gives({ world, under: `${under}/conversations`, writer })
   const stored = storedOn(writer, world.clock)
   await given.start()
-  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), untried: (tendy, on) => choices.untried(tendy, accountOf(on)) !== null, waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, (tendy, waiting) => roster.endRun(tendy, waiting), report, routeNames, diagnostics.held)
@@ -1277,6 +1288,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (corrected > 0) diagnostics.log({ kind: "start", reason: "cut turns found in conversations", subject: "the Tendies", words: `resting records made cut from their conversations: ${corrected}` })
     await reviveCut(roster, automationsFor, world.clock, report, signal)
   })
+  ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
   ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => moves.follow(machines.connected, signal))

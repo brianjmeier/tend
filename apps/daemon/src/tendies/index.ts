@@ -99,7 +99,7 @@ import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
 import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
-import type { Models, Spawn } from "../models/index"
+import { accountOf, type Models, type Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
 import { cannotCarryWords, cannotForkWords, deletedWords, forkedFromIn, forkedFromKey, forkedWords, openAgainWords, forkIn, forkKey, unreadableWords, type ForkedFrom, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords } from "./forks"
@@ -122,10 +122,10 @@ export type TendiesOptions = {
   readonly writer: Writer
   readonly own: Writer
   readonly registry: () => Registry
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "openedAfter" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "openedAfter" | "wordsKept" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -216,6 +216,7 @@ export type Tendies = {
   cut(): readonly Cut[]
   cutFromConversations(): Promise<number>
   revive(tendy: TendyId): Promise<Revived>
+  wakeHeldForSignIn(): Promise<void>
   release(tendy: TendyId): Promise<void>
   atWork(): number
   ready(tendy: TendyId): Promise<string | null>
@@ -410,7 +411,7 @@ const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => strin
   compacting: (name) => `${name} to finish compacting its conversation`,
   switching: (name) => `${name} to finish switching its program`,
   ended: (name) => `${name}'s program to start again`,
-  accountHeld: (name) => `an account free to answer ${name}`,
+  signedOut: (name) => `${name}'s account to be signed in again in Settings, Accounts`,
 }
 
 type Refused = Extract<Answer, { readonly kind: "refused" }>
@@ -2161,6 +2162,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return woken.kind === "asleep" ? { kind: "refused", why: woken.why } : { kind: "revived" }
   }
 
+  const wakeHeldForSignIn = async (): Promise<void> => {
+    for (const entry of alive().filter((one) => one.machine === machine && one.routes !== null && models.signedOut(accountOf(one.routes.on)))) {
+      if (await conversations.wordsKept(entry.id)) await wake(entry.id)
+    }
+  }
+
   const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null) })
 
   const told = async (tendy: TendyId): Promise<Telling> => {
@@ -2451,6 +2458,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     cut,
     cutFromConversations,
     revive,
+    wakeHeldForSignIn,
     release,
     atWork,
   }

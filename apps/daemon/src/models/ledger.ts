@@ -135,13 +135,6 @@ export const endedBy = (evidence: Evidence, account: Account, now: At) => (mark:
   return mark.until !== null && msOf(mark.until) <= msOf(now)
 }
 
-export const refusalOf = (mark: Mark): ModelRefusal => {
-  if (mark.window === SIGNED_OUT) return { kind: "signed-out" }
-  if (mark.window === SPEND_LIMIT) return { kind: "spend-limit" }
-  if (mark.window === RATE_LIMITED) return { kind: "rate-limited", resets: mark.until }
-  return { kind: "spent", window: mark.window, resets: mark.end === "known" ? mark.until : null, reason: mark.reason }
-}
-
 export const stillHolds = (mark: Mark): boolean => mark.until !== null || mark.window === SIGNED_OUT || mark.window === SPEND_LIMIT
 
 export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {

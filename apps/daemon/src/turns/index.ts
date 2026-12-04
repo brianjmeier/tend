@@ -44,9 +44,11 @@ export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Pr
 
 export type Ready = (tendy: TendyId) => Promise<string | null>
 
-export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended" | "accountHeld"
+export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended" | "signedOut"
 
-export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly untried: (tendy: TendyId, on: Route) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
+export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly signedOut: (on: Route) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
+
+const WORDS_HELD: TurnEvent = { kind: "words-held" }
 
 export type Delivered =
   | { readonly kind: "started" }
@@ -142,6 +144,7 @@ export type Conversations = {
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
   openedAfter(tendy: TendyId, since: At): Promise<At | null>
+  wordsKept(tendy: TendyId): Promise<boolean>
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
@@ -434,8 +437,19 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (switching !== null) return "switching"
     if (draining !== null || (turn !== null && turn.aborted)) return "stopping"
     if (turn === null && stopped) return "stopped"
-    if (turn === null && holding.untried(tendy, on)) return "accountHeld"
+    if (turn === null && holding.signedOut(on)) return "signedOut"
     return null
+  }
+
+  const heldForSignIn = (): boolean => {
+    if (!holding.signedOut(on)) return false
+    if (queue.length > 0) tell(tendy, WORDS_HELD)
+    return true
+  }
+
+  const asked = (delivery: Delivery): void => {
+    if (isAnFyi(delivery)) return
+    owner.started = owner.started === null ? delivery.words : `${owner.started}\n\n${delivery.words}`
   }
 
   const waitsNow = (): SayWaits => {
@@ -666,8 +680,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   }
 
   const readIn = async (): Promise<void> => {
-    const next = unread.shift() ?? givenBack.shift()
+    const steered = unread.shift()
+    const next = steered ?? givenBack.shift()
     if (next === undefined) return
+    if (steered !== undefined) asked(steered)
     showQueue()
     await write([said(next)])
   }
@@ -676,6 +692,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const left = unread
     unread = []
     if (left.length === 0) return
+    left.forEach(asked)
     showQueue()
     await write(left.map(said))
   }
@@ -815,7 +832,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       beginSwitch(switching)
       return
     }
-    if (stopped || gone || switching !== null || holding.forking(tendy) || holding.untried(tendy, on)) return
+    if (stopped || gone || switching !== null || holding.forking(tendy) || heldForSignIn()) return
     if (armed !== null) return compactArmed(armed)
     const next = queue.shift()
     if (next === undefined) return
@@ -845,9 +862,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       queue.push(delivery)
       return held("stopped")
     }
-    if (turn === null && holding.untried(tendy, on)) {
+    if (turn === null && holding.signedOut(on)) {
       queue.push(delivery)
-      return held("accountHeld")
+      tell(tendy, WORDS_HELD)
+      return held("signedOut")
     }
     if (draining !== null) {
       queue.push(delivery)
@@ -1106,6 +1124,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     kept = heldText(taken)
     loaded = true
     showQueue()
+    heldForSignIn()
   }).catch(noted)
   void listening().catch(noted)
   life.addEventListener("abort", () => {
@@ -1474,6 +1493,10 @@ export const conversations = (
       return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
     },
     openedAfter: (tendy, since) => openedAfter(world.files, rowsAt(tendy), since, TAIL_BYTES),
+    wordsKept: async (tendy) => {
+      const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
+      return read.kind === "read" && read.held.words.length > 0
+    },
     live: (tendy) => (since, signal) => {
       const { transcript: kept } = ownerOf(tendy)
       return hub.next(tendy, since, () => kept.page(null), signal)
