@@ -78,9 +78,31 @@ const picked = (program: string, model: string | null, effort: string | null): R
   picked: { program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: model === null ? null : ModelId.spelled(model), effort: effort === null ? null : Effort.spelled(effort) },
 })
 
-const runs = (program: string, credential: PickedCredential | null, words: string, held: string | null): RunsNow => {
-  const now = { kind: "runs", program: ProgramName.spelled(program), credential, words, held } as const
+const runs = (program: string, credential: PickedCredential | null, words: string, held: string | null): RunsNow => runsOn(program, credential, words, held, null, null)
+
+const runsOn = (program: string, credential: PickedCredential | null, words: string, held: string | null, model: string | null, effort: string | null): RunsNow => {
+  const now = { kind: "runs", program: ProgramName.spelled(program), credential, words, held, model, effort } as const
   return now
+}
+
+const groups = (list: HTMLElement): readonly string[] => within(list).queryAllByRole("group").map((one) => one.getAttribute("aria-label") ?? "")
+
+const inGroup = (list: HTMLElement, name: string): readonly string[] => within(within(list).getByRole("group", { name })).getAllByRole("option").map((one) => one.getAttribute("aria-label") ?? "")
+
+const cardsIn = (dialog: HTMLElement, name: string): readonly string[] => within(within(dialog).getByRole("list", { name })).getAllByRole("listitem").map((one) => one.textContent ?? "")
+
+const scrolledOnOpen = (open: () => void): readonly string[] => {
+  const scrolled: string[] = []
+  const was = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolled.push(`${this.closest("[role=group]")?.getAttribute("aria-label") ?? ""} › ${this.getAttribute("aria-label") ?? ""}`)
+  }
+  try {
+    open()
+  } finally {
+    HTMLElement.prototype.scrollIntoView = was
+  }
+  return scrolled
 }
 
 describe("the route picker's three columns", () => {
@@ -175,8 +197,8 @@ describe("the route picker's three columns", () => {
 })
 
 describe("following the fallbacks", () => {
-  test("the fallbacks stand on top of the rail, the garden's first and each map by its name when the garden has more than one", () => {
-    expect(shown(READ(PICKS), null, "each").rail()).toEqual(["The garden's fallbacks", "agents", "solo", "work-pi", "spare"])
+  test("the fallbacks stand on top of the rail once, however many maps the garden offers, then one mark per program", () => {
+    expect(shown(READ(PICKS), null, "each").rail()).toEqual(["The garden's fallbacks", "work-pi", "spare"])
     cleanup()
     expect(shown(READ({ ...PICKS, ladders: [LadderName.spelled("agents")] }), null, "each").rail()).toEqual(["The garden's fallbacks", "work-pi", "spare"])
     cleanup()
@@ -187,37 +209,53 @@ describe("following the fallbacks", () => {
     expect(shown(READ(PICKS), null, "none").rail()).toEqual(["work-pi", "spare"])
   })
 
-  test("following, the mark is on the fallbacks alone, they are what the picker opens on, and their cards are said in the map's order with the one the Tendy stands on marked", () => {
-    const now = runs("work-pi", { kind: "home", name: "seat one" }, "work-pi · seat one · Opus X · high", null)
-    const { dialog, marked, columns } = shownOn(READ({ ...PICKS, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+  const ONE_MAP: Pickable = { ...PICKS, ladders: [LadderName.spelled("agents")] }
+  const SEAT_ONE: PickedCredential = { kind: "home", name: "seat one" }
+  const heads = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("heading").map((one) => one.textContent ?? "")
+  const follows = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("button", { name: /^Follow/ }).map((one) => one.textContent ?? "")
+
+  test("following, the mark is on the fallbacks alone, they are what the picker opens on, and the map is headed by its name with its cards in order and the one the Tendy stands on marked", () => {
+    const now = runs("work-pi", SEAT_ONE, "work-pi · seat one · Opus X · high", null)
+    const { dialog, marked, columns } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect([marked(), columns()]).toEqual([["The garden's fallbacks"], ["Programs"]])
-    const cards = within(within(dialog).getByRole("list", { name: "The garden's fallbacks" })).getAllByRole("listitem")
-    expect(cards.map((one) => one.textContent)).toEqual(["work-pi · seat one · now", "spare · the machine's own sign-in"])
-    expect(cards.map((one) => one.getAttribute("data-stands"))).toEqual(["", null])
-    expect(within(dialog).queryByRole("button", { name: /^Follow/ })).toBeNull()
+    expect([heads(dialog), cardsIn(dialog, "agents")]).toEqual([["agents"], ["work-pi · seat one · now", "spare · the machine's own sign-in"]])
+    expect(within(within(dialog).getByRole("list", { name: "agents" })).getAllByRole("listitem").map((one) => one.getAttribute("data-stands"))).toEqual(["", null])
+    expect(follows(dialog)).toEqual([])
   })
 
-  test("held by a limit, the card it stands on says the limit and when it frees", () => {
-    const now = runs("work-pi", { kind: "home", name: "seat one" }, "work-pi · seat one · Opus X · high", "seat one reached its 5h limit and is free again at 15:00.")
-    const { dialog } = shownOn(READ({ ...PICKS, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    const stands = within(dialog).getByRole("list", { name: "The garden's fallbacks" }).querySelector("[data-stands]")!
-    expect(stands.querySelector("p")?.textContent).toBe("seat one reached its 5h limit and is free again at 15:00.")
+  test("held by a limit, the card it stands on says now and nothing more, for the footer says the limit", () => {
+    const now = runs("work-pi", SEAT_ONE, "work-pi · seat one · Opus X · high", "seat one reached its 5h limit and is free again at 15:00.")
+    const { dialog } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect(cardsIn(dialog, "agents")).toEqual(["work-pi · seat one · now", "spare · the machine's own sign-in"])
+    expect(within(dialog).getAllByText("seat one reached its 5h limit and is free again at 15:00.")).toHaveLength(1)
   })
 
-  test("on a pick, the fallbacks offer one press to follow them, which picks them; a map looked at offers following it by its name", () => {
-    const { press, dialog, chose, marked } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each")
-    press("The garden's fallbacks")
-    expect(marked()).toEqual(["work-pi"])
-    fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
-    press("agents")
-    expect(within(within(dialog).getByRole("list", { name: "agents" })).getAllByRole("listitem").map((one) => one.textContent)).toEqual(["work-pi · seat one", "spare · the machine's own sign-in"])
+  test("every map the garden offers is its own headed section in order, the followed one marking where the Tendy stands, and each map not followed offers following it under it", () => {
+    const now = runs("spare", OWN_SIGN_IN, "spare · the program's own choice", null)
+    const { dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect(heads(dialog)).toEqual(["agents", "solo"])
+    expect([cardsIn(dialog, "agents"), cardsIn(dialog, "solo")]).toEqual([["work-pi · seat one", "spare · the machine's own sign-in"], ["spare · the machine's own sign-in · now"]])
+    expect(follows(dialog)).toEqual(["Follow the garden's fallbacks", "Follow agents"])
     fireEvent.click(within(dialog).getByRole("button", { name: "Follow agents" }))
-    expect(chose).toEqual([{ kind: "garden" }, { kind: "ladder", ladder: LadderName.spelled("agents") }])
+    expect(chose).toEqual([{ kind: "ladder", ladder: LadderName.spelled("agents") }])
   })
 
-  test("a garden with several maps says no cards for its own fallbacks, for the role picks among them", () => {
-    const { dialog } = shown(READ(PICKS), { kind: "garden" }, "each")
-    expect(within(dialog).queryByRole("list", { name: "The garden's fallbacks" })).toBeNull()
+  test("on a pick, a garden's one map offers following the garden's fallbacks under its cards, and nothing is marked as stood on", () => {
+    const now = runs("work-pi", SEAT_ONE, "work-pi · seat one · Opus X · high", null)
+    const { dialog, press, chose, marked } = shownOn(READ(ONE_MAP), picked("work-pi", "opus-x", "high"), "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    press("The garden's fallbacks")
+    expect([marked(), heads(dialog), cardsIn(dialog, "agents"), follows(dialog)]).toEqual([["work-pi"], ["agents"], ["work-pi · seat one", "spare · the machine's own sign-in"], ["Follow the garden's fallbacks"]])
+    fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
+    expect(chose).toEqual([{ kind: "garden" }])
+  })
+
+  test("with the fallbacks looked at, the search field stays drawn above the first map's head, and typing still searches every model", () => {
+    const { dialog } = shown(READ(ONE_MAP), { kind: "garden" }, "each")
+    const field = within(dialog).getByRole("searchbox", { name: "Search models" })
+    const head = within(dialog).getByRole("heading", { name: "agents" })
+    expect(field.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    fireEvent.change(field, { target: { value: "haiku" } })
+    expect(within(dialog).getByRole("listbox", { name: "Models found" })).toBeDefined()
   })
 })
 
@@ -248,12 +286,21 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
     expect([modelMatches(SONNET, work, "lab/son"), modelMatches(SONNET, work, "pi/lab"), modelMatches(SONNET, work, "  sonnet   x ")]).toEqual([true, true, true])
   })
 
-  test("typing hides the rail and finds the matching models of every program, each saying its program, with the cursor on the first and its levels beside it", () => {
-    const { dialog, columns, options, under } = shown(READ(SEARCHED), null, "each")
+  test("typing hides the rail and finds the matching models of every program under its program's head, a row saying its model alone, with the cursor on the first and its levels beside it", () => {
+    const { dialog, columns, column, under } = shown(READ(SEARCHED), null, "each")
     typed(dialog, "x opus")
     expect([columns(), under()]).toEqual([["Models found", "Effort of Opus X"], ["Opus X"]])
-    expect(within(within(dialog).getByRole("listbox", { name: "Models found" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["Opus X · work-pi", "Opus X · spare"])
-    expect(options("Models found")).toEqual(["Opus X", "Opus X"])
+    expect([groups(column("Models found")), inGroup(column("Models found"), "work-pi"), inGroup(column("Models found"), "spare")]).toEqual([["work-pi", "spare"], ["Opus X"], ["Opus X"]])
+    expect(within(column("Models found")).getAllByRole("option").map((one) => one.textContent)).toEqual(["Opus X", "Opus X"])
+    expect(within(column("Models found")).getAllByRole("group").map(markBeside)).toEqual([markOf("pi"), markOf("pi")])
+  })
+
+  test("a search keeps the checks on what the Tendy runs on: its row found, and its level beside it", () => {
+    const now = runsOn("spare", null, "spare · Opus X · high", null, "opus-x", "high")
+    const { dialog, marked, column } = shownOn(READ(SEARCHED), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    typed(dialog, "opus")
+    expect(marked()).toEqual(["Opus X", "high"])
+    expect(within(within(column("Models found")).getByRole("group", { name: "spare" })).getByRole("option").getAttribute("data-chosen")).toBe("")
   })
 
   test("a model found with levels shows them, and a level picks it on its own program", () => {
@@ -284,8 +331,6 @@ describe("from the keyboard", () => {
     const { key, under, chose, closed, columns } = shown(READ(PICKS), null, "each")
     expect(under()).toEqual(["The garden's fallbacks"])
     key("ArrowDown")
-    key("ArrowDown")
-    key("ArrowDown")
     expect(under()).toEqual(["work-pi"])
     key("ArrowRight")
     expect(under()).toEqual(["the program's own choice"])
@@ -307,7 +352,7 @@ describe("from the keyboard", () => {
   test("the cursor opens on what is marked: the level picked, or the fallbacks followed", () => {
     expect(shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each").under()).toEqual(["high"])
     cleanup()
-    expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["solo"])
+    expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["The garden's fallbacks"])
   })
 
   test("the row under the cursor is brought into view each time it moves", () => {
@@ -400,32 +445,50 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
     return plain.kind === "picked" ? { kind: "picked", picked: { ...plain.picked, credential } } : plain
   }
 
-  test("a program with accounts stands on the rail once on each, the machine's own sign-in first, told apart by a badge; the models column is headed by the account", () => {
-    const { rail, dialog, press, chose, column } = shown(READ(ACCOUNTED), null, "none")
-    expect(rail()).toEqual(["work-pi · the machine's own sign-in", "work-pi · key tag team", "work-pi · night", "spare"])
-    expect(within(column("Programs")).getAllByRole("option").map((one) => one.querySelector("[data-account-badge]")?.textContent ?? null)).toEqual([null, "te", "ni", null])
-    press("work-pi · key tag team")
-    expect(within(dialog).getByText("key tag team")).toBeDefined()
-    press("Haiku X")
+  const MODELS = ["the program's own choice", "Opus X", "Haiku X"]
+
+  test("a program with accounts stands on the rail once, with no badge; its models column is one headed section per account by its whole name, the machine's own sign-in first, and a model picked there runs on that account", () => {
+    const { rail, column, press, chose, dialog } = shown(READ(ACCOUNTED), null, "none")
+    expect(rail()).toEqual(["work-pi", "spare"])
+    expect(dialog.querySelector("[data-account-badge]")).toBeNull()
+    const list = column("Models of work-pi")
+    expect(groups(list)).toEqual(["the machine's own sign-in", "key tag team", "night"])
+    expect(["the machine's own sign-in", "key tag team", "night"].map((name) => inGroup(list, name))).toEqual([MODELS, MODELS, MODELS])
+    expect(within(dialog).queryAllByText("key tag team").map((one) => one.closest("[role=group]")?.getAttribute("aria-label"))).toEqual(["key tag team"])
+    fireEvent.click(within(within(list).getByRole("group", { name: "key tag team" })).getByRole("option", { name: "Haiku X" }))
     expect(chose).toEqual([onAccount("work-pi", { kind: "tag", name: "team" }, "haiku-x", null)])
-    expect(column("Models of work-pi on key tag team")).toBeDefined()
+    press("spare")
+    expect(groups(column("Models of spare"))).toEqual([])
   })
 
-  test("badges tell apart accounts whose names start alike, and maps on the rail carry one too", () => {
-    const SEATS: Pickable = { entries: [{ ...entry("work-pi", true, listed([OPUS])), accounts: [{ kind: "home", name: "seat one" }, { kind: "home", name: "seat two" }] }], ladders: [LadderName.spelled("Daily"), LadderName.spelled("Night")], maps: [] }
-    const { column } = shown(READ(SEATS), null, "each")
-    expect(within(column("Programs")).getAllByRole("option").map((one) => one.querySelector("[data-account-badge]")?.textContent ?? null)).toEqual([null, "da", "ni", null, "so", "st"])
+  test("the list opens scrolled so the row the Tendy runs on is in view", () => {
+    const now = runsOn("work-pi", { kind: "home", name: "night" }, "work-pi · night · Opus X · high", null, "opus-x", "high")
+    const scrolled = scrolledOnOpen(() => shownOn(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "none", OPENS_ON_ROUTE, { ...QUIET, now }))
+    expect(scrolled).toContain("night › Opus X")
   })
 
-  test("searching, a program is found on the account the Tendy stands on", () => {
+  test("a search covers every account of every program, each under its program and its account, a row saying its model alone", () => {
     const now = runs("work-pi", { kind: "home", name: "night" }, "work-pi · night · Opus X · high", null)
-    const { dialog } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    const { dialog, column } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "opus" } })
-    expect(within(within(dialog).getByRole("listbox", { name: "Models found" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["Opus X · work-pi · night"])
+    const found = column("Models found")
+    expect(groups(found)).toEqual(["work-pi · the machine's own sign-in", "work-pi · key tag team", "work-pi · night"])
+    expect(within(found).getAllByRole("option").map((one) => one.textContent)).toEqual(["Opus X", "Opus X", "Opus X"])
+    expect(within(found).getAllByText("work-pi")).toHaveLength(1)
   })
 
-  test("a pick on an account marks that account's mark, model and level, and nothing else", () => {
-    expect(shown(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "each").marked()).toEqual(["work-pi · night", "Opus X", "high"])
+  test("a pick on an account marks its program, and its model and level in that account's section alone", () => {
+    const { marked, column } = shown(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "each")
+    expect(marked()).toEqual(["work-pi", "Opus X", "high"])
+    expect(within(within(column("Models of work-pi")).getByRole("group", { name: "night" })).getByRole("option", { name: "Opus X" }).getAttribute("data-chosen")).toBe("")
+  })
+
+  test("following, the row and level the Tendy runs on are checked in the program's list, the fallbacks keeping the rail's mark", () => {
+    const now = runsOn("work-pi", { kind: "tag", name: "team" }, "work-pi · key tag team · Opus X · low", null, "opus-x", "low")
+    const { press, marked, column } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    press("work-pi")
+    expect(marked()).toEqual(["The garden's fallbacks", "Opus X", "low"])
+    expect(within(within(column("Models of work-pi")).getByRole("group", { name: "key tag team" })).getByRole("option", { name: "Opus X" }).getAttribute("data-chosen")).toBe("")
   })
 
   test("a pick on an account names it after the program; on the machine's own sign-in it names none", () => {

@@ -1106,6 +1106,15 @@ describe("the conversation region", () => {
     expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("Claude Code · seat one · Claude Opus 5 · high")
   })
 
+  test("following its fallbacks, the picker checks the model and the level the Tendy runs on now", async () => {
+    const onOpus: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-x", effort: "high" } }
+    talking({ ...pinning({ current: onOpus }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    fireEvent.click(await within(dialog).findByRole("option", { name: "Claude Code" }))
+    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.getAttribute("aria-label"))).toEqual(["The garden's fallbacks", "Opus X", "high"])
+  })
+
   test("held by a limit, the picker says it in one plain sentence with the Fallbacks map's name for the limit and the conversation's words for when it frees", async () => {
     const held: TendyHosting = { ...HOSTING, limit: { kind: "spent", account: "seat one", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-11-11T13:20:00.000Z" } } } }
     talking({ ...pinning({ current: held }) }, MOSS, fixture(), [])
