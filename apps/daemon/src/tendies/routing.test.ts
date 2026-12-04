@@ -64,7 +64,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
-  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
+  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, untried: (tendy, on) => choices.untried(tendy, accountOf(on)) !== null, waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
@@ -704,9 +704,8 @@ describe("a refusal is charged to the account that gave it", () => {
   const individual: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: "You've hit your individual spend limit" }
   const marked = (b: Bench): readonly number[] => [ONE, TWO, THREE, FOUR].map((route) => b.choices.marksOf({ program: route.program, credential: route.credential }).length)
 
-  test("words sent while the move is decided reach the spent account and are refused there again: that second refusal marks the spent account only, and the Tendy lands on the next one", async () => {
+  test("words sent while the move is decided wait, never reach the spent account, and go once to the next one where the Tendy lands", async () => {
     const b = await bench([ladder("main", [ONE, TWO, THREE, FOUR], [BUILDER])], setups(ONE, TWO, THREE, FOUR))
-    b.program.play([refusedBy(individual)])
     b.program.play([refusedBy(individual)])
     b.program.play([{ kind: "say", text: "carried on" }])
     b.program.play([{ kind: "say", text: "and on" }])
@@ -716,7 +715,7 @@ describe("a refusal is charged to the account that gave it", () => {
     await settle()
     await b.say("continue")
     const moves = (await b.rows()).filter((row) => row.kind === "switched").map(said)
-    expect([marked(b), routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[1, 0, 0, 0], [ONE, TWO], TWO])
+    expect([marked(b), routes(b.program), b.ran.live(TENDY)?.plan.route, b.program.deliveries().map((one) => one.text)]).toEqual([[1, 0, 0, 0], [ONE, TWO], TWO, ["build it", "continue", "continue"]])
     expect(moves).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."])
     expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "and on", ended: { kind: "whole" } })
     await b.stop()
@@ -904,8 +903,15 @@ describe("a turn that answers disproves the account-wide limits on its account",
     const one = { program: ONE.program, credential: ONE.credential }
     for (const refusal of [known("five_hour"), known("seven_day"), { kind: "rate-limited", resets: null } as const, known("seven_day_opus"), known("budget"), { kind: "spend-limit" } as const]) await b.choices.mark(one, refusal)
     await b.choices.mark({ program: TWO.program, credential: TWO.credential }, known("five_hour"))
-    b.program.play([{ kind: "say", text: "on one" }])
-    await b.say("build it")
+    const turns = fakeTurnEvents()
+    const life = new AbortController()
+    const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: b.ran, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
+    const following = routed.follow(life.signal)
+    turns.send(TENDY, { kind: "started" })
+    turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ONE })
+    await settle()
+    life.abort()
+    await following
     expect([routes(b.program), b.choices.marksOf(one).map((mark) => mark.window), b.choices.marksOf({ program: TWO.program, credential: TWO.credential }).length]).toEqual([[ONE], ["seven_day_opus", "budget", "spend_limit"].map((window) => WindowName.spelled(window)), 1])
     await b.stop()
   })

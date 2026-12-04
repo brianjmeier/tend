@@ -9,7 +9,7 @@ import { routeWords, type Conversations, type RouteNames, type Written } from ".
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
-  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn" | "answered" | "signedOut">
+  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn" | "answered" | "untried">
   readonly turns: TurnEvents
   readonly runs: Pick<Runs, "live">
   readonly conversations: Pick<Conversations, "of" | "warning">
@@ -42,8 +42,6 @@ const REFUSED: Readonly<Record<ModelRefusal["kind"], string>> = {
 
 const LAUNCH_REFUSED: ModelRefusal = { kind: "rate-limited", resets: null }
 
-const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
-
 const because = (from: Route, to: Route, why: Why, names: RouteNames): string => {
   if (why.kind === "left") return `${routeWords(from, names)} ${REFUSED[why.refusal.kind]}`
   if (why.kind === "warned") return `${routeWords(from, names)} nearly reached its usage limit`
@@ -69,6 +67,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const handingOff = new Set<TendyId>()
   const moving = new Set<TendyId>()
   const waiting = new Map<TendyId, Move>()
+  const spoke = new Set<TendyId>()
   const streaks = new Map<TendyId, number>()
   const holds = new Map<TendyId, Until>()
   const lastRefusal = new Map<TendyId, ModelRefusal>()
@@ -219,7 +218,7 @@ export const routing = (options: RoutingOptions): Routing => {
     const from = run.plan.route
     await models.mark(accountOf(on), refusal)
     refusedTurn.add(tendy)
-    owe(tendy)
+    if (!spoke.has(tendy)) owe(tendy)
     if (moving.has(tendy)) return
     models.refusedOn(tendy, accountOf(on), refusal)
     lastRefusal.set(tendy, refusal)
@@ -240,15 +239,18 @@ export const routing = (options: RoutingOptions): Routing => {
 
   const said = async (tendy: TendyId): Promise<void> => {
     settle(tendy)
+    spoke.add(tendy)
     const run = runs.live(tendy)
-    if (run === null || !models.signedOut(accountOf(run.plan.route))) return
-    lastRefusal.set(tendy, SIGNED_OUT)
-    await route(tendy, { kind: "refused", refusal: SIGNED_OUT })
+    const standing = run === null ? null : models.untried(tendy, accountOf(run.plan.route))
+    if (standing === null) return
+    lastRefusal.set(tendy, standing)
+    await route(tendy, { kind: "refused", refusal: standing })
   }
 
   const heard = async (tendy: TendyId, event: TurnEvent): Promise<void> => {
     if (event.kind === "model-refused") return refused(tendy, event.refusal, event.on)
     if (event.kind === "person-said") return said(tendy)
+    if (event.kind === "started") return void spoke.delete(tendy)
     if (event.kind === "stopped") return settle(tendy)
     if (event.kind !== "ended") return
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return
@@ -261,6 +263,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const rang = async (woken: Woken): Promise<void> => {
     if (woken.wake === "wake") {
       await route(woken.tendy, { kind: "wake" })
+      await conversations.of(woken.tendy)?.carry()
       return
     }
     if (pending.has(woken.tendy)) await again(woken.tendy)
@@ -289,6 +292,7 @@ export const routing = (options: RoutingOptions): Routing => {
       handingOff.delete(tendy)
       moving.delete(tendy)
       waiting.delete(tendy)
+      spoke.delete(tendy)
       holds.delete(tendy)
       lastRefusal.delete(tendy)
       streaks.delete(tendy)
