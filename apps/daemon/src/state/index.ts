@@ -189,16 +189,19 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, booted: B
   const before = booted?.index.build ?? null
   if (writing.kind !== "build" || booted === null || before === null || !newerBuild(writing.build, before)) return null
   const slot = beforeSlotOf(dir, before)
-  if ((await files.kind(slot)).kind !== "missing") return null
-  const landing = `${dir}/keeping-${BEFORE_SLOT}${before}`
-  await files.remove(landing)
-  await copyDocument(files, dir, landing, 0, booted.bytes, booted.index)
-  await files.rename(landing, slot)
-  await files.flushFolder(dir)
+  const isKeptAlready = (await files.kind(slot)).kind !== "missing"
+  if (!isKeptAlready) {
+    const landing = `${dir}/keeping-${BEFORE_SLOT}${before}`
+    await files.remove(landing)
+    await copyDocument(files, dir, landing, 0, booted.bytes, booted.index)
+    await files.rename(landing, slot)
+    await files.flushFolder(dir)
+  }
+  // Placing the slot and removing the older ones are two steps; a cut between them is finished here.
   for (const other of await files.list(dir)) {
     if (other !== slot && other.slice(dir.length + 1).startsWith(BEFORE_SLOT)) await files.remove(other)
   }
-  return { build: before, slot }
+  return isKeptAlready ? null : { build: before, slot }
 }
 
 type KeptCopy = { readonly slot: string; readonly build: BuildId }
