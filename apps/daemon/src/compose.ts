@@ -561,6 +561,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
     say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []),
     picked: (tendy, option, how, at) => talks.picked(tendy, option, how, at),
+    resume: (tendy) => roster.resume(tendy, PERSON),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
     pageWords: (tendy, region) => drawing.pageWords(tendy, region),
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),

@@ -80,6 +80,7 @@ export type AsksOptions = {
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
   readonly say: (tendy: TendyId, words: string, id: string) => Promise<Answer>
   readonly picked: (tendy: TendyId, option: string, how: PickedHow, at: At) => Promise<void>
+  readonly resume: (tendy: TendyId) => Promise<Answer>
   readonly holdsPage: (tendy: TendyId, region: RegionId) => boolean
   readonly pageWords: (tendy: TendyId, region: RegionId) => { readonly words: string; readonly revision: number } | null
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
@@ -329,7 +330,7 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 }
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, say, picked, holdsPage, pageWords, program, programAsks, touched, answering, clearing, report, life } = options
+  const { world, writer, lookup, mail, say, picked, resume, holdsPage, pageWords, program, programAsks, touched, answering, clearing, report, life } = options
   const shownName = (tendy: TendyId, kept: string): string => {
     const now = lookup.get(tendy)
     if (now === null) return kept
@@ -608,6 +609,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const page = pageNow(seen.ask)
       const settled = await settle(seen, { kind: "answered", at: now, values, typed, replies: keptOf(seen.ask, given.replies), order: nextOrder(), letter })
       await heardPicks(seen.ask, given.replies, now, page)
+      await resume(seen.ask.from).catch((error: unknown) => report(`${seen.ask.from} was not resumed by the answer to ${seen.ask.id}`, error))
       send(settled)
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })

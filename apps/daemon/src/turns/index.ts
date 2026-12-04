@@ -141,6 +141,7 @@ export type Conversations = {
   warning(tendy: TendyId): Warning | null
   open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits, on: Route): Conversation
   of(tendy: TendyId): Conversation | null
+  resume(tendy: TendyId, by: Hand): Promise<void>
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
   openedAfter(tendy: TendyId, since: At): Promise<At | null>
@@ -1480,6 +1481,7 @@ export const conversations = (
       return made.conversation
     },
     of,
+    resume: (tendy, by) => of(tendy)?.resume(by) ?? heldWhileResting(tendy, (was) => ({ held: was.stopped ? { ...was, stopped: false } : was, answer: undefined })),
     pages: (tendy) => {
       const { transcript: kept } = ownerOf(tendy)
       return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }

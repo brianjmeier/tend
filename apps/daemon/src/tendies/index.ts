@@ -125,7 +125,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "openedAfter" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "openedAfter" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -2075,7 +2075,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    await conversations.of(entry.id)?.resume(by)
+    await conversations.resume(entry.id, by)
     return done("resumed", entry.id)
   }
 

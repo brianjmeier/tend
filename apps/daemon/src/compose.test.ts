@@ -7929,6 +7929,31 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     expect([again.status, errorOf(again.body).kind, undo.status, errorOf(undo.body).why]).toEqual([410, "gone", 410, `the answer has already gone to ${askerName}`])
   })
 
+  test("the person's answer to a Tendy they stopped lifts the stop: the answer reaches it at once and starts its turn", async () => {
+    const daemon = await asking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const raised = await raiseAsk(daemon, tendyToken(daemon, 0))
+    await rpc(daemon, "tendies.stop", daemon.app, { tendy: asker })
+    daemon.program.play([{ kind: "say", text: "building with that" }])
+    await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
+    const rows = await until(() => rowsOf(daemon, asker), (seen) => seen.some((row) => row.kind === "agent" && row.words === "building with that"))
+    await daemon.stop()
+    expect(rows.slice(-2).map((row) => row.kind)).toEqual(["mail", "agent"])
+  })
+
+  test("the person's answer lifts a stop kept across a restart: the asker wakes, reads the answer and takes its turn", async () => {
+    const daemon = await asking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const raised = await raiseAsk(daemon, tendyToken(daemon, 0))
+    await rpc(daemon, "tendies.stop", daemon.app, { tendy: asker })
+    const again = await daemon.restart()
+    again.program.play([{ kind: "say", text: "building with that" }])
+    await rpc(again, "asks.answer", again.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
+    const rows = await until(() => rowsOf(again, asker), (seen) => seen.some((row) => row.kind === "agent" && row.words === "building with that"))
+    await again.stop()
+    expect(rows.slice(-2).map((row) => row.kind)).toEqual(["mail", "agent"])
+  })
+
   test("an ask the person answered leaves the open asks and is in the data as answered, with when and what he answered", async () => {
     const daemon = await asking()
     const asker = await startUnder(daemon, "asker", await homeOf(daemon))
