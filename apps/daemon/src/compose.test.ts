@@ -44,6 +44,7 @@ import { FAR_LISTED, LISTED_WAIT_MS } from "./machines/listings"
 import { ASK_AGAIN_MS } from "./machines/waiting"
 import { FAR_BUILD } from "./machines/linking"
 import { ANYTHING, LadderName, NO_PROGRAM_CHOSEN, REST, stampOf } from "./models/index"
+import { LOOPBACK_SETTLES_MS } from "./models/sign-in"
 import { realBuild } from "./loader/real"
 import { pointsAt } from "./loader/sdk"
 import { TOKEN_VARIABLE } from "./runs/index"
@@ -12992,7 +12993,9 @@ describe("an account signs in from Settings, through the program's own sign-in, 
 
   test("a program that prints only loopback addresses offers its page as one to open on its own machine, with what it printed", async () => {
     const { pair } = await signInPair(LOOPBACK_ONLY)
-    const begun = (await leaping(pair.clock, signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } }))) as { page: Json }
+    const beginning = signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })
+    await until(async () => pair.clock.armedFor(LOOPBACK_SETTLES_MS), (armed) => armed === 1)
+    const begun = (await leaping(pair.clock, beginning)) as { page: Json }
     await pair.stop()
     expect(begun.page).toEqual({ kind: "onItsMachine", url: "http://127.0.0.1:54545/callback", said: ["Listening on http://127.0.0.1:54545/callback", "Open http://localhost:54545/start in a browser on this machine."] })
   })
