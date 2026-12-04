@@ -437,7 +437,9 @@ const rostersInOnePulse = async (tendies: number): Promise<number> => {
 
 describe("the roster in one pulse", () => {
   test("one pulse and the window's data push build the roster as often with six Tendies as with one", async () => {
-    expect(await rostersInOnePulse(6)).toBe(await rostersInOnePulse(1))
+    const one = await rostersInOnePulse(1)
+    expect(one).toBeGreaterThan(0)
+    expect(await rostersInOnePulse(6)).toBe(one)
   })
 })
 
