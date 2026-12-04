@@ -16,6 +16,7 @@ export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks
       {open ? (
         <RoutePicker
           title="What the reviewer runs on"
+          titleRow="said by its press"
           anchor={fromPress(press)}
           picks={picks}
           chosen={chosen === null ? null : { kind: "picked", picked: chosen }}

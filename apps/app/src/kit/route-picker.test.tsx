@@ -45,6 +45,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
   const view = render(
     <RoutePicker
       title="Runs on"
+      titleRow={around.now.kind === "runs" ? "said by its press" : "drawn"}
       anchor={FROM_OPENER}
       picks={picks}
       chosen={chosen}
@@ -221,7 +222,7 @@ describe("a dropdown from the press that opened it", () => {
           {`Elsewhere, pressed ${String(pressed)}`}
         </button>
         {open ? (
-          <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={fromPress(press)} />
+          <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={fromPress(press)} />
         ) : null}
       </>
     )
@@ -274,7 +275,7 @@ describe("a dropdown from the press that opened it", () => {
           <button type="button" onClick={() => setOpen(true)}>
             Card menu
           </button>
-          {open ? <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={FROM_OPENER} /> : null}
+          {open ? <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={FROM_OPENER} /> : null}
         </>
       )
     }
@@ -630,7 +631,7 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
     const now = runsOn("work-pi", { kind: "tag", name: "team" },null, "opus-x", "low")
     const { press, marked, column } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     press("work-pi")
-    expect(marked()).toEqual(["The garden's fallbacks", "Opus X", "low"])
+    expect(marked()).toEqual(["Fallbacks", "Opus X", "low"])
     expect(within(within(column("Models of work-pi")).getByRole("group", { name: "key tag team" })).getByRole("option", { name: "Opus X" }).getAttribute("data-chosen")).toBe("")
   })
 

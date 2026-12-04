@@ -32,8 +32,11 @@ export const FROM_OPENER: PickerAnchor = { kind: "opener" }
 
 export const fromPress = (press: RefObject<HTMLElement | null>): PickerAnchor => ({ kind: "press", press })
 
+export type TitleRow = "drawn" | "said by its press"
+
 export type RoutePickerProps = {
   readonly title: string
+  readonly titleRow: TitleRow
   readonly anchor: PickerAnchor
   readonly picks: Picks
   readonly chosen: RouteChoice | null
@@ -52,6 +55,8 @@ export const MODELS_OWN = "the model's own"
 export const FOLLOW_GARDEN = "Follow the garden's fallbacks"
 
 const GARDENS_LADDER = "The garden's fallbacks"
+
+const FALLBACKS = "Fallbacks"
 
 export const MODEL_PREVIEW_UNAVAILABLE = "Model preview unavailable"
 
@@ -184,7 +189,7 @@ const followsOf = (pickable: Pickable, ladders: LaddersOffered): readonly Follow
 
 const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): readonly RailItem[] => {
   const was = pickedOf(chosen)
-  const follows: readonly RailItem[] = followsOf(pickable, ladders).length === 0 ? [] : [{ key: FOLLOWS, label: GARDENS_LADDER, mark: { kind: "glyph", icon: "sprout" }, chosen: chosen !== null && chosen.kind !== "picked", look: { kind: "follow" } }]
+  const follows: readonly RailItem[] = followsOf(pickable, ladders).length === 0 ? [] : [{ key: FOLLOWS, label: FALLBACKS, mark: { kind: "glyph", icon: "sprout" }, chosen: chosen !== null && chosen.kind !== "picked", look: { kind: "follow" } }]
   const programs = pickable.entries
     .filter((entry) => entry.on)
     .map((entry): RailItem => ({ key: lookKey({ kind: "program", program: entry.name }), label: entry.shown, mark: { kind: "program", of: entry.kind }, chosen: was !== null && was.program === entry.name, look: { kind: "program", program: entry.name } }))
@@ -270,14 +275,14 @@ const startOf = (rail: readonly RailItem[], truth: Truth | null, opens: PickerOp
   return { look: lookKey(look), row: rowKey(truth.path, truth.model), level: levelKey(truth.effort), column: truth.effort === null ? "list" : "levels" }
 }
 
-type MapSection = { readonly name: LadderName; readonly cards: readonly MapCard[]; readonly stands: number; readonly follow: Follow | null }
+type MapSection = { readonly name: LadderName; readonly cards: readonly MapCard[]; readonly followed: boolean; readonly stands: number; readonly follow: Follow | null }
 
 const standsOnCard = (now: RunsNow, card: MapCard): boolean => now.kind === "runs" && now.program === card.program && sameCredential(now.credential ?? card.credential, card.credential)
 
-const followedMap = (names: readonly LadderName[], cardsOf: (name: LadderName) => readonly MapCard[], chosen: RouteChoice | null, now: RunsNow): LadderName | null => {
+const followedMap = (names: readonly LadderName[], chosen: RouteChoice | null): LadderName | null => {
   if (chosen === null || chosen.kind === "picked") return null
   if (chosen.kind === "ladder") return chosen.ladder
-  return names.length === 1 ? (names[0] ?? null) : (names.find((name) => cardsOf(name).some((card) => standsOnCard(now, card))) ?? null)
+  return names.length === 1 ? (names[0] ?? null) : null
 }
 
 const GARDEN: Follow = { kind: "garden" }
@@ -286,7 +291,7 @@ const mapsOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice
   const offered = followsOf(pickable, ladders)
   const names = offered.length === 0 ? [] : pickable.ladders
   const cardsOf = (name: LadderName): readonly MapCard[] => pickable.maps.find((map) => map.name === name)?.cards ?? []
-  const followed = followedMap(names, cardsOf, chosen, now)
+  const followed = followedMap(names, chosen)
   const ownFollow = (name: LadderName): Follow | null => {
     if (names.length === 1) return GARDEN
     return offered.find((follow) => follow.kind === "ladder" && follow.ladder === name) ?? null
@@ -294,11 +299,16 @@ const mapsOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice
   return names.map((name) => {
     const cards = cardsOf(name)
     const follow = ownFollow(name)
-    return { name, cards, stands: name === followed ? cards.findIndex((card) => standsOnCard(now, card)) : -1, follow: follow === null || sameChoice(chosen, follow) ? null : follow }
+    return { name, cards, followed: name === followed, stands: name === followed ? cards.findIndex((card) => standsOnCard(now, card)) : -1, follow: follow === null || sameChoice(chosen, follow) ? null : follow }
   })
 }
 
-const gardenPressOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): boolean => followsOf(pickable, ladders).length > 0 && pickable.ladders.length > 1 && !sameChoice(chosen, GARDEN)
+type GardenLine = "follow press" | "followed" | "none"
+
+const gardenLineOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): GardenLine => {
+  if (followsOf(pickable, ladders).length === 0 || pickable.ladders.length < 2) return "none"
+  return sameChoice(chosen, GARDEN) ? "followed" : "follow press"
+}
 
 const recorded = (choice: RouteChoice): RecentModel | null => (choice.kind === "picked" && choice.picked.model !== null ? { program: choice.picked.program, model: choice.picked.model } : null)
 
@@ -313,11 +323,14 @@ const stepped = <T extends { readonly key: string }>(items: readonly T[], key: s
 
 const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink phone:min-h-10"
 
-const lit = (under: boolean): string => (under ? "bg-selected" : "bg-transparent hover:bg-hover")
+const tone = (chosen: boolean, under: boolean): string => {
+  if (chosen) return "bg-selected"
+  return under ? "bg-hover" : "bg-transparent hover:bg-hover"
+}
 
 function Check() {
   return (
-    <span className="flex-none text-ink">
+    <span data-check="" className="flex-none text-ink">
       <Icon name="check" size={13} />
     </span>
   )
@@ -357,15 +370,24 @@ function FollowPress({ follow, onFollow }: { readonly follow: Follow; readonly o
   )
 }
 
-function Maps({ maps, gardenPress, pickable, onFollow }: { readonly maps: readonly MapSection[]; readonly gardenPress: boolean; readonly pickable: Pickable; readonly onFollow: (follow: Follow) => void }) {
+const FOLLOWED_HEAD = cx(HEAD, "flex items-center justify-between gap-2")
+
+function Maps({ maps, gardenLine, pickable, onFollow }: { readonly maps: readonly MapSection[]; readonly gardenLine: GardenLine; readonly pickable: Pickable; readonly onFollow: (follow: Follow) => void }) {
   const ids = useId()
   return (
     <div className="flex flex-col gap-2">
-      {gardenPress ? <FollowPress follow={GARDEN} onFollow={onFollow} /> : null}
+      {gardenLine === "follow press" ? <FollowPress follow={GARDEN} onFollow={onFollow} /> : null}
+      {gardenLine === "followed" ? (
+        <p data-followed="" className={FOLLOWED_HEAD}>
+          {GARDENS_LADDER}
+          <Check />
+        </p>
+      ) : null}
       {maps.map((map, place) => (
         <section key={map.name} className="flex flex-col">
-          <h3 id={`${ids}-${String(place)}`} className={HEAD}>
+          <h3 id={`${ids}-${String(place)}`} data-followed={map.followed ? "" : undefined} className={FOLLOWED_HEAD}>
             {map.name}
+            {map.followed ? <Check /> : null}
           </h3>
           {map.cards.length === 0 ? null : (
             <ol aria-labelledby={`${ids}-${String(place)}`} className="m-0 flex list-none flex-col gap-1 p-0">
@@ -388,6 +410,8 @@ function Maps({ maps, gardenPress, pickable, onFollow }: { readonly maps: readon
 }
 
 const RETURNED_BY_THE_PRESS = (): boolean => false
+
+const FOCUS_GUARD = "data-base-ui-focus-guard"
 
 export function PickerPress({ kind, icon, open, press, onPress, children }: { readonly kind: PressKind; readonly icon: IconName; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
@@ -419,11 +443,23 @@ export function RoutePicker(props: RoutePickerProps) {
       open
       modal={false}
       onOpenChange={(open, change) => {
+        if (!open && change.reason === "escape-key") return props.onClose()
         if (!open && (change.reason === "outside-press" || change.reason === "focus-out") && leavesFor(change.reason, change.event, from)) props.onClose()
       }}
     >
       <Popover.Portal>
-        <Popover.Positioner anchor={from} side="bottom" align="start" sideOffset={4} collisionPadding={8} collisionAvoidance={{ side: "flip", align: "shift" }} className="z-[var(--z-menu)]">
+        <Popover.Positioner
+          anchor={from}
+          side="bottom"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          collisionAvoidance={{ side: "flip", align: "shift" }}
+          className="z-[var(--z-menu)]"
+          onBlur={(event) => {
+            if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.hasAttribute(FOCUS_GUARD)) props.onClose()
+          }}
+        >
           <Picker {...props} />
         </Popover.Positioner>
       </Popover.Portal>
@@ -433,7 +469,13 @@ export function RoutePicker(props: RoutePickerProps) {
 
 const SEARCH_FIRST = ':root:not([data-phone]):not([data-tablet]) input[type="search"]'
 
-function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose }: RoutePickerProps) {
+const intoView = (row: HTMLElement, block: ScrollLogicalPosition): void => {
+  const head = row.closest("[role=group]")?.querySelector<HTMLElement>("[data-section-head]")
+  row.style.scrollMarginTop = `${String(head?.offsetHeight ?? 0)}px`
+  row.scrollIntoView?.({ block })
+}
+
+function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onModel, onChoose, onSettings }: RoutePickerProps) {
   const pickable = picks.kind === "read" ? picks.pickable : null
   const rail = pickable === null ? [] : railOf(pickable, ladders, chosen)
   const truth = truthOf(pickedOf(chosen), now)
@@ -464,11 +506,12 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
   const underId = underKey === null ? null : optionId(underKey)
   const lookedAt = item?.key ?? null
   useEffect(() => {
-    list.current?.querySelector<HTMLElement>("[role=option][data-chosen]")?.scrollIntoView?.({ block: "center" })
+    const ticked = list.current?.querySelector<HTMLElement>("[role=option][data-chosen]") ?? null
+    if (ticked !== null) intoView(ticked, "start")
   }, [lookedAt])
   useEffect(() => {
     const shown = underId === null ? null : document.getElementById(underId)
-    shown?.scrollIntoView?.({ block: "nearest" })
+    if (shown !== null) intoView(shown, "nearest")
   }, [underId])
   const choose = (choice: RouteChoice): void => {
     const model = recorded(choice)
@@ -524,11 +567,6 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const typing = event.target instanceof HTMLInputElement
-    if (event.key === "Escape") {
-      event.preventDefault()
-      event.stopPropagation()
-      return onClose()
-    }
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && !(typing && ["Home", "End"].includes(event.key) && searching)) {
       event.preventDefault()
       event.stopPropagation()
@@ -559,7 +597,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
       aria-selected={active === "list" && one.key === underKey}
       data-chosen={one.chosen ? "" : undefined}
       {...described(one)}
-      className={cx(OPTION, "min-h-8 px-3 py-1", lit(active === "list" && one.key === underKey), one.key === row?.key && active !== "list" ? "bg-hover" : "")}
+      className={cx(OPTION, "min-h-8 px-3 py-1", tone(one.chosen, active === "list" && one.key === underKey))}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => pressRow(one)}
     >
@@ -581,7 +619,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
   )
   return (
     <Popover.Popup ref={root} aria-label={title} tabIndex={-1} initialFocus={false} finalFocus={false} className="pops-in flex h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop outline-none phone:h-[min(640px,var(--available-height))]" onKeyDown={onKeyDown} data-route-picker="">
-      {now.kind === "unstarted" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
+      {titleRow === "drawn" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
       <div className="flex min-h-0 flex-1 phone:flex-col">
         {searching || rail.length === 0 ? null : (
           <div role="listbox" aria-label="Programs" aria-activedescendant={active === "rail" && underId !== null ? underId : undefined} className="flex w-[52px] flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line p-[6px] phone:w-auto phone:flex-row phone:overflow-x-auto phone:border-b phone:border-r-0">
@@ -594,7 +632,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
                 title={one.label}
                 aria-selected={active === "rail" && one.key === underKey}
                 data-chosen={one.chosen ? "" : undefined}
-                className={cx(OPTION, "relative size-10 flex-none justify-center", lit(one.key === item?.key))}
+                className={cx(OPTION, "relative size-10 flex-none justify-center", tone(one.chosen, one.key === item?.key))}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => lookInto(one)}
               >
@@ -606,7 +644,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {onAny ? (
-            <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
+            <label className={cx("flex h-10 flex-none cursor-text items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
               <Icon name="search" size={14} />
               <input
                 ref={search}
@@ -617,7 +655,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
                 autoCapitalize="off"
                 autoComplete="off"
                 spellCheck={false}
-                className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
+                className="min-w-0 flex-1 self-stretch appearance-none border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value)
@@ -626,7 +664,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
                 }}
               />
               <SettingsPress onSettings={onSettings} />
-            </div>
+            </label>
           ) : null}
           <div ref={list} data-picker-list="" className="min-h-0 flex-1 overflow-y-auto p-[6px]">
             {picks.kind === "reading" ? <p className="m-0 px-3 py-2 text-meta text-muted">Reading what may be picked…</p> : null}
@@ -636,7 +674,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
               </p>
             ) : null}
             {pickable !== null && !onAny ? <NoteLine note={{ words: "No program is on for this machine.", tone: "plain" }} /> : null}
-            {!following || pickable === null ? null : <Maps maps={mapsOf(pickable, ladders, chosen, now)} gardenPress={gardenPressOf(pickable, ladders, chosen)} pickable={pickable} onFollow={choose} />}
+            {!following || pickable === null ? null : <Maps maps={mapsOf(pickable, ladders, chosen, now)} gardenLine={gardenLineOf(pickable, ladders, chosen)} pickable={pickable} onFollow={choose} />}
             {entry === null || searching ? null : programNotes(entry).map((note) => <NoteLine key={note.words} note={note} />)}
             {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
             {listName === "" || (searching && rows.length === 0) ? null : (
@@ -646,13 +684,15 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
                   if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
                   return (
                     <div key={section.key} role="group" aria-label={section.label} className="flex flex-col">
-                      {section.program === null || sections[place - 1]?.program?.name === section.program.name ? null : (
-                        <div className={cx(HEAD, "flex items-center gap-2 text-ink")}>
-                          <ProgramMark kind={section.program.kind} size={14} />
-                          <span>{section.program.shown}</span>
-                        </div>
-                      )}
-                      {section.account === null ? null : <div className={HEAD}>{section.account}</div>}
+                      <div data-section-head="" className="sticky top-0 z-[1] bg-surface">
+                        {section.program === null || sections[place - 1]?.program?.name === section.program.name ? null : (
+                          <div className={cx(HEAD, "flex items-center gap-2 text-ink")}>
+                            <ProgramMark kind={section.program.kind} size={14} />
+                            <span>{section.program.shown}</span>
+                          </div>
+                        )}
+                        {section.account === null ? null : <div className={HEAD}>{section.account}</div>}
+                      </div>
                       {drawn}
                     </div>
                   )
@@ -676,7 +716,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
                   aria-label={one.label}
                   aria-selected={active === "levels" && one.key === underKey}
                   data-chosen={one.chosen ? "" : undefined}
-                  className={cx(OPTION, "min-h-8 px-3 py-1", lit(active === "levels" && one.key === underKey))}
+                  className={cx(OPTION, "min-h-8 px-3 py-1", tone(one.chosen, active === "levels" && one.key === underKey))}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pressLevel(one)}
                 >

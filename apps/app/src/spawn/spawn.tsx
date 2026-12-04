@@ -198,6 +198,7 @@ export function SpawnTendyDialog({
                 {picking ? (
                   <RoutePicker
                     title={PICKER_TITLE}
+                    titleRow="drawn"
                     anchor={fromPress(runsOnPress)}
                     picks={picks}
                     chosen={choice}

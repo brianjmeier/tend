@@ -884,6 +884,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                 picking === null ? null : (press) => (
                   <RoutePicker
                     title={`What ${tendy.name} runs on`}
+                    titleRow="said by its press"
                     anchor={fromPress(press)}
                     picks={picking}
                     chosen={chosenOf(hosting)}

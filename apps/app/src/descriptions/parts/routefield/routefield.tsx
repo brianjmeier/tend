@@ -32,6 +32,7 @@ function Chosen({ name, chosen, told }: { readonly name: string; readonly chosen
       {routes !== null && open ? (
         <RoutePicker
           title={name}
+          titleRow="drawn"
           anchor={fromPress(press)}
           picks={routes.picks}
           chosen={null}

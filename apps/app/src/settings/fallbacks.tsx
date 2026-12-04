@@ -203,6 +203,7 @@ function ModelPicker({ title, anchor, seen, picker, onModel, onPicked, onClose }
   return (
     <RoutePicker
       title={title}
+      titleRow="drawn"
       anchor={anchor}
       picks={seen.picks}
       chosen={null}

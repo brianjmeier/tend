@@ -1059,7 +1059,7 @@ describe("the conversation region", () => {
   }
 
   const follow = async (open: Awaited<ReturnType<typeof picker>>, press: string): Promise<void> => {
-    fireEvent.click(await open.findByRole("option", { name: "The garden's fallbacks" }))
+    fireEvent.click(await open.findByRole("option", { name: "Fallbacks" }))
     fireEvent.click(open.getByRole("button", { name: press }))
   }
 
@@ -1068,7 +1068,7 @@ describe("the conversation region", () => {
     const { client } = talking(pinning(hosted), REED, fixture(), [])
     const open = await picker()
     expect(client.calls.filter((call) => call.name === "tendies.picks").map((call) => call.input)).toEqual([{ kind: "tendy", tendy: REED }])
-    expect((await open.findByRole("option", { name: "The garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
+    expect((await open.findByRole("option", { name: "Fallbacks" })).getAttribute("data-chosen")).toBe("")
     fireEvent.click(open.getByRole("option", { name: "Claude Code" }))
     fireEvent.click(open.getByRole("option", { name: "Opus X" }))
     fireEvent.click(open.getByRole("option", { name: "low" }))
@@ -1111,7 +1111,7 @@ describe("the conversation region", () => {
     fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
     fireEvent.click(await within(dialog).findByRole("option", { name: "Claude Code" }))
-    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.getAttribute("aria-label"))).toEqual(["The garden's fallbacks", "Opus X", "high"])
+    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.getAttribute("aria-label"))).toEqual(["Fallbacks", "Opus X", "high"])
   })
 
   test("the picker hangs from the route press as a dropdown: the press shows it open, and Escape gives it the focus back", async () => {
@@ -1140,7 +1140,7 @@ describe("the conversation region", () => {
     await follow(await picker(), "Follow us-only")
     await waitFor(() => expect(hosted.current.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("us-only") }))
     const again = await picker()
-    expect((await again.findByRole("option", { name: "The garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
+    expect((await again.findByRole("option", { name: "Fallbacks" })).getAttribute("data-chosen")).toBe("")
     expect(again.queryByRole("button", { name: "Follow us-only" })).toBeNull()
     await follow(again, "Follow the garden's fallbacks")
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }]))
