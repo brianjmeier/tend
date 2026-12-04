@@ -122,6 +122,8 @@ How a Tendy and the person reach each other: asks, answers, mail, words that wak
 | [ASK-02 — A role says when to leave words that wake nobody](asks-and-messages/issues/02-a-role-says-when-to-leave-words-that-wake-nobody.md) | improvement | needs-triage |
 | [ASK-03 — A Tendy is told something without being woken, and reads it when it next wakes](asks-and-messages/issues/03-a-tendy-is-told-something-without-being-woken-and-reads-it-when-it-next-wakes.md) | feature | needs-triage |
 | [ASK-04 — Who joins the results when a Tendy sent out several helpers](asks-and-messages/issues/04-who-joins-the-results-when-a-tendy-sent-out-several-helpers.md) | feature | needs-triage |
+| [ASK-13 — Every option takes words, and an answer shows as one card, not message rows](asks-and-messages/issues/13-every-option-takes-words-and-an-answer-is-one-card.md) | feature | needs-triage |
+| [ASK-14 — Many choices are answered on one card: deletions, settings, board proposals](asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md) | feature | needs-triage |
 
 **Then**
 
@@ -157,6 +159,14 @@ What a Tendy draws on its board, and how the person reads it, selects text on it
 | [BOARD-01 — A Gardener makes a board region live](board-and-comments/issues/01-a-gardener-makes-a-board-region-live.md) | feature | in-review |
 | [BOARD-02 — One rule broken in many rows is said once](board-and-comments/issues/02-one-rule-broken-in-many-rows-is-said-once.md) | bug | needs-triage |
 | [BOARD-03 — Text on the board is selected and copied, and a comment lands on one element of a card](board-and-comments/issues/03-text-on-the-board-is-selected-and-copied-and-a-comment-lands-on-one-element-of-a-card.md) | feature | in-review |
+| [BOARD-08 — Every board zooms, Home's included](board-and-comments/issues/08-every-board-zooms-homes-included.md) | feature | needs-triage |
+| [BOARD-09 — Any element on a board is deleted by hand, and by an agent with the same tool](board-and-comments/issues/09-any-element-is-deleted-by-hand-and-by-an-agent.md) | feature | needs-triage |
+| [BOARD-10 — Elements are dragged to any place on the board, and stay there](board-and-comments/issues/10-elements-are-dragged-to-any-place.md) | feature | needs-triage |
+| [BOARD-11 — A garden is linked anywhere, as a part](board-and-comments/issues/11-a-garden-is-linked-anywhere.md) | feature | needs-triage |
+| [BOARD-12 — A page grows to the room it needs, diagrams first](board-and-comments/issues/12-a-page-grows-to-the-room-it-needs.md) | bug | needs-triage |
+| [BOARD-13 — "Working here" sits with the board, not floated in a gap beside it](board-and-comments/issues/13-working-here-sits-with-the-board.md) | bug | needs-triage |
+| [BOARD-14 — A kanban part agents draw with, so no board is scripted HTML](board-and-comments/issues/14-a-kanban-part-agents-draw-with.md) | feature | needs-triage |
+| [BOARD-15 — A page in HTML uses Tend's classes and tokens, and is checked for it](board-and-comments/issues/15-html-pages-use-tends-classes-and-are-checked.md) | improvement | needs-triage |
 
 **Then**
 
@@ -247,6 +257,7 @@ A garden and its Tendies: how a garden is started, set up, moved, stored and end
 | [GDN-04 — A brief that mentions a tool is refused as if it told the Tendy to call it](gardens/issues/04-a-brief-that-mentions-a-tool-is-refused-as-if-it-told-the-tendy-to-call-it.md) | bug | needs-triage |
 | [GDN-05 — A Tendy cannot read what a role is before it starts one](gardens/issues/05-a-tendy-cannot-read-what-a-role-is-before-it-starts-one.md) | feature | needs-triage |
 | [GDN-06 — A Tendy loads the person's own set-up as it is, and Tend only adds what it needs to know Tend](gardens/issues/06-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | bug | in-review |
+| [GDN-18 — The sidebar reorders gardens and moves one into any other by drag, at any depth](gardens/issues/18-the-sidebar-reorders-and-moves-gardens-by-drag.md) | feature | needs-triage |
 
 **Then**
 

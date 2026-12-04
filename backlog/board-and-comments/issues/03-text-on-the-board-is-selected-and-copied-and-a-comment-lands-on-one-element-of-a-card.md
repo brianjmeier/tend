@@ -15,3 +15,5 @@ Spec: [Board and comments](../spec.md)
 **How**: After the comment dots (AFTER-161) land, on the same code (`brian/selection-ring` holds the dots and the selecting press). First what each kind of card already allows; then the drag rule, tested with real presses in the WebKit bed, since a pan that eats a text selection is exactly what a unit test misses.
 
 1 Dec: done on `brian/selection-ring`: a drag on words selects them for Copy, and the ground still pans. In the comment mode (AFTER-181) a press comments on a page's block or on the words under it in a frame, quoting them. Still to do: a "Comment" offered on selected words, and comments on one question or option of an ask.
+
+- 2026-12-04: Brian, on 0.1.x: "I should be able to comment more granularly on pages, now is too wide." Still owed from this ticket: Comment on selected words, and comments on one question or option of an ask. Also owed under his rule "everything I can do agents can do": no agent tool creates a comment (`board.threads`/`reply`/`resolve`/`reopen` only, `toolkits/board/index.ts:296-326`).
