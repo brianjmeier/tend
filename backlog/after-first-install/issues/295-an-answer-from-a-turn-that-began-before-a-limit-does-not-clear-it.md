@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: Two Tendies on one account: one is refused and marks it while the other's older turn ends with an answer; the mark stands.
 
 - 4 Dec, 04:16 (FD-R564): filed from the second review of AFTER-289. Not begun.
+- 4 Dec, 09:53 (FD-R565): his ruling asked again on his return; still needs-triage.

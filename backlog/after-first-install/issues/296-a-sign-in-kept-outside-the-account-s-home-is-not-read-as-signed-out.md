@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: A program that keeps its sign-in outside the home: a move onto it launches and nothing is marked.
 
 - 4 Dec, 04:16 (FD-R564): filed from the second review of AFTER-289. Not begun.
+- 4 Dec, 09:53 (FD-R565): his ruling asked again on his return; still needs-triage.

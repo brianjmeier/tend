@@ -403,6 +403,9 @@ What follows the install.
 | [AFTER-294 — A pick refused on its account is not asked again on every message](after-first-install/issues/294-a-pick-refused-on-its-account-is-not-asked-again-on-every-message.md) | bug | needs-triage |
 | [AFTER-295 — An answer from a turn that began before a limit does not clear it](after-first-install/issues/295-an-answer-from-a-turn-that-began-before-a-limit-does-not-clear-it.md) | bug | needs-triage |
 | [AFTER-296 — A sign-in kept outside the account's home is not read as signed out](after-first-install/issues/296-a-sign-in-kept-outside-the-account-s-home-is-not-read-as-signed-out.md) | bug | needs-triage |
+| [AFTER-297 — A level change keeps the Tendy following its fallbacks](after-first-install/issues/297-a-level-change-keeps-the-tendy-following-its-fallbacks.md) | feature | needs-triage |
+| [AFTER-298 — The eight reading folders made by hand are replaced by real ones](after-first-install/issues/298-the-eight-reading-folders-made-by-hand-are-replaced-by-real-ones.md) | task | needs-triage |
+| [AFTER-299 — Two accounts that share one limit are held together](after-first-install/issues/299-two-accounts-that-share-one-limit-are-held-together.md) | research | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
