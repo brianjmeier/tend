@@ -1155,6 +1155,9 @@ flowchart TD
     Q268 ==> A268["The flow's ticket holds what happened; three defects that stand alone are their own tickets"]
     Q268 --> B268["Everything in the one ticket"]
     Q268 --> C268["A ticket for every finding"]
+    Q269{"4 Dec: he says to generically fix an issue, right after asking for just a ticket. Build or ticket?"}
+    Q269 ==> A269["His ruling: just a ticket"]
+    Q269 --> B269["A builder: started by the lead by mistake, stopped"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

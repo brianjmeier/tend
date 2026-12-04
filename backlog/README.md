@@ -410,6 +410,7 @@ What follows the install.
 | [AFTER-301 — A Gardener's listener can read a pull request and keep its board true](after-first-install/issues/301-a-gardeners-listener-can-read-a-pull-request-and-keep-its-board-true.md) | bug | needs-triage |
 | [AFTER-302 — A write the gate refuses is not done through the shell](after-first-install/issues/302-a-write-the-gate-refuses-is-not-done-through-the-shell.md) | bug | needs-triage |
 | [AFTER-303 — A Tendy running a long check does not read as idle to its Gardener](after-first-install/issues/303-a-tendy-running-a-long-check-does-not-read-as-idle-to-its-gardener.md) | bug | needs-triage |
+| [AFTER-304 — What a pull request waits on is said once, derived from its head](after-first-install/issues/304-what-a-pull-request-waits-on-is-said-once-derived-from-its-head.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
