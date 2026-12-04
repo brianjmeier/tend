@@ -8,7 +8,7 @@ import type { MenuEntry } from "../kit/menu"
 import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
-import { FROM_OPENER, fromPress, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerAnchor, type PickerHost, type Picks } from "../kit/route-picker"
+import { entriesOf, FROM_OPENER, fromPress, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerAnchor, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
 import { SourceMarkOrNone } from "../kit/source-mark"
 import {
@@ -68,8 +68,6 @@ export type FallbackMapsProps = { readonly maps: readonly KeptMap[]; readonly of
 type Kind = ShownItem["kind"]
 
 const ADD_WORDS: Readonly<Record<Kind, string>> = { accounts: "Add an Accounts map", models: "Add a Models map" }
-
-const entriesOf = (picks: Picks): readonly PickEntry[] => (picks.kind === "read" ? picks.pickable.entries : [])
 
 const hasAccount = (entry: PickEntry, credential: PickedCredential): boolean => credential.kind === "own" || entry.accounts.some((one) => one.kind === credential.kind && one.name === credential.name)
 

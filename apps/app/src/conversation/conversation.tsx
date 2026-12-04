@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -50,11 +50,11 @@ import { fromPress, NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, 
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
-import type { Carried, LetterWaits, ProgramOf, NameOf, SlotShown } from "../transcript/rows"
+import type { Carried, LetterWaits, ProgramOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
-import { WholesContext, type Wholes } from "../transcript/wholes"
+import { WholesContext } from "../transcript/wholes"
 import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
 import { usePlaces } from "../comments/aim"
@@ -71,6 +71,7 @@ import { escStops, useStop, type Stops } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useKeptSends } from "./use-kept-sends"
 import { useLive } from "./use-live"
+import { nameIn, useTendyWholes } from "./transcript"
 import { starterOpener, useAbove } from "./above"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
@@ -111,6 +112,11 @@ const shownSlot = (slot: Slot): SlotShown => ({
 const carriedOf = (slots: readonly Slot[]): Carried => ({ kind: "slots", slots: slots.map(shownSlot) })
 
 const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean => left.length === right.length && left.every((slot, at) => slot.key === right[at]?.key)
+
+const staleOf = (at: Held, box: readonly Slot[], words: string): string | null => {
+  if (!sameKeys(at.files, box)) return FILES_CHANGED
+  return at.draft.trim() !== words ? DRAFT_CHANGED : null
+}
 
 const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picked => ({ name, mimeType, sizeBytes: bytes.byteLength, bytes: async () => bytes })
 
@@ -186,6 +192,8 @@ const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
   if (route === null) return { kind: "none" }
   return hosting.kind === "stale" ? { kind: "stale", route, why: hosting.why } : { kind: "chosen", route }
 }
+
+const offerIn = (entries: readonly PickEntry[], on: RunsOn, model: string): ModelOffer | null => entries.find((entry) => entry.name === on.program)?.models?.listed?.models.find((offer) => offer.id === model) ?? null
 
 export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 1 | -1): Effort | null => {
   if (at === null) return null
@@ -295,12 +303,7 @@ export type TalkProps = {
 export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
-  const wholes = useMemo((): Wholes => ({
-    read: async (row, part, from) => {
-      const outcome = outcomeOf(await client.call("tendies.whole", { tendy: tendy.id, row, part, from }))
-      return outcome.kind === "answer" ? { kind: "read", segment: outcome.answer } : { kind: "refused", why: outcome.why }
-    },
-  }), [client, tendy.id])
+  const wholes = useTendyWholes(client, tendy.id)
   const { offered: offers, tellsTheLine } = useReach()
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data, offers.readHosting)
   const timers = useTimers()
@@ -313,8 +316,6 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   useEffect(() => {
     if (moved) onHeld((now) => ({ ...now, sends: standing(now.sends, rows, queued, data.waiting) }))
   }, [moved, rows, queued, data.waiting, onHeld])
-
-  const nameOf: NameOf = (hand) => data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
 
   const carry: Carry = { call: client.call, timers, tendy: tendy.id, change: (change: Change) => onHeld((now) => ({ ...now, sends: change(now.sends) })) }
 
@@ -422,7 +423,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     const result = await uploaded(client.call, tendy.id, messagePicked(folded.bytes, folded.name, folded.mimeType))
     if (result.kind === "failed") return refused(MESSAGE_NOT_ATTACHED)
     const at = latest.current
-    const stale = !sameKeys(at.files, box) ? FILES_CHANGED : at.draft.trim() !== words ? DRAFT_CHANGED : null
+    const stale = staleOf(at, box, words)
     if (stale !== null) {
       void discarded(client.call, tendy.id, result.file)
       return refused(stale)
@@ -554,9 +555,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const queuedCaption = (one: QueuedSay): Caption => {
     if (one.waits.kind === "steering") return { kind: "steering" }
-    if (one.waits.kind === "held") return { kind: "held", waitsFor: one.waits.waitsFor, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
-    if (one.waits.kind === "fyi") return { kind: "held", waitsFor: FYI_WAITS_FOR, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
-    return { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
+    const onTakeBack = offers.editSent ? () => void takeBack(one.id) : null
+    if (one.waits.kind === "held") return { kind: "held", waitsFor: one.waits.waitsFor, onTakeBack }
+    if (one.waits.kind === "fyi") return { kind: "held", waitsFor: FYI_WAITS_FOR, onTakeBack }
+    return { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack }
   }
 
   const letterWaits = (one: QueuedSay): LetterWaits => {
@@ -605,8 +607,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     if (runsOn === null || route === null || route.model === null) return
     const picks = outcomeOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
     if (picks.kind !== "answer") return
-    const offer = picks.answer.entries.find((entry) => entry.name === runsOn.program)?.models?.listed?.models.find((model) => model.id === route.model)
-    if (offer === undefined) return
+    const offer = offerIn(picks.answer.entries, runsOn, route.model)
+    if (offer === null) return
     const next = effortStep(offer.efforts, offer.efforts.find((level) => level === route.effort) ?? offer.defaultEffort, delta)
     if (next === null) return
     setStepped({ on: runsOn, effort: next })
@@ -623,8 +625,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const openEffort = async (): Promise<void> => {
     if (runsOn === null || route === null || route.model === null) return refused(NO_EFFORT)
     const picks = picksOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
-    const offer = picks.kind === "read" ? picks.pickable.entries.find((entry) => entry.name === runsOn.program)?.models?.listed?.models.find((model) => model.id === route.model) : undefined
-    if (offer === undefined || offer.efforts.length === 0) return refused(NO_EFFORT)
+    const offer = picks.kind === "read" ? offerIn(picks.pickable.entries, runsOn, route.model) : null
+    if (offer === null || offer.efforts.length === 0) return refused(NO_EFFORT)
     setRouteRefusal(null)
     setOpens({ kind: "effort", program: runsOn.program, model: offer.id, effort: offer.efforts.find((level) => level === route.effort) ?? null })
     setPicking(picks)
@@ -796,7 +798,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               <PlacesContext.Provider value={places}>
                 {drawsTranscript === "hidden" ? null : (
                   <Guard name="The transcript" given={[transcript, rows, going]} failing={IN_PLACE}>
-                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} kept={readingAt} />
+                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameIn(data)} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} kept={readingAt} />
                   </Guard>
                 )}
               </PlacesContext.Provider>

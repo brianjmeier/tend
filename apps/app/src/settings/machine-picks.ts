@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
-import { isRecord, type Json, type ListItem, type PickEntry } from "../../../../packages/protocol/src/index"
-import type { Picks } from "../kit/route-picker"
+import { isRecord, type Json, type ListItem } from "../../../../packages/protocol/src/index"
+import { entriesOf, type Picks } from "../kit/route-picker"
 
 export type ReadMachinePicks = (machine: string) => Promise<Picks>
 
@@ -33,7 +33,7 @@ export const useMachineReads = <T>(read: (machine: string) => Promise<T>, machin
 }
 
 export const allPicks = (held: MachinePicks): Picks => {
-  const read = [...held.values()].flatMap((picks): readonly PickEntry[] => (picks.kind === "read" ? picks.pickable.entries : []))
+  const read = [...held.values()].flatMap(entriesOf)
   if (read.length === 0 && [...held.values()].every((picks) => picks.kind !== "read")) return { kind: "reading" }
   return { kind: "read", pickable: { entries: read, ladders: [], maps: [] } }
 }

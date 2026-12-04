@@ -17,6 +17,8 @@ export type Picks = { readonly kind: "reading" } | { readonly kind: "read"; read
 
 export type PickerOpens = { readonly kind: "route" } | { readonly kind: "effort"; readonly program: ProgramName; readonly model: ModelId; readonly effort: Effort | null }
 
+export const entriesOf = (picks: Picks): readonly PickEntry[] => (picks.kind === "read" ? picks.pickable.entries : [])
+
 export const OPENS_ON_ROUTE: PickerOpens = { kind: "route" }
 
 export type RunsNow = { readonly kind: "unstarted" } | { readonly kind: "runs"; readonly program: ProgramName; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly held: string | null }
@@ -80,7 +82,7 @@ const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
 export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [shownIn(entries, picked.program), accountNamed(picked.credential), modelWords(picked, entries)].filter((one) => one !== null).join(" · ")
 
 export const routeChoiceWords = (choice: RouteChoice, picks: Picks): string => {
-  if (choice.kind === "picked") return pickedWords(choice.picked, picks.kind === "read" ? picks.pickable.entries : [])
+  if (choice.kind === "picked") return pickedWords(choice.picked, entriesOf(picks))
   return choice.kind === "garden" ? GARDENS_LADDER : choice.ladder
 }
 
