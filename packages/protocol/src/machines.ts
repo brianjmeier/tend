@@ -55,7 +55,9 @@ const entryShape = union<MachineEntry>({
   notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag },
 })
 
-const hereBeforeNewHome = filledSince({ newHome: { kind: "waiting", machines: [] } }, entryShape)
+export const NEW_HOME_UNSAID: NewHome = { kind: "waiting", machines: [] }
+
+const hereBeforeNewHome = filledSince({ newHome: NEW_HOME_UNSAID }, entryShape)
 
 export const machineEntry: Decoder<MachineEntry> = droppedSince(["listed"], {
   decode: (value, where, refuse) => (isRecord(value) && value["kind"] === "here" ? hereBeforeNewHome : entryShape).decode(value, where, refuse),

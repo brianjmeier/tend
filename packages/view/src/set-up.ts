@@ -1,13 +1,11 @@
-import { DIALING_MACHINE, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, NEW_HOME_UNSAID, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 import { ladderMaps } from "./safety-setup"
 
 export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo; readonly newHome: NewHome }
 
-const NO_ANSWER: NewHome = { kind: "waiting", machines: [] }
-
-const newHomeOf = (data: Data): NewHome => data.machines.flatMap((one) => (one.kind === "here" ? [one.newHome] : []))[0] ?? NO_ANSWER
+const newHomeOf = (data: Data): NewHome => data.machines.flatMap((one) => (one.kind === "here" ? [one.newHome] : []))[0] ?? NEW_HOME_UNSAID
 
 export const homeKnownOf = (data: Data): HomeKnown => {
   const home = homeOf(data)
