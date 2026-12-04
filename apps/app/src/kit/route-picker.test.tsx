@@ -7,7 +7,7 @@ import { useRef, useState } from "react"
 import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
 import { FOUR_KINDS, markBeside, markOf, PLAIN } from "../../test-support/program-marks"
-import { modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
+import { FROM_OPENER, fromPress, modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
 
 afterEach(cleanup)
 
@@ -45,6 +45,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
   const view = render(
     <RoutePicker
       title="Runs on"
+      anchor={FROM_OPENER}
       picks={picks}
       chosen={chosen}
       now={around.now}
@@ -84,6 +85,14 @@ const runs = (program: string, credential: PickedCredential | null, words: strin
 const runsOn = (program: string, credential: PickedCredential | null, words: string, held: string | null, model: string | null, effort: string | null): RunsNow => {
   const now = { kind: "runs", program: ProgramName.spelled(program), credential, words, held, model, effort } as const
   return now
+}
+
+const pressWithMouse = (target: Element): void => {
+  fireEvent.pointerDown(target, { pointerType: "mouse" })
+  fireEvent.mouseDown(target)
+  fireEvent.pointerUp(target, { pointerType: "mouse" })
+  fireEvent.mouseUp(target)
+  fireEvent.click(target, { detail: 1 })
 }
 
 const groups = (list: HTMLElement): readonly string[] => within(list).queryAllByRole("group").map((one) => one.getAttribute("aria-label") ?? "")
@@ -188,13 +197,12 @@ describe("the route picker's three columns", () => {
     expect([spans.length > 0, spans.filter((one) => one.classList.contains("truncate")).length]).toEqual([true, 0])
   })
 
-  test("a press outside the picker closes it, and one inside does not", () => {
+  test("a press outside the picker closes it, and one inside does not", async () => {
     const { dialog, closed } = shown(READ(PICKS), null, "each")
-    fireEvent.pointerDown(dialog)
-    fireEvent.click(dialog)
+    await act(async () => {})
+    pressWithMouse(dialog)
     expect(closed).toEqual([])
-    fireEvent.pointerDown(document.body)
-    fireEvent.click(document.body)
+    pressWithMouse(document.body)
     expect(closed).toEqual(["close"])
   })
 })
@@ -204,7 +212,6 @@ describe("a dropdown from the press that opened it", () => {
     const press = useRef<HTMLButtonElement | null>(null)
     const [open, setOpen] = useState(true)
     const [pressed, setPressed] = useState(0)
-    const hangs = { anchor: { kind: "press", press } }
     return (
       <>
         <button ref={press} type="button" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
@@ -214,26 +221,25 @@ describe("a dropdown from the press that opened it", () => {
           {`Elsewhere, pressed ${String(pressed)}`}
         </button>
         {open ? (
-          <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} {...hangs} />
+          <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={fromPress(press)} />
         ) : null}
       </>
     )
   }
 
-  test("it is no modal: the page behind keeps its presses, and a press outside closes it", () => {
+  test("it is no modal: the page behind keeps its presses, and a press outside closes it", async () => {
     const view = render(<Opened />)
+    await act(async () => {})
     expect(view.getByRole("dialog", { name: "Runs on" }).getAttribute("aria-modal")).not.toBe("true")
     const elsewhere = view.getByRole("button", { name: /^Elsewhere/ })
-    fireEvent.pointerDown(elsewhere)
-    fireEvent.click(elsewhere)
+    pressWithMouse(elsewhere)
     expect([view.queryByRole("dialog"), elsewhere.textContent]).toEqual([null, "Elsewhere, pressed 1"])
   })
 
   test("its own press closes it once, and Escape closes it with the focus back on that press", () => {
     const view = render(<Opened />)
     const press = view.getByRole("button", { name: "Runs on" })
-    fireEvent.pointerDown(press)
-    fireEvent.click(press)
+    pressWithMouse(press)
     expect([view.queryByRole("dialog"), press.getAttribute("aria-expanded")]).toEqual([null, "false"])
     fireEvent.click(press)
     fireEvent.keyDown(view.getByRole("dialog", { name: "Runs on" }), { key: "Escape" })
@@ -243,13 +249,12 @@ describe("a dropdown from the press that opened it", () => {
   test("opened from a menu, it hangs from the element focused as it opens and gives the focus back to it", () => {
     function FromMenu() {
       const [open, setOpen] = useState(false)
-      const hangs = { anchor: { kind: "opener" } }
       return (
         <>
           <button type="button" onClick={() => setOpen(true)}>
             Card menu
           </button>
-          {open ? <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} {...hangs} /> : null}
+          {open ? <RoutePicker title="Runs on" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={FROM_OPENER} /> : null}
         </>
       )
     }

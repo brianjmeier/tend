@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
@@ -8,7 +8,7 @@ import type { MenuEntry } from "../kit/menu"
 import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
-import { NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
+import { FROM_OPENER, fromPress, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerAnchor, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
 import { SourceMarkOrNone } from "../kit/source-mark"
 import {
@@ -199,10 +199,11 @@ function ModelFace({ card, starts, seen }: { readonly card: ShownModel; readonly
 
 const pressedClass = (on: boolean): string => cx(pressClass(on ? "quiet" : "ghost"), on && "bg-selected")
 
-function ModelPicker({ title, seen, picker, onModel, onPicked, onClose }: { readonly title: string; readonly seen: Seen; readonly picker: PickerHost; readonly onModel: ((picked: Picked) => void) | null; readonly onPicked: (picked: Picked) => void; readonly onClose: () => void }) {
+function ModelPicker({ title, anchor, seen, picker, onModel, onPicked, onClose }: { readonly title: string; readonly anchor: PickerAnchor; readonly seen: Seen; readonly picker: PickerHost; readonly onModel: ((picked: Picked) => void) | null; readonly onPicked: (picked: Picked) => void; readonly onClose: () => void }) {
   return (
     <RoutePicker
       title={title}
+      anchor={anchor}
       picks={seen.picks}
       chosen={null}
       ladders="none"
@@ -313,6 +314,7 @@ const missingWords = (entry: PickEntry | undefined, program: ProgramName): strin
 
 function ServedPanel({ card, seen, picker, onServe, onDone, onEscape }: { readonly card: ShownAccount; readonly seen: Seen; readonly picker: PickerHost; readonly onServe: (serves: readonly ModelTarget[]) => void; readonly onDone: () => void; readonly onEscape: () => void }) {
   const [picking, setPicking] = useState(false)
+  const choosePress = useRef<HTMLButtonElement | null>(null)
   const options = servedOptions(card, seen.entries)
   const serves = (target: ModelTarget): boolean => card.serves.some((one) => sameTarget(one, target))
   const toggled = (target: ModelTarget): readonly ModelTarget[] => options.map((one) => one.target).filter((one) => serves(one) !== sameTarget(one, target))
@@ -324,6 +326,7 @@ function ServedPanel({ card, seen, picker, onServe, onDone, onEscape }: { readon
   const chooser = picking ? (
     <ModelPicker
       title={`A model ${words} serves`}
+      anchor={fromPress(choosePress)}
       seen={seen}
       picker={picker}
       onModel={null}
@@ -343,9 +346,9 @@ function ServedPanel({ card, seen, picker, onServe, onDone, onEscape }: { readon
       {missing === null ? null : (
         <div className="relative flex flex-wrap items-center gap-2">
           <span className="text-meta text-muted">{missing}</span>
-          <Press kind="quiet" icon="plus" onClick={() => setPicking(true)}>
+          <PickerPress kind="quiet" icon="plus" open={picking} press={choosePress} onPress={() => setPicking((was) => !was)}>
             Choose a model…
-          </Press>
+          </PickerPress>
           {chooser}
         </div>
       )}
@@ -625,6 +628,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const { map, at } = row
   const [notice, setNotice] = useState<Notice | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const addModelPress = useRef<HTMLButtonElement | null>(null)
   const gutters = useChainGutters()
   const root = useRef<HTMLLIElement>(null)
   const editable = at !== null
@@ -751,7 +755,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const modelAsked = (card: CardId | null): string => (card === null ? `New model on ${map.name}` : `Change ${words(card)}`)
   const modelPicker =
     pickedPanel === null ? null : (
-      <ModelPicker title={modelAsked(pickedPanel.card)} seen={seen} picker={picker} onModel={changing === null ? null : (picked) => modelAlone(changing, picked)} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), () => picked.effort, written)} onClose={() => setPanel(null)} />
+      <ModelPicker title={modelAsked(pickedPanel.card)} anchor={pickedPanel.card === null ? fromPress(addModelPress) : FROM_OPENER} seen={seen} picker={picker} onModel={changing === null ? null : (picked) => modelAlone(changing, picked)} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), () => picked.effort, written)} onClose={() => setPanel(null)} />
     )
   const panelIn = (chain: Chain): ReactNode => {
     if (panel === null || panelOn(panel) !== chain.key) return null
@@ -772,9 +776,9 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     if (map.kind === "models")
       return (
         <div data-add-on={chain.key} className="relative pt-1">
-          <Press kind="ghost" icon="plus" onClick={() => setPanel({ kind: "model", card: null })}>
+          <PickerPress kind="ghost" icon="plus" open={pickedPanel !== null && pickedPanel.card === null} press={addModelPress} onPress={() => setPanel(pickedPanel !== null && pickedPanel.card === null ? null : { kind: "model", card: null })}>
             {ADD_CARD_WORDS[map.kind]}
-          </Press>
+          </PickerPress>
           {modelPicker}
         </div>
       )
@@ -855,17 +859,11 @@ const saveWhy = (named: boolean, start: Start): string | null => {
   return named ? "Choose the model it starts on." : "Give it a name and choose the model it starts on."
 }
 
-function ModelStart({ said, onPick }: { readonly said: string | null; readonly onPick: () => void }) {
-  if (said === null)
-    return (
-      <Press kind="quiet" icon="plus" onClick={onPick}>
-        Choose the model it starts on
-      </Press>
-    )
+function ModelStart({ said, open, press, onPick }: { readonly said: string | null; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPick: () => void }) {
   return (
-    <Press kind="quiet" icon="pencil" onClick={onPick}>
-      {said}
-    </Press>
+    <PickerPress kind="quiet" icon={said === null ? "plus" : "pencil"} open={open} press={press} onPress={onPick}>
+      {said ?? "Choose the model it starts on"}
+    </PickerPress>
   )
 }
 
@@ -874,6 +872,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
   const [start, setStart] = useState<Start>(firstOf(kind))
   const [applies, setApplies] = useState<MapApplies>(everythingTaken ? { kind: "roles", roles: [] } : { kind: "everything" })
   const [picking, setPicking] = useState(false)
+  const startPress = useRef<HTMLButtonElement | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const save = (): void => {
     const parsed = parsedName(name.trim())
@@ -892,9 +891,9 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
       {start.kind === "models" ? (
         <div className="relative flex min-h-7 flex-wrap items-center gap-1 text-ui text-ink">
           <span className="w-28 flex-none text-meta text-muted">Starts on</span>
-          <ModelStart said={said} onPick={() => setPicking(true)} />
+          <ModelStart said={said} open={picking} press={startPress} onPick={() => setPicking((was) => !was)} />
           {picking ? (
-            <ModelPicker title={`Where the new ${MAP_KIND_WORDS[kind]} map starts`} seen={seen} picker={picker} onModel={null} onPicked={(picked) => setStart({ kind: "models", target: targetOf(picked.model), effort: picked.effort })} onClose={() => setPicking(false)} />
+            <ModelPicker title={`Where the new ${MAP_KIND_WORDS[kind]} map starts`} anchor={fromPress(startPress)} seen={seen} picker={picker} onModel={null} onPicked={(picked) => setStart({ kind: "models", target: targetOf(picked.model), effort: picked.effort })} onClose={() => setPicking(false)} />
           ) : null}
         </div>
       ) : null}

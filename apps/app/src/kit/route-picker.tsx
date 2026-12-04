@@ -1,11 +1,11 @@
 import { Popover } from "@base-ui/react/popover"
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { accountNamed, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
-import { UNDERLINE_FOCUS_RING, Press } from "./primitives"
+import { useOpener, useOverlayFocus } from "./use-overlay-focus"
+import { pressClass, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
 import { useRecentModels } from "./use-recent-models"
 
 export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } | { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "garden" }
@@ -26,8 +26,15 @@ export type Recents = { readonly read: () => Promise<readonly RecentModel[]>; re
 
 export type PickerHost = { readonly recents: Recents }
 
+export type PickerAnchor = { readonly kind: "press"; readonly press: RefObject<HTMLElement | null> } | { readonly kind: "opener" }
+
+export const FROM_OPENER: PickerAnchor = { kind: "opener" }
+
+export const fromPress = (press: RefObject<HTMLElement | null>): PickerAnchor => ({ kind: "press", press })
+
 export type RoutePickerProps = {
   readonly title: string
+  readonly anchor: PickerAnchor
   readonly picks: Picks
   readonly chosen: RouteChoice | null
   readonly now: RunsNow
@@ -385,25 +392,47 @@ function Maps({ maps, gardenPress, pickable, onFollow }: { readonly maps: readon
   )
 }
 
-export function RoutePicker(props: RoutePickerProps) {
-  const [place, setPlace] = useState<Element | null>(null)
+const RETURNED_BY_THE_PRESS = (): boolean => false
+
+export function PickerPress({ kind, icon, open, press, onPress, children }: { readonly kind: PressKind; readonly icon: IconName; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
-    <>
-      <span hidden ref={(marker) => setPlace(marker?.parentElement ?? null)} />
-      <Popover.Root
-        open
-        modal
-        onOpenChange={(open, change) => {
-          if (!open && change.reason === "outside-press") props.onClose()
-        }}
-      >
-        <Popover.Portal>
-          <Popover.Positioner anchor={place} side="top" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-dialog)]">
-            <Picker {...props} />
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    </>
+    <button ref={press} type="button" aria-haspopup="dialog" aria-expanded={open} className={cx(pressClass(kind), open && "bg-selected")} onClick={onPress}>
+      <Icon name={icon} size={14} />
+      {children}
+    </button>
+  )
+}
+
+const leavesFor = (reason: "outside-press" | "focus-out", event: Event, from: HTMLElement | null): boolean => {
+  const toward = reason === "focus-out" && "relatedTarget" in event ? event.relatedTarget : event.target
+  return !(toward instanceof Node && from !== null && from.contains(toward))
+}
+
+export function RoutePicker(props: RoutePickerProps) {
+  const opener = useOpener()
+  const [from, setFrom] = useState<HTMLElement | null>(null)
+  const anchor = props.anchor
+  useLayoutEffect(() => setFrom(anchor.kind === "press" ? anchor.press.current : opener), [])
+  useEffect(
+    () => () => {
+      if (from !== null && from.isConnected) from.focus()
+    },
+    [from],
+  )
+  return (
+    <Popover.Root
+      open
+      modal={false}
+      onOpenChange={(open, change) => {
+        if (!open && (change.reason === "outside-press" || change.reason === "focus-out") && leavesFor(change.reason, change.event, from)) props.onClose()
+      }}
+    >
+      <Popover.Portal>
+        <Popover.Positioner anchor={from} side="bottom" align="start" sideOffset={4} collisionPadding={8} collisionAvoidance={{ side: "flip", align: "shift" }} className="z-[var(--z-menu)]">
+          <Picker {...props} />
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 
@@ -423,7 +452,7 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
   const root = useRef<HTMLDivElement | null>(null)
   const search = useRef<HTMLInputElement | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, SEARCH_FIRST, ALWAYS_RETURNS_FOCUS)
+  useOverlayFocus(root, SEARCH_FIRST, RETURNED_BY_THE_PRESS)
   const ids = useId()
   const searching = query.trim() !== ""
   const item = rail[at(rail, lookAt)] ?? null
@@ -504,10 +533,6 @@ function Picker({ title, picks, chosen, now, ladders, opens, host, onModel, onCh
       event.preventDefault()
       event.stopPropagation()
       return onClose()
-    }
-    if (event.key === "Tab") {
-      event.stopPropagation()
-      return trap(event)
     }
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && !(typing && ["Home", "End"].includes(event.key) && searching)) {
       event.preventDefault()

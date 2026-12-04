@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
@@ -56,7 +56,7 @@ export type ComposerProps = {
   readonly working: boolean
   readonly route: RouteShown
   readonly onRoute: (() => void) | null
-  readonly picker: ReactNode
+  readonly picker: ((press: RefObject<HTMLElement | null>) => ReactNode) | null
   readonly routeRefusal: string | null
   readonly stop: Stop
   readonly carryOn: CarryOn
@@ -228,11 +228,12 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
   )
 }
 
-function RoutePress({ route, open, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void }) {
+function RoutePress({ route, open, press, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void }) {
   const { words, kind, drawn } = pressedOf(route)
   return (
     <Tip text={words}>
       <button
+        ref={press}
         type="button"
         aria-label={words}
         aria-haspopup="dialog"
@@ -290,6 +291,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
   const stopWords = withKey(`Stop ${garden.name}`, garden.escStops ? printedFor("out", "none") : null)
   const continues = continueShows(carryOn, draft, files)
   const field = useRef<HTMLTextAreaElement>(null)
+  const routePress = useRef<HTMLButtonElement | null>(null)
   const caret = useRef<Caret | null>(null)
   const [at, setAt] = useState(draft.length)
   const [selected, setSelected] = useState(0)
@@ -396,7 +398,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
         />
         <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} look="quiet" disabled={false} onPress={onAttach} />}
-          {onRoute === null ? null : <RoutePress route={route} open={picker !== null} onPress={onRoute} />}
+          {onRoute === null ? null : <RoutePress route={route} open={picker !== null} press={routePress} onPress={onRoute} />}
           <span className="flex-1" />
           <GlyphPress glyph="inbox" words={withKey(TEND, printedFor("next", "none"))} look="quiet" disabled={false} onPress={garden.tend} />
           {garden.start === null ? null : <GlyphPress glyph="sprout" words={withKey(START, printedFor("start", "⌘"))} look="quiet" disabled={false} onPress={garden.start} />}
@@ -409,7 +411,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           {SENT_AS_FILE}
         </p>
       ) : null}
-      {picker}
+      {picker === null ? null : picker(routePress)}
       {onRoute === null ? null : <RouteUnread route={route} />}
       {routeRefusal === null ? null : (
         <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">

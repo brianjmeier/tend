@@ -46,7 +46,7 @@ import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
+import { fromPress, NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
@@ -881,9 +881,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               route={routeShownOf(hosting, route)}
               onRoute={offers.pickPrograms ? openPicker : null}
               picker={
-                picking === null ? null : (
+                picking === null ? null : (press) => (
                   <RoutePicker
                     title={`What ${tendy.name} runs on`}
+                    anchor={fromPress(press)}
                     picks={picking}
                     chosen={chosenOf(hosting)}
                     now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
