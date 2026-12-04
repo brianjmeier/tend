@@ -4101,6 +4101,17 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     await b.stop()
   })
 
+  test("fate is live on the roster, ended once a record says so, and unknown when no record names it, a forgotten one included", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, elsewhere: [onHome] })
+    const live = await underHome(b)
+    const ended = await endedUnderHome(b)
+    const forgotten = await endedUnderHome(b)
+    await b.roster.forget(forgotten, PERSON)
+    const fates = [live, ended, forgotten, TendyId.spelled("t-fern")].map((tendy) => b.roster.fate(tendy))
+    expect(fates).toEqual(["live", "ended", "unknown", "unknown"])
+    await b.stop()
+  })
+
   test("the parts a forget drops beside a Tendy's record are its board, draws and comments, the parts it was handed, the turns it ended without an owed call, the presses made on its board, whom it was forked from, and the listeners kept for it", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)

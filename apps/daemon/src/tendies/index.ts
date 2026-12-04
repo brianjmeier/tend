@@ -108,7 +108,7 @@ import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
 import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
-import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
+import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing, type Reader } from "./place"
 
@@ -211,6 +211,7 @@ export type Tendies = {
   archived(): readonly ArchivedLine[]
   archivedEntries(): readonly ArchivedEntry[]
   endedBy(tendy: TendyId): Hand | null
+  fate(owner: TendyId): Fate
   data(): Data
   follow(signal: AbortSignal): Promise<void>
   cut(): readonly Cut[]
@@ -2209,6 +2210,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return record?.kind === "ended" ? record.endedBy : null
   }
 
+  const fate = (owner: TendyId): Fate => {
+    const record = find(owner)
+    if (record === null) return "unknown"
+    return record.kind === "ended" ? "ended" : "live"
+  }
+
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
 
@@ -2455,6 +2462,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archived,
     archivedEntries,
     endedBy,
+    fate,
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], homesAway: homesAway(), machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
