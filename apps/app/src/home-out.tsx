@@ -1,23 +1,17 @@
 import { useState } from "react"
 
 import type { Client } from "../../../packages/client/src/index"
-import type { RoleId } from "../../../packages/protocol/src/index"
-import type { Choice, Data } from "../../../packages/view/src/index"
+import type { Data } from "../../../packages/view/src/index"
 import { machineWords, secretWords } from "../../../packages/view/src/machines"
-import { repositoryBackOf } from "../../../packages/view/src/repository"
 import { homeOutOf, type HomeOut } from "../../../packages/view/src/set-up"
 import type { Every } from "./conversation/transcript"
-import { SettingsPage } from "./descriptions/drawn"
+import { MachinesSection, SettingsFrame } from "./descriptions/drawn"
 import { cx, Icon } from "./kit/icons"
 import { pressClass } from "./kit/primitives"
 import { noticeOf } from "./outcome"
-import type { Appearances } from "./settings/appearance"
 import { daemonFactsOf } from "./settings/daemon-row"
-import { mapRolesOf } from "./settings/fallbacks"
 import { ScrollContext, type Scroll } from "./transcript/scroll"
 import type { ViewerClock } from "./transcript/turn-time"
-import type { OverlaySwitch } from "./overlay/switch"
-import type { UpdatesPort } from "./updates/updates"
 import { useMachineLinks } from "./use-machine-links"
 
 type Pressed = { readonly kind: "ready" } | { readonly kind: "busy" } | { readonly kind: "refused"; readonly why: string }
@@ -26,7 +20,7 @@ const READY: Pressed = { kind: "ready" }
 
 const ALWAYS = (): boolean => true
 
-export type OutSettings = { readonly appearance: Appearances; readonly updates: UpdatesPort | null; readonly overlay: OverlaySwitch | null; readonly viewer: ViewerClock; readonly scroll: Scroll }
+export type OutSettings = { readonly viewer: ViewerClock; readonly scroll: Scroll }
 
 function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
   readonly client: Client
@@ -102,46 +96,6 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp }: {
   )
 }
 
-function OutMachineSettings({ client, data, now, settings, onBack }: { readonly client: Client; readonly data: Data; readonly now: number; readonly settings: OutSettings; readonly onBack: () => void }) {
-  const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
-  return (
-    <ScrollContext.Provider value={settings.scroll}>
-      <div className="flex h-full min-h-dvh flex-col bg-paper text-ink" data-app="" data-home-out="settings">
-        <div className="px-5 pt-4">
-          <button type="button" className={pressClass("ghost")} onClick={onBack}>
-            <Icon name="chevron_l" size={14} />
-            Back
-          </button>
-        </div>
-        <SettingsPage
-          title="Settings"
-          first="machine"
-          onShown={() => undefined}
-          call={client.call}
-          here={data.machines.find((one) => one.kind === "here")?.machine ?? null}
-          home={null}
-          gardens={[]}
-          appearance={settings.appearance}
-          heard={null}
-          secrets={secretWords(data)}
-          machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
-          daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
-          roles={roles}
-          mapRoles={mapRolesOf(data.roles)}
-          now={now}
-          viewer={settings.viewer}
-          onHealth={null}
-          onKit={null}
-          updates={settings.updates}
-          overlay={settings.overlay}
-          repositoryBack={(garden) => repositoryBackOf(data, garden)}
-          reviewers={null}
-        />
-      </div>
-    </ScrollContext.Provider>
-  )
-}
-
 type Shows = "rows" | "settings"
 
 export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp }: {
@@ -154,6 +108,30 @@ export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp
   readonly onSetUp: () => void
 }) {
   const [shows, setShows] = useState<Shows>("rows")
-  if (shows === "settings") return <OutMachineSettings client={client} data={data} now={now} settings={settings} onBack={() => setShows("rows")} />
+  if (shows === "settings")
+    return (
+      <ScrollContext.Provider value={settings.scroll}>
+        <div className="flex h-full min-h-dvh flex-col bg-paper text-ink" data-app="" data-home-out="settings">
+          <div className="px-5 pt-4">
+            <button type="button" className={pressClass("ghost")} onClick={() => setShows("rows")}>
+              <Icon name="chevron_l" size={14} />
+              Back
+            </button>
+          </div>
+          <SettingsFrame title="Settings">
+            <MachinesSection
+              call={client.call}
+              here={data.machines.find((one) => one.kind === "here")?.machine ?? null}
+              machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
+              daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
+              secrets={secretWords(data)}
+              now={now}
+              viewer={settings.viewer}
+              onHealth={null}
+            />
+          </SettingsFrame>
+        </div>
+      </ScrollContext.Provider>
+    )
   return <OutRows client={client} data={data} out={out} now={now} every={every} onSettings={() => setShows("settings")} onSetUp={onSetUp} />
 }

@@ -953,7 +953,7 @@ export function GardenApp(props: GardenAppProps) {
           out={known}
           now={now}
           every={props.every}
-          settings={{ appearance: props.appearance, updates: props.updates, overlay: props.overlay, viewer: props.viewer, scroll: props.scroll }}
+          settings={{ viewer: props.viewer, scroll: props.scroll }}
           onSetUp={() => setUpBy("again")}
         />
       )

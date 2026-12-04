@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
-import { refusal, type Call } from "../../../../../../packages/client/src/index"
+import type { Call } from "../../../../../../packages/client/src/index"
 import { DIALING_MACHINE, placeWordsOf, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import type { Picks } from "../../../kit/route-picker"
@@ -80,10 +80,7 @@ const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first
 
 const gardenSection = (garden: TendyId, home: TendyId): FirstSection => (garden === home ? "home" : garden)
 
-const sectionOf = (tab: TabKind, picked: TendyId | null, home: TendyId | null): FirstSection => {
-  if (tab !== "gardens") return SECTION_OF[tab]
-  return picked === null || home === null ? "home" : gardenSection(picked, home)
-}
+const sectionOf = (tab: TabKind, picked: TendyId, home: TendyId): FirstSection => (tab === "gardens" ? gardenSection(picked, home) : SECTION_OF[tab])
 
 const SETTINGS_MEASURE_PX = 780
 
@@ -112,11 +109,9 @@ const LINKING_NONE: LinkingPlace = { kind: "none" }
 
 const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
-const NO_HOME = "Home is not on a machine this window reaches, so its settings are not read."
+const MACHINES_PICK_NONE: ReadMachinePicks = async () => ({ kind: "refused", why: "a machine's own settings pick no model" })
 
-const NO_HOME_PICKS: ReadMachinePicks = async () => ({ kind: "refused", why: NO_HOME })
-
-const noHomeAnswer = async () => refusal("unreachable", NO_HOME)
+const MACHINES_REVIEW_NONE: Place["reviewer"] = { served: async () => ({ kind: "refused", why: "a machine's own settings start no reviewer" }), keep: async () => {}, startsOn: async () => ({ kind: "unheard" }) }
 
 const writtenAt =
   (call: Call, tendy: TendyId): WriteSetting =>
@@ -135,16 +130,14 @@ const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANC
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
-type NoneDeclared = "said" | "unsaid"
-
-function MachineSettings({ call, place, none }: { readonly call: Call; readonly place: Place; readonly none: NoneDeclared }) {
+function MachineSettings({ call, place }: { readonly call: Call; readonly place: Place }) {
   const read = useCallback(async () => withoutShownApart(await call("settings.listHere", {})), [call])
   const write = useCallback<WriteSetting>((id, value) => call("settings.writeHere", { id, path: [], value }), [call])
   const declared = useDeclared(call, write, THIS_MACHINE, read)
-  const unsaid = none === "unsaid" && declared.listing.kind === "read" && declared.listing.listed.length === 0
+  const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
-      {unsaid ? null : <DeclaredSettings settings={declared} place={place} tendIs={THIS_MACHINE} />}
+      {none ? null : <DeclaredSettings settings={declared} place={place} tendIs={THIS_MACHINE} />}
       <HandedFolder place={place.yourFolder} />
     </>
   )
@@ -192,6 +185,58 @@ function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly 
       </>
     )}
     </div>
+  )
+}
+
+export function MachinesSection({ call, here, machines, daemons, secrets, now, viewer, onHealth }: {
+  readonly call: Call
+  readonly here: string | null
+  readonly machines: readonly Choice<string>[]
+  readonly daemons: ReadonlyMap<string, DaemonFacts>
+  readonly secrets: SecretWords
+  readonly now: number
+  readonly viewer: ViewerClock
+  readonly onHealth: (() => void) | null
+}) {
+  const recents = useMemo(() => recentsOf(call), [call])
+  const hosts = useCallback(() => hostsOf(call), [call])
+  const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
+  const readCarried = useCallback((garden: TendyId) => call("tendies.carried", { tendy: garden }), [call])
+  const readStarts = useCallback((garden: TendyId) => call("tendies.starts", { tendy: garden }), [call])
+  const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
+  const links = useMachineLinks(call, useEvery(), JSON.stringify(entries), ALWAYS)
+  const ours = useBuildOn(call, here)
+  const askedOn = useMemo(() => {
+    const made = new Map<string, AskedOn>()
+    return (machine: string | null): AskedOn => {
+      if (machine === null) return ASKED_NOWHERE
+      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(call, machine) }, yourFolder: yourFolderOn(call, machine), folders: foldersOnMachine(call, machine, machine === here ? "this machine" : machine) }
+      made.set(machine, asked)
+      return asked
+    }
+  }, [call, here])
+  const placeOf = (name: string, asked: AskedOn, words: SecretWords, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: MACHINE, name, importsRules: false, repositoryBack: backWords(MACHINE), nameOf: (at) => at, secrets: words, secretsOn, machines, roles: [], mapRoles: [], gardens: [], now, viewer, recents, readPicks: MACHINES_PICK_NONE, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer: MACHINES_REVIEW_NONE, ...asked })
+  const linkedPlace = (machine: Choice<string>): Place => placeOf(machine.label, askedOn(machine.value), { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` }, { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label })
+  const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
+  return (
+    <>
+      {onHealth === null ? null : (
+        <p className="m-0">
+          <Press kind="quiet" icon="health" onClick={onHealth}>
+            Health of every machine
+          </Press>
+        </p>
+      )}
+      {here === null || !movesHere(homeHere, here) ? null : (
+        <Group name={HOME_NAME}>
+          <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
+        </Group>
+      )}
+      <MachineSettings call={call} place={placeOf(THIS_MACHINE, askedOn(here), secrets, SECRETS_HERE, { kind: "here", links: links.links, entries })} />
+      {machines.filter((machine) => machine.value !== here).map((machine) => (
+        <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+      ))}
+    </>
   )
 }
 
@@ -261,7 +306,7 @@ function EverySetting({
   readonly onShown: (shown: FirstSection) => void
   readonly call: Call
   readonly here: string | null
-  readonly home: TendyId | null
+  readonly home: TendyId
   readonly gardens: readonly Garden[]
   readonly appearance: Appearances
   readonly heard: string | null
@@ -280,38 +325,24 @@ function EverySetting({
   readonly reviewers: ReactNode
 }) {
   const [tab, setTab] = useState<TabKind>(tabOf(first))
-  const [picked, setPicked] = useState<TendyId | null>(home === null ? null : gardenOf(first, home))
-  const readHome = useCallback(() => (home === null ? noHomeAnswer() : call("settings.list", {})), [call, home])
-  const writeHome = useMemo(() => (home === null ? noHomeAnswer : writtenAt(call, home)), [call, home])
+  const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
+  const readHome = useCallback(() => call("settings.list", {}), [call])
+  const writeHome = useMemo(() => writtenAt(call, home), [call, home])
   const homeSettings = useDeclared(call, writeHome, HOME_NAME, readHome)
   const linked = machines.filter((machine) => machine.value !== here)
-  const tabs: readonly TabKind[] = home === null ? ["machines"] : ["appearance", "keyboard", "programs", "machines", "phone", ...(updates === null ? [] : ["updates" as const]), "gardens"]
+  const tabs: readonly TabKind[] = ["appearance", "keyboard", "programs", "machines", "phone", ...(updates === null ? [] : ["updates" as const]), "gardens"]
   const garden = gardens.find((one) => one.id === picked) ?? null
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
-  const gardenChoices = [...(home === null ? [] : [{ value: home, label: HOME_NAME }]), ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
+  const gardenChoices = [{ value: home, label: HOME_NAME }, ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
   const recents = useMemo(() => recentsOf(call), [call])
   const hosts = useCallback(() => hostsOf(call), [call])
   const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
   const readCarried = useCallback((garden: TendyId) => call("tendies.carried", { tendy: garden }), [call])
   const readStarts = useCallback((garden: TendyId) => call("tendies.starts", { tendy: garden }), [call])
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await call("tendies.picks", { kind: "garden", garden, machine })), [call])
-  const homePicks = useMemo(() => (home === null ? NO_HOME_PICKS : readPicks(home)), [readPicks, home])
+  const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const askedOn = useMemo(() => {
-    const made = new Map<string, AskedOn>()
-    return (machine: string | null): AskedOn => {
-      if (machine === null) return ASKED_NOWHERE
-      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(call, machine) }, yourFolder: yourFolderOn(call, machine), folders: foldersOnMachine(call, machine, machine === here ? "this machine" : machine) }
-      made.set(machine, asked)
-      return asked
-    }
-  }, [call, here])
   const keptIn = (garden: TendyId, machine: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(call, garden, machine) })
-  const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
-  const every = useEvery()
-  const links = useMachineLinks(call, every, JSON.stringify(entries), ALWAYS)
-  const ours = useBuildOn(call, here)
-  const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
   const served = useCallback(async (garden: TendyId): Promise<Picks> => (here === null ? NOT_HERE : picksOf(await call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))), [call, here])
   const keepReviewer = async (picked: Picked): Promise<void> => {
     const ladders = homeSettings.listing.kind === "read" ? homeSettings.listing.listed.find((one) => one.setting.id === MODELS_LADDERS) : undefined
@@ -325,10 +356,6 @@ function EverySetting({
   const reviewer = { served, keep: keepReviewer, startsOn }
   const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace, importsRules: boolean): Place => ({ here: from, name, importsRules, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE, false)
-  const linkedPlace = (machine: Choice<string>): Place => ({
-    ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }, false),
-    secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
-  })
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
@@ -348,27 +375,7 @@ function EverySetting({
         </SettingsCard>
       )
     if (kind === "keyboard") return <KeyboardSection overlay={overlay} />
-    if (kind === "machines")
-      return (
-        <>
-          {onHealth === null ? null : (
-            <p className="m-0">
-              <Press kind="quiet" icon="health" onClick={onHealth}>
-                Health of every machine
-              </Press>
-            </p>
-          )}
-          {here === null || !movesHere(homeHere, here) ? null : (
-            <Group name={HOME_NAME}>
-              <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
-            </Group>
-          )}
-          <MachineSettings call={call} none={home === null ? "unsaid" : "said"} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere, false)} />
-          {linked.map((machine) => (
-            <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
-          ))}
-        </>
-      )
+    if (kind === "machines") return <MachinesSection call={call} here={here} machines={machines} daemons={daemons} secrets={secrets} now={now} viewer={viewer} onHealth={onHealth} />
     if (kind === "phone" && everyMachine.length === 0)
       return (
         <p role="status" className="m-0 break-words text-meta text-muted">
@@ -382,7 +389,6 @@ function EverySetting({
         </Group>
       ))
     if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
-    if (home === null) return null
     const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
     if (kind === "programs")
       return (
@@ -400,7 +406,7 @@ function EverySetting({
         <GardenPicker
           home={home}
           gardens={gardens}
-          picked={picked ?? home}
+          picked={picked}
           onPick={(garden) => {
             setPicked(garden)
             onShown(gardenSection(garden, home))
@@ -423,23 +429,27 @@ function EverySetting({
     </div>
   )
   return (
+    <SettingsFrame title={title}>
+      <TabsFace
+        name="Settings"
+        panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: sectioned(kind) }))}
+        open={Math.max(0, tabs.indexOf(tab))}
+        onOpen={(at) => {
+          const opened = tabs[at] ?? "appearance"
+          setTab(opened)
+          onShown(sectionOf(opened, picked, home))
+        }}
+      />
+    </SettingsFrame>
+  )
+}
+
+export function SettingsFrame({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
         <PageHead title={title} />
-        {tabs.length > 1 ? (
-          <TabsFace
-            name="Settings"
-            panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: sectioned(kind) }))}
-            open={Math.max(0, tabs.indexOf(tab))}
-            onOpen={(at) => {
-              const opened = tabs[at] ?? "appearance"
-              setTab(opened)
-              onShown(sectionOf(opened, picked, home))
-            }}
-          />
-        ) : (
-          tabs.map(sectioned)
-        )}
+        {children}
       </div>
     </div>
   )
