@@ -139,7 +139,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
       const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, world)
       const launch = await program.launch(plan(), now.life.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-      now.turns.open(entry.id, launch.running, program.can(), program.limits())
+      now.turns.open(entry.id, launch.running, program.can(), program.limits(), plan().route)
       programs.set(entry.id, program)
       roster.put({ ...entry, state: { kind: "idle" } })
       await settle()

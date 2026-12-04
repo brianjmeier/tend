@@ -440,7 +440,7 @@ export type TurnEvent =
   | { readonly kind: "switched"; readonly route: Route }
   | { readonly kind: "stopped"; readonly by: Hand }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
-  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
+  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal; readonly on: Route }
   | { readonly kind: "asked"; readonly asked: Asked }
   | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
 

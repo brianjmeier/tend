@@ -419,8 +419,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     under,
     socket,
     helper,
-    opened: (tendy, _run, running, can, limits) => {
-      talks.open(tendy, running, can, limits)
+    opened: (tendy, _run, running, can, limits, on) => {
+      talks.open(tendy, running, can, limits, on)
     },
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
     answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),

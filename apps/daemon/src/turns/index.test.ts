@@ -25,6 +25,7 @@ const PEER: Hand = { kind: "tendy", tendy: TendyId.spelled("t-peer") }
 const STEERS: Capabilities = { ...NONE, steer: true }
 const COMPACTS: Capabilities = { ...NONE, compact: true }
 const QUEUES: Capabilities = { ...NONE, queue: true }
+const ON_FAKE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }
 const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes" }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
 
 const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
@@ -127,7 +128,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     touches: () => touches,
     open: async (program) => {
       const counted = await launched(program)
-      const conversation = kept.open(BUILDER, counted.running, program.can(), FOUR_IMAGES)
+      const conversation = kept.open(BUILDER, counted.running, program.can(), FOUR_IMAGES, ON_FAKE)
       await settle()
       return { ...counted, conversation }
     },
@@ -410,7 +411,7 @@ describe("stop", () => {
         return Promise.resolve({ kind: "nothing-running" })
       },
     }
-    const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES, ON_FAKE)
     await settle()
     b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
     await conversation.deliver(person("start"))
@@ -450,7 +451,7 @@ describe("stop", () => {
         }
       },
     }
-    const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES, ON_FAKE)
     await settle()
     b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
     await conversation.deliver(person("start"))
@@ -496,7 +497,7 @@ describe("stop", () => {
   test("the person's Stop while the program compacts by itself leaves the Tendy idle and not compacting, the cost line counts the stopped turn, and the next words run", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     for (const event of [{ kind: "turn-started" }, { kind: "compacting" }] as const) fed.feed(event)
     await settle()
@@ -513,7 +514,7 @@ describe("stop", () => {
   test("an ask open at the person's Stop is taken back from the person's asks", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const id = askedId("ask-1")
     for (const event of [{ kind: "turn-started" }, { kind: "asked", asked: nothingToPick(id, "Go on?") }] as const) fed.feed(event)
@@ -529,7 +530,7 @@ describe("stop", () => {
   test("a helper agent at work inside the run the person stopped draws nothing after Stopped., and the turn ends at the press", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const helper = itemRef("helper")
     const found = itemRef("found")
@@ -585,7 +586,7 @@ describe("rest and restart", () => {
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     expect(await next.deliver(wake("wake up"))).toEqual({ kind: "held", why: "stopped" })
     expect(await next.deliver(person("go"))).toEqual({ kind: "queued" })
     expect(modes(program)).toEqual([["prompt", "the brief moved\n\ntwo"]])
@@ -781,7 +782,7 @@ describe("turn events", () => {
     })()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, w.world)
     const run = await launched(program)
-    const conversation = kept.open(BUILDER, run.running, program.can(), FOUR_IMAGES)
+    const conversation = kept.open(BUILDER, run.running, program.can(), FOUR_IMAGES, ON_FAKE)
     program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
     await conversation.deliver(person("build it"))
     await settle()
@@ -805,7 +806,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.launching(async (tendy, to) => {
       asked.push(to)
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES, ON_FAKE)
       next.push(counted)
       return null
     })
@@ -867,7 +868,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.launching(async (tendy) => {
       await landing.promise
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES, ON_FAKE)
       return null
     })
     const moved = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
@@ -945,7 +946,7 @@ describe("a conversation retired for a new program", () => {
     const held = await retiring
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = b.kept.open(BUILDER, running, NONE, FOUR_IMAGES)
+    const next = b.kept.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const before = program.deliveries().length
     await next.carry()
@@ -976,7 +977,7 @@ describe("a conversation retired for a new program", () => {
       asked.push(to)
       await landing.promise
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES, ON_FAKE)
       return null
     })
     b.holdCalls()
@@ -993,7 +994,7 @@ describe("a conversation retired for a new program", () => {
     again.launching(async (tendy) => {
       await landing.promise
       const counted = await launched(again.program)
-      again.kept.open(tendy, counted.running, again.program.can(), FOUR_IMAGES)
+      again.kept.open(tendy, counted.running, again.program.can(), FOUR_IMAGES, ON_FAKE)
       return null
     })
     const moving = again.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
@@ -1041,7 +1042,7 @@ describe("asking a turn again", () => {
     await settle()
     b.launching(async (tendy) => {
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES, ON_FAKE)
       return null
     })
     await b.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }, CONVERSATION_HANDED)
@@ -1123,7 +1124,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     program.play([{ kind: "say", text: "ok" }])
     await next.deliver(person("hello"))
     await settle()
@@ -1141,14 +1142,14 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     program.play([{ kind: "say", text: "ok" }])
     await next.deliver(person("hello"))
     await settle()
     const again = b.again()
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running: laterRun } = await launched(later)
-    const reopened = again.open(BUILDER, laterRun, NONE, FOUR_IMAGES)
+    const reopened = again.open(BUILDER, laterRun, NONE, FOUR_IMAGES, ON_FAKE)
     later.play([{ kind: "say", text: "ok" }])
     await reopened.deliver(person("after another restart"))
     await settle()
@@ -1346,13 +1347,13 @@ describe("one id per send", () => {
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     program.play([{ kind: "say", text: "ok" }])
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     expect(await next.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "queued" })
     expect(await next.deliver(say("and more", "say-more"))).toEqual({ kind: "queued" })
     await settle()
     expect(await next.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "queued" })
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
-    const reopened = b.again().open(BUILDER, (await launched(later)).running, NONE, FOUR_IMAGES)
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, NONE, FOUR_IMAGES, ON_FAKE)
     expect(await reopened.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "started" })
     expect([modes(program), modes(later)]).toEqual([[["prompt", "and the honey"], ["prompt", "and more"]], []])
   })
@@ -1392,7 +1393,7 @@ describe("what waits queued is on the line", () => {
     await conversation.deliver(say("and the honey", "say-honey"))
     const restarted = b.again()
     const { running } = await launched(fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world))
-    restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const stop = new AbortController()
     const seen: LiveLine[] = []
@@ -1522,7 +1523,7 @@ describe("a message steered into a live run", () => {
   const steeredInto = async () => {
     const b = bench(STEERS, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     const stop = new AbortController()
     const seen = following(b.kept, stop.signal)
@@ -1593,7 +1594,7 @@ describe("a message steered into a live run", () => {
     const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
     later.play([{ kind: "say", text: "pears are on" }])
-    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES)
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await reopened.deliver(say("and the figs", "say-figs"))
     await settle()
@@ -1608,7 +1609,7 @@ describe("a message steered into a live run", () => {
     const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
     later.play([{ kind: "say", text: "pears are on" }])
-    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES)
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await reopened.deliver(say("and the figs", "say-figs"))
     await settle()
@@ -1620,7 +1621,7 @@ describe("a message steered into a live run", () => {
     const fed = fedRunning()
     const gate = Promise.withResolvers<void>()
     const gated: Running = { ...fed.running, deliver: async (delivery) => { if (delivery.mode === "steer") await gate.promise; return fed.running.deliver(delivery) } }
-    const conversation = b.kept.open(BUILDER, gated, STEERS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, gated, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(await conversation.deliver(say("put jam on the shelf", "say-jam"))).toEqual({ kind: "started" })
     for (const event of [{ kind: "turn-started" }, ...tool("item-1")] as const) fed.feed(event)
@@ -1702,7 +1703,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
   test("when the program says its context was reset, a compaction row is written where the compaction was, with no summary said", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     for (const event of [{ kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) fed.feed(event)
     await settle()
@@ -1714,7 +1715,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
     const LONG = Array.from({ length: KEPT_BYTES }, (_, n) => `point ${n}`).join("\n")
     const b = bench(NONE, null)
     const fed = fedRunning()
-    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     for (const event of [{ kind: "compacting" }, { kind: "context-reset", summary: "We read the plan." }, { kind: "compacting" }, { kind: "context-reset", summary: LONG }] as const) fed.feed(event)
     await settle()
@@ -1728,7 +1729,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
   test("while the program compacts, the conversation works on compacting, and it is idle again once the context is reset or the compaction failed", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const states = []
     for (const event of [{ kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) {
@@ -1797,7 +1798,7 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     const b = bench(COMPACTS, null)
     const fed = fedRunning()
     const taken: string[] = []
-    const conversation = b.kept.open(BUILDER, { ...fed.running, deliver: async (delivery) => { taken.push(delivery.text); return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, { ...fed.running, deliver: async (delivery) => { taken.push(delivery.text); return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     fed.feed({ kind: "turn-started" })
     await settle()
@@ -1815,7 +1816,7 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
   const restartedWith = async (b: Bench) => {
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), COMPACTS, b.w.world)
     const { running } = await launched(program)
-    const next = b.again().open(BUILDER, running, COMPACTS, FOUR_IMAGES)
+    const next = b.again().open(BUILDER, running, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await next.deliver(person("from Moss"))
     await settle()
@@ -1859,7 +1860,7 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), COMPACTS, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, COMPACTS, FOUR_IMAGES)
+    const next = restarted.open(BUILDER, running, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(await next.deliver(mail("from Moss"))).toEqual({ kind: "held", why: "compacting" })
     expect(keptNotes(program)).toEqual([KEEP])
@@ -1885,7 +1886,7 @@ describe("which turns end as work and which as a compaction", () => {
   test.each(COMPACTIONS.map(([named, events]) => [named, events] as const))("a compaction the person asks of %s ends no turn of work, and the next turn the words start ends as work, as does one the program then begins by itself", async (_named, events) => {
     const b = bench(COMPACTS, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(await conversation.compact()).toBeNull()
     for (const event of events) fed.feed(event)
@@ -1902,7 +1903,7 @@ describe("which turns end as work and which as a compaction", () => {
   test("after a compaction that failed, a turn the program begins by itself ends as work", async () => {
     const b = bench(COMPACTS, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(await conversation.compact()).toBeNull()
     for (const event of [{ kind: "compacting" }, { kind: "compaction-failed" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
@@ -1914,7 +1915,7 @@ describe("which turns end as work and which as a compaction", () => {
   test("a turn the program begins by itself, with no compaction asked, ends as work, and so does a compaction the program runs inside a turn of work", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
@@ -1961,7 +1962,7 @@ describe("a compaction the person asks for (from the old daemon's compact)", () 
     const b = bench(COMPACTS, null)
     const fed = fedRunning()
     let asked = 0
-    const conversation = b.kept.open(BUILDER, { ...fed.running, compact: async () => { asked += 1; return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, { ...fed.running, compact: async () => { asked += 1; return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES, ON_FAKE)
     fed.feed({ kind: "turn-started" })
     await settle()
     expect(why(await conversation.compact())).toBe("Wait for the conversation to settle before compacting it.")
@@ -1972,7 +1973,7 @@ describe("a compaction the person asks for (from the old daemon's compact)", () 
     const b = bench(COMPACTS, null)
     const fed = fedRunning()
     const taken: string[] = []
-    const conversation = b.kept.open(BUILDER, { ...fed.running, deliver: async (delivery) => { taken.push(delivery.text); return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, { ...fed.running, deliver: async (delivery) => { taken.push(delivery.text); return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(await conversation.compact()).toBeNull()
     expect(await conversation.deliver(say("and then", "say-then"))).toEqual({ kind: "held", why: "compacting" })
@@ -1990,7 +1991,7 @@ describe("a compaction the person asks for (from the old daemon's compact)", () 
   test("a program that exits while it compacts is not compacting any more", async () => {
     const b = bench(COMPACTS, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await conversation.compact()
     expect(conversation.state()).toEqual({ kind: "working", verb: "compacting" })
@@ -2280,7 +2281,7 @@ describe("files said with words", () => {
     await conversation.deliver(withFiles("and the plan", "say-plan", [plan]))
     const restarted = b.again()
     const { running } = await launched(fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world))
-    restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const stop = new AbortController()
     const seen: LiveLine[] = []
@@ -2314,7 +2315,7 @@ describe("the program's facts and its usage warning", () => {
   const fedOn = async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const feed = async (events: readonly ProgramEvent[]): Promise<void> => {
       for (const event of events) fed.feed(event)
@@ -2376,7 +2377,7 @@ describe("the program's widgets (from conversation-state.ts)", () => {
   const fedOn = async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     const feed = async (events: readonly ProgramEvent[]): Promise<void> => {
       for (const event of events) fed.feed(event)
@@ -2415,7 +2416,7 @@ describe("the program's widgets (from conversation-state.ts)", () => {
     await b.kept.startedOver(BUILDER)
     const over = b.kept.widgets(BUILDER)
     const again = fedRunning()
-    b.kept.open(BUILDER, again.running, NONE, FOUR_IMAGES)
+    b.kept.open(BUILDER, again.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     again.feed(WIDGET("plan", ["one"], "above"))
     await settle()
@@ -2644,7 +2645,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
 
     const compacting = bench(NONE, null)
     const fed = fedRunning()
-    compacting.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    compacting.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     fed.feed({ kind: "compacting" })
     await settle()
@@ -2748,7 +2749,7 @@ describe("a queued message its conversation holds says on the line what it waits
     b.launching(async (tendy) => {
       await landing.promise
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES, ON_FAKE)
       return null
     })
     const stop = new AbortController()
@@ -2845,7 +2846,7 @@ describe("an fyi: words a Tendy reads when it next wakes, which wake nobody", ()
   test("steered into a turn whose program then exits, it stays an fyi, kept on disk as one, and heads the next program's first turn once", async () => {
     const b = bench(STEERS, null)
     const fed = fedRunning()
-    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES)
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(await conversation.deliver(say("put jam on the shelf", "say-jam"))).toEqual({ kind: "started" })
     fed.feed({ kind: "turn-started" })
@@ -2858,7 +2859,7 @@ describe("an fyi: words a Tendy reads when it next wakes, which wake nobody", ()
     const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
     later.play([{ kind: "say", text: "on it" }])
-    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES)
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await reopened.deliver(say("and the figs", "say-figs"))
     await settle()
@@ -2900,7 +2901,7 @@ describe("an fyi: words a Tendy reads when it next wakes, which wake nobody", ()
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const conversation = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    const conversation = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE)
     await settle()
     expect(program.deliveries()).toEqual([])
     expect(await conversation.deliver(person("next"))).toEqual({ kind: "started" })

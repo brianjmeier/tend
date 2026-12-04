@@ -65,7 +65,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const ended = (async () => {
       for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
     })()
-    const conversation = kept.open(BUILDER, launch.running, program.can(), program.limits())
+    const conversation = kept.open(BUILDER, launch.running, program.can(), program.limits(), plan.route)
     expect(await conversation.deliver({ by: { kind: "person" }, words: "put jam on the shelf", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })).toEqual({ kind: "started" })
     await ended
     const rows: TurnRow[] = [

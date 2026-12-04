@@ -63,6 +63,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const pending = new Set<TendyId>()
   const refusedTurn = new Set<TendyId>()
   const handingOff = new Set<TendyId>()
+  const moving = new Set<TendyId>()
   const streaks = new Map<TendyId, number>()
   const holds = new Map<TendyId, Until>()
   const lastRefusal = new Map<TendyId, ModelRefusal>()
@@ -138,13 +139,20 @@ export const routing = (options: RoutingOptions): Routing => {
   const switchTo = (tendy: TendyId, from: Route, move: Move, handover: Handover): void => {
     const { to, why } = move
     ticking.clear(tendy, "retry")
+    moving.add(tendy)
     void ticking
       .release(accountOf(to), () => turns.switch(tendy, to, handover))
-      .then((refusal) => {
-        if (refusal === null) inOrder(() => landed(tendy, from, move))
-        else if (refusal.kind.kind !== "gone") inOrder(() => unmoved(tendy, to, why))
+      .then((refusal) =>
+        inOrder(async () => {
+          moving.delete(tendy)
+          if (refusal === null) await landed(tendy, from, move)
+          else if (refusal.kind.kind !== "gone") await unmoved(tendy, to, why)
+        }),
+      )
+      .catch((error: unknown) => {
+        moving.delete(tendy)
+        report(`moving ${tendy}`, error)
       })
-      .catch((error: unknown) => report(`moving ${tendy}`, error))
   }
 
   const handedOver = async (tendy: TendyId, from: Route, move: Move, written: Written): Promise<void> => {
@@ -192,19 +200,20 @@ export const routing = (options: RoutingOptions): Routing => {
     return decision
   }
 
-  const refused = async (tendy: TendyId, refusal: ModelRefusal): Promise<void> => {
+  const refused = async (tendy: TendyId, refusal: ModelRefusal, on: Route): Promise<void> => {
     const run = runs.live(tendy)
     const role = roleOf(tendy)
     if (run === null || role === null) return
     const from = run.plan.route
-    await models.mark(accountOf(from), refusal)
-    models.refusedOn(tendy, accountOf(from), refusal)
+    await models.mark(accountOf(on), refusal)
+    refusedTurn.add(tendy)
+    owe(tendy)
+    if (moving.has(tendy)) return
+    models.refusedOn(tendy, accountOf(on), refusal)
     lastRefusal.set(tendy, refusal)
     const retried = streaks.get(tendy) ?? 0
     const retry = await models.retry(tendy, refusal, retried)
     streaks.set(tendy, retried + 1)
-    refusedTurn.add(tendy)
-    owe(tendy)
     const decision = models.decide(tendy, role, standingOf(tendy, run), { kind: "refused", refusal })
     if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
       paid(tendy)
@@ -218,7 +227,7 @@ export const routing = (options: RoutingOptions): Routing => {
   }
 
   const heard = async (tendy: TendyId, event: TurnEvent): Promise<void> => {
-    if (event.kind === "model-refused") return refused(tendy, event.refusal)
+    if (event.kind === "model-refused") return refused(tendy, event.refusal, event.on)
     if (event.kind === "person-said" || event.kind === "stopped") return settle(tendy)
     if (event.kind !== "ended") return
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return
@@ -255,6 +264,7 @@ export const routing = (options: RoutingOptions): Routing => {
       pending.delete(tendy)
       refusedTurn.delete(tendy)
       handingOff.delete(tendy)
+      moving.delete(tendy)
       holds.delete(tendy)
       lastRefusal.delete(tendy)
       streaks.delete(tendy)

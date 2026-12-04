@@ -574,7 +574,7 @@ describe("the fake turn events", () => {
       { kind: "resumable", token: "conversation-1" as ResumeToken },
       { kind: "stalled", silentForMs: 90_000 },
       { kind: "working" },
-      { kind: "model-refused", refusal: { kind: "rate-limited", resets: null } },
+      { kind: "model-refused", refusal: { kind: "rate-limited", resets: null }, on: { program: NAME, credential: { kind: "own" }, model: null, effort: null } },
     ] as const
     for (const event of sent) turns.send(TENDY, event)
 

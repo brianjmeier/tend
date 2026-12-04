@@ -217,7 +217,7 @@ const fencedOne = (open: Conversation, fence: () => string | null): Conversation
 
 export const fenced = (talks: Conversations, fence: () => string | null): Conversations => ({
   ...talks,
-  open: (tendy, running, can, limits) => fencedOne(talks.open(tendy, running, can, limits), fence),
+  open: (tendy, running, can, limits, on) => fencedOne(talks.open(tendy, running, can, limits, on), fence),
   of: (tendy) => {
     const open = talks.of(tendy)
     return open === null ? null : fencedOne(open, fence)

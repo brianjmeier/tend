@@ -21,7 +21,7 @@ export type RunsOptions = {
   readonly under: string
   readonly socket: string
   readonly helper: Helper
-  readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits) => void
+  readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits, on: Route) => void
   readonly fresh: (tendy: TendyId, why: HandOffWhy, folder: string) => Promise<void>
   readonly answer: (tendy: TendyId) => ProgramTools
 }
@@ -290,7 +290,7 @@ export const runs = (options: RunsOptions): Runs => {
       })
       try {
         try {
-          opened(tendy, id, watched, program.can(), program.limits())
+          opened(tendy, id, watched, program.can(), program.limits(), plan.route)
         } catch (error) {
           outcome.resolve({ kind: "refused", why: `the run's conversation did not open: ${String(error)}` })
           throw error

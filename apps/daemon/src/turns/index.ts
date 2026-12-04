@@ -137,7 +137,7 @@ export type Conversations = {
   facts(tendy: TendyId): readonly Fact[]
   widgets(tendy: TendyId): readonly ProgramWidget[]
   warning(tendy: TendyId): Warning | null
-  open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits): Conversation
+  open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits, on: Route): Conversation
   of(tendy: TendyId): Conversation | null
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
@@ -316,6 +316,7 @@ type Parts = {
   readonly world: Pick<World, "files" | "clock">
   readonly tendy: TendyId
   readonly running: Running
+  readonly on: Route
   readonly can: Capabilities
   readonly limits: TurnLimits
   readonly prepare: Prepare
@@ -377,7 +378,7 @@ export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (pro
 
 export const routeWords = (route: Route, names: RouteNames): string => `${names.program(route.program)} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${names.model(route.program, route.model)})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
+const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -913,7 +914,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (event.kind === "steered-in") await readIn()
     const over = minded(event)
     if (event.kind === "widget") keepWidget(event)
-    if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
+    if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal, on })
     if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
@@ -1454,11 +1455,11 @@ export const conversations = (
       return warned === null ? null : { window: warned.window, utilization: warned.utilization }
     },
     answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
-    open: (tendy, running, can, limits) => {
+    open: (tendy, running, can, limits, on) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
+      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
       owner.current = made
       return made.conversation
     },
