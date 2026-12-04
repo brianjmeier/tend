@@ -331,14 +331,20 @@ describe("following the fallbacks", () => {
   })
 })
 
-describe("where the Tendy runs now, in the footer", () => {
-  test("said once in the composer's words with its program's mark, and the limit under it when one holds it; no title row then", () => {
+describe("where the Tendy runs now: its press says it, the footer does not repeat it", () => {
+  test("with no limit there is no footer row, no title row, and the settings glyph ends the search row", () => {
+    const now = runs("spare", null, "spare · the program's own choice", null)
+    const { dialog } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect([dialog.querySelector("[data-runs-now]"), within(dialog).queryByText("spare · the program's own choice"), within(dialog).queryByText("Runs on")]).toEqual([null, null, null])
+    const row = within(dialog).getByRole("searchbox", { name: "Search models" }).parentElement as HTMLElement
+    expect(within(row).getByRole("button", { name: "Open the garden's settings" })).toBeDefined()
+  })
+
+  test("held by a limit, the footer says only the limit's sentence, and the press's words are not repeated", () => {
     const now = runs("spare", null, "spare · the program's own choice", "seat one reached its 5h limit and is free again at 15:00.")
     const { dialog } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    const said = dialog.querySelector("[data-runs-now]") as HTMLElement
-    expect([...said.querySelectorAll("p")].map((one) => one.textContent)).toEqual(["spare · the program's own choice", "seat one reached its 5h limit and is free again at 15:00."])
-    expect(markBeside(said)).toBe(markOf("pi"))
-    expect(within(dialog).queryByText("Runs on")).toBeNull()
+    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("seat one reached its 5h limit and is free again at 15:00.")
+    expect(within(dialog).queryByText("spare · the program's own choice")).toBeNull()
   })
 
   test("a picker with no Tendy says nothing of where it runs and keeps its title", () => {

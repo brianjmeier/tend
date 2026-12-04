@@ -1088,22 +1088,21 @@ describe("the conversation region", () => {
     expect(client.calls.filter((call) => call.name.startsWith("models.")).map((call) => [call.name, call.input])).toEqual([["models.recents", {}], ["models.recent", { program: "claude-code", model: "opus-x" }]])
   })
 
-  test("the picker opens on what the Tendy runs on now, in the words of the route press, and says no more of when a change lands", async () => {
+  test("the route press says what the Tendy runs on now, and the picker hanging from it does not say it again, nor when a change lands", async () => {
     talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
     await within(dialog).findByRole("option", { name: "Claude Code" })
-    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("Claude Code · Claude Opus 5 · high")
-    expect(within(dialog).queryByText(/next turn/)).toBeNull()
+    expect([dialog.querySelector("[data-runs-now]"), within(dialog).queryByText("Claude Code · Claude Opus 5 · high"), within(dialog).queryByText(/next turn/)]).toEqual([null, null, null])
   })
 
-  test("the picker names the account the Tendy stands on now, as the route press does", async () => {
+  test("the route press names the account the Tendy stands on now, and the picker does not repeat it", async () => {
     const onSeat: TendyHosting = { ...HOSTING, runsOn: { ...HOSTING.runsOn!, credential: { kind: "home", name: "seat one" } } }
     talking({ ...pinning({ current: onSeat }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · seat one · Claude Opus 5 · high." }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
     await within(dialog).findByRole("option", { name: "Claude Code" })
-    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("Claude Code · seat one · Claude Opus 5 · high")
+    expect(within(dialog).queryByText("Claude Code · seat one · Claude Opus 5 · high")).toBeNull()
   })
 
   test("following its fallbacks, the picker checks the model and the level the Tendy runs on now", async () => {
@@ -1132,7 +1131,7 @@ describe("the conversation region", () => {
     fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
     await within(dialog).findByRole("option", { name: "Claude Code" })
-    expect([...(dialog.querySelector("[data-runs-now]")?.querySelectorAll("p") ?? [])].map((one) => one.textContent).at(-1)).toBe("seat one reached its 5h limit and is free again at 13:20.")
+    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("seat one reached its 5h limit and is free again at 13:20.")
   })
 
   test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
