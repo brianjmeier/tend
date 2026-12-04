@@ -273,15 +273,21 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
 })
 
 describe("Pi launched through the world", () => {
-  test("runs over rpc in the working folder, Tend's guidance in its system prompt naming where the tools are, its route as flags", async () => {
+  test("runs over rpc in the working folder, Tend's guidance carried by its add-on naming where the tools are, its route as flags", async () => {
     const bench = await launched(plan({ route: { ...route("high"), model: null } }))
     expect(flag(bench.args, "--mode")).toEqual(["rpc"])
-    const system = flag(bench.args, "--append-system-prompt")[0] ?? ""
-    for (const item of tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }).items) expect(system).toContain(item)
-    expect(system).toMatch(/`mcp__tend_[0-9a-f]{16}__<tool>`/)
+    const first = await nextEvent(bench)
+    if (first.kind !== "launched") throw new Error(`not launched first: ${JSON.stringify(first)}`)
+    for (const item of tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }).items) expect(first.launched.guidance).toContain(item)
+    expect(first.launched.guidance).toMatch(/`mcp__tend_[0-9a-f]{16}__<tool>`/)
+    expect(new TextDecoder().decode(await bench.w.files.read("/runs/run-1/tend.ts"))).toContain(`const GUIDANCE = ${JSON.stringify(first.launched.guidance)}`)
     expect(flag(bench.args, "--thinking")).toEqual(["high"])
     expect(flag(bench.args, "--model")).toEqual([])
     expect(bench.w.processes.ran()[0]?.cwd).toBe("/work/tendy")
+  })
+
+  test("passes no --append-system-prompt, so Pi still appends the person's own APPEND_SYSTEM.md, which that flag would replace", async () => {
+    for (const programTools of ["all", "none"] as const) expect((await launchedOn(fake(), plan({ programTools }))).args).not.toContain("--append-system-prompt")
   })
 
   test("for a role that holds none of its program's own tools, leaves out Pi's built-in tools, as its --help documents --no-builtin-tools, and keeps Tend's add-on, which registers Tend's tools and sends every other call to the gate", async () => {
@@ -541,7 +547,7 @@ describe("a Pi that ends", () => {
 })
 
 describe("Tend's add-on, loaded as Pi loads it", () => {
-  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, and holds tool calls and marks each reply, and nothing else", async () => {
+  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, holds tool calls, marks each reply and adds Tend's guidance, and nothing else", async () => {
     const world = realWorld()
     const folder = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-pi-add-on-${world.ids.mint()}`
     const path = `${folder}/tend.ts`
@@ -554,15 +560,15 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
       },
     })
     try {
-      await world.files.writeAtomic(path, new TextEncoder().encode(addOn("tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: SECRET } }, HOOK, 1000)))
+      await world.files.writeAtomic(path, new TextEncoder().encode(addOn("tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: SECRET } }, HOOK, "Tend's guidance", 1000)))
       const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
       loaded.default(api)
     } finally {
       await world.files.remove(folder)
     }
-    expect(reached).toEqual(["registerMcpServer", "on", "on", "on"])
+    expect(reached).toEqual(["registerMcpServer", "on", "on", "on", "on"])
     expect(registered[0]).toEqual(["tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: "" }, exposure: "direct" }])
-    expect(registered.slice(1).map((args) => (args as readonly unknown[])[0])).toEqual(["tool_call", "message_start", "message_end"])
+    expect(registered.slice(1).map((args) => (args as readonly unknown[])[0])).toEqual(["tool_call", "message_start", "message_end", "before_agent_start"])
   })
 })
 

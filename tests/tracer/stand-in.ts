@@ -30,9 +30,9 @@ type Server = {
 }
 
 const VERSION = "2.1.300 (Claude Code)"
-const SWITCHES = new Set(["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
+const SWITCHES = new Set(["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
 const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir", "--permission-prompt-tool", "--tools"])
-const REQUIRED = ["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
+const REQUIRED = ["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const LISTING = "--no-session-persistence"
 const LISTING_ONLY = ["-p", "--verbose", "--input-format", "--output-format", "--safe-mode", LISTING]
 const MODELS = [

@@ -34,7 +34,6 @@ describe("a launch's argument list", () => {
     expect(args.slice(10)).toEqual([
       "--mcp-config",
       mcpConfig(SERVER, plan({}).mcp),
-      "--strict-mcp-config",
       "--allowedTools",
       `mcp__${SERVER}`,
       "--permission-prompt-tool",
@@ -43,6 +42,10 @@ describe("a launch's argument list", () => {
       hookSettings(SERVER, HOOK),
       "--dangerously-skip-permissions",
     ])
+  })
+
+  test("adds Tend's server to the MCP servers of the person's own setup, never as the only one: no --strict-mcp-config, which drops the rest", () => {
+    for (const programTools of ["all", "none"] as const) expect(launchArgs(plan({ programTools }), SERVER)).not.toContain("--strict-mcp-config")
   })
 
   test("names the route's model and effort, and a resume or a fork of the plan", () => {

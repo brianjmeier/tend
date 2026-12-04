@@ -11,9 +11,11 @@ const SERVER = "tend_00112233445566ff"
 const MCP = { command: "/tend/bin/bun", args: ["mcp"], env: {} }
 const PATIENCE_MS = 200
 const NOWHERE = "/nonexistent/tend-pi-hook"
+const GUIDANCE = "You are a Tendy.\n\nTend's tools are at `mcp__tend_00112233445566ff__<tool>`.\n"
 
 type Judged = { readonly block: true; readonly reason: string } | undefined
 type ToolCall = (event: object, ctx: object) => Promise<Judged>
+type Handler = (event: object, ctx: object) => unknown
 
 const world = realWorld()
 const folder = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-pi-add-on-${world.ids.mint()}`
@@ -24,15 +26,17 @@ const script = (source: string): Hook => ({ command: process.execPath, args: ["-
 
 const printing = (stdout: string, code: number): Hook => script(`process.stdout.write(${JSON.stringify(stdout)}); process.exit(${code})`)
 
-const held = async (hook: Hook): Promise<ToolCall> => {
+const handlersOf = async (hook: Hook): Promise<ReadonlyMap<string, Handler>> => {
   const path = `${folder}/${world.ids.mint()}/tend.ts`
-  await world.files.writeAtomic(path, new TextEncoder().encode(addOn(SERVER, MCP, hook, PATIENCE_MS)))
-  const handlers: ToolCall[] = []
-  const pi = { registerMcpServer: () => {}, on: (_: string, handler: ToolCall) => { handlers.push(handler) } }
+  await world.files.writeAtomic(path, new TextEncoder().encode(addOn(SERVER, MCP, hook, GUIDANCE, PATIENCE_MS)))
+  const handlers = new Map<string, Handler>()
+  const pi = { registerMcpServer: () => {}, on: (name: string, handler: Handler) => { handlers.set(name, handler) } }
   const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
   loaded.default(pi)
-  return handlers[0]!
+  return handlers
 }
+
+const held = async (hook: Hook): Promise<ToolCall> => (await handlersOf(hook)).get("tool_call") as ToolCall
 
 const bash = (command: string) => ({ type: "tool_call", toolCallId: "call_1", toolName: "bash", input: { command } })
 
@@ -92,16 +96,26 @@ describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", 
   })
 })
 
-type Handler = (event: object, ctx: object) => unknown
+describe("Tend's add-on adds Tend's guidance to Pi's system prompt and keeps the person's", () => {
+  const options = () => ({
+    appendSystemPrompt: "Ana's standing rules, from her APPEND_SYSTEM.md",
+    sections: { hers: "a section Ana's own extension adds" } as Record<string, string>,
+    contextFiles: [{ path: "/Users/ana/.pi/agent/AGENTS.md", content: "Ana's AGENTS.md" }],
+  })
+
+  test("as a tend section of its own before each run, leaving what Pi loaded from the person's setup as it was, and forcing no prompt over it", async () => {
+    const started = (await handlersOf(printing("", 0))).get("before_agent_start")!
+    for (const run of [1, 2]) {
+      const event = { type: "before_agent_start", prompt: `run ${run}`, systemPromptOptions: options() }
+      expect(await started(event, {})).toBeUndefined()
+      expect(event.systemPromptOptions).toEqual({ ...options(), sections: { hers: "a section Ana's own extension adds", tend: GUIDANCE } })
+    }
+  })
+})
 
 const replies = async (events: readonly (readonly [string, object])[]): Promise<readonly (readonly [string, unknown])[]> => {
-  const path = `${folder}/${world.ids.mint()}/tend.ts`
-  await world.files.writeAtomic(path, new TextEncoder().encode(addOn(SERVER, MCP, printing("", 0), PATIENCE_MS)))
-  const handlers = new Map<string, Handler>()
+  const handlers = await handlersOf(printing("", 0))
   const set: (readonly [string, unknown])[] = []
-  const pi = { registerMcpServer: () => {}, on: (name: string, handler: Handler) => { handlers.set(name, handler) } }
-  const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
-  loaded.default(pi)
   const ctx = { ui: { setStatus: (key: string, text: string) => { set.push([key, JSON.parse(text)]) } } }
   for (const [name, event] of events) handlers.get(name)?.(event, ctx)
   return set

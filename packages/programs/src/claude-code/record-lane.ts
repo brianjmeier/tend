@@ -13,7 +13,7 @@ import { lineBytes, lines } from "../lines"
 
 const RECORDED = ["approval-allow", "approval-deny", "steer", "stop-mid-turn", "resume", "fork", "tools-changed", "subagent", "compaction"] as const satisfies readonly Scenario[]
 
-const CLEAN_SETUP = ["--setting-sources", "", "--disable-slash-commands"] as const
+const CLEAN_SETUP = ["--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config"] as const
 
 const WAIT_MS = 180_000
 const TOKEN = "0123456789abcdef0123456789abcdef"

@@ -77,7 +77,6 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   renderGuidance(plan.guidance, toolsAt(server)),
   "--mcp-config",
   mcpConfig(server, plan.mcp),
-  "--strict-mcp-config",
   "--allowedTools",
   `mcp__${server}`,
   "--permission-prompt-tool",

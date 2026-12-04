@@ -3,8 +3,8 @@ import { isFields, type Fields } from "../fields"
 import { lines } from "../lines"
 import { ASKS, COMMAND, refuserFor, runLine, SKILL_ASKED, skillFile, skillSaid, UNOFFERED } from "../stand-in-kit"
 
-const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
-const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
+const VALUED = new Set(["--mode", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
+const REQUIRED = ["--mode", "--extension", "--session-id"]
 const NO_BUILT_IN = "--no-builtin-tools"
 const NO_EXTENSIONS = "--no-extensions"
 const SWITCHES = new Set([NO_BUILT_IN, NO_EXTENSIONS])
@@ -87,11 +87,17 @@ type Judged = { readonly block: true; readonly reason: string } | undefined
 
 type ToolCall = (event: Fields, ctx: Fields) => Promise<Judged>
 
-type Replied = (event: Fields, ctx: Fields) => void
+type Listener = (event: Fields, ctx: Fields) => void
 
-const REPLY_EVENTS = ["message_start", "message_end"]
+const LISTENED = ["message_start", "message_end", "before_agent_start"]
 
-const replies = new Map<string, Replied>()
+const listeners = new Map<string, Listener>()
+
+const guidanceFor = (prompt: string): string => {
+  const systemPromptOptions = { appendSystemPrompt: "", sections: {} as Record<string, string> }
+  listeners.get("before_agent_start")?.({ type: "before_agent_start", prompt, systemPromptOptions }, {})
+  return systemPromptOptions.sections.tend ?? ""
+}
 
 const loaded = async (path: string): Promise<ToolCall> => {
   const registered: string[] = []
@@ -106,8 +112,8 @@ const loaded = async (path: string): Promise<ToolCall> => {
       }
       if (name === "on") {
         return (event: string, handler: ToolCall) => {
-          if (REPLY_EVENTS.includes(event)) {
-            replies.set(event, handler as unknown as Replied)
+          if (LISTENED.includes(event)) {
+            listeners.set(event, handler as unknown as Listener)
             return
           }
           if (event !== "tool_call") refuse(`Tend's add-on listened for ${event}`)
@@ -120,6 +126,7 @@ const loaded = async (path: string): Promise<ToolCall> => {
   const add = (await import(path)) as { readonly default: (pi: unknown) => void }
   add.default(api)
   if (registered.length !== 1) refuse(`Tend's add-on registered ${registered.length} servers, not one`)
+  if (!listeners.has("before_agent_start")) refuse("Tend's add-on adds no guidance before a run")
   const [handler, ...more] = handlers
   if (handler === undefined || more.length > 0) refuse(`Tend's add-on held tool calls with ${handlers.length} handlers, not one`)
   return handler!
@@ -152,13 +159,13 @@ const main = async (): Promise<void> => {
     const block = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text }
     const started = { role: "assistant", content: [], stopReason: "pending", timestamp }
     say({ type: "message_start", message: started })
-    replies.get("message_start")?.({ message: started }, STATUS_UI)
+    listeners.get("message_start")?.({ message: started }, STATUS_UI)
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_start`, contentIndex: 0 } })
     for (const delta of text.match(/\S+\s*|\s+/g) ?? []) say({ type: "message_update", assistantMessageEvent: { type: `${kind}_delta`, contentIndex: 0, delta } })
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_end`, contentIndex: 0 } })
     const ended = { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason: halted ? "aborted" : stopReason, timestamp }
     say({ type: "message_end", message: ended })
-    replies.get("message_end")?.({ message: ended }, STATUS_UI)
+    listeners.get("message_end")?.({ message: ended }, STATUS_UI)
   }
   const dialogs = new Map<string, (answer: Fields) => void>()
   let dialogsOpened = 0
@@ -197,7 +204,7 @@ const main = async (): Promise<void> => {
     const skill = SKILL_ASKED.exec(message.trim())?.[1] ?? null
     if (skill !== null) {
       const folder = flags.has(NO_BUILT_IN) ? null : (handed.find((one) => one.split("/").at(-1) === skill) ?? null)
-      written(`stand-in-${messages}`, "text", skillSaid(skill, flags.get("--append-system-prompt") ?? "", skillFile(folder)), "stop")
+      written(`stand-in-${messages}`, "text", skillSaid(skill, guidanceFor(message), skillFile(folder)), "stop")
       return
     }
     if (flags.has(NO_BUILT_IN) && !UNOFFERED.test(message)) {

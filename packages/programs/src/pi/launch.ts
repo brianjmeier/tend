@@ -31,6 +31,7 @@ export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``
 export type Prepared = {
   readonly kind: "prepared"
   readonly addOn: string
+  readonly guidance: string
   readonly skills: readonly string[]
   readonly conversation: string
   readonly home: readonly (readonly [string, string])[]
@@ -61,6 +62,9 @@ export default function (pi) {
     const reply = finishedReply(event.message, responseStartedAt, Date.now())
     responseStartedAt = null
     if (reply !== null) ctx.ui.setStatus(LAST_REPLY_KEY, JSON.stringify(reply))
+  })
+  pi.on("before_agent_start", (event) => {
+    event.systemPromptOptions.sections.tend = GUIDANCE
   })
 }
 
@@ -111,7 +115,7 @@ const judged = (question) => new Promise((answer) => {
 })
 `
 
-export const addOn = (server: string, mcp: McpServer, hook: Hook, patienceMs: number): string => {
+export const addOn = (server: string, mcp: McpServer, hook: Hook, guidance: string, patienceMs: number): string => {
   const reach = { command: mcp.command, args: mcp.args, env: Object.keys(mcp.env) }
   return [
     `import { spawn } from "node:child_process"`,
@@ -123,6 +127,7 @@ export const addOn = (server: string, mcp: McpServer, hook: Hook, patienceMs: nu
     `const GATE_SAYS = ${JSON.stringify(GATE_SAYS)}`,
     `const PATIENCE_MS = ${JSON.stringify(patienceMs)}`,
     `const LAST_REPLY_KEY = ${JSON.stringify(LAST_REPLY_KEY)}`,
+    `const GUIDANCE = ${JSON.stringify(guidance)}`,
     ADD_ON_BODY,
   ].join("\n")
 }
@@ -154,7 +159,8 @@ export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server
   const fresh = await cleared(world, plan.folder)
   if (fresh !== null) return fresh
   const extension = `${plan.folder}/${ADD_ON}`
-  const wrote = await written(world, extension, addOn(server, plan.mcp, hook, ADD_ON_PATIENCE_MS))
+  const guidance = renderGuidance(plan.guidance, toolsAt(server))
+  const wrote = await written(world, extension, addOn(server, plan.mcp, hook, guidance, ADD_ON_PATIENCE_MS))
   if (wrote !== null) return wrote
   const skills: string[] = []
   for (const skill of plan.skills) {
@@ -164,14 +170,12 @@ export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server
     skills.push(folder)
   }
   const conversation = plan.resume?.kind === "continue" ? plan.resume.token : world.ids.mint()
-  return { kind: "prepared", addOn: extension, skills, conversation, home: home.kind === "home" ? [[home.home.variable, home.home.path]] : [] }
+  return { kind: "prepared", addOn: extension, guidance, skills, conversation, home: home.kind === "home" ? [[home.home.variable, home.home.path]] : [] }
 }
 
 export const launchArgs = (plan: LaunchPlan, server: string, prepared: Prepared): readonly string[] => [
   "--mode",
   "rpc",
-  "--append-system-prompt",
-  renderGuidance(plan.guidance, toolsAt(server)),
   "--extension",
   prepared.addOn,
   ...(plan.programTools === "none" ? HOLDING_NONE : []),

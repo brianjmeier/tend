@@ -1,6 +1,6 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
-import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type Program } from "../index"
+import { NONE, resumeToken, type Capabilities, type Launch, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
 import { serverName } from "../server"
 import { onDaemon } from "../environment"
@@ -38,8 +38,7 @@ export const pi = (world: World, options: PiOptions): Program => ({
     if (started.kind === "not-found") return { kind: "missing", why: `Pi is not at ${started.program}` }
     if (started.kind === "denied") return { kind: "missing", why: `Pi at ${started.program} may not be run` }
     if (started.kind === "other") return { kind: "missing", why: started.why }
-    const at = toolsAt(server)
-    const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: admission.hook }
+    const launched = { guidance: prepared.guidance, toolsAt: toolsAt(server), mcp: plan.mcp, hook: admission.hook }
     const opening = [{ kind: "launched", launched } as const, { kind: "resumable", token: resumeToken(prepared.conversation) } as const]
     return { kind: "running", running: runningOver(started.piped, opening, prepared.skills, signal) }
   },
