@@ -15,6 +15,7 @@ import {
   readParts,
   readSlots,
   setAside,
+  sweepParts,
   type Index,
   type Read,
   type Slots,
@@ -249,6 +250,8 @@ const lostOf = async (world: Place, dir: string, found: Extract<Found, { readonl
   return null
 }
 
+const isUnderstood = (slots: Slots): boolean => slots.every((slot) => slot === null || slot.version <= VERSION)
+
 const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
   const found = await find(world.files, dir)
   if (found.kind === "newer") return found
@@ -260,6 +263,8 @@ const opening = async (world: Place, dir: string, lock: Lock, writing: Writing):
     if (fallen.kind === "newer") return fallen
     booted = fallen.booted
     fell = { lost, started: fallen.started }
+  } else if (booted !== null && isUnderstood(found.slots)) {
+    await sweepParts(world.files, dir, found.slots)
   }
   const kept = await keptBefore(world.files, dir, writing, booted)
   const values = booted?.values ?? new Map<PartKey, Json>()

@@ -111,6 +111,20 @@ export const partsOnDisk = async (files: Files, dir: string, index: Index): Prom
 
 const named = (slots: Slots): ReadonlySet<string> => new Set(slots.flatMap((slot) => (slot === null ? [] : [...slot.parts.values()])))
 
+const PART_FILE = /^[0-9a-f]{64}\.json$/
+
+// A commit cut short leaves its new parts, or the parts of the generation it dropped, named by no
+// document. Only the writer holding the lock calls this, before its first commit, so no part it
+// removes is being written or about to be named.
+export const sweepParts = async (files: Files, dir: string, slots: Slots): Promise<void> => {
+  if ((await files.kind(`${dir}/parts`)).kind !== "folder") return
+  const kept = named(slots)
+  for (const path of await files.list(`${dir}/parts`)) {
+    const name = path.slice(`${dir}/parts/`.length)
+    if (PART_FILE.test(name) && !kept.has(name.slice(0, -".json".length))) await files.remove(path)
+  }
+}
+
 export type Unreadable = { readonly generation: number; readonly bytes: Uint8Array; readonly index: Index | null }
 
 const durableParts = async (files: Files, to: string, parts: ReadonlyMap<string, Uint8Array>): Promise<void> => {

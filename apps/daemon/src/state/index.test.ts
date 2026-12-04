@@ -332,6 +332,52 @@ describe("a document the writer cannot read", () => {
     expect(await tree(fake.files, `${DIR}/${stamp}`)).toEqual({ [`${DIR}/${stamp}/state.json`]: "first" })
     await again.writer.close()
   })
+
+  const STRAY = `${DIR}/parts/${"0".repeat(64)}.json`
+
+  const strayAfterTwoCommits = async (place: Bench["place"], fake: FakeWorld): Promise<void> => {
+    const { writer } = await opened(place, "daemon 1")
+    await writer.commit(() => put([["notes/a", 1]]))
+    await writer.commit(() => put([["notes/a", 2]]))
+    await writer.close()
+    await fake.files.writePrivate(STRAY, new TextEncoder().encode('"named by nothing"'))
+  }
+
+  test("opening removes a part file no document names, and nothing else in the parts folder", async () => {
+    const { place, fake } = bench()
+    await strayAfterTwoCommits(place, fake)
+    const named = await tree(fake.files, `${DIR}/parts`)
+    const others = { [`${DIR}/parts/.${"1".repeat(64)}.json.7.1.tmp`]: "half", [`${DIR}/parts/notes.txt`]: "someone's" }
+    for (const [path, text] of Object.entries(others)) await fake.files.writePrivate(path, new TextEncoder().encode(text))
+
+    await (await opened(place, "daemon 2")).writer.close()
+
+    const { [STRAY]: _swept, ...left } = named
+    expect(await tree(fake.files, `${DIR}/parts`)).toEqual({ ...left, ...others })
+  })
+
+  test("opening removes no part file while a document that did not read is set aside", async () => {
+    const { place, fake } = bench()
+    await strayAfterTwoCommits(place, fake)
+    await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("[]"))
+
+    const again = await opened(place, "daemon 2")
+
+    expect(again.fellBack?.started).toEqual({ kind: "generation", document: "state.json.1" })
+    expect((await fake.files.kind(STRAY)).kind).toBe("file")
+    await again.writer.close()
+  })
+
+  test("opening removes no part file while a kept document was written by a newer state version", async () => {
+    const { place, fake } = bench()
+    await strayAfterTwoCommits(place, fake)
+    const kept = JSON.parse(new TextDecoder().decode(await fake.files.read(`${DIR}/state.json.1`))) as Record<string, Json>
+    await fake.files.writePrivate(`${DIR}/state.json.1`, new TextEncoder().encode(JSON.stringify({ ...kept, version: 2 })))
+
+    await (await opened(place, "daemon 2")).writer.close()
+
+    expect((await fake.files.kind(STRAY)).kind).toBe("file")
+  })
 })
 
 describe("kept generations", () => {
