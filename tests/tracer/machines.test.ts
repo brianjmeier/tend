@@ -160,7 +160,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const seen = await heard("devbox's build", links, (all) => all.some((one) => one.build !== null))
     const report = (await running().send("daemon.report", { machine: "local" })) as DaemonReport
     expect(seen.map((one) => [one.machine, one.link.kind, one.build])).toEqual([["devbox", "connected", "devbox-build"]])
-    expect([report.build as string, report.groups.filter((group) => group.kind === "link").map((group) => [group.words, group.count])]).toEqual(["home-build", [["devbox runs build devbox-build, and the machine you sit at runs home-build", 1]]])
+    expect([report.build as string, report.groups.filter((group) => group.kind === "link").map((group) => [group.words, group.count])]).toEqual(["home-build", [["devbox runs build devbox-build, and the machine you sit at runs home-build", 1], ["Home starts the daemon on devbox, as the machine you sit at links it", 1]]])
   }, 60_000)
 
   test("a Builder started on devbox through Home is listed by Home on devbox under Home's Tendy, and its program runs in the far folder alone", async () => {
