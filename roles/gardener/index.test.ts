@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { actsFor, defineRole } from "tend"
 import { garden, gardenDescribedBy } from "tend/testing"
-import { skillDescription } from "../../packages/tend/src/role"
+import { isOpening, skillDescription } from "../../packages/tend/src/role"
 import { KIT_DESCRIBER } from "../../packages/kit/src/index"
 import { PROCEDURES } from "../../packages/protocol/src/index"
 
@@ -77,7 +77,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     const about = await g.tendOf(g.home).call("garden.about", { word: "you" })
     const lines = (about.kind === "done" ? String(about.done.about) : "").split("\n")
     const from = lines.indexOf("You can start these roles:")
-    const isFor = (role: typeof gardener): string => `- ${role.id}: ${skillDescription(role.skills.find((skill) => skill.name === "role")!)}`
+    const isFor = (role: typeof gardener): string => `- ${role.id}: ${skillDescription(role.skills.find(isOpening)!)}`
     expect(lines.slice(from + 1, lines.findIndex((line) => line.startsWith("You run on the machine")))).toEqual([isFor(shippedBuilder), isFor(fixer), isFor(gardener)])
   })
 

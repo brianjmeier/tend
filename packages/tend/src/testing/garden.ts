@@ -100,7 +100,7 @@ import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, R
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
 import { alreadyAnswer, landedAnswer, movedAnswer } from "../land"
 import { fetchedIn, fetchesOf, UNREACHED_WORDS, type Fetching } from "../fetched"
-import { defineRole, noRoleWords, startableOf, type Role } from "../role"
+import { defineRole, isOpening, noRoleWords, startableOf, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
 import { callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
@@ -1302,7 +1302,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     startable: () => startableRoles().map(startableOf),
     opensRole: (tend) => {
       const own = tend.caller.kind === "tendy" ? roles.get(tend.caller.role) : undefined
-      return own !== undefined && own.programTools !== "none" && own.skills.some((skill) => String(skill.name) === "role")
+      return own !== undefined && own.programTools !== "none" && own.skills.some(isOpening)
     },
     covered: (tend) => coveredFor(roster.roster(), tend.caller),
     told: (tendy) => words.told(tendy),

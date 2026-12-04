@@ -3,7 +3,7 @@ import { programOf, type Adapters } from "../../../../packages/programs/src/adap
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
-import { skillDescription, skillText } from "../../../../packages/tend/src/role"
+import { isOpening, skillDescription, skillText } from "../../../../packages/tend/src/role"
 import { nowAt, tokenOf, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
@@ -90,10 +90,6 @@ export const TOKEN_VARIABLE = "TEND_TENDY_TOKEN"
 const CREDENTIAL_BYTES = 32
 
 const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
-
-const OPENING = "role"
-
-const isOpening = (skill: Skill): boolean => String(skill.name) === OPENING
 
 const openingOf = (skills: readonly Skill[], programTools: ProgramTools): Opening => {
   const opening = skills.find(isOpening)

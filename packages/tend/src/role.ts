@@ -55,10 +55,14 @@ export const skillText = (skill: Skill): string => {
 
 export const skillDescription = (skill: Skill): string => JSON.parse(/^description: (.*)$/m.exec(skill.body)?.[1] ?? '""') as string
 
+const OPENING = "role"
+
+export const isOpening = (skill: Skill): boolean => String(skill.name) === OPENING
+
 export type Startable = { readonly role: RoleId; readonly description: string | null }
 
 export const startableOf = (role: Role): Startable => {
-  const opening = role.skills.find((skill) => String(skill.name) === "role")
+  const opening = role.skills.find(isOpening)
   return { role: role.id, description: opening === undefined ? null : skillDescription(opening) }
 }
 
