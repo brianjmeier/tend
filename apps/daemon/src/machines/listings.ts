@@ -158,9 +158,9 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 
 const HOME_READS: Hand = { kind: "tend" }
 
-type LinkRead = { readonly link: number; readonly read: boolean }
+type LinkRead = { readonly link: number; readonly heard: "down" | "unread" | "read" }
 
-const FIRST_LINK: LinkRead = { link: 0, read: false }
+const FIRST_LINK: LinkRead = { link: 0, heard: "down" }
 
 const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
 
@@ -177,7 +177,12 @@ export const listings = (options: ListingsOptions): Listings => {
   const linkOf = (machine: MachineId): LinkRead => links.get(machine) ?? FIRST_LINK
 
   const dropped = (machine: MachineId): void => {
-    links.set(machine, { link: linkOf(machine).link + 1, read: false })
+    links.set(machine, { link: linkOf(machine).link + 1, heard: "down" })
+  }
+
+  const connected = (machine: MachineId): void => {
+    const was = linkOf(machine)
+    if (was.heard === "down") links.set(machine, { link: was.link, heard: "unread" })
   }
 
   const doc = writer.doc()
@@ -261,8 +266,8 @@ export const listings = (options: ListingsOptions): Listings => {
     roots.forEach((one) => toldRoots.add(one.id))
     roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
     const now = linkOf(machine)
-    const firstRead = now.link === over && !now.read
-    if (firstRead) links.set(machine, { link: over, read: true })
+    const firstRead = now.link === over && now.heard !== "read"
+    if (firstRead) links.set(machine, { link: over, heard: "read" })
     await keep(machine, rooted ? rootless(listed) : listed, firstRead)
     kept.set(machine, mine)
     heardUpTo()
@@ -326,9 +331,11 @@ export const listings = (options: ListingsOptions): Listings => {
         dropped(machine)
         return
       }
+      connected(machine)
       want()
       stream()
     }, signal)
+    if (link.state().kind === "connected") connected(machine)
     want()
     stream()
   }
@@ -371,7 +378,10 @@ export const listings = (options: ListingsOptions): Listings => {
     },
     relayable: () => all().map(relayableIn).find((one) => one !== null) ?? null,
     follow,
-    homeAnswered: (machine) => linkOf(machine).read,
+    homeAnswered: (machine) => {
+      const { heard } = linkOf(machine)
+      return heard === "read" || (heard === "down" && held.has(machine))
+    },
     keepOnly,
     caughtUp,
     readAfter,

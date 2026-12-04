@@ -210,11 +210,15 @@ export const linksSettling = (data: Data, now: number, links: readonly MachineLi
     return row.kind === "linked" && row.stage.kind !== "connected"
   })
 
-const pressOf = (row: PlaceRow): PlacePress => {
-  if (row.kind === "here") return { kind: "start", machine: row.machine, words: "Start Home here" }
+const startWords = (row: Exclude<PlaceRow, { readonly kind: "host" }>): string => (row.kind === "here" ? "Start Home here" : `Start Home on ${row.machine}`)
+
+const waitWords = (row: Exclude<PlaceRow, { readonly kind: "host" }>, newHome: NewHome): string =>
+  newHome.kind === "waiting" && newHome.machines.length > 0 ? `Waiting for ${newHome.machines.map(placeWordsOf).join(", ")} to say whether it holds Home` : startWords(row)
+
+const pressOf = (row: PlaceRow, newHome: NewHome): PlacePress => {
   if (row.kind === "host") return { kind: "connect", host: row.machine, words: `Connect to ${row.machine}` }
-  const words = `Start Home on ${row.machine}`
-  return row.stage.kind === "connected" ? { kind: "start", machine: row.machine, words } : { kind: "wait", machine: row.machine, words }
+  const ready = newHome.kind === "offered" && (row.kind === "here" || row.stage.kind === "connected")
+  return ready ? { kind: "start", machine: row.machine, words: startWords(row) } : { kind: "wait", machine: row.machine, words: waitWords(row, newHome) }
 }
 
 const hostsNotesOf = (hosts: HostsRead): readonly string[] => {
@@ -228,7 +232,7 @@ const placeOf = (data: Data, now: number, reads: SetUpReads): SetUp => {
   const offered = hostOffersOf(reads.hosts, known).filter((offer) => offer.taken === null)
   const rows: readonly PlaceRow[] = [...data.machines.map((one) => rowOf(one, reads.links, now)), ...offered.map((offer): PlaceRow => ({ kind: "host", machine: offer.host, label: offer.host }))]
   const chosen = rows.find((row) => row.machine === reads.chosen) ?? rows[0]!
-  return { kind: "place", question: PLACE_QUESTION, rows, chosen: chosen.machine, press: pressOf(chosen), hostsNotes: hostsNotesOf(reads.hosts) }
+  return { kind: "place", question: PLACE_QUESTION, rows, chosen: chosen.machine, press: pressOf(chosen, newHomeOf(data)), hostsNotes: hostsNotesOf(reads.hosts) }
 }
 
 const listOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : [])

@@ -29,7 +29,7 @@ import { worktrees, type Worktrees } from "../worktrees/index"
 import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { CallName, ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
@@ -508,7 +508,7 @@ describe("the roster", () => {
     const told: RosterEntry[] = [{ id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}]
     const far = await rootless(fakeWorld(FAKE_START), { ...OPEN, elsewhere: told })
     const there = await far.roster.startHome("local", PERSON)
-    expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", "Home already runs on devbox. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines."], [], "devbox"])
+    expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", homeRunsThereWords("devbox")], [], "devbox"])
     await b.stop()
     await far.stop()
   })

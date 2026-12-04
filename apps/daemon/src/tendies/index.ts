@@ -3,6 +3,7 @@ import {
   type Above,
   type AboveAt,
   closest,
+  DIALING_MACHINE,
   placeWordsOf,
   type Reading,
   boardShownOf,
@@ -535,9 +536,11 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
 
 const NEW_HOME_OFFERED: NewHome = { kind: "offered" }
 
-const homeWaitsWords = (machines: readonly string[]): string => `no answer yet from ${machines.map(placeWordsOf).join(", ")} on whether it holds Home`
+const homeWaitsWords = (machines: readonly string[]): string => `no answer yet from ${machines.map(placeWordsOf).join(", ")} on whether it holds Home: wait for it, bring it back if it is out of reach, or unlink it in Settings, under Machines`
 
-export const homeRunsWords =(machine: string): string => `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
+export const homeRunsWords = (machine: string): string => `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
+
+export const homeRunsThereWords = (machine: string): string => `${homeRunsWords(machine)} If ${placeWordsOf(machine)} is out of reach, bring it back, or unlink it there.`
 
 export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
 
@@ -1038,7 +1041,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const homeBlocked = (): Answer | null => {
     const now = newHome()
-    if (now.kind === "runs") return refused("invalid", homeRunsWords(now.machine))
+    if (now.kind === "runs") return refused("invalid", machine === DIALING_MACHINE && now.machine !== machine ? homeRunsThereWords(now.machine) : homeRunsWords(now.machine))
     return now.kind === "waiting" ? refused("invalid", homeWaitsWords(now.machines)) : null
   }
 

@@ -5514,7 +5514,7 @@ export default defineToolkit({
     const nowhere = await rpc(pair.home, "tendies.startHome", pair.home.app, { machine: "elsewhere" })
     await pair.stop()
     expect([data.tendies.map((one) => [one.id, one.parent, one.machine]), kept]).toEqual([[[root, null, "devbox"]], [false, true]])
-    expect(again.map((one) => [kindOfBody(one.body), whyOfBody(one.body)])).toEqual(asked.map(() => ["refused invalid", ONE_ROOT]))
+    expect(again.map((one) => [kindOfBody(one.body), whyOfBody(one.body).startsWith(ONE_ROOT)])).toEqual(asked.map(() => ["refused invalid", true]))
     expect(kindOfBody(nowhere.body)).toBe("refused invalid")
     expect(pair.reports).toEqual([])
   })

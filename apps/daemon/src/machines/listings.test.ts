@@ -472,6 +472,17 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
+  test("a machine already connected when it is followed answers for Home only by a read over that link, not by the listing kept", async () => {
+    const b = await bench()
+    await b.listings.placed(devbox, { line: tendy("t-a"), settings: [] })
+    b.far.serving = false
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const answered = b.listings.homeAnswered(devbox)
+    b.life.abort()
+    expect([b.link.state().kind, answered]).toEqual(["connected", false])
+  })
+
   test("a read that fails is tried again every five seconds until one answers", async () => {
     const b = await bench()
     b.far.serving = false
