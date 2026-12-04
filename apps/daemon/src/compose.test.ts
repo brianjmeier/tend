@@ -12959,8 +12959,9 @@ echo "OAuth error: Invalid code $code"
 exec sleep 30`)
 
 const OFFERS_NO_PAGE = `#!/bin/sh
-sleep 1
+sleep 0.2
 printf 'Choose a sign-in method:\\n1. A subscription account\\n'
+: > "$CLAUDE_CONFIG_DIR/printed"
 exec sleep 30
 `
 
@@ -13109,8 +13110,10 @@ describe("an account signs in from Settings, through the program's own sign-in, 
   })
 
   test("a program that offers no page within thirty seconds is refused with what it printed", async () => {
-    const { pair } = await signInPair(OFFERS_NO_PAGE)
-    const refused = await leaping(pair.clock, signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } }))
+    const { pair, people } = await signInPair(OFFERS_NO_PAGE)
+    const beginning = signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })
+    await until(() => stat(`${people}/home/.claude/printed`).then(() => true, () => false), (printed) => printed)
+    const refused = await leaping(pair.clock, beginning)
     await pair.stop()
     expect(readWhy(refused)).toBe("No sign-in page was offered within 30 seconds. It printed: Choose a sign-in method: · 1. A subscription account")
   })
