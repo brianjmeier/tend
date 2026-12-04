@@ -86,8 +86,6 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return [...new Set([...own, ...home, ...(options.asks()?.keysOf(tendy) ?? [])])]
   }
 
-  const walked = <T,>(folder: string, at: string, each: (path: string, at: string) => Promise<T>): Promise<readonly T[]> => walkedIn(files, folder, at, each)
-
   const conversationOf = (tendy: TendyId): string => `${conversations}/${tendy}`
 
   const partsOf = (keys: readonly string[]): readonly SentPart[] => {
@@ -110,7 +108,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const held = heldNow()
     if (held === null || !sameStamp(held.at, at)) return null
     const folder = conversationOf(held.tendy)
-    const sent = await walked(folder, folder, async (path, at): Promise<SentFile> => ({ path, bytes: Buffer.from(await files.read(at)).toString("base64") }))
+    const sent = await walkedIn(files, folder, folder, async (path, at): Promise<SentFile> => ({ path, bytes: Buffer.from(await files.read(at)).toString("base64") }))
     return { record: held.record, from: machine, at, parts: partsOf(held.keys), files: sent, secrets: options.secrets() }
   }
 
@@ -140,7 +138,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     if (held === null || here === undefined || !actsHome(here)) return
     const gardens = options.entries().flatMap((one): readonly CopiedGarden[] => (one.parent === held.tendy ? [{ id: one.id, name: one.name, role: one.role, machine: one.machine }] : []))
     const folder = conversationOf(held.tendy)
-    const stamps = await walked(folder, folder, async (path, at) => [path, await files.stamp(at)])
+    const stamps = await walkedIn(files, folder, folder, async (path, at) => [path, await files.stamp(at)])
     const revision = Bun.hash(JSON.stringify([held.record, partsOf(keysOf(held.tendy)), gardens, stamps])).toString(36)
     const due = peers.filter((peer) => acked.get(peer) !== revision)
     const home = due.length === 0 ? null : await payloadOf(held.at)
