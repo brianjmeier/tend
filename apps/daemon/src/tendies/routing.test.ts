@@ -822,8 +822,36 @@ describe("a person's pick of a marked account is tried", () => {
   })
 })
 
-describe("a Tendy standing on an account marked signed out", () => {
+describe("a Tendy standing on an account routing would not try", () => {
   const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
+
+  test("words to an account already marked spent are not sent there: the Tendy moves, and each is sent once where it lands", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark(accountOf(ONE), spent)
+    b.program.play([{ kind: "say", text: "carried on" }])
+    b.program.play([{ kind: "say", text: "tests pass" }])
+    await b.say("continue")
+    await b.say("and the tests")
+    const rows = await b.rows()
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), b.ran.live(TENDY)?.plan.route]).toEqual([[ONE, TWO], ["continue", "and the tests"], TWO])
+    expect(rows.filter((row) => row.kind === "agent").map((row) => (row.kind === "agent" ? row.words : ""))).toEqual(["carried on", "tests pass"])
+    await b.stop()
+  })
+
+  test("with every account spent the words wait, unsent, and go out once on its own account when its reset passes", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark(accountOf(ONE), spent)
+    await b.choices.mark(accountOf(TWO), { ...spent, resets: stampOf(FAKE_START + 2 * HOUR_MS) })
+    b.program.play([{ kind: "say", text: "after the reset" }])
+    await b.say("continue")
+    const waiting = [b.program.deliveries().length, b.held()]
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    const rows = await b.rows()
+    expect(waiting).toEqual([0, { kind: "at", at: stampOf(FAKE_START + HOUR_MS) }])
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), b.held(), rows.at(-1)]).toEqual([[ONE], ["continue"], null, { kind: "agent", words: "after the reset", ended: { kind: "whole" } }])
+    await b.stop()
+  })
 
   test("never sends the person's words to that account's program: it moves along its map and they are answered on the next account", async () => {
     const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
