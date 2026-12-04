@@ -1,12 +1,12 @@
 import { machineFaultWords, type Answer, type MachineFault, type MachineReason } from "../../../../packages/protocol/src/index"
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
-import { LEFT } from "../../../helper/src/start"
+import { IF_FREE, LEFT } from "../../../helper/src/start"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { shellWord, type Clock, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
 import { PING_WAIT_MS, type Link, type LinkCredential, type LinkState } from "../link/index"
 import type { Report } from "../scope/task"
-import type { Parking } from "./stop"
+import { stateOfDaemon, type Parking } from "./stop"
 
 export type FarCommand = { readonly helper: readonly string[]; readonly daemon: readonly string[]; readonly log: string }
 
@@ -24,12 +24,9 @@ export type Started = Answer | { readonly kind: "left" }
 
 export const SILENT_MS = 5 * 60_000
 
-export const IF_FREE_FLAG = "--if-free"
-
-const TAKES_FLAGS: Record<Takes, readonly string[]> = { over: [], "if-free": [IF_FREE_FLAG] }
-
-export const startScript = (machine: MachineId, far: FarCommand, credential: LinkCredential, takes: Takes): Uint8Array => {
-  const job = [...far.helper, "start", "--log", far.log, "--", ...far.daemon, MACHINE_FLAG, machine, CREDENTIAL_FLAG, ...TAKES_FLAGS[takes]].map(shellWord).join(" ")
+export const startScript = (machine: MachineId, far: FarCommand, credential: LinkCredential, ifFreeOf: string | null): Uint8Array => {
+  const free = ifFreeOf === null ? [] : [IF_FREE, ifFreeOf]
+  const job = [...far.helper, "start", "--log", far.log, ...free, "--", ...far.daemon, MACHINE_FLAG, machine, CREDENTIAL_FLAG].map(shellWord).join(" ")
   return new TextEncoder().encode(`exec ${job} <<'TEND'\n${credential.line()}\nTEND\n`)
 }
 
@@ -40,8 +37,11 @@ const reasonOf = (fault: LinkFault): MachineReason => {
 }
 
 export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, credential: LinkCredential, takes: Takes, clock: Clock, signal: AbortSignal): Promise<Started> => {
+  const state = stateOfDaemon(far.daemon)
+  if (takes === "if-free" && state.kind === "refused") return refused("invalid", state.why)
+  const ifFreeOf = takes === "if-free" && state.kind === "read" ? state.state : null
   const began = clock.now()
-  const ran = await pipe.run(machine, startScript(machine, far, credential, takes), signal).catch((error: unknown) => {
+  const ran = await pipe.run(machine, startScript(machine, far, credential, ifFreeOf), signal).catch((error: unknown) => {
     if (signal.aborted) return null
     throw error
   })

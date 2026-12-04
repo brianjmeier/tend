@@ -48,19 +48,19 @@ const answering: Served = {
 describe("the script that starts a machine's daemon", () => {
   test("it runs the helper's start job with the daemon's command, telling the daemon its machine, and hands the credential only on the job's input", () => {
     const credential = mintLinkCredential({ random: seededRandom(1n) })
-    const script = decoder.decode(startScript(devbox, FAR, credential, "over"))
+    const script = decoder.decode(startScript(devbox, FAR, credential, null))
     const lines = script.split("\n")
     expect(lines[0]).toBe("exec '/opt/bun' '/tend/apps/helper/src/main.ts' 'start' '--log' '/home/far/.tend/daemon.log' '--' '/opt/bun' '/tend/apps/daemon/src/main.ts' '--under' '/home/far/.tend' '--machine' 'devbox' '--link-credential-on-input' <<'TEND'")
     expect(lines.slice(1)).toEqual([credential.line(), "TEND", ""])
   })
 
-  test("a start that takes the folder only if no daemon holds it tells the daemon so", () => {
+  test("a start that takes the folder only if no daemon holds it tells the helper which state folder to look at", () => {
     const credential = mintLinkCredential({ random: seededRandom(1n) })
-    const [first] = decoder.decode(startScript(devbox, FAR, credential, "if-free")).split("\n")
-    expect(first).toBe("exec '/opt/bun' '/tend/apps/helper/src/main.ts' 'start' '--log' '/home/far/.tend/daemon.log' '--' '/opt/bun' '/tend/apps/daemon/src/main.ts' '--under' '/home/far/.tend' '--machine' 'devbox' '--link-credential-on-input' '--if-free' <<'TEND'")
+    const [first] = decoder.decode(startScript(devbox, FAR, credential, "/home/far/.tend/state")).split("\n")
+    expect(first).toBe("exec '/opt/bun' '/tend/apps/helper/src/main.ts' 'start' '--log' '/home/far/.tend/daemon.log' '--if-free' '/home/far/.tend/state' '--' '/opt/bun' '/tend/apps/daemon/src/main.ts' '--under' '/home/far/.tend' '--machine' 'devbox' '--link-credential-on-input' <<'TEND'")
   })
 
-  test("a start whose daemon found the folder held and left it answers that it was left", async () => {
+  test("a start whose helper found the folder held answers that it was left", async () => {
     const pipe = fakePipe()
     pipe.shell(devbox, () => ({ exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("left\n"), stderr: new Uint8Array() }))
     expect(await startFar(pipe, devbox, FAR, mintLinkCredential({ random: seededRandom(1n) }), "if-free", manualClock(FAKE_START), new AbortController().signal)).toEqual({ kind: "left" })
@@ -76,7 +76,7 @@ describe("the script that starts a machine's daemon", () => {
       return ran(0, "")
     })
     expect(await startFar(pipe, devbox, FAR, credential, "over", clock, new AbortController().signal)).toEqual(done("started", "devbox"))
-    expect(heard).toEqual([decoder.decode(startScript(devbox, FAR, credential, "over"))])
+    expect(heard).toEqual([decoder.decode(startScript(devbox, FAR, credential, null))])
 
     pipe.shell(devbox, () => ran(1, "the daemon did not start: the far ends socket is taken\n"))
     expect(await startFar(pipe, devbox, FAR, credential, "over", clock, new AbortController().signal)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "devbox refused the start: the daemon did not start: the far ends socket is taken" } })

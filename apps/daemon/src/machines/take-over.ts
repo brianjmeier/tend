@@ -1,6 +1,6 @@
 import { sleep, type Clock } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
-import { holderOf, holderWords, type Holder } from "../state/holder"
+import { holderOf, type Holder } from "../state/holder"
 import type { Opened } from "../state/index"
 import type { ThisMachine } from "./here"
 
@@ -38,13 +38,7 @@ export const takeOver = async <Taken extends { readonly kind: string }>(open: ()
 
 const letGoWords = (ms: number): string => (ms < 1_000 ? "let go at once" : `let go ${Math.round(ms / 1_000)} s after it was asked to stop`)
 
-const leftHeld = async (open: () => Promise<Opened>, log: (entry: Entry) => void): Promise<Opened> => {
-  const opened = await open()
-  if (opened.kind === "held") log({ kind: "start", reason: "left running", subject: "the folder", words: `a start found the folder held by ${holderWords(opened.holder)}, and left it running` })
-  return opened
-}
-
 export const openHere = (here: ThisMachine, open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened | TakenOver> => {
   if (here.kind === "dialing") return open()
-  return here.takes === "over" ? takeOver(open, here.askToStop, log, clock) : leftHeld(open, log)
+  return takeOver(open, here.askToStop, log, clock)
 }

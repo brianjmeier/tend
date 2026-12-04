@@ -7,11 +7,11 @@ import { holderLine } from "../../daemon/src/state/holder"
 import { hook } from "./hook"
 import { handOver } from "./lane"
 import { relay } from "./relay"
-import { startApart } from "./start"
+import { IF_FREE, startApart } from "./start"
 import { stopHere, type Signals, type StopHow } from "./stop"
 
 const TOKEN = "TEND_TENDY_TOKEN"
-const USAGE = `usage: tend-daemon helper mcp --socket <path> | tend-daemon helper hook --socket <path> --kind <kind> | tend-daemon helper lane --socket <path> <${LANES.join("|")}> | tend-daemon helper start --log <path> -- <daemon command…> | tend-daemon helper stop --state <folder> (--ask | --kill <pid>)`
+const USAGE = `usage: tend-daemon helper mcp --socket <path> | tend-daemon helper hook --socket <path> --kind <kind> | tend-daemon helper lane --socket <path> <${LANES.join("|")}> | tend-daemon helper start --log <path> [--if-free <state folder>] -- <daemon command…> | tend-daemon helper stop --state <folder> (--ask | --kill <pid>)`
 
 const signalled = (pid: number, signal: NodeJS.Signals): void => {
   try {
@@ -72,9 +72,12 @@ export const runHelper = async (args: readonly string[]): Promise<void> => {
     else refuse(`the daemon does not answer on ${socket}: ${dialed.why}`)
     process.exit(0)
   } else if (job === "start") {
-    const [flag, log, apart, ...daemon] = rest
-    if (flag !== "--log" || log === undefined || apart !== "--" || daemon.length === 0) refuse(USAGE)
-    const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream(), null)
+    const [flag, log, ...more] = rest
+    const state = more[0] === IF_FREE ? more[1] : null
+    const [apart, ...daemon] = state === null ? more : more.slice(2)
+    if (flag !== "--log" || log === undefined || state === undefined || apart !== "--" || daemon.length === 0) refuse(USAGE)
+    const ifFree = typeof state !== "string" ? null : { state, holder: holderLine({ pid: process.pid, words: `the tend helper's start with pid ${process.pid}` }) }
+    const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream(), ifFree)
     await written(process.stdout, said.stdout)
     await written(process.stderr, said.stderr)
     process.exit(said.code)

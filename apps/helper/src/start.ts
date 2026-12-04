@@ -1,10 +1,11 @@
 import { within, type Exit, type SpawnFault, type World } from "../../../packages/world/src/index"
+import { lockPath } from "../../daemon/src/state/disk"
 
 export const LISTENING = "tend-listening"
 
-export const LEFT_RUNNING = "tend-left-running"
-
 export const LEFT = "left"
+
+export const IF_FREE = "--if-free"
 
 export const LISTEN_WAIT_MS = 30_000
 
@@ -57,9 +58,19 @@ type Heard = { readonly kind: "line"; readonly line: string } | { readonly kind:
 
 export type IfFree = { readonly state: string; readonly holder: string }
 
-export const startApart = async (world: Pick<World, "processes" | "clock" | "env" | "files">, log: string, daemon: readonly string[], input: ReadableStream<Uint8Array>, _ifFree: IfFree | null): Promise<Said> => {
+const held = async (files: World["files"], { state, holder }: IfFree): Promise<boolean> => {
+  const lock = lockPath(state)
+  if ((await files.kind(lock)).kind === "missing") return false
+  const taken = await files.lock(lock, holder)
+  if (taken.kind === "held") return true
+  await taken.lock.release()
+  return false
+}
+
+export const startApart = async (world: Pick<World, "processes" | "clock" | "env" | "files">, log: string, daemon: readonly string[], input: ReadableStream<Uint8Array>, ifFree: IfFree | null): Promise<Said> => {
   const credential = await firstLine(input)
   if (credential === null || credential === "") return refused(2, "the start job reads the link's credential as the first line of its input, and found none")
+  if (ifFree !== null && (await held(world.files, ifFree))) return { code: 0, stdout: `${LEFT}\n`, stderr: "" }
   const started = await world.processes.pipe({
     program: "/bin/sh",
     args: ["-c", APART, "tend-start", log, ...daemon],
@@ -73,7 +84,6 @@ export const startApart = async (world: Pick<World, "processes" | "clock" | "env
   await piped.input.close()
   const heard = await within<Heard>(world.clock, LISTEN_WAIT_MS, firstLine(piped.output).then((line) => (line === null ? { kind: "ended" } : { kind: "line", line })), () => ({ kind: "late" }))
   if (heard.kind === "line" && heard.line === LISTENING) return { code: 0, stdout: "started\n", stderr: "" }
-  if (heard.kind === "line" && heard.line === LEFT_RUNNING) return { code: 0, stdout: `${LEFT}\n`, stderr: "" }
   if (heard.kind === "ended") return refused(1, `the daemon ended ${exitWords(await piped.group.wait())} before it said it listens; its errors are in ${log}`)
   await piped.group.kill()
   if (heard.kind === "late") return refused(1, `the daemon it started did not say it listens within ${LISTEN_WAIT_MS / 1000} s, so that one was stopped`)

@@ -1,6 +1,6 @@
 import { resolve } from "node:path"
 
-import { LEFT_RUNNING, LISTENING } from "../../helper/src/start"
+import { LISTENING } from "../../helper/src/start"
 import { ADAPTERS } from "../../../packages/programs/src/adapters"
 import { lines } from "../../../packages/programs/src/lines"
 import { placeWordsOf, type BuildId } from "../../../packages/protocol/src/index"
@@ -21,7 +21,7 @@ import { machineOf, type ThisMachine } from "./machines/here"
 import { OWN_FLAG } from "./machines/own"
 import { readShips, SHIPS_FLAG } from "./machines/placer"
 import { MANIFEST } from "../../pack/src/index"
-import { CREDENTIAL_FLAG, IF_FREE_FLAG, MACHINE_FLAG, type Takes } from "./machines/start"
+import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start"
 import { realBuild } from "./loader/real"
 import { pointsAt, type HeldSdk } from "./loader/sdk"
 import { fileSecretStore } from "./settings/real"
@@ -33,26 +33,24 @@ import { WORKTREES_FLAG } from "./worktrees/index"
 const VALUED = ["--under", WORKTREES_FLAG, "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG, SHIPS_FLAG, OWN_FLAG]
 
 const usageOf = (itself: Itself): string => {
-  const told = `--under <folder> [${WORKTREES_FLAG} <folder>] --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG} [${IF_FREE_FLAG}] [${OWN_FLAG} <folder>]]`
+  const told = `--under <folder> [${WORKTREES_FLAG} <folder>] --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG} [${OWN_FLAG} <folder>]]`
   return itself.kind === "source" ? `usage: bun apps/daemon/src/tend-daemon.ts ${told}` : `usage: tend-daemon ${told}`
 }
 
 type Told = { readonly kind: "far"; readonly file: string } | { readonly kind: "ships"; readonly folder: string } | { readonly kind: "not-told" }
 
-type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId; readonly own: string | null; readonly takes: Takes }
+type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId; readonly own: string | null }
 
 type Flags = { readonly under: string; readonly worktrees: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
-export const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
+const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const USAGE = usageOf(itself)
   const read = new Map<string, string>()
   let handed = false
-  let takes: Takes = "over"
   let at = 0
   while (at < args.length) {
     const flag = args[at]!
     if (flag === CREDENTIAL_FLAG) handed = true
-    else if (flag === IF_FREE_FLAG) takes = "if-free"
     else if (VALUED.includes(flag)) read.set(flag, args[at + 1] ?? "")
     else return `unknown flag ${flag}; ${USAGE}`
     at += VALUED.includes(flag) ? 2 : 1
@@ -63,7 +61,6 @@ export const flagsOf = (args: readonly string[], itself: Itself): Flags | string
   if ((named === null) !== !handed) return `${MACHINE_FLAG} and ${CREDENTIAL_FLAG} are given together or not at all; ${USAGE}`
   if (named !== null && read.has(FAR_FLAG)) return `${FAR_FLAG} is told to the daemon on the machine you sit at alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
   if (named !== null && read.has(SHIPS_FLAG)) return `${SHIPS_FLAG} is told to the daemon on the machine you sit at alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
-  if (named === null && takes === "if-free") return `${IF_FREE_FLAG} is told to a daemon started with ${MACHINE_FLAG} alone; ${USAGE}`
   if (named === null && read.has(OWN_FLAG)) return `${OWN_FLAG} is told to a daemon started with ${MACHINE_FLAG} alone, by the machine you sit at, which reads your folder from its setting code.own; ${USAGE}`
   if (read.has(SHIPS_FLAG) && read.has(FAR_FLAG)) return `${SHIPS_FLAG} and ${FAR_FLAG} are two ways to say how a linked machine runs Tend: give one; ${USAGE}`
   const build = buildOf(itself, read.get(BUILD_FLAG) ?? null)
@@ -80,7 +77,7 @@ export const flagsOf = (args: readonly string[], itself: Itself): Flags | string
   const machine = parseMachineId(named)
   if (typeof machine !== "string") return `${MACHINE_FLAG} ${named} is not a machine's name: letters, digits, dots and dashes, at most 64`
   const own = read.get(OWN_FLAG) ?? ""
-  return { ...flags, here: { kind: "linked", machine, own: own === "" ? null : resolve(own), takes } }
+  return { ...flags, here: { kind: "linked", machine, own: own === "" ? null : resolve(own) } }
 }
 
 const heldSdkOf = (itself: Itself, code: string): HeldSdk =>
@@ -161,7 +158,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
           report(`the daemon with pid ${pid} that holds this folder could not be asked to stop`, error)
         }
       }
-      return { kind: "linked", machine: here.machine, credential, askToStop, own: here.own, takes: here.takes }
+      return { kind: "linked", machine: here.machine, credential, askToStop, own: here.own }
     }
     const { told } = here
     if (told.kind === "not-told") return { kind: "dialing", far: { kind: "not-told" } }
@@ -222,11 +219,6 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
   if (composed.kind === "refused") {
     report("the daemon did not start", new Error(composed.why))
     await stop("failed")
-    return
-  }
-  if (composed.kind === "left") {
-    process.stdout.write(`${LEFT_RUNNING}\n`)
-    await stop("asked")
     return
   }
   void composed.swapped

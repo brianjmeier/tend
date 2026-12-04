@@ -139,7 +139,6 @@ export const NO_MODEL_SETTINGS: ModelSettings = { fenceOf: () => ANYTHING, crede
 export type Composed =
   | { readonly kind: "running"; readonly socket: string; readonly credential: string; readonly swapped: Promise<void> }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "left" }
 
 const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer")
 
@@ -249,7 +248,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const state = `${under}/state`
   await steps.next("the state document")
   const opened = await openHere(here, () => openBuildWriter(world, state, holderLine(holder), buildId), diagnostics.log, world.clock)
-  if (opened.kind === "held" && here.kind === "linked") return { kind: "left" }
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }

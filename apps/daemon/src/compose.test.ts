@@ -206,7 +206,6 @@ const programmed = async (daemon: Pick<Daemon, "socket" | "app">, ladders: Json 
 
 const running = (composed: Composed): Extract<Composed, { readonly kind: "running" }> => {
   if (composed.kind === "refused") throw new Error(composed.why)
-  if (composed.kind === "left") throw new Error("the folder was held by another daemon, which was left running")
   return composed
 }
 
@@ -2750,9 +2749,8 @@ const daemonOf = async (made: Made, under: string): Promise<Daemon> => {
 
 const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => linkedOn(DEVBOX, credential, askToStop)
 
-const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: null, takes: "over" })
+const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: null })
 
-const lookingAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine: DEVBOX, credential, askToStop, own: null, takes: "if-free" })
 
 const socketPipe = (socket: string, sockets: Sockets): Pipe => ({
   hand: async () => ({ kind: "unreachable" }),
@@ -2892,18 +2890,6 @@ describe("the composed daemon and the machines Home links", () => {
     await home.runtime.dispose()
     expect(home.composed).toEqual({ kind: "refused", why: `${under}/state is held by the compose test: another daemon runs on this folder` })
     expect([after.composed.kind, asked]).toEqual(["running", [1]])
-  })
-
-  test("a daemon started only if no daemon holds its folder finds a live one there, asks it nothing, says it left it running, and ends without serving", async () => {
-    const under = await scratch()
-    const before = await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, [])
-    running(before.composed)
-    const asked: number[] = []
-    const look = await composedAs(lookingAs(mintLinkCredential(realWorld()), (pid) => { asked.push(pid) }), under, [])
-    await look.runtime.dispose()
-    const stillServes = await send({ socket: running(before.composed).socket }, "GET", "/v1/health", null, null)
-    await before.runtime.dispose()
-    expect([look.composed, asked, look.said().filter((words) => words.startsWith("a start found")), stillServes.status]).toEqual([{ kind: "left" }, [], ["a start found the folder held by the compose test, and left it running"], 200])
   })
 })
 
@@ -3087,7 +3073,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       if (handed !== null && said !== handedLast) {
         handedLast = said
         await farDaemon?.stop()
-        farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn, takes: "over" }, farUnder, reports, clock), farUnder)
+        farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn }, farUnder, reports, clock), farUnder)
       }
       return { kind: "ran", output: DONE_OUTPUT }
     }),
@@ -3177,7 +3163,7 @@ const linkedPairWith = async (code: string, build: (under: string) => Build, rep
       const handed = handedLinkCredential(handedLast ?? "")
       if (handed === null) throw new Error("devbox was never handed a credential")
       await farDaemon?.stop()
-      farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn, takes: "over" }, farUnder, reports, clock), farUnder)
+      farDaemon = await daemonOf(await composedWith(code, build, repoOf, { kind: "linked", machine: DEVBOX, credential: handed, askToStop: () => {}, own: farOwn }, farUnder, reports, clock), farUnder)
       return farDaemon
     },
   }
@@ -5488,7 +5474,7 @@ export default defineToolkit({
     await writeFile(`${yours}/handed`, `Hx7Qa2Lm9P\n${"a".repeat(64)}\n/named at home\n`)
     await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
     const seenOn = async (own: string | null) => {
-      const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own, takes: "over" }, under, []), under)
+      const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
       const listed = listedOf((await rpc(daemon, "settings.listHere", daemon.app, {})).body).map(([id]) => id)
       const words = await rpc(daemon, "roles.words", daemon.app, { role: "lighter" })

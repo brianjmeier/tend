@@ -42,7 +42,7 @@ const told = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "dialing"
 
 const untold = (): ThisMachine => ({ kind: "dialing", far: { kind: "not-told" } })
 
-const linked = (): ThisMachine => ({ kind: "linked", machine: devbox, credential: mintLinkCredential({ random: seededRandom(4n) }), askToStop: () => {}, own: null, takes: "over" })
+const linked = (): ThisMachine => ({ kind: "linked", machine: devbox, credential: mintLinkCredential({ random: seededRandom(4n) }), askToStop: () => {}, own: null })
 
 describe("which machine a daemon is", () => {
   test("Home is the protocol's Home machine, and a linked daemon is the machine it was named", () => {

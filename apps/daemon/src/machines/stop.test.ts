@@ -62,7 +62,7 @@ describe("Home stops a linked machine's daemon through the helper there, not thr
 
   test("the state folder is read from the --under the far daemon is started with", () => {
     expect(stateOfDaemon(["/opt/tend", "--under", "/far/tend", "--code", "/far/code"])).toEqual({ kind: "read", state: "/far/tend/state" })
-    expect(stateOfDaemon(["/opt/tend", "--code", "/far/code"])).toEqual({ kind: "refused", why: "the command that starts the linked machine's daemon names no --under folder, so Home cannot tell which state to stop" })
+    expect(stateOfDaemon(["/opt/tend", "--code", "/far/code"]).kind).toBe("refused")
   })
 })
 

@@ -1,12 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { fakeWorld, FAKE_START, seededRandom, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { MachineId } from "../../../../packages/world/src/index"
-import { mintLinkCredential } from "../link/index"
+import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
 import { daemonHolder, holderLine } from "../state/holder"
 import { openWriter, type Opened, type Writer } from "../state/index"
-import type { ThisMachine } from "./here"
-import { openHere, TAKE_OVER_MS, takeOver, type TakenOver } from "./take-over"
+import { TAKE_OVER_MS, takeOver, type TakenOver } from "./take-over"
 
 const STATE = "/far/state"
 
@@ -41,8 +38,6 @@ const passing = async (fake: FakeWorld, ms: number, over: Promise<TakenOver>): P
   if (answer === null) throw new Error("the take-over did not answer")
   return answer
 }
-
-const linkedOnShed = (takes: "over" | "if-free", asked: number[]): ThisMachine => ({ kind: "linked", machine: "shed" as MachineId, credential: mintLinkCredential({ random: seededRandom(2n) }), askToStop: (pid) => { asked.push(pid) }, own: null, takes })
 
 describe("a daemon handed a credential takes its folder over from the one running there", () => {
   test("the holder named in the lock is asked to stop once, the folder opens as soon as it lets go, and the log says whom it took over from", async () => {
@@ -81,24 +76,5 @@ describe("a daemon handed a credential takes its folder over from the one runnin
     const logged: string[] = []
     const taken = await taking(fake, asked, logged, () => {})
     expect([taken.kind, asked, logged]).toEqual(["opened", [], []])
-  })
-})
-
-describe("a daemon started only if no daemon holds its folder", () => {
-  test("a folder held by a live daemon is left to it: no one is asked to stop, and the log says the start left it running", async () => {
-    const fake = fakeWorld(FAKE_START)
-    await held(fake)
-    const asked: number[] = []
-    const logged: string[] = []
-    const opened = await openHere(linkedOnShed("if-free", asked), opening(fake), (entry) => logged.push(entry.words), fake.clock)
-    expect([opened.kind, asked, logged]).toEqual(["held", [], ["a start found the folder held by the tend daemon with pid 7, and left it running"]])
-  })
-
-  test("a folder no one holds is opened at once and nothing is written", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const asked: number[] = []
-    const logged: string[] = []
-    const opened = await openHere(linkedOnShed("if-free", asked), opening(fake), (entry) => logged.push(entry.words), fake.clock)
-    expect([opened.kind, asked, logged]).toEqual(["opened", [], []])
   })
 })

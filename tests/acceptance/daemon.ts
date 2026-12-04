@@ -121,10 +121,6 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     await runtime.dispose()
     throw new Error(`the daemon on ${fakes.machine} did not start: ${composed.why}`)
   }
-  if (composed.kind === "left") {
-    await runtime.dispose()
-    throw new Error(`the daemon on ${fakes.machine} found its folder held and left it running`)
-  }
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
 
   const credentialOf = (as: Hand): string => {
@@ -216,7 +212,7 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
   const marks = new Map<string, string>()
   let unpacking: Promise<void> = Promise.resolve()
   const startOn = (credential: LinkCredential, own: string | null): Promise<Composed> =>
-    unpacking.then(() => composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {}, own, takes: "over" })).then((composed) => {
+    unpacking.then(() => composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {}, own })).then((composed) => {
       void bridged(fakes.pipe.serve(fakes.machine), world.sockets, installUnder(composed.under).linkSocket, life.signal)
       return composed
     })

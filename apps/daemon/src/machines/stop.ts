@@ -20,7 +20,7 @@ const UNDER = "--under"
 export const stateOfDaemon = (daemon: readonly string[]): { readonly kind: "read"; readonly state: string } | { readonly kind: "refused"; readonly why: string } => {
   const at = daemon.indexOf(UNDER)
   const under = at < 0 ? undefined : daemon[at + 1]
-  return under === undefined ? { kind: "refused", why: `the command that starts the linked machine's daemon names no ${UNDER} folder, so Home cannot tell which state to stop` } : { kind: "read", state: `${under}/state` }
+  return under === undefined ? { kind: "refused", why: `the command that starts the linked machine's daemon names no ${UNDER} folder` } : { kind: "read", state: `${under}/state` }
 }
 
 const howWords = (how: StopHow): readonly string[] => (how.kind === "ask" ? ["--ask"] : ["--kill", String(how.pid)])

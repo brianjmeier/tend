@@ -12,7 +12,7 @@ import { hearing, linking, toldReach, type Reached } from "./linking"
 import type { Listings } from "./listings"
 import type { Own } from "./own"
 import { placer, SHIPS_FLAG, type Ships } from "./placer"
-import type { FarCommand, Takes } from "./start"
+import type { FarCommand } from "./start"
 
 const DIALING = DIALING_MACHINE as MachineId
 
@@ -23,7 +23,7 @@ export type Told =
 
 export type ThisMachine =
   | { readonly kind: "dialing"; readonly far: Told }
-  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void; readonly own: string | null; readonly takes: Takes }
+  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void; readonly own: string | null }
 
 export const machineOf = (here: ThisMachine): MachineId => (here.kind === "dialing" ? DIALING : here.machine)
 
