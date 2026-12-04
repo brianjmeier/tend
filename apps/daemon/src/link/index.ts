@@ -1,5 +1,5 @@
 import { hand, type Hand } from "../../../../packages/protocol/src/answer"
-import { decodeWith, json, struct, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
+import { decodedOr, decodeWith, json, struct, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
 import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe, SignInCure } from "../../../../packages/pipe/src/index"
 import { sleep, stampOf, thrownWords, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -154,13 +154,11 @@ const lines = (): Lines => {
 
 const parsed = <T>(decoder: Decoder<T>, line: string): T | null => {
   try {
-    const read = decodeWith(decoder, JSON.parse(line))
-    return read.kind === "decoded" ? read.value : null
+    return decodedOr(decoder, JSON.parse(line), null)
   } catch {
     return null
   }
 }
-
 
 const redialAfter = (tries: number): number => REDIAL_MS[Math.min(tries, REDIAL_MS.length - 1)] ?? 30_000
 
