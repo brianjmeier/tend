@@ -372,6 +372,16 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
     expect(daemon.pins[0]).toEqual({ kind: "route", route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("medium") } })
   })
 
+  test("while the Tendy follows its fallbacks on an account the person added, a step pins that account, never the machine's own sign-in", async () => {
+    const daemon = daemonOf()
+    daemon.hosting = { ...daemon.hosting, runsOn: { ...daemon.hosting.runsOn!, credential: { kind: "home", name: "seat one" } } }
+    const box = boxed(daemon)
+    await waitFor(() => expect(routeLine()).toBe("Claude Code · seat one · opus-x · low"))
+    keyIn(box.field(), "ArrowUp", { altKey: true })
+    await waitFor(() => expect(daemon.pins).toHaveLength(1))
+    expect(daemon.pins[0]).toEqual({ kind: "route", route: { program: ProgramName.spelled("claude-code"), credential: { kind: "home", name: "seat one" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("medium") } })
+  })
+
   test("while the program shown was not read again, the keys are refused in the words for a program with no effort, and nothing is pinned", async () => {
     const daemon = daemonOf()
     const box = boxed(daemon)
