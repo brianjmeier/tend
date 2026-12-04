@@ -30,6 +30,7 @@ import { gitRepo } from "../../../packages/repo/src/real"
 import type { Data } from "../../../packages/view/src/index"
 import { dataReader, errorFrame, type Line } from "../../../packages/client/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
+import { homeKnownOf } from "../../../packages/view/src/set-up"
 import { FAKE_START, fakeLines, manualClock, resting, type ManualClock, type Resting } from "../../../packages/world/src/fake"
 import { parseBranch, parseCommitId, type Branch, type BuiltFrom, type Command, type MachineId, type Clock, type Output, type Sockets, type World } from "../../../packages/world/src/index"
 import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../packages/world/src/install"
@@ -5517,6 +5518,19 @@ export default defineToolkit({
     expect(again.map((one) => [kindOfBody(one.body), whyOfBody(one.body).startsWith(ONE_ROOT)])).toEqual(asked.map(() => ["refused invalid", true]))
     expect(kindOfBody(nowhere.body)).toBe("refused invalid")
     expect(pair.reports).toEqual([])
+  })
+
+  test("devbox holding Home, opened again while the machine that dials it is stopped, shows Home on its own socket, as a page or a phone reaches it, and Home takes words", async () => {
+    const pair = await devboxPair()
+    const root = await homeOf(pair.home)
+    await pair.home.stop()
+    const far = await pair.restartFar()
+    const { data } = await firstData(far)
+    const words = "hello Home, alone on devbox"
+    const said = await rpc(far, "tendies.say", far.app, { tendy: root, words, id: sayOf(words), goes: "now", files: [] })
+    const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
+    await pair.stopFar()
+    expect([homeKnownOf(data).kind, data.tendies.find((one) => one.parent === null)?.id, kindOfBody(said.body), heard.includes(words)]).toEqual(["home", root, "done", true])
   })
 
   test("with Home on devbox and devbox silent, the window's first reads on the dialing daemon answer at once and list Home on devbox, and a read of Home's board answers a refusal once the link gives devbox up", async () => {

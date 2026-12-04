@@ -2495,6 +2495,23 @@ describe("the frame round the gardens", () => {
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
   })
 
+  test("on a far machine that holds Home while the machine that dials it has never connected, the page shows Home and what is sent reaches a Tendy", async () => {
+    const data = fromDevboxFixture()
+    const far: Data = {
+      ...data,
+      tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)),
+      machines: [{ kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "devbox" } }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }],
+    }
+    const { client } = mounted({ stream: [far], script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
+    expect(document.querySelector("[data-home-out]")).toBeNull()
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+    const box = (await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+  })
+
   test("a garden whose Tendy wrote a description is drawn from it, and a press there reaches that Tendy", async () => {
     const { client } = mounted({ stream: [describing()], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "done", done: { told: MOSS } }) } })
     fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
