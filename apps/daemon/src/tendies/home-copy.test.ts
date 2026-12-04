@@ -20,7 +20,7 @@ const benchOn = async (files: Files) => {
   const world = fakeWorld(FAKE_START)
   const opened = await openWriter({ ...world.world, files }, STATE, "the copy bench")
   if (opened.kind !== "opened") throw new Error("the copy bench did not open")
-  const copy = homeCopy({ machine: "the loft", roster: { homeMoving: () => null, homeHeld: () => null }, writer: opened.writer, asks: () => null, files, conversations: "/loft/tend/conversations", state: STATE, secrets: () => [] })
+  const copy = homeCopy({ machine: "the loft", roster: { homeMoving: () => null, homeHeld: () => null, homes: () => ({}) }, entries: () => [], writer: opened.writer, asks: () => null, files, conversations: "/loft/tend/conversations", state: STATE, secrets: () => [] })
   return { copy, writer: opened.writer }
 }
 

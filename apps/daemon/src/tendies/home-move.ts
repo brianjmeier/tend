@@ -56,7 +56,7 @@ const tookCodec = union<Took>({ taken: { about: aboutCodec, missing: list(text) 
 export type HomeMoveOptions = {
   readonly machine: MachineId
   readonly roster: Pick<Tendies, "homeMoving" | "homeStill" | "homeStep" | "homeOn" | "root">
-  readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf">
+  readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf" | "send">
   readonly asks: () => Pick<Asks, "took" | "gave"> | null
   readonly files: Pick<Files, "list" | "kind" | "writePrivate" | "createDirAll" | "remove">
   readonly conversations: string
@@ -300,10 +300,19 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return (result.kind === "refused" ? result.reply : result.stepped.reply) ?? { home: message.home, said: NONE_HELD }
   }
 
+  const kept = async (peer: string, input: Json, signal: AbortSignal): Promise<Json | null> => {
+    const link = options.link(peer as MachineId)
+    if (link === null || link.state().kind !== "connected") return null
+    const heard = await asked(link, FAR_HOME_COPY, input, TAKE_DEADLINE_MS, signal)
+    return heard.kind === "value" ? heard.value : null
+  }
+
   const follow = async (connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void> => {
     const tryAgain = (): Promise<void> =>
-      serial(() => run({ kind: "follow", linked: options.linked() }, null, signal))
-        .then(() => undefined)
+      serial(async () => {
+        await run({ kind: "follow", linked: options.linked() }, null, signal)
+        await copy.send(options.linked(), (peer, input) => kept(peer, input, signal))
+      })
         .catch((error: unknown) => report("moving Home on, or telling the machines it links where Home stands", error))
     connected(() => void tryAgain(), signal)
     await tryAgain()
