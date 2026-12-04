@@ -5,11 +5,15 @@ import { ladderMaps } from "./safety-setup"
 
 export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo; readonly newHome: NewHome }
 
+const NO_ANSWER: NewHome = { kind: "waiting", machines: [] }
+
+const newHomeOf = (data: Data): NewHome => data.machines.flatMap((one) => (one.kind === "here" ? [one.newHome] : []))[0] ?? NO_ANSWER
+
 export const homeKnownOf = (data: Data): HomeKnown => {
   const home = homeOf(data)
   if (home !== null) return { kind: "home", home }
   const away = data.homesAway[0]
-  if (away !== undefined) return { kind: "away", to: away.to, newHome: away.newHome }
+  if (away !== undefined) return { kind: "away", to: away.to, newHome: newHomeOf(data) }
   const dialing = data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE)
   return dialing ? { kind: "place" } : { kind: "unheard" }
 }

@@ -23,7 +23,7 @@ describe("a line of the data stream", () => {
   const lineOf = (line: string) => dataReader()(line)
   const empty = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], repositories: [], deletions: [], descriptions: [], appearances: [], homesAway: [], machineRoles: [] }
   const machines = [
-    { kind: "here", machine: "devbox" },
+    { kind: "here", machine: "devbox", newHome: { kind: "offered" } },
     { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "it has not reached this machine again", alerting: true }, redials: false },
   ]
 
@@ -84,10 +84,10 @@ describe("a line of the data stream", () => {
     expect([line.kind === "data" ? line.data.descriptions : line.why, lineOf(frame({ ...without, machines, automations: [] })).kind]).toEqual([descriptions as never, "broken"])
   })
 
-  test("reads a line from the last release, whose connected link says whether its listing was read and whose Home away says nothing of a new Home, as the same line this release sends, offering no new Home", () => {
-    const away = { home: "t-fern", to: { kind: "machine", machine: "the loft" } }
-    const lastRelease = { ...empty, automations: [], machines: [machines[0], { kind: "connected", machine: "the loft", listed: true }], homesAway: [away] }
-    const thisRelease = { ...lastRelease, machines: [machines[0], { kind: "connected", machine: "the loft" }], homesAway: [{ ...away, newHome: { kind: "waiting", machines: [] } }] }
+  test("reads a line from the last release, whose connected link says whether its listing was read and whose own machine says nothing of a new Home, as the same line this release sends, offering no new Home", () => {
+    const away = [{ home: "t-fern", to: { kind: "machine", machine: "the loft" } }]
+    const lastRelease = { ...empty, automations: [], machines: [{ kind: "here", machine: "the shed" }, { kind: "connected", machine: "the loft", listed: true }], homesAway: away }
+    const thisRelease = { ...lastRelease, machines: [{ kind: "here", machine: "the shed", newHome: { kind: "waiting", machines: [] } }, { kind: "connected", machine: "the loft" }] }
     const [last, now] = [lineOf(frame(lastRelease)), lineOf(frame(thisRelease))]
     expect(last.kind === "data" ? last.data : last.why).toEqual(now.kind === "data" ? now.data : (now.why as never))
     expect(now.kind).toBe("data")

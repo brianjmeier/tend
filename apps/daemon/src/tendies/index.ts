@@ -152,6 +152,7 @@ export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
   homeBlocked(): Answer | null
+  newHome(): NewHome
   startHome(machine: string, by: Hand): Promise<Answer>
   homeStartedOn(home: TendyId, on: string): Promise<void>
   homes(): Homes
@@ -1102,7 +1103,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const awayOf = (mark: KeptMark): AwayTo => (mark.kind === "gave" ? { kind: "machine", machine: mark.to } : { kind: "unnamed" })
 
-  const homesAway = (): readonly HomeAway[] => keptHomes().filter((one) => one.home !== hostedRoot).map((one) => ({ home: one.home, to: awayOf(one.mark), newHome: newHome() }))
+  const homesAway = (): readonly HomeAway[] => keptHomes().filter((one) => one.home !== hostedRoot).map((one) => ({ home: one.home, to: awayOf(one.mark) }))
 
   const homes = (): Homes => {
     const home = hostedHome()
@@ -2415,6 +2416,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     root,
     homeOn,
     homeBlocked,
+    newHome,
     startHome,
     homeStartedOn,
     homes,

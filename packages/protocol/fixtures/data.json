@@ -1412,7 +1412,11 @@
     "machines": [
       {
         "kind": "here",
-        "machine": "local"
+        "machine": "local",
+        "newHome": {
+          "kind": "runs",
+          "machine": "local"
+        }
       },
       {
         "kind": "connected",

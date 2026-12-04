@@ -6,7 +6,7 @@ import { machineEntry, machineLink, machinePress, machineStartWords, programFoun
 describe("a machine entry", () => {
   test("decodes the machine a daemon runs on, a connected link and a link that is not connected", () => {
     const entries = [
-      { kind: "here", machine: "local" },
+      { kind: "here", machine: "local", newHome: { kind: "offered" } },
       { kind: "connected", machine: "devbox" },
       { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:30:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true },

@@ -360,7 +360,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const instance = world.ids.mint()
   const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
-  const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
+  const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch, newHome: () => roster.newHome() })
   const machineSigning = machineSignIns({ signing: signIns({ processes: world.processes, clock: world.clock, scope: runtime.scope("programs"), report, key: () => unguessable(world), home: world.env.var("HOME") }), link: machines.link, reaches: machines.reaches, env: () => onDaemon(world.env.vars()) })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const made: Made = { world, homes: `${under}/homes` }
@@ -463,7 +463,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     elsewhere: farEntries,
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
-    unanswered: () => machines.reaches().filter((one) => !farListings.readOver(one)),
+    unanswered: () => machines.reaches().filter((one) => !farListings.homeAnswered(one)),
     homeGoes: async (tendy, to) => {
       const entry = roster.roster().entries.find((one) => one.id === tendy)
       const line = roster.data().tendies.find((one) => one.id === tendy)

@@ -387,7 +387,7 @@ export const fixture = (): Data => ({
     },
   ],
   machines: [
-    { kind: "here", machine: "local" },
+    { kind: "here", machine: "local", newHome: { kind: "offered" } },
     { kind: "connected", machine: "devbox" },
   ],
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
@@ -404,7 +404,7 @@ const LAST_HEARD = "2026-11-11T11:25:00.000Z"
 export const linkDownFixture = (): Data => ({
   ...fixture(),
   machines: [
-    { kind: "here", machine: "local" },
+    { kind: "here", machine: "local", newHome: { kind: "offered" } },
     { kind: "notConnected", machine: "devbox", lastConnected: LAST_HEARD, reach: { kind: "down", since: LAST_HEARD, cause: "no connection could be opened", alerting: false }, redials: true },
   ],
 })
@@ -412,7 +412,7 @@ export const linkDownFixture = (): Data => ({
 export const fromDevboxFixture = (): Data => ({
   ...fixture(),
   machines: [
-    { kind: "here", machine: "devbox" },
+    { kind: "here", machine: "devbox", newHome: { kind: "offered" } },
     { kind: "notConnected", machine: "local", lastConnected: LAST_HEARD, reach: { kind: "down", since: LAST_HEARD, cause: "it has not reached this machine again", alerting: false }, redials: false },
   ],
 })

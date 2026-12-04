@@ -836,16 +836,16 @@ describe("what a window opens on, by whether a root is heard", () => {
   })
 
   test("with no root on the machine you sit at, it asks where Home should run", () => {
-    expect(homeKnownOf({ ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] })).toEqual({ kind: "place" })
+    expect(homeKnownOf({ ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }] })).toEqual({ kind: "place" })
   })
 
   test("with no root on the machine you sit at and a record that Home was moved from it to devbox, it has not heard from Home there and never asks where Home should run", () => {
-    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine", machine: "devbox" }, newHome: { kind: "offered" } }] }
+    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine", machine: "devbox" } }] }
     expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "machine", machine: "devbox" }, newHome: { kind: "offered" } })
   })
 
   test("a record of a move kept before the machine it went to was written down still means Home went away from here, with no machine named", () => {
-    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" }, newHome: { kind: "offered" } }] }
+    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" } }] }
     expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "unnamed" }, newHome: { kind: "offered" } })
   })
 
@@ -855,13 +855,13 @@ describe("what a window opens on, by whether a root is heard", () => {
   })
 
   test("with no root on a linked machine, it has not heard from Home", () => {
-    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
+    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox", newHome: { kind: "offered" } }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
     expect(homeKnownOf(data)).toEqual({ kind: "unheard" })
   })
 })
 
 describe("the set-up page, step by step, from the data and the reads' answers", () => {
-  const LOCAL: MachineEntry = { kind: "here", machine: "local" }
+  const LOCAL: MachineEntry = { kind: "here", machine: "local", newHome: { kind: "offered" } }
   const READING: SetUpReads = { hosts: { kind: "reading" }, links: [], chosen: null, programs: new Map(), listed: [], ladders: [] }
   const hostsRead = (hosts: readonly string[], notes: readonly string[] = []): SetUpReads["hosts"] => ({ kind: "read", hosts: { hosts, notes } })
   const rootless = (machines: readonly MachineEntry[]): Data => ({ ...fixture(), tendies: [], machines })
@@ -1243,7 +1243,7 @@ describe("a region of a source or a component that takes parameters", () => {
     }
     const todo = shows("todo", KIND, 3, { kind: "todo" })
     const header: Region = { id: "header", title: null, area: at(1, 5, 12), component: "tendy-header", source: own("garden.tendy") }
-    const local = { kind: "here" as const, machine: "local" }
+    const local = { kind: "here" as const, machine: "local", newHome: { kind: "offered" as const } }
     expect([
       on([local, { kind: "connected", machine: "devbox" }], [todo]),
       on([local, unheard(heardAt(2 * 60_000))], [todo]),
@@ -1256,7 +1256,7 @@ describe("a region of a source or a component that takes parameters", () => {
   test("a machine gone quiet is said once on the board, by the first list in reading order that read, not by a list whose read failed nor by the lists after it", () => {
     const since = new Date(FIXTURE_NOW - 10 * 60_000).toISOString()
     const far = mossWith([shows("done", KIND, 5, { kind: "done" }), shows("todo", KIND, 4, { kind: "todo" }), shows("later", KIND, 3, { kind: "later" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "failed", why: "the shelf is locked" })], "devbox")
-    const moss = filled({ ...far, machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: since, reach: { kind: "trying" }, redials: true }] }, opened(MOSS))
+    const moss = filled({ ...far, machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "notConnected", machine: "devbox", lastConnected: since, reach: { kind: "trying" }, redials: true }] }, opened(MOSS))
     const quietIn = (region: string): unknown => (listIn(moss, region, ["list"]) as { readonly view: { readonly read: { readonly quiet: unknown } } }).view.read.quiet
     expect([quietIn("later"), quietIn("todo"), quietIn("done")]).toEqual([null, { machine: "devbox", since }, null])
   })

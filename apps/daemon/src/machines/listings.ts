@@ -60,7 +60,7 @@ export type Listed = {
 
 export type Listings = Listed & {
   follow(machine: MachineId, link: Link, signal: AbortSignal): void
-  readOver(machine: MachineId): boolean
+  homeAnswered(machine: MachineId): boolean
   keepOnly(machines: readonly MachineId[]): Promise<void>
   caughtUp(machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
   readAfter(machine: MachineId, signal: AbortSignal): Promise<boolean>
@@ -371,7 +371,7 @@ export const listings = (options: ListingsOptions): Listings => {
     },
     relayable: () => all().map(relayableIn).find((one) => one !== null) ?? null,
     follow,
-    readOver: (machine) => linkOf(machine).read,
+    homeAnswered: (machine) => linkOf(machine).read,
     keepOnly,
     caughtUp,
     readAfter,

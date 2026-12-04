@@ -2819,7 +2819,7 @@ describe("the composed daemon and the machines Home links", () => {
     const again = await daemonOf(await composedAs(UNTOLD, under, untoldReports), under)
     await again.stop()
     expect([kindOfBody(named.body), whyOfBody(named.body), kindOfBody(empty.body), links.body]).toEqual(["refused invalid", "machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none", "done", []])
-    expect(data.machines).toEqual([{ kind: "here", machine: "local" }])
+    expect(data.machines).toEqual([{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" } }])
     expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"])
   })
 
@@ -2838,7 +2838,7 @@ describe("the composed daemon and the machines Home links", () => {
     life.abort()
     await daemon.stop()
     expect([roster, links.body, whyOfBody(press.body)]).toEqual([[], [], "devbox is not pressed here: links run from the machine you sit at, and this daemon is devbox's"])
-    expect(data.machines).toEqual([{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }])
+    expect(data.machines).toEqual([{ kind: "here", machine: "devbox", newHome: { kind: "waiting", machines: ["local"] } }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }])
     expect(collected.kind === "fault" ? collected.fault.reason : collected).toStartWith("this machine serves no mail.collect over its link")
     expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.startHome is the app's to call, with its own credential")
   })
@@ -3513,8 +3513,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const mended = [await leapedUntil(pair.clock, () => kindsOn(pair.home), (seen) => seen[1] === "connected"), await leapedUntil(pair.clock, () => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
     await pair.stop()
     expect(linked).toEqual([
-      [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }],
-      [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }],
+      [{ kind: "here", machine: "local", newHome: { kind: "runs", machine: "local" } }, { kind: "connected", machine: "devbox" }],
+      [{ kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "local" } }, { kind: "connected", machine: "local" }],
     ])
     expect(cut.map((machines) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" && one.lastConnected !== null]))).toEqual([
       [["here", "local", false], ["notConnected", "devbox", true]],
@@ -5501,7 +5501,7 @@ export default defineToolkit({
     const again = await socketOf(await composedAs(UNTOLD, under, []), under)
     const after = await linesOf(again)
     await again.stop()
-    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
+    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local", newHome: { kind: "offered" } }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
   })
 
   test("Home started on devbox from the dialing daemon's socket runs there, and the dialing daemon's data shows the tree; asked again on either socket for either machine it is refused naming devbox", async () => {
@@ -5671,21 +5671,21 @@ export default defineToolkit({
     const { data } = await firstData(home)
     await home.stop()
     await pair.stopFar()
-    const gone = (newHome: Json) => [{ home: root, to: { kind: "machine", machine: "devbox" }, newHome }]
-    expect([answer.kind, away, data.homesAway]).toEqual(["done", gone({ kind: "runs", machine: "devbox" }), gone({ kind: "runs", machine: "devbox" })] as never)
+    const gone = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
+    expect([answer.kind, away, data.homesAway]).toEqual(["done", gone, gone] as never)
   })
 
   test("once Home is started on devbox from the first machine, the first machine's data says where it runs, and opened again with devbox cut off it still says so", async () => {
     const pair = await devboxPair()
     const root = await homeOf(pair.home)
-    const placed = (await firstData(pair.home)).data.homesAway
+    const placed = (await firstData(pair.home)).data
     await pair.cut()
     const home = await pair.restartHome()
     const { data } = await firstData(home)
     await home.stop()
     await pair.stopFar()
-    const there = (newHome: Json) => [{ home: root, to: { kind: "machine", machine: "devbox" }, newHome }]
-    expect([placed, data.homesAway]).toEqual([there({ kind: "runs", machine: "devbox" }), there({ kind: "runs", machine: "devbox" })] as never)
+    const there = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
+    expect([placed.homesAway, data.homesAway, placed.machines[0], data.machines[0]]).toEqual([there, there, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" } }, { kind: "here", machine: "local", newHome: { kind: "runs", machine: "devbox" } }] as never)
   })
 
   const refusalOfBody = (body: Json): readonly [string, string] => {

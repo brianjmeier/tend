@@ -546,7 +546,7 @@ describe("the roster", () => {
     await first.writer.commit(() => new Map<PartKey, Json | null>([[partKey(["roster", "home"]), { homes: [{ home: "t-moss", seen: 4, mark: { kind: "rests" } }] }]]))
     await first.stop()
     const again = await rootless(world, OPEN)
-    expect([fresh, again.roster.root(), again.roster.data().homesAway]).toEqual([[], null, [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" }, newHome: { kind: "offered" } }]])
+    expect([fresh, again.roster.root(), again.roster.data().homesAway]).toEqual([[], null, [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" } }]])
     await again.stop()
   })
 

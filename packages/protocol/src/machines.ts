@@ -1,4 +1,4 @@
-import { at, droppedSince, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { at, droppedSince, filledSince, flag, isRecord, list, nullable, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { BuildId } from "./health"
 import { DIALING_MACHINE } from "./garden-home"
 import { linkState, type LinkState } from "./state"
@@ -42,12 +42,24 @@ export type MachineReach =
 
 export const machineReach = union<MachineReach>({ trying: {}, down: { since: at, cause: text, alerting: flag }, signedOut: { since: at, cause: text, alerting: flag }, stopped: { at } })
 
+export type NewHome = { readonly kind: "offered" } | { readonly kind: "waiting"; readonly machines: readonly string[] } | { readonly kind: "runs"; readonly machine: string }
+
 export type MachineEntry =
-  | { readonly kind: "here"; readonly machine: string }
+  | { readonly kind: "here"; readonly machine: string; readonly newHome: NewHome }
   | { readonly kind: "connected"; readonly machine: string }
   | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null; readonly reach: MachineReach; readonly redials: boolean }
 
-export const machineEntry = droppedSince(["listed"], union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } }))
+const entryShape = union<MachineEntry>({
+  here: { machine: text, newHome: union<NewHome>({ offered: {}, waiting: { machines: list(text) }, runs: { machine: text } }) },
+  connected: { machine: text },
+  notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag },
+})
+
+const hereBeforeNewHome = filledSince({ newHome: { kind: "waiting", machines: [] } }, entryShape)
+
+export const machineEntry: Decoder<MachineEntry> = droppedSince(["listed"], {
+  decode: (value, where, refuse) => (isRecord(value) && value["kind"] === "here" ? hereBeforeNewHome : entryShape).decode(value, where, refuse),
+})
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 

@@ -109,7 +109,7 @@ describe("the linked machines, as rows, read the same way the first screen reads
 
 describe("a garden read where Home cannot be started", () => {
   test("with no Home yet it says Home is started on the Mac, and how; with Home there it says nothing, so the garden opens", () => {
-    const noHome = { ...fixture(), tendies: [], machines: [{ kind: "here" as const, machine: "local" }] }
+    const noHome = { ...fixture(), tendies: [], machines: [{ kind: "here" as const, machine: "local", newHome: { kind: "offered" as const } }] }
     const unheard = { ...fixture(), tendies: [], machines: [] }
     const shown = phoneWordsFor("phone").homeElsewhere
     expect([homeElsewhereShown(noHome, shown), homeElsewhereShown(unheard, shown), homeElsewhereShown(fixture(), shown)]).toEqual([shown, shown, null])
@@ -117,7 +117,7 @@ describe("a garden read where Home cannot be started", () => {
 })
 
 describe("the screen of a window whose Home is not on its machine", () => {
-  const SHED: MachineEntry = { kind: "here", machine: "the shed" }
+  const SHED: MachineEntry = { kind: "here", machine: "the shed", newHome: { kind: "offered" } }
   const LOFT_CONNECTED: MachineEntry = { kind: "connected", machine: "the loft" }
   const LOFT_UNHEARD: MachineEntry = { kind: "notConnected", machine: "the loft", lastConnected: null, reach: { kind: "trying" }, redials: true }
   const ATTIC_HEARD: MachineEntry = { kind: "notConnected", machine: "the attic", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true }

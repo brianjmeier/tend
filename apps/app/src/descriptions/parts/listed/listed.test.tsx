@@ -81,7 +81,7 @@ const ageOf = (view: ReturnType<typeof drawnLive>["view"]): string | null => vie
 
 const unheardSince = (data: Data, lastConnected: string | null): Data => ({
   ...data,
-  machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected, reach: { kind: "trying" }, redials: true }],
+  machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" } }, { kind: "notConnected", machine: "devbox", lastConnected, reach: { kind: "trying" }, redials: true }],
   tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, machine: "devbox" } : tendy)),
 })
 

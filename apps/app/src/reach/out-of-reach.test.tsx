@@ -24,7 +24,7 @@ type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
 
 const devbox = (alerting: boolean, redials: boolean): NotConnected => ({ kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: SINCE, cause: CAUSE, alerting }, redials })
 
-const HERE: MachineEntry = { kind: "here", machine: "local" }
+const HERE: MachineEntry = { kind: "here", machine: "local", newHome: { kind: "offered" } }
 
 const BACK: MachineEntry = { kind: "connected", machine: "devbox" }
 

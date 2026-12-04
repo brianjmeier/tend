@@ -5,7 +5,7 @@ import { reachWords } from "../machines"
 export type Linked = { readonly kind: "answers"; readonly held: readonly string[] } | { readonly kind: "silent"; readonly reach: MachineReach }
 
 export const linkedEntries = (here: string, links: ReadonlyMap<string, Linked>): readonly MachineEntry[] => [
-  { kind: "here", machine: here },
+  { kind: "here", machine: here, newHome: { kind: "offered" } },
   ...[...links].map(([machine, linked]): MachineEntry => (linked.kind === "answers" ? { kind: "connected", machine } : { kind: "notConnected", machine, lastConnected: null, reach: linked.reach, redials: true })),
 ]
 
