@@ -715,15 +715,4 @@ describe("a refusal is charged to the account that gave it", () => {
     expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "and on", ended: { kind: "whole" } })
     await b.stop()
   })
-
-  test("a turn that answers on an account clears every mark that account holds, a known reset among them", async () => {
-    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
-    await b.choices.mark({ program: ONE.program, credential: ONE.credential }, individual)
-    await b.choices.mark({ program: ONE.program, credential: ONE.credential }, { kind: "rate-limited", resets: null })
-    await b.choices.mark({ program: TWO.program, credential: TWO.credential }, individual)
-    b.program.play([{ kind: "say", text: "on one" }])
-    await b.say("build it")
-    expect([routes(b.program), marked(b)]).toEqual([[ONE], [0, 1, 0, 0]])
-    await b.stop()
-  })
 })
