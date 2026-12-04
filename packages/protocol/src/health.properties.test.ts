@@ -37,8 +37,17 @@ describe("which version is newer, judged by the cases Rust's updater reads too",
     expect(newerVersion(row.candidate, row.than)).toBe(row.newer)
   })
 
-  test.each(cases.cases.filter((row) => BuildId.parse(row.candidate).kind === "id" && BuildId.parse(row.than).kind === "id"))("as builds, $name", (row) => {
+  test.each(cases.cases.filter((row) => !row.candidate.includes("+") && !row.than.includes("+") && BuildId.parse(row.candidate).kind === "id" && BuildId.parse(row.than).kind === "id"))("as builds, $name", (row) => {
     expect(newerBuild(BuildId.spelled(row.candidate), BuildId.spelled(row.than))).toBe(row.newer)
+  })
+
+  // A build's name is its version, a plus and a digest in the BuildId grammar, which admits '_' and a second '+' that semver's build metadata refuses; the state document orders builds by the version alone.
+  test("a build is ordered by its version, whatever digest the build's grammar lets follow it", () => {
+    expect([
+      newerBuild(BuildId.spelled("0.1.51+a_b"), BuildId.spelled("0.1.50+c")),
+      newerBuild(BuildId.spelled("0.1.51+a+b"), BuildId.spelled("0.1.50")),
+      newerBuild(BuildId.spelled("0.1.50+zzz"), BuildId.spelled("0.1.50+aaa")),
+    ]).toEqual([true, true, false])
   })
 })
 

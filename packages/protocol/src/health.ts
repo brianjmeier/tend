@@ -51,7 +51,7 @@ export const newerVersion = (candidate: string, than: string): boolean => {
   return one !== null && other !== null && compared(one, other) > 0
 }
 
-export const newerBuild = (candidate: BuildId, than: BuildId): boolean => newerVersion(candidate, than)
+export const newerBuild = (candidate: BuildId, than: BuildId): boolean => newerVersion(versionOfBuild(candidate), versionOfBuild(than))
 
 export const HEALTH_PATH = "/v1/health"
 
