@@ -1,4 +1,4 @@
-import { at, nullable, struct, text, union, words, type At } from "./decode"
+import { at, filledSince, isRecord, nullable, struct, text, union, words, type At, type Decoder } from "./decode"
 import { ModelId, ProgramName } from "./ids"
 import { shownModel } from "./model-names"
 import type { ModelOffer } from "./picks"
@@ -13,9 +13,17 @@ export const modelChoiceWords = (choice: ModelChoice, shown: string, offers: rea
 
 export type LandingReason = "asAsked" | "budgetSpent" | "rateLimited" | "signedOut" | "contentRefused" | "unavailable"
 
-export type Until = { readonly kind: "at"; readonly at: At } | { readonly kind: "checking" } | { readonly kind: "signIn" }
+export type Until = { readonly kind: "at"; readonly at: At } | { readonly kind: "checking" } | { readonly kind: "signIn"; readonly account: string }
 
-export const until = union<Until>({ at: { at }, checking: {}, signIn: {} })
+export const ACCOUNT_BEFORE_NAMED = "an account"
+
+const untilShape = union<Until>({ at: { at }, checking: {}, signIn: { account: text } })
+
+const signInBeforeNamed = filledSince({ account: ACCOUNT_BEFORE_NAMED }, untilShape)
+
+export const until: Decoder<Until> = {
+  decode: (value, where, refuse) => (isRecord(value) && value["kind"] === "signIn" ? signInBeforeNamed : untilShape).decode(value, where, refuse),
+}
 
 export type Landing = { readonly requested: ModelChoice; readonly landed: ModelChoice; readonly reason: LandingReason; readonly until: Until }
 

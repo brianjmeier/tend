@@ -1518,7 +1518,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
-    expect([added, holding, done, routes]).toEqual([{ kind: "done", done: { added: "first", program: "stand-in" } }, { kind: "held", until: { kind: "signIn" } }, { step: 2, status: { kind: "signedIn" } }, [FIRST]])
+    expect([added, holding, done, routes]).toEqual([{ kind: "done", done: { added: "first", program: "stand-in" } }, { kind: "held", until: { kind: "signIn", account: "first" } }, { step: 2, status: { kind: "signedIn" } }, [FIRST]])
     expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "agent", words: "after the sign-in", ended: { kind: "whole" } }, ["build it", "build it"]])
   })
 })

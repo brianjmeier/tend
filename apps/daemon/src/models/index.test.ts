@@ -752,7 +752,7 @@ describe("the landing record", () => {
     const { models } = await bench(standard())
     await models().mark({ program: CLAUDE, credential: home("one") }, { kind: "signed-out" })
     await models().moved(tendy("builder-1"), first, second, { kind: "left", refusal: { kind: "signed-out" } }, null)
-    expect(models().land(tendy("builder-1"), second).until).toEqual({ kind: "signIn" })
+    expect(models().land(tendy("builder-1"), second).until).toEqual({ kind: "signIn", account: "one" })
   })
 })
 

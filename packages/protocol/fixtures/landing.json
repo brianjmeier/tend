@@ -39,7 +39,8 @@
     },
     "reason": "signedOut",
     "until": {
-      "kind": "signIn"
+      "kind": "signIn",
+      "account": "moss"
     }
   },
   {

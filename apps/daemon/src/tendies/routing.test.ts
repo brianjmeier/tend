@@ -554,7 +554,7 @@ describe("a Tendy held with every rung spent", () => {
     const unknown = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
     unknown.program.play([refusedBy({ kind: "spend-limit" })])
     await unknown.say("build it")
-    expect([signedOut, unknown.held()]).toEqual([{ kind: "signIn" }, { kind: "checking" }])
+    expect([signedOut, unknown.held()]).toEqual([{ kind: "signIn", account: "one" }, { kind: "checking" }])
     await unknown.stop()
   })
 })

@@ -233,6 +233,8 @@ const REASONS: Readonly<Record<ModelRefusal["kind"], LandingReason>> = {
 
 const credentialWords = (credential: Credential): string => (credential.kind === "own" ? "own" : credential.name)
 
+export const accountShown = (account: Account, program: (program: ProgramName) => string): string => (account.credential.kind === "own" ? program(account.program) : account.credential.name)
+
 const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
 
 const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
@@ -498,18 +500,18 @@ export const models = (options: ModelsOptions): Models => {
 
   const serving = (garden: TendyId, role: RoleId): LadderName | null => served(garden, role).accounts?.name ?? null
 
-  const untilOf = (from: Route, reason: LandingReason): Until => {
+  const untilOf = (tendy: TendyId, from: Route, reason: LandingReason): Until => {
     const free = knownFreeAt(ledger(), accountOf(from))
     if (free !== null) return { kind: "at", at: free }
-    return reason === "signedOut" ? { kind: "signIn" } : { kind: "checking" }
+    return reason === "signedOut" ? { kind: "signIn", account: accountShown(accountOf(from), (program) => words.program(gardenOf(tendy), program)) } : { kind: "checking" }
   }
 
-  const landingAfter = (was: Landing | null, from: Route, to: Route, why: Why): Landing | null => {
+  const landingAfter = (tendy: TendyId, was: Landing | null, from: Route, to: Route, why: Why): Landing | null => {
     const reason: LandingReason = why.kind === "left" ? REASONS[why.refusal.kind] : "asAsked"
     const landed = choiceOf(to)
     if (was !== null && sameChoice(was.requested, landed)) return null
     if (reason === "asAsked") return was === null ? null : { ...was, landed }
-    return { requested: was?.requested ?? choiceOf(from), landed, reason, until: untilOf(from, reason) }
+    return { requested: was?.requested ?? choiceOf(from), landed, reason, until: untilOf(tendy, from, reason) }
   }
 
   const warnedAfter = (was: WarnedOff | null, from: Route, to: Route, why: Why): WarnedOff | null => {
@@ -518,7 +520,7 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const moved = async (tendy: TendyId, from: Route, to: Route, why: Why, wanted: Wanted | null): Promise<void> => {
-    await keep(tendy, (was) => ({ ...was, wanted, landing: landingAfter(was.landing, from, to, why), warnedOff: warnedAfter(was.warnedOff, from, to, why) }))
+    await keep(tendy, (was) => ({ ...was, wanted, landing: landingAfter(tendy, was.landing, from, to, why), warnedOff: warnedAfter(was.warnedOff, from, to, why) }))
   }
 
   const land = (tendy: TendyId, route: Route): Landing =>
@@ -542,7 +544,7 @@ export const models = (options: ModelsOptions): Models => {
     const until: Until = found.until === null || found.end === "guessed" ? { kind: "checking" } : { kind: "at", at: found.until }
     return {
       kind: "spent",
-      account: heard.account.credential.kind === "own" ? words.program(gardenOf(tendy), heard.account.program) : heard.account.credential.name,
+      account: accountShown(heard.account, (program) => words.program(gardenOf(tendy), program)),
       limit: limitKindWords(window, reason),
       frees: until.kind === "at" ? until.at : null,
       reason,

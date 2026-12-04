@@ -1816,7 +1816,7 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
 describe("a Tendy held with every rung of its ladder spent", () => {
   test("says it waits for an agent and until when, under the rows, and says nothing of it once it moves on", async () => {
     const waited = []
-    for (const until of [{ kind: "at", at: "2026-11-11T21:00:00.000Z" }, { kind: "checking" }, { kind: "signIn" }] as const) {
+    for (const until of [{ kind: "at", at: "2026-11-11T21:00:00.000Z" }, { kind: "checking" }, { kind: "signIn", account: "moss" }] as const) {
       talking(hostingScript(HOSTING), REED, resting(fixture(), REED, { kind: "held", until }), [])
       await box()
       waited.push(document.querySelector("[data-waiting-for-agent]")?.textContent ?? null)
