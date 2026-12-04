@@ -1,7 +1,7 @@
 import { CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { canonical, gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -149,17 +149,6 @@ const keeping = (journal: Journal, kept: KeptBefore): Journal & { refusals(): re
     },
     refusals: () => refusals,
   }
-}
-
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonical)
-  if (value === null || typeof value !== "object") return value
-  const fields = value as { readonly [name: string]: unknown }
-  return Object.fromEntries(
-    Object.keys(fields)
-      .sort()
-      .map((name) => [name, canonical(fields[name])]),
-  )
 }
 
 export const keyOf = (gated: Gated): string => JSON.stringify(canonical(gated))

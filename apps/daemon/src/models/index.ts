@@ -247,8 +247,6 @@ const unlistedWords = (unlisted: readonly string[], asked: number): string => {
   return `, and no program lists ${allOf(unlisted)} now`
 }
 
-const uniqueOf = <T>(items: readonly T[]): readonly T[] => items.filter((item, at, all) => all.indexOf(item) === at)
-
 const listsTarget = (listing: Listing, target: ModelTarget): boolean => target.kind === "default" || listing.models.some((offer) => offer.id === target.model)
 
 const fenceStep = (step: string, ticked: number, fencedOnly: number): string => {
@@ -267,7 +265,8 @@ export const models = (options: ModelsOptions): Models => {
   const doc = (): Doc => writer.doc()
   const marksIn = (from: Doc): readonly Mark[] => [...read(from, MARKS, list(keptMark), []).map(known), ...read(from, GUESSES, list(keptGuess), []).map(guessed)].filter(stillHolds)
   const marks = (): readonly Mark[] => marksIn(doc())
-  const added = (): readonly CredentialSetup[] => read(doc(), ACCOUNTS, list(credentialSetup), [])
+  const accountsIn = (from: Doc): readonly CredentialSetup[] => read(from, ACCOUNTS, list(credentialSetup), [])
+  const added = (): readonly CredentialSetup[] => accountsIn(doc())
   const kept = (tendy: TendyId): KeptTendy => read(doc(), tendyKey(tendy), keptTendy, NOTHING_KEPT)
   const ledger = (): Ledger => ({ at: now(), marks: marks() })
 
@@ -332,8 +331,8 @@ export const models = (options: ModelsOptions): Models => {
     const servesNone = pair.accounts.cards.filter((card) => !served.some((route) => sameAccount(accountOf(route), card)))
     if (servesNone.length === 0) return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`
     const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fencedBy(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
-    const names = uniqueOf(pair.models.cards.map((card) => targetWords(card.target)))
-    const unlisted = uniqueOf(pair.models.cards.filter((card) => card.target.kind === "model" && nameOf(card.target.model) === null).map((card) => targetWords(card.target)))
+    const names = [...new Set(pair.models.cards.map((card) => targetWords(card.target)))]
+    const unlisted = [...new Set(pair.models.cards.filter((card) => card.target.kind === "model" && nameOf(card.target.model) === null).map((card) => targetWords(card.target)))]
     const asked = `${names.length === 1 ? `${names.join("")}, the model` : `any of ${allOf(names)}, the models`} the Models map ${pair.models.name} asks for${unlistedWords(unlisted, names.length)}`
     const ticked = servesNone.filter((card) => !fenced.includes(card))
     const certain = (card: AccountsMap["cards"][number], target: ModelTarget): boolean =>
@@ -547,14 +546,14 @@ export const models = (options: ModelsOptions): Models => {
     if (added().some((setup) => setup.account.program === program && setup.account.credential.kind !== "own" && setup.account.credential.name === name)) {
       return refused("invalid", `${program} already has an account named ${name}.`)
     }
-    await writer.commit((doc) => new Map<PartKey, Json | null>([[ACCOUNTS, [...read(doc, ACCOUNTS, list(credentialSetup), []), { account: { program, credential }, resets: [] }]]]))
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[ACCOUNTS, [...accountsIn(doc), { account: { program, credential }, resets: [] }]]]))
     return doneAll({ added: name, program })
   }
 
   const removeAccount = async (gone: Account): Promise<Answer> => {
     if (!added().some((setup) => sameAccount(setup.account, gone))) return refused("invalid", `${gone.program} has no account ${credentialWords(gone.credential)} that Tend added.`)
     await writer.commit((doc) => new Map<PartKey, Json | null>([
-      [ACCOUNTS, read(doc, ACCOUNTS, list(credentialSetup), []).filter((setup) => !sameAccount(setup.account, gone))],
+      [ACCOUNTS, accountsIn(doc).filter((setup) => !sameAccount(setup.account, gone))],
       ...keptAs(marksIn(doc).filter((one) => !sameAccount(one.account, gone))),
     ]))
     return doneAll({ removed: credentialWords(gone.credential), program: gone.program })
@@ -573,10 +572,7 @@ export const models = (options: ModelsOptions): Models => {
     if (!added().some((setup) => sameAccount(setup.account, scheduled))) {
       return refused("invalid", `Only an account Tend added declares when it resets; ${scheduled.program} has no account ${credentialWords(scheduled.credential)} that Tend added.`)
     }
-    await writer.commit((doc) => {
-      const now = read(doc, ACCOUNTS, list(credentialSetup), [])
-      return new Map<PartKey, Json | null>([[ACCOUNTS, now.map((setup) => (sameAccount(setup.account, scheduled) ? { ...setup, resets } : setup))]])
-    })
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[ACCOUNTS, accountsIn(doc).map((setup) => (sameAccount(setup.account, scheduled) ? { ...setup, resets } : setup))]]))
     return doneAll({ scheduled: credentialWords(scheduled.credential), program: scheduled.program })
   }
 
