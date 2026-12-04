@@ -11,7 +11,7 @@ import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { fetchedIn } from "../../../packages/tend/src/fetched"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
-import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
+import { getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"

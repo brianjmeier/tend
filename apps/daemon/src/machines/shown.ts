@@ -60,12 +60,12 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
       })
   }
   const above = (garden: TendyId): readonly TendyId[] => {
-    const held = roster()
+    const parents = new Map(joinedOf(tendies.placed(), far.tendies().map(({ id, parent }) => ({ id, parent }))).map((one) => [one.id, one.parent]))
     const chain: TendyId[] = []
-    let at = getTendy(held, garden)?.parent ?? null
+    let at = parents.get(garden) ?? null
     while (at !== null && !chain.includes(at)) {
       chain.push(at)
-      at = getTendy(held, at)?.parent ?? null
+      at = parents.get(at) ?? null
     }
     return chain
   }
