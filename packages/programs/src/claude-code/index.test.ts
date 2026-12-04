@@ -142,6 +142,26 @@ describe("Claude Code launched through the world", () => {
     expect(await w.files.kind("/tend/homes/claude-code/work/.credentials.json")).toEqual({ kind: "missing" })
   })
 
+  test("on an account home, carries the person's whole MCP setup from their .claude.json, their own servers and each project's, and keeps the account's sign-in and its own state", async () => {
+    const w = fakeWorld(FAKE_START)
+    for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"]] as const) w.env.set(name, value)
+    const json = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
+    const project = { mcpServers: { notes: { command: "/bin/notes" } }, enabledMcpjsonServers: ["shared-db"], disabledMcpServers: ["noisy"], hasTrustDialogAccepted: true }
+    await w.files.writeAtomic("/Users/person/.claude.json", json({ oauthAccount: { emailAddress: "person@example.test" }, orgModelDefaultCache: "person's org", mcpServers: { moneta: { command: "/bin/moneta" } }, projects: { "/work/tendy": project } }))
+    await w.files.writeAtomic("/tend/homes/claude-code/work/.claude.json", json({ oauthAccount: { emailAddress: "work@example.test" }, orgModelDefaultCache: "work's org", projects: { "/work/elsewhere": { lastCost: 1 } } }))
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.300")
+    const onHome = { ...plan(), route: { ...route("claude-haiku-5-5"), credential: { kind: "home" as const, name: CredentialName.spelled("work") } } }
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(onHome, new AbortController().signal)
+    expect(launch.kind).toBe("running")
+    expect(JSON.parse(new TextDecoder().decode(await w.files.read("/tend/homes/claude-code/work/.claude.json")))).toEqual({
+      oauthAccount: { emailAddress: "work@example.test" },
+      orgModelDefaultCache: "work's org",
+      mcpServers: { moneta: { command: "/bin/moneta" } },
+      projects: { "/work/elsewhere": { lastCost: 1 }, "/work/tendy": project },
+    })
+  })
+
   test("on a key tag is refused in words, and nothing runs", async () => {
     const w = fakeWorld(FAKE_START)
     w.processes.script(EXECUTABLE, { kind: "runs" })

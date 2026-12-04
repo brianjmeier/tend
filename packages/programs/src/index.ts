@@ -344,14 +344,9 @@ export const readOwnCall = (table: CallTable, tool: string, input: Json): OwnCal
 export const callFor = (own: OwnCall, tool: string, input: Json, cwd: string): ProgramCall =>
   own.kind === "command" ? { tool, input, call: "command", subject: own.line, cwd } : { tool, input, call: own.call, subject: own.subject, cwd }
 
-export type Shared =
-  | { readonly kind: "all-except"; readonly names: readonly string[] }
-  | { readonly kind: "only"; readonly names: readonly string[] }
+const matches = (name: string, entry: string): boolean => new RegExp(`^${name.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(entry)
 
-export const sharedTakes = (shared: Shared, entry: string): boolean => {
-  const named = shared.names.some((name) => (name.endsWith("*") ? entry.startsWith(name.slice(0, -1)) : entry === name))
-  return shared.kind === "only" ? named : !named
-}
+export const sharedTakes = (unshared: readonly string[], entry: string): boolean => !unshared.some((name) => matches(name, entry))
 
 export type SignIn = {
   readonly login: readonly string[]
@@ -360,12 +355,12 @@ export type SignIn = {
 
 export type SignedInFile = { readonly file: string; readonly elsewhere: { readonly file: string; readonly key: string } | null }
 
-export type Merged = { readonly file: string; readonly key: string }
+export type Merged = { readonly file: string; readonly keys: readonly string[] }
 
 export type HomeKind = {
   readonly variable: string
   readonly under: string
-  readonly shared: Shared
+  readonly unshared: readonly string[]
   readonly threads: readonly string[]
   readonly merged: Merged | null
   readonly signIn: SignIn | null

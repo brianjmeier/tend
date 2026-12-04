@@ -142,7 +142,7 @@ const said = (stdout: string, code = 0): Output => ({ exit: { kind: "code", code
 const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
 
 describe("Codex launched through the world", () => {
-  test("runs as an app server in the working folder, Tend's MCP server named in -c overrides by its environment's names only, gated by its own asks for every command that is not a known-safe read, in a read-only sandbox, as the old app gated it", async () => {
+  test("runs as an app server in the working folder, Tend's MCP server named in -c overrides by its environment's names only and nothing else, since Codex refuses to load a config that sets approval_policy=\"untrusted\"", async () => {
     const bench = await launched()
     const server = /^mcp_servers\.(tend_[0-9a-f]{16})\.command=/.exec(bench.args[2] ?? "")?.[1] ?? ""
     expect(bench.args).toEqual([
@@ -153,10 +153,6 @@ describe("Codex launched through the world", () => {
       `mcp_servers.${server}.args=${JSON.stringify(plan({}).mcp.args)}`,
       "-c",
       `mcp_servers.${server}.env_vars=["TEND_TENDY_TOKEN"]`,
-      "-c",
-      'approval_policy="untrusted"',
-      "-c",
-      'sandbox_mode="read-only"',
     ])
     expect(bench.args.join("\n")).not.toContain(SECRET)
     expect(bench.w.processes.ran()[0]?.cwd).toBe("/work/tendy")
@@ -174,7 +170,7 @@ describe("Codex launched through the world", () => {
     expect(bench.talk.sent[2]?.params).toEqual({ extraRoots: ["/runs/run-1/skills"] })
     expect(bench.talk.sent[3]?.params).toEqual({ cwd: "." })
     const started = (bench.talk.sent[4]?.params ?? {}) as Fields
-    expect(Object.keys(started).sort()).toEqual(["developerInstructions", "model"])
+    expect(Object.keys(started).sort()).toEqual(["approvalPolicy", "approvalsReviewer", "developerInstructions", "model", "sandbox"])
     expect(started.model).toBe("stand-in-large")
     const instructions = String(started.developerInstructions)
     expect(instructions.startsWith("Keep answers short.\n\n")).toBe(true)
@@ -194,6 +190,14 @@ describe("Codex launched through the world", () => {
   test("a plan with no skills sets no skills folder", async () => {
     const bench = await launched(plan({ skills: [] }))
     expect(methods(bench.talk)).toEqual(["initialize", "initialized", "config/read", "thread/start"])
+  })
+
+  test("gates its thread by its own asks for every command that is not a known-safe read, each ask to Tend and not to Codex's own reviewer the person's config may name, in a read-only sandbox, on a new thread and a resumed one alike", async () => {
+    const gate = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" }
+    for (const resume of [null, { kind: "continue", token: resumeToken("thr_earlier") }] as const) {
+      const params = (await launched(plan({ resume }))).talk.sent.at(-1)?.params as Fields
+      expect([resume, params.approvalPolicy, params.approvalsReviewer, params.sandbox]).toEqual([resume, ...Object.values(gate)])
+    }
   })
 
   test("a resume reopens the conversation it names", async () => {
@@ -273,17 +277,19 @@ describe("what a launch writes", () => {
 })
 
 describe("an account home", () => {
-  test("runs Codex with CODEX_HOME at that home, the person's config, skills and threads linked in, its own sign-in its own; on its own sign-in the daemon's own CODEX_HOME is Codex's, and an account's home wins over it", async () => {
+  test("runs Codex with CODEX_HOME at that home, the person's whole setup and threads linked in, its own sign-in and run state its own; on its own sign-in the daemon's own CODEX_HOME is Codex's, and an account's home wins over it", async () => {
     const w = fake()
     w.env.set("CODEX_HOME", "/Users/ana/.codex-elsewhere")
     const write = (path: string): Promise<void> => w.files.writeAtomic(path, new TextEncoder().encode("ana's"))
-    for (const entry of ["config.toml", "auth.json", "sessions/1.jsonl", "skills/one/SKILL.md", "history.jsonl"]) await write(`/Users/ana/.codex-elsewhere/${entry}`)
+    const setup = ["config.toml", "AGENTS.md", "rules/default.rules", "prompts/review.md", "hooks.json", "skills/one/SKILL.md", "plugins/one.json", "history.jsonl"]
+    const accounts = ["auth.json", "models_cache.json", "installation_id", "state_5.sqlite", "logs_2.sqlite-wal", "sqlite/one.db", "ipc/socket", "app-server-daemon/pid", "session_index.jsonl", ".codex-global-state.json", "shell_snapshots/one.sh", "tmp/one"]
+    for (const entry of [...setup, ...accounts, "sessions/1.jsonl"]) await write(`/Users/ana/.codex-elsewhere/${entry}`)
     const bench = await launchedOn(w, plan({ route: { ...route("high"), credential: { kind: "home", name: CredentialName.spelled("work") } } }))
     expect(bench.env.CODEX_HOME).toBe("/homes/codex/work")
-    expect(await w.files.kind("/homes/codex/work/config.toml")).toEqual({ kind: "symlink", to: "/Users/ana/.codex-elsewhere/config.toml" })
+    const top = (entry: string): string => entry.split("/")[0]!
+    for (const entry of setup) expect([entry, await w.files.kind(`/homes/codex/work/${top(entry)}`)]).toEqual([entry, { kind: "symlink", to: `/Users/ana/.codex-elsewhere/${top(entry)}` }])
+    for (const entry of accounts) expect([entry, await w.files.kind(`/homes/codex/work/${top(entry)}`)]).toEqual([entry, { kind: "missing" }])
     expect(await w.files.kind("/homes/codex/work/sessions")).toEqual({ kind: "symlink", to: "/Users/ana/.codex-elsewhere/sessions" })
-    expect(await w.files.kind("/homes/codex/work/auth.json")).toEqual({ kind: "missing" })
-    expect(await w.files.kind("/homes/codex/work/history.jsonl")).toEqual({ kind: "missing" })
     const own = await launchedOn(w)
     expect(own.env.CODEX_HOME).toBe("/Users/ana/.codex-elsewhere")
   })

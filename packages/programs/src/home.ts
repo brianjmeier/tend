@@ -65,13 +65,19 @@ const objectAt = async (files: Files, path: string): Promise<Held> => {
 const mergedIn = async (files: Files, merged: Merged, from: string, home: string): Promise<string | null> => {
   const primary = await objectAt(files, `${from}/${merged.file}`)
   if (primary.kind === "unread") return primary.why
-  const values = primary.value?.[merged.key]
-  if (!isRecord(values)) return null
+  const carried = merged.keys.flatMap((key) => {
+    const values = primary.value?.[key]
+    return isRecord(values) ? [[key, values] as const] : []
+  })
+  if (carried.length === 0) return null
   const path = `${home}/${merged.file}`
   const own = await objectAt(files, path)
   if (own.kind === "unread") return own.why
-  const ownValues = own.value?.[merged.key]
-  const next = { ...own.value, [merged.key]: { ...(isRecord(ownValues) ? ownValues : {}), ...values } }
+  const next = { ...own.value }
+  for (const [key, values] of carried) {
+    const ownValues = own.value?.[key]
+    next[key] = { ...(isRecord(ownValues) ? ownValues : {}), ...values }
+  }
   if (JSON.stringify(next) !== JSON.stringify(own.value)) await files.writePrivate(path, new TextEncoder().encode(JSON.stringify(next, null, 2)))
   return null
 }
@@ -92,7 +98,7 @@ export const prepareHome = async (kind: HomeKind, program: ProgramName, credenti
     await world.files.createDirAll(path)
     for (const name of kind.threads) await keptOnce(world.files, path, primary, name, world.clock.now())
     const held = new Set((await world.files.list(path)).map(nameOf))
-    const shared = (await listed(world, primary)).filter((entry) => sharedTakes(kind.shared, nameOf(entry)) && !held.has(nameOf(entry)))
+    const shared = (await listed(world, primary)).filter((entry) => sharedTakes(kind.unshared, nameOf(entry)) && !held.has(nameOf(entry)))
     for (const entry of shared) await world.files.symlink(entry, `${path}/${nameOf(entry)}`)
     const unread = kind.merged === null ? null : await mergedIn(world.files, kind.merged, named ?? personal ?? primary, path)
     if (unread !== null) return { kind: "invalid", why: unread }

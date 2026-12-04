@@ -166,11 +166,10 @@ describe("what a provider said", () => {
 })
 
 describe("account homes", () => {
-  test("a home shares every entry but the named ones, or only the named ones, a trailing star naming every entry it begins", () => {
-    expect(sharedTakes({ kind: "all-except", names: [".credentials.json", "statsig*"] }, "settings.json")).toBe(true)
-    expect(sharedTakes({ kind: "all-except", names: [".credentials.json", "statsig*"] }, "statsig.cache")).toBe(false)
-    expect(sharedTakes({ kind: "only", names: ["sessions"] }, "sessions")).toBe(true)
-    expect(sharedTakes({ kind: "only", names: ["sessions"] }, "auth.json")).toBe(false)
+  test("a home shares every entry but the named ones, a star in a name standing for any run of characters", () => {
+    const unshared = [".credentials.json", "statsig*", "*.sqlite*"]
+    const taken = ["settings.json", "statsig.cache", "state_5.sqlite", "logs_2.sqlite-wal", ".sqlite-maintenance.lock", ".credentials.json", "credentials.json", "sqlite"].filter((entry) => sharedTakes(unshared, entry))
+    expect(taken).toEqual(["settings.json", "credentials.json", "sqlite"])
   })
 
 })

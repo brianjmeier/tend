@@ -7,7 +7,10 @@ import { invalid, missing, placesRefusal } from "../launch-refusals"
 export const HOME: HomeKind = {
   variable: "CODEX_HOME",
   under: ".codex",
-  shared: { kind: "only", names: ["config.toml", "skills"] },
+  unshared: [
+    "auth.json", "models_cache.json", "installation_id", "version.json", "*.sqlite*", "sqlite", "*codex-global-state*",
+    "session_index.jsonl*", "app-server-*", ".app-server-*", "ipc", "thread-writer-locks", "shell_snapshots", "cache", "log", "tmp", ".tmp",
+  ],
   threads: ["sessions", "archived_sessions"],
   merged: null,
   signIn: { login: ["login", "--device-auth"], device: true },
@@ -18,7 +21,7 @@ export const TAKES: Takes = { kind: "home", home: HOME }
 
 export const APP_SERVER = "app-server"
 
-export const GATED = ["-c", 'approval_policy="untrusted"', "-c", 'sandbox_mode="read-only"'] as const
+export const GATED = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" } as const
 
 export const CONFIG_CWD = "."
 
@@ -36,7 +39,7 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
 export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] => {
   const key = `mcp_servers.${server}`
   const reach: readonly (readonly [string, unknown])[] = [["command", plan.mcp.command], ["args", plan.mcp.args], ["env_vars", Object.keys(plan.mcp.env)]]
-  return [APP_SERVER, ...reach.flatMap(([field, value]) => ["-c", `${key}.${field}=${JSON.stringify(value)}`]), ...GATED]
+  return [APP_SERVER, ...reach.flatMap(([field, value]) => ["-c", `${key}.${field}=${JSON.stringify(value)}`])]
 }
 
 const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variable, home.path]])
@@ -75,7 +78,7 @@ export const instructions = (plan: LaunchPlan, server: string, configured: strin
 export type ThreadAsk = { readonly method: "thread/start" | "thread/resume"; readonly params: { readonly [key: string]: unknown } }
 
 export const threadAsk = (plan: LaunchPlan, developerInstructions: string): ThreadAsk => {
-  const params = plan.route.model === null ? { developerInstructions } : { developerInstructions, model: plan.route.model }
+  const params = plan.route.model === null ? { ...GATED, developerInstructions } : { ...GATED, developerInstructions, model: plan.route.model }
   return plan.resume?.kind === "continue" ? { method: "thread/resume", params: { threadId: plan.resume.token, ...params } } : { method: "thread/start", params }
 }
 

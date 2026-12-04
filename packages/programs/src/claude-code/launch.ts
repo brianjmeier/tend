@@ -6,16 +6,13 @@ import { invalid } from "../launch-refusals"
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
   under: ".claude",
-  shared: {
-    kind: "all-except",
-    names: [
-      ".credentials.json", ".claude.json", ".oauth_refresh*", "sessions", "shell-snapshots",
-      "statsig", "todos", "policy-limits*", "remote-settings*", "telemetry", "backups", ".last-cleanup", "cache",
-      "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
-    ],
-  },
+  unshared: [
+    ".credentials.json", ".claude.json", ".oauth_refresh*", "sessions", "shell-snapshots",
+    "statsig", "todos", "policy-limits*", "remote-settings*", "telemetry", "backups", ".last-cleanup", "cache",
+    "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
+  ],
   threads: ["projects", "session-env"],
-  merged: { file: ".claude.json", key: "mcpServers" },
+  merged: { file: ".claude.json", keys: ["mcpServers", "projects"] },
   signIn: { login: ["auth", "login"], device: false },
   signedIn: { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
 }

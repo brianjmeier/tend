@@ -7,7 +7,7 @@ import { lines } from "../lines"
 import { ASKS, COMMAND, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Server } from "../stand-in-kit"
 
 const APP_SERVER = "app-server"
-const GATED = { approval_policy: "untrusted", sandbox_mode: "read-only" }
+const GATED: Fields = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" }
 const SERVER = /^mcp_servers\.(tend_[0-9a-f]{16})\.(command|args|env_vars)$/
 const KEPT = `${tmpdir()}/tend-codex-stand-in`
 const MODELS = [
@@ -36,9 +36,9 @@ const configOf = (args: readonly string[]): Reach | null => {
     if (equals < 0) refuse(`${value} sets no value`)
     set.set(value!.slice(0, equals), JSON.parse(value!.slice(equals + 1)))
   }
-  for (const [key, wanted] of Object.entries(GATED)) if (set.get(key) !== wanted) refuse(`${key} is ${JSON.stringify(wanted)}`)
+  if (set.get("approval_policy") === "untrusted") refuse('approval_policy = "untrusted" is no longer supported; remove this setting')
   const servers = new Set([...set.keys()].flatMap((key) => SERVER.exec(key)?.[1] ?? []))
-  const strays = [...set.keys()].filter((key) => !Object.hasOwn(GATED, key) && SERVER.exec(key) === null)
+  const strays = [...set.keys()].filter((key) => SERVER.exec(key) === null)
   if (strays.length > 0) refuse(`Codex is not set ${strays.join(", ")} here`)
   if (servers.size !== 1) refuse(`one MCP server is named, not ${servers.size}`)
   const [server] = [...servers]
@@ -181,6 +181,8 @@ const main = async (): Promise<void> => {
   const opened = async (id: unknown, method: string, params: Fields): Promise<void> => {
     if (reach === null) return fault(id, "a run with no MCP server lists models and opens no thread")
     if (typeof params.developerInstructions !== "string" || !params.developerInstructions.startsWith("Keep answers short.\n\n")) return fault(id, "the configured developer instructions were dropped")
+    const ungated = Object.entries(GATED).filter(([key, wanted]) => params[key] !== wanted)
+    if (ungated.length > 0) return fault(id, `the thread is not gated: ${ungated.map(([key, wanted]) => `${key} is not ${JSON.stringify(wanted)}`).join(", ")}`)
     if (method === "thread/resume") {
       const named = String(params.threadId ?? "")
       if (!/^thr_[0-9a-f-]{36}$/.test(named) || !existsSync(keptPath(named))) return fault(id, `no rollout found for thread id ${named}`)

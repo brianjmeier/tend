@@ -5,7 +5,7 @@ import { prepareHome } from "./home"
 import { ProgramName } from "../../protocol/src/index"
 import { CredentialName, type HomeKind } from "./index"
 
-const KIND: HomeKind = { variable: "FAKE_HOME", under: ".fake", shared: { kind: "all-except", names: ["auth.json"] }, threads: ["threads"], merged: { file: "state.json", key: "servers" }, signIn: null, signedIn: { file: "auth.json", elsewhere: null } }
+const KIND: HomeKind = { variable: "FAKE_HOME", under: ".fake", unshared: ["auth.json"], threads: ["threads"], merged: { file: "state.json", keys: ["servers", "projects"] }, signIn: null, signedIn: { file: "auth.json", elsewhere: null } }
 
 const json = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
 
@@ -97,16 +97,17 @@ describe("an account home", () => {
     expect((await w.files.list("/tend/homes/fake/work")).filter((entry) => entry.includes("set-aside"))).toEqual([])
   })
 
-  test("gives the account what the primary's own file holds under the merged key, over its own of the same name, and keeps the rest of the account's file", async () => {
+  test("gives the account what the primary's own file holds under each merged key, over its own of the same name, and keeps the rest of the account's file", async () => {
     const w = fakeWorld(FAKE_START)
     w.env.set("HOME", "/home/someone")
-    await w.files.writeAtomic("/home/someone/state.json", json({ servers: { notes: { at: "primary" } }, account: "primary" }))
-    await w.files.writeAtomic("/tend/homes/fake/work/state.json", json({ account: "work", servers: { notes: { at: "work" }, mine: {} } }))
+    const primary = { servers: { notes: { at: "primary" } }, projects: { "/work": { servers: { db: {} } } }, account: "primary" }
+    await w.files.writeAtomic("/home/someone/state.json", json(primary))
+    await w.files.writeAtomic("/tend/homes/fake/work/state.json", json({ account: "work", servers: { notes: { at: "work" }, mine: {} }, projects: { "/work": { cost: 1 }, "/own": { cost: 2 } } }))
 
     await prepareHome(KIND, FAKE, work, "/tend/homes", w.world)
 
-    expect(await read(w, "/tend/homes/fake/work/state.json")).toEqual({ account: "work", servers: { notes: { at: "primary" }, mine: {} } })
-    expect(await read(w, "/home/someone/state.json")).toEqual({ servers: { notes: { at: "primary" } }, account: "primary" })
+    expect(await read(w, "/tend/homes/fake/work/state.json")).toEqual({ account: "work", servers: { notes: { at: "primary" }, mine: {} }, projects: { "/work": { servers: { db: {} } }, "/own": { cost: 2 } } })
+    expect(await read(w, "/home/someone/state.json")).toEqual(primary)
   })
 
   test("reads the merged file inside a named primary home, and leaves the account's file unwritten when the primary has none", async () => {
