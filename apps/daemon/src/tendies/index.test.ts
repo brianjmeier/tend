@@ -505,6 +505,16 @@ describe("Home's step on the roster", () => {
     expect(asides).toEqual([[home, "running"], [home, "ended"]])
   })
 
+  test("a Home outranked by a claim sets aside under its own stamp, never the claim's, so whichever claim wins the folder is the one the copy's ask names", async () => {
+    const b = await bench(fakeWorld(FAKE_START), OPEN)
+    const home = b.roster.root()!
+    const held = b.roster.homes()[home]
+    await b.roster.homeStep({ kind: "received", from: "pod", message: { kind: "hello", home, said: { kind: "holds", at: { epoch: 1, by: "pod", generation: 0 } } } }, null, () => [])
+    const keyed = b.asides.map(([, by]) => by)
+    await b.stop()
+    expect(keyed).toEqual(held?.kind === "holds" ? [held.at, held.at] : [])
+  })
+
   test("a take that says it took Home with no payload is refused as unread: nothing is written, and its answer says no generation is held here, so the sender drops nothing", async () => {
     const b = await rootless(fakeWorld(FAKE_START), OPEN)
     const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", home: TendyId.spelled("t-home"), at: atOf(1) } }, null, () => [])
