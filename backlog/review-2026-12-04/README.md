@@ -76,6 +76,7 @@ explorer (`apps/daemon/src/tendies/home-rule.test.ts`) and the routing oracle
 (`apps/daemon/src/models/routing.oracle.test.ts`). Left for tickets: PR train
 interleavings (REV-08), rollback fault injection (REV-09), TLA+ for the link
 and the Home move's liveness (REV-19).
+| [REV-20 — The link lets go of a wire it lost, and a served call that throws answers](issues/20-the-link-lets-a-lost-wire-go.md) | bug | needs-triage |
 
 **Modernize.** The two open pull requests were weighed by the modernize
 discipline, idea before branch ([evidence/pr-modernize.md](evidence/pr-modernize.md)):

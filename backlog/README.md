@@ -50,6 +50,7 @@ Simplify in chunks over the whole tree, two refactors chosen by debate, and prop
 | [REV-17 — The relay's stop ends sessions still waiting to claim, and a woken relay counts bytes in flight](review-2026-12-04/issues/17-the-relay-ends-what-stop-leaves.md) | bug | needs-triage |
 | [REV-18 — Tests that need a Mac say so instead of failing elsewhere](review-2026-12-04/issues/18-tests-that-only-pass-on-a-mac.md) | task | needs-triage |
 | [REV-19 — Model the link's at-most-once calls and the Home move's liveness](review-2026-12-04/issues/19-model-the-link-and-the-home-move.md) | improvement | needs-triage |
+| [REV-20 — The link lets go of a wire it lost, and a served call that throws answers](review-2026-12-04/issues/20-the-link-lets-a-lost-wire-go.md) | bug | needs-triage |
 
 ## Parked until the first install is tested — 27 November 2026
 

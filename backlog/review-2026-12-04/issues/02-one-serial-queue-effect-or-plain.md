@@ -16,3 +16,5 @@ Spec: [Review of 4 December 2026](../README.md)
 **Ref**: [Candidate 6](../evidence/architecture-candidates.md).
 
 ## Comments
+
+**4 Dec, the lead, after two prototypes and a debate** ([verdict](../evidence/effect-verdict.md)): he asked to decide it broadly, "all in on effect and foldkit or prune it". The recommendation is **prune**: Foldkit cannot host the OpenUI React renderer; the Effect 4 port of the link passed every test unedited but came out no shorter (1,010 → 1,030 lines) at about 2.5× the test CPU, behind a scheduler seam that breaks silently between majors; the prune is built and green, takes 39 MB and 6.9% of the daemon away, and leaves one programming model his roles and toolkits share. Then this ticket is a plain `serially()` and keyed single flight in `apps/daemon/src/scope`. Waiting on his word, as it changes `AGENTS.md`'s Architecture.
