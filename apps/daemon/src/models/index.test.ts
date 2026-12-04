@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Effort, ModelId, ProgramName, RoleId, TendyId, type Hand, type PinnedOn } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, Effort, list, ModelId, nullable, ProgramName, RoleId, struct, TendyId, text, union, type At, type Hand, type PinnedOn } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { UNSAID } from "../../../../packages/programs/src/models"
@@ -140,14 +140,29 @@ describe("spawn resolution", () => {
     expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
   })
 
-  test("a key tag is a credential kept by its name, never a key, and a mark keeps whether its end is known or guessed", async () => {
+  test("a key tag is a credential kept by its name, never a key", async () => {
     const { models, writer } = await bench(standard())
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
-    await models().mark({ program: PI, credential: tag("three") }, spentAt(null))
     expect(writer().doc().part(partKey(["models", "marks"]))).toEqual([
-      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", end: "known", reason: null },
-      { account: { program: "pi", credential: { kind: "tag", name: "three" } }, window: "five_hour", until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null },
+      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", reason: null },
     ])
+  })
+
+  test("the parts kept here decode with the build before's decoders, so a step back reads them, and this build reads each mark's end again", async () => {
+    type BeforeMark = { readonly account: { readonly program: ProgramName; readonly credential: Credential }; readonly window: WindowName; readonly until: At | null; readonly reason: string | null }
+    type BeforeGuess = Omit<BeforeMark, "until"> & { readonly until: At }
+    const beforeAccount = struct<BeforeMark["account"]>({ program: ProgramName, credential: union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} }) })
+    const beforeMark = struct<BeforeMark>({ account: beforeAccount, window: WindowName, until: nullable(at), reason: nullable(text) })
+    const beforeGuess = struct<BeforeGuess>({ account: beforeAccount, window: WindowName, until: at, reason: nullable(text) })
+    const { models, writer, restart } = await bench(standard())
+    const one = { program: CLAUDE, credential: home("one") }
+    const two = { program: PI, credential: tag("two") }
+    await models().mark(one, spentAt(null))
+    await models().mark(two, spentAt("2026-01-05T11:00:00.000Z"))
+    await models().mark(two, { kind: "signed-out" })
+    const kinds = [decodeWith(list(beforeMark), writer().doc().part(partKey(["models", "marks"]))).kind, decodeWith(list(beforeGuess), writer().doc().part(partKey(["models", "guesses"]))).kind]
+    await restart()
+    expect([kinds, models().marksOf(one).map((mark) => mark.end), models().marksOf(two).map((mark) => mark.end)]).toEqual([["decoded", "decoded"], ["guessed"], ["known", "known"]])
   })
 
   test("a start whose first rung names an account this machine does not have is refused naming the account, never walking on to another rung or to the machine's own sign-in", async () => {
