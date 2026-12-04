@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
-import { chmod, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { basename, resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyId, type TendyLine, SayId } from "../../packages/protocol/src/index"
@@ -33,8 +34,22 @@ const main = async (): Promise<void> => {
   const socket = installUnder(under).socket
   await writeFile(`${root}/claude-code`, `#!/bin/sh\nexec "${process.execPath}" "${STAND_IN}" "$@"\n`)
   await chmod(`${root}/claude-code`, 0o755)
-  const profiles = `${root}/profile`
-  const daemon = Bun.spawn([process.execPath, "--cpu-prof-md", `--cpu-prof-dir=${profiles}`, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const profiles = resolve(import.meta.dir, "../../.cache/main-thread-profiles")
+  await mkdir(profiles, { recursive: true })
+  const profile = `${profiles}/${basename(root)}.md`
+  const daemon = Bun.spawn([process.execPath, "--cpu-prof-md", `--cpu-prof-dir=${profiles}`, `--cpu-prof-name=${basename(profile)}`, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const window = new AbortController()
+  try {
+    await scene(daemon, root, under, socket, profile, window)
+  } finally {
+    window.abort()
+    daemon.kill("SIGTERM")
+    await daemon.exited
+    await rm(root, { recursive: true })
+  }
+}
+
+const scene = async (daemon: Bun.Subprocess<"ignore", "pipe", "pipe">, root: string, under: string, socket: string, profile: string, window: AbortController): Promise<void> => {
   const logged: string[] = []
   void (async () => {
     for await (const line of lines(daemon.stderr)) logged.push(line)
@@ -47,7 +62,6 @@ const main = async (): Promise<void> => {
   const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
   const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
   await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-  const window = new AbortController()
   const stream = { lines: 0, bytes: 0 }
   void drained(await fetch(`${ORIGIN}/v1/data/stream`, { unix: socket, headers: { authorization: `Bearer ${app}` }, signal: window.signal }), stream).catch(() => {})
   const tendies: TendyId[] = []
@@ -67,7 +81,6 @@ const main = async (): Promise<void> => {
   const cpuBefore = cpuSeconds(daemon.pid)
   const loggedBefore = logged.length
   const streamBefore = { ...stream }
-  const partsBefore = (await readdir(`${under}/state/parts`)).length
   const index = { seen: 0, commits: 0, bytes: 0 }
   const measuring = Date.now() + MEASURE_MS
   while (Date.now() < measuring) {
@@ -79,17 +92,11 @@ const main = async (): Promise<void> => {
     }
     await Bun.sleep(20)
   }
-  const partsWritten = (await readdir(`${under}/state/parts`)).length - partsBefore
   const cpuAfter = cpuSeconds(daemon.pid)
   const shelved = (await rpc("tendies.list", {})) as readonly TendyLine[]
-  window.abort()
-  daemon.kill("SIGTERM")
-  await daemon.exited
-  const profile = (await readdir(profiles).catch(() => [])).map((name) => `${profiles}/${name}`)
   process.stdout.write(
     `${JSON.stringify(
       {
-        root,
         tendies: shelved.length,
         working: WORKING,
         gapMs: GAP_MS,
@@ -97,7 +104,6 @@ const main = async (): Promise<void> => {
         processCpuShare: Number(((cpuAfter - cpuBefore) / (MEASURE_MS / 1_000)).toFixed(3)),
         indexCommitsSeen: index.commits,
         indexBytes: index.bytes,
-        partsWritten,
         streamLines: stream.lines - streamBefore.lines,
         streamBytes: stream.bytes - streamBefore.bytes,
         followedLines: followed.lines,
