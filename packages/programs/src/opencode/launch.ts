@@ -2,6 +2,7 @@ import { FileError, type World } from "../../../world/src/index"
 import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import { fieldsOf, isFields, type Fields } from "../fields"
 import { onDaemon, type Daemon, type Vars } from "../environment"
+import { invalid, missing, placesRefusal } from "../launch-refusals"
 
 export const ACP = "acp"
 
@@ -13,14 +14,6 @@ export const toolsAt = (server: string): string => `\`${server}_<tool>\``
 
 export const TAKES: Takes = { kind: "none" }
 
-const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
-
-const missing = (why: string): LaunchRefusal => ({ kind: "missing", why })
-
-const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
-
-const plainFolder = (path: string): boolean => path.startsWith("/") && path !== "/" && !path.split("/").includes("..")
-
 export type Admitted = { readonly kind: "admitted"; readonly hook: Hook }
 
 export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
@@ -28,11 +21,7 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
   if (plan.resume?.kind === "fork") return invalid("OpenCode has no fork before a message: it copies a whole conversation, so a branch is a new conversation")
   if (plan.route.credential.kind !== "own") return invalid(`OpenCode signs in in its own home, so it runs on its own sign-in, not on the ${plan.route.credential.kind === "home" ? "account home" : "key tag"} ${plan.route.credential.name}`)
   if (plan.route.effort !== null) return invalid(`OpenCode takes no effort level over its protocol, so its route names none, not ${plan.route.effort}`)
-  if (!plan.mcp.command.startsWith("/")) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
-  if (!plan.hook.command.startsWith("/")) return invalid(`Tend's hook is named by absolute path, not ${plan.hook.command}`)
-  if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")
-  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap, and a launch clears its folder")
-  return { kind: "admitted", hook: plan.hook }
+  return placesRefusal(plan, plan.hook) ?? { kind: "admitted", hook: plan.hook }
 }
 
 export const guidanceFile = (plan: LaunchPlan): string => `${plan.folder}/tend-opencode.md`

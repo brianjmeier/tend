@@ -1,6 +1,7 @@
 import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer, type Takes } from "../index"
 import type { Home } from "../home"
 import { onDaemon, type Daemon, type Vars } from "../environment"
+import { invalid } from "../launch-refusals"
 
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
@@ -97,8 +98,6 @@ const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variabl
 
 export const launchEnv = (plan: LaunchPlan, daemon: Daemon, home: Home | null): Vars =>
   onDaemon(daemon, homeOf(home), Object.entries(plan.mcp.env), Object.entries(plan.hook?.env ?? {}))
-
-const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
 
 const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
 

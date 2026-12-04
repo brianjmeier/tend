@@ -4,6 +4,7 @@ import { prepareHome } from "../home"
 import { onDaemon, type Daemon, type Vars } from "../environment"
 import { LAST_REPLY_KEY } from "./pace"
 import { GATE_SAYS } from "./translate"
+import { invalid, missing, placesRefusal } from "../launch-refusals"
 
 export const HOME: HomeKind = {
   variable: "PI_CODING_AGENT_DIR",
@@ -35,22 +36,12 @@ export type Prepared = {
   readonly home: readonly (readonly [string, string])[]
 }
 
-const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
-
-const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
-
-const plainFolder = (path: string): boolean => path.startsWith("/") && path !== "/" && !path.split("/").includes("..")
-
 export type Admitted = { readonly kind: "admitted"; readonly hook: Hook }
 
 export const admitted = (can: Capabilities, plan: LaunchPlan): Admitted | LaunchRefusal => {
   if (plan.hook === null || !gated(can)) return invalid("Pi's own commands wait on Tend's gate through the add-on, so every launch takes a hook")
   if (plan.resume?.kind === "fork" && !can.fork) return invalid("Pi here does not fork")
-  if (!plan.mcp.command.startsWith("/")) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
-  if (!plan.hook.command.startsWith("/")) return invalid(`Tend's hook is named by absolute path, not ${plan.hook.command}`)
-  if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")
-  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap, and a launch clears its folder")
-  return { kind: "admitted", hook: plan.hook }
+  return placesRefusal(plan, plan.hook) ?? { kind: "admitted", hook: plan.hook }
 }
 
 const ADD_ON_BODY = `
@@ -135,8 +126,6 @@ export const addOn = (server: string, mcp: McpServer, hook: Hook, patienceMs: nu
     ADD_ON_BODY,
   ].join("\n")
 }
-
-const missing = (why: string): LaunchRefusal => ({ kind: "missing", why })
 
 const written = async (world: World, path: string, text: string): Promise<LaunchRefusal | null> => {
   try {

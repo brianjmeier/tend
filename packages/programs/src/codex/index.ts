@@ -13,6 +13,7 @@ import type { Answered, Rpc } from "../rpc"
 import { conversation } from "./running"
 import { fieldsOf, type Fields } from "../fields"
 import { translate } from "./translate"
+import { missing } from "../launch-refusals"
 
 export const CODEX = ProgramName.spelled("codex")
 
@@ -21,8 +22,6 @@ const CAN: Capabilities = { ...NONE, steer: true, ownApprovalAsks: true, compact
 export type CodexOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
 
 type Opened = { readonly kind: "thread"; readonly thread: string } | LaunchRefusal
-
-const missing = (why: string): LaunchRefusal => ({ kind: "missing", why })
 
 type Got = { readonly kind: "got"; readonly result: Fields } | { readonly kind: "refused"; readonly why: string } | LaunchRefusal
 

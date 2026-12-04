@@ -12,6 +12,7 @@ import type { Answered, Rpc } from "../rpc"
 import { conversation } from "./running"
 import { fieldsOf, type Fields } from "../fields"
 import { translate } from "./translate"
+import { missing } from "../launch-refusals"
 
 export const OPENCODE = ProgramName.spelled("opencode")
 
@@ -28,8 +29,6 @@ export const INITIALIZE = {
 export type OpencodeOptions = { readonly name: ProgramName; readonly executable: string }
 
 type Opened = { readonly kind: "opened"; readonly conversation: string } | LaunchRefusal
-
-const missing = (why: string): LaunchRefusal => ({ kind: "missing", why })
 
 type Got = { readonly kind: "got"; readonly result: Fields } | { readonly kind: "refused"; readonly why: string } | LaunchRefusal
 

@@ -2,6 +2,7 @@ import { FileError, type World } from "../../../world/src/index"
 import { renderGuidance, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import type { Home } from "../home"
 import { onDaemon, type Daemon, type Vars } from "../environment"
+import { invalid, missing, placesRefusal } from "../launch-refusals"
 
 export const HOME: HomeKind = {
   variable: "CODEX_HOME",
@@ -23,25 +24,13 @@ export const CONFIG_CWD = "."
 
 export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``
 
-const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
-
-const missing = (why: string): LaunchRefusal => ({ kind: "missing", why })
-
-const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
-
-const plainFolder = (path: string): boolean => path.startsWith("/") && path !== "/" && !path.split("/").includes("..")
-
 export type Admitted = { readonly kind: "admitted"; readonly hook: Hook }
 
 export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
   if (plan.hook === null) return invalid("Codex is gated by its own asks, which Tend's hook answers, so every launch takes a hook")
   if (plan.resume?.kind === "fork") return invalid("Codex has no fork in Tend yet: a branch is a new conversation")
   if (plan.route.credential.kind === "tag") return invalid(`Codex runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`)
-  if (!plan.mcp.command.startsWith("/")) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
-  if (!plan.hook.command.startsWith("/")) return invalid(`Tend's hook is named by absolute path, not ${plan.hook.command}`)
-  if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")
-  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap, and a launch clears its folder")
-  return { kind: "admitted", hook: plan.hook }
+  return placesRefusal(plan, plan.hook) ?? { kind: "admitted", hook: plan.hook }
 }
 
 export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] => {
