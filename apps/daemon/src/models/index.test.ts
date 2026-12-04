@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { at, decodeWith, Effort, list, ModelId, nullable, ProgramName, RoleId, struct, TendyId, text, union, type At, type Hand, type PinnedOn } from "../../../../packages/protocol/src/index"
+import { Effort, ModelId, ProgramName, RoleId, TendyId, type Hand, type PinnedOn } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { UNSAID } from "../../../../packages/programs/src/models"
@@ -353,35 +353,6 @@ describe("a start no card can take names its real cause", () => {
   test("a card that serves the model but the fence refuses it: the words name the fence alone", async () => {
     const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [luna] }]), asksLuna], fences: new Map([[BUILDER, { programs: [CLAUDE], kinds: [], denyProviders: [] }]]) })
     expect(why).toBe("Every card of the Accounts map main is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence.")
-  })
-})
-
-describe("a daemon from before guessed ends, stepped back to, reading the marks kept here", () => {
-  type MainMark = { readonly account: { readonly program: ProgramName; readonly credential: Credential }; readonly window: WindowName; readonly until: At | null; readonly reason: string | null }
-  const mainCredential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
-  const mainMark = struct<MainMark>({ account: struct<MainMark["account"]>({ program: ProgramName, credential: mainCredential }), window: WindowName, until: nullable(at), reason: nullable(text) })
-
-  test("reads models/marks with main's own decoder, the known end and the sign-out in it and no guess", async () => {
-    const { models, writer } = await bench(standard())
-    await models().mark({ program: CLAUDE, credential: home("one") }, spentAt(null))
-    await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
-    await models().mark({ program: PI, credential: tag("three") }, { kind: "signed-out" })
-    expect(decodeWith(list(mainMark), writer().doc().part(partKey(["models", "marks"])))).toEqual({
-      kind: "decoded",
-      value: [
-        { account: { program: PI, credential: tag("two") }, window: WindowName.spelled("five_hour"), until: "2026-01-05T11:00:00.000Z", reason: null },
-        { account: { program: PI, credential: tag("three") }, window: WindowName.spelled("signed_out"), until: null, reason: null },
-      ],
-    })
-  })
-
-  test("a write of models/marks alone, as main makes, leaves the guess kept in its own part, and this daemon reads it again", async () => {
-    const { models, writer, restart } = await bench(standard())
-    const one = { program: CLAUDE, credential: home("one") }
-    await models().mark(one, spentAt(null))
-    await writer().commit(() => new Map([[partKey(["models", "marks"]), [{ account: { program: PI, credential: tag("two") }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", reason: null }]]]))
-    await restart()
-    expect([models().marksOf(one).map((mark) => [mark.until, mark.end]), models().freeAt({ program: PI, credential: tag("two") })]).toEqual([[["2026-01-05T10:00:00.000Z", "guessed"]], "2026-01-05T11:00:00.000Z"])
   })
 })
 

@@ -6,6 +6,7 @@ import {
   CREDENTIAL_WORDS,
   decodeWith,
   expectRecord,
+  filledSince,
   flag,
   hand,
   idRefusalWords,
@@ -22,6 +23,7 @@ import {
   text,
   union,
   whole,
+  words as oneOf,
   type Answer,
   type At,
   type Decoder,
@@ -50,7 +52,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, freeAt, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, freeAt, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Ending, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -144,17 +146,7 @@ const credential = union<Credential>({ home: { name: CredentialName }, tag: { na
 
 const account = struct<Account>({ program: ProgramName, credential })
 
-type KeptMark = Omit<Mark, "end">
-
-type KeptGuess = Omit<Mark, "end" | "until"> & { readonly until: At }
-
-const keptMark = struct<KeptMark>({ account, window: WindowName, until: nullable(at), reason: nullable(text) })
-
-const keptGuess = struct<KeptGuess>({ account, window: WindowName, until: at, reason: nullable(text) })
-
-const known = (kept: KeptMark): Mark => ({ ...kept, end: "known" })
-
-const guessed = (kept: KeptGuess): Mark => ({ ...kept, end: "guessed" })
+const keptMark = filledSince({ end: "known" }, struct<Mark>({ account, window: WindowName, until: nullable(at), end: oneOf<Ending>(["known", "guessed"]), reason: nullable(text) }))
 
 const reset = struct<Reset>({ window: WindowName, at: text, zone: text })
 
@@ -196,16 +188,6 @@ const keptTendy: Decoder<KeptTendy> = {
 const NOTHING_KEPT: KeptTendy = { pin: null, retry: null, landing: null, warnedOff: null, wanted: null }
 
 const MARKS = partKey(["models", "marks"])
-const GUESSES = partKey(["models", "guesses"])
-
-const keptAs = (marks: readonly Mark[]): readonly (readonly [PartKey, Json | null])[] => {
-  const knownOnes = marks.flatMap(({ end, ...kept }) => (end === "known" ? [kept] : []))
-  const guesses = marks.flatMap(({ end, until, ...kept }) => (end === "guessed" && until !== null ? [{ ...kept, until }] : []))
-  return [
-    [MARKS, knownOnes],
-    [GUESSES, guesses.length === 0 ? null : guesses],
-  ]
-}
 const ACCOUNTS = partKey(["models", "accounts"])
 const tendyKey = (tendy: TendyId): PartKey => partKey(["models", "tendies", tendy])
 
@@ -263,7 +245,7 @@ export const models = (options: ModelsOptions): Models => {
 
   const now = (): At => stampOf(world.clock.now())
   const doc = (): Doc => writer.doc()
-  const marksIn = (from: Doc): readonly Mark[] => [...read(from, MARKS, list(keptMark), []).map(known), ...read(from, GUESSES, list(keptGuess), []).map(guessed)]
+  const marksIn = (from: Doc): readonly Mark[] => read(from, MARKS, list(keptMark), [])
   const marks = (): readonly Mark[] => marksIn(doc())
   const accountsIn = (from: Doc): readonly CredentialSetup[] => read(from, ACCOUNTS, list(credentialSetup), [])
   const added = (): readonly CredentialSetup[] => accountsIn(doc())
@@ -428,7 +410,7 @@ export const models = (options: ModelsOptions): Models => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
     const left = markOf(marked, refused, now(), resets)
     if (left === null) return
-    await writer.commit((doc) => new Map<PartKey, Json | null>(keptAs(withMark(marksIn(doc), left))))
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, withMark(marksIn(doc), left)]]))
   }
 
   const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
@@ -554,7 +536,7 @@ export const models = (options: ModelsOptions): Models => {
     if (!added().some((setup) => sameAccount(setup.account, gone))) return refused("invalid", `${gone.program} has no account ${credentialWords(gone.credential)} that Tend added.`)
     await writer.commit((doc) => new Map<PartKey, Json | null>([
       [ACCOUNTS, accountsIn(doc).filter((setup) => !sameAccount(setup.account, gone))],
-      ...keptAs(marksIn(doc).filter((one) => !sameAccount(one.account, gone))),
+      [MARKS, marksIn(doc).filter((one) => !sameAccount(one.account, gone))],
     ]))
     return doneAll({ removed: credentialWords(gone.credential), program: gone.program })
   }
@@ -562,7 +544,7 @@ export const models = (options: ModelsOptions): Models => {
   const ended = async (evidence: Evidence, account: Account): Promise<void> => {
     const ends = endedBy(evidence, account)
     if (!marks().some(ends)) return
-    await writer.commit((doc) => new Map<PartKey, Json | null>(keptAs(marksIn(doc).filter((one) => !ends(one)))))
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, marksIn(doc).filter((one) => !ends(one))]]))
   }
 
   const marksOf = (wanted: Account): readonly Mark[] =>
