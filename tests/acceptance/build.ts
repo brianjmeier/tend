@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path"
 
 import type { Build, BuiltEntry } from "../../apps/daemon/src/loader/index"
-import type { Files } from "../../packages/world/src/index"
+import { thrownWords, type Files } from "../../packages/world/src/index"
 
 const SDK = new URL("../../packages/tend/src/index.ts", import.meta.url).pathname
 
@@ -28,7 +28,7 @@ export const filesBuild = (files: Files): Build => async (_code, entries) => {
     try {
       found.set(entry, { kind: "built", module: await import(await urlOf(files, entry)), needs: [] })
     } catch (error) {
-      found.set(entry, { kind: "refused", why: error instanceof Error ? error.message : String(error), needs: [] })
+      found.set(entry, { kind: "refused", why: thrownWords(error), needs: [] })
     }
   }
   return { kind: "built", entries: found, notes: [] }

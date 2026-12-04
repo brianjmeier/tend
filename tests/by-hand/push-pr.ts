@@ -9,7 +9,7 @@ import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index"
 import { parseRemote, type Remote, type Worktree } from "../../packages/repo/src/index"
 import { GITHUB } from "../../packages/world/src/github"
 import { gitRepo } from "../../packages/repo/src/real"
-import { FROM_UNKNOWN, localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, parseBranch, thrownWords, type Branch, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import pr from "../../toolkits/pr/index"
@@ -348,13 +348,13 @@ const check = async (given: Given): Promise<number> => {
 
   const cleanUp = async (what: string, expected: string, work: () => Promise<{ readonly got: string; readonly worked: boolean }>): Promise<void> => {
     console.log(`clean-up: ${what}`)
-    const result = await work().catch((error: unknown) => ({ got: `threw: ${error instanceof Error ? error.message : String(error)}`, worked: false }))
+    const result = await work().catch((error: unknown) => ({ got: `threw: ${thrownWords(error)}`, worked: false }))
     mark(cleaned, `clean-up: ${what}`, expected, result.got, result.worked)
   }
 
   try {
     await sequence().catch((error: unknown) => {
-      step("the sequence ran to its end", "no throw", `threw: ${error instanceof Error ? error.message : String(error)}`, false)
+      step("the sequence ran to its end", "no throw", `threw: ${thrownWords(error)}`, false)
     })
   } finally {
     if (state.number !== null && !state.closed) {
