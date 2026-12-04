@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
-import { accountNamed, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { accountNamed, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
@@ -44,8 +44,6 @@ export const MODELS_OWN = "the model's own"
 export const FOLLOW_GARDEN = "Follow the garden's fallbacks"
 
 const GARDENS_LADDER = "The garden's fallbacks"
-
-const OWN_SIGN_IN_SHORT = "the machine's own sign-in"
 
 type Path = { readonly program: ProgramName; readonly credential: PickedCredential }
 
@@ -174,7 +172,6 @@ const effortKey = (path: Path, effort: Effort | null): string => `${pathKey(path
 
 const credentialsOf = (entry: PickEntry): readonly PickedCredential[] => [OWN_SIGN_IN, ...entry.accounts]
 
-const accountSub = (credential: PickedCredential): string => accountNamed(credential) ?? OWN_SIGN_IN_SHORT
 
 const sameChoice = (one: RouteChoice | null, other: RouteChoice): boolean => JSON.stringify(one) === JSON.stringify(other)
 
@@ -232,7 +229,7 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
   }
   const unmatched = (entry: PickEntry): readonly Note[] => (searching && matching(entry).length === 0 ? [{ words: NO_MATCH, tone: "plain" }] : [])
   const models = (entry: PickEntry, path: Path): Group => ({
-    label: entry.accounts.length === 0 ? `Models of ${entry.shown}` : `Models of ${entry.shown} on ${accountSub(path.credential)}`,
+    label: entry.accounts.length === 0 ? `Models of ${entry.shown}` : `Models of ${entry.shown} on ${standsOnWords(path.credential)}`,
     drawn: "bare",
     notes: [...programNotes(entry), ...unmatched(entry)],
     rows: [
@@ -246,7 +243,7 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
       key: `program-${pathKey(path)}`,
       mark: { kind: entry.kind },
       label: entry.shown,
-      sub: entry.accounts.length === 0 ? programSub(entry) : accountSub(credential),
+      sub: entry.accounts.length === 0 ? programSub(entry) : standsOnWords(credential),
       facts: [],
       hover: null,
       chosen: false,

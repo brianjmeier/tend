@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, type Goes } from "../../../../packages/protocol/src/index"
+import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
@@ -18,7 +18,7 @@ import type { PrintLine } from "./print-line"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
-export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null; readonly kind: string | null }
+export type Route = { readonly program: string; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly kind: string | null }
 
 export type RouteShown =
   | { readonly kind: "chosen"; readonly route: Route }
@@ -192,20 +192,25 @@ const sentence = (why: string): string => (/[.!?…]$/.test(why) ? why : `${why}
 
 export const routeWords = (route: Omit<Route, "kind">): string => {
   const model = route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
-  return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
+  return [route.program, ...(route.credential === null ? [] : [standsOnWords(route.credential)]), model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-type Drawn = { readonly model: string; readonly short: string | null; readonly effort: string | null } | null
+type Drawn = { readonly account: string | null; readonly model: string; readonly short: string | null; readonly effort: string | null } | null
 
 const OWN_CHOICE_SHORT = "default"
 
 type Pressed = { readonly words: string; readonly kind: string | null; readonly drawn: Drawn }
 
+const drawnOf = (route: Route): Drawn => {
+  const account = route.credential === null ? null : accountNamed(route.credential)
+  return route.model === null ? { account, model: PROGRAMS_OWN_CHOICE, short: OWN_CHOICE_SHORT, effort: route.effort } : { account, model: shortModel(route.model), short: null, effort: route.effort }
+}
+
 const pressedOf = (shown: RouteShown): Pressed => {
-  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: shown.route.model === null ? { model: PROGRAMS_OWN_CHOICE, short: OWN_CHOICE_SHORT, effort: shown.route.effort } : { model: shortModel(shown.route.model), short: null, effort: shown.route.effort } }
-  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { model: "Reading…", short: null, effort: null } }
+  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: drawnOf(shown.route) }
+  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { account: null, model: "Reading…", short: null, effort: null } }
   if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null, drawn: null }
-  return { words: CHOOSE_ROUTE, kind: null, drawn: { model: NO_ROUTE, short: null, effort: null } }
+  return { words: CHOOSE_ROUTE, kind: null, drawn: { account: null, model: NO_ROUTE, short: null, effort: null } }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -237,6 +242,11 @@ function RoutePress({ route, open, onPress }: { readonly route: RouteShown; read
         onClick={onPress}
       >
         <ProgramMark kind={kind} size={14} />
+        {drawn === null || drawn.account === null ? null : (
+          <span data-route-account="" className="flex-none whitespace-nowrap text-muted @max-[360px]/presses:hidden">
+            {drawn.account}
+          </span>
+        )}
         {drawn === null ? null : (
           <span data-route-model="" className={cx("min-w-0 text-left leading-[1.2]", drawn.short === null ? "" : "@max-[320px]/presses:hidden touch:@max-[360px]/presses:hidden")}>
             {drawn.model}

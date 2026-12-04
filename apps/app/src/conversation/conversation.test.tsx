@@ -1066,7 +1066,7 @@ describe("the conversation region", () => {
     expect((await open.findByRole("option", { name: "Follow the garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
     fireEvent.click(open.getByRole("option", { name: "Opus X" }))
     fireEvent.click(open.getByRole("option", { name: "low" }))
-    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · opus-x · low." })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the machine's own sign-in · opus-x · low." })).toBeDefined()
     expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: "opus-x", effort: "low" } } }])
   })

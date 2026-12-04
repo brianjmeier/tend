@@ -91,7 +91,7 @@ describe("the composer box", () => {
   })
 
   test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
-    const { view } = composing(false, chosen({ program: "pi-stand-in", model: "plain", effort: null, kind: "pi" }))
+    const { view } = composing(false, chosen({ program: "pi-stand-in", credential: null, model:"plain", effort: null, kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
     fireEvent.focus(press)
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
@@ -137,7 +137,7 @@ describe("the composer box", () => {
   const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
 
   test("the route press draws the short model and, in the muted colour, the effort; its name and tip keep the whole sentence with the program", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" }))
+    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Claude Opus 5 · high." })
     expect([drawn(press), press.querySelector("[data-route-effort]")!.classList.contains("text-muted"), press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual([["Claude Opus 5", "high"], true, null, true])
   })
@@ -154,12 +154,12 @@ describe("the composer box", () => {
   })
 
   test("a route with a model and no effort draws the model alone", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", model: "lab/Kimi K3", effort: null, kind: "pi" }))
+    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"lab/Kimi K3", effort: null, kind: "pi" }))
     expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
   })
 
   test("a route with no model of its own draws the program's own choice, and a press with no route says there is no model to run on", () => {
-    const own = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    const own = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, kind: "pi" }))
     expect(drawn(own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." }))).toEqual(["the program's own choice", null])
     cleanup()
     const bare = composing(false)
@@ -167,7 +167,7 @@ describe("the composer box", () => {
   })
 
   test("the program's own choice is drawn whole, and where the presses are narrow it is drawn as default beside the program's mark; neither is cut, and the name and tip keep the whole sentence", async () => {
-    const { view } = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
     const whole = press.querySelector("[data-route-model]") as HTMLElement
     const short = press.querySelector("[data-route-short]") as HTMLElement
@@ -178,7 +178,7 @@ describe("the composer box", () => {
   })
 
   test("a chosen model is drawn by the one short-name rule, its date stamp dropped, and has no short phrase of its own", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", model: "anthropic/claude-sonnet-4-5-20250929", effort: null, kind: "pi" }))
+    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"anthropic/claude-sonnet-4-5-20250929", effort: null, kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · claude-sonnet-4-5." })
     expect([drawn(press), press.querySelector("[data-route-short]")]).toEqual([["claude-sonnet-4-5", null], null])
   })
@@ -192,7 +192,7 @@ describe("the composer box", () => {
   })
 
   test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and never cuts the name, which goes on between its words; Send never gives way; the tip carries the name whole", async () => {
-    const { view } = composing(false, chosen({ program: "work-pi", model: "lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
+    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
     const row = [...press.parentElement!.querySelectorAll("button")]
@@ -207,7 +207,7 @@ describe("the composer box", () => {
   })
 
   test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {
-    const stale = composing(false, { kind: "stale", route: { program: "work-pi", model: null, effort: null, kind: "pi" }, why: "nothing answers at the daemon's address" })
+    const stale = composing(false, { kind: "stale", route: { program: "work-pi", credential: null, model:null, effort: null, kind: "pi" }, why: "nothing answers at the daemon's address" })
     const press = stale.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
     expect(press.getAttribute("title")).toBeNull()
     expect(stale.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address.")
@@ -217,20 +217,20 @@ describe("the composer box", () => {
     expect([bare.textContent, bare.getAttribute("title")]).toEqual(["", null])
     expect(unread.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     cleanup()
-    const fresh = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    const fresh = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, kind: "pi" }))
     expect(fresh.view.container.querySelector("[data-route-unread]")).toBeNull()
   })
 
   test("the route press draws the mark of the kind it is handed before the program's name, and the plain glyph when the kind is not known", () => {
-    const marked = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    const marked = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, kind: "pi" }))
     expect(markBeside(marked.view.getByRole("button", { name: /^Choose the program and model\. Runs on work-pi/ }))).toBe(markOf("pi"))
     cleanup()
-    const unknown = composing(false, chosen({ program: "gone", model: null, effort: null, kind: null }))
+    const unknown = composing(false, chosen({ program: "gone", credential: null, model:null, effort: null, kind: null }))
     expect(markBeside(unknown.view.getByRole("button", { name: /^Choose the program and model\. Runs on gone/ }))).toBe(PLAIN)
   })
 
   test("what it runs on is a finger's height on touch", () => {
-    const { view } = composing(false, chosen({ program: "stand-in", model: null, effort: null, kind: "claude-code" }))
+    const { view } = composing(false, chosen({ program: "stand-in", credential: null, model:null, effort: null, kind: "claude-code" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on stand-in · the program's own choice." })
     expect([press.classList.contains("h-6"), press.classList.contains("min-h-6"), press.classList.contains("touch:min-h-11")]).toEqual([false, true, true])
   })

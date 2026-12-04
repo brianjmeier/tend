@@ -17,6 +17,8 @@ export const accountNamed = (credential: PickedCredential): string | null => {
   return credential.kind === "home" ? credential.name : `${CREDENTIAL_WORDS.tag} ${credential.name}`
 }
 
+export const standsOnWords = (credential: PickedCredential): string => accountNamed(credential) ?? OWN_SIGN_IN_WORDS.toLowerCase()
+
 export type Picked = { readonly program: ProgramName; readonly credential: PickedCredential; readonly model: ModelId | null; readonly effort: Effort | null }
 export const picked = struct<Picked>({ program: ProgramName, credential: pickedCredential, model: nullable(ModelId), effort: nullable(Effort) })
 
