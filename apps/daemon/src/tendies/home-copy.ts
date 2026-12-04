@@ -89,12 +89,22 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return { record: held.record, from: machine, generation, parts, files: await filesUnder(folder, folder), secrets: options.secrets() }
   }
 
-  const keep = async (_input: Json): Promise<string> => {
-    throw new Error("not built")
-  }
+  const kept = `${options.state}/home-copy.json`
 
   const read = async (): Promise<Copy | null> => {
-    throw new Error("not built")
+    if ((await files.kind(kept)).kind !== "file") return null
+    const decoded = decodeWith(copyCodec, JSON.parse(new TextDecoder().decode(await files.read(kept))) as Json)
+    return decoded.kind === "decoded" ? decoded.value : null
+  }
+
+  const keep = async (input: Json): Promise<string> => {
+    const decoded = decodeWith(copyCodec, input)
+    if (decoded.kind === "refused") throw new Error(`the copy of Home does not read: ${decoded.why}`)
+    const copy = decoded.value
+    if ((await read())?.revision === copy.revision) return copy.revision
+    await files.writeDurable(kept, new TextEncoder().encode(JSON.stringify(copy)))
+    await files.flushFolder(options.state)
+    return copy.revision
   }
 
   return { keysOf, payloadOf, keep, read }
