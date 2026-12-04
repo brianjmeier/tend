@@ -1633,6 +1633,7 @@ describe("the garden shell on the daemon's data", () => {
           const { client } = await onSafety({})
           await act(async () => void fireEvent.click(body().getByRole("button", { name: "Choose what the reviewer runs on" })))
           const picker = await body().findByRole("dialog", { name: "What the reviewer runs on" })
+          expect(within(picker).queryByText("What the reviewer runs on")).toBeNull()
           await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: /^Claude Code/ })))
           await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: "Fern Large" })))
           expect(body().getByText("Claude Code · Fern Large · no effort setting")).toBeDefined()

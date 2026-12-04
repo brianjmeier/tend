@@ -246,6 +246,26 @@ describe("a dropdown from the press that opened it", () => {
     expect([view.queryByRole("dialog"), document.activeElement === press]).toEqual([null, true])
   })
 
+  test("a Tab past its last press, onto the focus guard after it, closes it and gives the focus back to its press", async () => {
+    const view = render(<Opened />)
+    await act(async () => {})
+    const press = view.getByRole("button", { name: "Runs on" })
+    within(view.getByRole("dialog", { name: "Runs on" })).getByRole("button", { name: "Open the garden's settings" }).focus()
+    const guards = [...document.querySelectorAll<HTMLElement>("[data-base-ui-focus-guard]")]
+    act(() => guards.at(-1)!.focus())
+    expect([view.queryByRole("dialog"), press.getAttribute("aria-expanded"), document.activeElement === press]).toEqual([null, "false", true])
+  })
+
+  test("Escape closes it wherever the focus sits while it is open, and gives the focus back to its press", async () => {
+    const view = render(<Opened />)
+    await act(async () => {})
+    const press = view.getByRole("button", { name: "Runs on" })
+    const elsewhere = view.getByRole("button", { name: /^Elsewhere/ })
+    elsewhere.focus()
+    fireEvent.keyDown(elsewhere, { key: "Escape" })
+    expect([view.queryByRole("dialog"), document.activeElement === press]).toEqual([null, true])
+  })
+
   test("opened from a menu, it hangs from the element focused as it opens and gives the focus back to it", () => {
     function FromMenu() {
       const [open, setOpen] = useState(false)
@@ -270,11 +290,11 @@ describe("a dropdown from the press that opened it", () => {
 
 describe("following the fallbacks", () => {
   test("the fallbacks stand on top of the rail once, however many maps the garden offers, then one mark per program", () => {
-    expect(shown(READ(PICKS), null, "each").rail()).toEqual(["The garden's fallbacks", "work-pi", "spare"])
+    expect(shown(READ(PICKS), null, "each").rail()).toEqual(["Fallbacks", "work-pi", "spare"])
     cleanup()
-    expect(shown(READ({ ...PICKS, ladders: [LadderName.spelled("agents")] }), null, "each").rail()).toEqual(["The garden's fallbacks", "work-pi", "spare"])
+    expect(shown(READ({ ...PICKS, ladders: [LadderName.spelled("agents")] }), null, "each").rail()).toEqual(["Fallbacks", "work-pi", "spare"])
     cleanup()
-    expect(shown(READ(PICKS), null, "garden").rail()).toEqual(["The garden's fallbacks", "work-pi", "spare"])
+    expect(shown(READ(PICKS), null, "garden").rail()).toEqual(["Fallbacks", "work-pi", "spare"])
     cleanup()
     expect(shown(READ({ ...PICKS, ladders: [], maps: [] }), null, "garden").rail()).toEqual(["work-pi", "spare"])
     cleanup()
@@ -285,11 +305,13 @@ describe("following the fallbacks", () => {
   const SEAT_ONE: PickedCredential = { kind: "home", name: "seat one" }
   const heads = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("heading").map((one) => one.textContent ?? "")
   const follows = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("button", { name: /^Follow/ }).map((one) => one.textContent ?? "")
+  const followed = (dialog: HTMLElement): readonly string[] => [...dialog.querySelectorAll("[data-followed]")].map((one) => one.textContent ?? "")
+  const checked = (dialog: HTMLElement): number => [...dialog.querySelectorAll("[data-followed]")].filter((one) => one.querySelector("[data-check]") !== null).length
 
   test("following, the mark is on the fallbacks alone, they are what the picker opens on, and the map is headed by its name with its cards in order and the one the Tendy stands on marked", () => {
     const now = runs("work-pi", SEAT_ONE,null)
     const { dialog, marked, columns } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    expect([marked(), columns()]).toEqual([["The garden's fallbacks"], ["Programs"]])
+    expect([marked(), columns(), followed(dialog), checked(dialog)]).toEqual([["Fallbacks"], ["Programs"], ["agents"], 1])
     expect([heads(dialog), cardsIn(dialog, "agents")]).toEqual([["agents"], ["work-pi · seat one · now", "spare · the machine's own sign-in"]])
     expect(within(within(dialog).getByRole("list", { name: "agents" })).getAllByRole("listitem").map((one) => one.getAttribute("data-stands"))).toEqual(["", null])
     expect(follows(dialog)).toEqual([])
@@ -306,17 +328,31 @@ describe("following the fallbacks", () => {
     const now = runs("spare", OWN_SIGN_IN,null)
     const { dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect(heads(dialog)).toEqual(["agents", "solo"])
+    expect([followed(dialog), checked(dialog)]).toEqual([["solo"], 1])
     expect([cardsIn(dialog, "agents"), cardsIn(dialog, "solo")]).toEqual([["work-pi · seat one", "spare · the machine's own sign-in"], ["spare · the machine's own sign-in · now"]])
     expect(follows(dialog)).toEqual(["Follow the garden's fallbacks", "Follow agents"])
     fireEvent.click(within(dialog).getByRole("button", { name: "Follow agents" }))
     expect(chose).toEqual([{ kind: "ladder", ladder: LadderName.spelled("agents") }])
   })
 
+  test("the second map followed is the one checked, and now goes on its card, never on the first map that also holds the account", () => {
+    const now = runs("spare", OWN_SIGN_IN,null)
+    const { dialog } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect([followed(dialog), cardsIn(dialog, "agents").filter((one) => one.endsWith(" · now"))]).toEqual([["solo"], []])
+  })
+
+  test("following the garden among several maps, the window is not told which map serves, so the garden's line is checked and no card says now", () => {
+    const now = runs("spare", OWN_SIGN_IN,null)
+    const { dialog } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect([followed(dialog), checked(dialog)]).toEqual([["The garden's fallbacks"], 1])
+    expect([...cardsIn(dialog, "agents"), ...cardsIn(dialog, "solo")].filter((one) => one.endsWith(" · now"))).toEqual([])
+  })
+
   test("on a pick, a garden's one map offers following the garden's fallbacks under its cards, and nothing is marked as stood on", () => {
     const now = runs("work-pi", SEAT_ONE,null)
     const { dialog, press, chose, marked } = shownOn(READ(ONE_MAP), picked("work-pi", "opus-x", "high"), "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    press("The garden's fallbacks")
-    expect([marked(), heads(dialog), cardsIn(dialog, "agents"), follows(dialog)]).toEqual([["work-pi"], ["agents"], ["work-pi · seat one", "spare · the machine's own sign-in"], ["Follow the garden's fallbacks"]])
+    press("Fallbacks")
+    expect([marked(), heads(dialog), cardsIn(dialog, "agents"), follows(dialog), followed(dialog)]).toEqual([["work-pi"], ["agents"], ["work-pi · seat one", "spare · the machine's own sign-in"], ["Follow the garden's fallbacks"], []])
     fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
     expect(chose).toEqual([{ kind: "garden" }])
   })
@@ -338,6 +374,13 @@ describe("where the Tendy runs now: its press says it, the footer does not repea
     expect([dialog.querySelector("[data-runs-now]"), within(dialog).queryByText("spare · the program's own choice"), within(dialog).queryByText("Runs on")]).toEqual([null, null, null])
     const row = within(dialog).getByRole("searchbox", { name: "Search models" }).parentElement as HTMLElement
     expect(within(row).getByRole("button", { name: "Open the garden's settings" })).toBeDefined()
+  })
+
+  test("the whole search row is the field's press: the row is the field's label, its glyph included", () => {
+    const { dialog } = shown(READ(PICKS), null, "each")
+    const field = within(dialog).getByRole("searchbox", { name: "Search models" })
+    const row = field.closest("label")
+    expect([row === null, row?.querySelector("svg") === null]).toEqual([false, false])
   })
 
   test("held by a limit, the footer says only the limit's sentence, and the press's words are not repeated", () => {
@@ -407,7 +450,7 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
 describe("from the keyboard", () => {
   test("up and down move inside a column, right and left between them, Enter picks, Escape closes", () => {
     const { key, under, chose, closed, columns } = shown(READ(PICKS), null, "each")
-    expect(under()).toEqual(["The garden's fallbacks"])
+    expect(under()).toEqual(["Fallbacks"])
     key("ArrowDown")
     expect(under()).toEqual(["work-pi"])
     key("ArrowRight")
@@ -430,7 +473,29 @@ describe("from the keyboard", () => {
   test("the cursor opens on what is marked: the level picked, or the fallbacks followed", () => {
     expect(shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each").under()).toEqual(["high"])
     cleanup()
-    expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["The garden's fallbacks"])
+    expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["Fallbacks"])
+  })
+
+  test("the cursor is drawn apart from the choice: what is chosen keeps the fill and its check, and the row under the keys only the hover tone", () => {
+    const { dialog, key } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    key("ArrowUp")
+    const filled = within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-selected")).map((one) => one.getAttribute("aria-label"))
+    const toned = within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-hover")).map((one) => one.getAttribute("aria-label"))
+    expect([filled, toned]).toEqual([["work-pi", "Opus X", "high"], ["low"]])
+  })
+
+  test("the list opens with the row ticked on a row's edge, at the top under its account's head", () => {
+    const blocks: string[] = []
+    const was = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, how?: boolean | ScrollIntoViewOptions) {
+      if (this.getAttribute("data-chosen") !== null && this.closest("[data-picker-list]") !== null) blocks.push(typeof how === "object" ? String(how.block) : String(how))
+    }
+    try {
+      shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    } finally {
+      HTMLElement.prototype.scrollIntoView = was
+    }
+    expect(blocks[0]).toBe("start")
   })
 
   test("the row under the cursor is brought into view each time it moves", () => {
@@ -463,7 +528,7 @@ describe("the models picked lately lead (from SessionSurface.tsx)", () => {
     const { dialog, noted, chose, press } = shownOn(READ(THREE), picked("work-pi", null, null), "each", OPENS_ON_ROUTE, QUIET)
     press("Haiku X")
     press("the program's own choice")
-    press("The garden's fallbacks")
+    press("Fallbacks")
     fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
     press("work-pi")
     press("Opus X")
