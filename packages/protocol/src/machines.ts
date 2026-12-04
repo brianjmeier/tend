@@ -1,4 +1,4 @@
-import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { at, droppedSince, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
 import { BuildId } from "./health"
 import { DIALING_MACHINE } from "./garden-home"
 import { linkState, type LinkState } from "./state"
@@ -47,7 +47,7 @@ export type MachineEntry =
   | { readonly kind: "connected"; readonly machine: string }
   | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null; readonly reach: MachineReach; readonly redials: boolean }
 
-export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } })
+export const machineEntry = droppedSince(["listed"], union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } }))
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 

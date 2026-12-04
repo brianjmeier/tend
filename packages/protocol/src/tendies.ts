@@ -1,5 +1,5 @@
 import { hand, type Hand } from "./answer"
-import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { at, filledSince, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
 import { ComponentId, ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
 import { workState, type WorkState } from "./state"
 
@@ -42,7 +42,7 @@ export type NewHome = { readonly kind: "offered" } | { readonly kind: "waiting";
 
 export type HomeAway = { readonly home: TendyId; readonly to: AwayTo; readonly newHome: NewHome }
 
-export const homeAway = struct<HomeAway>({ home: TendyId, to: union<AwayTo>({ machine: { machine: text }, unnamed: {} }), newHome: union<NewHome>({ offered: {}, waiting: { machines: list(text) }, runs: { machine: text } }) })
+export const homeAway = filledSince({ newHome: { kind: "waiting", machines: [] } }, struct<HomeAway>({ home: TendyId, to: union<AwayTo>({ machine: { machine: text }, unnamed: {} }), newHome: union<NewHome>({ offered: {}, waiting: { machines: list(text) }, runs: { machine: text } }) }))
 
 export type Skill = { readonly name: SkillName; readonly body: string }
 
