@@ -35,7 +35,7 @@ import { ClearTogether } from "../../asks/clear-all"
 import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
-import { cx, Icon } from "../../kit/icons"
+import { cx, Icon, type IconName } from "../../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../../files/downloads"
 import { Loader } from "../../kit/loader"
@@ -63,7 +63,7 @@ import { lineSpot, NameInPlace } from "../name-in-place"
 import { Card, regionAbout } from "../card"
 
 
-const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
+const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
 const FACT = "font-mono text-fact text-muted"
 
@@ -132,11 +132,13 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
 
 type ProposalPress = { readonly label: string; readonly icon: "check" | "x" | "trash"; readonly act: Act }
 
-function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly ProposalPress[] }) {
+type PressedOnce<K> = { readonly pressed: K | null; readonly press: (which: K, chosen: Act) => void }
+
+const usePressedOnce = <K,>(): PressedOnce<K> => {
   const act = usePresses().send
-  const latch = useRef<number | null>(null)
-  const [pressed, setPressed] = useState<number | null>(null)
-  const press = (which: number, chosen: Act) => {
+  const latch = useRef<K | null>(null)
+  const [pressed, setPressed] = useState<K | null>(null)
+  const press = (which: K, chosen: Act) => {
     if (latch.current !== null) return
     latch.current = which
     setPressed(which)
@@ -145,6 +147,20 @@ function ProposalCard({ marks, who, words, under, presses }: { readonly marks: R
       setPressed(null)
     })
   }
+  return { pressed, press }
+}
+
+function BusyGlyph({ busy, icon }: { readonly busy: boolean; readonly icon: IconName }) {
+  if (!busy) return <Icon name={icon} size={14} />
+  return (
+    <span className="-mx-[3px] inline-flex">
+      <Loader />
+    </span>
+  )
+}
+
+function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly ProposalPress[] }) {
+  const { pressed, press } = usePressedOnce<number>()
   return (
     <article {...marks} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1">
       <Sprite palette={who.palette} size="mini" pose="quiet" ahead={null} />
@@ -164,13 +180,7 @@ function ProposalCard({ marks, who, words, under, presses }: { readonly marks: R
           <div className="mt-2 flex flex-wrap items-center gap-1">
             {presses.map((each, which) => (
               <button key={each.label} type="button" aria-busy={pressed === which || undefined} disabled={pressed !== null && pressed !== which} className={pressClass("quiet")} onClick={() => press(which, each.act)}>
-                {pressed === which ? (
-                  <span className="-mx-[3px] inline-flex">
-                    <Loader />
-                  </span>
-                ) : (
-                  <Icon name={each.icon} size={14} />
-                )}
+                <BusyGlyph busy={pressed === which} icon={each.icon} />
                 {each.label}
               </button>
             ))}
@@ -214,19 +224,9 @@ export function DeletionCard({ deletion }: { readonly deletion: DeletionView }) 
 }
 
 export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
-  const act = usePresses().send
   const offers = useOffered()
-  const latch = useRef(false)
-  const [going, setGoing] = useState(false)
-  const drop = () => {
-    if (latch.current) return
-    latch.current = true
-    setGoing(true)
-    Promise.resolve(act(line.drop)).catch(() => {
-      latch.current = false
-      setGoing(false)
-    })
-  }
+  const { pressed, press } = usePressedOnce<"drop">()
+  const going = pressed !== null
   const refused = line.refused
   return (
     <div data-waiting-call={line.key} data-refused={refused === null ? undefined : ""} className="flex min-w-0 items-start gap-2 py-2 text-ui">
@@ -245,14 +245,8 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
         <span className={cx(FACT, "flex-none")}>{line.since}</span>
       </span>
       {offers.dropWaiting ? (
-        <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={drop}>
-          {going ? (
-            <span className="-mx-[3px] inline-flex">
-              <Loader />
-            </span>
-          ) : (
-            <Icon name="trash" size={14} />
-          )}
+        <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={() => press("drop", line.drop)}>
+          <BusyGlyph busy={going} icon="trash" />
           Drop
         </button>
       ) : null}
@@ -782,7 +776,7 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
         {view.items.map((item) => (
           <div key={item.name} className="flex h-7 min-w-0 items-center gap-2 text-ui">
             <b className="flex-none font-medium text-ink">{item.name}</b>
-            <span className={cx("[overflow-wrap:anywhere]", item.tone === "plain" ? "text-muted" : TONE_TEXT[item.tone])}>{item.line}</span>
+            <span className={cx("[overflow-wrap:anywhere]", TONE_TEXT[item.tone])}>{item.line}</span>
           </div>
         ))}
       </div>
@@ -944,10 +938,6 @@ export const NOTHING_DRAWN = "Nothing is drawn on this board yet."
 
 const NOTHING_ON_IT = "Nothing is drawn on it yet."
 
-function Canvas({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
-  return <CanvasShown title={title} view={view} />
-}
-
 function NothingDrawn() {
   const offered = useOffered()
   const board = boardIn(useLive(), offered)
@@ -1007,7 +997,7 @@ export const RENDERS: Renders = {
   "always-running": AlwaysRunning,
   drawn: DrawingCard,
   conversation: Conversation,
-  canvas: Canvas,
+  canvas: CanvasShown,
   holds: Holds,
 }
 
