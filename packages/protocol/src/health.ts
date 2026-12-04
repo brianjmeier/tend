@@ -26,7 +26,8 @@ const order = (one: number | string, other: number | string): number => {
   if (typeof one === "number" && typeof other === "number") return one - other
   if (typeof one === "number") return -1
   if (typeof other === "number") return 1
-  return one < other ? -1 : one > other ? 1 : 0
+  if (one === other) return 0
+  return one < other ? -1 : 1
 }
 
 const compared = (one: Version, other: Version): number => {
