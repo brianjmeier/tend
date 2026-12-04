@@ -348,7 +348,7 @@ export default defineToolkit({
       call: async (tend, input) => keep(tend, input.about, input.words, input.paths),
     },
     recall: {
-      says: `Reads the memories kept in every garden, nearest yours first: your own garden, then the garden you stand in and your own Tendies' gardens, then those beside you, and so on; Home's reaches every garden. The nearest ${IN_FULL} come whole; the next ${LISTED_AT_MOST} as their about line, with their id; beyond counts the rest; byGarden counts every memory that matches by the garden it is read as, nearest first. about narrows to the memories that say every word of it ("" for all); touching narrows to those about any of these paths or the folders around them ([] for all). A machine that did not answer is listed as unread.`,
+      says: `Before you start on something, read what was kept about it: a decision, a trap, what was tried. Reads the memories kept in every garden, nearest yours first: your own garden, then the garden you stand in and your own Tendies' gardens, then those beside you, and so on; Home's reaches every garden. The nearest ${IN_FULL} come whole; the next ${LISTED_AT_MOST} as their about line, with their id; beyond counts the rest; byGarden counts every memory that matches by the garden it is read as, nearest first. about narrows to the memories that say every word of it ("" for all); touching narrows to those about any of these paths or the folders around them ([] for all). A machine that did not answer is listed as unread.`,
       input: { about: "string", touching: { type: "array", items: "string" } },
       onlyReads: true,
       call: async (tend, input) => recall(tend, input.about, input.touching),

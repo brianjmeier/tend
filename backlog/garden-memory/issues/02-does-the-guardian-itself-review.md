@@ -1,5 +1,5 @@
 ID: MEM-02
-Status: needs-info
+Status: done
 Type: question
 Created: 2026-12-04
 Project: Garden memory
@@ -14,3 +14,5 @@ Spec: [Garden memory](../spec.md)
 **Lean**: no; the guardian's knowledge reaches its Reviewer through memory, which puts the guardian's garden one step away.
 
 ## Comments
+
+**4 Dec, his ruling**: "a reviewer started on its garden", as built. With it: the garden that watches gets a better name than "watcher", and a reader and a reviewer work in tandem so false positives and useless turns do not reach it, with everything code can decide decided by code. That work is MEM-08.

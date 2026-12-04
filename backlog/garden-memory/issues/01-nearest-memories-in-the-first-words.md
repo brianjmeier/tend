@@ -1,5 +1,5 @@
 ID: MEM-01
-Status: needs-info
+Status: wontfix
 Type: question
 Created: 2026-12-04
 Project: Garden memory
@@ -14,3 +14,5 @@ Spec: [Garden memory](../spec.md)
 **If yes**: the nearest few about lines (own garden and one step), read when the Tendy starts, at most five lines.
 
 ## Comments
+
+**4 Dec, his ruling**: "no, only if the agents needs it. Agents should be aware of the tools of course." Memories are read when an agent asks, with `memory.recall`; no launch words carry them. The tools say when to use them: `memory.recall` says to read before starting on something, and `memory.keep` what to keep.

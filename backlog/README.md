@@ -1894,10 +1894,11 @@ Memory kept where it was learned and read nearest first, and the Reviewers garde
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [MEM-01 — The nearest memories are in a Tendy's first words](garden-memory/issues/01-nearest-memories-in-the-first-words.md) | question | needs-info |
-| [MEM-02 — Does the guardian's own conversation review](garden-memory/issues/02-does-the-guardian-itself-review.md) | question | needs-info |
+| [MEM-01 — The nearest memories are in a Tendy's first words](garden-memory/issues/01-nearest-memories-in-the-first-words.md) | question | wontfix |
+| [MEM-02 — Does the guardian's own conversation review](garden-memory/issues/02-does-the-guardian-itself-review.md) | question | done |
 | [MEM-03 — The snapshot carries each Tendy's standing](garden-memory/issues/03-the-snapshot-carries-the-standing.md) | improvement | needs-triage |
 | [MEM-04 — A guardian on another machine](garden-memory/issues/04-a-guardian-on-another-machine.md) | feature | needs-triage |
 | [MEM-05 — Home's memory under everything that rises](garden-memory/issues/05-homes-memory-under-what-rises.md) | improvement | needs-triage |
 | [MEM-06 — The person forgets a memory from the board](garden-memory/issues/06-forget-from-the-board.md) | feature | needs-triage |
 | [MEM-07 — A machine seen by no read](garden-memory/issues/07-a-machine-seen-by-no-read.md) | bug | needs-triage |
+| [MEM-08 — The Lookout, and a reader that checks each finding before it posts](garden-memory/issues/08-the-reader-checks-the-reviewers-findings.md) | feature | in-review |
