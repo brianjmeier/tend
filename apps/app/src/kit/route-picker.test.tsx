@@ -411,6 +411,19 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
     expect(column("Models of work-pi on key tag team")).toBeDefined()
   })
 
+  test("badges tell apart accounts whose names start alike, and maps on the rail carry one too", () => {
+    const SEATS: Pickable = { entries: [{ ...entry("work-pi", true, listed([OPUS])), accounts: [{ kind: "home", name: "seat one" }, { kind: "home", name: "seat two" }] }], ladders: [LadderName.spelled("Daily"), LadderName.spelled("Night")], maps: [] }
+    const { column } = shown(READ(SEATS), null, "each")
+    expect(within(column("Programs")).getAllByRole("option").map((one) => one.querySelector("[data-account-badge]")?.textContent ?? null)).toEqual([null, "da", "ni", null, "so", "st"])
+  })
+
+  test("searching, a program is found on the account the Tendy stands on", () => {
+    const now = runs("work-pi", { kind: "home", name: "night" }, "work-pi · night · Opus X · high", null)
+    const { dialog } = shownOn(READ({ ...ACCOUNTED, ladders: [LadderName.spelled("agents")] }), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "opus" } })
+    expect(within(within(dialog).getByRole("listbox", { name: "Models found" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["Opus X · work-pi · night"])
+  })
+
   test("a pick on an account marks that account's mark, model and level, and nothing else", () => {
     expect(shown(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, "opus-x", "high"), "each").marked()).toEqual(["work-pi · night", "Opus X", "high"])
   })
