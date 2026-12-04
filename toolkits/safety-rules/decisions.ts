@@ -30,9 +30,9 @@ const NO_END = "choose when it ends: at a set time, or not until you remove it"
 
 export type Read = { readonly decisions: readonly Decision[]; readonly skipped: readonly string[] }
 
-type Fields = { readonly [field: string]: Json }
+export type Fields = { readonly [field: string]: Json }
 
-const isFields = (value: Json | undefined): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
+export const isFields = (value: Json | undefined): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
 
 const isText = (value: Json | undefined): value is string => typeof value === "string" && value.trim() !== ""
 

@@ -1,6 +1,6 @@
 import type { CallKind, Gated, GatedCall, Json, Settle } from "tend"
 
-import { ONS, standing, type Decision, type On } from "./decisions"
+import { isFields, ONS, standing, type Decision, type Fields, type On } from "./decisions"
 import { innerOf, isReadOnlyGit, namesGitFiles, PLANTED, plantsProgram } from "./git"
 import { glob, readings, unquoted, unvouchable } from "./shell"
 
@@ -30,10 +30,6 @@ const PROGRAM_KINDS: readonly CallKind[] = ["edit", "read", "mcp", "web", "other
 const SUBAGENTS: readonly string[] = ["Agent", "Task", "subagent"]
 const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] }
 const STRICTNESS: Readonly<Record<Tier, number>> = { allow: 1, check: 2, deny: 3 }
-
-type Fields = { readonly [field: string]: Json }
-
-const isFields = (value: Json | undefined): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
 
 const patterns = (value: Json | undefined): readonly string[] | null =>
   Array.isArray(value) && value.every((pattern) => typeof pattern === "string" && pattern.trim() !== "") ? (value as string[]) : null
