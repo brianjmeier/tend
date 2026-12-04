@@ -1,4 +1,4 @@
-import type { At, ProgramName } from "../../../../packages/protocol/src/index"
+import type { At, ProgramName, Until } from "../../../../packages/protocol/src/index"
 import { WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { stampOf } from "../../../../packages/world/src/index"
 
@@ -70,6 +70,11 @@ export const freeAt = (ledger: Ledger, account: Account): Free | null => {
   const last = Math.max(...ends.map((one) => one.at))
   const end: Ending = ends.some((one) => one.at === last && one.end === "guessed") ? "guessed" : "known"
   return { at: stampOf(Math.max(msOf(ledger.at), last)), end }
+}
+
+export const untilOf = (free: Free | null, signedOut: boolean, account: string): Until => {
+  if (free !== null && free.end === "known") return { kind: "at", at: free.at }
+  return signedOut ? { kind: "signIn", account } : { kind: "checking" }
 }
 
 export const isFree = (ledger: Ledger, account: Account): boolean => {

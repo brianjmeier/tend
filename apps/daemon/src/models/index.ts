@@ -50,7 +50,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, markOf, untilOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -491,18 +491,12 @@ export const models = (options: ModelsOptions): Models => {
 
   const serving = (garden: TendyId, role: RoleId): LadderName | null => served(garden, role).accounts?.name ?? null
 
-  const untilOf = (tendy: TendyId, from: Route, reason: LandingReason): Until => {
-    const free = freeAt(ledger(), accountOf(from))
-    if (free !== null && free.end === "known") return { kind: "at", at: free.at }
-    return reason === "signedOut" ? { kind: "signIn", account: accountShown(accountOf(from), (program) => words.program(gardenOf(tendy), program)) } : { kind: "checking" }
-  }
-
   const landingAfter = (tendy: TendyId, was: Landing | null, from: Route, to: Route, why: Why): Landing | null => {
     const reason: LandingReason = why.kind === "left" ? REASONS[why.refusal.kind] : "asAsked"
     const landed = choiceOf(to)
     if (was !== null && sameChoice(was.requested, landed)) return null
     if (reason === "asAsked") return was === null ? null : { ...was, landed }
-    return { requested: was?.requested ?? choiceOf(from), landed, reason, until: untilOf(tendy, from, reason) }
+    return { requested: was?.requested ?? choiceOf(from), landed, reason, until: untilOf(freeAt(ledger(), accountOf(from)), reason === "signedOut", accountShown(accountOf(from), (program) => words.program(gardenOf(tendy), program))) }
   }
 
   const warnedAfter = (was: WarnedOff | null, from: Route, to: Route, why: Why): WarnedOff | null => {

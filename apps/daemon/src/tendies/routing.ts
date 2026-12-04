@@ -1,7 +1,7 @@
 import type { RoleId, TendyId, Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { accountOf, accountShown, RETRIES_PER_TURN, sameAccount, timer, type Account, type Decision, type Free, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
+import { accountOf, accountShown, RETRIES_PER_TURN, sameAccount, timer, untilOf, type Account, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
@@ -92,11 +92,6 @@ export const routing = (options: RoutingOptions): Routing => {
     if (until === null) holds.delete(tendy)
     else holds.set(tendy, until)
     touched()
-  }
-
-  const untilOf = (tendy: TendyId, on: Route, free: Free | null): Until => {
-    if (free !== null && free.end === "known") return { kind: "at", at: free.at }
-    return lastRefusal.get(tendy)?.kind === "signed-out" ? { kind: "signIn", account: accountShown(accountOf(on), names(tendy).program) } : { kind: "checking" }
   }
 
   const heldOn = (tendy: TendyId, account: Account): boolean => {
@@ -191,7 +186,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const act = (tendy: TendyId, from: Route, decision: Decision): void => {
     waiting.delete(tendy)
     if (decision.kind === "hold") {
-      holding(tendy, untilOf(tendy, from, decision.until))
+      holding(tendy, untilOf(decision.until, lastRefusal.get(tendy)?.kind === "signed-out", accountShown(accountOf(from), names(tendy).program)))
       if (decision.until !== null) ticking.at(tendy, "wake", decision.until.at)
       return
     }
