@@ -48,7 +48,7 @@ import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
 import { intoBox, NOTHING_HELD, Talk, together, type Boxes, type Held } from "./conversation/conversation"
 import { escStops, stopsOf, useStop } from "./conversation/stop"
-import { showsOf } from "./descriptions/shows"
+import { askView, showsOf } from "./descriptions/shows"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
@@ -283,10 +283,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [stops] = useState(stopsOf)
   const [shows] = useState(showsOf)
   useEffect(() => shows.keepOnly(shownTendy(tabs.tabs.active, home.id)), [tabs.tabs.workspace])
-  const toldViews = useRef(new Set<string>())
+  const [toldViews] = useState(() => new Set(data.views.map((one) => one.id)))
   useEffect(() => {
-    data.views.filter((one) => one.by.kind !== "person" && !toldViews.current.has(one.id)).forEach((one) => {
-      toldViews.current.add(one.id)
+    data.views.filter((one) => one.by.kind !== "person" && !toldViews.has(one.id)).forEach((one) => {
+      toldViews.add(one.id)
       shows.want({ tendy: one.garden, view: one.view })
     })
   }, [data.views])
@@ -410,9 +410,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "show") {
-      const view = { kind: "bring", region: act.region } as const
-      shows.want({ tendy: act.tendy, view })
-      void client.call("boards.view", { garden: act.tendy, view })
+      askView(shows, presses.ask, { tendy: act.tendy, view: { kind: "bring", region: act.region } })
       return tabs.open(act.tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy: act.tendy })
     }
     if (act.kind === "close") return tabs.close(act.subject)

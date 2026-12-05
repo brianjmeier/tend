@@ -4364,6 +4364,15 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([named, bubble(), boardColumn()?.contains(gardens), within(main()).getByRole("button", { name: "Back to 100 %" }).textContent, within(main()).queryByRole("button", { name: "Say something to Juniper (S)" }) !== null]).toEqual([HOME_PARTS, null, true, "125 %", true])
   })
 
+  test("a board whose description names no Conversation stands in the canvas all the same: its Head above the canvas, its parts on it, and a Tendy it places drawn once, in the corner", async () => {
+    const OLD_HOME = lines('root = Stack("stack", [head, gardens, lone])', "head = Head([strips])", "strips = Strips()", 'gardens = Plots("Growing here", "cards")', "lone = Tendy()")
+    const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, OLD_HOME]])], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(within(main()).queryByRole("region", { name: "Growing here" })).not.toBeNull())
+    const head = main().querySelector("[data-garden-strip]")!
+    expect([boardColumn()?.contains(within(main()).getByRole("region", { name: "Growing here" })), boardColumn()?.contains(head), main().querySelector("[data-conversation]")?.contains(head), main().querySelectorAll("[data-tendy-corner]").length, within(main()).queryByRole("button", { name: "Back to 100 %" }) !== null]).toEqual([true, false, false, 1, true])
+  })
+
   test("a view Home's Tendy asked with board.view moves Home's board once, and a view the person asked is never shown again from the daemon", async () => {
     const home = described(fixture(), [[JUNIPER, HOME_TEMPLATE]])
     const { scroll, client } = mounted({ stream: [home], script: NO_TRANSCRIPT })
@@ -4376,6 +4385,17 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     fireEvent.click(within(main()).getByRole("button", { name: "Back to 100 %" }))
     await act(async () => client.show({ ...home, views: [asked, { garden: JUNIPER, view: { kind: "zoom", percent: 300 }, id: "view-2", by: { kind: "person" } }] }))
     expect([zoomed, percent()]).toEqual(["200 %", "100 %"])
+  })
+
+  test("a view the daemon still holds when a window opens is not shown again: Home opens where it would have, and only a view asked after moves it", async () => {
+    const held: ViewAsked = { garden: JUNIPER, view: { kind: "zoom", percent: 200 }, id: "view-1", by: { kind: "tendy", tendy: JUNIPER } }
+    const home = { ...described(fixture(), [[JUNIPER, HOME_TEMPLATE]]), views: [held] }
+    const { client } = mountedWide({ stream: [home], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(within(main()).queryByRole("region", { name: "Growing here" })).not.toBeNull())
+    const percent = () => within(main()).getByRole("button", { name: "Back to 100 %" }).textContent
+    const opened = percent()
+    await act(async () => client.show({ ...home, views: [{ ...held, view: { kind: "zoom", percent: 300 }, id: "view-2" }] }))
+    expect([opened, percent()]).toEqual(["100 %", "300 %"])
   })
 })
 

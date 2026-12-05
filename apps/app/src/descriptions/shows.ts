@@ -1,4 +1,5 @@
 import type { BoardView, TendyId } from "../../../../packages/protocol/src/index"
+import type { Ask } from "./acts"
 
 export type Wish = { readonly tendy: TendyId; readonly view: BoardView }
 
@@ -32,4 +33,9 @@ export const showsOf = (): Shows => {
       return () => watchers.delete(changed)
     },
   }
+}
+
+export const askView = (shows: Shows, ask: Ask, wish: Wish): void => {
+  shows.want(wish)
+  void ask({ kind: "viewBoard", garden: wish.tendy, view: wish.view })
 }

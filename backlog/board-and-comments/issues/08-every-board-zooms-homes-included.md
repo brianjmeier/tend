@@ -24,3 +24,11 @@ Spec: [Board and comments](../spec.md)
 - **The person's own presses move their window at once** and are not shown again when the daemon sends them back; a Tendy's view moves the board when the window hears it. A view for a board not in view is kept until the tabs change, so it shows only if that board is opened next, the rule Show already had.
 - **A view is zoom (a percent), fit, or bring (a region).** Steps in and out stay the bar's own ladder; an agent names the size it wants.
 - `native/shell/tests/seal/framing.ts` draws Home from its description now; `bun run test:seal` was not run here.
+
+2026-12-04, Fixer (review round one, leans taken, each for Brian to overrule):
+
+- **A view the daemon still holds when a window opens is not shown again.** The window counts the views in the first data it hears as already shown, so a reload never replays an old zoom or fit; only a view asked after the window opened moves the board.
+- **The canvas is still drawn by `Conversation`, not lifted out of it.** The canvas lives inside the description's own drawing (it reads the live data, the presses and the selection a Surface hands its parts), so the host cannot draw it around a Surface. For a description that names no `Conversation`, the host now composes one with the kit's own merge (`mergedText`), not a line regex: its `Head` stays above the canvas and every other part goes on it. A `Tendy()` no longer counts as a canvas, and on a canvas it draws nothing, because the canvas already draws that Tendy.
+- **Zoom from the bar or `board.view` scales about the top left of the part of the canvas in view**, so the cards at the top left stay in view and Back to 100 % returns to where the board opened.
+- **Not changed: a kept camera opening at another window width.** The kept zoom is a share of the column's measure on purpose (the conversation tests pin it: restored on another screen, the same share is shown), so Home kept at 390 opens zoomed in at 1440. Capping it changes every garden's camera; this is Brian's call.
+- **Not changed: Home at 390.** The bubble is already capped at the pane's room (`pixelsOf`), so a 400 px dialog at x 298 means the pane itself measured about 720 wide in a 390 window: the overflow is in the shell or the head row, which this branch did not change. It needs a browser repro before a fix.

@@ -189,13 +189,30 @@ test("a wish for a card the garden does not hold moves nothing, marks nothing an
   expect([cameraOf(view), outlinedIn(view), view.queryAllByRole("status").length, shows.wanted(MOSS_GARDEN)]).toEqual([{ x: 24, y: 24, scale: 1 }, [], 0, gone])
 })
 
-test("a view a Tendy asked with board.view moves the canvas: a size in percent about its middle, then Fit from the top, and each is taken once shown", async () => {
+test("a view a Tendy asked with board.view moves the canvas: a size in percent from the top left of the part in view, then Fit from the top, and each is taken once shown", async () => {
   const shows = showsOf()
   const view = await drawnShowing(shows)
   act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "zoom", percent: 200 } }))
   const zoomed = [cameraOf(view), view.getByRole("button", { name: "Back to 100 %" }).textContent, shows.wanted(MOSS_GARDEN)]
   act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "fit" } }))
-  expect([zoomed, cameraOf(view), shows.wanted(MOSS_GARDEN)]).toEqual([[{ x: -452, y: -252, scale: 2 }, "200 %", null], { x: 24, y: 24, scale: 1 }, null])
+  expect([zoomed, cameraOf(view), shows.wanted(MOSS_GARDEN)]).toEqual([[{ x: 48, y: 48, scale: 2 }, "200 %", null], { x: 24, y: 24, scale: 1 }, null])
+})
+
+test("Fit wished for before its garden is drawn fits the cards the canvas has once it is measured, and the wish is taken", async () => {
+  const shows = showsOf()
+  shows.want({ tendy: MOSS_GARDEN, view: { kind: "fit" } })
+  const { view } = await drawnSized(shows, WIDE_DESK, SEEN)
+  expect([cameraOf(view), shows.wanted(MOSS_GARDEN)]).toEqual([{ x: 24, y: 24, scale: 0.635 }, null])
+})
+
+test("Zoom in and then Back to 100 % puts the board back where it opened, the cards at its top left still in view", async () => {
+  const shows = showsOf()
+  const view = await drawnShowing(shows)
+  const opened = cameraOf(view)
+  fireEvent.click(view.getByRole("button", { name: "Zoom in to 125 %" }))
+  const zoomed = cameraOf(view)
+  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+  expect([zoomed, cameraOf(view)]).toEqual([{ x: 30, y: 30, scale: 1.25 }, opened])
 })
 
 test("the bar's presses call board.view for the board they stand on, and the board moves at once", async () => {

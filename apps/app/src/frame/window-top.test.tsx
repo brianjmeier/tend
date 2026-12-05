@@ -162,7 +162,7 @@ test("with one tab the crumbs are lifted into the top row beside the arrows, so 
   const scroll = fakeScroll()
   scroll.boxOf = (element) => {
     if (element.matches("[data-pane-steps]")) return { x: 14, y: 6, width: 58, height: 28 }
-    if (element.matches("h1, [data-page-title]")) return { x: 120, y: 33, width: 40, height: 14 }
+    if (element.matches("h1, [data-page-title]")) return { x: 120, y: 33 - (parseFloat(element.closest<HTMLElement>("[data-garden-strip], [data-page-header]")?.style.getPropertyValue("--head-lift") ?? "") || 0), width: 40, height: 14 }
     return { x: 0, y: 26, width: 900, height: 28 }
   }
   pageAt("panes", HOME_OPENING, fixture(), scroll, {})

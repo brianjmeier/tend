@@ -19,6 +19,7 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
+import { useCanvasSeat } from "../../selection"
 import { bubbleKey, bubbleStyleOf, CLOSED, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
@@ -237,5 +238,5 @@ function Measured({ tendy }: { readonly tendy: TendyId }) {
 
 export const DrawnTendy = drawn(Tendy, () => {
   const { here } = useLive()
-  return <Measured key={here} tendy={here} />
+  return useCanvasSeat() === null ? <Measured key={here} tendy={here} /> : null
 })

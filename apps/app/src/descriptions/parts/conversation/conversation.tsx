@@ -34,6 +34,7 @@ import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comment
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import type { BoardView } from "../../../../../../packages/protocol/src/index"
 import { usePresses } from "../../presses"
+import { askView } from "../../shows"
 import { bounded, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
@@ -482,21 +483,18 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
   useLayoutEffect(() => {
-    if (wished === null || pane.width === 0) return
+    if (wished === null || pane.width === 0 || !sameMeasured(measured, latest.current)) return
     if (wished.kind !== "bring") {
       shows.drop(tendy)
-      return moveTo(wished.kind === "fit" ? firstCamera(extent, pane) : scaledAbout(camera, zoomed(wished.percent / 100), centreOf(pane)))
+      return moveTo(wished.kind === "fit" ? firstCamera(extent, pane) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
-    if (!measured.cards.some((card) => card.region === wished.region) || !sameMeasured(measured, latest.current)) return
+    if (!measured.cards.some((card) => card.region === wished.region)) return
     if (covering) return uncover(pane)
     shows.drop(tendy)
     goTo(wished.region, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
   }, [wished, measured, covering, pane.width])
   const { ask } = usePresses()
-  const view = (asked: BoardView): void => {
-    shows.want({ tendy, view: asked })
-    void ask({ kind: "viewBoard", garden: tendy, view: asked })
-  }
+  const view = (asked: BoardView): void => askView(shows, ask, { tendy, view: asked })
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)

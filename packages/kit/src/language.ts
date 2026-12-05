@@ -129,6 +129,11 @@ export const statementsIn = (text: string): readonly Statement[] => split(tokeni
 
 export const mergedText = (kept: string, sent: string): string => mergeStatements(kept, sent)
 
+export const rootRenamed = (text: string, name: string): string => {
+  const at = split(tokenize(text)).find((one) => one.id === "root")?.start
+  return at === undefined ? text : `${text.slice(0, at)}${name}${text.slice(at + "root".length)}`
+}
+
 export const languageOf = (components: readonly Component<z.ZodObject>[], root: string): Language => {
   const parser = createParser(createLibrary({ root, components: [...components], actions: [Do] }).toJSONSchema(), root)
   return {

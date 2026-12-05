@@ -1,5 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react"
 
+import { KIT_LANGUAGE } from "../../../../packages/kit/src/kit"
+import { mergedText, rootRenamed } from "../../../../packages/kit/src/language"
 import { partsIn } from "../../../../packages/kit/src/presses"
 
 export type Covered = { readonly drawn: ReadonlySet<string>; readonly named: ReadonlySet<string>; readonly kinds: ReadonlySet<string> }
@@ -38,9 +40,26 @@ export const standardAfter = (text: string, holdsAsks: boolean): string | null =
 
 export const namesHead = (text: string): boolean => partsIn(text).some((one) => one.part === "Head")
 
-const TENDY_DRAWN: ReadonlySet<string> = new Set(["Tendy", "Conversation"])
+type Child = { readonly typeName: unknown; readonly statementId: unknown }
 
-export const onCanvas = (text: string): string => (partsIn(text).some((one) => TENDY_DRAWN.has(one.part)) ? text : text.replace(/^root\s*=\s*(.*)$/m, 'root = Stack("stack", [Conversation("Talk", [$1])])'))
+const childrenOf = (root: unknown): readonly Child[] => {
+  const node = root as { readonly typeName: unknown; readonly props: { readonly children: unknown } }
+  return node.typeName === "Stack" && Array.isArray(node.props.children) ? node.props.children : [root as Child]
+}
+
+const named = (child: Child): child is Child & { readonly statementId: string } => typeof child.statementId === "string" && child.statementId !== "root"
+
+const ON_CANVAS = "onCanvas"
+
+const canvasRoot = (outside: readonly string[], inside: readonly string[]): string => `root = Stack("stack", [${[...outside, `Conversation("Talk", [${inside.join(", ")}])`].join(", ")}])`
+
+export const onCanvas = (text: string): string => {
+  if (partsIn(text).some((one) => one.part === "Conversation")) return text
+  const children = childrenOf(KIT_LANGUAGE.parse(text).root)
+  if (!children.every(named)) return mergedText(rootRenamed(text, ON_CANVAS), canvasRoot([], [ON_CANVAS]))
+  const heads = children.filter((child) => child.typeName === "Head")
+  return mergedText(text, canvasRoot(heads.map((one) => one.statementId), children.filter((child) => !heads.includes(child)).map((one) => one.statementId)))
+}
 
 export const NOTHING_COVERED: Covered = { drawn: new Set(), named: new Set(), kinds: new Set(DRAWN_BY_THE_FRAME) }
 

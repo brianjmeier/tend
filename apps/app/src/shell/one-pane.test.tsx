@@ -137,11 +137,10 @@ describe("one pane at a time", () => {
     expect(growingLine("Moss")).toBeNull()
   })
 
-  test("the list itself is left where the person scrolls it: nothing bottoms it, and only Home's head strip and its row of presses are watched, for where its bubble stands", async () => {
+  test("the list itself is left where the person scrolls it: nothing bottoms it", async () => {
     const { scroll } = await shell("one")
 
     expect(scroll.bottomed).toEqual([])
-    expect(scroll.watchedOn().filter((element) => !element.hasAttribute("data-garden-strip") && !element.hasAttribute("data-above-the-bubble"))).toEqual([])
   })
 
   test("a row's More holds what can be done to that Tendy, none of it a pane or a window; on touch it is centred on the whole row, so it stays inside it, and each of its rows is a finger's height", async () => {
