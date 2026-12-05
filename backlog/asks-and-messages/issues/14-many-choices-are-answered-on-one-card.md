@@ -27,4 +27,5 @@ Spec: [Asks and messages](../spec.md)
 - The answer letter is how a Tendy learns the person's pick. Before, it was told nothing for names and deletions.
 - Region proposals stay on the card's bar for now. Each applies only after the proposals waiting before it and previews in place, so a question on one card would lose both. Left for a follow-up.
 - The kit part keeps the name Proposals, so stored boards still draw. It now shows only calls waiting for a machine's link.
-- The test bench and the view fake draw no proposals ask. The contract tests check the records, and the daemon's socket tests check the card.
+- The test bench and the view fake draw no proposals ask. The contract tests check the records, and the daemon's socket tests check the card. The kit page draws one sample of the card.
+- The card was checked in the browser on `bun run dev:kit`, not `bun run dev`. `dev` will not start without a daemon's socket, and the only daemon here is the installed one.
