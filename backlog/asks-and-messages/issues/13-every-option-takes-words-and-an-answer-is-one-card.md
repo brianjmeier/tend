@@ -20,3 +20,12 @@ Spec: [Asks and messages](../spec.md)
 **How it is proved**: A three-question ask answered with words on two options shows as one card in the conversation; the Tendy's letter has each option's words; Safety's review cites them.
 
 ## Comments
+
+2026-12-04, Builder, leans taken:
+- Only a Tendy's questions (raised through `messages.ask`, or by a toolkit through `raise`) take words under each option (`ownWords: "each option"`). A program's own asks (Claude Code, Codex, Pi) keep their program's reply shape, since the program has no place for words per option.
+- `messages.ask` takes no `words` input any more, and a question needs at least one option: the person always picks and writes under the pick, never answers around the options.
+- A pick sent the older way (one label, no words), as an older app or phone does, is still taken, as that pick with no words.
+- A Tendy's ask still open from before is read as taking words under each option.
+- The letter about an answer draws no row of its own in the conversation; the one answer card is the row.
+- A one-question ask still sends on the pick, carrying whatever was typed under that option; Enter in an option's field sends it, and typing under an option picks it.
+- Words reach the Tendy indented under the question they answer (`In their words: …`), and Safety reads them as words the person wrote under the option they picked, which an allow may quote.
