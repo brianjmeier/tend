@@ -1,5 +1,6 @@
 ID: BOARD-11
-Status: needs-triage
+Status: done
+Landed: b78e4d6ee1
 Type: feature
 Created: 2026-12-04
 Project: board-and-comments
@@ -34,3 +35,9 @@ Spec: [Board and comments](../spec.md)
 - The Tendies words can name come from what is drawn, not from the window: a board reads them from the live data its parts read (`GardensInWords` in the descriptions layer), and the conversation from its own data and act. Both use one hook, `useTendyRefs`, so a Garden part and a sentence beside it always name the same Tendies, on the kit page and in tests too. The window carries no Tendies, so the app, the overlay, the kit page, the seal and the tests stop handing them in.
 - Where the chip stands as the press (a Tie, a Piece, a `Garden` part) it ends in an arrow, so it reads as a way in beside a role badge that has none, and on a touch screen an unpainted 44 px reach sits behind it, so the pill keeps its line's height. Inside a sentence the chip has neither.
 - The chip never cuts a name off: a long name wraps inside the pill.
+
+2026-12-04, landed:
+
+- Subtracted: Tie's own garden link and Piece's Step in press. Tie, Piece and words now draw the one garden chip the conversation already drew for a Tendy, and the window no longer carries Tendies: the app, the overlay, the kit page, the seal and the tests stopped handing them in.
+- Added: the `Garden` part (kit 5), a garden in a row, card or column; a Tendy's id inside a Text, a Markdown, a markdown page or a Table cell draws as that garden's chip; both read their Tendies through one hook, `useTendyRefs`, and a press sends the board's one open act.
+- Proved: the Garden sample on the kit page draws "Its review is on Moss." and a table cell as presses named "Open Moss's garden" with no raw id, and the part, text, markdown, table, tie and piece tests press the chip and see the garden opened. Whole suite on the rebased head: check-types and check-deps green; `bun run test` 13714 pass, 12 fail under load. The kit page's guard test ran 6.2 s under load and 3.0 s alone; it now draws every part's helpers in one render (1.7 s alone). The 11 others are the Home rule's model check (`home-rule.test.ts`), which passed whole when run alone (873 pass) and is slow on its own already (TEST-04).
