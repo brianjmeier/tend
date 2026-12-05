@@ -37,11 +37,26 @@ const kitPortsOf = (name: string) => ({
   place: IN_THE_BOX,
 })
 
-const partDrew = (name: string, text: string, box: Element): boolean => {
-  const without = render(<Surface text={text.replaceAll(new RegExp(`\\b${name}\\(`, "g"), "Unmade(")} ports={kitPortsOf(name)} />)
-  const helpers = seenIn(without.container)
+const unmade = (name: string, text: string) => text.replaceAll(new RegExp(`\\b${name}\\(`, "g"), "Unmade(")
+
+const helpersOf = (parts: readonly { readonly name: string; readonly text: string }[]): ReadonlyMap<string, string> => {
+  const without = render(
+    <>
+      {parts.map((part) => (
+        <div key={part.name} data-helpers={part.name}>
+          <Surface text={unmade(part.name, part.text)} ports={kitPortsOf(part.name)} />
+        </div>
+      ))}
+    </>,
+  )
+  const seen = new Map(parts.map((part) => [part.name, seenIn(without.container.querySelector(`[data-helpers="${part.name}"]`)!)]))
   without.unmount()
-  return seenIn(box) !== helpers
+  return seen
+}
+
+const partDrew = (name: string, text: string, boxes: readonly Element[]): boolean => {
+  const helpers = helpersOf([{ name, text }]).get(name)
+  return boxes.every((box) => seenIn(box) !== helpers)
 }
 
 type Exempt = { readonly name: string; readonly reason: string }
@@ -207,7 +222,9 @@ describe("the kit page", () => {
     const view = render(<KitPage />)
     const boxesOf = (name: string) => [...view.getByRole("region", { name }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
     const exempt = EXEMPT.map((one) => one.name)
-    const empty = KIT.filter((part) => !exempt.includes(part.name) && boxesOf(part.name).some((box) => !partDrew(part.name, part.sample.text, box))).map((part) => part.name)
+    const guarded = KIT.filter((part) => !exempt.includes(part.name))
+    const helpers = helpersOf(guarded.map((part) => ({ name: part.name, text: part.sample.text })))
+    const empty = guarded.filter((part) => boxesOf(part.name).some((box) => seenIn(box) === helpers.get(part.name))).map((part) => part.name)
     const frameOnly = boxesOf(FRAME_ONLY.name).map((box) => box.querySelectorAll(FALLBACKS).length)
     const details = within(view.getByRole("region", { name: DRAWS_NOTHING.name }))
     const below = details.getAllByText("Below")
@@ -218,13 +235,13 @@ describe("the kit page", () => {
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {
     const text = 'root = Stack("stack", [Need("ask-gone")])'
     const gone = render(<Surface text={text} ports={kitPortsOf("Need")} />)
-    expect(partDrew("Need", text, gone.container)).toBe(false)
+    expect(partDrew("Need", text, [gone.container])).toBe(false)
   })
 
   test("a made-up part that draws nothing beside a helper's line is refused by the guard, because the guard counts what the part drew", () => {
     const text = 'root = Stack("stack", [Text("x"), ThePart()])'
     const drawn = render(<Surface text={text} ports={portsFor({ data: fixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})} />)
-    expect(partDrew("ThePart", text, drawn.container)).toBe(false)
+    expect(partDrew("ThePart", text, [drawn.container])).toBe(false)
   })
 
   test("a sample saying it opens in its own windows names no brand", () => {
