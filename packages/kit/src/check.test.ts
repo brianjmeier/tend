@@ -15,8 +15,8 @@ describe("a literal description", () => {
     const text = lines(
       'root = Stack("stack", [title, work, Section("More", "row", [Badge("Going", "good")])])',
       'title = Title("The week")',
-      'work = Board("Work", [doing, Column("Done", [])])',
-      'doing = Column("Doing", [Card([Label("Now"), Text("Writing the kit."), Press("Open", "plus", @Do("open"))])])',
+      'work = Board("Work", [doing, Column("Done", [], "plain")])',
+      'doing = Column("Doing", [Card([Label("Now"), Text("Writing the kit."), Press("Open", "plus", @Do("open"))])], "plain")',
     )
     expect(said(text)).toEqual([])
   })

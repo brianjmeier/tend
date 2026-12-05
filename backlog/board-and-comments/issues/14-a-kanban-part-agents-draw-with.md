@@ -32,3 +32,10 @@ Spec: [Board and comments](../spec.md)
 - A kind chip is plain wherever it stands; the column carries the state. The sample's "Waiting on you" chip became the card's kind (Feature), and Board's description says the Badge is plain because the Column carries the state.
 - A column's least width (`--container-column`) is 13.75rem, about 220 px, down from 16rem, so four columns fit the 992 px a 1024 px window gives a board. It is the one width both the row of lanes and a canvas's asked width read.
 - A lane fills nothing and is edged in `line`, which stands above 1.2 against paper and card in both themes, so it reads the same on the page and in a note's card. `paper-deep` is left as it is: it is darker than paper in light as well as dark (both about 1.06), so the light theme was not the other way round, and it is a recessed well everywhere else it is used.
+
+2026-12-05, review round 2 finished (the round's findings read from the fixer's left diff: the waiting column was not marked, a card's Title shouted over its Column, and a Board shrank inside a note's card):
+
+- A Column takes a required tone, `"plain"` or `"waits"`, added last and recorded at kit version 6, so the standup's "Waits on you" column is drawn as waiting. No default: an agent says which.
+- Headings step down from where they stand: a Board is h3, its Column h4, a Card's Title h5 in the row-title voice. A Title at the top of a description is still the page's h2.
+- A Board fills the width it is given, so its columns stand side by side inside a note's card.
+- Lean: a waiting lane keeps the same frame and padding as a plain one and is edged in the waits colour instead of unframed, so a waiting column inside a Board lines up with the others. The toolkit's waiting band above its Columns now carries that edge too.

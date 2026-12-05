@@ -1,1 +1,1 @@
-export const KIT_VERSION = 5
+export const KIT_VERSION = 6

@@ -23,7 +23,7 @@ describe("a description drawn with the kit", () => {
         'press = Press("Open", "plus", @Do("open"))',
         'card = Card([Text("Inside a card")])',
         'section = Section("More", "row", [Text("In a section")])',
-        'board = Board("Work", [Column("Doing", [Text("In a column")])])',
+        'board = Board("Work", [Column("Doing", [Text("In a column")], "plain")])',
       ),
     )
     expect(view.getByRole("heading", { name: "The week" })).toBeTruthy()
