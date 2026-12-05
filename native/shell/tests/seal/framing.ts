@@ -428,57 +428,36 @@ const measureBoardSettles = async (): Promise<readonly string[]> => {
   return height <= window.screen.availHeight ? [] : [`with ${below} px drawn below it, the board in a parent with no height is ${height} px tall, taller than the screen's ${window.screen.availHeight} px`]
 }
 
-const BESIDE = 'root = Stack("stack", [Conversation("Talk", [Card([Title("Rate limiter")]), Tendies("Working here"), Region("asks"), Region("plan")])])'
+const IN_LINE = 'root = Stack("stack", [Conversation("Talk", [Card([Title("Rate limiter")]), Tendies("Working here"), Region("asks"), Region("plan")])])'
 
-const BESIDE_PX = 1600
+const IN_LINE_PX = [1440, 900] as const
 
-const TENDIES_GAP_PX = 24
-
-const CAP_PX: Readonly<Record<"card" | "drawing", number>> = { card: 720, drawing: 746 }
-
-type Laid = { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly width: number }
-
-const laidIn = (column: HTMLElement, scale: number, element: HTMLElement): Laid => {
-  const edge = column.getBoundingClientRect()
-  const rect = element.getBoundingClientRect()
-  return { left: (rect.left - edge.left) / scale, top: (rect.top - edge.top) / scale, right: (rect.right - edge.left) / scale, bottom: (rect.bottom - edge.top) / scale, width: rect.width / scale }
-}
-
-const cardBeside = (column: HTMLElement, scale: number, tendies: HTMLElement, card: HTMLElement, first: boolean): readonly string[] => {
-  const columnWide = column.offsetWidth
-  const float = laidIn(column, scale, tendies)
-  const box = laidIn(column, scale, card)
-  const said = saidBy(card).slice(0, 40)
-  const besideFloat = box.top < float.bottom && box.bottom > float.top
-  const room = Math.min(CAP_PX[card.hasAttribute("data-drawing-card") ? "drawing" : "card"], besideFloat ? float.left - TENDIES_GAP_PX : columnWide)
-  const wider = box.right > columnWide + 0.5 ? [`the card ${said} reaches ${Math.round(box.right)} px in a ${columnWide} px column`] : []
-  const over = besideFloat && box.right > float.left + 0.5 ? [`the card ${said} runs under the Tendies column, to ${Math.round(box.right)} px where the Tendies start at ${Math.round(float.left)} px`] : []
-  const narrow = box.width < room - 1 ? [`the card ${said} is ${Math.round(box.width)} px wide where its room is ${Math.round(room)} px`] : []
-  const dropped = first && box.top >= float.bottom - 1 ? [`the card ${said}, the first after the Tendies column, starts at ${Math.round(box.top)} px, below the Tendies' foot at ${Math.round(float.bottom)} px, rather than beside them`] : []
-  return [...wider, ...over, ...narrow, ...dropped]
-}
-
-const measureCardsBeside = async (): Promise<readonly string[]> => {
+const cardsOutOfLine = async (wide: number): Promise<readonly string[]> => {
   const holder = document.createElement("div")
-  holder.style.cssText = `position: absolute; left: 0; top: 0; width: ${BESIDE_PX}px; height: 1000px; display: flex; flex-direction: column`
+  holder.style.cssText = `position: absolute; left: 0; top: 0; width: ${wide}px; height: 1000px; display: flex; flex-direction: column`
   document.body.append(holder)
-  const root = drawnInto(holder, createElement(Surface, { text: BESIDE, ports: portsIn(IN_THE_WINDOW, () => {}) }))
-  await fontsSettled("the cards beside the Tendies")
+  const root = drawnInto(holder, createElement(Surface, { text: IN_LINE, ports: portsIn(IN_THE_WINDOW, () => {}) }))
+  await fontsSettled("the cards in line with the Tendies")
   await settled(ROUNDS, () => holder.querySelector("[data-board-column] [data-tendies]") !== null)
   await nextTask()
   const column = holder.querySelector<HTMLElement>("[data-board-column]")
-  const tendies = column?.querySelector<HTMLElement>("[data-tendies]") ?? null
-  const cards = [...(column?.querySelectorAll<HTMLElement>("[data-card], [data-drawing-card]") ?? [])].filter((card) => card.parentElement?.closest("[data-card], [data-drawing-card]") === null)
-  const after = tendies === null ? [] : cards.filter((card) => (tendies.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+  const parts = [...(column?.querySelectorAll<HTMLElement>("[data-card], [data-drawing-card], [data-tendies], [data-tendies-more]") ?? [])].filter((part) => part.parentElement?.closest("[data-card], [data-drawing-card], [data-tendies], [data-tendies-more]") === null)
   const found = ((): readonly string[] => {
-    if (column === null || tendies === null) return [`in a ${BESIDE_PX} px pane the board drew no column with Tendies`]
-    if (column.dataset.room !== "both") return [`in a ${BESIDE_PX} px pane the board column holds ${column.dataset.room ?? "nothing"}, not both, so nothing stood beside the Tendies`]
-    if (after.length === 0) return ["no region card was drawn after the Tendies column, so none was measured beside it"]
-    const scale = column.getBoundingClientRect().width / column.offsetWidth
-    return after.flatMap((card, at) => cardBeside(column, scale, tendies, card, at === 0))
+    if (column === null || !parts.some((part) => part.hasAttribute("data-tendies"))) return [`in a ${wide} px pane the board drew no column with Tendies`]
+    const edge = column.getBoundingClientRect()
+    const boxes = parts.map((part) => ({ said: saidBy(part).slice(0, 40), box: part.getBoundingClientRect() })).sort((one, other) => one.box.top - other.box.top)
+    const aside = boxes.filter((one) => one.box.left > edge.left + 0.5).map((one) => `in a ${wide} px pane ${one.said} starts ${Math.round(one.box.left - edge.left)} px in from the column's left edge`)
+    const beside = boxes.slice(1).flatMap((one, at) => (one.box.top < boxes[at]!.box.bottom - 0.5 ? [`in a ${wide} px pane ${one.said} stands beside ${boxes[at]!.said} rather than below it`] : []))
+    return [...aside, ...beside]
   })()
   root.unmount()
   holder.remove()
+  return found
+}
+
+const measureCardsInLine = async (): Promise<readonly string[]> => {
+  const found: string[] = []
+  for (const wide of IN_LINE_PX) found.push(...(await cardsOutOfLine(wide)))
   return found
 }
 
@@ -826,4 +805,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureCardsBeside, measureHeadNarrow, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureCardsInLine, measureHeadNarrow, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
