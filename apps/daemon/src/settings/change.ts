@@ -269,17 +269,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return lines.kind === "lines" ? lines.lines : [counted(input.changes.length)]
   }
 
-  const written = async (tendy: TendyId, input: SettingsChange): Promise<Answer> => {
-    const checked = await check({ kind: "proposed" }, input)
-    const answer = checked.kind === "refused" ? checked.answer : await write({ kind: "proposed" }, input, checked.chosen)
-    if (answer.kind !== "refused") await options.held.write(tendy, null)
-    return answer
+  const checkedWrite = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
+    const checked = await check(changer, input)
+    return checked.kind === "refused" ? checked.answer : write(changer, input, checked.chosen)
   }
 
   const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean): Promise<Answer> => {
-    if (yes) return written(tendy, input)
-    await options.held.write(tendy, null)
-    return done("dropped", input.garden)
+    const answer = yes ? await checkedWrite({ kind: "proposed" }, input) : done("dropped", input.garden)
+    if (answer.kind !== "refused") await options.held.write(tendy, null)
+    return answer
   }
 
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
@@ -290,10 +288,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return [{ question: `Change ${many} in ${nameOf(input.garden)}?`, yes: { label: `Change ${many}`, consequence: lines.join("; ") }, no: { label: "Drop", consequence: "Nothing is written." }, decide: (yes) => decided(tendy, input, yes) }]
   }
 
-  const byPerson = async (input: SettingsChange): Promise<Answer> => {
-    const checked = await check({ kind: "page" }, input)
-    return checked.kind === "refused" ? checked.answer : write({ kind: "page" }, input, checked.chosen)
-  }
+  const byPerson = (input: SettingsChange): Promise<Answer> => checkedWrite({ kind: "page" }, input)
 
   return { read, check, write, change, byPerson, choices }
 }

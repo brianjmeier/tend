@@ -565,9 +565,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const stateAs = (tendy: TendyId, key: string, raised: Trouble | null, by: RaisedAs): Promise<void> =>
     serial(async () => {
       const part = openParts().find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
-      if (part === undefined && raised !== null) await raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
-      if (part === undefined || (raised !== null && statedSame(part.ask, raised))) return
+      if (part === undefined) {
+        if (raised !== null) await raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
+        return
+      }
       if (raised === null) await settledBy(part, STATED_EMPTY)
+      else if (statedSame(part.ask, raised)) return
       else await keep([{ ...part, ask: revised(part.ask, { ...raised, argument: { kind: "none" }, change: STATED_CHANGED }, nowAt(world.clock)) }])
     })
 
