@@ -48,12 +48,15 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
 })
 
-test("every option of a Tendy's question has its own words field, and a pick sends the words written under that option", () => {
+test("every option of a Tendy's question has its own words field, words typed under one turn its pill to send, and a pick sends the words written under that option", () => {
   const acts: Act[] = []
   const eachOption: AskView = { ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
   const view = render(<AskCard ask={eachOption} onAct={(act) => void acts.push(act)} opens={false} />)
+  const glyphs = () => ["Per endpoint", "Per plan"].map((label) => view.getByRole("button", { name: new RegExp(label) }).querySelector("[data-glyph]")?.getAttribute("data-glyph"))
   expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
+  expect(glyphs()).toEqual(["circle", "circle"])
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "and the free plan gets half" } })
+  expect(glyphs()).toEqual(["circle", "send"])
   fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "and the free plan gets half" }] }])
 })

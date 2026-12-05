@@ -71,7 +71,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords, o
                   onClick={() => onPick(option.label)}
                 >
                   <span className="flex items-center gap-2 text-ui font-semibold text-ink">
-                    {sending ? <Loader /> : <Icon name={glyphOf(on, question.several)} size={14} />}
+                    {sending ? <Loader /> : <Icon name={glyphOf(on, question.several, view.sendsOnPick)} size={14} />}
                     <span className="font-mono text-fact text-muted">{option.key}</span>
                     {option.label}
                   </span>

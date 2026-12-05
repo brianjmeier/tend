@@ -7,8 +7,8 @@ import { useWaitEnds } from "./wait-ends"
 
 export const tagOf = (target: EventTarget): string => (target instanceof HTMLElement ? target.tagName : "")
 
-export const glyphOf = (on: boolean, several: boolean): "check" | "square" | "circle" => {
-  if (on) return "check"
+export const glyphOf = (on: boolean, several: boolean, sends: boolean): "send" | "check" | "square" | "circle" => {
+  if (on) return sends ? "send" : "check"
   return several ? "square" : "circle"
 }
 

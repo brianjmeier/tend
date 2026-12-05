@@ -299,7 +299,7 @@ const programQuestion = (one: Question): AskedQuestion => ({
   words: one.question,
   options: one.options.map((option) => ({ label: option.label, description: option.consequence, recommended: option.lean })),
   several: one.several,
-  ownWords: one.ownWords === "each option" ? "none" : one.ownWords,
+  ownWords: one.ownWords === "each option" ? "shown" : one.ownWords,
 })
 
 const askedOf = (ask: Ask): Asked => ({ id: askedId(ask.id), title: ask.context, questions: ask.questions.map(programQuestion), deadlineMs: null })
@@ -308,7 +308,7 @@ const tendyQuestion = (one: AskedQuestion): Question => ({
   question: one.words,
   options: one.options.map((option) => ({ label: option.label, consequence: option.description, lean: option.recommended, whole: null })),
   several: one.several,
-  ownWords: one.ownWords,
+  ownWords: one.ownWords === "shown" && one.options.length > 0 && !one.several ? "each option" : one.ownWords,
 })
 
 const isHidden = (ask: Ask, reply: AskReply, at: number): boolean => reply.kind === "words" && ask.questions[at]?.ownWords === "masked"
@@ -351,17 +351,9 @@ const picksOf = (ask: Ask, replies: readonly KeptReply[], page: PickPage): reado
     return [{ line: picked.labels.join(", "), how: { kind: "answered", ask: ask.id, context: ask.context, question: one.question, options, picked: picked.labels, words: picked.words, page } }]
   })
 
-const programReply = (reply: AskReply): Reply | null => {
-  if (reply.kind === "words") return reply
-  return reply.words === "" ? { kind: "picked", labels: reply.labels } : null
-}
+const plainReply = (reply: AskReply): Reply => (reply.kind === "words" ? reply : { kind: "picked", labels: reply.labels })
 
-const programReplies = (replies: readonly AskReply[]): readonly Reply[] | null => {
-  const given = replies.map(programReply)
-  return given.every((reply): reply is Reply => reply !== null) ? given : null
-}
-
-const PROGRAM_TAKES = "a program's question takes its options or words of yours, never words under an option"
+const spokenReply = (reply: AskReply): Reply => (reply.kind === "picked" && reply.words.trim() !== "" ? { kind: "words", words: `${reply.labels.join(", ")}: ${reply.words}` } : plainReply(reply))
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const { world, writer, lookup, mail, picked, resume, holdsPage, pageWords, program, programAsks, touched, answering, clearing, report, life } = options
@@ -626,9 +618,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     })
 
   const answerProgram = async (part: Part, given: readonly AskReply[]): Promise<AnswerRead> => {
-    const replies = programReplies(given)
-    if (replies === null) return { kind: "refused", refusal: refusal("invalid", PROGRAM_TAKES) }
-    const wrong = answerRefusal(askedOf(part.ask), { kind: "replies", replies })
+    const asked = askedOf(part.ask)
+    const replies = given.map(spokenReply)
+    const wrong = answerRefusal(asked, { kind: "replies", replies: given.map(plainReply) }) ?? answerRefusal(asked, { kind: "replies", replies })
     if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
     const taken = await asProgram(part, { kind: "replies", replies })
     if (taken.kind === "refused") return { kind: "refused", refusal: refusal("invalid", taken.why) }

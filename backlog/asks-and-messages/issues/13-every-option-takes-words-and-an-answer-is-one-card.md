@@ -36,3 +36,8 @@ Spec: [Asks and messages](../spec.md)
 - A program's question refuses words written under an option, since the program has no place for them.
 - The answer card in the conversation reads as a comment: the comment glyph, "You answered" as its heading, then per question the question muted, the pick in ink, and the words in prose set in under the pick. "You picked:" is gone; the heading says it.
 - The words field under an option is a textarea that rests at one row and grows with what is written; Enter sends, Shift+Enter writes a new line. In the Decision grid the option card fills its row, so both fields line up.
+
+2026-12-04, Fixer, second review:
+- A program's question takes words under each option too, wherever the program takes words of the person's own: a single-choice question from Claude Code, Codex (with its own-answer option) or Pi (with its custom-response option). A pick with words goes to the program as one words reply, the option then the words (`Nightly: after the backup ends`). This replaces the two leans above that kept program questions out. A question that takes its options alone (an Allow or Deny, a Pi confirm, a form's picker) has no place for words, so it shows no field and refuses words under an option in the program's own words. A question of several picks keeps its one words field, since words hang on one pick.
+- On a one-question ask that sends on the pick, an option with words typed under it shows a send glyph in its pill; the others show circles. The check is gone from pills nothing has picked.
+- "You answered" is the card's heading, in ink and medium weight like the other folded rows' verbs; the questions stay muted under it, and the gap between answers is wider than the gaps inside one.

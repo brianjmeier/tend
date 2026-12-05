@@ -116,8 +116,8 @@ function AnswerCard({ picks }: { readonly picks: readonly Shown[] }) {
         <Icon name="comment" size={14} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <span>{YOU_ANSWERED}</span>
-        <ol className="m-0 flex list-none flex-col gap-2 p-0" data-answer="">
+        <span className="font-medium text-ink">{YOU_ANSWERED}</span>
+        <ol className="m-0 flex list-none flex-col gap-3 p-0" data-answer="">
           {picks.map((pick, at) => (
             <li key={at} className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
               {pick.question === null ? null : <span>{pick.question}</span>}

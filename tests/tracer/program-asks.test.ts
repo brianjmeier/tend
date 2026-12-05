@@ -163,7 +163,7 @@ describe("the tracer: Claude Code asks the person mid-turn, and the answer goes 
 
   test("its AskUserQuestion is listed as the Builder's ask, asked by its program, and the Builder reads waiting on you while the turn runs", () => {
     const ask = seen.first.ask
-    expect([ask?.from, ask?.askedBy, ask?.questions.map((one) => [one.question, one.options.map((option) => option.label), one.several, one.ownWords])] as readonly unknown[]).toEqual([seen.builder, "program", [["Asked: Go on?", ["Yes", "No"], false, "shown"]]])
+    expect([ask?.from, ask?.askedBy, ask?.questions.map((one) => [one.question, one.options.map((option) => option.label), one.several, one.ownWords])] as readonly unknown[]).toEqual([seen.builder, "program", [["Asked: Go on?", ["Yes", "No"], false, "each option"]]])
     expect(seen.first.state).toEqual({ kind: "waitingOnYou", ask: ask!.id, since: ask!.raisedAt })
   })
 

@@ -80,7 +80,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
                       <Loader />
                     </span>
                   ) : (
-                    <Icon name={glyphOf(on || ask.sendsOnPick, question.several)} size={14} />
+                    <Icon name={glyphOf(on, question.several, ask.sendsOnPick)} size={14} />
                   )}
                   {option.key} · {option.label}
                 </button>

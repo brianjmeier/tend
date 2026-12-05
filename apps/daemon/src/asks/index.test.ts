@@ -319,13 +319,6 @@ describe("words the person writes under an option of a Tendy's question", () => 
     expect([loose, both].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind))).toEqual([refusal, refusal])
     expect([b.asks.open().map((one) => one.id), b.kept, mail.sent]).toEqual([[id], [], []])
   })
-
-  test("a pick sent as an app before this build sends it, with no words, is taken as that option with none", async () => {
-    const b = await bench(recording().send)
-    const id = await raised(b, FERN, BLOCKS)
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
-    expect(b.asks.answered().map((one) => one.replies)).toEqual([[{ kind: "picked", labels: ["Nightly"], words: "" }]])
-  })
 })
 
 describe("an ask past the time its asker gave", () => {
@@ -766,11 +759,20 @@ describe("a question a Tendy's program asks", () => {
     expect([b.programs.handed, b.asks.open().map((ask) => ask.id)]).toEqual([[], [id]])
   })
 
-  test("words written under an option are refused, since a program takes its options or words alone, and nothing reaches the program", async () => {
+  test("a question that takes words as well as one of its options takes words under each option, and a pick with words reaches the program as the option and the words", async () => {
     const b = await bench(recording().send)
-    const id = await fromProgram(b, FERN, programAsked("toolu_under", null))
+    const asked: Asked = { id: askedId("toolu_under"), title: "Claude Code asks", questions: [{ words: "When?", options: [{ label: "Nightly", description: "", recommended: false }, { label: "Hourly", description: "", recommended: false }], several: false, ownWords: "shown" }], deadlineMs: null }
+    const id = await fromProgram(b, FERN, asked)
+    expect(b.asks.open().flatMap((ask) => ask.questions.map((one) => one.ownWords))).toEqual(["each option"])
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "after the backup ends")] })
+    expect(b.programs.handed).toEqual([{ tendy: FERN.id, asked: "toolu_under", answer: { kind: "replies", replies: [{ kind: "words", words: "Nightly: after the backup ends" }] } }])
+  })
+
+  test("words under an option of a question that takes its options alone are refused, and nothing reaches the program", async () => {
+    const b = await bench(recording().send)
+    const id = await fromProgram(b, FERN, programAsked("toolu_alone", null))
     const under = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Yes", "only today"), pickedReply("Unit", ""), { kind: "words", words: "t" }] })
-    expect([under, b.programs.handed, b.asks.open().map((ask) => ask.id)]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "a program's question takes its options or words of yours, never words under an option" } }, [], [id]])
+    expect([under, b.programs.handed, b.asks.open().map((ask) => ask.id)]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: '"Go on?" takes one of its options, not your own words' } }, [], [id]])
   })
 
   test("a refusal from the program is the answer's refusal and the ask stays open; a program that no longer waits settles it in its words", async () => {
