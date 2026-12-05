@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 
+import { placedIn } from "./language"
 import { lines } from "./part"
-import { pressesIn } from "./presses"
+import { onCanvas, partsIn, pressesIn } from "./presses"
 import { inStack } from "./test-support/stack"
 
 const PRESSED = { kind: "pressed" } as const
@@ -84,4 +85,24 @@ test("a field's action is named by the field's own label and is set, with the ki
     ["Theme", ["Light", "Dark"]],
     ["Role", ["Builder"]],
   ])
+})
+
+const childrenOf = (text: string, part: string): readonly (string | null)[] => {
+  const children = partsIn(text).find((one) => one.part === part)?.props.children
+  return Array.isArray(children) ? children.map((child) => placedIn(child)?.part ?? null) : []
+}
+
+test("a description naming no Conversation keeps its Head above the canvas and puts every other part on it", () => {
+  const drawn = onCanvas(lines('root = Stack("stack", [head, gardens])', "head = Head([strips])", "strips = Strips()", 'gardens = Plots("Growing here", "cards")'))
+  expect([childrenOf(drawn, "Stack"), childrenOf(drawn, "Conversation")]).toEqual([["Head", "Conversation"], ["Plots"]])
+})
+
+test("a root whose parts are written in place goes on the canvas whole", () => {
+  const drawn = onCanvas('root = Stack("stack", [Head([Strips()]), Plots("Growing here", "cards")])')
+  expect([childrenOf(drawn, "Stack"), childrenOf(drawn, "Conversation"), partsIn(drawn).map((one) => one.part).filter((part) => part === "Head" || part === "Plots")]).toEqual([["Conversation"], ["Stack"], ["Head", "Plots"]])
+})
+
+test("a description that names a Conversation anywhere is drawn as written", () => {
+  const text = lines('root = Stack("stack", [head, talk])', "head = Head([])", 'talk = Conversation("Talk", [Regions()])')
+  expect(onCanvas(text)).toBe(text)
 })

@@ -10,8 +10,6 @@ const placeOf = (held: { text: string | null }) => ({ read: () => held.text, wri
 
 const PANE: Size = { width: 800, height: 600 }
 
-const centreOf = (camera: Camera, pane: Size) => ({ x: (pane.width / 2 - camera.x) / camera.scale, y: (pane.height / 2 - camera.y) / camera.scale })
-
 test("the wheel pans; ⌘-wheel zooms about the cursor, a few notches doubling it, within 0.1–10", () => {
   const at = { x: 100, y: 100 }
   expect(wheelCamera({ x: 0, y: 0, scale: 1 }, { deltaX: 10, deltaY: 20, zoom: false, at })).toEqual({ x: -10, y: -20, scale: 1 })
@@ -43,8 +41,8 @@ test("a canvas opens at 100 % at the top left, or at the content's width when it
   expect([narrow.scale, narrow.x, narrow.y]).toEqual([(380 - 48) / 600, 24, 24])
 })
 
-test("what is kept is the content's point at the pane's centre in shares of the column's 720 px measure, and the zoom as a multiple of the zoom at which that measure fills the pane", () => {
-  const camera = { x: 400 - 360 * 1.5, y: 300 - 900 * 1.5, scale: 1.5 }
+test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, and the zoom as a multiple of the zoom at which that measure fills the pane", () => {
+  const camera = { x: 24 - 360 * 1.5, y: 24 - 900 * 1.5, scale: 1.5 }
   const kept = keptOf(camera, PANE)
   expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10)
   expect(kept.down).toBeCloseTo(900 / COLUMN_PX, 10)
@@ -53,16 +51,16 @@ test("what is kept is the content's point at the pane's centre in shares of the 
   expect([back.x, back.y, back.scale].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([camera.x, camera.y, camera.scale])
 })
 
-test("on a wider or narrower pane the same point stays centred and the same share of the column's measure stays visible", () => {
+test("on a wider or narrower pane the same point stays at the top left and the same share of the column's measure stays visible", () => {
   const kept: Kept = { across: 0.25, down: 0.6, zoom: 2 }
   const shareShown = (camera: Camera, pane: Size) => pane.width / (COLUMN_PX * camera.scale)
   const big = { width: 1600, height: 1000 }
   const small = { width: 380, height: 700 }
   const [onBig, onSmall] = [cameraOf(kept, big), cameraOf(kept, small)]
+  const topLeft = (camera: Camera) => [(24 - camera.x) / camera.scale / COLUMN_PX, (24 - camera.y) / camera.scale / COLUMN_PX]
   expect(shareShown(onBig, big)).toBeCloseTo(0.5, 10)
   expect(shareShown(onSmall, small)).toBeCloseTo(0.5, 10)
-  expect(centreOf(onBig, big).x / COLUMN_PX).toBeCloseTo(0.25, 10)
-  expect(centreOf(onSmall, small).y / COLUMN_PX).toBeCloseTo(0.6, 10)
+  expect([...topLeft(onBig), ...topLeft(onSmall)].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([0.25, 0.6, 0.25, 0.6])
 })
 
 test("a camera that shows none of the content is told apart from one that shows some", () => {

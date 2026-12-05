@@ -4397,6 +4397,20 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await act(async () => client.show({ ...home, views: [{ ...held, view: { kind: "zoom", percent: 300 }, id: "view-2" }] }))
     expect([opened, percent()]).toEqual(["100 %", "300 %"])
   })
+
+  test("a far garden heard after the window opened brings its old view along without moving its board; a view asked once it is heard moves it", async () => {
+    const far = described(fixture(), [[REED, GARDEN_TEMPLATE]])
+    const before = { ...far, tendies: far.tendies.filter((one) => one.id !== REED && one.parent !== REED) }
+    const old: ViewAsked = { garden: REED, view: { kind: "zoom", percent: 200 }, id: "view-1", by: { kind: "tendy", tendy: REED } }
+    const { scroll, client } = mountedIn(REED, { stream: [before], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await act(async () => client.show({ ...far, views: [old] }))
+    const percent = () => within(main()).getByRole("button", { name: "Back to 100 %" }).textContent
+    await waitFor(() => expect(within(main()).queryByRole("button", { name: "Back to 100 %" })).not.toBeNull())
+    const opened = percent()
+    await act(async () => client.show({ ...far, views: [{ ...old, view: { kind: "zoom", percent: 300 }, id: "view-2" }] }))
+    expect([opened, percent()]).toEqual(["100 %", "300 %"])
+  })
 })
 
 describe("a window whose page is older than its daemon", () => {

@@ -56,6 +56,12 @@ const isAst = (value: unknown): value is Node & { readonly k: string } => isNode
 
 export const placedIn = (value: unknown): Placed | null => (isElement(value) ? { part: value.typeName, props: value.props, statement: typeof value.statementId === "string" ? value.statementId : null } : null)
 
+export const placedDeepIn = (value: unknown): readonly Placed[] => {
+  if (Array.isArray(value)) return value.flatMap(placedDeepIn)
+  const placed = placedIn(value)
+  return placed === null ? [] : [placed, ...Object.values(placed.props).flatMap(placedDeepIn)]
+}
+
 const SAYING: Readonly<Record<string, (said: Node) => string>> = {
   StateRef: (said) => `reads ${String(said.n)}`,
   RuntimeRef: (said) => `reads ${String(said.n)}`,
@@ -129,9 +135,24 @@ export const statementsIn = (text: string): readonly Statement[] => split(tokeni
 
 export const mergedText = (kept: string, sent: string): string => mergeStatements(kept, sent)
 
-export const rootRenamed = (text: string, name: string): string => {
+const ON_CANVAS = "onCanvas"
+
+const rootRenamed = (text: string): string => {
   const at = split(tokenize(text)).find((one) => one.id === "root")?.start
-  return at === undefined ? text : `${text.slice(0, at)}${name}${text.slice(at + "root".length)}`
+  return at === undefined ? text : `${text.slice(0, at)}${ON_CANVAS}${text.slice(at + "root".length)}`
+}
+
+const rootChildrenOf = (root: Placed): readonly (Placed | null)[] => (root.part === "Stack" && Array.isArray(root.props.children) ? root.props.children.map(placedIn) : [root])
+
+const canvasRoot = (outside: readonly string[], inside: readonly string[]): string => `root = Stack("stack", [${[...outside, `Conversation("Talk", [${inside.join(", ")}])`].join(", ")}])`
+
+export const canvasedText = (text: string, parsed: unknown): string => {
+  const root = placedIn(parsed)
+  if (root === null || placedDeepIn(parsed).some((one) => one.part === "Conversation")) return text
+  const children = rootChildrenOf(root)
+  const named = children.flatMap((child) => (child === null || child.statement === null || child.statement === "root" ? [] : [{ part: child.part, statement: child.statement }]))
+  if (named.length < children.length) return mergedText(rootRenamed(text), canvasRoot([], [ON_CANVAS]))
+  return mergedText(text, canvasRoot(named.filter((one) => one.part === "Head").map((one) => one.statement), named.filter((one) => one.part !== "Head").map((one) => one.statement)))
 }
 
 export const languageOf = (components: readonly Component<z.ZodObject>[], root: string): Language => {

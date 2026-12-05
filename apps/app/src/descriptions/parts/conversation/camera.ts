@@ -86,15 +86,11 @@ const whole = (length: number): number => Math.max(1, length)
 
 const fitsColumn = (pane: Size): number => whole(pane.width) / COLUMN_PX
 
-export const keptOf = (camera: Camera, pane: Size): Kept => {
-  const centre = centreOf(pane)
-  return { across: (centre.x - camera.x) / camera.scale / COLUMN_PX, down: (centre.y - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale / fitsColumn(pane) }
-}
+export const keptOf = (camera: Camera, pane: Size): Kept => ({ across: (MARGIN_PX - camera.x) / camera.scale / COLUMN_PX, down: (MARGIN_PX - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale / fitsColumn(pane) })
 
 export const cameraOf = (kept: Kept, pane: Size): Camera => {
   const scale = zoomed(kept.zoom * fitsColumn(pane))
-  const centre = centreOf(pane)
-  return { scale, x: centre.x - kept.across * COLUMN_PX * scale, y: centre.y - kept.down * COLUMN_PX * scale }
+  return { scale, x: MARGIN_PX - kept.across * COLUMN_PX * scale, y: MARGIN_PX - kept.down * COLUMN_PX * scale }
 }
 
 const overlaps = (from: number, length: number, start: number, span: number): boolean => from < start + span && from + length > start

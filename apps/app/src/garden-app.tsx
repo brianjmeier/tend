@@ -3,6 +3,7 @@ import { namingIn } from "./comments/naming"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
+import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { HomeOutScreen } from "./home-out"
@@ -20,7 +21,7 @@ import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
 import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
-import { coveredBy, namesHead, NOTHING_COVERED, onCanvas, standardAfter, type Covered } from "./descriptions/covered"
+import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
@@ -283,13 +284,23 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [stops] = useState(stopsOf)
   const [shows] = useState(showsOf)
   useEffect(() => shows.keepOnly(shownTendy(tabs.tabs.active, home.id)), [tabs.tabs.workspace])
-  const [toldViews] = useState(() => new Set(data.views.map((one) => one.id)))
+  const [toldViews] = useState(() => new Set<string>())
+  const heardGardens = useRef<ReadonlySet<TendyId>>(new Set())
   useEffect(() => {
-    data.views.filter((one) => one.by.kind !== "person" && !toldViews.has(one.id)).forEach((one) => {
+    data.views.filter((one) => !toldViews.has(one.id)).forEach((one) => {
       toldViews.add(one.id)
-      shows.want({ tendy: one.garden, view: one.view })
+      if (one.by.kind !== "person" && heardGardens.current.has(one.garden)) shows.want({ tendy: one.garden, view: one.view })
     })
-  }, [data.views])
+    heardGardens.current = new Set(data.tendies.map((one) => one.id))
+  }, [data])
+  const [canvases] = useState(() => new Map<TendyId, { readonly text: string; readonly drawn: string }>())
+  const canvasOf = (tendy: TendyId, text: string): string => {
+    const kept = canvases.get(tendy)
+    if (kept !== undefined && kept.text === text) return kept.drawn
+    const drawn = onCanvas(text)
+    canvases.set(tendy, { text, drawn })
+    return drawn
+  }
   const footStop = useStop(stops, client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
   const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(new Map())
   const drawnBeside = useCallback((tendy: TendyId, talking: Talking): (() => void) => {
@@ -391,7 +402,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return (
       <>
         {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
-        <Surface text={onCanvas(text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
+        <Surface text={canvasOf(tendy, text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
         {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
     )
