@@ -169,7 +169,7 @@ export default defineToolkit({
         ),
     },
     proposeDeletion: {
-      says: "Proposes that an ended Tendy one level down in your garden be deleted for good, and why. It deletes nothing: the person deletes it or keeps it, and you are not told which. of is its id or its name, as garden.archived lists it, and a new proposal replaces the one before.",
+      says: "Proposes that an ended Tendy one level down in your garden be deleted for good, and why. It deletes nothing: it waits as one question on your proposals card, where the person picks Delete or Keep, and their answer reaches you as a letter. of is its id or its name, as garden.archived lists it, and a new proposal replaces the one before.",
       input: { of: "string", why: "string" },
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownEnded(tend), ENDED), (id) => tend.proposeDeletion(id, input.why)),

@@ -1,4 +1,4 @@
-import { isRecord, REPOSITORY, TendyId, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type View } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, REPOSITORY, settingsChange, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import type { Tend } from "../../../../packages/tend/src/tend"
@@ -6,19 +6,12 @@ import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
 import { MODELS_LADDERS, type GardenRefusal } from "./tend"
-import type { Drawn } from "../../../../packages/view/src/index"
+import type { Choice } from "../proposals/index"
+import { parsePartKey, type PartKey, type Writer } from "../state/index"
 
-export const SETTINGS_REGION = "settings"
+export const SETTINGS_PROPOSED = "Nothing is written yet: the set waits as one question on your proposals card, where the person picks Change to write it or Drop. Their answer reaches you as a letter, and nothing is written when a value moved since."
 
-const SETTINGS_TOOLKIT = "settings"
-
-export const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card with your asks, and presses Change to write it or Drop. You are told which they pressed, or when nothing could be written because a value moved since."
-
-export type Changer = { readonly kind: "page" } | { readonly kind: "card"; readonly tendy: TendyId } | { readonly kind: "tendy"; readonly tendy: TendyId }
-
-export const CARD_CHANGED = "What this card would change changed since it was drawn, so nothing was changed: it is drawn again as it now reads"
-
-const isCardChanged = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.why === CARD_CHANGED
+export type Changer = { readonly kind: "page" } | { readonly kind: "proposed" } | { readonly kind: "tendy"; readonly tendy: TendyId }
 
 export type Offer = { readonly id: string; readonly name: string }
 
@@ -38,9 +31,26 @@ export type ChangeOptions = {
   readonly above: (garden: TendyId) => readonly TendyId[]
   readonly named: (garden: TendyId) => string
   readonly offered: () => Offered
-  readonly drawn: (tendy: TendyId) => readonly Drawn[]
   readonly runs: RoleRuns
+  readonly held: HeldSets
+  readonly proposed: (tendy: TendyId) => Promise<void>
 }
+
+export type HeldSets = { read(tendy: TendyId): SettingsChange | null; write(tendy: TendyId, set: SettingsChange | null): Promise<void> }
+
+const HELD = "settings-proposed/"
+
+const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as PartKey
+
+export const heldSets = (writer: Writer): HeldSets => ({
+  read: (tendy) => {
+    const read = decodeWith(settingsChange, writer.doc().part(heldKey(tendy)))
+    return read.kind === "decoded" ? read.value : null
+  },
+  write: async (tendy, set) => {
+    await writer.commit(() => new Map<PartKey, Json | null>([[heldKey(tendy), set as unknown as Json]]))
+  },
+})
 
 export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
@@ -48,12 +58,10 @@ export type Changing = {
   read(changer: Changer, garden: TendyId): Promise<Answer>
   check(changer: Changer, input: SettingsChange): Promise<Checked>
   write(changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
-  change(changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer>
+  change(changer: Changer, input: SettingsChange): Promise<Answer>
   byPerson(input: SettingsChange): Promise<Answer>
-  pressed(input: SettingsChange, answer: Answer): Promise<{ readonly view: View; readonly letter: string }>
+  choices(tendy: TendyId): Promise<readonly Choice[]>
 }
-
-const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
 const counted = (count: number): string => `${count} setting${count === 1 ? "" : "s"}`
 
@@ -135,23 +143,16 @@ type Line = { readonly kind: "line"; readonly line: string } | { readonly kind: 
 
 type Lines = { readonly kind: "lines"; readonly lines: readonly string[] } | { readonly kind: "unworded"; readonly label: string }
 
-const unwordedWords = (label: string): string => `${label} cannot be said in words on the card the person presses, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page`
+const unwordedWords = (label: string): string => `${label} cannot be said in words on the question the person answers, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page`
 
 const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string | null => {
   const was = now === null ? "" : ` (now ${now})`
-  if (value === null) return `- **${shown.label}**: as the garden above holds it${was}`
+  if (value === null) return `${shown.label}: as the garden above holds it${was}`
   const words = valueWords(shown, value, names)
-  return words === null ? null : `- **${shown.label}**: ${words}${was}`
+  return words === null ? null : `${shown.label}: ${words}${was}`
 }
 
-const waitingIn = (view: View): TendyId | null => {
-  const gardens = (view.kind === "card" ? view.items : []).flatMap((item) => (item.kind === "press" && isRecord(item.input) && Array.isArray(item.input.changes) && item.input.changes.length > 0 && typeof item.input.garden === "string" ? [TendyId.spelled(item.input.garden)] : []))
-  return gardens[0] ?? null
-}
-
-const proseIn = (view: View): readonly string[] => (view.kind === "card" ? view.items : []).flatMap((item) => (item.kind === "prose" ? [item.markdown] : []))
-
-const takenDown = (name: string): string => `Your card for ${name} was still waiting for the person's press: it is taken down, and nothing of it was written.`
+const replaced = (name: string): string => `Your earlier set for ${name} was still waiting for the person's answer: it is replaced, and nothing of it was written.`
 
 export const settingsChanging = (options: ChangeOptions): Changing => {
   const { settings } = options
@@ -159,7 +160,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const nameOf = (garden: TendyId): string => (garden === options.root() ? "Home" : options.named(garden))
 
   const movedWords = (changer: Changer, label: string): string => {
-    if (changer.kind === "card") return `${label} changed since this card was drawn, so nothing was changed`
+    if (changer.kind === "proposed") return `${label} changed since it was proposed, so nothing was changed: pick Drop for it`
     if (changer.kind === "tendy") return `${label} changed since it was read, so nothing was changed: read it again with settings.read`
     return `${label} changed since it was read, so nothing was changed`
   }
@@ -241,7 +242,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const runs = input.changes.map(runOf)
     const runLine = (at: number): Line | null => {
       const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
-      return run === undefined ? null : { kind: "line", line: `- **${run.label}**: ${run.now}${withNow ? ` (now ${run.was})` : ""}${run.tries === null ? "" : `; ${run.tries}`}` }
+      return run === undefined ? null : { kind: "line", line: `${run.label}: ${run.now}${withNow ? ` (now ${run.was})` : ""}${run.tries === null ? "" : `; ${run.tries}`}` }
     }
     const each = input.changes.map((change, at) => runLine(at) ?? lineFor(input, change, withNow, names))
     const unworded = each.find((one) => one.kind === "unworded")
@@ -249,69 +250,44 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
   }
 
-  const pressInput = (input: SettingsChange): Json => ({ garden: input.garden, changes: input.changes.map((one) => ({ id: one.id, value: one.value, was: one.was })) })
-
-  const proposalWords = (input: SettingsChange, lines: readonly string[]): string => [`Change in ${nameOf(input.garden)}:`, "", ...lines].join("\n")
-
-  const settingsCardOf = (tendy: TendyId) => options.drawn(tendy).find((one) => String(one.region) === SETTINGS_REGION && one.made.kind === "toolkit" && String(one.made.toolkit) === SETTINGS_TOOLKIT)
-
-  const proposal = (input: SettingsChange, lines: readonly string[]): View => ({
-    kind: "card",
-    items: [
-      { kind: "prose", markdown: proposalWords(input, lines) },
-      { kind: "press", label: `Change ${counted(input.changes.length)}`, tool: "settings.change", input: pressInput(input), open: [], glyph: "play" },
-      { kind: "press", label: "Drop", tool: "settings.change", input: { garden: input.garden, changes: [] }, open: [], glyph: "trash" },
-    ],
-  })
-
-  const changedLines = async (input: SettingsChange): Promise<readonly string[]> => {
-    const lines = linesOf(input, false, await options.runs.worded(input.garden, input.changes.flatMap((change) => runOf(change) ?? [])))
-    return lines.kind === "lines" ? lines.lines : [`- ${counted(input.changes.length)}`]
-  }
-
-  const redrawnCard = async (input: SettingsChange): Promise<View | null> => {
-    const checked = await check({ kind: "page" }, input)
-    const lines = checked.kind === "checked" ? linesOf(input, true, checked.runs) : null
-    if (lines === null || lines.kind !== "lines") return null
-    const card = proposal(input, lines.lines)
-    return card.kind === "card" ? { kind: "card", items: [{ kind: "prose", markdown: `${CARD_CHANGED}.` }, ...card.items] } : null
-  }
-
-  const pressed = async (input: SettingsChange, answer: Answer): Promise<{ readonly view: View; readonly letter: string }> => {
-    const name = nameOf(input.garden)
-    if (input.changes.length === 0) return { view: { kind: "card", items: [{ kind: "prose", markdown: `Dropped: nothing was changed in ${name}.` }] }, letter: `The person dropped your card: nothing was changed in ${name}.` }
-    const redrawn = isCardChanged(answer) ? await redrawnCard(input) : null
-    if (redrawn !== null) return { view: redrawn, letter: `The person pressed your card for ${name}, but what it would change had changed since it was drawn, so nothing was written: it is drawn again as it now reads, for their press.` }
-    if (answer.kind === "refused") {
-      return {
-        view: { kind: "card", items: [{ kind: "prose", markdown: `${sentence(answer.refusal.why)}.` }] },
-        letter: `The person pressed your card for ${name}: ${answer.refusal.why}. Read its settings again with settings.read and change them again.`,
-      }
-    }
-    return {
-      view: { kind: "card", items: [{ kind: "prose", markdown: [`Changed in ${name}:`, "", ...(await changedLines(input))].join("\n") }] },
-      letter: `The person pressed your card: ${counted(input.changes.length)} changed in ${name}.`,
-    }
-  }
-
-  const change = async (changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer> => {
-    if (changer.kind === "card" && input.changes.length === 0) return done("dropped", input.garden)
+  const change = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
-    if (changer.kind === "card") {
-      const lines = linesOf(input, true, checked.runs)
-      const shownCard = settingsCardOf(changer.tendy)
-      const held = lines.kind === "lines" && shownCard !== undefined && !proseIn(shownCard.view).includes(proposalWords(input, lines.lines))
-      return held ? refused("invalid", CARD_CHANGED) : write(changer, input, checked.chosen)
-    }
     if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
-    const shown = settingsCardOf(changer.tendy)
-    const earlier = shown === undefined ? null : waitingIn(shown.view)
     const lines = linesOf(input, true, checked.runs)
     if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
-    const drawn = await card(proposal(input, lines.lines))
-    if (drawn.kind !== "done") return drawn
-    return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${takenDown(nameOf(earlier))}`)
+    const earlier = options.held.read(changer.tendy)
+    await options.held.write(changer.tendy, input)
+    await options.proposed(changer.tendy)
+    return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${replaced(nameOf(earlier.garden))}`)
+  }
+
+  const shownLines = async (input: SettingsChange): Promise<readonly string[]> => {
+    const checked = await check({ kind: "page" }, input)
+    const worded = checked.kind === "checked" ? checked.runs : await options.runs.worded(input.garden, input.changes.flatMap((one) => runOf(one) ?? []))
+    const lines = linesOf(input, true, worded)
+    return lines.kind === "lines" ? lines.lines : [counted(input.changes.length)]
+  }
+
+  const written = async (tendy: TendyId, input: SettingsChange): Promise<Answer> => {
+    const checked = await check({ kind: "proposed" }, input)
+    const answer = checked.kind === "refused" ? checked.answer : await write({ kind: "proposed" }, input, checked.chosen)
+    if (answer.kind !== "refused") await options.held.write(tendy, null)
+    return answer
+  }
+
+  const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean): Promise<Answer> => {
+    if (yes) return written(tendy, input)
+    await options.held.write(tendy, null)
+    return done("dropped", input.garden)
+  }
+
+  const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
+    const input = options.held.read(tendy)
+    if (input === null) return []
+    const lines = await shownLines(input)
+    const many = counted(input.changes.length)
+    return [{ question: `Change ${many} in ${nameOf(input.garden)}?`, yes: { label: `Change ${many}`, consequence: lines.join("; ") }, no: { label: "Drop", consequence: "Nothing is written." }, decide: (yes) => decided(tendy, input, yes) }]
   }
 
   const byPerson = async (input: SettingsChange): Promise<Answer> => {
@@ -319,22 +295,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return checked.kind === "refused" ? checked.answer : write({ kind: "page" }, input, checked.chosen)
   }
 
-  return { read, check, write, change, byPerson, pressed }
+  return { read, check, write, change, byPerson, choices }
 }
 
-export const ONLY_ITS_OWN_CARD = "settings are changed by a press only from the card settings.change drew with that set: this press was drawn by something else, so nothing was changed"
-
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code changes no settings with settings.change: a Tendy changes its garden's settings, or the person does"
-
-const drawnBySettings = (tend: Tend): boolean => tend.madeBy.kind === "pressed" && tend.madeBy.pressed.drawnBy.kind === "toolkit" && tend.madeBy.pressed.drawnBy.toolkit === SETTINGS_TOOLKIT
 
 type ChangerOf = { readonly kind: "changer"; readonly changer: Changer } | { readonly kind: "refused"; readonly answer: Answer }
 
 const changerOf = (tend: Tend): ChangerOf => {
   if (tend.caller.kind === "tendy") return { kind: "changer", changer: { kind: "tendy", tendy: tend.caller.who.tendy } }
-  if (tend.caller.kind !== "person") return { kind: "refused", answer: refused("denied", NOT_BY_A_TOOLKIT) }
-  if (tend.madeBy.kind !== "pressed") return { kind: "changer", changer: { kind: "page" } }
-  return drawnBySettings(tend) ? { kind: "changer", changer: { kind: "card", tendy: tend.caller.garden } } : { kind: "refused", answer: refused("denied", ONLY_ITS_OWN_CARD) }
+  return tend.caller.kind === "person" ? { kind: "changer", changer: { kind: "page" } } : { kind: "refused", answer: refused("denied", NOT_BY_A_TOOLKIT) }
 }
 
 const readPort =
@@ -344,25 +314,11 @@ const readPort =
     return changer.kind === "refused" ? changer.answer : await changing().read(changer.changer, input.garden)
   }
 
-export const PRESSED_ALREADY = "this card was pressed already, so nothing more was changed"
-
-export const changePort =
-  (changing: () => Changing, pressed: Set<TendyId>) =>
+const changePort =
+  (changing: () => Changing) =>
   async (tend: Tend, input: SettingsChange): Promise<Answer> => {
     const changer = changerOf(tend)
-    if (changer.kind === "refused") return changer.answer
-    if (changer.changer.kind === "card" && pressed.has(tend.caller.garden)) return refused("invalid", PRESSED_ALREADY)
-    if (changer.changer.kind === "card") pressed.add(tend.caller.garden)
-    const answer = await changing().change(changer.changer, input, (view) => {
-      if (changer.changer.kind === "tendy") pressed.delete(changer.changer.tendy)
-      return tend.draw(SETTINGS_REGION, view, "own")
-    })
-    if (changer.changer.kind !== "card") return answer
-    const after = await changing().pressed(input, answer)
-    await tend.draw(SETTINGS_REGION, after.view, "own")
-    await tend.mail(tend.caller.garden, after.letter)
-    if (isCardChanged(answer)) pressed.delete(tend.caller.garden)
-    return answer
+    return changer.kind === "refused" ? changer.answer : await changing().change(changer.changer, input)
   }
 
-export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", "gardenHead", readPort(changing)), derivedToolkit("settings.change", "Settings", "gardenHead", changePort(changing, new Set()))]
+export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", "gardenHead", readPort(changing)), derivedToolkit("settings.change", "Settings", "gardenHead", changePort(changing))]

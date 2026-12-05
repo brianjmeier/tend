@@ -536,7 +536,7 @@ describe("garden.archived and garden.proposeDeletion", () => {
 
   test("its words say it deletes nothing, the person chooses and the caller is not told", () => {
     const says = gardenToolkit.tools.proposeDeletion.says
-    expect(["deleted for good", "deletes nothing", "the person deletes it or keeps it", "you are not told which", "garden.archived", "replaces"].filter((words) => !says.includes(words))).toEqual([])
+    expect(["deleted for good", "deletes nothing", "the person picks Delete or Keep", "their answer reaches you as a letter", "garden.archived", "replaces"].filter((words) => !says.includes(words))).toEqual([])
   })
 })
 

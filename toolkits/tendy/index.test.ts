@@ -258,9 +258,9 @@ describe("tendy.proposeName", () => {
     expect([await bare.call("tendy.proposeName", { name: "keeper" }), g.proposedName(tendyOf(bare))]).toEqual([refused("denied", "bare does not pick tendy.proposeName"), null])
   })
 
-  test("its words say what it is for: a name for your own garden that the person keeps or drops, which renames nothing by itself, within the name's rules", () => {
+  test("its words say what it is for: a name for your own garden that the person renames to or keeps the name, which renames nothing by itself, within the name's rules", () => {
     const says = tendy.tools.proposeName.says
-    expect([["your own garden", "The person keeps it", "keeps", "drops", "renames nothing", "64", "no other Tendy", "replaces"].filter((words) => !says.includes(words)), tendy.tools.proposeName.onlyReads]).toEqual([[], false])
+    expect([["your own garden", "proposals card", "Rename", "Keep the name", "renames nothing", "64", "no other Tendy", "replaces"].filter((words) => !says.includes(words)), tendy.tools.proposeName.onlyReads]).toEqual([[], false])
   })
 })
 

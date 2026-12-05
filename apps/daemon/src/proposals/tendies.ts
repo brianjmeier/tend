@@ -1,0 +1,35 @@
+import type { Hand } from "../../../../packages/protocol/src/index"
+import { staysWords } from "../../../../packages/view/src/fill"
+import type { Tendies } from "../tendies/index"
+import type { Source } from "./index"
+
+const PERSON: Hand = { kind: "person" }
+
+export const deletionsProposed =
+  (roster: Pick<Tendies, "archived" | "forget" | "dropDeletion">): Source =>
+  async (tendy) =>
+    roster.archived().flatMap((line) =>
+      line.deletion === null || line.deletion.by !== tendy
+        ? []
+        : [
+            {
+              question: `Delete ${line.name} for good?`,
+              yes: { label: "Delete", consequence: `${line.deletion.why} ${staysWords(line.leaves)}` },
+              no: { label: "Keep", consequence: `${line.name} stays in the archive.` },
+              decide: (yes: boolean) => (yes ? roster.forget(line.id, PERSON) : roster.dropDeletion(line.id, PERSON)),
+            },
+          ],
+    )
+
+export const namesProposed =
+  (roster: Pick<Tendies, "namesProposed" | "keepName" | "dropName">): Source =>
+  async (tendy) =>
+    roster
+      .namesProposed()
+      .filter((one) => one.tendy === tendy)
+      .map((one) => ({
+        question: `Rename ${one.name} to “${one.proposed}”?`,
+        yes: { label: "Rename", consequence: `It goes by “${one.proposed}”.` },
+        no: { label: "Keep the name", consequence: `It stays ${one.name}.` },
+        decide: (yes: boolean) => (yes ? roster.keepName(one.tendy, PERSON) : roster.dropName(one.tendy, PERSON)),
+      }))

@@ -48,13 +48,13 @@ export const signInHost = (url: string): string | null => {
   }
 }
 
-export type AskedBy = "tendy" | "program" | "safety" | "reminder"
+export type AskedBy = "tendy" | "program" | "safety" | "reminder" | "proposal"
 
-export const askedByCodec = words<AskedBy>(["tendy", "program", "safety", "reminder"])
+export const askedByCodec = words<AskedBy>(["tendy", "program", "safety", "reminder", "proposal"])
 
-export type RaisedInName = Extract<AskedBy, "safety" | "reminder">
+export type RaisedInName = Extract<AskedBy, "safety" | "reminder" | "proposal">
 
-export const raisedInName = (askedBy: AskedBy): RaisedInName | null => (askedBy === "safety" || askedBy === "reminder" ? askedBy : null)
+export const raisedInName = (askedBy: AskedBy): RaisedInName | null => (askedBy === "tendy" || askedBy === "program" ? null : askedBy)
 
 export type RaisedAs = Exclude<AskedBy, "program">
 

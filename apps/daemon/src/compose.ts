@@ -82,7 +82,9 @@ import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
-import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { heldSets, settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { openProposals } from "./proposals/index"
+import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -553,6 +555,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
   const tendyNamed = (tendy: TendyId): string => getTendy(showing.roster(), tendy)?.name ?? farListings.ended(tendy)?.name ?? roster.archived().find((one) => one.id === tendy)?.name ?? "a Tendy no longer listed"
+  const proposedBy = async (by: Hand, answer: Answer): Promise<Answer> => {
+    if (answer.kind === "done" && by.kind === "tendy") await proposals.changed(by.tendy)
+    return answer
+  }
+  const proposals = openProposals({
+    sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy)],
+    asks: () => asking,
+    tendies: () => roster.roster().entries.map((entry) => entry.id),
+    tell: async (tendy, words) => {
+      const told = await toldByTend(tendy, words)
+      if (told.kind === "refused") throw new Error(told.refusal.why)
+    },
+    clock: world.clock,
+    report,
+  })
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, named: tendyNamed, tell, touched: changes.touch, report })
   const askOpening = await openAsks({
     world,
@@ -566,8 +583,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
     touched: changes.touch,
-    answering: (ask, values) => refusals.answering(ask, values),
+    answering: (ask, values) => (ask.askedBy === "proposal" ? proposals.answering(ask, values) : refusals.answering(ask, values)),
     clearing: (ask) => {
+      if (ask.askedBy === "proposal") return proposals.clearing(ask)
       refusals.cleared(ask)
       schedule?.readShown(REFUSED)
     },
@@ -643,7 +661,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     startable: () => roster.startable(),
     opensRole: (tendy) => roster.opensRole(tendy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
-    proposeName: async (tendy, name) => roster.proposeName(tendy, name),
+    proposeName: async (tendy, name) => proposedBy({ kind: "tendy", tendy }, await roster.proposeName(tendy, name)),
     stand: async (tendy, line) => roster.stand(tendy, line),
     compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
@@ -654,7 +672,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
-    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
+    proposeDeletion: async (by, tendy, why) => proposedBy(by, await roster.proposeDeletion(tendy, by, why)),
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
@@ -724,7 +742,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     offered: () => offeredIn(registry()),
-    drawn: (tendy) => drawing.drawn().filter((one) => one.by === tendy),
+    held: heldSets(writer),
+    proposed: (tendy) => proposals.changed(tendy),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
       served: (garden, role) => choices.served(garden, role),
@@ -1290,6 +1309,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   runtime.scope("serve").own(async () => phoneHere.stop())
   ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)))), signal))
   await asks.resume()
+  await proposals.resume()
   await steps.next("the revive")
   await shelf?.start()
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))

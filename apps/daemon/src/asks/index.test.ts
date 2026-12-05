@@ -606,6 +606,36 @@ describe("the person clearing an ask without answering it", () => {
   })
 })
 
+describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
+  const PROPOSALS = "proposals"
+  const stated = (questions: Ask["questions"]) => ({ ...askOf(FERN, BLOCKS), key: PROPOSALS, questions })
+  const DELETE = askOf(FERN, BLOCKS).questions[0]!
+  const KEEP = { ...DELETE, question: "Keep the refunds page?" }
+
+  test("is raised once from what it holds, left as it is when stated the same, changed in place when what it holds changes, and closed, mailing nobody, when it holds nothing", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    const first = b.asks.open().map((ask) => [ask.from, ask.askedBy, ask.key, ask.version, ask.questions.map((one) => one.question)])
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    const same = b.asks.open().map((ask) => ask.version)
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE, KEEP]), "proposal")
+    const changed = b.asks.open().map((ask) => [ask.version, ask.questions.map((one) => one.question)])
+    const id = b.asks.open()[0]!.id
+    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal")
+    await settle()
+    expect([first, same, changed]).toEqual([[[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]], [1], [[2, [DELETE.question, KEEP.question]]]] as never)
+    expect([b.asks.open(), b.asks.kept(id)?.waiting, mail.sent]).toEqual([[], false, []])
+  })
+
+  test("is answered by the person alone: its Tendy cannot withdraw it, and it holds no turn of that Tendy", async () => {
+    const b = await bench(recording().send)
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    const id = b.asks.open()[0]!.id
+    expect([await b.asks.withdraw(handOf(FERN), id, "not needed"), b.asks.waiting(FERN.id)]).toEqual([refused("denied", `${id} was raised by Tend in quiet fern's name, so only the person clears it`), null])
+  })
+})
+
 describe("when the asker ends", () => {
   test("its open asks are closed by Tend, mailing nobody, and an answer to one is refused naming the Tendy that ended", async () => {
     const mail = recording()

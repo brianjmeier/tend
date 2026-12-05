@@ -91,11 +91,13 @@ const clearing = (ask: Ask): Act => ({ kind: "dismiss", ask: ask.id })
 const KINDS: { readonly [K in RaisedInName]: (count: number) => string } = {
   safety: (count) => `${count} Safety asks`,
   reminder: (count) => `${count} reminders`,
+  proposal: (count) => `${count} proposals`,
 }
 
 const AFTER: { readonly [K in RaisedInName]: (name: string) => string } = {
   safety: (name) => `They close without an answer, ${name} is not told, and the calls Safety refused stay refused.`,
   reminder: (name) => `They close without an answer, and ${name} is not told.`,
+  proposal: (name) => `Each proposal is dropped, nothing of it is done, and ${name} is told.`,
 }
 
 const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
@@ -110,6 +112,7 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
 const CLEARED_ALONE: { readonly [K in RaisedInName]: (name: string) => string } = {
   safety: (name) => `Clear without answering: the call stays refused and ${name} is not told`,
   reminder: (name) => `Clear without answering: ${name} is not told`,
+  proposal: (name) => `Clear without answering: each proposal is dropped and ${name} is told`,
 }
 
 const clearOne = (tendy: Tendy, ask: Ask): ClearOne => {

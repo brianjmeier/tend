@@ -82,6 +82,10 @@ const ASKED_IN_WORDS = "it asked for words alone, and every question now offers 
 
 const TEND_NAME = "Tend"
 
+export const STATED_EMPTY = "Nothing it held waits any more."
+
+export const STATED_CHANGED = "what it holds changed"
+
 export const SAID_INSTEAD = "The person said something to the Tendy now, which dismissed it."
 
 export type AsksOptions = {
@@ -109,6 +113,7 @@ export type Waiting = { readonly ask: AskId; readonly since: At; readonly progra
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer>
+  stateAs(tendy: TendyId, key: string, raised: Trouble | null, by: RaisedAs): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
@@ -555,6 +560,17 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by))
 
+  const statedSame = (ask: Ask, raised: Trouble): boolean => ask.context === raised.context && JSON.stringify(ask.questions) === JSON.stringify(raised.questions.map(raisedQuestion))
+
+  const stateAs = (tendy: TendyId, key: string, raised: Trouble | null, by: RaisedAs): Promise<void> =>
+    serial(async () => {
+      const part = openParts().find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
+      if (part === undefined && raised !== null) await raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
+      if (part === undefined || (raised !== null && statedSame(part.ask, raised))) return
+      if (raised === null) await settledBy(part, STATED_EMPTY)
+      else await keep([{ ...part, ask: revised(part.ask, { ...raised, argument: { kind: "none" }, change: STATED_CHANGED }, nowAt(world.clock)) }])
+    })
+
   const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
 
   const keyed = (tendy: TendyId, key: string): Part | null => openParts().find(ownKeyed(tendy, key)) ?? null
@@ -754,6 +770,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     asks: {
       raise,
       raiseAs,
+      stateAs,
       revise,
       answer,
       undo,
@@ -770,7 +787,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         return part === undefined ? null : askKeptOf(part.ask, part.state.kind === "open")
       },
       waiting: (tendy) => {
-        const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
+        const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks" && part.ask.askedBy !== "proposal")
         const first = mine.find((part) => part.ask.askedBy === "program") ?? mine[0]
         return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt, program: first.ask.askedBy === "program" }
       },

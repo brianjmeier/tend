@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { pickedReply, RoleId, TendyId, type Answer, type Ask } from "../../../../packages/protocol/src/index"
+import { done, refusal, refused } from "../../../../packages/tend/src/answers"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
+import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
+import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
+import { openAsks, type Asks } from "../asks/index"
+import { openWriter } from "../state/index"
+import { CLEARED_TOLD, openProposals, PROPOSALS_KEY, SHOWN_CHANGED, type Choice, type Proposals } from "./index"
+
+const MAC = parseMachineId("mac") as MachineId
+const reported: string[] = []
+const lives: AbortController[] = []
+
+afterEach(() => {
+  lives.splice(0).forEach((life) => life.abort())
+  expect(reported).toEqual([])
+  reported.length = 0
+})
+
+const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", role: RoleId.spelled("builder"), parent: TendyId.spelled("t-home"), machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
+
+type Held = { readonly name: string; decided: boolean | null; refusal: string | null }
+
+type Bench = { readonly asks: Asks; readonly proposals: Proposals; readonly held: Held[]; readonly told: string[]; readonly mailed: string[] }
+
+const choiceOf = (one: Held): Choice => ({
+  question: `Delete ${one.name} for good?`,
+  yes: { label: "Delete", consequence: "Nothing of it stays." },
+  no: { label: "Keep", consequence: `${one.name} stays in the archive.` },
+  decide: async (yes): Promise<Answer> => {
+    if (one.refusal !== null) return refused("invalid", one.refusal)
+    one.decided = yes
+    return done(yes ? "forgotten" : "dropped", one.name)
+  },
+})
+
+const bench = async (names: readonly string[]): Promise<Bench> => {
+  const fake = fakeWorld(FAKE_START)
+  const life = new AbortController()
+  lives.push(life)
+  const writing = await openWriter(fake.world, "/tend/state", "the proposals test")
+  if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
+  const held: Held[] = names.map((name) => ({ name, decided: null, refusal: null }))
+  const told: string[] = []
+  const mailed: string[] = []
+  let asks: Asks | null = null
+  const proposals = openProposals({
+    sources: [async (tendy) => (tendy === FERN.id ? held.filter((one) => one.decided === null).map(choiceOf) : [])],
+    asks: () => asks,
+    tendies: () => [FERN.id],
+    tell: async (_tendy, words) => {
+      told.push(words)
+    },
+    clock: fake.world.clock,
+    report: (what) => {
+      reported.push(what)
+    },
+  })
+  const made = await openAsks({
+    world: fake.world,
+    writer: writing.writer,
+    lookup: fakeLookup(fakeRoster([FERN])),
+    mail: async (_from, _to, body) => {
+      mailed.push(body)
+      return done("mailed", body)
+    },
+    picked: async () => {},
+    resume: async (tendy) => done("resumed", tendy),
+    holdsPage: () => false,
+    pageWords: () => null,
+    program: async () => ({ kind: "taken" }),
+    programAsks: (async function* () {})(),
+    touched: () => {},
+    answering: (ask, labels) => proposals.answering(ask, labels),
+    clearing: (ask) => proposals.clearing(ask),
+    report: (what) => {
+      reported.push(what)
+    },
+    life: life.signal,
+  })
+  if (made.kind === "refused") throw new Error(made.why)
+  asks = made.asks
+  await proposals.resume()
+  return { asks: made.asks, proposals, held, told, mailed }
+}
+
+const settle = async (): Promise<void> => {
+  for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
+}
+
+const shown = (b: Bench): readonly Ask[] => b.asks.open().filter((ask) => ask.key === PROPOSALS_KEY)
+
+const questionsOf = (b: Bench): readonly string[] => shown(b).flatMap((ask) => ask.questions.map((one) => one.question))
+
+const answer = (b: Bench, labels: readonly string[]) => {
+  const [ask] = shown(b)
+  return b.asks.answer({ ask: ask!.id, version: ask!.version, replies: labels.map((label) => pickedReply(label, "")) })
+}
+
+describe("what waits on the person's yes stands as one ask in its proposer's name", () => {
+  test("three proposals from one Tendy are one ask, a question each; the person's answer decides each by its own pick, the ask closes, and the Tendy gets one letter with every pick", async () => {
+    const b = await bench(["Clover", "Sorrel", "Yarrow"])
+    const before = shown(b).map((ask) => [ask.from, ask.askedBy, ask.questions.map((one) => one.options.map((option) => option.label))])
+    const answered = await answer(b, ["Delete", "Keep", "Delete"])
+    await settle()
+    expect(before).toEqual([[FERN.id, "proposal", [["Delete", "Keep"], ["Delete", "Keep"], ["Delete", "Keep"]]]] as never)
+    expect([answered.kind, b.held.map((one) => one.decided), shown(b)]).toEqual(["answered", [true, false, true], []] as never)
+    expect(b.mailed).toEqual([expect.stringContaining("1. Delete Clover for good? → Delete\n2. Delete Sorrel for good? → Keep\n3. Delete Yarrow for good? → Delete")])
+  })
+
+  test("a proposal made while the card waits is one more question on the same card", async () => {
+    const b = await bench(["Clover"])
+    const first = shown(b)[0]!.id
+    b.held.push({ name: "Sorrel", decided: null, refusal: null })
+    await b.proposals.changed(FERN.id)
+    expect([shown(b).map((ask) => [ask.id, ask.version]), questionsOf(b)]).toEqual([[[first, 2]], ["Delete Clover for good?", "Delete Sorrel for good?"]] as never)
+  })
+
+  test("an answer to what changed since the card was shown does nothing, says so, and the card is stated again as it stands", async () => {
+    const b = await bench(["Clover", "Sorrel"])
+    const [ask] = shown(b)
+    b.held[0]!.decided = false
+    const answered = await b.asks.answer({ ask: ask!.id, version: ask!.version, replies: [pickedReply("Delete", ""), pickedReply("Delete", "")] })
+    await settle()
+    expect([answered, b.held.map((one) => one.decided), questionsOf(b)]).toEqual([{ kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }, [false, null], ["Delete Sorrel for good?"]] as never)
+  })
+
+  test("a decision refused stops the answer there with its words: what was done leaves the card, and the rest waits to be answered again", async () => {
+    const b = await bench(["Clover", "Sorrel"])
+    b.held[1]!.refusal = "Sorrel's record could not be kept"
+    const answered = await answer(b, ["Delete", "Delete"])
+    await settle()
+    expect([answered.kind === "refused" && answered.refusal.why, b.held.map((one) => one.decided), questionsOf(b), b.mailed]).toEqual(["Sorrel's record could not be kept", [true, null], ["Delete Sorrel for good?"], []] as never)
+  })
+
+  test("the person's clear drops each proposal, tells the Tendy once which, and leaves no card", async () => {
+    const b = await bench(["Clover", "Sorrel"])
+    await b.asks.dismiss(shown(b)[0]!.id)
+    await settle()
+    expect([b.held.map((one) => one.decided), b.told, shown(b), b.mailed]).toEqual([[false, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Sorrel for good?"])], [], []] as never)
+  })
+})

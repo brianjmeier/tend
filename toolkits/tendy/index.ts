@@ -19,7 +19,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.leaveResult(input.outcome, input.words),
     },
     proposeName: {
-      says: "Proposes a name for your own garden, never another's. The person keeps it, which renames you, or drops it, and you are not told which: proposing renames nothing by itself. A name is 1 to 64 characters that no other Tendy here goes by, and a new proposal replaces the one before.",
+      says: "Proposes a name for your own garden, never another's. It waits as one question on your proposals card, where the person picks Rename or Keep the name, and their answer reaches you as a letter: proposing renames nothing by itself. A name is 1 to 64 characters that no other Tendy here goes by, and a new proposal replaces the one before.",
       input: { name: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.proposeName(input.name),

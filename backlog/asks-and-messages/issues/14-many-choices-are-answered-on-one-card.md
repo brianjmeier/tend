@@ -16,3 +16,15 @@ Spec: [Asks and messages](../spec.md)
 **How it is proved**: Three deletion proposals and a settings change answered from one card, each with its own pick.
 
 ## Comments
+
+2026-12-04, the build's leans (each taken, none changes what was asked):
+
+- The records stay where they were: a name proposal and a deletion proposal on the roster, a settings set held under `settings-proposed/<tendy>` on the state doc. `apps/daemon/src/proposals` states them as one ask per proposer, keyed `proposals`, asked by `proposal`, one question per choice. The ask is a view of the records, so nothing keeps two copies.
+- A settings set is one question, Change N settings or Drop, since it is written whole.
+- A proposal ask holds no turn: `asks.waiting` leaves it out, so the Tendy keeps working while it waits.
+- The person's clear drops every proposal on the card and tells the Tendy once which.
+- An answer to a card whose choices changed since it was shown does nothing, says so, and the card is stated again. The card is stated again when a proposal is made or the card is answered, not on every roster change.
+- The answer letter is how a Tendy learns the person's pick. Before, it was told nothing for names and deletions.
+- Region proposals stay on the card's bar for now. Each applies only after the proposals waiting before it and previews in place, so a question on one card would lose both. Left for a follow-up.
+- The kit part keeps the name Proposals, so stored boards still draw. It now shows only calls waiting for a machine's link.
+- The test bench and the view fake draw no proposals ask. The contract tests check the records, and the daemon's socket tests check the card.
