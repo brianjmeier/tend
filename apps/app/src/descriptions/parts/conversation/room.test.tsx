@@ -44,7 +44,7 @@ const cameraOf = (view: View) => {
 
 const opened = (view: View): void => void fireEvent.click(view.container.querySelector<HTMLElement>("[data-tendy-press]")!)
 
-const roomOf = (view: View) => [columnOf(view).style.width, columnOf(view).dataset.room]
+const roomOf = (view: View) => columnOf(view).style.width
 
 const BUBBLE_AT_1440 = Math.round((1440 - 32) / 3)
 
@@ -54,22 +54,8 @@ test("the board's column is as wide as the canvas less 24 px each side, never a 
   cleanup()
   const phone = drawnOn(380, 700).view
   expect([wideRoom, [roomOf(phone), cameraOf(phone)]]).toEqual([
-    [["952px", "one"], { x: 24, y: 24, scale: 1 }],
-    [["332px", "one"], { x: 24, y: 24, scale: 1 }],
-  ])
-})
-
-test("where the room holds a note and Working here side by side, 1134 px, the column says so, and below it the parts stack", () => {
-  const sides = [1440, 1134, 1133].map((width) => {
-    const { view } = drawnOn(width, 800)
-    const room = roomOf(view)
-    cleanup()
-    return room
-  })
-  expect(sides).toEqual([
-    ["1392px", "both"],
-    ["1086px", "both"],
-    ["1085px", "one"],
+    ["952px", { x: 24, y: 24, scale: 1 }],
+    ["332px", { x: 24, y: 24, scale: 1 }],
   ])
 })
 
@@ -81,13 +67,13 @@ test("an open conversation narrows the room by the bubble's width, so nothing on
   fireEvent.click(view.getByRole("button", { name: "Fit the widest card across the canvas, from the top" }))
   const fitted = cameraOf(view)
   opened(view)
-  expect([open, fitted, roomOf(view)]).toEqual([[`${1440 - BUBBLE_AT_1440 - 16 - 48}px`, "one"], { x: 24, y: 24, scale: 1 }, ["1392px", "both"]])
+  expect([open, fitted, roomOf(view)]).toEqual([`${1440 - BUBBLE_AT_1440 - 16 - 48}px`, { x: 24, y: 24, scale: 1 }, "1392px"])
 })
 
 test("on a phone the open conversation is a sheet below, so the room keeps the whole width", () => {
   const { view } = drawnOn(380, 700)
   opened(view)
-  expect(roomOf(view)).toEqual(["332px", "one"])
+  expect(roomOf(view)).toBe("332px")
 })
 
 test("on a phone every press inside the board is drawn at least 40 px tall, since the board opens at 100 %", () => {

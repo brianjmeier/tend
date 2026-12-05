@@ -80,18 +80,7 @@ export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: zoome
 
 export const COLUMN_PX = 720
 
-const BAND_PX = 342
-
-const BOTH_PX = COLUMN_PX + BAND_PX + 3 * MARGIN_PX
-
-export type Side = "both" | "one"
-
-export type Room = { readonly width: number; readonly holds: Side }
-
-export const columnOf = (pane: Size, beside: number): Room => {
-  const room = Math.max(0, pane.width - beside)
-  return { width: Math.max(0, room - 2 * MARGIN_PX), holds: room >= BOTH_PX ? "both" : "one" }
-}
+export const columnOf = (pane: Size, beside: number): number => Math.max(0, pane.width - beside - 2 * MARGIN_PX)
 
 const whole = (length: number): number => Math.max(1, length)
 
