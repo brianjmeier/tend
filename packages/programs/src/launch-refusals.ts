@@ -4,7 +4,7 @@ export const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why }
 
 export const missing = (why: string): LaunchRefusal => ({ kind: "missing", why })
 
-const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
+export const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
 
 const plainFolder = (path: string): boolean => path.startsWith("/") && path !== "/" && !path.split("/").includes("..")
 

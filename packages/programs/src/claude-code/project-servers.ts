@@ -1,7 +1,8 @@
-import { isRecord } from "../../../protocol/src/index"
+import { folderPathOf, isRecord, parentFolderOf } from "../../../protocol/src/index"
 import { FileError, type World } from "../../../world/src/index"
 import { objectAt, type Personal } from "../home"
 import type { LaunchRefusal } from "../index"
+import { inside } from "../launch-refusals"
 
 type Files = World["files"]
 
@@ -12,16 +13,13 @@ type Listed = { readonly kind: "listed"; readonly names: readonly string[] } | {
 type Approved = { readonly kind: "all" } | { readonly kind: "named"; readonly names: readonly string[] }
 
 const upward = (folder: string): readonly string[] => {
-  if (folder === "/") return []
-  const parent = folder.slice(0, folder.lastIndexOf("/")) || "/"
-  return [folder, ...upward(parent)]
+  const parent = parentFolderOf(folder)
+  return parent === null ? [] : [folder, ...upward(parent)]
 }
-
-const trimmed = (folder: string): string => folder.replace(/\/+$/, "") || "/"
 
 const canonical = async (files: Files, folder: string): Promise<string | null> => {
   try {
-    return trimmed(await files.canonicalize(folder))
+    return await files.canonicalize(folder)
   } catch (error) {
     if (error instanceof FileError) return null
     throw error
@@ -74,31 +72,26 @@ const approvedIn = (entry: unknown): Approved => {
   return { kind: "named", names: names.filter((name): name is string => typeof name === "string") }
 }
 
-const approvals = async (files: Files, person: Personal | null, folders: readonly string[]): Promise<readonly Approved[]> => {
+const approvals = async (files: Files, person: Personal | null, roots: readonly string[]): Promise<readonly Approved[]> => {
   if (person === null) return []
   const settings = await heldAt(files, `${person.primary}/settings.json`)
   const projects = (await heldAt(files, `${person.top}/.claude.json`))?.projects
-  const roots = await Promise.all(folders.map((folder) => gitRoot(files, folder)))
   return [approvedIn(settings), ...roots.map((root) => approvedIn(isRecord(projects) ? projects[root] : null))]
 }
 
-const insideCheckout = async (files: Files, folder: string): Promise<readonly string[]> => {
-  const root = await gitRoot(files, folder)
-  return upward(folder).filter((at) => at === root || at.startsWith(`${root}/`))
-}
-
 export const unapprovedServers = async (files: Files, cwd: string, person: Personal | null): Promise<Unapproved> => {
-  const given = trimmed(cwd)
+  const given = folderPathOf(cwd) ?? cwd
   const folders = [...new Set([given, (await canonical(files, given)) ?? given])]
-  const inside = await Promise.all(folders.map((folder) => insideCheckout(files, folder)))
+  const roots = await Promise.all(folders.map((folder) => gitRoot(files, folder)))
+  const checkout = folders.flatMap((folder, at) => upward(folder).filter((above) => inside(above, roots[at]!)))
   const named = new Set<string>()
-  for (const at of new Set(inside.flat())) {
+  for (const at of new Set(checkout)) {
     const listed = await serversAt(files, at)
     if (listed.kind === "unread") return { kind: "invalid", why: listed.why }
     for (const name of listed.names) named.add(name)
   }
   if (named.size === 0) return { kind: "read", names: [] }
-  const approved = await approvals(files, person, folders)
+  const approved = await approvals(files, person, roots)
   if (approved.some((one) => one.kind === "all")) return { kind: "read", names: [] }
   const allowed = new Set(approved.flatMap((one) => (one.kind === "named" ? one.names : [])))
   return { kind: "read", names: [...named].filter((name) => !allowed.has(name)).sort() }
