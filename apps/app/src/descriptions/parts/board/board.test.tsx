@@ -49,3 +49,14 @@ test("a Board fills the width it is given, so its columns stand side by side ins
   const view = drawnFrom('root = Stack("stack", [Card([Board("Work", [Column("Doing", [], "plain")])])])')
   expect(view.getByRole("region", { name: "Work" }).className.split(" ")).toContain("w-full")
 })
+
+test("a card's link line in a Column speaks under its Title, in the body voice with links unweighted, and the card's padding alone spaces it", () => {
+  const view = drawnFrom('root = Stack("stack", [Board("Work", [Column("Doing", [Card([Title("Kit page"), Markdown("[#812](https://example.com/pull/812) · t-reed")])], "plain")])])')
+  const line = view.getByRole("link", { name: "#812" }).closest<HTMLElement>("p")!.parentElement!.className.split(" ")
+  expect([line.includes("text-ui"), line.includes("text-prose"), line.includes("[&_a]:font-normal"), line.includes("[&>*:first-child]:mt-0"), line.includes("[&>*:last-child]:mb-0")]).toEqual([true, false, true, true, true])
+})
+
+test("a Markdown outside a Column keeps the page's voice", () => {
+  const view = drawnFrom('root = Stack("stack", [Card([Markdown("[#812](https://example.com/pull/812)")])])')
+  expect(view.getByRole("link", { name: "#812" }).closest<HTMLElement>("p")!.parentElement!.className.split(" ")).toContain("text-prose")
+})

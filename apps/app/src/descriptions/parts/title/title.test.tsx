@@ -18,7 +18,7 @@ test("a Title given the wrong props is reported and left out, and the rest still
   expect(view.getByText("And this")).toBeTruthy()
 })
 
-test("a Title at the top is the page's heading, and under a named section it steps one level down", () => {
-  const view = drawnFrom('root = Stack("stack", [Title("The week"), Section("Plans", "stack", [Title("Monday")])])')
-  expect([view.getByRole("heading", { name: "The week" }).tagName, view.getByRole("heading", { name: "Monday" }).tagName]).toEqual(["H2", "H4"])
+test("a Title is the page's heading at the top and inside a Section, and steps under the name only of a Column it stands in", () => {
+  const view = drawnFrom('root = Stack("stack", [Title("The week"), Section("Plans", "stack", [Title("Monday")]), Column("Doing", [Card([Title("Kit page")])], "plain")])')
+  expect(["The week", "Monday", "Kit page"].map((name) => view.getByRole("heading", { name }).tagName)).toEqual(["H2", "H2", "H5"])
 })

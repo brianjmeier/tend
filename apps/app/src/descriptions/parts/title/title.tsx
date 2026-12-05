@@ -1,10 +1,9 @@
 import { Title } from "../../../../../../packages/kit/src/parts/title/title"
-import { cx } from "../../../kit/icons"
-import { drawn, HEADING_VOICE, useNextLevel } from "../drawing"
+import { drawn, useInColumn } from "../drawing"
 
 function TitleWords({ words }: { readonly words: string }) {
-  const Heading = useNextLevel()
-  return <Heading className={cx("m-0 font-semibold text-ink", HEADING_VOICE[Heading])}>{words}</Heading>
+  if (useInColumn()) return <h5 className="m-0 text-row-title font-semibold text-ink">{words}</h5>
+  return <h2 className="m-0 text-page-heading font-semibold text-ink">{words}</h2>
 }
 
 export const DrawnTitle = drawn(Title, ({ props }) => <TitleWords words={props.words} />)

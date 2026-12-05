@@ -39,3 +39,11 @@ Spec: [Board and comments](../spec.md)
 - Headings step down from where they stand: a Board is h3, its Column h4, a Card's Title h5 in the row-title voice. A Title at the top of a description is still the page's h2.
 - A Board fills the width it is given, so its columns stand side by side inside a note's card.
 - Lean: a waiting lane keeps the same frame and padding as a plain one and is edged in the waits colour instead of unframed, so a waiting column inside a Board lines up with the others. The toolkit's waiting band above its Columns now carries that edge too.
+
+2026-12-05, review round 3 fixes:
+
+- A Board kept from before kit 6 is not upgraded. Its Columns carry no tone, so it is refused when drawn and at its next write, and the refusal gives Column's whole signature with `tone*: "plain"|"waits"`, so the agent rewrites each Column once. Lean: stored Boards are rare (the standup that led here was HTML, and no fixed description holds a Column), so a reader that rewrites old text is not worth adding. A kit test keeps a kit-5 Board and proves both halves.
+- Headings step down only inside a Column: a Section, Running, Holds or MenuGroup draws its Title as before, an h2 in the page-heading voice. The general step-down context and its level list are gone; a Column says to what it holds that it is in a Column, and a Title there is an h5 in the row-title voice.
+- A Markdown in a Column speaks in a card's voice: text-ui, muted, its links in the link colour at normal weight, so a card's link line sits under its Title. A note's own Markdown keeps the page voice, which is why the Column, not every Card, sets it.
+- A kit Markdown's first and last blocks lose their outer margins, so a card's padding and gap alone space it. The transcript's Markdown is left as it was.
+- The waiting Column follows the 15 Sep standing ruling (never a coloured edge; a component that needs him wears the row's state dot and word and a line-strong border): a needs-you dot and the waits word in its heading, a line-strong frame, and its count in the same voice as every other column. The other option, the coloured outline of round 2, is Brian's to bring back if he wants it.

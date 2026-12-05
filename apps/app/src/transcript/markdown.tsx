@@ -146,13 +146,13 @@ export function TableFace({ head, rows }: { readonly head: readonly TableCell[];
   )
 }
 
-export type DrawnIn = "row" | "page"
+export type DrawnIn = "row" | "page" | "card"
 
 const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
 
 const headingLook = (level: number, drawnIn: DrawnIn): string => {
-  if (drawnIn === "row") return "mb-1 mt-3 text-row-title leading-[1.4]"
-  return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
+  if (drawnIn === "page") return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
+  return "mb-1 mt-3 text-row-title leading-[1.4]"
 }
 
 const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: DrawnIn): ReactNode => {
@@ -214,11 +214,19 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
 
 export const MARKDOWN_LOOK = "min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]"
 
+const TRIMMED = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+
+const LOOK: Readonly<Record<DrawnIn, string>> = {
+  row: MARKDOWN_LOOK,
+  page: cx(MARKDOWN_LOOK, TRIMMED),
+  card: cx("min-w-0 max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal", TRIMMED),
+}
+
 export function MarkdownBlockShown({ block, index, drawnIn }: { readonly block: MarkdownBlock; readonly index: number; readonly drawnIn: DrawnIn }) {
   return blockOf(block, `b${index}`, useLinks(), drawnIn)
 }
 
 export function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
   const links = useLinks()
-  return <div className={MARKDOWN_LOOK}>{parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, links, drawnIn))}</div>
+  return <div className={LOOK[drawnIn]}>{parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, links, drawnIn))}</div>
 }

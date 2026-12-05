@@ -24,10 +24,20 @@ test("a Column is edged in the line colour and fills nothing of its own, so it r
   expect([look.includes("border-line"), look.filter((name) => name.startsWith("bg-"))]).toEqual([true, []])
 })
 
-test("a Column whose tone is waits is marked as waiting on the person and edged in the waits colour, framed like a plain one so its cards line up beside it", () => {
+test("a Column whose tone is waits wears it as a row does, a needs-you dot and the waits word in its heading and a stronger line, never a coloured edge, and counts like any other", () => {
   const view = drawnFrom('root = Stack("stack", [Column("Waits on you", [], "waits"), Column("Landed", [], "plain")])')
   const waits = view.getByRole("region", { name: "Waits on you 0" })
   const plain = view.getByRole("region", { name: "Landed 0" })
-  const look = (one: HTMLElement) => one.className.split(" ").filter((name) => name !== "border-waits" && name !== "border-line")
-  expect([waits.hasAttribute("data-waits"), plain.hasAttribute("data-waits"), waits.className.split(" ").includes("border-waits"), look(waits)]).toEqual([true, false, true, look(plain)])
+  const look = (one: HTMLElement) => one.className.split(" ")
+  const count = (one: HTMLElement) => within(one).getByText("0").className
+  expect([
+    waits.hasAttribute("data-waits"),
+    plain.hasAttribute("data-waits"),
+    look(waits).includes("border-line-strong"),
+    look(waits).filter((name) => name.includes("waits")),
+    waits.querySelector('[data-state="needs"]') !== null,
+    plain.querySelector("[data-state]"),
+    within(waits).getByRole("heading").className.includes("text-waits-text"),
+    count(waits) === count(plain),
+  ]).toEqual([true, false, true, [], true, null, true, true])
 })

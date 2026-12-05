@@ -1,5 +1,9 @@
 import { Markdown } from "../../../../../../packages/kit/src/parts/markdown/markdown"
 import { Markdown as Shown } from "../../../transcript/markdown"
-import { drawn } from "../drawing"
+import { drawn, useInColumn } from "../drawing"
 
-export const DrawnMarkdown = drawn(Markdown, ({ props }) => <Shown text={props.text} drawnIn="page" />)
+function Placed({ text }: { readonly text: string }) {
+  return <Shown text={text} drawnIn={useInColumn() ? "card" : "page"} />
+}
+
+export const DrawnMarkdown = drawn(Markdown, ({ props }) => <Placed text={props.text} />)

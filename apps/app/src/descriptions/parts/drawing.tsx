@@ -144,32 +144,23 @@ export const LAID_OUT: Readonly<Record<(typeof LAYOUTS)[number], string>> = {
   cards: "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] items-start gap-3",
 }
 
-const LEVELS = ["h2", "h3", "h4", "h5", "h6"] as const
+const InAColumn = createContext(false)
 
-export type Level = (typeof LEVELS)[number]
-
-export const HEADING_VOICE: Readonly<Record<Level, string>> = { h2: "text-page-heading", h3: "text-pane-title", h4: "text-row-title", h5: "text-row-title", h6: "text-row-title" }
-
-const Above = createContext<Level | null>(null)
-
-export function Under({ level, children }: { readonly level: Level; readonly children: ReactNode }) {
-  return <Above.Provider value={level}>{children}</Above.Provider>
+export function InColumn({ children }: { readonly children: ReactNode }) {
+  return <InAColumn.Provider value={true}>{children}</InAColumn.Provider>
 }
 
-export const useNextLevel = (): Level => {
-  const above = useContext(Above)
-  return above === null ? "h2" : (LEVELS[LEVELS.indexOf(above) + 1] ?? "h6")
-}
+export const useInColumn = (): boolean => useContext(InAColumn)
 
 export function Named({ name, level, children, className }: { readonly name: string; readonly level: "h3" | "h4"; readonly children: ReactNode; readonly className: string }) {
   const id = useId()
   const Heading = level
   return (
     <section aria-labelledby={id} className={className}>
-      <Heading id={id} className={cx("m-0 font-semibold text-ink", HEADING_VOICE[level])}>
+      <Heading id={id} className={cx("m-0 text-ink", level === "h3" ? "text-pane-title font-semibold" : "text-row-title font-semibold")}>
         {name}
       </Heading>
-      <Under level={level}>{children}</Under>
+      {children}
     </section>
   )
 }
