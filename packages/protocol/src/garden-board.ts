@@ -163,6 +163,9 @@ export const componentsShown = (board: GardenBoard, catalogue: Catalogue): reado
   })
 
 export const withoutRegion = (board: GardenBoard, region: string, catalogue: Catalogue): Changed => {
+  const shown = shownRegions(board)
+  if (!shown.some((one) => one.id === region)) return refused(`${region} is not a region of your board: its regions are ${shown.map((one) => one.id).join(", ")}`)
+  if (!board.template.regions.some((one) => one.id === region)) return { kind: "board", board: { ...board, proposals: onShownRegions(board, board.proposals.filter((one) => regionOf(one.edit) !== region)) } }
   const outcome = editTemplate(board.template, { kind: "remove", region }, catalogue)
   if (outcome.kind === "refused") return refused(outcome.reasons.join(" "))
   const next = lockedBoard(outcome.template)

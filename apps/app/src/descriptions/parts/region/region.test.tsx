@@ -39,7 +39,7 @@ test("Region's bar holds Keep and Drop as glyphs named with their whole action, 
     ["Comment on Page (M)", "", true],
     ['Keep what Fern proposed: removes "Page"', "", true],
     ['Drop what Fern proposed: removes "Page"', "", true],
-    ["Delete Page", "", true],
+    ['Delete "Page"', "", true],
   ])
   fireEvent.click(presses[1]!)
   expect(seen.acts).toEqual([{ kind: "keep", tendy: FERN, proposal: "p-pairing-1" }])

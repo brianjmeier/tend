@@ -272,7 +272,7 @@ test("a proposed card says once what the change does, holds no empty-canvas word
       ["Comment on Page (M)", "", true],
       ['Keep what Fern proposed: removes "Page"', "", true],
       ['Drop what Fern proposed: removes "Page"', "", true],
-      ["Delete Page", "", true],
+      ['Delete "Page"', "", true],
     ],
     [
       { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },

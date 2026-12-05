@@ -7,7 +7,6 @@ import {
   keptOne,
   locked,
   readsOf,
-  shownRegions,
   withoutRegion,
   withoutProposal,
   withProposal,
@@ -32,7 +31,6 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { notARegionWords } from "../../../../packages/tend/src/erase"
 import type { Code, Held as Holds } from "../../../../packages/tend/src/holding"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
@@ -56,6 +54,7 @@ export type BoardsOptions = {
   readonly catalogue: () => Catalogue
   readonly touched: () => void
   readonly forget: (doc: Doc, tendy: TendyId, before: GardenBoard, after: GardenBoard) => ReadonlyMap<PartKey, Json>
+  readonly drawnIn: (doc: Doc, tendy: TendyId, region: string) => boolean
 }
 
 export type Boards = {
@@ -135,7 +134,7 @@ type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name:
 const NO_BOARD = "a board is Home's or a Tendy's."
 
 
-export const boards = ({ writer, world, root, place, catalogue, touched, forget }: BoardsOptions): Boards => {
+export const boards = ({ writer, world, root, place, catalogue, touched, forget, drawnIn }: BoardsOptions): Boards => {
   const targetOf = (board: Subject): Target => {
     if (board.kind === "settings") return { kind: "refused", why: `The settings page has no board to change: ${NO_BOARD}` }
     if (board.kind === "archive") return { kind: "refused", why: `The archive has no board to change: ${NO_BOARD}` }
@@ -150,7 +149,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget 
     return { kind: "refused", why: `No Tendy ${tendy} is kept here, so it has no board to change.` }
   }
 
-  const changing = async (board: Subject, change: (held: GardenBoard) => Changed): Promise<readonly string[] | null> => {
+  const changing = async (board: Subject, change: (held: GardenBoard, doc: Doc) => Changed): Promise<readonly string[] | null> => {
     const target = targetOf(board)
     if (target.kind === "refused") return [target.why]
     const key = boardKey(target.tendy)
@@ -163,7 +162,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget 
           return new Map()
         }
         const before = held.kind === "kept" ? held.board : target.starter
-        const changed = change(before)
+        const changed = change(before, doc)
         if (changed.kind === "refused") {
           outcome.reasons = changed.reasons
           return new Map()
@@ -193,10 +192,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget 
     keep: async (board, proposal) => answered(await changing(board, (held) => keptOne(held, proposal, catalogue()))),
     remove: async (tendy, region) =>
       answered(
-        await changing({ kind: "tendy", tendy }, (held) => {
-          const shown = shownRegions(held)
-          return shown.some((one) => one.id === region) ? withoutRegion(held, region, catalogue()) : { kind: "refused", reasons: [notARegionWords(region, shown)] }
-        }),
+        await changing({ kind: "tendy", tendy }, (held, doc) => (drawnIn(doc, tendy, region) ? { kind: "refused", reasons: [`${region} was drawn in as it was erased, so it stays on the board: erase it again to erase what is drawn there`] } : withoutRegion(held, region, catalogue()))),
       ),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),

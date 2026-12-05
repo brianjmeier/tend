@@ -1,4 +1,4 @@
-import type { Answer, Hand, Region } from "../../protocol/src/index"
+import type { Answer, Hand } from "../../protocol/src/index"
 import { getTendy, type Roster } from "./ports"
 
 export type ErasedWhat = { readonly kind: "note"; readonly name: string } | { readonly kind: "drawn"; readonly region: string } | { readonly kind: "region"; readonly region: string }
@@ -18,5 +18,3 @@ const doneWords = (what: ErasedWhat): string => {
 }
 
 export const erasedWords = (roster: Roster, by: Hand, what: ErasedWhat): string => `${whoOf(roster, by)} ${doneWords(what)}.`
-
-export const notARegionWords = (region: string, regions: readonly Region[]): string => `${region} is not a region of your board: its regions are ${regions.map((one) => one.id).join(", ")}`

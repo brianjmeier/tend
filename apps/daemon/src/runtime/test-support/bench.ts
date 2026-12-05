@@ -39,7 +39,7 @@ import type { Check } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { publishedSources, startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
-import { draws, forgotten } from "../../draws/index"
+import { draws, drawnIn, forgotten } from "../../draws/index"
 import { eraser } from "../../boards/erase"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
@@ -295,7 +295,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch, forget: forgotten })
+  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, clock: world.clock, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
   const erasing = eraser({

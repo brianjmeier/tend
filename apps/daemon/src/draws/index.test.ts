@@ -6,7 +6,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import { boardKey, boards, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
 import { pageRefusal } from "../../../../packages/view/src/page-check"
-import { drawsKey, draws, forgotten, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
+import { drawsKey, draws, drawnIn, forgotten, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -341,7 +341,7 @@ describe("only a region left to its Tendy is filled", () => {
 
   test("Keep leaves the card the Tendy proposed as it was drawn, page and all; Drop leaves nothing of what it drew there, and the card proposed again comes back empty", async () => {
     const bench = await opened()
-    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten })
+    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten, drawnIn })
     const PANTRY = RegionId.spelled("pantry")
     const ATTIC = RegionId.spelled("attic")
     const adding = (id: string, row: number): GardenBoard["proposals"][number] => ({ id, by: { kind: "tendy", tendy: FERN }, at: START, edit: { kind: "add", region: region(id, row, "garden.canvas") } })
@@ -359,7 +359,7 @@ describe("only a region left to its Tendy is filled", () => {
 
   const readdedPantry = async (drawnSince: boolean): Promise<{ readonly dropped: string; readonly back: Bench }> => {
     const bench = await opened()
-    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten })
+    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten, drawnIn })
     const pantry = region("pantry", 1, "garden.canvas")
     await keepBoard(bench, FERN, boardOf([pantry]))
     await bench.draws.page(FERN, RegionId.spelled("pantry"), NOTES, md("Kept flour."), byTendy(FERN))
@@ -373,6 +373,19 @@ describe("only a region left to its Tendy is filled", () => {
     await keepBoard(bench, FERN, boardOf([pantry]))
     return { dropped: dropped.kind, back: bench }
   }
+
+  test("a region drawn in as it is taken off the board stays, with what is drawn there, and the refusal says to erase it again", async () => {
+    const bench = await opened()
+    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten, drawnIn })
+    await keepBoard(bench, FERN, boardOf([region("canvas", 1, "garden.canvas")]))
+    await bench.draws.page(FERN, CANVAS, NOTES, md("Flour and oats."), byTendy(FERN))
+    const removed = await layouts.remove(FERN, "canvas")
+    expect([removed, layouts.read(FERN), bench.draws.drawn().map((one) => one.region)]).toEqual([
+      { kind: "refused", reasons: ["canvas was drawn in as it was erased, so it stays on the board: erase it again to erase what is drawn there"] },
+      { kind: "board", regions: [region("canvas", 1, "garden.canvas")] },
+      [CANVAS],
+    ])
+  })
 
   const bodyOf = (held: PageHeld): PageBody | string => (held.kind === "held" ? held.read.body : held.refusal.why)
 

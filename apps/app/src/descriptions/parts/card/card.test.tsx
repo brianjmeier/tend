@@ -20,7 +20,7 @@ test("a note a Tendy wrote on its board is a card the person deletes: selected, 
   const moss = TendyId.spelled("t-moss")
   const { view, seen } = drawnLiveAt('root = Stack("stack", [projectOrder])\nprojectOrder = Card([Title("The order")])', fixture(), moss)
   fireEvent.click(view.getByRole("article"))
-  fireEvent.click(view.getByRole("button", { name: "Delete project-order" }))
+  fireEvent.click(view.getByRole("button", { name: 'Delete "project-order"' }))
   expect(seen.acts).toEqual([{ kind: "erase", tendy: moss, card: { kind: "note", name: "project-order" } }])
 })
 

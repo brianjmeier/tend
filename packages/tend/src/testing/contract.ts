@@ -4847,6 +4847,17 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       expect([erased.kind, await b.filled(own), b.noted(own)]).toEqual(["done", [], ["The person erased what was drawn in canvas."]])
     })
 
+    test("a region only a waiting proposal shows is erased by dropping that proposal, and the board's own regions stay as they were", async () => {
+      const b = await make([board], [plain("eraser", ["board.add", "board.erase"])])
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      const template = b.board(own).template
+      const proposed = await eraser.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=garden%20plan", column: 1, row: 3, columns: 12, rows: 1 })
+      const waiting = b.board(own).proposals.length
+      const erased = await b.erase(own, { kind: "region", region: RegionId.spelled("sketch") })
+      expect([proposed.kind, waiting, erased.kind, b.board(own).proposals, b.board(own).template, b.noted(own)]).toEqual(["done", 1, "done", [], template, ["The person took the region sketch off the board."]])
+    })
+
     test("a name that is no note or region of the board is refused, naming what the board holds, and nothing is erased", async () => {
       const b = await erasers()
       const eraser = await b.wear("eraser")

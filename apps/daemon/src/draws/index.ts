@@ -77,6 +77,10 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
   return read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
 }
 
+export const drawnIn = (doc: Doc, tendy: TendyId, region: string): boolean => {
+  const held = heldAt(doc, tendy)
+  return held.kind === "kept" && held.part.draws.some((one) => one.region === region)
+}
 
 const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kind === "page" && view.tendy === tendy && view.page === page
 

@@ -172,7 +172,7 @@ function Erase({ shape, card, erases, onRefused }: { readonly shape: CardShape; 
       .catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
       .finally(() => setGoing(false))
   }
-  return <BarPress glyph="trash" words={`Delete ${shape.name}`} going={going} off={going} onPress={erased} />
+  return <BarPress glyph="trash" words={`Delete "${shape.name}"`} going={going} off={going} onPress={erased} />
 }
 
 function Bar({ shape, inner, card, seat, commentable, commenting, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {

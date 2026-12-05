@@ -151,7 +151,7 @@ import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, pressFoundIn, type Describer, type TendyKept } from "../describe"
-import { erasedWords, notARegionWords, type Erasing } from "../erase"
+import { erasedWords, type Erasing } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type HandedPart, type StartedOnce } from "../once"
@@ -995,9 +995,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       for (const held of [fills, tellers, pagesShown]) held.delete(key)
       return { kind: "erased", what: { kind: "drawn", region: card.region } }
     }
-    const held = boardOf(tendy)
-    if (!shownRegions(held).some((one) => one.id === card.region)) return { kind: "refused", answer: refused("invalid", notARegionWords(card.region, shownRegions(held))) }
-    const changed = withoutRegion(held, card.region, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
+    const changed = withoutRegion(boardOf(tendy), card.region, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
     if (changed.kind === "refused") return { kind: "refused", answer: refused("invalid", changed.reasons.join(" ")) }
     boards.set(tendy, changed.board)
     return { kind: "erased", what: { kind: "region", region: card.region } }
