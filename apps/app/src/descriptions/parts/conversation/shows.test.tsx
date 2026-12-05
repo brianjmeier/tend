@@ -29,6 +29,8 @@ const NOTES_AT = "2026-11-11T11:20:00.000Z"
 
 const CANVAS = RegionId.spelled("canvas")
 
+const BRING_CANVAS = { kind: "bring", region: CANVAS } as const
+
 const withNotes = (): Data => {
   const data = fixture()
   return { ...data, drawn: [...data.drawn, { by: MOSS_GARDEN, region: CANVAS, view: { kind: "page", tendy: MOSS_GARDEN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: MOSS_GARDEN }, at: NOTES_AT }] }
@@ -61,14 +63,15 @@ const drawnSized = async (shows: Shows, sized: Sized, seen: Json) => {
   scroll.extent = sized.extent
   scroll.boxOf = (element) => sized.boxes[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
   const clock = manualClock(0)
+  const recorded = recordedPresses(UNSCRIPTED)
   const ports = {
-    ...portsFor({ data: withNotes(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
+    ...portsFor({ data: withNotes(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}),
     window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility: fakeVisibility(), stored, shows }),
     seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } },
   }
   const view = drawnWith(BOARD, ports)
   await act(async () => {})
-  return { view, clock, stored, scroll }
+  return { view, clock, stored, scroll, seen: recorded.seen }
 }
 
 const drawnShowing = async (shows: Shows) => (await drawnSized(shows, DESK, SEEN)).view
@@ -92,7 +95,7 @@ const focusedCard = (): string | null => (document.activeElement instanceof HTML
 
 test("a card wished for before its garden is drawn is brought wholly into the open part and marked as a card link marks it once the canvas has it, and the wish is taken", async () => {
   const shows = showsOf()
-  shows.want({ tendy: MOSS_GARDEN, region: CANVAS })
+  shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS })
   const view = await drawnShowing(shows)
   expect([cameraOf(view), outlinedIn(view), focusedCard(), shows.wanted(MOSS_GARDEN)]).toEqual([{ x: 44, y: -344, scale: 1 }, ["canvas"], "canvas", null])
 })
@@ -101,7 +104,7 @@ test("with the garden already drawn, a wish only moves its canvas to the card an
   const shows = showsOf()
   const view = await drawnShowing(shows)
   const before = [cameraOf(view), outlinedIn(view)]
-  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
   expect([before, cameraOf(view), outlinedIn(view), shows.wanted(MOSS_GARDEN)]).toEqual([[{ x: 24, y: 24, scale: 1 }, []], { x: 44, y: -344, scale: 1 }, ["canvas"], null])
 })
 
@@ -111,7 +114,7 @@ test("on a desktop zoomed out to a third, a wish goes back to the zoom the garde
   const opened = cameraOf(view).scale
   ;["Zoom out to 50 %", "Zoom out to 33 %"].forEach((name) => fireEvent.click(view.getByRole("button", { name })))
   const zoomed = cameraOf(view).scale
-  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
   expect([opened, zoomed, cameraOf(view).scale, outlinedIn(view)]).toEqual([0.635, 0.33, 0.635, ["canvas"]])
 })
 
@@ -120,7 +123,7 @@ test("on a phone whose garden opens under half size, a wish from further out bri
   const { view, clock, stored } = await drawnSized(shows, PHONE, { ...SEEN, canvas: "2026-11-10T09:00:00.000Z" })
   fireEvent.click(view.getByRole("button", { name: /^Zoom out/ }))
   const zoomed = cameraOf(view).scale
-  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
   const scale = cameraOf(view).scale
   act(() => clock.advance(1_000))
   expect([zoomed, scale, await keptIn(stored)]).toEqual([0.33, 0.479, SEEN])
@@ -135,7 +138,7 @@ test("with the bubble at its largest step over the whole canvas, a wish folds th
     if (bigger !== null) fireEvent.click(bigger)
   })
   const largest = view.queryByRole("button", { name: "Make it smaller" }) !== null
-  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
   expect([largest, view.queryByRole("button", { name: "Make it bigger" }) !== null, cameraOf(view), outlinedIn(view)]).toEqual([true, true, { x: 44, y: -344, scale: 1 }, ["canvas"]])
 })
 
@@ -157,7 +160,7 @@ test("at 1440 by 900 with the bubble at its largest step, a wish lands the card 
     const bigger = view.queryByRole("button", { name: "Make it bigger" })
     if (bigger !== null) fireEvent.click(bigger)
   })
-  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
   await act(async () => {})
   const bubble = scroll.boxOf(view.container.querySelector<HTMLElement>("[data-bubble]")!)
   const camera = cameraOf(view)
@@ -180,8 +183,35 @@ test("at 1440 by 900 with one card held at its ceiling of 40,000 px among three 
 
 test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing", async () => {
   const shows = showsOf()
-  const gone = RegionId.spelled("gone")
-  shows.want({ tendy: MOSS_GARDEN, region: gone })
+  const gone = { kind: "bring", region: RegionId.spelled("gone") } as const
+  shows.want({ tendy: MOSS_GARDEN, view: gone })
   const view = await drawnShowing(shows)
   expect([cameraOf(view), outlinedIn(view), view.queryAllByRole("status").length, shows.wanted(MOSS_GARDEN)]).toEqual([{ x: 24, y: 24, scale: 1 }, [], 0, gone])
+})
+
+test("a view a Tendy asked with board.view moves the canvas: a size in percent about its middle, then Fit from the top, and each is taken once shown", async () => {
+  const shows = showsOf()
+  const view = await drawnShowing(shows)
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "zoom", percent: 200 } }))
+  const zoomed = [cameraOf(view), view.getByRole("button", { name: "Back to 100 %" }).textContent, shows.wanted(MOSS_GARDEN)]
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "fit" } }))
+  expect([zoomed, cameraOf(view), shows.wanted(MOSS_GARDEN)]).toEqual([[{ x: -452, y: -252, scale: 2 }, "200 %", null], { x: 24, y: 24, scale: 1 }, null])
+})
+
+test("the bar's presses call board.view for the board they stand on, and the board moves at once", async () => {
+  const shows = showsOf()
+  const { view, seen } = await drawnSized(shows, DESK, SEEN)
+  fireEvent.click(view.getByRole("button", { name: "Zoom in to 125 %" }))
+  const zoomed = cameraOf(view).scale
+  fireEvent.click(view.getByRole("button", { name: /^Fit / }))
+  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+  expect([zoomed, cameraOf(view).scale, seen]).toEqual([
+    1.25,
+    1,
+    [
+      { kind: "viewBoard", garden: MOSS_GARDEN, view: { kind: "zoom", percent: 125 } },
+      { kind: "viewBoard", garden: MOSS_GARDEN, view: { kind: "fit" } },
+      { kind: "viewBoard", garden: MOSS_GARDEN, view: { kind: "zoom", percent: 100 } },
+    ],
+  ])
 })

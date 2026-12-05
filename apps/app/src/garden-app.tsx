@@ -282,9 +282,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot)
   const [stops] = useState(stopsOf)
   const [shows] = useState(showsOf)
+  useEffect(() => shows.keepOnly(shownTendy(tabs.tabs.active, home.id)), [tabs.tabs.workspace])
+  const toldViews = useRef(new Set<string>())
   useEffect(() => {
-    if (!shownTendy(tabs.tabs.active, home.id).some((tendy) => shows.wanted(tendy) !== null)) shows.drop()
-  }, [tabs.tabs.workspace])
+    data.views.filter((one) => one.by.kind !== "person" && !toldViews.current.has(one.id)).forEach((one) => {
+      toldViews.current.add(one.id)
+      shows.want({ tendy: one.garden, view: one.view })
+    })
+  }, [data.views])
   const footStop = useStop(stops, client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
   const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(new Map())
   const drawnBeside = useCallback((tendy: TendyId, talking: Talking): (() => void) => {
@@ -405,7 +410,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "show") {
-      shows.want({ tendy: act.tendy, region: act.region })
+      const view = { kind: "bring", region: act.region } as const
+      shows.want({ tendy: act.tendy, view })
+      void client.call("boards.view", { garden: act.tendy, view })
       return tabs.open(act.tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy: act.tendy })
     }
     if (act.kind === "close") return tabs.close(act.subject)

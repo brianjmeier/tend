@@ -28,6 +28,7 @@ const far: Listed = {
   pages: () => [],
   threads: () => [],
   descriptions: () => [],
+  views: () => [],
   roles: () => [],
   keeping: () => null,
   relayable: () => null,

@@ -32,7 +32,9 @@ import { BoardCommentsContext } from "../../../comments/context"
 import { COMMENTS_SEEN_KEY, Dimmed, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
-import { bounded, reachOf, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import type { BoardView } from "../../../../../../packages/protocol/src/index"
+import { usePresses } from "../../presses"
+import { bounded, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
   if (!(target instanceof HTMLElement) || target === until) return false
@@ -202,7 +204,7 @@ const ZOOM_WORDED_PX = 240
 
 const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
 
-function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size }) {
+function ZoomPress({ way, camera, onView }: { readonly way: ZoomWay; readonly camera: Camera; readonly onView: (view: BoardView) => void }) {
   const step = zoomStepOf(camera, way)
   const words = zoomWords(way, step)
   return (
@@ -214,7 +216,7 @@ function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; rea
         className={iconButtonClass(false, "aria-disabled:cursor-default aria-disabled:hover:bg-transparent")}
         style={{ width: 24, height: 24 }}
         onClick={() => {
-          if (step.kind === "to") onCamera(scaledAbout(camera, step.percent / 100, centreOf(pane)))
+          if (step.kind === "to") onView({ kind: "zoom", percent: step.percent })
         }}
       >
         <span className={cx(step.kind === "end" && "opacity-40")}>
@@ -237,23 +239,23 @@ function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (o
   )
 }
 
-function Zoom({ camera, onCamera, pane, extent, mode }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size; readonly mode: ReactNode }) {
+function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonly onView: (view: BoardView) => void; readonly pane: Size; readonly mode: ReactNode }) {
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-      <ZoomPress way="out" camera={camera} onCamera={onCamera} pane={pane} />
+      <ZoomPress way="out" camera={camera} onView={onView} />
       <Tip text="Back to 100 %">
-        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onCamera(scaledAbout(camera, 1, centreOf(pane)))}>
+        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
           {`${percentOf(camera)} %`}
         </button>
       </Tip>
-      <ZoomPress way="in" camera={camera} onCamera={onCamera} pane={pane} />
+      <ZoomPress way="in" camera={camera} onView={onView} />
       <Tip text={FIT_WORDS}>
         {pane.width < ZOOM_WORDED_PX ? (
-          <button type="button" aria-label={FIT_WORDS} className={iconButtonClass(false, "")} style={{ width: 24, height: 24 }} onClick={() => onCamera(firstCamera(extent, pane))}>
+          <button type="button" aria-label={FIT_WORDS} className={iconButtonClass(false, "")} style={{ width: 24, height: 24 }} onClick={() => onView({ kind: "fit" })}>
             <Icon name="fit" size={14} />
           </button>
         ) : (
-          <button type="button" aria-label={FIT_WORDS} className={pressClass("quiet")} onClick={() => onCamera(firstCamera(extent, pane))}>
+          <button type="button" aria-label={FIT_WORDS} className={pressClass("quiet")} onClick={() => onView({ kind: "fit" })}>
             <Icon name="fit" size={14} />
             Fit
           </button>
@@ -480,11 +482,21 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
   useLayoutEffect(() => {
-    if (wished === null || !measured.cards.some((card) => card.region === wished) || !sameMeasured(measured, latest.current)) return
+    if (wished === null || pane.width === 0) return
+    if (wished.kind !== "bring") {
+      shows.drop(tendy)
+      return moveTo(wished.kind === "fit" ? firstCamera(extent, pane) : scaledAbout(camera, zoomed(wished.percent / 100), centreOf(pane)))
+    }
+    if (!measured.cards.some((card) => card.region === wished.region) || !sameMeasured(measured, latest.current)) return
     if (covering) return uncover(pane)
-    shows.drop()
-    goTo(wished, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
-  }, [wished, measured, covering])
+    shows.drop(tendy)
+    goTo(wished.region, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
+  }, [wished, measured, covering, pane.width])
+  const { ask } = usePresses()
+  const view = (asked: BoardView): void => {
+    shows.want({ tendy, view: asked })
+    void ask({ kind: "viewBoard", garden: tendy, view: asked })
+  }
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
@@ -664,7 +676,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
           {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} fresh={fresh} onList={() => setListed(!listed)} /> : null}
         </div>
       )}
-      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />
+      <Zoom camera={camera} onView={view} pane={pane} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}

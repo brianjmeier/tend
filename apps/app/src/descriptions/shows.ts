@@ -1,29 +1,32 @@
-import type { RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import type { BoardView, TendyId } from "../../../../packages/protocol/src/index"
 
-export type Wish = { readonly tendy: TendyId; readonly region: RegionId }
+export type Wish = { readonly tendy: TendyId; readonly view: BoardView }
 
 export type Shows = {
   readonly want: (wish: Wish) => void
-  readonly wanted: (tendy: TendyId) => RegionId | null
-  readonly drop: () => void
+  readonly wanted: (tendy: TendyId) => BoardView | null
+  readonly drop: (tendy: TendyId) => void
+  readonly keepOnly: (shown: readonly TendyId[]) => void
   readonly watch: (changed: () => void) => () => void
 }
 
 export const showsOf = (): Shows => {
-  const held: { wish: Wish | null } = { wish: null }
+  const held = new Map<TendyId, BoardView>()
   const watchers = new Set<() => void>()
   const told = (): void => watchers.forEach((changed) => changed())
   return {
     want: (wish) => {
-      held.wish = wish
+      held.set(wish.tendy, wish.view)
       told()
     },
-    wanted: (tendy) => (held.wish !== null && held.wish.tendy === tendy ? held.wish.region : null),
-    drop: () => {
-      if (held.wish === null) return
-      held.wish = null
-      told()
+    wanted: (tendy) => held.get(tendy) ?? null,
+    drop: (tendy) => {
+      if (held.delete(tendy)) told()
     },
+    keepOnly: (shown) => [...held.keys()].filter((tendy) => !shown.includes(tendy)).forEach((tendy) => {
+      held.delete(tendy)
+      told()
+    }),
     watch: (changed) => {
       watchers.add(changed)
       return () => watchers.delete(changed)

@@ -22,6 +22,7 @@ import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
+import { views, viewsToolkit } from "./boards/views"
 import { comments } from "./comments/index"
 import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
@@ -315,7 +316,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), viewsToolkit(() => viewing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -343,6 +344,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const app = tokenOf(world.random, CREDENTIAL_BYTES)
 
   const changes = pulse()
+  const viewing = views(world.ids, changes.touch)
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {
@@ -516,6 +518,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       pages: drawing.pages(),
       threads: commenting.shown(),
       descriptions: describing.shown(heldIds()),
+      views: viewing.asked(),
       waiting: waits.listed(),
       machines: machines.entries(),
       appearances: [{ machine, appearance: appearanceOf(settings.here(APPEARANCE)) }],
@@ -1086,6 +1089,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
       procedure("boards.again", "app", (input) => againOn(input.board, input.source)),
       procedure("gardens.press", "app", (input) => describing.press(input)),
+      procedure("boards.view", "app", async (input) => viewing.ask(input.garden, input.view, PERSON)),
       procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
       reading("boards.page", "app", async (input) => {
         const held = drawing.read(input.tendy, input.page)
@@ -1263,7 +1267,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), roles: registry().roles(), relayed: relayedTo(from), listed })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), relayed: relayedTo(from), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }

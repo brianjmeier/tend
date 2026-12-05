@@ -102,5 +102,6 @@ export const answersOn = (call: Call): Answering => ({
   forgetTendy: ({ tendy }) => call("tendies.forget", { tendy }).then((called) => archivedAnswerOf(called, DELETE_REFUSED)),
   readAgain: ({ on, source }) => asked(() => call("boards.again", { board: on.board, source }), againOf, (why) => ({ kind: "refused", words: `Again failed before the daemon answered: ${why}` })),
   readReport: ({ machine }) => asked(() => call("daemon.report", { machine }), reportAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
+  viewBoard: ({ garden, view }) => asked(() => call("boards.view", { garden, view }), commentAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
   giveUpWorktree: ({ machine, owner }) => call("worktrees.giveUp", { machine, owner }).then((called) => archivedAnswerOf(called, GIVE_UP_REFUSED)),
 })

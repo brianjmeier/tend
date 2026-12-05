@@ -39,6 +39,7 @@ import {
   type Thread,
   type Maker,
   type GardenDescription,
+  type ViewAsked,
   type MachineAppearance,
   type Appearance,
   type View,
@@ -83,6 +84,7 @@ export type Data = {
   readonly automations: readonly GardenAutomations[]
   readonly repositories: readonly GardenRepository[]
   readonly descriptions: readonly GardenDescription[]
+  readonly views: readonly ViewAsked[]
   readonly appearances: readonly MachineAppearance[]
   readonly machineRoles: readonly MachineRoles[]
   readonly homesAway: readonly HomeAway[]

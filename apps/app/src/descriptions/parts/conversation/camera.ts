@@ -37,7 +37,7 @@ export const zoomStepOf = (camera: Camera, way: ZoomWay): ZoomStep => {
 
 export const cameraKey = (tendy: TendyId): string => `tend.canvas.camera.${tendy}`
 
-const zoomed = (scale: number): number => clamp(scale, ZOOM_MIN, ZOOM_MAX)
+export const zoomed = (scale: number): number => clamp(scale, ZOOM_MIN, ZOOM_MAX)
 
 const unitOf = (mode: number, page: number): number => {
   if (mode === 1) return WHEEL_LINE_PX

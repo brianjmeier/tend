@@ -70,7 +70,7 @@ import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
 import { asideFolderOf, type Copy } from "./tendies/home-copy"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeOlderWords, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
-import { SETTINGS_PROVIDED } from "./settings/test-support/provided"
+import { DERIVED_PROVIDED } from "./settings/test-support/provided"
 
 
 const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
@@ -12018,7 +12018,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
 
 describe("the call a program's tool spelling names", () => {
   test("the mail call reads as messages.mail under each spelling a program hands over, and a stranger's tool is left as it came", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], SETTINGS_PROVIDED)
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], DERIVED_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])

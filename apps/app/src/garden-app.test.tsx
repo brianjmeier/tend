@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type ViewAsked, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -4362,6 +4362,20 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     const gardens = within(main()).getByRole("region", { name: "Growing here" })
     fireEvent.click(within(main()).getByRole("button", { name: "Zoom in to 125 %" }))
     expect([named, bubble(), boardColumn()?.contains(gardens), within(main()).getByRole("button", { name: "Back to 100 %" }).textContent, within(main()).queryByRole("button", { name: "Say something to Juniper (S)" }) !== null]).toEqual([HOME_PARTS, null, true, "125 %", true])
+  })
+
+  test("a view Home's Tendy asked with board.view moves Home's board once, and a view the person asked is never shown again from the daemon", async () => {
+    const home = described(fixture(), [[JUNIPER, HOME_TEMPLATE]])
+    const { scroll, client } = mounted({ stream: [home], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(within(main()).queryByRole("region", { name: "Growing here" })).not.toBeNull())
+    const percent = () => within(main()).getByRole("button", { name: "Back to 100 %" }).textContent
+    const asked: ViewAsked = { garden: JUNIPER, view: { kind: "zoom", percent: 200 }, id: "view-1", by: { kind: "tendy", tendy: JUNIPER } }
+    await act(async () => client.show({ ...home, views: [asked] }))
+    const zoomed = percent()
+    fireEvent.click(within(main()).getByRole("button", { name: "Back to 100 %" }))
+    await act(async () => client.show({ ...home, views: [asked, { garden: JUNIPER, view: { kind: "zoom", percent: 300 }, id: "view-2", by: { kind: "person" } }] }))
+    expect([zoomed, percent()]).toEqual(["200 %", "100 %"])
   })
 })
 

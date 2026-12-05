@@ -393,6 +393,7 @@ export const fixture = (): Data => ({
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
   repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),
   descriptions: describing(tendies()),
+  views: [],
   appearances: [{ machine: "local", appearance: "system" }],
   machineRoles: ["local", "devbox"].map((machine) => ({ machine, roles: ROLES.map((role) => ({ ...role })) })),
   homesAway: [],

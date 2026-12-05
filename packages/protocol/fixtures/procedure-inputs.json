@@ -163,6 +163,13 @@
     },
     "tool": "databases.release"
   },
+  "boards.view": {
+    "garden": "home",
+    "view": {
+      "kind": "zoom",
+      "percent": 150
+    }
+  },
   "boards.propose": {
     "board": {
       "kind": "home"

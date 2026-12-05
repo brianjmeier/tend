@@ -382,6 +382,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.again": ROOT,
   "gardens.press": tendy("t-quiet-heron"),
   "boards.fields": ROOT,
+  "boards.view": tendy("home"),
   "boards.propose": ROOT,
   "boards.drop": ROOT,
   "boards.keep": ROOT,

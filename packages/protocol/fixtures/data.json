@@ -1600,6 +1600,20 @@
         "kit": 1
       }
     ],
+    "views": [
+      {
+        "garden": "t-juniper",
+        "view": {
+          "kind": "bring",
+          "region": "canvas"
+        },
+        "id": "view-1",
+        "by": {
+          "kind": "tendy",
+          "tendy": "t-juniper"
+        }
+      }
+    ],
     "appearances": [
       {
         "machine": "local",

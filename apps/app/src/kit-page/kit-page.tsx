@@ -188,6 +188,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   readLinks: async () => ({ kind: "read", links: [] }),
   readReport: async () => ({ kind: "read", report: KIT_REPORT }),
   giveUpWorktree: async ({ owner }) => (did(`give up the worktree of ${owner}`), { kind: "done" }),
+  viewBoard: async () => ({ kind: "done" }),
   readArchive: async () => ({ kind: "read", lines: archivedFixture() }),
   restoreTendy: async ({ tendy }) => (did(`restore ${tendy}`), { kind: "done" }),
   forgetTendy: async ({ tendy }) => (did(`delete ${tendy} forever`), { kind: "done" }),

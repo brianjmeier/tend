@@ -17,7 +17,7 @@ import { fakeSecretStore } from "./fake"
 import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
 import { carriedIn, gardenWrite, REPOSITORY, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
-import { SETTINGS_PROVIDED } from "./test-support/provided"
+import { DERIVED_PROVIDED } from "./test-support/provided"
 
 const DIR = "/bench/state"
 const HOME = TendyId.spelled("t-home")
@@ -1032,7 +1032,7 @@ describe("the board each role starts from, as the page picks it", () => {
   const OWN = resolve(ROOT, "tests/own")
   const GREETING = ToolkitId.spelled("greeting")
   const loadedWith = async (folders: readonly string[]) => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, SETTINGS_PROVIDED)
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, DERIVED_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     return loaded
   }

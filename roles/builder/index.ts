@@ -98,6 +98,7 @@ export default defineRole({
     "board.move",
     "board.note",
     "board.erase",
+    "board.view",
     "board.component",
     "saving.where",
   ],

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
-import { SETTINGS_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
+import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
 import { RoleId } from "../../packages/protocol/src/index"
 import { CallName, toolkitOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
@@ -23,7 +23,7 @@ const PICKS = ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "p
 const REVIEWING = `Read the change itself: the diff against its base, the code around it and its tests, and run the tests and typechecks of what it touches. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Post your review with \`review.post\`: it answers whoever handed you the work. \`pr.review\` writes a review on GitHub for everyone, and is only for a pull request you were asked to review there. Never comment on GitHub otherwise, and never push to the branch you review. When you are told the work changed, read it again with \`review.work\`, check each of your earlier findings again, and post again with \`review.post\`.`
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], SETTINGS_PROVIDED)
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], DERIVED_PROVIDED)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

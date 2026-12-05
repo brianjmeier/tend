@@ -22,7 +22,7 @@ import { TOLD } from "./told"
 const RELAY = "https://relay.test"
 const APP = "the-app-credential"
 const FOLDER = "/daemon/phone"
-const DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], appearances: [], homesAway: [], machineRoles: [] }
+const DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: [], machineRoles: [] }
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
 const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>

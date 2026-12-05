@@ -76,7 +76,7 @@ const FAR_ROOT = rootOf("t-far-root", devbox)
 
 const FIRST_LISTED: ListedAt = { instance: "i-devbox", revision: 1 }
 
-const AS_LISTED = { roles: [], relayed: null, listed: FIRST_LISTED } as const
+const AS_LISTED = { views: [], roles: [], relayed: null, listed: FIRST_LISTED } as const
 
 const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT, ...AS_LISTED })
 

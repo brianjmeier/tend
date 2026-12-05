@@ -290,6 +290,12 @@
       }
     }
   ],
+  "boards.view": {
+    "kind": "done",
+    "done": {
+      "view": "zoom"
+    }
+  },
   "boards.propose": {
     "kind": "proposed",
     "proposal": "proposal-1"
