@@ -20,28 +20,13 @@ test("Region draws one region of the garden in view as its board draws it: Needs
 
 const proposalCard = (view: { container: HTMLElement }) => view.container.querySelector("[data-proposal]")!.closest<HTMLElement>("[data-card]")!
 
-test("Region shows each change proposed to it in its card, with no press until the card is selected; selected, its bar's Drop sends the drop", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
+test("Region shows each change proposed to it in its card as the board would stand, and its bar holds no Keep, no Drop and no Delete while a change waits: the change is answered on its proposer's card", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
   const proposal = view.container.querySelector("[data-proposal]")!
   const card = proposalCard(view)
-  expect([proposal.textContent, within(card).queryAllByRole("button").length]).toEqual(['Proposed by Fern · removes "Page"', 0])
   fireEvent.click(card)
-  fireEvent.click(within(card).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
-  expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-1" }])
-})
-
-test("Region's bar holds Keep and Drop as glyphs named with their whole action, and no Delete while a change waits, and Keep sends the keep with the Tendy and the change", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
-  fireEvent.click(proposalCard(view))
   const bar = within(view.getByRole("toolbar", { name: "What you can do with Page" }))
-  const presses = bar.getAllByRole("button")
-  expect(presses.map((press) => [press.getAttribute("aria-label"), press.textContent, press.querySelector("svg") !== null])).toEqual([
-    ["Comment on Page (M)", "", true],
-    ['Keep what Fern proposed: removes "Page"', "", true],
-    ['Drop what Fern proposed: removes "Page"', "", true],
-  ])
-  fireEvent.click(presses[1]!)
-  expect(seen.acts).toEqual([{ kind: "keep", tendy: FERN, proposal: "p-pairing-1" }])
+  expect([proposal.textContent, bar.getAllByRole("button").map((press) => press.getAttribute("aria-label"))]).toEqual(['Proposed by Fern · removes "Page"', ["Comment on Page (M)"]])
 })
 
 test("Region's bar on a region drawn in deletes what is drawn: Delete sends the erase of the drawing in that region, the same erase an agent's board.erase makes", () => {
@@ -58,24 +43,20 @@ test("Region's bar on a region with nothing drawn in it deletes the region: Dele
   expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-reed"), card: { kind: "region", region: RegionId.spelled("asks") } }])
 })
 
-test("Region lists each change waiting on one region with its own Keep and Drop in the bar, and a Drop sends only its own", () => {
+test("Region lists each change waiting on one region on its card", () => {
   const given = fixture()
   const twice: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [...one.board.proposals, { ...one.board.proposals[0]!, id: "p-pairing-2" }] } } : one)) }
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', twice, FERN)
-  fireEvent.click(proposalCard(view))
-  expect(view.getAllByRole("button", { name: /^Keep what/ }).length).toBe(2)
-  fireEvent.click(view.getAllByRole("button", { name: /^Drop what/ })[1]!)
-  expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-2" }])
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', twice, FERN)
+  expect([...view.container.querySelectorAll("[data-proposal]")].map((one) => one.getAttribute("data-proposal"))).toEqual(["p-pairing-1", "p-pairing-2"])
 })
 
-test("Region of a move that pushes others down says, on the card and on its Keep, every region it moves and where, each as the person reads it and none by its id", () => {
+test("Region of a move that pushes others down says on the card every region it moves and where, each as the person reads it and none by its id", () => {
   const given = fixture()
   const toTop = { kind: "move" as const, region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 }, displaced: [{ region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } }, { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } }] }
   const moved: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [{ ...one.board.proposals[0]!, edit: toTop }] } } : one)) }
   const { view } = drawnLiveAt('root = Stack("stack", [Region("conversation")])', moved, FERN)
   const said = 'moves "Talk" here, and moves "Page" and "Needs you" down'
-  fireEvent.click(proposalCard(view))
-  expect([view.container.querySelector("[data-proposal]")!.textContent, view.getAllByRole("button", { name: `Keep what Fern proposed: ${said}` }).length]).toEqual([`Proposed by Fern · ${said}`, 1])
+  expect(view.container.querySelector("[data-proposal]")!.textContent).toBe(`Proposed by Fern · ${said}`)
 })
 
 test("Region of a region the garden lacks draws nothing", () => {

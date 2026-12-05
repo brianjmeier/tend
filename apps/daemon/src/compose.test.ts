@@ -6,7 +6,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { type Ask, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../packages/protocol/src/index"
+import { type Ask, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -5337,11 +5337,11 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     await paged(pair.far(), token)
     const ask = await raised(pair.far(), token)
     await tool(pair.far(), token, "reach.propose", {})
-    const data = await dataUntil(pair.home, (seen) => seen.asks.length > 0 && seen.pages.length > 0 && (boardOn(seen, far)?.proposals.length ?? 0) > 0)
+    const data = await dataUntil(pair.home, (seen) => seen.asks.length > 1 && seen.pages.length > 0 && (boardOn(seen, far)?.proposals.length ?? 0) > 0)
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([data.tendies.filter((one) => one.id === far).length, boardOn(data, far)?.proposals.length]).toEqual([1, 1])
-    expect([data.pages.map((one) => one.tendy), data.drawn.map((one) => one.by), data.asks.map((one) => [String(one.id), one.from])]).toEqual([[far], [far], [[ask, far]]])
+    expect([data.pages.map((one) => one.tendy), data.drawn.map((one) => one.by), data.asks.map((one) => [one.askedBy === "proposal" ? "proposals" : String(one.id), one.from]).sort()]).toEqual([[far], [far], [[ask, far], ["proposals", far]].sort()])
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
 
@@ -9239,7 +9239,8 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const answer = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "board.add", input: RUNNING_INPUT })).body
     const waiting = await stream.next()
     const locked = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy } })
-    const after = await stream.next()
+    let after = await stream.next()
+    while (after.data.tendies.find((one) => one.id === tendy)!.board.proposals.length > 0) after = await stream.next()
     await stream.close()
     await daemon.stop()
     const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
@@ -9269,6 +9270,27 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const board = data.tendies.find((one) => one.id === tendy)!.board
     expect([byTendy.status, kept.body, again.body]).toEqual([401, { kind: "changed" }, { kind: "refused", reasons: ["That proposal is no longer waiting on this board."] }])
     expect([kindOfBody(filled), board.template.regions.map((one) => one.id), board.proposals.map((one) => one.id)]).toEqual(["done", ["canvas", "asks", "conversation", "databases", "sketch"], [proposalOf(running)]])
+  })
+
+  test("a Builder's two region proposals wait as two questions on its proposals card, each naming its region, while the board draws them as they would stand; one answer drops one and keeps the other", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", column: 1, row: 20, columns: 12, rows: 2 } })
+    await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
+    const ask = (await until(() => proposalsOf(daemon, tendy), (one) => one?.questions.length === 2))!
+    const seen = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!
+    const waiting = seen.board
+    const answered = await answerCard(daemon, tendy, ["Drop", "Keep"])
+    const board = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!.board
+    const left = await until(() => proposalsOf(daemon, tendy), (one) => one === null)
+    await daemon.stop()
+    expect(ask.questions.map((one) => [one.question.split("\n")[0], one.options.map((option) => option.label)])).toEqual([
+      [`Add “Sketch” to ${seen.name}'s board?`, ["Keep", "Drop"]],
+      [`Add “Always running” to ${seen.name}'s board?`, ["Keep", "Drop"]],
+    ] as never)
+    expect(shownRegions(waiting).map((one) => one.id)).toEqual(expect.arrayContaining(["sketch", "running"]))
+    expect([answered.kind, board.template.regions.map((one) => one.id).includes("running"), board.template.regions.map((one) => one.id).includes("sketch"), board.proposals, left]).toEqual(["done", true, false, [], null] as never)
   })
 
   test("a Builder cannot name Home's board, or any board, in its proposal, and the person's credential on tools.call is refused; nothing waits on Home's board", async () => {

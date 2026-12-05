@@ -258,26 +258,12 @@ test("a region's card comments on the region, and the draft names it by its titl
   expect(readsOf(draftBehindDot(view, card))).toBe("On Plan: Drop the second one.")
 })
 
-test("a proposed card says once what the change does, holds no empty-canvas words, and keeps Keep and Drop in its bar, which send keep and drop", async () => {
+test("a proposed card says once what the change does, holds no empty-canvas words, and its bar holds no Keep or Drop: the change is answered on its proposer's card", () => {
   const { view, acts } = drawnIn(FERN, fixture(), {})
   const card = cardNamed(view, "canvas")
-  const unselected = [card.textContent, within(card).queryAllByRole("button", { name: /Keep|Drop/ }).length]
+  const unselected = card.textContent
   fireEvent.click(card)
-  const presses = barPresses(view)
-  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' })))
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
-  expect([unselected, presses, acts]).toEqual([
-    ['Proposed by Fern · removes "Page"', 0],
-    [
-      ["Comment on Page (M)", "", true],
-      ['Keep what Fern proposed: removes "Page"', "", true],
-      ['Drop what Fern proposed: removes "Page"', "", true],
-    ],
-    [
-      { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },
-      { kind: "drop", tendy: FERN, proposal: "p-pairing-1" },
-    ],
-  ])
+  expect([unselected, barPresses(view), acts]).toEqual(['Proposed by Fern · removes "Page"', [["Comment on Page (M)", "", true]], []])
 })
 
 test("the bar stands beside its card inside the open part, and never under the Tendy's bubble", () => {
@@ -456,19 +442,10 @@ test("when a selected card goes, the focus goes to the canvas, so Tab and Esc go
   expect([selected, document.activeElement === groundOf(view)]).toEqual([["plan"], true])
 })
 
-test("with the comment on a proposed card as a whole open, its bar still holds Comment, Keep and Drop beside it, and Keep and Drop still send keep and drop", async () => {
-  const { view, acts } = drawnIn(FERN, fixture(), {})
+test("with the comment on a proposed card as a whole open, its bar still holds Comment beside it", () => {
+  const { view } = drawnIn(FERN, fixture(), {})
   const card = cardNamed(view, "canvas")
   fireEvent.click(card)
   fireEvent.keyDown(card, { key: "m" })
-  const open = [within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]
-  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' })))
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
-  expect([open, acts]).toEqual([
-    [true, ["Comment on Page (M)", 'Keep what Fern proposed: removes "Page"', 'Drop what Fern proposed: removes "Page"']],
-    [
-      { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },
-      { kind: "drop", tendy: FERN, proposal: "p-pairing-1" },
-    ],
-  ])
+  expect([within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Page (M)"]])
 })

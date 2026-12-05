@@ -356,8 +356,6 @@ export type Act =
   | { readonly kind: "spawn"; readonly parent: TendyId }
   | { readonly kind: "jump"; readonly tendy: TendyId }
   | { readonly kind: "next"; readonly tendy: TendyId }
-  | { readonly kind: "drop"; readonly tendy: TendyId; readonly proposal: string }
-  | { readonly kind: "keep"; readonly tendy: TendyId; readonly proposal: string }
   | { readonly kind: "erase"; readonly tendy: TendyId; readonly card: Erased }
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }

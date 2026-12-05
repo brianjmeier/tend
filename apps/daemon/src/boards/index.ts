@@ -28,7 +28,7 @@ import {
   type Looking,
   type Subject,
   type TendyHolds,
-  type TendyId,
+  TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { drawnStaysWords } from "../../../../packages/tend/src/erase"
@@ -56,6 +56,7 @@ export type BoardsOptions = {
   readonly touched: () => void
   readonly forget: (doc: Doc, tendy: TendyId, before: GardenBoard, after: GardenBoard) => ReadonlyMap<PartKey, Json>
   readonly drawnIn: (doc: Doc, tendy: TendyId, region: string) => boolean
+  readonly proposed: (tendies: readonly TendyId[]) => void
 }
 
 export type Boards = {
@@ -66,6 +67,7 @@ export type Boards = {
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
   read(tendy: TendyId): BoardRead
+  kept(garden: TendyId): GardenBoard | null
 }
 
 export const answerOf = (proposed: Proposed): Answer => (proposed.kind === "proposed" ? done("proposed", proposed.proposal) : refused("invalid", proposed.reasons.join(" ")))
@@ -134,8 +136,10 @@ type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name:
 
 const NO_BOARD = "a board is Home's or a Tendy's."
 
+const proposersOf = (boards: readonly GardenBoard[]): readonly TendyId[] => [...new Set(boards.flatMap((board) => board.proposals.flatMap((one) => (one.by.kind === "tendy" ? [TendyId.spelled(one.by.tendy)] : []))))]
 
-export const boards = ({ writer, world, root, place, catalogue, touched, forget, drawnIn }: BoardsOptions): Boards => {
+
+export const boards = ({ writer, world, root, place, catalogue, touched, forget, drawnIn, proposed }: BoardsOptions): Boards => {
   const targetOf = (board: Subject): Target => {
     if (board.kind === "settings") return { kind: "refused", why: `The settings page has no board to change: ${NO_BOARD}` }
     if (board.kind === "archive") return { kind: "refused", why: `The archive has no board to change: ${NO_BOARD}` }
@@ -154,7 +158,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget,
     const target = targetOf(board)
     if (target.kind === "refused") return [target.why]
     const key = boardKey(target.tendy)
-    const outcome: { reasons: readonly string[] | null; wrote: boolean } = { reasons: null, wrote: false }
+    const outcome: { reasons: readonly string[] | null; wrote: boolean; moved: readonly GardenBoard[] } = { reasons: null, wrote: false, moved: [] }
     try {
       await writer.commit((doc) => {
         const held = heldAt(doc, target.tendy)
@@ -172,12 +176,15 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget,
         const started = JSON.stringify(changed.board) === JSON.stringify(target.starter)
         outcome.wrote = started ? held.kind === "kept" : JSON.stringify(changed.board) !== JSON.stringify(before)
         if (!outcome.wrote) return new Map()
+        outcome.moved = JSON.stringify(before.proposals) === JSON.stringify(changed.board.proposals) ? [] : [before, changed.board]
         return new Map([[key, started ? null : changed.board], ...forget(doc, target.tendy, before, changed.board)])
       })
     } catch (error) {
       return [`${target.name}'s board could not be written: ${thrownWords(error)}`]
     }
     if (outcome.wrote) touched()
+    const proposers = proposersOf(outcome.moved)
+    if (proposers.length > 0) proposed(proposers)
     return outcome.reasons
   }
 
@@ -204,6 +211,10 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget,
       const held = heldAt(writer.doc(), tendy)
       if (held.kind === "unread") return { kind: "refused", why: `${placed.name}'s board is kept in a shape this version cannot read` }
       return { kind: "board", regions: (held.kind === "kept" ? held.board : placed.starter).template.regions }
+    },
+    kept: (garden) => {
+      const held = heldAt(writer.doc(), garden)
+      return held.kind === "kept" ? held.board : null
     },
   }
 }

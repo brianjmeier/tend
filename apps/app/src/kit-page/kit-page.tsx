@@ -144,6 +144,7 @@ const KIT_PROPOSES: Ask = {
     yesOrNo("Delete Sorrel shelf for good?\nIts branch was merged.", "Delete", "Nothing of it stays.", "Keep", "Sorrel shelf stays in the archive."),
     yesOrNo("Delete Yarrow shelf for good?\nIt was started twice by mistake.", "Delete", "Nothing of it stays.", "Keep", "Yarrow shelf stays in the archive."),
     yesOrNo("Change 1 setting in Shed reviews?\nAutomations: On (now Off)", "Change 1 setting", "Each is written as the question says.", "Drop", "Nothing is written."),
+    yesOrNo("Add “Weekly” to Shed reviews's board?\nThe board draws it as it would stand.", "Keep", "“Weekly” stays on the board.", "Drop", "“Weekly” goes from the board."),
   ],
   wait: { kind: "assumption", assumption: "nothing proposed is done until it is answered" },
   raisedAt: "2026-11-11T11:30:00Z",

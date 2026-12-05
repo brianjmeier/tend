@@ -403,14 +403,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
 
-  const kept =
-    (procedure: "boards.keep" | "boards.drop", tendy: TendyId) =>
-    (called: BoardChanged | Refused | Waits): void => {
-      const notice = changeNoticeOf(called, wordsOf(procedure, tendy))
-      if (notice !== null && notice.tone === "error") throw new Error(notice.words)
-      setNotice(notice)
-    }
-
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
     if (act.kind === "open") return tabs.open(act.subject)
@@ -444,9 +436,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "erase") return client.call("boards.erase", { tendy: act.tendy, card: act.card }).then(saidOrThrown)
     if (act.kind === "settings") return settingsOn(act.garden === home.id ? "home" : act.garden)
     const board = { kind: "tendy", tendy: act.tendy } as const
-    if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(kept("boards.drop", act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
-    if (act.kind === "keep") return client.call("boards.keep", { board, proposal: act.proposal }).then(kept("boards.keep", act.tendy))
     act.kind satisfies "lock"
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }

@@ -84,6 +84,7 @@ import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { heldSets, settingsChanging, settingsToolkits, type Changing } from "./settings/change"
 import { openProposals } from "./proposals/index"
+import { regionsProposed, type Garden } from "./proposals/boards"
 import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
@@ -533,7 +534,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden: standing.garden }
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
-  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn })
+  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach((tendy) => void proposals.changed(tendy).catch((error: unknown) => report(`the proposals of ${tendy} were not stated again after its board changed`, error))) })
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
@@ -559,8 +560,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (answer.kind === "done" && by.kind === "tendy") await proposals.changed(by.tendy)
     return answer
   }
+  const gardensHere = (): readonly Garden[] =>
+    heldIds().flatMap((id) => {
+      const placed = placeOf(id)
+      return placed.kind === "here" ? [{ id, name: placed.name }] : []
+    })
   const proposals = openProposals({
-    sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy)],
+    sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere)],
     asks: () => asking,
     tendies: () => roster.roster().entries.map((entry) => entry.id),
     tell: async (tendy, words) => {

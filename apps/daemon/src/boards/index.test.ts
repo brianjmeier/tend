@@ -44,6 +44,7 @@ type Bench = {
   readonly boards: Boards
   readonly places: Map<TendyId, Place>
   readonly touches: () => number
+  readonly proposers: TendyId[][]
   catalogue: Catalogue
   board(tendy: TendyId): GardenBoard
 }
@@ -59,11 +60,13 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, root: { read
   const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "boards test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   let touched = 0
+  const proposers: TendyId[][] = []
   const bench: Bench = {
     fake,
     writer: answer.writer,
     places,
     touches: () => touched,
+    proposers,
     catalogue: STOCKED,
     boards: boards({
       writer: answer.writer,
@@ -76,6 +79,9 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, root: { read
       },
       forget: forgotten,
       drawnIn,
+      proposed: (tendies) => {
+        proposers.push([...tendies])
+      },
     }),
     board: (tendy) => {
       const placed = places.get(tendy)
@@ -205,6 +211,15 @@ describe("a kept board", () => {
     expect([ids(board.template.regions), board.proposals.map((one) => one.id)]).toEqual([["gardens", "asks", "pantry"], [first]])
     expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(on.touches()).toBe(3)
+  })
+
+  test("whatever changes a board's waiting proposals names the Tendies who proposed on it, and a person's proposal names nobody", async () => {
+    const on = await bench()
+    await proposalOf(on, HOME_BOARD, running, PERSON)
+    const fern = await proposalOf(on, HOME_BOARD, pantry, BY_FERN)
+    await on.boards.keep(HOME_BOARD, fern)
+    await on.boards.lock(HOME_BOARD)
+    expect([on.proposers, on.boards.kept(HOME)?.proposals ?? null, on.boards.kept(FERN)]).toEqual([[[FERN], [FERN]], [], null])
   })
 
   test("keep is refused for a proposal that no longer applies, in the helper's words, and the board is left as it was", async () => {

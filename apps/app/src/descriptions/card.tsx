@@ -128,26 +128,6 @@ function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconN
   )
 }
 
-function Choices({ shape, card, onRefused }: { readonly shape: CardShape; readonly card: HTMLElement | null; readonly onRefused: (words: string | null) => void }) {
-  const live = useLive()
-  const [going, setGoing] = useState<{ readonly proposal: string; readonly kind: "keep" | "drop" } | null>(null)
-  const acted = (proposal: ProposalView, kind: "keep" | "drop"): void => {
-    onRefused(null)
-    setGoing({ proposal: proposal.id, kind })
-    void Promise.resolve(live.act({ kind, tendy: live.here, proposal: proposal.id }))
-      .then(() => card?.focus({ preventScroll: true }))
-      .catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
-      .finally(() => setGoing(null))
-  }
-  const isGoing = (proposal: ProposalView, kind: "keep" | "drop"): boolean => going !== null && going.proposal === proposal.id && going.kind === kind
-  return shape.proposals.map((proposal) => (
-    <span key={proposal.id} className="contents">
-      <BarPress glyph="check" words={`Keep what ${proposal.by} proposed: ${changeWords(proposal, shape.name)}`} going={isGoing(proposal, "keep")} off={going !== null} onPress={() => acted(proposal, "keep")} />
-      <BarPress glyph="x" words={`Drop what ${proposal.by} proposed: ${changeWords(proposal, shape.name)}`} going={isGoing(proposal, "drop")} off={going !== null} onPress={() => acted(proposal, "drop")} />
-    </span>
-  ))
-}
-
 const notCopied = (name: string, why: unknown): string => {
   const reason = why instanceof Error ? why.message : String(why)
   return `The words of ${name} were not copied: ${reason.endsWith(".") ? reason : `${reason}.`}`
@@ -183,7 +163,6 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
   const scroll = useScroll()
   const [composing, setComposing] = useState<HTMLDivElement | null>(null)
   const composed = useSizeOf(composing, scroll.size)
-  const choosing = arranges && shape.proposals.length > 0
   const erasing = erasesNow(shape, arranges)
   const barAt = seat === null || card === null ? null : seat.barOf(card, size)
   const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed)
@@ -201,7 +180,6 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
     <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
       {words === null ? null : <CopyWords name={shape.name} words={words} />}
-      {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
       {erasing === null ? null : <Erase shape={shape} card={card} erases={erasing} onRefused={setRefused} />}
     </div>
   )
@@ -217,7 +195,7 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
     </div>
   )
   if (seat !== null && seat.strip !== null && instead !== null && instead.bar === "instead") return createPortal(instead.drawn, seat.strip)
-  if (instead === null && (commenting || (!commentable && !choosing && erasing === null && words === null))) return null
+  if (instead === null && (commenting || (!commentable && erasing === null && words === null))) return null
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
   if (barAt === null || seat.layer === null) return null
   return createPortal(
@@ -274,7 +252,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
-  const presses = [commentable, words !== null, ...(offered.arrangeBoards ? shape.proposals.flatMap(() => [true, true]) : []), erasesNow(shape, offered.arrangeBoards) !== null].filter((one) => one).length
+  const presses = [commentable, words !== null, erasesNow(shape, offered.arrangeBoards) !== null].filter((one) => one).length
   const selecting = (card: HTMLElement): void => {
     select({ card: key, inner: null })
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))

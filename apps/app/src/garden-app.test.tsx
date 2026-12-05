@@ -1143,21 +1143,18 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.adopt"))
   })
 
-  test("Drop, Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {
+  test("Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {
     const changed = () => answered({ kind: "changed" })
-    const { client } = mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.drop": changed, "boards.discard": changed, "boards.lock": changed } })
-    const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+    const { client } = mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.discard": changed, "boards.lock": changed } })
+    await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
     const layout = document.querySelector('[data-layout="changes"]') as HTMLElement
 
-    fireEvent.click(proposed.closest<HTMLElement>("[data-card]")!)
     await act(async () => {
-      fireEvent.click(within(document.body).getByRole("button", { name: /^Drop what / }))
       fireEvent.click(within(layout).getByRole("button", { name: "Discard" }))
       fireEvent.click(within(layout).getByRole("button", { name: "Lock layout" }))
       await frame()
     })
     const board = { kind: "tendy", tendy: JUNIPER }
-    expect(callsTo(client, "boards.drop")).toEqual([{ board, proposal: HOME_PROPOSAL }])
     expect(callsTo(client, "boards.discard")).toEqual([{ board }])
     expect(callsTo(client, "boards.lock")).toEqual([{ board }])
     expect(strip()).toBeNull()
@@ -1172,19 +1169,6 @@ describe("the garden shell on the daemon's data", () => {
       await frame()
     })
     expect(strip()!.textContent).toBe("The board changed since you looked. Look again first.")
-  })
-
-  test("a Drop the daemon does not answer says why beside the card's bar, where Keep says its refusal, and the strip stays empty", async () => {
-    mounted({ stream: [homeProposing()] })
-    const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
-
-    fireEvent.click(proposed.closest<HTMLElement>("[data-card]")!)
-    await act(async () => {
-      fireEvent.click(within(document.body).getByRole("button", { name: /^Drop what / }))
-      await frame()
-    })
-    const said = await waitFor(() => document.querySelector<HTMLElement>("[data-card-bar] [role=alert]")!.textContent)
-    expect([said?.includes("no procedure boards.drop"), strip()]).toEqual([true, null])
   })
 
   test("a start over the daemon does says so in the strip with one press that brings the earlier conversation back, and the press closes the strip once it is brought back", async () => {
@@ -2593,40 +2577,10 @@ describe("what waits on the person in the garden in view is always drawn", () =>
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
   })
 
-  test("a change proposed to a region a template's own part draws says what it changes, and its card's own Drop drops that one change", async () => {
-    const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.drop": () => answered({ kind: "done", done: { dropped: "p-pairing-1" } }) } })
+  test("a change proposed to a region a template's own part draws says what it changes", async () => {
+    mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])] })
     const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
     expect(change.textContent).toBe('Proposed by Fern · removes "Page"')
-    fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
-    fireEvent.click(within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
-    await waitFor(() => expect(callsTo(client, "boards.drop")).toEqual([{ board: { kind: "tendy", tendy: FERN }, proposal: "p-pairing-1" }]))
-  })
-
-  test("while a Keep is awaited its press shows that it is going, both of the bar's change presses are off, and a second press sends nothing", async () => {
-    const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
-    const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
-    fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
-    const keep = within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' })
-    const drop = within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' })
-    const release = client.holds()
-    await act(async () => void fireEvent.click(keep))
-    const going = [keep.getAttribute("aria-busy"), keep.hasAttribute("disabled"), drop.hasAttribute("disabled"), keep.querySelector("[data-loader]") !== null]
-    await act(async () => void fireEvent.click(keep))
-    await act(async () => release())
-    expect([going, callsTo(client, "boards.keep").length]).toEqual([["true", true, true, true], 1])
-  })
-
-  test("a Keep the daemon refuses is said beside the card's bar in the daemon's words, and the change stays proposed", async () => {
-    mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "refused", reasons: ["The board changed since you looked."] }) } })
-    const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
-    fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
-    fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' }))
-    const said = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>("[data-card-bar] [role=alert]")
-      expect(found).not.toBeNull()
-      return found!
-    })
-    expect([said.textContent, strip(), main().querySelector('[data-proposals="canvas"]') !== null]).toEqual(["The board changed since you looked.", null, true])
   })
 
   test("a description that draws only its own words still draws its garden's question and its regions after it", async () => {
@@ -2950,7 +2904,7 @@ describe("the design's keys", () => {
     expect([after, card.hasAttribute("data-selected")]).toEqual([[false, true], false])
   })
 
-  test("a kept proposal that adds Pantry reads as that card: its name in its head and once that nothing is drawn on it yet, never the canvas's own empty words, and the focus stays on it", async () => {
+  test("a kept proposal that adds Pantry reads as that card: its name in its head and once that nothing is drawn on it yet, never the canvas's own empty words", async () => {
     const pantry = { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: pantry }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const mossIn = (data: Data, change: (tendy: Tendy) => Tendy): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? change(tendy) : tendy)) })
@@ -2960,18 +2914,17 @@ describe("the design's keys", () => {
       if (added.kind !== "template") throw new Error(added.reasons.join("\n"))
       return { ...tendy, board: lockedBoard(added.template) }
     })
-    const { client } = mounted({ stream: [proposed], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
+    const { client } = mounted({ stream: [proposed], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
     fireEvent.click(await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!))
-    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Moss proposed: adds "Pantry"' })))
     await act(async () => client.show(kept))
     await waitFor(() => expect(gardenOf().querySelector("[data-proposal]")).toBeNull())
     const card = gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!
     const said = (words: string) => gardenOf().textContent!.split(words).length - 1
-    expect([card.querySelector("h3")?.textContent ?? null, said("Nothing is drawn on it yet."), said("Nothing is drawn on this board yet."), document.activeElement === card]).toEqual(["Pantry", 1, 0, true])
+    expect([card.querySelector("h3")?.textContent ?? null, said("Nothing is drawn on it yet."), said("Nothing is drawn on this board yet.")]).toEqual(["Pantry", 1, 0])
   })
 
-  test("a card Moss proposed and drew on is drawn as that card while it waits, its head saying who proposed it and its bar holding Keep and Drop, with no proposal line beside it; after Keep it is the same card", async () => {
+  test("a card Moss proposed and drew on is drawn as that card while it waits, its head saying who proposed it, with no proposal line beside it; once kept it is the same card", async () => {
     const pantry = { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: pantry }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const base = fixture()
@@ -2982,21 +2935,19 @@ describe("the design's keys", () => {
       if (added.kind !== "template") throw new Error(added.reasons.join("\n"))
       return { ...tendy, board: lockedBoard(added.template) }
     })
-    const { client } = mounted({ stream: [mossIn((tendy) => ({ ...tendy, board: { ...tendy.board, proposals: [proposal] } }))], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
+    const { client } = mounted({ stream: [mossIn((tendy) => ({ ...tendy, board: { ...tendy.board, proposals: [proposal] } }))], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
     const card = await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!)
     const said = (words: string) => gardenOf().textContent!.split(words).length - 1
     const seen = () => [card.querySelector("header")?.textContent ?? null, card.querySelector("[data-prose]")?.textContent ?? null]
     const waiting = [seen(), gardenOf().querySelector("[data-proposals]") === null, said("Proposed by Moss"), said("Flour and oats on the top shelf.")]
-    fireEvent.click(card)
-    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Moss proposed: adds "Pantry"' })))
     await act(async () => client.show(kept))
     await waitFor(() => expect(gardenOf().querySelector('[data-card="pantry"] header')?.textContent).toBe("Pantry · Moss drew this"))
     const after = gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!
-    expect([waiting, callsTo(client, "boards.keep").length, after.querySelector("[data-prose]")?.textContent ?? null, said("Proposed by Moss")]).toEqual([[["Pantry · Proposed by Moss", "Flour and oats on the top shelf."], true, 1, 1], 1, "Flour and oats on the top shelf.", 0])
+    expect([waiting, after.querySelector("[data-prose]")?.textContent ?? null, said("Proposed by Moss")]).toEqual([[["Pantry · Proposed by Moss", "Flour and oats on the top shelf."], true, 1, 1], "Flour and oats on the top shelf.", 0])
   })
 
-  test("a card Moss proposed with nothing drawn on it yet has the same shape: its head saying who proposed it, that nothing is drawn on it under the head, Keep and Drop on its bar, and no proposal line beside it", async () => {
+  test("a card Moss proposed with nothing drawn on it yet has the same shape: its head saying who proposed it, that nothing is drawn on it under the head, no Keep or Drop on its bar, and no proposal line beside it", async () => {
     const attic = { id: "attic", title: "Attic", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: attic }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const base = fixture()
@@ -3006,17 +2957,16 @@ describe("the design's keys", () => {
     const said = (words: string) => gardenOf().textContent!.split(words).length - 1
     fireEvent.click(card)
     const presses = ['Keep what Moss proposed: adds "Attic"', 'Drop what Moss proposed: adds "Attic"'].map((name) => within(document.body).queryAllByRole("button", { name }).length)
-    expect([card.querySelector("header")?.textContent ?? null, said("Nothing is drawn on it yet."), gardenOf().querySelector("[data-proposals]") === null, said("Proposed by Moss"), presses]).toEqual(["Attic · Proposed by Moss", 1, true, 1, [1, 1]])
+    expect([card.querySelector("header")?.textContent ?? null, said("Nothing is drawn on it yet."), gardenOf().querySelector("[data-proposals]") === null, said("Proposed by Moss"), presses]).toEqual(["Attic · Proposed by Moss", 1, true, 1, [0, 0]])
   })
 
-  test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
+  test("a selected card that goes takes its selection with it: after Moss's proposed Pantry is dropped the next Esc stops Moss's run", async () => {
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const proposing = (data: Data, proposals: readonly (typeof proposal)[]): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals } } : tendy)) })
-    const { client } = mounted({ stream: [proposing(fixture(), [proposal])], script: { ...NO_TRANSCRIPT, "boards.drop": () => answered({ kind: "changed" }), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) } })
+    const { client } = mounted({ stream: [proposing(fixture(), [proposal])], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) } })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
     const card = await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!)
     fireEvent.click(card)
-    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: 'Drop what Moss proposed: adds "Pantry"' })))
     await act(async () => client.show(proposing(fixture(), [])))
     await waitFor(() => expect(gardenOf().querySelector('[data-card="pantry"]')).toBeNull())
     await pressed("Escape", gardenOf())

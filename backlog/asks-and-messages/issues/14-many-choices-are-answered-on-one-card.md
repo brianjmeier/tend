@@ -42,3 +42,18 @@ Spec: [Asks and messages](../spec.md)
 - When a proposer ends, each of its proposals is dropped, through the same decisions the person's clear takes, and nobody is told.
 - When one decision is refused partway through an answer, the Tendy is told which were done before it, and the rest waits on the card.
 - A restated card gets a new time to be answered by, through the same step a Tendy's revise takes.
+
+2026-12-05, Brian's rulings on the two held questions:
+
+- Region proposals join the proposals card, option (b): the board keeps drawing a proposed region as it would stand while the card waits, and the card's question names the region and the board ("Add “Weekly” to Shed reviews's board?"). The rule stays that a proposal applies only after the ones waiting before it, and the refusal says so.
+- The words field stays under every option, always shown, as built (option c, chosen over showing it once a choice is picked).
+
+2026-12-05, the build's leans on the region ruling (each taken, none changes what was asked):
+
+- A region proposal is one more Source on the proposals card, read from the boards kept here: one question per proposal a Tendy made, in the board's order. A move names under its question the regions it pushes down.
+- Keep and Drop leave a card's bar. The bar holds Comment, Copy and Delete; the card's "Proposed by … · …" line stays, so the board still says what waits.
+- `boards.keep` and `boards.drop` stay as procedures: the card's answer calls the same Boards keep and drop, and a person's own `boards.propose` and the acceptance scenario still use them.
+- Whatever changes a board's waiting proposals (a proposal made, Lock layout, Discard, a region deleted, a Keep or Drop) states again the card of each Tendy that proposed on it, so a locked board leaves no card behind.
+- A Keep whose earlier proposal was dropped in the same answer is refused: "The change to “…” applies only after the proposals waiting before it, and one of those was dropped, so it went with it." A Drop of one that already went with it is done, so clearing or ending still drops everything.
+- A Keep while another Tendy's earlier proposal still waits is refused in the board's own words ("applies only after the proposals waiting before it").
+- The card was checked in the browser on `bun run dev:kit` (port 5203), whose sample card now carries a region question.

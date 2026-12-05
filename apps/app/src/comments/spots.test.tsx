@@ -874,21 +874,12 @@ const proposedOn = (data: Data): Data => ({
   }),
 })
 
-test("with the comment on a proposed drawing as a whole open after Esc, its bar still holds Comment, Copy, Keep and Drop, and Keep and Drop still send keep and drop", async () => {
+test("with the comment on a proposed drawing as a whole open after Esc, its bar still holds Comment and Copy", async () => {
   const shown = await mounted(proposedOn(withThreads([])), {}, MOUSE_PIN)
   commentOn(shown)
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const bar = within(barOf(shown))
-  const open = [bar.queryByRole("textbox", { name: "Comment" }) !== null, bar.queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy|Keep|Drop)/.test(name))]
-  await act(async () => void fireEvent.click(bar.getByRole("button", { name: 'Keep what Thistle proposed: removes "Invoice preview"' })))
-  fireEvent.click(bar.getByRole("button", { name: 'Drop what Thistle proposed: removes "Invoice preview"' }))
-  expect([open, shown.acts]).toEqual([
-    [true, ["Comment on Invoice preview (M)", "Copy the words of Invoice preview", 'Keep what Thistle proposed: removes "Invoice preview"', 'Drop what Thistle proposed: removes "Invoice preview"']],
-    [
-      { kind: "keep", tendy: REED, proposal: "p-reed-1" },
-      { kind: "drop", tendy: REED, proposal: "p-reed-1" },
-    ],
-  ])
+  expect([bar.queryByRole("textbox", { name: "Comment" }) !== null, bar.queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Invoice preview (M)", "Copy the words of Invoice preview"]])
 })
 
 test("at 50 % a pin whose box would stand right of it on its card's bar opens the box where it does not cover the bar", async () => {
