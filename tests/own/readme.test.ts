@@ -108,7 +108,7 @@ describe("tests/own/README.md, the page of what each example is for, stays true 
     expect([
       faults.includes("`tests/own/toolkits/greeting/gone.ts` is named on the page and is not in the tree"),
       faults.includes("`tests/own/toolkits/pulls` is an example the page does not name"),
-      faults.includes("`tests/own/roles/planner.ts` is an example the page does not name"),
+      faults.includes("`tests/own/roles/advisor.ts` is an example the page does not name"),
       faults.some((fault) => fault.includes("greeting/index.ts") || fault.includes("greeter.ts") || fault.includes("`roles/reader`")),
     ]).toEqual([true, true, true, false])
   }, 60_000)

@@ -173,7 +173,6 @@ describe("the scenarios", () => {
       "builder-becomes-fixer",
       "home-toolkit-on-a-schedule",
       "board-changed-by-proposal",
-      "project-garden",
       "garden-described",
     ])
   })

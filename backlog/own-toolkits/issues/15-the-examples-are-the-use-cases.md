@@ -12,7 +12,7 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: The examples live in a folder under `tests/` laid out as a person's folder, loaded through the real loader. The page sits beside them and `README.md` links it.
 
-**Ref**: `tests/`, `README.md`. Needs OWN-12, OWN-13, OWN-14 and OWN-07.
+**Ref**: `tests/`, `README.md`. Needs OWN-12, OWN-13 and OWN-07.
 
 ## Comments
 

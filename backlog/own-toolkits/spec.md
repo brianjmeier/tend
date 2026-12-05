@@ -109,9 +109,8 @@ case. They are the proof that the seams are enough.
 2. **Follow-ups.** The Fixer's follow-ups are filed as tickets; when ten have
    collected or a day has passed quietly, one Builder is started on the
    batch. The numbers are the old `follow-up-queue.ts`'s. OWN-13.
-3. **A project garden.** A planner hands in an approved plan; one Builder per
-   ticket; review; the approved Builder babysits as a Fixer. One toolkit
-   that starts each Builder through the review loop. OWN-14.
+3. **A project garden.** Dropped 5 Dec (OWN-14, wontfix): the Gardener plans
+   and forks itself into one Builder per ticket with `review-loop.start`.
 4. **A cheap reader in front of the Fixer.** Comments and threads wait for a
    verdict from a Tendy on a cheap model before the Fixer's model is woken.
    OWN-07.

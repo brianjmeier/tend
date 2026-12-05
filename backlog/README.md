@@ -1929,7 +1929,7 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | [OWN-11 — A pull request whose holder ended is handed on, and the letter carries what the agent would fetch](own-toolkits/issues/11-a-pull-request-whose-holder-ended-is-handed-on.md) | task | needs-triage |
 | [OWN-12 — Example: step back after too many review rounds](own-toolkits/issues/12-example-step-back.md) | task | needs-triage |
 | [OWN-13 — Example: follow-ups are filed, collect, and a Builder is put on the batch](own-toolkits/issues/13-example-follow-ups.md) | task | needs-triage |
-| [OWN-14 — Example: a project garden, from plan to babysit, as one toolkit](own-toolkits/issues/14-example-a-project-garden.md) | task | needs-triage |
+| [OWN-14 — Example: a project garden, from plan to babysit, as one toolkit](own-toolkits/issues/14-example-a-project-garden.md) | task | wontfix |
 | [OWN-15 — The examples are documented as use cases, in code the tests load](own-toolkits/issues/15-the-examples-are-the-use-cases.md) | task | needs-triage |
 | [OWN-16 — The package is a toolkit, and a tool is what an agent calls](own-toolkits/issues/16-the-word-is-toolkit.md) | task | needs-triage |
 | [OWN-17 — A board acts as you: a press runs a tool, and Tend knows it was you](own-toolkits/issues/17-a-board-acts-as-you.md) | task | needs-triage |

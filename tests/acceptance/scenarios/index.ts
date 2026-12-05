@@ -6,7 +6,6 @@ import { builderInAGarden } from "./builder-in-a-garden"
 import { gardenDescribed } from "./garden-described"
 import { homeToolkitOnASchedule } from "./home-toolkit-on-a-schedule"
 import { onASecondMachine } from "./on-a-second-machine"
-import { projectGarden } from "./project-garden"
 import { reviewerBesideIt } from "./reviewer-beside-it"
 import { roleCodeReloads } from "./role-code-reloads"
 
@@ -19,6 +18,5 @@ export const SCENARIOS: readonly Scenario[] = [
   builderBecomesFixer,
   homeToolkitOnASchedule,
   boardChangedByProposal,
-  projectGarden,
   gardenDescribed,
 ]

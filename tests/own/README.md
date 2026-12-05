@@ -12,7 +12,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - Something done the same way each time: a tool, as in `tests/own/toolkits/greeting/index.ts`.
 - Something that must happen when a thing changes, whether or not an agent remembers it: a listener, as in `tests/own/toolkits/follow-ups/index.ts`.
 - A rule no agent may talk its way past: a supervisor, reading a value the person sets, as in `tests/own/toolkits/holds/index.ts`.
-- Work only some Tendies do, handed to them by code: a part, as in `tests/own/toolkits/project/index.ts`.
+- Work only some Tendies do, handed to them by code: a part, as in `tests/own/toolkits/review-loop/index.ts`.
 - Something only the person may do: a tool that refuses every other caller, as in `tests/own/toolkits/approval/index.ts`.
 - Rows a board shows: a source, and a component that shows it, as in `tests/own/toolkits/notes/index.ts`.
 - A press or a page that proved itself: a tool that draws it, as in `tests/own/toolkits/presses/kept.ts`.
@@ -109,9 +109,9 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/approval` into the `toolkits` folder of your folder.
 2. Point Tend at your folder.
-3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, as `tests/own/roles/planner.ts` does, or add "Approval" to the role under "Each role's toolkits here" in the garden's settings.
+3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, or add "Approval" to the role under "Each role's toolkits here" in the garden's settings.
 4. The asker's board shows "Waiting for your approval" with "Approve". Your press runs `approval.approve`, and the asker is mailed what you approved.
-5. Code of yours that must wait for you imports `approvedOn` from the toolkit, as `tests/own/toolkits/project/index.ts` does.
+5. Code of yours that must wait for you imports `approvedOn` from the toolkit.
 
 **Know before you rely on it.** `approvedOn` reads the last 200 presses on the asker's board and says no past them. That Safety rests an allow on your press is proven on the fake garden only; no test takes it through the real gate yet.
 
@@ -159,26 +159,6 @@ Code decides what code can decide; only what needs reading and judgement stays w
 6. For reviews of pull requests, choose the garden's repository on the line at the top of its board. The Builder and the Reviewer each work in a worktree of it.
 
 **Know before you rely on it.** From the install after 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
-
-## Project: a project garden
-
-**The situation.** You give a garden one brief and want a plan you approve, then one Builder per ticket, each reviewed. In Brian's words, the head of the garden "just decides that we are going to run the review loop and then can forget, the loop just runs".
-
-**What code decides.**
-- `project.start` in `tests/own/toolkits/project/index.ts` starts a planner and hands it the part `planner`, whose tool `project.plan` takes the plan and its tickets.
-- A plan you have not approved is put up with `approval.ask` and starts nothing. An approved one, checked with `approvedOn` from `tests/own/toolkits/approval/index.ts`, starts one Builder per ticket through `review-loop.start`, each once by a key made of the planner and its ticket's brief, so each is reviewed apart from the others and a plan handed in twice starts no second Builder.
-- A plan with no ticket, or with one ticket twice, is refused in words. The planner is told how many Builders started, how many tickets had theirs, and which did not start and why.
-
-**What an agent still does.** The planner, `tests/own/roles/planner.ts`, writes the plan and its tickets. Each Builder builds its ticket, and each Reviewer reviews one Builder's work. The head takes one turn.
-
-**How to put it on a role of a garden.** These are the steps `tests/acceptance/scenarios/project-garden.ts` takes.
-1. Copy `tests/own/toolkits/project`, `tests/own/toolkits/approval` and the review loop's two files into the `toolkits` folder of your folder, and `tests/own/roles/planner.ts` into its `roles` folder.
-2. Point Tend at your folder.
-3. In the garden's settings, under "Each role's toolkits here", add "Project" and "Review loop" to the role that heads the garden.
-4. Ask the head to start the project. It calls `project.start` with the brief, and a planner starts inside its garden.
-5. The planner's board shows "Waiting for your approval": the plan, and each ticket on a card of its own. Press "Approve". The planner hands the plan in again, and one Builder per ticket starts in the head's garden.
-
-**Know before you rely on it.** A planner's role must pick `approval.ask`, or its plan is refused in words. An approval is not spent: the same approved plan handed in again starts what is still missing. A ticket whose Builder ended is not started again.
 
 ## Step back: when a review keeps finding more
 
