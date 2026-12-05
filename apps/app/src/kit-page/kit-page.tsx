@@ -15,7 +15,7 @@ import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { IN_THE_BOX } from "./box"
@@ -118,8 +118,42 @@ const KIT_ROUTES: RoutesOffered = {
 
 const HOLDING = TendyId.spelled("t-fern")
 
+const yesOrNo = (question: string, yes: string, consequence: string, no: string, stays: string): Ask["questions"][number] => ({
+  question,
+  options: [
+    { label: yes, consequence, lean: false, whole: null },
+    { label: no, consequence: stays, lean: false, whole: null },
+  ],
+  several: false,
+  ownWords: "each option",
+})
+
+const KIT_PROPOSES: Ask = {
+  id: AskId.spelled("ask-kit-proposals"),
+  from: KIT_HERE,
+  askedBy: "proposal",
+  key: "proposals",
+  holdsUp: "only what is proposed here",
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "Nothing proposed here is done until you answer.",
+  questions: [
+    yesOrNo("Delete Clover shelf for good?", "Delete", "Nothing in it is needed again. Nothing of it stays.", "Keep", "Clover shelf stays in the archive."),
+    yesOrNo("Delete Sorrel shelf for good?", "Delete", "Its branch was merged. Nothing of it stays.", "Keep", "Sorrel shelf stays in the archive."),
+    yesOrNo("Delete Yarrow shelf for good?", "Delete", "It was started twice by mistake. Nothing of it stays.", "Keep", "Yarrow shelf stays in the archive."),
+    yesOrNo("Change 1 setting in Shed reviews?", "Change 1 setting", "Automations: On (now Off)", "Drop", "Nothing is written."),
+  ],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T11:30:00Z",
+  answerBy: "2026-11-12T11:30:00Z",
+  field: { kind: "choice" },
+}
+
 const holdingMore = (data: Data): Data => ({
   ...data,
+  asks: [...data.asks, KIT_PROPOSES],
   tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
 })
 

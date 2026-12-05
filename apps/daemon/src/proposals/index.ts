@@ -53,7 +53,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
 
   const troubleOf = (choices: readonly Choice[]): Trouble => ({
     key: PROPOSALS_KEY,
-    holdsUp: "nothing: these wait for your yes",
+    holdsUp: "only what is proposed here",
     context: PROPOSED_CONTEXT,
     questions: choices.map(questionOf),
     wait: { kind: "blocks" },
