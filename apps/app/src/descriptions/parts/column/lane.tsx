@@ -23,7 +23,7 @@ export function Lanes({ children }: { readonly children: ReactNode }) {
 export function Lane({ name, count, waits, children }: { readonly name: string; readonly count: number; readonly waits: boolean; readonly children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} data-group={name} data-waits={waits ? "" : undefined} className={cx("flex min-w-0 flex-col gap-2", waits ? "" : "rounded-card bg-paper-deep p-2.5")}>
+    <section aria-labelledby={id} data-group={name} data-waits={waits ? "" : undefined} className={cx("flex min-w-0 flex-col gap-2", waits ? "" : "rounded-card border border-line p-2.5")}>
       <h4 id={id} className={cx("m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold", waits ? "text-waits-text" : "text-ink")}>
         <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
         <span className={waits ? COUNT_VOICE.loud : COUNT_VOICE.quiet}>{count}</span>

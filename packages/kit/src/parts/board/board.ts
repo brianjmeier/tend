@@ -7,7 +7,7 @@ import { SIGNED } from "./board.signature"
 export const Board = part({
   name: "Board",
   description:
-    "A kanban an agent fills, never HTML: Columns side by side, each named with how many it holds and scrolling its own cards. A wide board scrolls sideways inside its card; narrow, the columns stack. A card in it is a Card with a Badge for its kind, a Title, and a Markdown line of its links, where a ticket or pull request is a markdown link and a Tendy's id is its garden.",
+    "A kanban an agent fills, never HTML: Columns side by side, each named with how many it holds and scrolling its own cards. A wide board scrolls sideways inside its card; narrow, the columns stack. A card in it is a Card with a Badge for its kind in the plain tone, since its Column carries its state, a Title, and a Markdown line of its links, where a ticket or pull request is a markdown link and a Tendy's id is its garden.",
   props: z.object({ name: words, children: holdsOnly(Column) }),
   controls: {},
   signed: SIGNED,
@@ -16,8 +16,8 @@ export const Board = part({
       'root = Stack("stack", [standup])',
       'standup = Board("Standup: cycle 33", [landed, review, building, waits])',
       'landed = Column("Landed", [linked, chips])',
-      'linked = Card([Badge("Feature", "good"), Title("A garden is linked anywhere"), Markdown("[BOARD-11](https://example.com/board-11) · [#812](https://example.com/pull/812) · t-reed")])',
-      'chips = Card([Badge("Fix", "good"), Title("Chips wrap a long name"), Markdown("[#815](https://example.com/pull/815) · t-moss")])',
+      'linked = Card([Badge("Feature", "plain"), Title("A garden is linked anywhere"), Markdown("[BOARD-11](https://example.com/board-11) · [#812](https://example.com/pull/812) · t-reed")])',
+      'chips = Card([Badge("Fix", "plain"), Title("Chips wrap a long name"), Markdown("[#815](https://example.com/pull/815) · t-moss")])',
       'review = Column("In review", [kanban])',
       'kanban = Card([Badge("Feature", "plain"), Title("A kanban part agents draw with"), Markdown("[BOARD-14](https://example.com/board-14) · [#821](https://example.com/pull/821) · t-reed")])',
       'building = Column("Building", [zoom, drag, grow])',
@@ -25,7 +25,7 @@ export const Board = part({
       'drag = Card([Badge("Feature", "plain"), Title("Elements are dragged to any place"), Markdown("[BOARD-10](https://example.com/board-10)")])',
       'grow = Card([Badge("Fix", "plain"), Title("A page grows to the room it needs"), Markdown("[BOARD-12](https://example.com/board-12)")])',
       'waits = Column("Waits on you", [classes])',
-      'classes = Card([Badge("Waiting on you", "waits"), Title("Which classes may a page use?"), Markdown("[BOARD-15](https://example.com/board-15) · t-reed")])',
+      'classes = Card([Badge("Feature", "plain"), Title("Which classes may a page use?"), Markdown("[BOARD-15](https://example.com/board-15) · t-reed")])',
     ),
     narrow: true,
   },

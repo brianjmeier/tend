@@ -17,3 +17,9 @@ test("a Column whose every child was refused says so like an empty one, and coun
   const view = drawnFrom('root = Stack("stack", [Column("Doing", [Title(3), Badge("Late", "red")])])')
   expect(within(view.getByRole("region", { name: "Doing 0" })).getByText("Nothing here.")).toBeTruthy()
 })
+
+test("a Column is edged in the line colour and fills nothing of its own, so it reads the same on the page and in a note's card, in both appearances", () => {
+  const view = drawnFrom('root = Stack("stack", [Column("Doing", [])])')
+  const look = view.getByRole("region", { name: "Doing 0" }).className.split(" ")
+  expect([look.includes("border-line"), look.filter((name) => name.startsWith("bg-"))]).toEqual([true, []])
+})

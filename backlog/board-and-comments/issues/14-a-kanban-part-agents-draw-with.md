@@ -26,3 +26,9 @@ Spec: [Board and comments](../spec.md)
 - `board.note` now takes a `Board(...)` in its parts beside Table, Graph and Explain, and `board.page`'s last-resort words name "columns of cards a Board", so the agent that wrote the standup as html is pointed at the part where it decides.
 - The Board's kit sample is a standup ("Standup: cycle 33") written from the tickets of 4 Dec, since the screenshot itself is not in the repo; links point at example.com.
 - Home's own standup is not redrawn here: it lives in the installed app's data, which a build never touches. It is redrawn by Home's Tendy once this is installed.
+
+2026-12-04, review fixes:
+
+- A kind chip is plain wherever it stands; the column carries the state. The sample's "Waiting on you" chip became the card's kind (Feature), and Board's description says the Badge is plain because the Column carries the state.
+- A column's least width (`--container-column`) is 13.75rem, about 220 px, down from 16rem, so four columns fit the 992 px a 1024 px window gives a board. It is the one width both the row of lanes and a canvas's asked width read.
+- A lane fills nothing and is edged in `line`, which stands above 1.2 against paper and card in both themes, so it reads the same on the page and in a note's card. `paper-deep` is left as it is: it is darker than paper in light as well as dark (both about 1.06), so the light theme was not the other way round, and it is a recessed well everywhere else it is used.

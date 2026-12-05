@@ -841,7 +841,7 @@ describe("board.note", () => {
 
   test("draws a Board in the note's card, its columns of cards filled from data, with no html", async () => {
     const { noter, text } = noting()
-    const standup = 'Board("Standup: cycle 33", [Column("Landed", [Card([Badge("Feature", "good"), Title("A garden is linked anywhere"), Markdown("[#812](https://example.com/pull/812) · t-reed")])]), Column("In review", [])])'
+    const standup = 'Board("Standup: cycle 33", [Column("Landed", [Card([Badge("Feature", "plain"), Title("A garden is linked anywhere"), Markdown("[#812](https://example.com/pull/812) · t-reed")])]), Column("In review", [])])'
     const drawn = await noter.call("board.note", { ...PLAN, markdown: "", parts: standup })
     expect([drawn.kind, text().includes(`plan = Card([Title("Order of the projects"), ${standup}])`), problemsIn(text())]).toEqual(["done", true, []] as never)
   })

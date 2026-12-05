@@ -239,8 +239,14 @@ describe("the design system sheet", () => {
     expect(px("figure") > px("page-heading")).toBe(true)
   })
 
-  test("a column's least width is a token in rem wide enough for a card's content", () => {
-    const rem = Number(blockOf("@theme").match(/--container-column:\s*(\d+(?:\.\d+)?)rem;/)?.[1])
-    expect(rem).toBeGreaterThanOrEqual(16)
+  test("a column's least width is a token in rem wide enough for a card's content, and four columns with their gaps fit the 992 pixels a 1024 pixel window gives a board", () => {
+    const pixels = Number(blockOf("@theme").match(/--container-column:\s*(\d+(?:\.\d+)?)rem;/)?.[1]) * 16
+    expect([pixels >= 220, 4 * pixels + 3 * 10 <= 992]).toEqual([true, true])
+  })
+
+  test("a lane's edge stands out from the page and from a note's card in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      ["paper", "card"].forEach((ground) => expect([appearance, ground, contrastRatio(hexIn(selector, "line"), hexIn(selector, ground)) > 1.2]).toEqual([appearance, ground, true])),
+    )
   })
 })
