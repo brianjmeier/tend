@@ -330,6 +330,13 @@ describe("the Archive tab", () => {
   const CLOVER = TendyId.spelled("t-clover")
   const archived = (): Script => ({ ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) })
 
+  test("the sidebar's Archive press opens the Archive tab and then reads as where you are", async () => {
+    mounted({ script: archived() })
+    const foot = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-side-foot]")!)
+    await act(async () => fireEvent.click(within(foot).getByRole("button", { name: "Archive" })))
+    expect([selected(), within(foot).getByRole("button", { name: "Archive" }).getAttribute("aria-current")]).toEqual(["Archive", "page"])
+  })
+
   test("a tab whose Tendy left the data offers the archive, whose press opens the Archive tab with the rows tendies.archived answers, read again on each new data frame", async () => {
     const { client } = mounted({ stream: [fixture()], script: archived() })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
@@ -497,16 +504,6 @@ describe("the palette", () => {
     await entered()
     expect(palette()).toBeNull()
     expect(body().getByRole("dialog", { name: "Start a Tendy in Moss" })).toBeDefined()
-  })
-
-  test("the sidebar's Archive press opens the Archive tab with the rows tendies.archived answers, and stands as the page in view", async () => {
-    mounted({ script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) } })
-    const foot = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-side-foot]")!)
-    await act(async () => fireEvent.click(within(foot).getByRole("button", { name: "Archive" })))
-    expect(selected()).toBe("Archive")
-    const archive = await body().findByRole("tabpanel", { name: "Archive" })
-    await waitFor(() => expect(archive.querySelectorAll("[data-archive-row]").length).toBe(4))
-    expect(within(foot).getByRole("button", { name: "Archive" }).getAttribute("aria-current")).toBe("page")
   })
 
   test("Archive opens the Archive tab", async () => {
