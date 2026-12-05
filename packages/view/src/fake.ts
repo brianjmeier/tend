@@ -275,7 +275,7 @@ const answeredAsks = (): readonly AnsweredAsk[] => [
       "2026-11-11T09:20:00Z",
     ),
     at: "2026-11-11T09:40:00Z",
-    replies: [{ kind: "picked", labels: ["Half to even"] }],
+    replies: [{ kind: "picked", labels: ["Half to even"], words: "" }],
     closed: "answered",
   },
 ]

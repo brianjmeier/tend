@@ -133,13 +133,13 @@ const ran = async (root: string): Promise<Seen> => {
     started.push(second)
     const kept = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const before = (await agentWords(second, builder)).length
-    const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     const heard = await nextWords(second, builder, before)
     const left = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     await turn(second, builder, 'ask through Tend "Anything to add before the shelf ships?"')
     const open = (await second.rpc("asks.list", {})).body as readonly Ask[]
-    await second.rpc("asks.answer", { ask: open[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "chosen", label: "Yes", words: WORDS_ON_THE_CARD }] })
+    await second.rpc("asks.answer", { ask: open[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: WORDS_ON_THE_CARD }] })
     const answers = await second.waits.until("the person's words on the card in the Builder's transcript", () => personRows(second, builder), (rows) => rows.some((row) => wordsUnder(row).includes(WORDS_ON_THE_CARD)))
     await stopped(second)
     return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations, answers }

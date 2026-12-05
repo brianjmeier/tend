@@ -46,7 +46,7 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.takeRole": { kind: "read", answer: { kind: "done", done: { role: "on devbox" } } },
   "settings.write": { kind: "read", answer: { kind: "done", done: { written: "on devbox" } } },
   "tendies.settings": { kind: "read", answer: [] },
-  "asks.answer": { kind: "read", answer: { ask: "ask-far", by: "person", at: new Date(FAKE_START).toISOString(), replies: [{ kind: "picked", labels: ["on devbox"] }], undoUntil: new Date(FAKE_START).toISOString() } },
+  "asks.answer": { kind: "read", answer: { ask: "ask-far", by: "person", at: new Date(FAKE_START).toISOString(), replies: [{ kind: "picked", labels: ["on devbox"], words: "" }], undoUntil: new Date(FAKE_START).toISOString() } },
   "comments.reply": { kind: "read", answer: { kind: "done", done: { replied: "on devbox" } } },
   "boards.lock": { kind: "read", answer: { kind: "changed" } },
   "boards.page": { kind: "read", answer: { revision: 1, body: { kind: "markdown", markdown: "on devbox" } } },
@@ -264,7 +264,7 @@ describe("a write that crosses to another machine answers once this machine has 
 describe("a procedure about a kept ask or thread runs on the daemon that keeps it", () => {
   test("one this daemon keeps runs here, in the caller's hand, and nothing is sent", async () => {
     const b = await bench({ reachable: true })
-    await b.run("asks.answer", { ask: "ask-here", replies: [{ kind: "picked", labels: ["yes"] }] })
+    await b.run("asks.answer", { ask: "ask-here", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
     await b.run("comments.reply", { thread: "th-here", body: "The 20th." }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
     expect([b.here, b.away]).toEqual([[{ name: "asks.answer", as: APP }, { name: "comments.reply", as: { kind: "tendy", tendy: ASKER } }], []])
@@ -272,20 +272,20 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
 
   test("one a peer last listed goes to that peer unchanged, in the caller's hand, and its answer is the caller's", async () => {
     const b = await bench({ reachable: true })
-    const answered = await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"] }] })
+    const answered = await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
     const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
     expect([answered, replied]).toEqual([AWAY_ANSWERS["asks.answer"]!, AWAY_ANSWERS["comments.reply"]!])
     expect(b.here).toEqual([])
     expect(b.away).toEqual([
-      { name: "asks.answer", by: { kind: "person" }, input: { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"] }] } },
+      { name: "asks.answer", by: { kind: "person" }, input: { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] } },
       { name: "comments.reply", by: { kind: "tendy", tendy: ASKER }, input: { thread: "th-far", body: "The 20th." } },
     ])
   })
 
   test("one nobody keeps runs here, where the handler refuses it in its own words", async () => {
     const b = await bench({ reachable: true })
-    await b.run("asks.answer", { ask: "ask-nowhere", replies: [{ kind: "picked", labels: ["yes"] }] })
+    await b.run("asks.answer", { ask: "ask-nowhere", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
     await b.run("comments.reply", { thread: "th-nowhere", body: "The 20th." })
     b.life.abort()
     expect([b.here.map((one) => one.name), b.away]).toEqual([["asks.answer", "comments.reply"], []])
@@ -293,7 +293,7 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
 
   test("with the link to the peer that keeps it down, it is refused in the machine's words naming the peer and the procedure, and nothing runs here", async () => {
     const b = await bench({ reachable: false })
-    const answered = await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"] }] })
+    const answered = await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
     const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." })
     b.life.abort()
     const refusedRead = { kind: "refused", error: "machine", why: expect.stringContaining("devbox") }
@@ -429,7 +429,7 @@ describe("what is never sent", () => {
     await b.run("tendies.list", {})
     await b.run("machines.press", { machine: "devbox", verb: "reconnect" })
     await b.run("tools.call", { call: "crew.mail", input: { to: FAR } }, { kind: "tendy", tendy: FAR })
-    await b.run("asks.answer", { ask: "ask-1", replies: [{ kind: "picked", labels: ["yes"] }] })
+    await b.run("asks.answer", { ask: "ask-1", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
     b.life.abort()
     expect([b.here.map((one) => one.name), b.away]).toEqual([["tendies.list", "machines.press", "tools.call", "asks.answer"], []])
   })
@@ -578,7 +578,7 @@ describe("what a daemon answers a peer", () => {
         await b.run("tendies.list", {}),
         await b.run("machines.press", { machine: "devbox", verb: "reconnect" }),
         await b.run("tools.call", { call: "crew.mail", input: null }),
-        await b.run("asks.answer", { ask: "ask-1", replies: [{ kind: "picked", labels: ["yes"] }] }),
+        await b.run("asks.answer", { ask: "ask-1", replies: [{ kind: "picked", labels: ["yes"], words: "" }] }),
       ].map(whyOf)
       expect([hosted, b.ran]).toEqual([{ kind: "read", answer: HERE_ANSWERS["tendies.state"] }, ["tendies.state"]])
       expect(refusals).toEqual([
@@ -651,11 +651,11 @@ describe("what a daemon answers a peer", () => {
   for (const machine of [home, devbox]) {
     test(`on ${machine}: a kept ask or thread is answered to a peer only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
       const b = peerBench(machine)
-      const answered = await b.run("asks.answer", { ask: "ask-near", replies: [{ kind: "picked", labels: ["yes"] }] })
+      const answered = await b.run("asks.answer", { ask: "ask-near", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
       const replied = await b.run("comments.reply", { thread: "th-near", body: "The 20th." })
-      const ofRoot = [await b.run("asks.answer", { ask: "ask-root", replies: [{ kind: "picked", labels: ["yes"] }] }), await b.run("comments.reply", { thread: "th-root", body: "The 20th." })].map((one) => one.kind)
+      const ofRoot = [await b.run("asks.answer", { ask: "ask-root", replies: [{ kind: "picked", labels: ["yes"], words: "" }] }), await b.run("comments.reply", { thread: "th-root", body: "The 20th." })].map((one) => one.kind)
       const refusals = [
-        await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"] }] }),
+        await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] }),
         await b.run("comments.reply", { thread: "th-far", body: "The 20th." }),
         await b.run("comments.reply", { thread: "th-nowhere", body: "The 20th." }),
       ].map(whyOf)

@@ -81,8 +81,8 @@ test("a worker's template draws each of its own questions as a kit Decision, and
   fireEvent.click(opened("Let the tool run?").getByRole("button", { name: /^Clear without answering/ }))
   fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
   expect(seen.acts).toEqual([
-    answering("ask-one", [{ kind: "picked", labels: ["Per plan"] }]),
-    answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }]),
+    answering("ask-one", [{ kind: "picked", labels: ["Per plan"], words: "" }]),
+    answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" }]),
     answering("ask-own", [{ kind: "words", words: "Per plan, doubled" }]),
     answering("ask-free", [{ kind: "words", words: "Ten" }]),
     answering("ask-secret", [{ kind: "words", words: "sk-1" }]),

@@ -413,7 +413,7 @@ describe("a comment on an ask outlives the ask", () => {
   const LINDEN = TendyId.spelled("t-tidal-wren")
   const ASK = fixture().asks[0]!
   const QUESTION = ASK.questions[0]!.question
-  const answeredData = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id), answered: [...data.answered, { ask: ASK, at: "2026-11-11T11:31:00.000Z", replies: [{ kind: "picked", labels: ["Per plan"] }], closed: "answered" }] })
+  const answeredData = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id), answered: [...data.answered, { ask: ASK, at: "2026-11-11T11:31:00.000Z", replies: [{ kind: "picked", labels: ["Per plan"], words: "" }], closed: "answered" }] })
   const withdrawn = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id) })
   const board = (): HTMLElement => document.querySelector<HTMLElement>("[data-conversation]")!
   const askCard = (): HTMLElement => board().querySelector<HTMLElement>(`[data-ask="${ASK.id}"]`)!.closest<HTMLElement>("[data-card]")!

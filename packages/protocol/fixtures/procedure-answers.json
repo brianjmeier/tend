@@ -1079,7 +1079,8 @@
         "kind": "picked",
         "labels": [
           "Linear"
-        ]
+        ],
+        "words": ""
       }
     ],
     "undoUntil": "2026-10-28T10:20:30Z"

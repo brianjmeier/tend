@@ -71,7 +71,7 @@ const SPLIT_ASK: AskView = {
   wentAheadOn: null,
 }
 
-const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, version: 1, replies: labels.map((label) => ({ kind: "picked", labels: [label] })) })
+const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, version: 1, replies: labels.map((label) => ({ kind: "picked", labels: [label], words: "" })) })
 
 const labelOf = (each: Acted): string => (each.kind === "answer" && each.replies[0]?.kind === "picked" ? each.replies[0].labels.join(", ") : each.kind)
 

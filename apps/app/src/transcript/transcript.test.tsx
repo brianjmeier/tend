@@ -106,7 +106,7 @@ describe("the person's own words", () => {
   test("an option they picked on an ask is drawn under its question as their pick, and offers no going back to it", () => {
     const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
     const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "Yes, start all five", id: null, files: [], how }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={() => {}} />)
-    expect(view.container.textContent).toBe("Start these five project gardens, with these words?You picked: Yes, start all five")
+    expect([view.container.textContent, view.container.querySelector('[data-turn="answered"] svg')?.getAttribute("data-glyph")]).toEqual(["You answeredStart these five project gardens, with these words?Yes, start all five", "comment"])
     expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
   })
 
@@ -118,7 +118,7 @@ describe("the person's own words", () => {
     const cards = view.container.querySelectorAll("[data-answer]")
     expect([cards.length, [...cards[0]!.querySelectorAll("li")].map((one) => one.textContent), view.container.textContent?.includes("[tend answer]")]).toEqual([
       1,
-      ["Which wood?You picked: Oakthe pale one", "How many shelves?You picked: Two", "Who fits it?You picked: Mossafter lunch"],
+      ["Which wood?Oakthe pale one", "How many shelves?Two", "Who fits it?Mossafter lunch"],
       false,
     ])
   })
@@ -131,7 +131,7 @@ describe("the person's own words", () => {
     const times = (text: string): number => text.split(question).length - 1
     const under = drawn(page([asked, pick]), [])
     expect(times(under.container.textContent ?? "")).toBe(1)
-    expect(under.container.textContent).toContain("You picked: Yes, start all five")
+    expect(under.container.textContent).toContain("You answeredYes, start all five")
     cleanup()
     const far = drawn(page([asked, { kind: "agent", words: "Starting them now.", ended: { kind: "whole" } }, pick]), [])
     expect(times(far.container.textContent ?? "")).toBe(2)

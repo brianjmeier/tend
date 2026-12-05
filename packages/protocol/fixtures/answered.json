@@ -8,7 +8,8 @@
         "kind": "picked",
         "labels": [
           "Linear"
-        ]
+        ],
+        "words": ""
       }
     ],
     "undoUntil": "2026-10-28T10:20:30Z"
@@ -22,7 +23,8 @@
         "kind": "picked",
         "labels": [
           "Record it"
-        ]
+        ],
+        "words": ""
       }
     ],
     "undoUntil": "2026-10-28T11:00:30Z"
@@ -37,7 +39,8 @@
         "labels": [
           "Unit",
           "Browser"
-        ]
+        ],
+        "words": ""
       },
       {
         "kind": "withheld"

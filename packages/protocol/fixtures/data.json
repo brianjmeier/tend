@@ -1261,7 +1261,8 @@
             "kind": "picked",
             "labels": [
               "Per endpoint"
-            ]
+            ],
+            "words": ""
           }
         ],
         "closed": "answered"

@@ -193,7 +193,7 @@ describe("a program's question in the conversation", () => {
         fireEvent.keyDown(card, { key })
       })
     }
-    expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] }])
+    expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, version: 1, replies: [{ kind: "picked", labels: ["No"], words: "" }] }])
     show(fixture())
     expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()
   })

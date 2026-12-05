@@ -696,7 +696,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   const naming: Readonly<Record<keyof typeof NOTHING_KEPT, (tendy: string) => readonly unknown[]>> = {
     asks: (tendy) => [askOf(`ask-${tendy}`, tendy)],
-    answered: (tendy) => [{ ask: askOf(`ask-${tendy}`, tendy), at: AT, replies: [{ kind: "picked", labels: ["Yes"] }], closed: "answered" }],
+    answered: (tendy) => [{ ask: askOf(`ask-${tendy}`, tendy), at: AT, replies: [{ kind: "picked", labels: ["Yes"], words: "" }], closed: "answered" }],
     drawn: (tendy) => [drawnOf(tendy)],
     pages: (tendy) => [pageOf(tendy)],
     threads: (tendy) => [threadOf(`th-${tendy}`, tendy)],

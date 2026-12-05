@@ -45,7 +45,7 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
   expect(view.getByText("Holds up: the rate limiter and the plans page.")).toBeTruthy()
   expect(view.getByText("Changed 10m ago: a cap per user was measured too costly, so a cap per plan replaces it.")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
-  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
 })
 
 test("every option of a Tendy's question has its own words field, and a pick sends the words written under that option", () => {
@@ -55,7 +55,7 @@ test("every option of a Tendy's question has its own words field, and a pick sen
   expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "and the free plan gets half" } })
   fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
-  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "chosen", label: "Per plan", words: "and the free plan gets half" }] }])
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "and the free plan gets half" }] }])
 })
 
 test("on a card of several questions, words written under an option pick it, and Enter in the field sends the whole card", () => {
@@ -66,7 +66,17 @@ test("on a card of several questions, words written under an option pick it, and
   fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Moss" }), { target: { value: "after lunch" } })
   fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Moss" }), { key: "Enter" })
-  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "chosen", label: "Per endpoint", words: "" }, { kind: "chosen", label: "Moss", words: "after lunch" }] }])
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }, { kind: "picked", labels: ["Moss"], words: "after lunch" }] }])
+})
+
+test("the words field takes lines: Shift+Enter writes a new line and sends nothing, and the field rests at one row", () => {
+  const acts: Act[] = []
+  const two: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
+  const view = render(<AskCard ask={two} onAct={(act) => void acts.push(act)} opens={false} />)
+  const field = view.getByRole("textbox", { name: "Your words on Per plan" })
+  fireEvent.change(field, { target: { value: "half for free\nand double for teams" } })
+  fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
+  expect([field.tagName, field.getAttribute("rows"), (field as HTMLTextAreaElement).value, acts]).toEqual(["TEXTAREA", "1", "half for free\nand double for teams", []])
 })
 
 test("a program's question on a card says nothing of what it holds up or of a change", () => {

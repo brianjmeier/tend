@@ -140,7 +140,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.key === "Enter" && tagOf(event.target) !== "BUTTON") {
+    if (event.key === "Enter" && tagOf(event.target) !== "BUTTON" && tagOf(event.target) !== "TEXTAREA") {
       const here = cursor === null ? undefined : spots.find((spot) => spot.question === cursor.question && spot.option === cursor.option)
       event.preventDefault()
       if (ask.sendsOnPick && here !== undefined) return pick(here.question, here.label)

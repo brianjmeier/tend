@@ -126,7 +126,7 @@ const ran = async (root: string): Promise<Seen> => {
     await nextWords(one, builder, 0)
 
     const first = await asking(one, builder, "ask the person whether to go on")
-    const answered = await one.rpc("asks.answer", { ask: first.ask?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const answered = await one.rpc("asks.answer", { ask: first.ask?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     const heard = await nextWords(one, builder, first.before)
     const after = await stateOf(one, builder)
 
@@ -140,7 +140,7 @@ const ran = async (root: string): Promise<Seen> => {
     const two = await daemonOn(under, program)
     started.push(two)
     const kept = await programAsks(two)
-    const late = await two.rpc("asks.answer", { ask: third.ask?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const late = await two.rpc("asks.answer", { ask: third.ask?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     await stopped(two)
     return { builder, first, answered, heard, after, second, dismissed, declined, third, firstExit, kept, late }
   } finally {

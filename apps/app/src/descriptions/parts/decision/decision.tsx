@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent } from "react"
 
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
-import { NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../../../packages/view/src/asks"
+import { answeredWords, NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answering"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
@@ -30,14 +30,6 @@ const askedOf = (live: Live, id: string): Asked | null => {
   const ask = live.data.asks.find((one) => one.id === id)
   return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field) }
 }
-
-const replyWords = (reply: AskReply, question: AskQuestionView): string => {
-  if (reply.kind === "picked") return reply.labels.join(", ")
-  if (reply.kind === "chosen") return reply.words.trim() === "" ? reply.label : `${reply.label}, “${reply.words.trim()}”`
-  return question.ownWords === "masked" ? "your own words, kept hidden" : reply.words
-}
-
-const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(reply, view.questions[at]!)).join("; ")
 
 type ChoicesProps = {
   readonly at: number
@@ -75,7 +67,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords, o
                   aria-busy={sending || undefined}
                   aria-keyshortcuts={option.key}
                   disabled={held || (view.sendsOnPick && pressed !== null)}
-                  className={cx("flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
+                  className={cx("flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
                   onClick={() => onPick(option.label)}
                 >
                   <span className="flex items-center gap-2 text-ui font-semibold text-ink">

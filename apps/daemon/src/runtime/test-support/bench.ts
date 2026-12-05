@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, chosenReply, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -603,8 +603,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     },
     answer: async (ask, label) => {
       const open = up.asks.open().find((one) => one.id === ask)
-      const reply = open?.questions[0]?.ownWords === "each option" ? chosenReply(label, "") : pickedReply(label)
-      const read = await up.asks.answer({ ask, version: open?.version ?? 0, replies: [reply] })
+      const read = await up.asks.answer({ ask, version: open?.version ?? 0, replies: [pickedReply(label, "")] })
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => up.looking.published().find((one) => one.name === name)?.value ?? null,

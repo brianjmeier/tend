@@ -134,7 +134,7 @@ describe("clearing a question without answering it", () => {
 
   test("one the person cleared is listed with the answered ones, saying how it closed, and one he answered says what he answered", () => {
     const at = new Date(FIXTURE_NOW - 120_000).toISOString()
-    const closing = (closed: "answered" | "cleared" | "wrote" | "ran", ask: Ask) => ({ ask, at, replies: closed === "answered" ? [{ kind: "picked" as const, labels: ["Per plan"] }] : [], closed })
+    const closing = (closed: "answered" | "cleared" | "wrote" | "ran", ask: Ask) => ({ ask, at, replies: closed === "answered" ? [{ kind: "picked" as const, labels: ["Per plan"], words: "" }] : [], closed })
     const shown: Data = { ...data, answered: [closing("answered", OWN), closing("cleared", GROUP), closing("wrote", WORDS), closing("ran", NOTHING)] }
     expect(answeredBy(shown, [WREN], FIXTURE_NOW)).toMatchObject([
       { said: "You answered: Per plan", at: "answered 2m ago" },
@@ -154,7 +154,7 @@ describe("what the person chose becomes one reply per question", () => {
     expect(picked).toEqual({ picked: ["Lint"], words: "", underOptions: {} })
     expect(repliesOf(view!, [picked, NOTHING_CHOSEN])).toBeNull()
     expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret", underOptions: {} }])).toEqual([
-      { kind: "picked", labels: ["Lint", "Browser"] },
+      { kind: "picked", labels: ["Lint", "Browser"], words: "" },
       { kind: "words", words: "s3cret" },
     ])
     const single = { ...checks!, several: false }

@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from "react"
 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
+import { replyWords } from "../../../../packages/view/src/asks"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, standInName } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
@@ -14,7 +15,7 @@ import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type AskReply, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
+import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { IN_THE_BOX } from "./box"
@@ -52,12 +53,6 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
       </div>
     </section>
   )
-}
-
-const replyWords = (reply: AskReply): string => {
-  if (reply.kind === "picked") return reply.labels.join(", ")
-  if (reply.kind === "chosen") return reply.words === "" ? reply.label : `${reply.label}, "${reply.words}"`
-  return reply.words
 }
 
 const actWords = (act: Act): string => {

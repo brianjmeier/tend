@@ -157,9 +157,9 @@ export const wordsUnder = (chosen: Chosen, label: string): string => chosen.unde
 
 const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
   const [label] = chosen.picked
-  if (question.ownWords === "each option") return label === undefined ? null : { kind: "chosen", label, words: wordsUnder(chosen, label) }
+  if (question.ownWords === "each option") return label === undefined ? null : { kind: "picked", labels: [label], words: wordsUnder(chosen, label) }
   if (question.ownWords !== "none" && chosen.words.trim() !== "") return { kind: "words", words: chosen.words }
-  if (chosen.picked.length > 0) return { kind: "picked", labels: chosen.picked }
+  if (chosen.picked.length > 0) return { kind: "picked", labels: chosen.picked, words: "" }
   return null
 }
 
@@ -197,29 +197,36 @@ export type AnsweredView = { readonly key: string; readonly who: AskWho; readonl
 const CLEARED: Readonly<Record<Exclude<AskClosed, "answered">, string>> = { cleared: "Cleared by you", wrote: "Cleared when you wrote again", ran: "Cleared: Safety let the same call through" }
 
 const saidOf = (answered: AnsweredAsk): string =>
-  answered.closed === "answered" ? `You answered: ${answered.replies.map(keptWords).filter((words) => words !== "").join("; ")}` : CLEARED[answered.closed]
+  answered.closed === "answered" ? `You answered: ${answered.replies.map(replyWords).filter((words) => words !== "").join("; ")}` : CLEARED[answered.closed]
 
 const atOf = (answered: AnsweredAsk, now: number): string => (answered.closed === "answered" ? `answered ${whenWords(answered.at, now)}` : whenWords(answered.at, now))
 
-const keptWords = (reply: KeptReply): string => {
-  if (reply.kind === "picked") return reply.labels.join(", ")
-  if (reply.kind === "chosen") return reply.words.trim() === "" ? reply.label : `${reply.label}, “${reply.words.trim()}”`
-  return reply.kind === "words" ? reply.words : HIDDEN_WORDS
+const ownWordsOf = (reply: KeptReply): string | null => {
+  if (reply.kind === "withheld") return HIDDEN_WORDS
+  const words = reply.words.trim()
+  return words === "" ? null : words
 }
 
-const pickedIn = (reply: KeptReply | undefined, label: string): boolean => (reply?.kind === "picked" && reply.labels.includes(label)) || (reply?.kind === "chosen" && reply.label === label)
-
-const replyWords = (reply: KeptReply | undefined): string | null => {
-  if (reply === undefined || reply.kind === "picked") return null
-  if (reply.kind === "chosen") return reply.words.trim() === "" ? null : reply.words.trim()
-  return keptWords(reply)
+export const replyWords = (reply: KeptReply): string => {
+  const words = ownWordsOf(reply)
+  if (reply.kind !== "picked") return words ?? ""
+  const labels = reply.labels.join(", ")
+  return words === null ? labels : `${labels}, “${words}”`
 }
+
+const keptAs = (question: AskQuestionView, reply: AskReply): KeptReply => (question.ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
+
+export const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(keptAs(view.questions[at]!, reply))).join("; ")
+
+const pickedIn = (reply: KeptReply | undefined, label: string): boolean => reply?.kind === "picked" && reply.labels.includes(label)
+
+const answeredReply = (reply: KeptReply | undefined): string | null => (reply === undefined ? null : ownWordsOf(reply))
 
 const answeredQuestionOf = (ask: Ask, question: Question, index: number, reply: KeptReply | undefined): AnsweredQuestionView => ({
   key: `${ask.id}-${index}`,
   words: question.question,
   options: question.options.map((option, at) => ({ key: letterOf(at), label: option.label, consequence: option.consequence, picked: pickedIn(reply, option.label) })),
-  reply: replyWords(reply),
+  reply: answeredReply(reply),
 })
 
 const answeredViewOf = (data: Data, tendy: Tendy, answered: AnsweredAsk, now: number): AnsweredView => ({

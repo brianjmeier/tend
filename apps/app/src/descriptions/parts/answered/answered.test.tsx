@@ -41,7 +41,7 @@ const answered = (ask: Ask, at: string, replies: readonly KeptReply[]): Answered
 const THREE: readonly AnsweredAsk[] = [
   answered(asked("ask-key", "The rate limiter's key?", { options: [], ownWords: "masked" }), "2026-11-11T11:25:00Z", [{ kind: "withheld" }]),
   answered(asked("ask-words", "How many a minute?", { options: [], ownWords: "shown" }), "2026-11-11T11:10:00Z", [{ kind: "words", words: "Ten, and twenty at night" }]),
-  answered(asked("ask-cap", "One cap?", {}), "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"] }]),
+  answered(asked("ask-cap", "One cap?", {}), "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"], words: "" }]),
 ]
 
 const withAnswered = (data: Data, answers: readonly AnsweredAsk[]): Data => ({ ...data, answered: answers })
@@ -119,7 +119,7 @@ test("a garden with nothing answered draws nothing", () => {
 
 test("opened, why it was asked keeps its lines and indents", () => {
   const context = "Fern made a call, and Safety refused it: it is held.\n  set in\n│ item: jam"
-  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), [answered({ ...asked("ask-cap", "One cap?", {}), context }, "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"] }])]), WREN)
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), [answered({ ...asked("ask-cap", "One cap?", {}), context }, "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"], words: "" }])]), WREN)
   const line = view.container.querySelector<HTMLElement>('[data-answered-line="One cap?"]')!
   fireEvent.click(within(line).getByRole("button", { name: /^Show the question/ }))
   const why = within(line).getByText((_, element) => element?.tagName === "P" && element.textContent === context)

@@ -105,27 +105,33 @@ export function PersonWords({ words, caption, carried, edit }: { readonly words:
   )
 }
 
-export const YOU_PICKED = "You picked"
+const YOU_ANSWERED = "You answered"
 
 type Shown = { readonly question: string | null; readonly line: string; readonly words: string }
 
 function AnswerCard({ picks }: { readonly picks: readonly Shown[] }) {
   return (
-    <UserTurn caption={NO_CAPTION} edit={null}>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0" data-answer="">
-        {picks.map((pick, at) => (
-          <li key={at} className="flex min-w-0 flex-col">
-            {pick.question === null ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{pick.question}</span>}
-            <span className="whitespace-pre-wrap">{`${YOU_PICKED}: ${pick.line}`}</span>
-            {pick.words.trim() === "" ? null : (
-              <span className="whitespace-pre-wrap text-ink" data-answer-words="">
-                <ProseLinks text={pick.words.trim()} />
-              </span>
-            )}
-          </li>
-        ))}
-      </ol>
-    </UserTurn>
+    <div className={DREW_ROW} data-turn="answered">
+      <span className="mt-[2px]">
+        <Icon name="comment" size={14} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <span>{YOU_ANSWERED}</span>
+        <ol className="m-0 flex list-none flex-col gap-2 p-0" data-answer="">
+          {picks.map((pick, at) => (
+            <li key={at} className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
+              {pick.question === null ? null : <span>{pick.question}</span>}
+              <span className="text-prose font-medium text-ink">{pick.line}</span>
+              {pick.words.trim() === "" ? null : (
+                <span className="whitespace-pre-wrap pl-3 text-prose text-ink" data-answer-words="">
+                  <ProseLinks text={pick.words.trim()} />
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
   )
 }
 

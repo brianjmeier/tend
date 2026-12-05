@@ -17,7 +17,7 @@ import { Timed } from "../../../../test-support/descriptions/seen"
 afterEach(cleanup)
 
 const CAP = AskId.spelled("ask-cap")
-const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "chosen", label, words: "" }] })
+const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label], words: "" }] })
 const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
 const DECIDES = 'root = Stack("stack", [Decision("ask-cap")])'
 
@@ -62,7 +62,7 @@ test("Enter answers only once something is picked, and sends what was picked", (
   expect(seen.acts).toEqual([])
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   fireEvent.keyDown(view.getByRole("textbox"), { key: "Enter" })
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
 })
 
 test("Enter on a press inside a Decision is left to the press: Clear clears and sends no answer, and a checkbox toggles", () => {
@@ -211,7 +211,7 @@ test("several choices are ticked one by one and go together on Answer", () => {
   fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }))
   expect(seen.acts).toEqual([])
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" }] }])
 })
 
 test("a choice that also takes own words sends the words when some are written", () => {
@@ -227,7 +227,7 @@ test("a Tendy's question has a words field under every option, and the pick send
   expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
   typed(view.getByRole("textbox", { name: "Your words on Per plan" }), "double for the free tier")
   fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Per plan" }), { key: "Enter" })
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "chosen", label: "Per plan", words: "double for the free tier" }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "double for the free tier" }] }])
 })
 
 test("free text is written and sent, with no option to pick", () => {

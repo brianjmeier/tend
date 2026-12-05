@@ -981,7 +981,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
     })
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "chosen", label: "Per plan", words: "" }] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
     act(() => client.show({ ...fixture(), asks: fixture().asks.filter((each) => each.id !== ask.id) }))
     expect(askIn(ask.id)).toBeNull()
@@ -1024,7 +1024,7 @@ describe("the garden shell on the daemon's data", () => {
     })
     await waitFor(() => expect(strip()!.textContent).toContain("That ask was already answered."))
     expect((within(card).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "chosen", label: "Per endpoint", words: "" }] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
   test("Needs you in the garden of the Tendy a call is about lists each call that waits and each refused when it landed, and Drop sends waiting.drop with its id", async () => {
@@ -1077,7 +1077,7 @@ describe("the garden shell on the daemon's data", () => {
     act(() => client.show(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })))
     expect(within(card()).queryByRole("status")).toBeNull()
     expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "chosen", label: "Per endpoint", words: "" }] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
   test("a change from a row's menu that waits informs in the strip with what waits and for which link; a refusal stays an error", async () => {
@@ -4109,7 +4109,7 @@ describe("an ask Safety's refusal raised", () => {
       fireEvent.click(within(card()).getByRole("button", { name: "A · Allow once" }))
       await frame()
     })
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: "ask-refused", version: 1, replies: [{ kind: "picked", labels: ["Allow once"] }] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: "ask-refused", version: 1, replies: [{ kind: "picked", labels: ["Allow once"], words: "" }] }])
   })
 
   test("an Always allow the daemon refuses shows its words and leaves the ask to answer again", async () => {
@@ -4350,7 +4350,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
       await frame()
     })
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: asked.id, version: asked.version, replies: [{ kind: "chosen", label: "Per plan", words: "" }] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: asked.id, version: asked.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
   })
 
   test("at a wide width what waits on the person comes first in the board column, and the open bubble is not part of that column", async () => {

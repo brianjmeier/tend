@@ -103,17 +103,15 @@ export type Revision = Omit<Raising, "field"> & { readonly change: string }
 
 export type AnsweredBy = "person" | "tendy"
 
-export type AskReply = { readonly kind: "picked"; readonly labels: readonly string[] } | { readonly kind: "words"; readonly words: string } | { readonly kind: "chosen"; readonly label: string; readonly words: string }
+export type AskReply = { readonly kind: "picked"; readonly labels: readonly string[]; readonly words: string } | { readonly kind: "words"; readonly words: string }
 
-export const askReply = union<AskReply>({ picked: { labels: list(text) }, words: { words: text }, chosen: { label: text, words: text } })
+export const askReply = union<AskReply>({ picked: { labels: list(text), words: text }, words: { words: text } })
 
 export type KeptReply = AskReply | { readonly kind: "withheld" }
 
-export const keptReply = union<KeptReply>({ picked: { labels: list(text) }, words: { words: text }, chosen: { label: text, words: text }, withheld: {} })
+export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, words: { words: text }, withheld: {} })
 
-export const pickedReply = (label: string): AskReply => ({ kind: "picked", labels: [label] })
-
-export const chosenReply = (label: string, words: string): AskReply => ({ kind: "chosen", label, words })
+export const pickedReply = (label: string, words: string): AskReply => ({ kind: "picked", labels: [label], words })
 
 export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly at: At; readonly replies: readonly KeptReply[]; readonly undoUntil: At }
 

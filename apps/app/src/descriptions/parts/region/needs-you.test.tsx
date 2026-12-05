@@ -55,7 +55,7 @@ describe("Region of a garden's Needs you", () => {
   test("a lettered option pressed sends one answer with its ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("button", { name: "B · Per plan" })))
-    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "chosen", label: "Per plan", words: "" }] }])
+    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
   })
 
   test("an option's letter typed while the card has focus sends one answer with that ask and label", async () => {
@@ -65,7 +65,7 @@ describe("Region of a garden's Needs you", () => {
       fireEvent.keyDown(card(view.container, CAP), { key: "a" })
       fireEvent.keyDown(card(view.container, CAP), { key: "z" })
     })
-    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "chosen", label: "Per endpoint", words: "" }] }])
+    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
   test("who asks, pressed, opens the asker", async () => {
@@ -95,7 +95,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
   test("answered, it sends one answer as an ask that blocks does", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("button", { name: "B · Refuse" })))
-    expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, version: 1, replies: [{ kind: "chosen", label: "Refuse", words: "" }] }])
+    expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, version: 1, replies: [{ kind: "picked", labels: ["Refuse"], words: "" }] }])
   })
 
   test("its heading is said once, in words: what waits on you, then what went ahead, and the assumption's section is named by its own line", () => {
