@@ -405,6 +405,7 @@ What a Tendy may do, and the secrets it may hold. Safety and Databases gaps. Wha
 | [SAFE-09 — A write the gate refuses is not done through the shell](safety-databases/issues/09-a-write-the-gate-refuses-is-not-done-through-the-shell.md) | bug | needs-triage |
 | [SAFE-10 — Safety's credential rule judges what a command touches, not how it is written](safety-databases/issues/10-safetys-credential-rule-judges-what-a-command-touches-not-how-it-is-written.md) | improvement | needs-triage |
 | [SAFE-11 — A credentials module like the one before Gardens](safety-databases/issues/11-a-credentials-module-like-the-one-before-gardens.md) | feature | needs-triage |
+| [SAFE-14 — A checkout runs nothing of its own when a Tendy starts in it](safety-databases/issues/14-a-checkout-runs-nothing-of-its-own-at-launch.md) | bug | needs-triage |
 
 **Then**
 
