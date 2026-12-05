@@ -26,7 +26,7 @@ export const tendyRefsOf = (tendies: readonly TendyRef[], open: (tendy: TendyId)
   return { pattern, find: (word) => byWord.get(word) ?? null, open }
 }
 
-export function TendyChip({ tendy, refs }: { readonly tendy: TendyRef; readonly refs: TendyRefs }) {
+export function TendyChip({ tendy, open }: { readonly tendy: TendyRef; readonly open: (tendy: TendyId) => void }) {
   return (
     <button
       type="button"
@@ -35,7 +35,7 @@ export function TendyChip({ tendy, refs }: { readonly tendy: TendyRef; readonly 
       className="inline-flex max-w-[240px] cursor-pointer items-center gap-[4px] rounded-chip border-0 bg-accent-wash py-px pl-[5px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-accent-text hover:underline"
       onClick={(event) => {
         event.stopPropagation()
-        refs.open(tendy.id)
+        open(tendy.id)
       }}
     >
       <Icon name="users" size={11} />
@@ -56,11 +56,11 @@ export const withTendyChips = (text: string, keyPrefix: string, refs: TendyRefs)
       const key = `${keyPrefix}-t${match.index}`
       nodes.push(
         head === "" && tail === "" ? (
-          <TendyChip key={key} tendy={tendy} refs={refs} />
+          <TendyChip key={key} tendy={tendy} open={refs.open} />
         ) : (
           <span key={key} className="whitespace-nowrap">
             {head}
-            <TendyChip tendy={tendy} refs={refs} />
+            <TendyChip tendy={tendy} open={refs.open} />
             {tail}
           </span>
         ),

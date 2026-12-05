@@ -77,7 +77,7 @@ type Step = { readonly nodes: readonly ReactNode[]; readonly last: number; reado
 
 const markOf = (token: string, key: string, links: Links): ReactNode => {
   const named = token.startsWith("`") ? links.tendies.find(token.slice(1, -1)) : null
-  if (named !== null) return <TendyChip key={key} tendy={named} refs={links.tendies} />
+  if (named !== null) return <TendyChip key={key} tendy={named} open={links.tendies.open} />
   if (token.startsWith("`"))
     return (
       <code key={key} className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]">

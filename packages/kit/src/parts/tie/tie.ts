@@ -5,7 +5,7 @@ import { SIGNED } from "./tie.signature"
 
 export const Tie = part({
   name: "Tie",
-  description: "Why one thing depends on another garden, in plain words, with a press that goes there. Names the garden by its Tendy, whose name is read live.",
+  description: "Why one thing depends on another garden, in plain words, ending in that garden named live by its Tendy; pressing the name goes there.",
   props: z.object({ words, to: words }),
   controls: {},
   signed: SIGNED,

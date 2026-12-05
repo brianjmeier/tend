@@ -56,7 +56,7 @@ test("a Plot holds its Ties, and a garden with nothing waiting has no need lines
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Silent 18 min · the machine you sit at")).toBeTruthy()
   expect(plot.queryByRole("button", { name: / asks: / })).toBeNull()
-  expect(plot.getByRole("button", { name: "waits for the rate limiter to land Thistle" })).toBeTruthy()
+  expect(plot.getByRole("button", { name: "Thistle" })).toBeTruthy()
 })
 
 test("a Plot of a garden that is not here draws one plain line in words, with no id", () => {
