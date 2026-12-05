@@ -6,6 +6,6 @@ import { NO_GARDEN } from "../tie/tie"
 
 export const DrawnGarden = drawn(Garden, ({ props }) => (
   <Reading find={({ data }) => tendyIn(data, props.to)} missing={NO_GARDEN}>
-    {(tendy, live) => <TendyChip tendy={tendy} open={(to) => void openGarden(live, to)} />}
+    {(tendy, live) => <TendyChip tendy={tendy} open={(to) => void openGarden(live, to)} stands="as the press" />}
   </Reading>
 ))

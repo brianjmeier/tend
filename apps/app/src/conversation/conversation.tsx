@@ -48,8 +48,7 @@ import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { fromPress, NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
-import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
-import { tendyRefsOf } from "../transcript/tendy-refs"
+import { fileMachineOf, useWords, WordsContext, type Outside } from "../transcript/markdown"
 import type { Carried, LetterWaits, ProgramOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
@@ -764,7 +763,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     card.scrollIntoView?.({ block: "nearest" })
     card.focus({ preventScroll: true })
   }
-  const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
+  const { tendies } = useWords()
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
   const away = useMachineAway(data.machines, tendy.machine)
   const opensFiles = offers.openFiles
@@ -773,7 +772,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     return outcome.kind === "answer" ? outcome.answer : []
   }) : null), [client, tendy.machine, here, opensFiles])
   return (
-    <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
+    <WordsContext.Provider value={{ ...outside, notice, tendies, machine }}>
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}

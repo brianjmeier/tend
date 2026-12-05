@@ -18,6 +18,7 @@ import { WHOLE_PAGES } from "../src/pages/book"
 import { fakeStored } from "../src/stored/fake"
 import { stopsOf } from "../src/conversation/stop"
 import { showsOf } from "../src/descriptions/shows"
+import { NO_TENDY_REFS } from "../src/transcript/tendy-refs"
 import { UNLIT, windowScreenOf } from "../src/screen/window-screen"
 import { screensOf } from "../src/screen/screen"
 
@@ -42,6 +43,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         timers,
         outside: { open: () => {}, copy: () => Promise.reject(new Error(NOTHING_HANDED_IN)), file: async () => ({ kind: "refused", why: NOTHING_HANDED_IN }) },
         notice: () => {},
+        tendies: NO_TENDY_REFS,
         comments: { drafting, threads: [], waiting: [], whoOf: (hand) => hand.kind, naming: NO_NAMING, now: timers.now() },
         viewer: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language },
         aims: { kind: "none" },

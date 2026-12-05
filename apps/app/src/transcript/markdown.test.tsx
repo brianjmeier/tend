@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
+import type { Act } from "../../../../packages/view/src/index"
 import type { Notice } from "../kit/refusal"
 import { DIALING_MACHINE, type MachineLink } from "../../../../packages/protocol/src/index"
 import { couldNotOpen, fileMachineOf, Markdown, noHostFor, opensFromTheDesktop, WordsContext, type FileOpened, type MachineFile, type Words } from "./markdown"
@@ -614,8 +615,8 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
   ]
 
   const named = (text: string) => {
-    const opened: TendyId[] = []
-    const refs: TendyRefs = tendyRefsOf(ROSTER, (tendy) => void opened.push(tendy))
+    const opened: Act[] = []
+    const refs: TendyRefs = tendyRefsOf(ROSTER, (act) => void opened.push(act))
     const world = held(writes)
     const view = render(
       <WordsContext.Provider value={{ ...world.words, tendies: refs }}>
@@ -626,11 +627,11 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
     return { view, opened, chips }
   }
 
-  test("a name and an id in the words read as the Tendy's chip, its name with the users mark and its id as the title", () => {
+  test("a name and an id in the words read as the Tendy's chip, its name with the users mark, and its title says it opens that garden", () => {
     const { view, chips } = named("Ask Moss, or t-moss-tayberry, to check.")
     expect(chips()).toEqual([
-      ["Moss", "t-moss", "t-moss", true],
-      ["Moss Tayberry", "t-moss-tayberry", "t-moss-tayberry", true],
+      ["Moss", "Open Moss's garden", "t-moss", true],
+      ["Moss Tayberry", "Open Moss Tayberry's garden", "t-moss-tayberry", true],
     ])
     expect(view.container.textContent).toBe("Ask Moss, or Moss Tayberry, to check.")
   })
@@ -645,9 +646,9 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
 
   test("the longest name that starts at a word wins, and a name inside a longer word or in another case stays words", () => {
     const { chips, view } = named("Moss Tayberry and Mossy MOSS and Moss.")
-    expect(chips().map(([name, id]) => [name, id])).toEqual([["Moss Tayberry", "t-moss-tayberry"], ["Moss", "t-moss"]])
+    expect(chips().map(([name, , id]) => [name, id])).toEqual([["Moss Tayberry", "t-moss-tayberry"], ["Moss", "t-moss"]])
     expect(view.container.textContent).toBe("Moss Tayberry and Mossy MOSS and Moss.")
-    expect(named("Ask Linden, not tidal.").chips().map(([, id]) => id)).toEqual(["t-tidal-wren", "t-tidal"])
+    expect(named("Ask Linden, not tidal.").chips().map(([, , id]) => id)).toEqual(["t-tidal-wren", "t-tidal"])
   })
 
   test("a backticked name is the chip; a name in bold is too, and one inside a web link's words stays words", () => {
@@ -658,7 +659,7 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
 
   test("a name two Tendies share stays words though each id links, and a name no Tendy has stays words", () => {
     const { chips, view } = named("sage said t-sage-2 and Fern agree.")
-    expect(chips().map(([, id]) => id)).toEqual(["t-sage-2"])
+    expect(chips().map(([, , id]) => id)).toEqual(["t-sage-2"])
     expect(view.container.textContent).toBe("sage said sage and Fern agree.")
   })
 
@@ -667,7 +668,7 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
     const [first, second] = [...view.container.querySelectorAll<HTMLElement>("[data-tendy-ref]")]
     fireEvent.click(first!)
     fireEvent.click(second!, { metaKey: true })
-    expect(opened).toEqual([MOSS, TAYBERRY])
+    expect(opened).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: MOSS } }, { kind: "open", subject: { kind: "tendy", tendy: TAYBERRY } }])
   })
 })
 

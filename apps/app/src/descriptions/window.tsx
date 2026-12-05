@@ -8,7 +8,7 @@ import { PagesContext } from "../pages/context"
 import type { PageBook } from "../pages/book"
 import type { Notice } from "../kit/refusal"
 import { WordsContext, type Outside, type Words } from "../transcript/markdown"
-import { NO_TENDY_REFS } from "../transcript/tendy-refs"
+import type { TendyRefs } from "../transcript/tendy-refs"
 import { ScrollContext, type Scroll } from "../transcript/scroll"
 import type { Face } from "../settings/appearance"
 import { FaceContext } from "../kit/face"
@@ -46,6 +46,7 @@ export type WindowFacts = {
   readonly timers: Timers
   readonly outside: Outside
   readonly notice: (notice: Notice) => void
+  readonly tendies: TendyRefs
   readonly comments: Omit<Commenting, "aim" | "aimAt" | "spend" | "viewer">
   readonly aims: Aims
   readonly downloads: DownloadsView | null
@@ -69,7 +70,7 @@ const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
 export const windowOf = (facts: WindowFacts): WindowPorts => ({
   granted: facts.granted,
   timers: facts.timers,
-  words: { ...facts.outside, notice: facts.notice, tendies: NO_TENDY_REFS, machine: null },
+  words: { ...facts.outside, notice: facts.notice, tendies: facts.tendies, machine: null },
   comments: { ...facts.comments, viewer: facts.viewer, ...aimsOf(facts.aims) },
   downloads: facts.downloads,
   scroll: facts.scroll,

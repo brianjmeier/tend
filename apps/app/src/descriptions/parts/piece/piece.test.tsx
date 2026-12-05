@@ -20,7 +20,7 @@ test("a Piece shows its work, the Tendy who has it read live, its state, its ref
   const meter = piece.getByRole("progressbar", { name: "11 of 12 checks pass" })
   expect([meter.getAttribute("aria-valuenow"), meter.getAttribute("aria-valuemax")]).toEqual(["11", "12"])
   expect(piece.queryByRole("button", { name: "Step in" })).toBeNull()
-  fireEvent.click(piece.getByRole("button", { name: "Thistle" }))
+  fireEvent.click(piece.getByRole("button", { name: "Open Thistle's garden" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-reed") } }])
 })
 
@@ -28,7 +28,7 @@ test("a Piece with no reference and no checks draws neither, and holds its Ties 
   const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren"), Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])])', fixture())
   const piece = within(view.getAllByRole("article")[0]!)
   expect(piece.queryByRole("progressbar")).toBeNull()
-  expect(piece.getByRole("button", { name: "Linden" })).toBeTruthy()
+  expect(piece.getByRole("button", { name: "Open Linden's garden" })).toBeTruthy()
   expect(piece.getByRole("button", { name: "Keep it held" })).toBeTruthy()
 })
 
@@ -38,8 +38,9 @@ test("a Piece whose Tendy is not here draws one plain line", () => {
   expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("t-nobody")]).toEqual(["That Tendy is no longer there.", null])
 })
 
-test("on a touch screen a Tie a Piece holds is a line at least 40 px tall", () => {
+test("on a touch screen the press into a Piece's garden and into the garden of a Tie it holds is each at least 44 px tall", () => {
   const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren")])])', fixture())
-  const tie = view.getByRole("article").querySelector<HTMLElement>("[data-tie]")!
-  expect(boxHeightPx(tie, PHONE_LIGHT) >= 40).toBe(true)
+  const piece = within(view.getByRole("article"))
+  const presses = [piece.getByRole("button", { name: "Open Moss's garden" }), piece.getByRole("button", { name: "Open Linden's garden" })]
+  expect(presses.map((press) => boxHeightPx(press, PHONE_LIGHT) >= 44)).toEqual([true, true])
 })

@@ -23,6 +23,7 @@ import { FOCUS_RING } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
 import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash"
 import type { Outside } from "../transcript/markdown"
+import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Scroll } from "../transcript/scroll"
 import type { Leaves } from "../transcript/tail-loader"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -131,11 +132,23 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes])
   const drafting = useDrafting(client.call, ids, data, draftsAt)
   const pages = usePageBook(client.call, WINDOW_REACH.pages, data === null ? NO_PAGES : data.pages)
+  const onAct: Acts = async (act) => {
+    if (act.kind === "answer" || act.kind === "dismiss") {
+      const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
+      const outcome = outcomeOf(called)
+      if (outcome.kind === "refused") throw new Error(outcome.why)
+      if (act.kind === "answer" && outcome.kind === "answer") drafting.sendOn({ kind: "ask", ask: act.ask })
+      return
+    }
+    setNotice({ words: FROM_TEND, tone: "info" })
+  }
+
   const windowPorts = windowOf({
     granted: WINDOW_REACH,
     timers: clock,
     outside,
     notice: setNotice,
+    tendies: tendyRefsOf(data === null ? [] : data.tendies, onAct),
     comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, naming: data === null ? NO_NAMING : namingIn(data), now },
     viewer,
     aims: { kind: "none" },
@@ -160,17 +173,6 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   useEffect(() => {
     if (lineShown) sprite.current?.focus()
   }, [lineShown])
-
-  const onAct: Acts = async (act) => {
-    if (act.kind === "answer" || act.kind === "dismiss") {
-      const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
-      const outcome = outcomeOf(called)
-      if (outcome.kind === "refused") throw new Error(outcome.why)
-      if (act.kind === "answer" && outcome.kind === "answer") drafting.sendOn({ kind: "ask", ask: act.ask })
-      return
-    }
-    setNotice({ words: FROM_TEND, tone: "info" })
-  }
 
   const putAway = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key !== "Escape" || event.defaultPrevented || event.currentTarget.querySelector("[data-menu]") !== null) return

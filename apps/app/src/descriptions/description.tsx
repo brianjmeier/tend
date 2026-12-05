@@ -10,7 +10,7 @@ import type { FoldersOn } from "../kit/folder-picker"
 import { CoveredIn, type Covered } from "./covered"
 import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameScreen, type FrameState } from "./frame-state"
 import type { Presses } from "./acts"
-import { GardensInWords, LiveData, type Moment } from "./live"
+import { LiveData, type Moment } from "./live"
 import { PressesIn } from "./presses"
 import { ListingIn, type Listing } from "./listing"
 import { WindowGiven, type WindowPorts } from "./window"
@@ -147,7 +147,6 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
     <WindowGiven window={ports.window}>
       <ListingIn listing={ports.listing}>
         <LiveData live={{ ...ports.live, act: ports.presses.send }}>
-        <GardensInWords>
         <PressesIn presses={ports.presses}>
           <SeatsIn seats={ports.seats}>
             <OverlaysIn place={ports.place}>
@@ -169,7 +168,6 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
             </OverlaysIn>
           </SeatsIn>
         </PressesIn>
-        </GardensInWords>
         </LiveData>
       </ListingIn>
     </WindowGiven>

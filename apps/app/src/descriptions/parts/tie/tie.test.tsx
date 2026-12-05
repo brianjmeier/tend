@@ -12,7 +12,7 @@ afterEach(cleanup)
 test("a Tie says why, ends in the live name of the garden it points at, and pressing that name goes there", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Tie("waits for the rate limiter to land", "t-reed")])', fixture())
   expect(view.container.querySelector("[data-tie]")?.textContent).toBe("waits for the rate limiter to land Thistle")
-  fireEvent.click(view.getByRole("button", { name: "Thistle" }))
+  fireEvent.click(view.getByRole("button", { name: "Open Thistle's garden" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-reed") } }])
 })
 

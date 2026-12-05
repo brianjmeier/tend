@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
@@ -7,8 +7,6 @@ import { homeOf, isListed, type Act, type AskView, type AskWho, type Board, type
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
-import { useWords, WordsContext } from "../transcript/markdown"
-import { tendyRefsOf } from "../transcript/tendy-refs"
 
 export type InView = { readonly kind: "garden" } | { readonly kind: "terminal"; readonly tendy: TendyId } | { readonly kind: "page"; readonly page: Subject["kind"] }
 
@@ -130,15 +128,6 @@ export const waitersIn = (live: Live): readonly TendyId[] => {
 }
 
 export const openGarden = (live: Live, tendy: TendyId) => live.act({ kind: "open", subject: { kind: "tendy", tendy } })
-
-export function GardensInWords({ children }: { readonly children: ReactNode }) {
-  const live = useLive()
-  const words = useWords()
-  const { tendies } = live.data
-  const { act } = live
-  const named = useMemo(() => ({ ...words, tendies: tendyRefsOf(tendies, (tendy) => void act({ kind: "open", subject: { kind: "tendy", tendy } })) }), [words, tendies, act])
-  return <WordsContext.Provider value={named}>{children}</WordsContext.Provider>
-}
 
 export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
   const tendy = tendyIn(data, id)

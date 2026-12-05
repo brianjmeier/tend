@@ -1,6 +1,8 @@
 import "../../test-support/dom"
 
 import { OnTheMac } from "../../test-support/reach"
+import { WordsContext } from "../transcript/markdown"
+import { tendyRefsOf } from "../transcript/tendy-refs"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
@@ -107,10 +109,14 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
       shown.current = setData
       mounts.current = () => setMount((now) => now + 1)
     }, [])
+    const onAct = async (each: Act) => {
+      acts.push(each)
+      if (refusing.current !== null) throw new Error(refusing.current)
+    }
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" asked="shown" transcript="shown" stops={stops}
+          <OnTheMac><WordsContext.Provider value={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: tendyRefsOf(data.tendies, onAct), machine: null }}><Talk platform="other" asked="shown" transcript="shown" stops={stops}
             key={mount}
             client={reached}
             ids={ids}
@@ -128,12 +134,9 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
             sendsAt={sendsAt}
             readingAt={NOWHERE}
             boxes={NO_BOXES}
-            onAct={async (each) => {
-              acts.push(each)
-              if (refusing.current !== null) throw new Error(refusing.current)
-            }}
+            onAct={onAct}
             files={pickingNothing}
-          /></OnTheMac>
+          /></WordsContext.Provider></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>
     )

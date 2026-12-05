@@ -24,3 +24,9 @@ Spec: [Board and comments](../spec.md)
 - A Tie's press is now the garden's name, not its whole line; the keyboard's along key still reaches it.
 - A Piece's Step in press is gone: the Tendy's name on it is the press, and Enter on the focused card still steps in.
 - `Garden` is a new part, so the kit version rose to 5. The Table sample's "Garden" group became "Orchard" so the kit page keeps one region per name.
+
+2026-12-04, the fixer's leans after review:
+
+- The Tendies words can name are resolved once, by the window (`windowOf` takes them as `tendies`), from the app's live Tendies and its one act. The board's own copy and the conversation's own copy are gone, and the overlay's conversation names gardens the same way. `tendyRefsOf` builds the open act itself, so it is spelled once.
+- The garden chip's title and accessible name are the whole act, "Open Thistle's garden"; the id is no longer shown. No key is named on the chip: Enter on the focused chip is the button's own, and Enter on a focused Piece is the card's, not the chip's.
+- Where the chip stands as the press (a Tie, a Piece, a `Garden` part) it is at least 44 px tall on a touch screen. Inside a sentence it keeps the line's height, so prose does not grow on a phone.

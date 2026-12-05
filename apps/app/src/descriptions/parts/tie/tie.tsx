@@ -16,7 +16,7 @@ function TiedTo({ tendy, live, words }: { readonly tendy: Planted; readonly live
         <Icon name="chevron_r" size={14} />
       </span>
       <span className="min-w-0">
-        {words} <TendyChip tendy={tendy} open={along} />
+        {words} <TendyChip tendy={tendy} open={along} stands="as the press" />
       </span>
     </p>
   )

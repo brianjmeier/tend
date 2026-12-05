@@ -31,7 +31,7 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
           <h3 className="m-0 min-w-0 max-w-full break-words text-ui font-semibold text-ink">{name}</h3>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-meta text-muted">
             <OpensWith act={stepIn}>
-              <TendyChip tendy={{ id: holder.id, name: holder.who.name }} open={stepIn} />
+              <TendyChip tendy={{ id: holder.id, name: holder.who.name }} open={stepIn} stands="as the press" />
             </OpensWith>
             <RoleChip role={holder.who.role} palette={holder.who.palette} />
           </span>

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
-import { Icon } from "../kit/icons"
+import type { Acts } from "../../../../packages/view/src/index"
+import { cx, Icon } from "../kit/icons"
+import { FOCUS_RING } from "../kit/primitives"
 
 export type TendyRef = { readonly id: TendyId; readonly name: string }
 
@@ -15,7 +17,7 @@ const BEFORE = "(?<![\\p{L}\\p{N}_-])"
 
 const AFTER = "(?![\\p{L}\\p{N}_-])"
 
-export const tendyRefsOf = (tendies: readonly TendyRef[], open: (tendy: TendyId) => void): TendyRefs => {
+export const tendyRefsOf = (tendies: readonly TendyRef[], act: Acts): TendyRefs => {
   const counted = new Map<string, number>()
   for (const tendy of tendies) counted.set(tendy.name, (counted.get(tendy.name) ?? 0) + 1)
   const byWord = new Map<string, TendyRef>()
@@ -23,16 +25,20 @@ export const tendyRefsOf = (tendies: readonly TendyRef[], open: (tendy: TendyId)
   for (const tendy of tendies) byWord.set(tendy.id, tendy)
   const words = [...byWord.keys()].sort((one, other) => other.length - one.length)
   const pattern = words.length === 0 ? null : new RegExp(`(\\S)?(${BEFORE}(?:${words.map(escaped).join("|")})${AFTER})(\\S{1,3}(?=\\s|$)|\\S)?`, "gu")
-  return { pattern, find: (word) => byWord.get(word) ?? null, open }
+  return { pattern, find: (word) => byWord.get(word) ?? null, open: (tendy) => void act({ kind: "open", subject: { kind: "tendy", tendy } }) }
 }
 
-export function TendyChip({ tendy, open }: { readonly tendy: TendyRef; readonly open: (tendy: TendyId) => void }) {
+export type ChipStands = "in words" | "as the press"
+
+export function TendyChip({ tendy, open, stands }: { readonly tendy: TendyRef; readonly open: (tendy: TendyId) => void; readonly stands: ChipStands }) {
+  const act = `Open ${tendy.name}'s garden`
   return (
     <button
       type="button"
       data-tendy-ref={tendy.id}
-      title={tendy.id}
-      className="inline-flex max-w-[240px] cursor-pointer items-center gap-[4px] rounded-chip border-0 bg-accent-wash py-px pl-[5px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-accent-text hover:underline"
+      title={act}
+      aria-label={act}
+      className={cx("inline-flex max-w-[240px] cursor-pointer items-center gap-[4px] rounded-chip border-0 bg-accent-wash py-px pl-[5px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-accent-text hover:underline", stands === "as the press" ? "touch:min-h-11" : "", FOCUS_RING)}
       onClick={(event) => {
         event.stopPropagation()
         open(tendy.id)
@@ -56,11 +62,11 @@ export const withTendyChips = (text: string, keyPrefix: string, refs: TendyRefs)
       const key = `${keyPrefix}-t${match.index}`
       nodes.push(
         head === "" && tail === "" ? (
-          <TendyChip key={key} tendy={tendy} open={refs.open} />
+          <TendyChip key={key} tendy={tendy} open={refs.open} stands="in words" />
         ) : (
           <span key={key} className="whitespace-nowrap">
             {head}
-            <TendyChip tendy={tendy} open={refs.open} />
+            <TendyChip tendy={tendy} open={refs.open} stands="in words" />
             {tail}
           </span>
         ),
