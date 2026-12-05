@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from "react"
+import { useState, type CSSProperties } from "react"
 
 import { TONES } from "../../../../../../packages/kit/src/parts/badge/badge"
 import { Columns } from "../../../../../../packages/kit/src/parts/columns/columns"
@@ -11,9 +11,9 @@ import { useOffered } from "../../../kit/offered"
 import { regionIn, Unread, useLive, type Live } from "../../live"
 import { PressButton } from "../press/press"
 import { useCanvasSeat } from "../../selection"
-import { COUNT_VOICE } from "../../region-kinds/count-voice"
 import { BadgeChip } from "../badge/badge"
 import { CardFace } from "../card/card"
+import { Lane, Lanes, SCROLLS_ON_ITS_OWN } from "../column/lane"
 import { drawn, LAID_OUT, Nothing } from "../drawing"
 import { RowsHead } from "../listed/listed"
 import { MeterBar } from "../meter/meter"
@@ -60,8 +60,6 @@ const ONLY_STACKED = "hidden @max-[420px]/columns:flex phone:flex"
 
 const WIDE_ONLY = "flex @max-[420px]/columns:hidden phone:hidden"
 
-const OPENED = "max-h-[70dvh] overflow-y-auto overscroll-contain"
-
 function FoldPress({ when, held, onOpen }: { readonly when: "wide" | "stacked"; readonly held: number; readonly onOpen: () => void }) {
   if (held <= 0) return null
   return (
@@ -72,7 +70,6 @@ function FoldPress({ when, held, onOpen }: { readonly when: "wide" | "stacked"; 
 }
 
 function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonly items: readonly ListItem[] } & Opening) {
-  const id = useId()
   const [opened, setOpened] = useState(false)
   const count = items.length
   if (group.waits && count === 0) return null
@@ -88,20 +85,11 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
   }
   const open = () => setOpened(true)
   return (
-    <section
-      aria-labelledby={id}
-      data-group={group.name}
-      data-waits={group.waits ? "" : undefined}
-      className={cx("flex min-w-0 flex-col gap-2", group.waits ? "" : "rounded-card bg-paper-deep p-2.5")}
-    >
-      <h4 id={id} className={cx("m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold", group.waits ? "text-waits-text" : "text-ink")}>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
-        <span className={group.waits ? COUNT_VOICE.loud : COUNT_VOICE.quiet}>{count}</span>
-      </h4>
+    <Lane name={group.name} count={count} waits={group.waits}>
       {count === 0 ? (
         <Nothing />
       ) : (
-        <div data-opened={opened ? "" : undefined} className={cx(group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2", opened && OPENED)}>
+        <div data-opened={opened ? "" : undefined} className={cx(group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2", opened && SCROLLS_ON_ITS_OWN)}>
           {shown.map(cardAt)}
         </div>
       )}
@@ -111,7 +99,7 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
           <FoldPress when="stacked" held={count - STACKED_FOLD} onOpen={open} />
         </>
       )}
-    </section>
+    </Lane>
   )
 }
 
@@ -146,14 +134,7 @@ export function ColumnsOf({ title, view, act }: { readonly title: string; readon
         </div>
       ) : null}
       {waiting.map(groupOf)}
-      {columns.length === 0 ? null : (
-        <div
-          data-columns=""
-          className="grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/columns:grid-flow-col @min-[420px]/columns:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/columns:overflow-x-auto @min-[420px]/columns:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
-        >
-          {columns.map(groupOf)}
-        </div>
-      )}
+      {columns.length === 0 ? null : <Lanes>{columns.map(groupOf)}</Lanes>}
     </section>
   )
 }

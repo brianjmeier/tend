@@ -1,0 +1,32 @@
+import { useId, type ReactNode } from "react"
+
+import { cx } from "../../../kit/icons"
+import { COUNT_VOICE } from "../../region-kinds/count-voice"
+
+const ROW =
+  "grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/lanes:grid-flow-col @min-[420px]/lanes:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/lanes:overflow-x-auto @min-[420px]/lanes:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
+
+export const SCROLLS_ON_ITS_OWN = "max-h-[70dvh] overflow-y-auto overscroll-contain"
+
+export function Lanes({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="@container/lanes min-w-0 max-w-full">
+      <div data-columns="" className={ROW}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Lane({ name, count, waits, children }: { readonly name: string; readonly count: number; readonly waits: boolean; readonly children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} data-group={name} data-waits={waits ? "" : undefined} className={cx("flex min-w-0 flex-col gap-2", waits ? "" : "rounded-card bg-paper-deep p-2.5")}>
+      <h4 id={id} className={cx("m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold", waits ? "text-waits-text" : "text-ink")}>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+        <span className={waits ? COUNT_VOICE.loud : COUNT_VOICE.quiet}>{count}</span>
+      </h4>
+      {children}
+    </section>
+  )
+}
