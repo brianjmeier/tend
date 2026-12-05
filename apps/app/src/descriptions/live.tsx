@@ -99,15 +99,6 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
   const inside = under(data, id)
   const held = new Set<string>(inside)
   const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
-  const named = inside.flatMap((tendy): readonly Needed[] => {
-    const proposed = tendyIn(data, tendy)?.proposedName ?? null
-    return proposed === null ? [] : [{ key: `name-${tendy}`, asker: tendy, line: `${nameIn(data, tendy)} proposes the name “${proposed}”`, alone: `Proposes the name “${proposed}”`, on: "you", open: stepIn(tendy) }]
-  })
-  const deleting = data.deletions.flatMap((line): readonly Needed[] => {
-    if (line.deletion === null || !held.has(line.deletion.by)) return []
-    const words = `proposes deleting ${line.name} for good`
-    return [{ key: `deletion-${line.id}`, asker: line.deletion.by, line: `${nameIn(data, line.deletion.by)} ${words}`, alone: `${words.charAt(0).toUpperCase()}${words.slice(1)}`, on: "you", open: stepIn(line.deletion.by) }]
-  })
   const calls = data.waiting.flatMap((call): readonly Needed[] => {
     const tendy = tendyOfCall(data, call)
     if (tendy === null || !held.has(tendy)) return []
@@ -118,7 +109,7 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
   const waits = calls.filter((need) => need.on === "you")
   const asks = asksUnder(live, id)
   const ownFirst = [...asks.filter((ask) => ask.raisedBy === "itself"), ...asks.filter((ask) => ask.raisedBy === "tend")]
-  return [...ownFirst.map(neededOfAsk), ...named, ...deleting, ...waits, ...calls.filter((need) => need.on === "link")]
+  return [...ownFirst.map(neededOfAsk), ...waits, ...calls.filter((need) => need.on === "link")]
 }
 
 export const waitsOnYou = (live: Live, id: TendyId): boolean => needsUnder(live, id).some((need) => need.on === "you")

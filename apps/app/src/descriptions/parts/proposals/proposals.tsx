@@ -1,6 +1,6 @@
 import { Proposals } from "../../../../../../packages/kit/src/parts/proposals/proposals"
 import type { AsksView } from "../../../../../../packages/view/src/index"
-import { DeletionCard, NameCard, WaitingCallLine } from "../../region-kinds/regions"
+import { WaitingCallLine } from "../../region-kinds/regions"
 import type { Offered } from "../../../../../../packages/view/src/offered"
 import { useOffered } from "../../../kit/offered"
 import { regionIn, useLive, type Live } from "../../live"
@@ -18,16 +18,10 @@ function Proposed({ asks, live, region }: { readonly asks: AsksView; readonly li
   const offered = useOffered()
   const shown = regionIn(live, region, offered)
   const named = useDrawingNamer()
-  if (shown === null || asks.names.length + asks.deletions.length + asks.waiting.length === 0) return null
+  if (shown === null || asks.waiting.length === 0) return null
   return (
     <>
       <Card tendy={live.here} about={regionAbout(shown.region.id, cardNameOf(shown, named))} name={cardNameOf(shown, named)} proposals={[]} erases={null} as="section" look="flex min-w-0 flex-col divide-y divide-line" marks={{ "data-proposals-part": "" }}>
-        {asks.names.map((name) => (
-          <NameCard key={name.key} name={name} />
-        ))}
-        {asks.deletions.map((deletion) => (
-          <DeletionCard key={deletion.key} deletion={deletion} />
-        ))}
         {asks.waiting.map((line) => (
           <WaitingCallLine key={line.key} line={line} />
         ))}

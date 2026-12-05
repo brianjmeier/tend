@@ -5,7 +5,7 @@ import { SIGNED } from "./proposals.signature"
 
 export const Proposals = part({
   name: "Proposals",
-  description: "What waits on the person in one region of the garden in view without being a question: each name a Tendy proposes, each deletion proposed, and each call waiting for a machine's link, read live with its presses.",
+  description: "Each call in one region of the garden in view that waits for a machine's link, read live with its Drop.",
   props: z.object({ region: words }),
   controls: {},
   signed: SIGNED,

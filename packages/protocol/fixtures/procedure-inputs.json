@@ -224,9 +224,6 @@
   "tendies.forget": {
     "tendy": "t-builder-1"
   },
-  "tendies.dropDeletion": {
-    "tendy": "t-builder-1"
-  },
   "tendies.start": {
     "role": "builder",
     "parent": "t-juniper",
@@ -303,12 +300,6 @@
   "tendies.rename": {
     "tendy": "t-builder-1",
     "name": "billing fix"
-  },
-  "tendies.keepName": {
-    "tendy": "t-builder-1"
-  },
-  "tendies.dropName": {
-    "tendy": "t-builder-1"
   },
   "tendies.adopt": {
     "tendy": "t-builder-1",

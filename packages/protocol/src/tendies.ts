@@ -68,7 +68,6 @@ export type TendyLine = {
   readonly state: WorkState
   readonly turns: number
   readonly result: ResultMark | null
-  readonly proposedName: string | null
 }
 
 export const tendyLine = struct<TendyLine>({
@@ -81,7 +80,6 @@ export const tendyLine = struct<TendyLine>({
   state: workState,
   turns: whole,
   result: nullable(resultMark),
-  proposedName: nullable(text),
 })
 
 export const NAME_AT_MOST = 64

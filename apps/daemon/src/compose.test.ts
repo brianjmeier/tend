@@ -3593,7 +3593,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     expect(pair.reports).toEqual([])
   })
 
-  test("a Tendy at Home that left a result and proposed a name shows both on devbox, its whole line as Home lists it", async () => {
+  test("a Tendy at Home that left a result shows it on devbox, its whole line as Home lists it", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/leave.ts`, LEAVE_TOOL)
@@ -3602,11 +3602,10 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const { near } = await homeAndFar(pair)
     await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "leave.result", input: {} })
-    await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "leave.name", input: {} })
-    const onDevbox = await until(async () => (await linesOf(pair.far())).find((one) => one.id === near), (line) => line?.result !== null && line?.proposedName !== null)
+    const onDevbox = await until(async () => (await linesOf(pair.far())).find((one) => one.id === near), (line) => line?.result !== null)
     const atHome = (await linesOf(pair.home)).find((one) => one.id === near)
     await pair.stop()
-    expect([onDevbox?.result?.outcome, onDevbox?.proposedName]).toEqual(["landed", "jam shelf"])
+    expect(onDevbox?.result?.outcome).toBe("landed")
     expect(onDevbox).toEqual(atHome)
   })
 
@@ -11543,32 +11542,6 @@ describe("the daemon's start, measured, through its socket", () => {
   })
 })
 
-describe("a Tendy's own garden, through the daemon's socket, with the real Builder role", () => {
-  test("a Builder starts a Tendy inside, renames it, ends it and proposes deleting it; the person's Keep drops the proposal, the next is deleted by the person alone, and the Builder hears nothing of either", async () => {
-    const daemon = await buildersAtHome()
-    await launched(daemon, 1)
-    const token = tendyToken(daemon, 0)
-    const called = async (call: string, input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call, input })
-    const child = startedBy(await called("garden.start", { role: "builder", parent: daemon.builder, name: "Check the second shelf", brief: "Check the second shelf.", machine: null, route: null, once: null }))!
-    const renamed = await called("garden.rename", { of: child, name: "second shelf" })
-    const ended = await called("garden.end", { of: "second shelf", why: "the shelf is checked" })
-    const proposed = await called("garden.proposeDeletion", { of: "second shelf", why: "nothing in it is needed again" })
-    const shown = (await firstData(daemon)).data.deletions.map((one) => [one.id, one.name, one.deletion?.by, one.deletion?.why])
-    const byTendy = [await rpc(daemon, "tendies.dropDeletion", token, { tendy: child }), await rpc(daemon, "tendies.forget", token, { tendy: child })].map((one) => one.status)
-    const dropped = (await rpc(daemon, "tendies.dropDeletion", daemon.app, { tendy: child })).body
-    const afterDrop = (await firstData(daemon)).data.deletions.length
-    await called("garden.proposeDeletion", { of: child, why: "the shelf is gone" })
-    const forgotten = (await rpc(daemon, "tendies.forget", daemon.app, { tendy: child })).body
-    const archived = (await rpcAnswer(daemon, "tendies.archived", daemon.app, {})).map((one) => one.id)
-    const afterForget = (await firstData(daemon)).data.deletions.length
-    const heard = daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("delet"))
-    await daemon.stop()
-    expect([renamed, ended, proposed]).toEqual([{ kind: "done", done: { name: "second shelf" } }, { kind: "done", done: { ended: child, work: "second shelf's folder is gone, and it held nothing that was not on a pushed branch." } }, { kind: "done", done: { proposed: child } }] as never)
-    expect([shown, byTendy]).toEqual([[[child, "second shelf", daemon.builder, "nothing in it is needed again"]], [401, 401]] as never)
-    expect([dropped, afterDrop, forgotten, archived.includes(child), afterForget, heard]).toEqual([{ kind: "done", done: { dropped: child } }, 0, { kind: "done", done: { forgotten: child } }, false, 0, []] as never)
-  })
-})
-
 describe("a Tendy forks itself, through the daemon's socket, with the real Builder role", () => {
   test("garden.fork onto a program that cannot carry a conversation over is refused at the call in words the Tendy can act on, and nothing starts", async () => {
     const daemon = await buildersAtHome()
@@ -11623,29 +11596,6 @@ describe("a fork reads the conversation it was forked from, through the daemon's
 })
 
 describe("a Tendy's name, through the daemon's socket, with the real Builder role", () => {
-  test("the person starts a Builder with a name; the Builder proposes another for its garden; the person keeps it and then drops the next, and the Builder hears nothing of either", async () => {
-    const daemon = await buildersAtHome()
-    const started = await rpcAnswer(daemon, "tendies.start", daemon.app, { name: "shelf keeper", role: "builder", parent: daemon.home, brief: "", machine: "local", route: null, once: null })
-    const named = startedBy(started)!
-    await launched(daemon, 2)
-    const token = tendyToken(daemon, 1)
-    const startedAs = await nameOn(daemon, named)
-    const lineOf = async (): Promise<TendyLine> => (await linesOf(daemon)).find((one) => one.id === named)!
-    const proposed = (await rpc(daemon, "tools.call", token, { call: "tendy.proposeName", input: { name: "jam shelf" } })).body
-    const carried = [(await lineOf()).proposedName, (await firstData(daemon)).data.tendies.find((one) => one.id === named)?.proposedName]
-    const byTendy = await rpc(daemon, "tendies.keepName", token, { tendy: named })
-    const kept = (await rpc(daemon, "tendies.keepName", daemon.app, { tendy: named })).body
-    const afterKeep = await lineOf()
-    await rpc(daemon, "tools.call", token, { call: "tendy.proposeName", input: { name: "pickle shelf" } })
-    const dropped = (await rpc(daemon, "tendies.dropName", daemon.app, { tendy: named })).body
-    const afterDrop = await lineOf()
-    const heard = daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("shelf"))
-    await daemon.stop()
-    expect([startedAs, proposed, carried]).toEqual(["shelf keeper", { kind: "done", done: { proposed: "jam shelf" } }, ["jam shelf", "jam shelf"]])
-    expect([byTendy.status === 200, kept, [afterKeep.name, afterKeep.proposedName]]).toEqual([false, { kind: "done", done: { name: "jam shelf" } }, ["jam shelf", null]])
-    expect([dropped, [afterDrop.name, afterDrop.proposedName], heard]).toEqual([{ kind: "done", done: { dropped: "pickle shelf" } }, ["jam shelf", null], []])
-  })
-
   test("a start under a name another Tendy goes by starts nothing and says why", async () => {
     const daemon = await buildersAtHome()
     const taken = await nameOn(daemon, daemon.builder)
@@ -11653,22 +11603,6 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
     const lines = await linesOf(daemon)
     await daemon.stop()
     expect([answer, lines.length]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${taken} is taken by ${taken}: type a name no other Tendy here goes by.` } }, 2])
-  })
-})
-
-describe("a Tendy on devbox and its name", () => {
-  test("its proposal lands on devbox and Home shows it; Drop and Keep at Home for it reach devbox and answer what devbox answers, and Home shows the name it keeps", async () => {
-    const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
-    const { far, token } = await farBuilder(pair, "yolo")
-    const proposed = (await rpc(pair.far(), "tools.call", token, { call: "reach.name", input: {} })).body
-    const shown = (await until(() => linesOf(pair.home), (seen) => seen.find((one) => one.id === far)?.proposedName !== null)).find((one) => one.id === far)?.proposedName
-    const dropped = (await rpc(pair.home, "tendies.dropName", pair.home.app, { tendy: far })).body
-    await rpc(pair.far(), "tools.call", token, { call: "reach.name", input: {} })
-    const kept = (await rpc(pair.home, "tendies.keepName", pair.home.app, { tendy: far })).body
-    const named = (await until(() => linesOf(pair.home), (seen) => seen.find((one) => one.id === far)?.name === "jam shelf")).find((one) => one.id === far)
-    await pair.stop()
-    expect([proposed, shown]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, "jam shelf"])
-    expect([dropped, kept, [named?.name, named?.proposedName]]).toEqual([{ kind: "done", done: { dropped: "jam shelf" } }, { kind: "done", done: { name: "jam shelf" } }, ["jam shelf", null]])
   })
 })
 

@@ -65,7 +65,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "home",
@@ -178,7 +177,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -278,7 +276,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -360,7 +357,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -443,7 +439,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -524,7 +519,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -606,7 +600,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -700,7 +693,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -862,7 +854,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
-        "proposedName": "rate limiter",
         "board": {
           "template": {
             "id": "garden",
@@ -978,7 +969,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -1059,7 +1049,6 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
-        "proposedName": null,
         "board": {
           "template": {
             "id": "garden",
@@ -1604,7 +1593,6 @@
         }
       }
     ],
-    "deletions": [],
     "descriptions": [
       {
         "tendy": "t-juniper",

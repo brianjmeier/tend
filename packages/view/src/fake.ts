@@ -153,7 +153,6 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   standing: NO_STANDING,
   activeAt: "2026-11-11T11:20:00.000Z",
   helping: null,
-  proposedName: null,
   board: shippedBoard("garden"),
   troubles: [],
   components: [],
@@ -222,7 +221,7 @@ const tendies = (): readonly Tendy[] =>
     plant(DUSK_OTTER, FIXER, MOSS, { kind: "idle" }),
     { ...plant(FERN, BUILDER, JUNIPER, { kind: "stalled", silentFor: 18 * 60_000 }), board: withRemoval() },
     { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon" }), machine: "devbox" },
-    { ...plant(REED, BUILDER, MOSS, { kind: "idle" }), proposedName: "rate limiter" },
+    plant(REED, BUILDER, MOSS, { kind: "idle" }),
     { ...plant(STILL_SEDGE, SAFETY_REVIEWER, FERN, { kind: "working", verb: "judging a check" }), helping: SAFETY_RULES },
     { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },
   ].map(tendyOf)
@@ -392,7 +391,6 @@ export const fixture = (): Data => ({
   ],
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
   repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),
-  deletions: [],
   descriptions: describing(tendies()),
   appearances: [{ machine: "local", appearance: "system" }],
   machineRoles: ["local", "devbox"].map((machine) => ({ machine, roles: ROLES.map((role) => ({ ...role })) })),
@@ -507,17 +505,6 @@ const WAITING_FOR_ROOM: Json = { from: "Databases", groups: [{ name: "Databases"
 export const waitsBehindDetailsFixture = (): Data => {
   const base = fixture()
   return { ...base, tendies: base.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, holds: FAILED_LISTENER, readings: [{ source: { name: LEASES, params: {} }, every: 60_000, read: { kind: "read" as const, value: WAITING_FOR_ROOM, at: FIXTURE_AT } }] } : tendy)) }
-}
-
-export const deletionsFixture = (): Data => {
-  const [clover, sorrel] = archivedFixture()
-  return {
-    ...fixture(),
-    deletions: [
-      { ...clover!, deletion: { by: MOSS, why: "The rounding fix landed and nothing in it is needed again.", at: "2026-11-11T11:00:00.000Z" }, leaves: { kind: "checkout", at: "/worktrees/t-clover", why: "2 commits are not pushed" } },
-      { ...sorrel!, deletion: { by: MOSS, why: "Its review was handed back.", at: "2026-11-11T11:05:00.000Z" }, leaves: { kind: "nothing" } },
-    ],
-  }
 }
 
 export const HAZEL = TendyId.spelled("t-hazel")

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead } from "../../protocol/src/index"
-import { CATALOGUE, deletionsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
+import { CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
@@ -121,43 +121,7 @@ describe("the board filled for Home", () => {
       ],
       troubles: [],
       waiting: [],
-      names: [],
-      deletions: [],
     })
-  })
-
-  test("a name a Tendy proposed is shown in its own garden and nowhere further out, and a Tendy with none shows no row", () => {
-    const names = (subject: Subject): readonly string[] => viewOf(filled(data, subject), "asks", "asks").names.map((one) => one.key)
-    expect([names(opened(REED)), names(opened(MOSS)), names(HOME), names(opened(FERN))]).toEqual([[`name-${REED}`], [], [], []])
-  })
-
-  test("a deletion a Tendy proposed for an ended one of its own is a row in the proposer's garden: who proposes it, the ended Tendy's name, why, what stays, Delete and Keep", () => {
-    const rows = viewOf(filled(deletionsFixture(), opened(MOSS)), "asks", "asks").deletions
-    expect(rows).toEqual([
-      {
-        key: `deletion-${CLOVER}`,
-        who: { id: MOSS, name: "Moss", role: "Builder", palette: "role-1", garden: "Home" },
-        name: "Clover",
-        why: "The rounding fix landed and nothing in it is needed again.",
-        stays: "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
-        remove: { kind: "forget", tendy: CLOVER },
-        keep: { kind: "dropDeletion", tendy: CLOVER },
-      },
-      {
-        key: `deletion-${SORREL}`,
-        who: { id: MOSS, name: "Moss", role: "Builder", palette: "role-1", garden: "Home" },
-        name: "Sorrel",
-        why: "Its review was handed back.",
-        stays: "Nothing of it stays.",
-        remove: { kind: "forget", tendy: SORREL },
-        keep: { kind: "dropDeletion", tendy: SORREL },
-      },
-    ])
-  })
-
-  test("a proposed deletion shows in the proposer's garden only, not further out on Home's board nor in a garden the proposer stands outside, and an ended Tendy nobody proposed deleting shows no row", () => {
-    const keys = (subject: Subject): readonly string[] => viewOf(filled(deletionsFixture(), subject), "asks", "asks").deletions.map((one) => one.key)
-    expect([keys(opened(MOSS)), keys(HOME), keys(opened(FERN)), viewOf(filled(data, HOME), "asks", "asks").deletions]).toEqual([[`deletion-${CLOVER}`, `deletion-${SORREL}`], [], [], []])
   })
 
   test("a Gardener inside Home's garden has the home starter board, and the Gardener is among the roles to pick", () => {

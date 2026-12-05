@@ -89,7 +89,6 @@ const lineFields = {
   state: workState,
   turns: whole,
   result: nullable(tendyResult),
-  proposedName: nullable(text),
   line: text,
   standing,
   startedAt: at,

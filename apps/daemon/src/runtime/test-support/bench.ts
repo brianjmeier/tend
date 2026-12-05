@@ -633,7 +633,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       const changed = await up.layouts.lock({ kind: "tendy", tendy })
       return changed.kind === "changed" ? done("locked", tendy) : refused("invalid", changed.reasons.join(" "))
     },
-    proposedName: (tendy) => up.roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
+    proposedName: (tendy) => up.roster.namesProposed().find((one) => one.tendy === tendy)?.proposed ?? null,
     comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
     senders: async (tendy) => sent.filter((one) => one.to === tendy).map((one) => one.from),

@@ -185,11 +185,10 @@ describe("the kit page", () => {
       region("Out").getAllByRole("button", { name: "Out" }).length,
       region("Path").getAllByRole("button", { name: "Home" }).length,
       region("Path").getAllByRole("button", { name: "Moss" }).length,
-      region("Proposals").getAllByText(/proposes deleting Clover for good/).length,
-      region("Proposals").getAllByText(/proposes deleting Sorrel for good/).length,
+      region("Proposals").getAllByText("Words to Thistle").length,
       region("Conversation").getAllByRole("heading", { name: "Rounding handed to review" }).length,
       view.getByRole("region", { name: "Settings" }).querySelectorAll("[data-settings-elsewhere]").length,
-    ]).toEqual([1, 2, 2, 2, 2, 2, 1])
+    ]).toEqual([1, 2, 2, 2, 2, 1])
   })
 
   test("the Garden sample draws each garden its row, its sentence and its table cell name as that garden's press, never as a raw id", () => {

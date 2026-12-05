@@ -10,8 +10,7 @@
       "kind": "idle"
     },
     "turns": 0,
-    "result": null,
-    "proposedName": null
+    "result": null
   },
   {
     "id": "t-quiet-heron",
@@ -28,7 +27,6 @@
       "id": "r-1",
       "outcome": "approved",
       "at": "2026-10-28T10:02:00Z"
-    },
-    "proposedName": "checkout speed"
+    }
   }
 ]

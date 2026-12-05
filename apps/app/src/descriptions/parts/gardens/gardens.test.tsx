@@ -60,12 +60,6 @@ test("a garden out of view with something waiting inside carries a mark, and the
   expect(away.getByRole("treeitem", { name: "Fern" })).toBeTruthy()
 })
 
-test("a name proposed deep inside a garden marks it as waiting on you, as a question does", () => {
-  const data = fixture()
-  const naming = { ...data, asks: [], waiting: [], deletions: [], tendies: data.tendies.map((one) => ({ ...one, proposedName: one.id === at("t-calm-moth") ? "moth two" : null })) }
-  expect(tree(drawnLiveAt(GARDENS, naming, at("t-fern")).view).getByRole("treeitem", { name: "Moss, waits on you" })).toBeTruthy()
-})
-
 test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const item = (name: string) => tree(view).getByRole("treeitem", { name })
@@ -110,7 +104,7 @@ test("an ask Safety raised on a garden's own Tendy marks that garden as waiting 
     context: "Moss made a call, and Safety refused it: Its reviewer did not answer within 40 s, so the call is refused.",
     questions: [{ ...data.asks[1]!.questions[0]!, question: 'Safety refused "echo sowing": let it run?' }],
   }
-  const safety = { ...data, asks: [refused], waiting: [], deletions: [] }
+  const safety = { ...data, asks: [refused], waiting: [] }
   expect(tree(drawnLiveAt(GARDENS, safety, at("t-fern")).view).getByRole("treeitem", { name: "Moss, waits on you" }).querySelector(".bg-waits")).not.toBeNull()
   cleanup()
   expect(tree(drawnLiveAt(GARDENS, safety, at("t-moss")).view).getByRole("treeitem", { name: "Moss" })).toBeTruthy()

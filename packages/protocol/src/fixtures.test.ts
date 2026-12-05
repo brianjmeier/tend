@@ -119,7 +119,7 @@ describe("a Tendy's line and its result", () => {
   })
 
   test("a result on a line carries its id, outcome and when, never its words, and one without its id is refused", () => {
-    const line = (result: Json) => ({ id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", helping: null, state: { kind: "idle" }, turns: 0, result, proposedName: null })
+    const line = (result: Json) => ({ id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", helping: null, state: { kind: "idle" }, turns: 0, result })
     const withWords = line({ id: "r-1", outcome: "done", words: "all of it", at: "2026-10-28T10:02:00Z" })
     const withoutId = line({ outcome: "done", at: "2026-10-28T10:02:00Z" })
     expect([decodeWith(tendyLine, withWords).kind, decodeWith(tendyLine, withoutId).kind, decodeWith(tendyLine, line({ id: "r-1", outcome: "done", at: "2026-10-28T10:02:00Z" })).kind]).toEqual(["refused", "refused", "decoded"])
@@ -129,12 +129,6 @@ describe("a Tendy's line and its result", () => {
     const lines = (await fixture("tendy-line")) as readonly Record<string, unknown>[]
     const { turns: _turns, ...without } = lines[1]!
     expect([lines.map((line) => line.turns), decodeWith(tendyLine, without).kind, decodeWith(tendyLine, { ...lines[1]!, turns: 1.5 }).kind]).toEqual([[0, 3], "refused", "refused"])
-  })
-
-  test("the fixture holds a line with no proposed name and one with a name its Tendy proposed; a line without the field is refused", async () => {
-    const lines = (await fixture("tendy-line")) as readonly Record<string, unknown>[]
-    const { proposedName: _proposed, ...without } = lines[0]!
-    expect([lines.map((line) => line.proposedName), decodeWith(tendyLine, without).kind]).toEqual([[null, "checkout speed"], "refused"])
   })
 
   test("no work state is done: the decoder refuses it and no fixture holds one", async () => {

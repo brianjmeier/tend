@@ -25,7 +25,7 @@ const LONG_TALK = Array.from({ length: 400 }, (_, at) => `Line ${at} of a conver
 
 const NOTHING_WAITS = (): Data => {
   const data = fixture()
-  return { ...data, asks: [], waiting: [], deletions: [], tendies: data.tendies.map((one) => ({ ...one, proposedName: null })) }
+  return { ...data, asks: [], waiting: [], tendies: data.tendies }
 }
 
 const FERN_GARDEN = TendyId.spelled("t-fern")

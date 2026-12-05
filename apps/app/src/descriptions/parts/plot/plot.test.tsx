@@ -16,7 +16,7 @@ test("a Plot shows its garden's Tendy, role, how long it has grown and where, an
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Builder")).toBeTruthy()
-  expect(plot.getByText("Working · 4 questions · 10m · the machine you sit at")).toBeTruthy()
+  expect(plot.getByText("Working · 3 questions · 10m · the machine you sit at")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-1"][data-pose="working"]')).not.toBeNull()
   expect(plot.getByRole("heading", { name: "Moss" })).toBeTruthy()
   expect(plot.queryByRole("button", { name: "Step in" })).toBeNull()
@@ -35,7 +35,7 @@ test("a Plot has one line for each ask waiting anywhere inside its garden, namin
 test("past two waiting questions a Plot says how many more wait inside", () => {
   const data = fixture()
   const [cap] = data.asks
-  const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }], tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: [] }
+  const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }], tendies: data.tendies, waiting: [] }
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', more)
   expect(view.getAllByRole("button", { name: / asks: / })).toHaveLength(2)
   expect(view.getByText("and 1 more inside")).toBeTruthy()
@@ -46,7 +46,7 @@ test("a Plot lists a Tendy's own questions before the asks Tend raised in its na
   const cap = data.asks.find((ask) => ask.id === "ask-cap")!
   const safety = (id: string, question: string) => ({ ...cap, id: AskId.spelled(id), key: id, askedBy: "safety" as const, questions: [{ ...cap.questions[0]!, question }] })
   const asks = [safety("ask-jam", "Let the jam run?"), safety("ask-fig", "Let the fig run?"), ...data.asks]
-  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks, tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: [] })
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks, tendies: data.tendies, waiting: [] })
   expect(view.getAllByRole("button", { name: / asks: / }).map((line) => line.textContent)).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"])
   expect(view.getByText("and 2 more inside")).toBeTruthy()
 })
@@ -82,22 +82,18 @@ test("a Plot names its Tendy's role in quiet words under its name, with no colou
   expect([plot.querySelector("[data-role-chip]"), plot.querySelector("[data-plot-who]")?.textContent]).toEqual([null, "Builder"])
 })
 
-test("a name proposed and a call that waits inside a garden are one line each on its plot, not drawn there in full, and each steps into the garden it is about", () => {
+test("a call that waits inside a garden is one line on its plot, not drawn there in full, and steps into the garden it is about", () => {
   const data = fixture()
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [] })
   const plot = within(view.getByRole("article"))
-  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Thistle proposes the name “rate limiter”", "Rename Thistle was refused on devbox: Thistle has ended on devbox", "and 1 more inside", "Say…"])
-  expect(view.queryByRole("button", { name: "Keep" })).toBeNull()
-  fireEvent.click(plot.getByRole("button", { name: "and 1 more inside" }))
-  expect(seen.acts).toEqual([open("t-moss")])
-  seen.acts.length = 0
-  fireEvent.click(plot.getByRole("button", { name: "Thistle proposes the name “rate limiter”" }))
+  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Rename Thistle was refused on devbox: Thistle has ended on devbox", "Words to Thistle waits for the link to devbox", "Say…"])
+  fireEvent.click(plot.getByRole("button", { name: "Rename Thistle was refused on devbox: Thistle has ended on devbox" }))
   expect(seen.acts).toEqual([open("t-reed")])
 })
 
 test("a call that only waits for a machine's link is a quiet line, not one that waits on you", () => {
   const data = fixture()
-  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [], tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: data.waiting.slice(0, 1) })
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [], tendies: data.tendies, waiting: data.waiting.slice(0, 1) })
   const line = within(view.getByRole("article")).getByRole("button", { name: "Words to Thistle waits for the link to devbox" })
   expect(line.className.includes("text-waits-text")).toBe(false)
 })
@@ -136,14 +132,14 @@ test("a Tendy that said where it stands shows that line with its age on its card
 test("a Tendy that said where it stands is given its time once on its card, by that line, and the state line under it names no time", () => {
   const data = standingOn(fixture(), ["t-moss"], "Walking the beds before the frost")
   const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")
-  expect([...card.querySelectorAll("p")].map((line) => line.textContent)).toEqual(["Walking the beds before the frost · 3m ago", "Working · 4 questions · the machine you sit at"])
+  expect([...card.querySelectorAll("p")].map((line) => line.textContent)).toEqual(["Walking the beds before the frost · 3m ago", "Working · 3 questions · the machine you sit at"])
 })
 
 test("a Tendy with no standing shows its state words on its card and none of its last message, however long", () => {
   const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === "t-moss" ? { ...tendy, line: LONG_LAST_MESSAGE } : tendy)) }
   const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")
   const text = card.textContent ?? ""
-  expect([within(card).getByText("Working · 4 questions · 10m · the machine you sit at").tagName, text.includes("Slice 4 is done"), text.includes("Bed 1"), text.includes("const beds")]).toEqual(["P", false, false, false])
+  expect([within(card).getByText("Working · 3 questions · 10m · the machine you sit at").tagName, text.includes("Slice 4 is done"), text.includes("Bed 1"), text.includes("const beds")]).toEqual(["P", false, false, false])
 })
 
 test("an 80-character standing with its age is whole on a card, wrapping at any width rather than cut", () => {
@@ -160,15 +156,15 @@ test("a card, a row and a Tendies column count their age from when the Tendy las
     tendies: given.tendies.map((one) => (one.id === "t-moss" || one.id === "t-dusk-otter" ? { ...one, state, startedAt: "2026-11-10T19:30:00.000Z", activeAt: "2026-11-11T11:29:00.000Z" } : one)),
   })
   const seenPlot = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', acted({ kind: "idle" })).view
-  const idleCard = within(seenPlot.getByRole("article")).getByText("Idle · 4 questions · 1m · the machine you sit at").textContent
+  const idleCard = within(seenPlot.getByRole("article")).getByText("Idle · 3 questions · 1m · the machine you sit at").textContent
   cleanup()
   const seenRows = drawnLive('root = Stack("stack", [Plots("Growing here", "rows")])', acted({ kind: "idle" })).view
-  const idleRow = within(seenRows.getAllByRole("article")[0]!).getByText("Idle · 4 questions · 1m · the machine you sit at").textContent
+  const idleRow = within(seenRows.getAllByRole("article")[0]!).getByText("Idle · 3 questions · 1m · the machine you sit at").textContent
   cleanup()
   const seenWorking = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', acted({ kind: "working", verb: "Reading" })).view
-  const workingCard = within(seenWorking.getByRole("article")).getByText("Working · 4 questions · 1m · the machine you sit at").textContent
+  const workingCard = within(seenWorking.getByRole("article")).getByText("Working · 3 questions · 1m · the machine you sit at").textContent
   cleanup()
   const seenTendies = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', acted({ kind: "idle" }), TendyId.spelled("t-moss")).view
   const willowLine = within(seenTendies.container.querySelector('[data-column="idle"] article') as HTMLElement).getByText("1m · the machine you sit at").textContent
-  expect([idleCard, idleRow, workingCard, willowLine]).toEqual(["Idle · 4 questions · 1m · the machine you sit at", "Idle · 4 questions · 1m · the machine you sit at", "Working · 4 questions · 1m · the machine you sit at", "1m · the machine you sit at"])
+  expect([idleCard, idleRow, workingCard, willowLine]).toEqual(["Idle · 3 questions · 1m · the machine you sit at", "Idle · 3 questions · 1m · the machine you sit at", "Working · 3 questions · 1m · the machine you sit at", "1m · the machine you sit at"])
 })

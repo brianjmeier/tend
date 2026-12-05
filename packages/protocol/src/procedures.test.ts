@@ -51,14 +51,6 @@ describe("the procedures the acceptance run drives", () => {
     expect([decodes(decodeWith(start, given)), decodes(decodeWith(start, { ...given, name: 7 }))]).toEqual([false, false])
   })
 
-  test("the person keeps or drops a Tendy's proposed name, or drops a deletion proposed for an archived one, by the Tendy alone, and either answers as every call does", () => {
-    for (const name of ["tendies.keepName", "tendies.dropName", "tendies.dropDeletion"] as const) {
-      const procedure = PROCEDURES[name]
-      expect([name, decodes(decodeWith(procedure.input, { tendy: "t-1" })), decodes(decodeWith(procedure.input, { tendy: "t-1", name: "x" })), decodes(decodeWith(procedure.input, {}))]).toEqual([name, true, false, false])
-      expect([name, decodes(decodeWith(procedure.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "taken" } }))]).toEqual([name, true])
-    }
-  })
-
   test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {
     const say = PROCEDURES["tendies.say"]
     expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", files: [] }))).toBe(true)
@@ -417,9 +409,6 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.above": tendy("t-builder-1"),
   "tendies.takeRole": tendy("t-builder-1"),
   "tendies.rename": tendy("t-builder-1"),
-  "tendies.keepName": tendy("t-builder-1"),
-  "tendies.dropName": tendy("t-builder-1"),
-  "tendies.dropDeletion": tendy("t-builder-1"),
   "tendies.adopt": tendy("t-builder-1"),
   "tendies.startOver": tendy("t-builder-1"),
   "tendies.bringBack": tendy("t-builder-1"),
@@ -564,8 +553,8 @@ describe("what a link that gives no answer means", () => {
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
   })
 
-  test("a press that judges what is proposed at the moment it lands, and names none of it, is refused with the link down: asked again later it would keep a name or take proposals the person never saw", () => {
-    const judging: readonly ProcedureName[] = ["tendies.keepName", "tendies.dropName", "tendies.dropDeletion", "boards.discard", "boards.lock"]
+  test("a press that judges what is proposed at the moment it lands, and names none of it, is refused with the link down: asked again later it would take proposals the person never saw", () => {
+    const judging: readonly ProcedureName[] = ["boards.discard", "boards.lock"]
     expect(judging.map((name) => [name, PROCEDURES[name].silent])).toEqual(judging.map((name) => [name, "refused"]))
   })
 })

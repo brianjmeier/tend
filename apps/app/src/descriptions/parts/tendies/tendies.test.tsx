@@ -49,10 +49,10 @@ test("a card with nothing waiting is itself the press into its garden, named by 
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-dusk-otter") } }])
 })
 
-test("a card's own question is the box's whole text, without its own name again; a name it proposes is a box too", () => {
+test("a card's own question is the box's whole text, without its own name again; a call that waits is a box too", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const boxes = (at: number) => [...view.getAllByRole("article")[at]!.querySelectorAll("[data-need]")].map((box) => box.textContent)
-  expect([boxes(0), boxes(2)]).toEqual([["Cap per endpoint, or per plan?Open"], ["Proposes the name “rate limiter”Open", "Rename Thistle was refused on devbox: Thistle has ended on devboxOpen"]])
+  expect([boxes(0), boxes(2)]).toEqual([["Cap per endpoint, or per plan?Open"], ["Rename Thistle was refused on devbox: Thistle has ended on devboxOpen", "Words to Thistle waits for the link to devboxOpen"]])
 })
 
 test("a card's line is its Tendy's own state, short and quiet, without its column's word", () => {
@@ -115,7 +115,8 @@ test("a card whose Tendy changes column right after a line is sent to it still s
 })
 
 test("on a touch screen a card's line saying how many more wait inside is at least 40 px tall", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const data = fixture()
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', { ...data, waiting: [...data.waiting, { ...data.waiting[0]!, id: "call-9" }] }, MOSS)
   const more = view.getByRole("button", { name: "and 1 more inside" })
   expect(boxHeightPx(more, PHONE_LIGHT) >= 40).toBe(true)
 })
@@ -140,7 +141,7 @@ test("a garden's card says how many questions wait in it, first on its state lin
     [
       ["Linden", "1 question · 10m · the machine you sit at"],
       ["Rowan", "Waits for spec · 1 question · 10m · the machine you sit at"],
-      ["Thistle", "Idle · 2 questions · 10m · the machine you sit at"],
+      ["Thistle", "Idle · 1 question · 10m · the machine you sit at"],
       ["Willow", "10m · the machine you sit at"],
     ],
     "Needs you3",
@@ -154,7 +155,7 @@ test("Working here holds its heading and the Needs you band in its card, and the
   const more = view.container.querySelector("[data-tendies-more]")
   const split = [bandsIn(card), card.querySelector("h3")?.textContent, bandsIn(more), card.nextElementSibling === more, more?.getAttribute("data-card-rest")]
   cleanup()
-  const idle: Data = { ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null, state: { kind: "idle" } })) }
+  const idle: Data = { ...fixture(), asks: [], waiting: [], tendies: fixture().tendies.map((one) => ({ ...one, state: { kind: "idle" } })) }
   const whole = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', idle, MOSS).view
   expect([split, [bandsIn(whole.container.querySelector("[data-tendies]")), whole.container.querySelector("[data-tendies-more]")]]).toEqual([
     [["needs"], "Working here", ["idle"], true, "Working here"],

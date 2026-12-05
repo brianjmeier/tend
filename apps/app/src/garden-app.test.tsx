@@ -10,7 +10,7 @@ import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, CATALOGUE, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import type { Outside } from "./transcript/markdown"
@@ -79,7 +79,6 @@ const sprout: Tendy = {
   machine: "local",
   helping: null,
   state: { kind: "idle" },
-  proposedName: null,
   line: "",
   standing: { kind: "none" },
   startedAt: "2026-11-11T11:30:00.000Z",
@@ -838,61 +837,6 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "Thistle", brief: "Add the products test", machine: "local", route: null, once: null }])
     expect([within(dialog).getByText(why) !== null, name.value]).toEqual([true, "Thistle"])
-  })
-
-  test("a name a Tendy proposed is a row in Needs you in its own garden whose Keep sends tendies.keepName and whose Drop sends tendies.dropName, and the row leaves once the data holds no proposal", async () => {
-    const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "done", done: { name: "rate limiter" } }), "tendies.dropName": () => answered({ kind: "done", done: { dropped: "rate limiter" } }) } })
-    const row = await waitFor(() => proposals().querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
-    expect(within(row).getByText("Proposes the name “rate limiter”")).toBeDefined()
-    await act(async () => {
-      fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
-      await frame()
-    })
-    expect([callsTo(client, "tendies.keepName"), strip()]).toEqual([[{ tendy: REED }], null])
-    const before = fixture()
-    act(() => client.show({ ...before, tendies: before.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, name: "rate limiter", proposedName: null } : tendy)) }))
-    expect(proposals().querySelector(`[data-name="name-${REED}"]`)).toBeNull()
-    act(() => client.show(before))
-    const again = await waitFor(() => proposals().querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
-    await act(async () => {
-      fireEvent.click(within(again).getByRole("button", { name: "Drop" }))
-      await frame()
-    })
-    expect(callsTo(client, "tendies.dropName")).toEqual([{ tendy: REED }])
-  })
-
-  test("a deletion a Tendy proposed is a row in Needs you in the proposer's garden whose Delete sends tendies.forget and whose Keep sends tendies.dropDeletion, and the row leaves once the data holds no proposal", async () => {
-    const clover = TendyId.spelled("t-clover")
-    const { client } = mountedIn(MOSS, { stream: [deletionsFixture()], script: { ...NO_TRANSCRIPT, "tendies.forget": () => answered({ kind: "done", done: { forgotten: clover } }), "tendies.dropDeletion": () => answered({ kind: "done", done: { dropped: clover } }) } })
-    const row = await waitFor(() => proposals().querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
-    expect([within(row).getByText("Moss proposes deleting Clover for good") !== null, within(row).getByText("Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.") !== null]).toEqual([true, true])
-    await act(async () => {
-      fireEvent.click(within(row).getByRole("button", { name: "Delete" }))
-      await frame()
-    })
-    expect([callsTo(client, "tendies.forget"), strip()]).toEqual([[{ tendy: clover }], null])
-    const before = deletionsFixture()
-    act(() => client.show({ ...before, deletions: before.deletions.filter((line) => line.id !== clover) }))
-    expect(proposals().querySelector(`[data-deletion="deletion-${clover}"]`)).toBeNull()
-    act(() => client.show(before))
-    const again = await waitFor(() => proposals().querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
-    await act(async () => {
-      fireEvent.click(within(again).getByRole("button", { name: "Keep" }))
-      await frame()
-    })
-    expect(callsTo(client, "tendies.dropDeletion")).toEqual([{ tendy: clover }])
-  })
-
-  test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {
-    const why = "rate limiter is taken by Fern: type a name no other Tendy here goes by."
-    const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
-    const row = await waitFor(() => proposals().querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
-    await act(async () => {
-      fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
-      await frame()
-    })
-    await waitFor(() => expect(strip()!.textContent).toContain(why))
-    expect([(within(row).getByRole("button", { name: "Drop" }) as HTMLButtonElement).disabled, callsTo(client, "tendies.keepName")]).toEqual([false, [{ tendy: REED }]])
   })
 
   test("files a Tendy gave are read from this daemon, offered as Downloads (n) in its row's menu, and Retry's refusal shows in the strip", async () => {
@@ -2685,13 +2629,10 @@ describe("what waits on the person in the garden in view is always drawn", () =>
     expect([said.textContent, strip(), main().querySelector('[data-proposals="canvas"]') !== null]).toEqual(["The board changed since you looked.", null, true])
   })
 
-  test("a description that draws only its own words still draws its garden's question, the name its Tendy proposes, and its regions after it", async () => {
-    const data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WREN ? { ...one, proposedName: "wren-two" } : one)) }
-    mountedIn(WREN, { stream: [shown(data, [{ tendy: WREN, text: 'root = Stack("stack", [Markdown("My PR dashboard")])', kit: 1 }])] })
+  test("a description that draws only its own words still draws its garden's question and its regions after it", async () => {
+    mountedIn(WREN, { stream: [shown(fixture(), [{ tendy: WREN, text: 'root = Stack("stack", [Markdown("My PR dashboard")])', kit: 1 }])] })
     expect(await within(main()).findByText("My PR dashboard")).toBeDefined()
     expect(within(main()).getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeDefined()
-    expect(within(main()).getByText("Proposes the name “wren-two”")).toBeDefined()
-    expect(within(main()).getAllByRole("button", { name: /Keep/ }).length).toBeGreaterThan(0)
   })
 })
 
@@ -3353,7 +3294,7 @@ describe("Tend goes to the next thing that needs you", () => {
   })
 
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
-    mounted({ stream: [{ ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }], script: NO_TRANSCRIPT })
+    mounted({ stream: [{ ...fixture(), asks: [], waiting: [], tendies: fixture().tendies }], script: NO_TRANSCRIPT })
     await stepped("Fern")
     await clicked(next())
     expect(dialog()?.textContent).toContain("Nothing anywhere else does either.")
@@ -4149,7 +4090,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   const BARE = "Nothing is drawn on this board yet."
   const bare = (): Data => {
     const base = fixture()
-    return described({ ...base, waiting: [], tendies: base.tendies.map((one) => (one.id === REED ? { ...one, proposedName: null, board: lockedBoard({ ...one.board.template, regions: one.board.template.regions.filter((region) => region.id !== "canvas") }) } : one)) }, [[REED, LEAD_TEMPLATE]])
+    return described({ ...base, waiting: [], tendies: base.tendies.map((one) => (one.id === REED ? { ...one, board: lockedBoard({ ...one.board.template, regions: one.board.template.regions.filter((region) => region.id !== "canvas") }) } : one)) }, [[REED, LEAD_TEMPLATE]])
   }
 
   test("at a wide width no rule parts the board from its bubble, and a board with nothing on it says so once", async () => {

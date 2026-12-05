@@ -21,18 +21,12 @@ describe("the nearest thing that waits on you", () => {
     expect(nearest === null ? null : { asker: nearest.asker.name, inside: nearest.inside }).toEqual({ asker: "Maple", inside: true })
   })
 
-  test("a name, a deletion or a refused call waits on you as a question does", () => {
-    const quiet = { ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: one.id === at("t-calm-moth") ? "moth two" : null })) }
-    const nearest = nearestWaiting(quiet, at("t-fern"))
-    expect(nearest === null ? null : nearest.asker.name).toBe("Maple")
-  })
-
   test("what waits in the garden in view is not the next elsewhere", () => {
-    const own = { ...fixture(), asks: fixture().asks.filter((ask) => ask.from === at("t-tidal-wren")), waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }
+    const own = { ...fixture(), asks: fixture().asks.filter((ask) => ask.from === at("t-tidal-wren")), waiting: [], tendies: fixture().tendies }
     expect(nearestWaiting(own, at("t-tidal-wren"))).toBeNull()
   })
 
   test("with nothing waiting anywhere, none", () => {
-    expect(nearestWaiting({ ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }, at("t-fern"))).toBeNull()
+    expect(nearestWaiting({ ...fixture(), asks: [], waiting: [], tendies: fixture().tendies }, at("t-fern"))).toBeNull()
   })
 })

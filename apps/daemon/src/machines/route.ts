@@ -10,7 +10,7 @@ import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting"
 
 export type Host = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "ended"; readonly machine: MachineId; readonly name: string }
 
-const TO_THE_ARCHIVE: readonly ProcedureName[] = ["tendies.restore", "tendies.forget", "tendies.dropDeletion", "tendies.transcript", "tendies.above"]
+const TO_THE_ARCHIVE: readonly ProcedureName[] = ["tendies.restore", "tendies.forget", "tendies.transcript", "tendies.above"]
 
 export type RouteOptions = {
   readonly machine: MachineId

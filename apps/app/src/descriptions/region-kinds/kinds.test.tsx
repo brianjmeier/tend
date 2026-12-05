@@ -121,7 +121,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("what needs you says so when nothing does", () => {
-    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], names: [], deletions: [], waiting: [] } }))
+    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], waiting: [] } }))
 
     expect(region("asks").textContent).toBe("Needs you0Nothing waits on you.")
   })

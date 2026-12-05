@@ -82,7 +82,6 @@ export type Data = {
   readonly machines: readonly MachineEntry[]
   readonly automations: readonly GardenAutomations[]
   readonly repositories: readonly GardenRepository[]
-  readonly deletions: readonly ArchivedLine[]
   readonly descriptions: readonly GardenDescription[]
   readonly appearances: readonly MachineAppearance[]
   readonly machineRoles: readonly MachineRoles[]
@@ -246,13 +245,9 @@ export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonl
 
 export type Trouble = { readonly role: string; readonly words: string }
 
-export type NameView = { readonly key: string; readonly who: AskWho; readonly proposed: string; readonly keep: Act; readonly drop: Act }
-
-export type DeletionView = { readonly key: string; readonly who: AskWho; readonly name: string; readonly why: string; readonly stays: string; readonly remove: Act; readonly keep: Act }
-
 export type WaitingLine = { readonly key: string; readonly what: string; readonly machine: string; readonly since: string; readonly refused: string | null; readonly drop: Act }
 
-export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly names: readonly NameView[]; readonly deletions: readonly DeletionView[]; readonly waiting: readonly WaitingLine[] }
+export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly waiting: readonly WaitingLine[] }
 
 export type Moves = { readonly role: RoleId; readonly roles: readonly Choice<RoleId>[]; readonly parent: TendyId; readonly parents: readonly Choice<TendyId>[] }
 
@@ -353,10 +348,7 @@ export type Act =
   | { readonly kind: "dismiss"; readonly ask: AskId }
   | { readonly kind: "rename"; readonly tendy: TendyId; readonly spot: string }
   | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }
-  | { readonly kind: "keepName"; readonly tendy: TendyId }
-  | { readonly kind: "dropName"; readonly tendy: TendyId }
   | { readonly kind: "forget"; readonly tendy: TendyId }
-  | { readonly kind: "dropDeletion"; readonly tendy: TendyId }
   | { readonly kind: "move"; readonly tendy: TendyId; readonly role: RoleId }
   | { readonly kind: "adopt"; readonly tendy: TendyId; readonly parent: TendyId }
   | { readonly kind: "restart"; readonly tendy: TendyId }

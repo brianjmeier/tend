@@ -8,7 +8,6 @@ import type {
   AsksView,
   AskView,
   CanvasView,
-  DeletionView,
   Drawing,
   DrawingView,
   FaceState,
@@ -19,7 +18,6 @@ import type {
   LineTone,
   ListenerLine,
   ListView,
-  NameView,
   Pose,
   RunningView,
   ShapeViews,
@@ -130,8 +128,6 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
   )
 }
 
-type ProposalPress = { readonly label: string; readonly icon: "check" | "x" | "trash"; readonly act: Act }
-
 type PressedOnce<K> = { readonly pressed: K | null; readonly press: (which: K, chosen: Act) => void }
 
 const usePressedOnce = <K,>(): PressedOnce<K> => {
@@ -156,70 +152,6 @@ function BusyGlyph({ busy, icon }: { readonly busy: boolean; readonly icon: Icon
     <span className="-mx-[3px] inline-flex">
       <Loader />
     </span>
-  )
-}
-
-function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly ProposalPress[] }) {
-  const { pressed, press } = usePressedOnce<number>()
-  return (
-    <article {...marks} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1">
-      <Sprite palette={who.palette} size="mini" pose="quiet" ahead={null} />
-      <div className="min-w-0">
-        <div className="flex min-h-[18px] min-w-0 flex-wrap items-center gap-x-2 text-meta text-muted">
-          <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{who.name}</span>
-          <RoleChip role={who.role} palette={who.palette} />
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{who.garden}</span>
-        </div>
-        <p className="m-0 mt-1 text-ui font-medium text-ink">{words}</p>
-        {under.map((line) => (
-          <p key={line} className="m-0 mt-1 text-ui text-muted">
-            {line}
-          </p>
-        ))}
-        {presses.length === 0 ? null : (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {presses.map((each, which) => (
-              <button key={each.label} type="button" aria-busy={pressed === which || undefined} disabled={pressed !== null && pressed !== which} className={pressClass("quiet")} onClick={() => press(which, each.act)}>
-                <BusyGlyph busy={pressed === which} icon={each.icon} />
-                {each.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </article>
-  )
-}
-
-export function NameCard({ name }: { readonly name: NameView }) {
-  const offers = useOffered()
-  return (
-    <ProposalCard
-      marks={{ "data-name": name.key }}
-      who={name.who}
-      words={`Proposes the name “${name.proposed}”`}
-      under={[]}
-      presses={offeredOnly(offers.tendTendies, [
-        { label: "Keep", icon: "check", act: name.keep },
-        { label: "Drop", icon: "x", act: name.drop },
-      ])}
-    />
-  )
-}
-
-export function DeletionCard({ deletion }: { readonly deletion: DeletionView }) {
-  const offers = useOffered()
-  return (
-    <ProposalCard
-      marks={{ "data-deletion": deletion.key }}
-      who={deletion.who}
-      words={`${deletion.who.name} proposes deleting ${deletion.name} for good`}
-      under={[deletion.why, deletion.stays]}
-      presses={offeredOnly(offers.tendTendies, [
-        { label: "Delete", icon: "trash", act: deletion.remove },
-        { label: "Keep", icon: "check", act: deletion.keep },
-      ])}
-    />
   )
 }
 
@@ -277,7 +209,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
   const refused = view.waiting.filter((line) => line.refused !== null).length
   const blocking = view.asks.filter((ask) => ask.wentAheadOn === null)
   const wentAhead = view.asks.length - blocking.length
-  const waiting = blocking.length + view.troubles.length + view.names.length + view.deletions.length + refused
+  const waiting = blocking.length + view.troubles.length + refused
   const shown = waiting + wentAhead + view.waiting.length - refused
   return (
     <>
@@ -302,12 +234,6 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       <div className="divide-y divide-line">
         {blocking.map((ask) => (
           <AskCard key={ask.key} ask={ask} onAct={act} opens />
-        ))}
-        {view.names.map((name) => (
-          <NameCard key={name.key} name={name} />
-        ))}
-        {view.deletions.map((deletion) => (
-          <DeletionCard key={deletion.key} deletion={deletion} />
         ))}
         {view.waiting.map((line) => (
           <WaitingCallLine key={line.key} line={line} />

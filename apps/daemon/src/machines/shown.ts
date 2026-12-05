@@ -41,7 +41,7 @@ export type Shown = {
 
 const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: null })
 
-const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result), proposedName: one.proposedName })
+const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result) })
 
 const believedTendy = ({ result: _result, turns: _turns, ...tendy }: FarTendy): Tendy => tendy
 
@@ -117,7 +117,6 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         appearances: near.appearances,
         automations: held.entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: near.automationsOf(entry.id) })),
         repositories: held.entries.map((entry) => near.repositoryOf(entry.id)),
-        deletions: [...own.deletions, ...far.archived().filter((line) => line.deletion !== null)],
         machineRoles: [...own.machineRoles, ...far.roles()],
         homesAway: own.homesAway,
       }

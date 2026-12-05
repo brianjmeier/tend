@@ -150,6 +150,8 @@ export type TendiesOptions = {
   readonly report: Report
 }
 
+export type NameProposed = { readonly tendy: TendyId; readonly name: string; readonly proposed: string }
+
 export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
@@ -215,6 +217,7 @@ export type Tendies = {
   roster(): Roster
   placedOf(tendy: TendyId): Placement
   lines(): readonly TendyLine[]
+  namesProposed(): readonly NameProposed[]
   archived(): readonly ArchivedLine[]
   archivedEntries(): readonly ArchivedEntry[]
   endedBy(tendy: TendyId): Hand | null
@@ -738,7 +741,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return now.kind === "idle" && turnOwed(tendy) ? OWED : now
   }
 
-  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result), proposedName: entry.proposedName })
+  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
 
   const startRefusal = (start: TendyStart, by: Hand, asked: Asked): Refusal | null => {
     if (start.machine !== null && start.machine !== machine) return refusal("invalid", `this start names ${start.machine}, and it reached ${machine}, which starts only the Tendies that run on it: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`)
@@ -2507,11 +2510,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return kept === null || kept.kind === "ended" ? { kind: "none" } : { kind: "live", parent: kept.parent }
     },
     lines: () => alive().map(line),
+    namesProposed: () => alive().flatMap((entry) => (entry.proposedName === null ? [] : [{ tendy: entry.id, name: entry.name, proposed: entry.proposedName }])),
     archived,
     archivedEntries,
     endedBy,
     fate,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], homesAway: homesAway(), machineRoles: [{ machine, roles: registry().roles() }] }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], appearances: [], homesAway: homesAway(), machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
     revive,

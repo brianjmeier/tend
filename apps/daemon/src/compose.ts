@@ -923,9 +923,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (read.kind === "hosting") return answered(read.hosting)
       return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
     }),
-    procedure("tendies.keepName", "app", (input) => roster.keepName(input.tendy, PERSON)),
-    procedure("tendies.dropName", "app", (input) => roster.dropName(input.tendy, PERSON)),
-    procedure("tendies.dropDeletion", "app", (input) => roster.dropDeletion(input.tendy, PERSON)),
   ]
 
   const yoursNow = () => loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))

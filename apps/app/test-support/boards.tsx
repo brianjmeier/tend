@@ -111,7 +111,7 @@ const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): 
   if (!bindsSource(region)) return null
   if (region.source.name === "garden.tendy") return header
   if (region.source.name === "garden.tendies") return { shape: "tendies", view: { tendies: rows } }
-  if (region.source.name === "garden.asks") return { shape: "asks", view: { asks: [], troubles: of === HOME ? TROUBLES : [], names: [], deletions: [], waiting: [] } }
+  if (region.source.name === "garden.asks") return { shape: "asks", view: { asks: [], troubles: of === HOME ? TROUBLES : [], waiting: [] } }
   if (region.source.name === "garden.running") return { shape: "running", view: { items: [{ name: "Leads", line: "2 Tendies", tone: "plain" }, { name: "Pantry", line: "disk 94%", tone: "warn" }] } }
   if (region.source.name === "garden.conversation") return { shape: "conversation", view: { tendy: of } }
   if (region.source.name === "garden.canvas") return { shape: "canvas", view: { tendy: of, drawn: null, emptyLine: "" } }

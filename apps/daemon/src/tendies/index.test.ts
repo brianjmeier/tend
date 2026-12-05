@@ -5687,16 +5687,16 @@ describe("the person names a Tendy at its start", () => {
 
 describe("a Tendy proposes a name for its own garden, and the person keeps or drops it", () => {
   const whyOf = (answer: Answer): readonly string[] => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind])
-  const proposalOf = (b: Bench, tendy: TendyId): string | null | undefined => b.roster.lines().find((one) => one.id === tendy)?.proposedName
+  const proposalOf = (b: Bench, tendy: TendyId): string | null => b.roster.namesProposed().find((one) => one.tendy === tendy)?.proposed ?? null
   const done = (key: string, value: string): Answer => ({ kind: "done", done: { [key]: value } as never })
 
-  test("a proposal is tidied and kept on its line, its record and the data, a second replaces it, and nothing is renamed", async () => {
+  test("a proposal is tidied and kept on its record, a second replaces it, and nothing is renamed", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
     const was = nameIn(b, tendy)
-    expect([proposalOf(b, tendy), b.roster.data().tendies.at(-1)!.proposedName]).toEqual([null, null])
+    expect(proposalOf(b, tendy)).toBe(null)
     expect(await b.roster.proposeName(tendy, "  shelf \t keeper ")).toEqual(done("proposed", "shelf keeper"))
-    expect([proposalOf(b, tendy), recordOf(b, tendy).proposedName, b.roster.data().tendies.at(-1)!.proposedName, nameIn(b, tendy)]).toEqual(["shelf keeper", "shelf keeper", "shelf keeper", was])
+    expect([proposalOf(b, tendy), recordOf(b, tendy).proposedName, nameIn(b, tendy)]).toEqual(["shelf keeper", "shelf keeper", was])
     expect(await b.roster.proposeName(tendy, "jam shelf")).toEqual(done("proposed", "jam shelf"))
     expect(proposalOf(b, tendy)).toBe("jam shelf")
     await b.stop()

@@ -3,7 +3,7 @@ import { useId, useMemo, useState } from "react"
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { replyWords } from "../../../../packages/view/src/asks"
-import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, standInName } from "../../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, standInName } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
@@ -123,7 +123,7 @@ const holdingMore = (data: Data): Data => ({
   tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
 })
 
-export const kitData = (): Data => holdingMore({ ...linkDownFixture(), deletions: deletionsFixture().deletions })
+export const kitData = (): Data => holdingMore(linkDownFixture())
 
 const KIT_REPORT: DaemonReport = {
   build: BuildId.spelled("tend-2026.11.11-b4"),
@@ -168,7 +168,7 @@ const KIT_GARDENS: ReadonlyMap<string, TendyId> = new Map([
   ["Need", KIT_LINDEN],
   ["Page", KIT_WILLOW],
   ["Conversation", KIT_WILLOW],
-  ["Proposals", KIT_MOSS],
+  ["Proposals", TendyId.spelled("t-reed")],
 ])
 
 export const kitHere = (part: string): TendyId => KIT_GARDENS.get(part) ?? KIT_HERE

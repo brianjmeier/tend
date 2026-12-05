@@ -40,7 +40,6 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   state: { kind: "idle" },
   turns: 0,
   result: { id: ResultId.spelled("r-landed"), outcome: "landed", words: "The shelf holds.", at: new Date(FAKE_START).toISOString() },
-  proposedName: "jam shelf",
   line: "",
   standing: { kind: "set", line: "Tests pass; the pull request is open.", at: new Date(FAKE_START).toISOString() },
   startedAt: new Date(FAKE_START).toISOString(),
@@ -181,9 +180,9 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("a listing holds the whole line of a Tendy, its role, parent, what it helps, its result, the name it proposed and its board, and a board that does not read is refused", async () => {
+  test("a listing holds the whole line of a Tendy, its role, parent, what it helps, its result and its board, and a board that does not read is refused", async () => {
     const b = await bench()
-    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: TendyId.spelled("t-a"), helping: ToolkitId.spelled("safety-rules"), result: null, proposedName: null }])
+    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: TendyId.spelled("t-a"), helping: ToolkitId.spelled("safety-rules"), result: null }])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const kept = b.listings.tendies()
@@ -191,7 +190,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.moved.touch()
     await settle()
     b.life.abort()
-    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: TendyId.spelled("t-a"), helping: ToolkitId.spelled("safety-rules"), result: null, proposedName: null }])
+    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: TendyId.spelled("t-a"), helping: ToolkitId.spelled("safety-rules"), result: null }])
     expect(ids(b.listings)).toEqual(["t-a", "t-b"])
     expect(reported.splice(0).map((one) => one.split(":")[0])).toEqual(["devbox listed its Tendies in a shape this daemon does not read"])
   })
@@ -202,7 +201,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const without = (field: string): Json => Object.fromEntries(Object.entries(tendy("t-b")).filter(([key]) => key !== field))
-    const carried: readonly Json[] = [without("role"), without("parent"), without("helping"), without("result"), without("proposedName"), { ...tendy("t-b"), board: {} }, without("board"), { ...tendy("t-b"), supervisors: [] }]
+    const carried: readonly Json[] = [without("role"), without("parent"), without("helping"), without("result"), { ...tendy("t-b"), board: {} }, without("board"), { ...tendy("t-b"), supervisors: [] }]
     for (const line of carried) {
       b.far.listed = liveLines([line])
       b.far.moved.touch()
@@ -313,7 +312,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 
   test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
-    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), proposedName: nullable(text), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)) })
+    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)) })
     const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result"].includes(key))) as unknown as Tendy
     const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), credential: null, model: "a-model", effort: "high" } }
     expect(decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry))))).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } })

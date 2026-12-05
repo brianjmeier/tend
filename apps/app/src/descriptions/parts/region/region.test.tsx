@@ -12,10 +12,10 @@ afterEach(cleanup)
 
 const FERN = TendyId.spelled("t-fern")
 
-test("Region draws one region of the garden in view as its board draws it: Needs you with its names and waiting calls", () => {
+test("Region draws one region of the garden in view as its board draws it: Needs you with its waiting calls", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', fixture(), TendyId.spelled("t-reed"))
   expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy()
-  expect([view.container.querySelectorAll("[data-name]").length, view.container.querySelectorAll("[data-waiting-call]").length]).toEqual([1, 2])
+  expect(view.container.querySelectorAll("[data-waiting-call]").length).toBe(2)
 })
 
 const proposalCard = (view: { container: HTMLElement }) => view.container.querySelector("[data-proposal]")!.closest<HTMLElement>("[data-card]")!
