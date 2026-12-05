@@ -28,3 +28,7 @@ test("the frame names Jump once", () => {
 test("the frame names the machines in its sidebar's foot only while the page reaches Tend, and is drawn whole either way", () => {
   expect([frameFor(ON_THE_MAC, true).includes('Machines("line")'), frameFor(ON_THE_MAC, false).includes('Machines("line")'), problemsIn(frameFor(ON_THE_MAC, false))]).toEqual([true, false, []])
 })
+
+test("the frame offers the Archive in its sidebar's foot, beside Settings, only to a client that may read the archive", () => {
+  expect([frameFor(ON_THE_MAC, true).includes('Open("Settings", "settings", "settings"), Open("Archive", "archive", "archive")'), frameFor(THROUGH_THE_RELAY, true).includes("Archive")]).toEqual([true, false])
+})

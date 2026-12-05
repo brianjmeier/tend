@@ -499,6 +499,16 @@ describe("the palette", () => {
     expect(body().getByRole("dialog", { name: "Start a Tendy in Moss" })).toBeDefined()
   })
 
+  test("the sidebar's Archive press opens the Archive tab with the rows tendies.archived answers, and stands as the page in view", async () => {
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) } })
+    const foot = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-side-foot]")!)
+    await act(async () => fireEvent.click(within(foot).getByRole("button", { name: "Archive" })))
+    expect(selected()).toBe("Archive")
+    const archive = await body().findByRole("tabpanel", { name: "Archive" })
+    await waitFor(() => expect(archive.querySelectorAll("[data-archive-row]").length).toBe(4))
+    expect(within(foot).getByRole("button", { name: "Archive" }).getAttribute("aria-current")).toBe("page")
+  })
+
   test("Archive opens the Archive tab", async () => {
     mounted({ script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) } })
     await waitFor(() => gardenLine(MOSS))
@@ -3328,10 +3338,10 @@ describe("Tend goes to the next thing that needs you", () => {
     expect(selected()).toBe("Maple")
   })
 
-  test("the gardens' foot holds the machines, Settings, the kit and a press for the other theme", async () => {
+  test("the gardens' foot holds the machines, Settings, the Archive, the kit and a press for the other theme", async () => {
     mounted({ script: NO_TRANSCRIPT })
     const foot = await waitFor(() => frameOf().querySelector<HTMLElement>("[data-side-foot]")!)
-    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings⌘,", "The kitK", "Dark"]))
+    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings⌘,", "Archive", "The kitK", "Dark"]))
   })
 
   test("T in a garden whose own question has no options goes to that question", async () => {
