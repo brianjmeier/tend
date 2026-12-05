@@ -5,7 +5,7 @@ import { SIGNED } from "./column.signature"
 
 export const Column = part({
   name: "Column",
-  description: "One column of a Board.",
+  description: "One column of a Board, named with how many it holds.",
   props: z.object({ name: words, children: holdsAny }),
   controls: {},
   signed: SIGNED,

@@ -8,6 +8,8 @@ const ROW =
 
 export const SCROLLS_ON_ITS_OWN = "max-h-[70dvh] overflow-y-auto overscroll-contain"
 
+export const SCROLLS_WHEN_SIDE_BY_SIDE = "@min-[420px]/lanes:max-h-[70dvh] @min-[420px]/lanes:overflow-y-auto @min-[420px]/lanes:overscroll-contain phone:max-h-none phone:overflow-y-visible"
+
 export function Lanes({ children }: { readonly children: ReactNode }) {
   return (
     <div className="@container/lanes min-w-0 max-w-full">

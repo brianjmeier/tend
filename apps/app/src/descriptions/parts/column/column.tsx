@@ -1,8 +1,11 @@
+import { drawsAs } from "../../../../../../packages/kit/src/index"
 import { Column } from "../../../../../../packages/kit/src/parts/column/column"
-import { drawn, Named, Nothing } from "../drawing"
+import { cx } from "../../../kit/icons"
+import { drawn, Nothing } from "../drawing"
+import { Lane, SCROLLS_WHEN_SIDE_BY_SIDE } from "./lane"
 
 export const DrawnColumn = drawn(Column, ({ props, held }) => (
-  <Named name={props.name} level="h4" className="flex min-w-0 flex-col gap-2 rounded-card bg-paper-deep p-2.5">
-    {held(props.children) ?? <Nothing />}
-  </Named>
+  <Lane name={props.name} count={props.children.filter(drawsAs).length} waits={false}>
+    <div className={cx("grid min-w-0 items-start gap-2", SCROLLS_WHEN_SIDE_BY_SIDE)}>{held(props.children) ?? <Nothing />}</div>
+  </Lane>
 ))

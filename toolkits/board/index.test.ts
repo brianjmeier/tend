@@ -121,8 +121,8 @@ describe("board.scripted", () => {
     expect(board.tools.page.says).toContain("Its scripts do not run: a page whose scripts run is drawn with board.scripted.")
   })
 
-  test("tells the agent, on both page tools, before colours and bounds, that a page is the last resort after the parts board.draw draws, with an example the board reads, and that boxes with arrows are a Graph, since a page's own drawing shrinks on a phone until it cannot be read", () => {
-    const first = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph and many like things a Table, drawn with board.note, since a page\'s own drawing shrinks on a phone until it cannot be read; a page is for what none of them can show. '
+  test("tells the agent, on both page tools, before colours and bounds, that a page is the last resort after the parts board.draw draws, with an example the board reads, and that boxes with arrows are a Graph and columns of cards a Board, since a page's own drawing shrinks on a phone until it cannot be read", () => {
+    const first = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing shrinks on a phone until it cannot be read; a page is for what none of them can show. '
     const example = first.slice(first.indexOf("{"), first.lastIndexOf("}") + 1)
     expect([...[board.tools.page.says, board.tools.scripted.says].map((says) => says.includes(`${first}${PAGE_COLOURS}`)), unreadIn(decodeView(JSON.parse(example))).length]).toEqual([true, true, 0])
   })
@@ -839,6 +839,13 @@ describe("board.note", () => {
     expect([alone.kind, graphOnly.includes(`plan = Card([Title("Order of the projects"), ${GRAPH}])`), problemsIn(graphOnly), text().includes(`plan = Card([Title("Order of the projects"), Markdown("1. Mossfield\\n2. Bramblegate"), ${GRAPH}, Table("Screens"`), problemsIn(text())]).toEqual(["done", true, [], true, []] as never)
   })
 
+  test("draws a Board in the note's card, its columns of cards filled from data, with no html", async () => {
+    const { noter, text } = noting()
+    const standup = 'Board("Standup: cycle 33", [Column("Landed", [Card([Badge("Feature", "good"), Title("A garden is linked anywhere"), Markdown("[#812](https://example.com/pull/812) · t-reed")])]), Column("In review", [])])'
+    const drawn = await noter.call("board.note", { ...PLAN, markdown: "", parts: standup })
+    expect([drawn.kind, text().includes(`plan = Card([Title("Order of the projects"), ${standup}])`), problemsIn(text())]).toEqual(["done", true, []] as never)
+  })
+
   test("refuses parts that are not Tables and Graphs, parts on more than one line, and a Graph the kit refuses, saying why, and the board keeps what it showed", async () => {
     const { noter, text } = noting()
     const before = text()
@@ -847,7 +854,7 @@ describe("board.note", () => {
     const named = await noter.call("board.note", { ...PLAN, parts: "page" })
     const lines = await noter.call("board.note", { ...PLAN, parts: `${GRAPH}\nroot = Stack("stack", [])` })
     const twice = await noter.call("board.note", { ...PLAN, parts: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
-    expect([[press, named, lines, twice].map(kindOf), [press, named, lines].map((one) => whyOf(one).startsWith("parts holds Table(...), Graph(...) and Explain(...) calls only")), whyOf(twice).includes("the edge from a to b is given twice"), text()]).toEqual([["invalid", "invalid", "invalid", "invalid"], [true, true, true], true, before] as never)
+    expect([[press, named, lines, twice].map(kindOf), [press, named, lines].map((one) => whyOf(one).startsWith("parts holds Table(...), Graph(...), Board(...) and Explain(...) calls only")), whyOf(twice).includes("the edge from a to b is given twice"), text()]).toEqual([["invalid", "invalid", "invalid", "invalid"], [true, true, true], true, before] as never)
   })
 
   test("keeps no control or direction characters in a note's title", async () => {

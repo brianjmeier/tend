@@ -174,7 +174,7 @@ export const databasesOn = (row: number): Region => ({ id: "databases", title: "
 
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
 
-const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph and many like things a Table, drawn with board.note, since a page\'s own drawing shrinks on a phone until it cannot be read; a page is for what none of them can show.'
+const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing shrinks on a phone until it cannot be read; a page is for what none of them can show.'
 
 const SHOWN_TALL = "shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest"
 
@@ -219,7 +219,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.describe(input.statements),
     },
     note: {
-      says: `Shows a list, a table or a note for the work at hand on your own board, as a card of a title, markdown and parts, under the Tendies that need the person and above the others working here, or above the gardens growing here or your page; nothing on it is pressed, and only an Explain's decisions wait on the person. markdown is headings, ordered lists, tables and links, or "" for none. parts is the data Tend draws for you, or "" for none: Table(...), Graph(...) and Explain(...) calls on one line, separated by commas, never html. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
+      says: `Shows a list, a table or a note for the work at hand on your own board, as a card of a title, markdown and parts, under the Tendies that need the person and above the others working here, or above the gardens growing here or your page; nothing on it is pressed, and only an Explain's decisions wait on the person. markdown is headings, ordered lists, tables and links, or "" for none. parts is the data Tend draws for you, or "" for none: Table(...), Graph(...), Board(...) and Explain(...) calls on one line, separated by commas, never html. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
       input: { name: "string", title: "string", markdown: "string", parts: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.note(input.name, input.title, input.markdown, input.parts),
