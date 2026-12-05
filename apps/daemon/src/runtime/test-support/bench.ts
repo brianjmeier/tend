@@ -35,7 +35,7 @@ import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/wor
 import { FROM_UNKNOWN, localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
-import type { Check } from "../../gate/index"
+import type { Check, KeptRefusal } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { publishedSources, startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
@@ -53,7 +53,7 @@ import { openTendies, type Tendies } from "../../tendies/index"
 import { conversations, routeNamesOf } from "../../turns/index"
 import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
-import { runtime } from "../index"
+import { REFUSED as KEPT_REFUSALS, runtime } from "../index"
 import { partKey, storeOver } from "../stores"
 import { owing } from "../../owing/index"
 import { codeHolding, rosterLookup } from "../ports"
@@ -180,6 +180,7 @@ type DaemonBench = {
   wearUnder(parent: TendyId, role: string): Promise<Tend>
   write(garden: TendyId, id: string, value: Json): Promise<Answer>
   keptAsBefore(garden: TendyId, id: string, value: Json): Promise<void>
+  refusedAsBefore(refusals: readonly KeptRefusal[]): Promise<void>
   clear(ask: AskId): Promise<Answer>
   answered(): readonly AnsweredAsk[]
   journal(): readonly Check[]
@@ -581,6 +582,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       const key = partKey(garden === up.home ? ["settings", "home"] : ["settings", "gardens", garden])
       const part = up.writer.doc().part(key)
       await up.writer.commit(() => new Map([[key, { ...(isRecord(part) ? part : {}), [id]: value }]]))
+    },
+    refusedAsBefore: async (refusals) => {
+      await up.writer.commit(() => new Map([[KEPT_REFUSALS, refusals]]))
     },
     tendOf,
     own: (tendy, gated) => up.calls.judge(tendy, gated, null),

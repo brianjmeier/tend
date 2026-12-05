@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import type { Json, TendyId } from "../../../../packages/protocol/src/index"
+import { CheckId, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { doneAll } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
@@ -9,6 +9,7 @@ import databases from "../../../../toolkits/databases/index"
 import safetyRules from "../../../../toolkits/safety-rules/index"
 import safetyReviewer from "../../../../roles/safety-reviewer/index"
 import { safetyDaemon } from "../runtime/test-support/bench"
+import type { KeptRefusal } from "./index"
 
 const REFUSALS_KEPT = 300
 
@@ -53,6 +54,9 @@ const listedOnHome = async (b: Bench): Promise<readonly string[]> => {
   return ((value as { readonly items: readonly { readonly address: string }[] } | null)?.items ?? []).map((one) => one.address)
 }
 
+const keptBefore = (tendy: TendyId, count: number): readonly KeptRefusal[] =>
+  Array.from({ length: count }, (_, at) => count - 1 - at).map((at) => ({ check: CheckId.spelled(`kept-before-${at}`), tendy, call: `shelf.put {"item":"kept-${at}"}`, reason: "shelf.put is denied", at: "2026-01-01T00:00:00.000Z" }))
+
 const put = async (b: Bench, tendy: TendyId, item: string): Promise<void> => {
   await (await b.tendOf(tendy)).call("shelf.put", { item })
 }
@@ -67,10 +71,13 @@ describe("a call Safety refused is kept in the daemon's state", () => {
 
   test(`at most ${REFUSALS_KEPT} refusals are kept across a restart, and the oldest goes first`, async () => {
     const { b, tendy } = await planted()
-    for (let at = 0; at <= REFUSALS_KEPT; at += 1) await put(b, tendy, `item-${at}`)
+    await b.refusedAsBefore(keptBefore(tendy, REFUSALS_KEPT))
+    await b.restart()
+    await put(b, tendy, "jam")
+    await put(b, tendy, "honey")
     await b.restart()
     const kept = await listedOnHome(b)
-    expect([kept.length, kept[0], kept.at(-1)]).toEqual([REFUSALS_KEPT, `shelf.put {"item":"item-${REFUSALS_KEPT}"}`, 'shelf.put {"item":"item-1"}'])
+    expect([kept.length, kept.slice(0, 3), kept.at(-1)]).toEqual([REFUSALS_KEPT, ['shelf.put {"item":"honey"}', 'shelf.put {"item":"jam"}', `shelf.put {"item":"kept-${REFUSALS_KEPT - 1}"}`], 'shelf.put {"item":"kept-2"}'])
   })
 
   test("a refusal is listed on Home at once, not a minute later", async () => {
