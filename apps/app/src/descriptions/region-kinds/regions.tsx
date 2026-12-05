@@ -882,7 +882,7 @@ export const WIDE_CARD = cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]")
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout; readonly erases: Erased | null } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } }, erases: null }
   if (drawing.kind === "unheld" || drawing.on.board.kind !== "tendy") return null
-  return { tendy: drawing.on.board.tendy, about: regionAbout(drawing.on.region, name), erases: regionErased(drawing.on.region) }
+  return { tendy: drawing.on.board.tendy, about: regionAbout(drawing.on.region, name), erases: regionErased(drawing.on.region, "drawn") }
 }
 
 function CardHead({ name, line, end }: { readonly name: string; readonly line: string; readonly end: ReactNode }) {

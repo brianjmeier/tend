@@ -91,10 +91,12 @@ const pushedWords = (pushed: readonly string[]): string => (pushed.length === 0 
 
 export const changeWords = (proposal: ProposalView, name: string): string => `${CHANGES[proposal.change](name)}${pushedWords(proposal.pushed)}`
 
-export const regionErased = (region: string): Erased | null => {
+export const regionErased = (region: string, kind: "drawn" | "region"): Erased | null => {
   const parsed = RegionId.parse(region)
-  return parsed.kind === "id" ? { kind: "region", region: parsed.id } : null
+  return parsed.kind === "id" ? { kind, region: parsed.id } : null
 }
+
+const erasesNow = (shape: CardShape, arranges: boolean): Erased | null => (arranges && shape.proposals.length === 0 ? shape.erases : null)
 
 export const regionAbout = (region: string, name: string): CommentAbout => {
   const parsed = RegionId.parse(region)
@@ -182,7 +184,7 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
   const [composing, setComposing] = useState<HTMLDivElement | null>(null)
   const composed = useSizeOf(composing, scroll.size)
   const choosing = arranges && shape.proposals.length > 0
-  const erasing = arranges ? shape.erases : null
+  const erasing = erasesNow(shape, arranges)
   const barAt = seat === null || card === null ? null : seat.barOf(card, size)
   const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed)
   const floating = instead !== null && instead.bar === "with" ? instead.drawn : null
@@ -272,7 +274,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
-  const presses = [commentable, words !== null, ...(offered.arrangeBoards ? [...shape.proposals.flatMap(() => [true, true]), shape.erases !== null] : [])].filter((one) => one).length
+  const presses = [commentable, words !== null, ...(offered.arrangeBoards ? shape.proposals.flatMap(() => [true, true]) : []), erasesNow(shape, offered.arrangeBoards) !== null].filter((one) => one).length
   const selecting = (card: HTMLElement): void => {
     select({ card: key, inner: null })
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))

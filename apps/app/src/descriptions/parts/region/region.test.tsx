@@ -30,7 +30,7 @@ test("Region shows each change proposed to it in its card, with no press until t
   expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-1" }])
 })
 
-test("Region's bar holds Keep and Drop as glyphs named with their whole action, and Keep sends the keep with the Tendy and the change", () => {
+test("Region's bar holds Keep and Drop as glyphs named with their whole action, and no Delete while a change waits, and Keep sends the keep with the Tendy and the change", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
   fireEvent.click(proposalCard(view))
   const bar = within(view.getByRole("toolbar", { name: "What you can do with Page" }))
@@ -39,17 +39,23 @@ test("Region's bar holds Keep and Drop as glyphs named with their whole action, 
     ["Comment on Page (M)", "", true],
     ['Keep what Fern proposed: removes "Page"', "", true],
     ['Drop what Fern proposed: removes "Page"', "", true],
-    ['Delete "Page"', "", true],
   ])
   fireEvent.click(presses[1]!)
   expect(seen.acts).toEqual([{ kind: "keep", tendy: FERN, proposal: "p-pairing-1" }])
 })
 
-test("Region's bar deletes the region's card: Delete sends the erase of that region on the garden in view, the same erase an agent's board.erase makes", () => {
+test("Region's bar on a region drawn in deletes what is drawn: Delete sends the erase of the drawing in that region, the same erase an agent's board.erase makes", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("plan")])', fixture(), TendyId.spelled("t-moss"))
   fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="plan"]')!)
   fireEvent.click(view.getByRole("button", { name: /^Delete / }))
-  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-moss"), card: { kind: "region", region: RegionId.spelled("plan") } }])
+  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-moss"), card: { kind: "drawn", region: RegionId.spelled("plan") } }])
+})
+
+test("Region's bar on a region with nothing drawn in it deletes the region: Delete sends the erase of that region", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("asks")])', fixture(), TendyId.spelled("t-reed"))
+  fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="asks"]')!)
+  fireEvent.click(view.getByRole("button", { name: /^Delete / }))
+  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-reed"), card: { kind: "region", region: RegionId.spelled("asks") } }])
 })
 
 test("Region lists each change waiting on one region with its own Keep and Drop in the bar, and a Drop sends only its own", () => {

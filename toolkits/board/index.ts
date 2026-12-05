@@ -225,8 +225,8 @@ export default defineToolkit({
       call: async (tend, input) => tend.note(input.name, input.title, input.markdown, input.parts),
     },
     erase: {
-      says: `Erases a card of your own board at once, with no proposal and nothing for the person to keep: a note, a page, a drawing or a region. kind note erases the note of that name, as board.note gave it; take a note off when the work it was for is done. kind region erases what was drawn in the region of that name, a page or a drawing, and the region stays to draw in again; a region that holds nothing drawn leaves the board. ${READ_FIRST} The person erases the same cards with Delete on their bar, and the garden's history says who erased each.`,
-      input: { kind: { type: "string", enum: ["note", "region"] }, name: "string" },
+      says: `Erases a card of your own board at once, with no proposal and nothing for the person to keep: a note, a page, a drawing or a region. kind note erases the note of that name, as board.note gave it; take a note off when the work it was for is done. kind drawn erases what was drawn in the region of that name, a page or a drawing, and the region stays to draw in again. kind region takes a region that holds nothing drawn off the board. ${READ_FIRST} The person erases the same cards with Delete on their bar, and the garden's history says who erased each.`,
+      input: { kind: { type: "string", enum: ["note", "drawn", "region"] }, name: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.erase(input.kind, input.name),
     },

@@ -16,11 +16,12 @@ test("a Card holds what is put in it", () => {
   expect(within(view.getByRole("article")).getByText("Inside a card")).toBeTruthy()
 })
 
-test("a note a Tendy wrote on its board is a card the person deletes: selected, its bar's Delete sends the erase of that note by its name, the same erase an agent's board.erase makes", () => {
+test("a note a Tendy wrote on its board is a card the person deletes: selected, its bar names it by its title, and Delete sends the erase of that note by its name, the same erase an agent's board.erase makes", () => {
   const moss = TendyId.spelled("t-moss")
   const { view, seen } = drawnLiveAt('root = Stack("stack", [projectOrder])\nprojectOrder = Card([Title("The order")])', fixture(), moss)
   fireEvent.click(view.getByRole("article"))
-  fireEvent.click(view.getByRole("button", { name: 'Delete "project-order"' }))
+  expect(view.getByRole("toolbar", { name: "What you can do with The order" })).toBeTruthy()
+  fireEvent.click(view.getByRole("button", { name: 'Delete "The order"' }))
   expect(seen.acts).toEqual([{ kind: "erase", tendy: moss, card: { kind: "note", name: "project-order" } }])
 })
 

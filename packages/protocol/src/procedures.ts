@@ -258,8 +258,8 @@ export const proposed = union<Proposed>({ proposed: { proposal: text }, refused:
 export type Dropping = { readonly board: Subject; readonly proposal: string }
 export const dropping = struct<Dropping>({ board: subject, proposal: text })
 
-export type Erased = { readonly kind: "note"; readonly name: string } | { readonly kind: "region"; readonly region: RegionId }
-export const erased = union<Erased>({ note: { name: text }, region: { region: RegionId } })
+export type Erased = { readonly kind: "note"; readonly name: string } | { readonly kind: "drawn"; readonly region: RegionId } | { readonly kind: "region"; readonly region: RegionId }
+export const erased = union<Erased>({ note: { name: text }, drawn: { region: RegionId }, region: { region: RegionId } })
 
 export type Erasing = { readonly tendy: TendyId; readonly card: Erased }
 export const erasing = struct<Erasing>({ tendy: TendyId, card: erased })

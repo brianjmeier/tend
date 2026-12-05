@@ -151,7 +151,7 @@ import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, pressFoundIn, type Describer, type TendyKept } from "../describe"
-import { erasedWords, type Erasing } from "../erase"
+import { drawnStaysWords, erasedWords, nothingDrawnWords, type Erasing } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type HandedPart, type StartedOnce } from "../once"
@@ -988,23 +988,25 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const written = describedBy(describer, keptText(gardenShows(tendy)), { kind: "unnote", name: card.name }, { standingOf, kept: () => roster.roster().entries })
       if (written.described === null) return { kind: "refused", answer: written.answer }
       descriptions.set(tendy, written.described)
-      return { kind: "erased", what: { kind: "note", name: card.name } }
+      return { kind: "erased" }
     }
     const key = `${tendy}\u0000${card.region}`
-    if (fills.has(key)) {
+    if (card.kind === "drawn") {
+      if (!fills.has(key)) return { kind: "refused", answer: refused("invalid", nothingDrawnWords(card.region)) }
       for (const held of [fills, tellers, pagesShown]) held.delete(key)
-      return { kind: "erased", what: { kind: "drawn", region: card.region } }
+      return { kind: "erased" }
     }
+    if (fills.has(key)) return { kind: "refused", answer: refused("invalid", drawnStaysWords(card.region)) }
     const changed = withoutRegion(boardOf(tendy), card.region, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
     if (changed.kind === "refused") return { kind: "refused", answer: refused("invalid", changed.reasons.join(" ")) }
     boards.set(tendy, changed.board)
-    return { kind: "erased", what: { kind: "region", region: card.region } }
+    return { kind: "erased" }
   }
 
   const erasedBy = async (tendy: TendyId, card: Erased, by: Hand): Promise<Answer> => {
     const erasing = erasedWhat(tendy, card)
     if (erasing.kind === "refused") return erasing.answer
-    kept.notes.push({ tendy, words: erasedWords(roster.roster(), by, erasing.what) })
+    kept.notes.push({ tendy, words: erasedWords(roster.roster(), by, card) })
     return done("erased", tendy)
   }
   const book: RoleBook = {

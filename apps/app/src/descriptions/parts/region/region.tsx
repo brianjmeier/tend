@@ -1,5 +1,5 @@
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
-import { isComponent, regionWords } from "../../../../../../packages/protocol/src/index"
+import { isComponent, regionWords, type Erased } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { CARD, WIDE_CARD, WIDTHS, type Width } from "../../region-kinds/regions"
@@ -29,6 +29,8 @@ const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canv
 
 const drawnOnIt = (shown: BoardRegion): boolean => shown.view?.shape === "drawing" || (shown.view?.shape === "canvas" && shown.view.view.drawn !== null)
 
+export const shownErased = (shown: BoardRegion): Erased | null => regionErased(shown.region.id, drawnOnIt(shown) ? "drawn" : "region")
+
 function Changes({ shown, proposals }: { readonly shown: BoardRegion; readonly proposals: readonly ProposalView[] }) {
   const offers = useOffered()
   const named = useDrawingNamer()
@@ -57,7 +59,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       about={regionAbout(shown.region.id, name)}
       name={name}
       proposals={shown.proposals}
-      erases={body === "drawn" ? regionErased(shown.region.id) : null}
+      erases={body === "drawn" ? shownErased(shown) : null}
       as="section"
       look={cx("flex flex-col gap-2 empty:hidden", look, framed ? FRAMES[width] : UNFRAMED)}
       marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}), ...(width === "its columns" ? { "data-wide": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}

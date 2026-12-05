@@ -31,6 +31,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
+import { drawnStaysWords } from "../../../../packages/tend/src/erase"
 import type { Code, Held as Holds } from "../../../../packages/tend/src/holding"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
@@ -192,7 +193,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget,
     keep: async (board, proposal) => answered(await changing(board, (held) => keptOne(held, proposal, catalogue()))),
     remove: async (tendy, region) =>
       answered(
-        await changing({ kind: "tendy", tendy }, (held, doc) => (drawnIn(doc, tendy, region) ? { kind: "refused", reasons: [`${region} was drawn in as it was erased, so it stays on the board: erase it again to erase what is drawn there`] } : withoutRegion(held, region, catalogue()))),
+        await changing({ kind: "tendy", tendy }, (held, doc) => (drawnIn(doc, tendy, region) ? { kind: "refused", reasons: [drawnStaysWords(region)] } : withoutRegion(held, region, catalogue()))),
       ),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),

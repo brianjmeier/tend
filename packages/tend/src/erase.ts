@@ -1,9 +1,11 @@
-import type { Answer, Hand } from "../../protocol/src/index"
+import type { Answer, Erased, Hand } from "../../protocol/src/index"
 import { getTendy, type Roster } from "./ports"
 
-export type ErasedWhat = { readonly kind: "note"; readonly name: string } | { readonly kind: "drawn"; readonly region: string } | { readonly kind: "region"; readonly region: string }
+export type Erasing = { readonly kind: "erased" } | { readonly kind: "refused"; readonly answer: Answer }
 
-export type Erasing = { readonly kind: "erased"; readonly what: ErasedWhat } | { readonly kind: "refused"; readonly answer: Answer }
+export const nothingDrawnWords = (region: string): string => `nothing is drawn in ${region}, so nothing is erased: erase with kind region to take ${region} off the board`
+
+export const drawnStaysWords = (region: string): string => `${region} holds a drawing, so it stays on the board: erase with kind drawn to erase what is drawn there`
 
 const whoOf = (roster: Roster, by: Hand): string => {
   if (by.kind === "person") return "The person"
@@ -11,10 +13,10 @@ const whoOf = (roster: Roster, by: Hand): string => {
   return getTendy(roster, by.tendy)?.name ?? by.tendy
 }
 
-const doneWords = (what: ErasedWhat): string => {
-  if (what.kind === "note") return `erased the note ${what.name}`
-  if (what.kind === "drawn") return `erased what was drawn in ${what.region}`
-  return `took the region ${what.region} off the board`
+const doneWords = (card: Erased): string => {
+  if (card.kind === "note") return `erased the note ${card.name}`
+  if (card.kind === "drawn") return `erased what was drawn in ${card.region}`
+  return `took the region ${card.region} off the board`
 }
 
-export const erasedWords = (roster: Roster, by: Hand, what: ErasedWhat): string => `${whoOf(roster, by)} ${doneWords(what)}.`
+export const erasedWords = (roster: Roster, by: Hand, card: Erased): string => `${whoOf(roster, by)} ${doneWords(card)}.`

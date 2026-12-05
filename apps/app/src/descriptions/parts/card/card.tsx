@@ -4,6 +4,7 @@ import { cx } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
 
 import { Card } from "../../../../../../packages/kit/src/parts/card/card"
+import { Title } from "../../../../../../packages/kit/src/parts/title/title"
 import { drawn } from "../drawing"
 import { Card as Selectable } from "../../card"
 import { useLive } from "../../live"
@@ -21,13 +22,21 @@ export function CardFace({ stop, children }: { readonly stop: boolean; readonly 
 
 export const DrawnCard = drawn(Card, ({ props, held }) => <CardFace stop={false}>{held(props.children)}</CardFace>)
 
-function Note({ name, children }: { readonly name: string; readonly children: ReactNode }) {
+function Note({ name, title, children }: { readonly name: string; readonly title: string; readonly children: ReactNode }) {
   const live = useLive()
   return (
-    <Selectable tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} erases={{ kind: "note", name }} as="article" look={FACE} marks={{ "data-kit-card": "", "data-note": name }}>
+    <Selectable tendy={live.here} about={{ kind: "part", name }} name={title} proposals={[]} erases={{ kind: "note", name }} as="article" look={FACE} marks={{ "data-kit-card": "", "data-note": name }}>
       {children}
     </Selectable>
   )
 }
 
-export const DrawnNote = drawn(Card, ({ props, held, statement }) => (statement === null ? <CardFace stop={false}>{held(props.children)}</CardFace> : <Note name={noteNameOf(statement)}>{held(props.children)}</Note>))
+export const DrawnNote = drawn(Card, ({ props, held, kept, statement }) => {
+  if (statement === null) return <CardFace stop={false}>{held(props.children)}</CardFace>
+  const name = noteNameOf(statement)
+  return (
+    <Note name={name} title={kept(props.children, Title)[0]?.props.words ?? name}>
+      {held(props.children)}
+    </Note>
+  )
+})

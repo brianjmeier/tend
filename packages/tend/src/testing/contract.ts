@@ -4826,7 +4826,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const own = tendyOf(eraser)
       await eraser.call("board.page", { region: "canvas", page: "plan", markdown: "1. Mossfield" })
       const drawn = await b.filled(own)
-      const erased = await eraser.call("board.erase", { kind: "region", name: "canvas" })
+      const erased = await eraser.call("board.erase", { kind: "drawn", name: "canvas" })
       expect([drawn, erased.kind, await b.filled(own), b.board(own).template.regions.some((one) => one.id === CANVAS), b.noted(own)]).toEqual([[CANVAS], "done", [], true, [`${nameOf(eraser)} erased what was drawn in canvas.`]])
     })
 
@@ -4843,8 +4843,25 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const eraser = await b.wear("eraser")
       const own = tendyOf(eraser)
       await eraser.call("board.draw", { region: "canvas", view: JSON.stringify({ kind: "prose", markdown: "Ready" }) })
-      const erased = await b.erase(own, { kind: "region", region: CANVAS })
+      const erased = await b.erase(own, { kind: "drawn", region: CANVAS })
       expect([erased.kind, await b.filled(own), b.noted(own)]).toEqual(["done", [], ["The person erased what was drawn in canvas."]])
+    })
+
+    test("an erase of a region drawn in is refused, saying to erase the drawing, and the region and its drawing stay", async () => {
+      const b = await erasers()
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      await eraser.call("board.page", { region: "canvas", page: "plan", markdown: "1. Mossfield" })
+      const erased = await b.erase(own, { kind: "region", region: CANVAS })
+      expect([kindOf(erased), whyOf(erased), await b.filled(own), b.board(own).template.regions.some((one) => one.id === CANVAS), b.noted(own)]).toEqual(["invalid", "canvas holds a drawing, so it stays on the board: erase with kind drawn to erase what is drawn there", [CANVAS], true, []] as never)
+    })
+
+    test("an erase of the drawing in a region with nothing drawn is refused, saying to erase the region, and the region stays", async () => {
+      const b = await erasers()
+      const eraser = await b.wear("eraser")
+      const own = tendyOf(eraser)
+      const erased = await eraser.call("board.erase", { kind: "drawn", name: "canvas" })
+      expect([kindOf(erased), whyOf(erased), b.board(own).template.regions.some((one) => one.id === CANVAS), b.noted(own)]).toEqual(["invalid", "nothing is drawn in canvas, so nothing is erased: erase with kind region to take canvas off the board", true, []] as never)
     })
 
     test("a region only a waiting proposal shows is erased by dropping that proposal, and the board's own regions stay as they were", async () => {

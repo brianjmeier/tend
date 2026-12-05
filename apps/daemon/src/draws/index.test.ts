@@ -374,14 +374,14 @@ describe("only a region left to its Tendy is filled", () => {
     return { dropped: dropped.kind, back: bench }
   }
 
-  test("a region drawn in as it is taken off the board stays, with what is drawn there, and the refusal says to erase it again", async () => {
+  test("a region drawn in is not taken off the board: it stays, with what is drawn there, and the refusal says to erase the drawing first", async () => {
     const bench = await opened()
     const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten, drawnIn })
     await keepBoard(bench, FERN, boardOf([region("canvas", 1, "garden.canvas")]))
     await bench.draws.page(FERN, CANVAS, NOTES, md("Flour and oats."), byTendy(FERN))
     const removed = await layouts.remove(FERN, "canvas")
     expect([removed, layouts.read(FERN), bench.draws.drawn().map((one) => one.region)]).toEqual([
-      { kind: "refused", reasons: ["canvas was drawn in as it was erased, so it stays on the board: erase it again to erase what is drawn there"] },
+      { kind: "refused", reasons: ["canvas holds a drawing, so it stays on the board: erase with kind drawn to erase what is drawn there"] },
       { kind: "board", regions: [region("canvas", 1, "garden.canvas")] },
       [CANVAS],
     ])
