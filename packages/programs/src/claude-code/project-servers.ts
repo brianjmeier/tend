@@ -29,8 +29,8 @@ const canonical = async (files: Files, folder: string): Promise<string | null> =
 }
 
 const textAt = async (files: Files, path: string): Promise<string | null> => {
-  if ((await files.kind(path)).kind === "missing") return null
   try {
+    if ((await files.size(path)) === null) return null
     return new TextDecoder().decode(await files.read(path))
   } catch (error) {
     if (error instanceof FileError) return null

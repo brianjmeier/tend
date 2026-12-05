@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../world/src/fake"
+import { realWorld } from "../../../world/src/real"
 import { personalHome } from "../home"
 import { HOME } from "./launch"
 import { unapprovedServers } from "./project-servers"
@@ -101,5 +104,23 @@ describe("the .mcp.json servers a launch turns off", () => {
     const w = await checkout({ HOME: "/Users/person" })
     await w.files.writeAtomic("/work/repo/src/.mcp.json", new TextEncoder().encode('{ "mcpServers": { "probe": {} }, // a comment\n}'))
     expect(await unapproved(w, "/work/repo/src")).toEqual({ kind: "invalid", why: "/work/repo/src/.mcp.json is not JSON Tend can read, so Tend cannot keep its MCP servers off until the person approves them" })
+  })
+
+  test("name none from a .mcp.json that is not a regular file, which Claude Code leaves out too, and never read one that would never end", async () => {
+    const root = await mkdtemp(`${tmpdir()}/tend-mcp-`)
+    try {
+      await mkdir(`${root}/.git`)
+      await writeFile(`${root}/servers.json`, servers("probe"))
+      expect(Bun.spawnSync(["mkfifo", `${root}/pipe`]).exitCode).toBe(0)
+      const world = realWorld()
+      const unapprovedIn = async (target: string): Promise<unknown> => {
+        await rm(`${root}/.mcp.json`, { force: true })
+        await symlink(target, `${root}/.mcp.json`)
+        return unapprovedServers(world.files, root, null)
+      }
+      expect([await unapprovedIn(`${root}/pipe`), await unapprovedIn(`${root}/.git`), await unapprovedIn(`${root}/servers.json`)]).toEqual([{ kind: "read", names: [] }, { kind: "read", names: [] }, { kind: "read", names: ["probe"] }])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })
