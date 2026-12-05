@@ -46,13 +46,13 @@ const OPTIONS_IN_A_ROW = "mt-1 flex flex-wrap items-center gap-1 touch:flex-col 
 const OPTIONS_WITH_WORDS = "mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-1 touch:grid-cols-1"
 
 function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, onWords, onWordsUnder, onSend }: QuestionProps) {
-  const shown = ask.questions.length > 1 || question.words !== ask.title
+  const shown = question.words.startsWith(ask.title) ? question.words.slice(ask.title.length).trim() : question.words
   const words = ownWordsLabel(question)
   const drawn = useId()
   const eachOption = question.ownWords === "each option"
   return (
     <div data-ask-question={question.key} className="mt-2 first:mt-1">
-      {shown ? <p className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{question.words}</p> : null}
+      {shown === "" ? null : <p className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{shown}</p>}
       {question.several ? <p className="m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className={eachOption ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}>

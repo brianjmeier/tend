@@ -102,6 +102,7 @@ export type AsksOptions = {
   readonly touched: () => void
   readonly answering: (ask: Ask, labels: readonly string[]) => Promise<Refusal | null>
   readonly clearing: (ask: Ask) => void
+  readonly ended: (ask: Ask) => void
   readonly report: Report
   readonly life: AbortSignal
 }
@@ -256,7 +257,7 @@ const partsOf = (doc: Doc): readonly Part[] =>
 
 const utc = (stamp: At): string => `${stamp.slice(11, 16)} UTC`
 
-const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}, while: ${ask.context}`
+const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}${ask.context === "" ? "" : `, while: ${ask.context}`}`
 
 const assumed = (ask: Ask): readonly string[] => (ask.wait.kind === "assumption" ? [`You went on assuming: ${ask.wait.assumption}.`] : [])
 
@@ -270,7 +271,10 @@ const theirWords = (words: string): readonly string[] => (words.trim() === "" ? 
 const answerBody = (ask: Ask, picked: readonly Picked[]): string =>
   [
     header("tend answer", ask),
-    ...ask.questions.flatMap((one, index) => [`${index + 1}. ${one.question} → ${picked[index]?.labels.join(", ")}`, ...theirWords(picked[index]?.words ?? "")]),
+    ...ask.questions.flatMap((one, index) => {
+      const [head, ...under] = one.question.split("\n")
+      return [`${index + 1}. ${head} → ${picked[index]?.labels.join(", ")}`, ...under.map((line) => `   ${line}`), ...theirWords(picked[index]?.words ?? "")]
+    }),
     ...changeLines(ask),
     ...assumed(ask),
     ...(ask.wait.kind === "assumption" ? ["Check the work since then that relied on this, redo what the answer changes, and say what changed."] : []),
@@ -363,7 +367,7 @@ const plainReply = (reply: AskReply): Reply => (reply.kind === "words" ? reply :
 const spokenReply = (reply: AskReply): Reply => (reply.kind === "picked" && reply.words.trim() !== "" ? { kind: "words", words: `${reply.labels.join(", ")}: ${reply.words}` } : plainReply(reply))
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, picked, resume, holdsPage, pageWords, program, programAsks, touched, answering, clearing, report, life } = options
+  const { world, writer, lookup, mail, picked, resume, holdsPage, pageWords, program, programAsks, touched, answering, clearing, ended, report, life } = options
   const shownName = (tendy: TendyId, kept: string): string => {
     const now = lookup.get(tendy)
     if (now === null) return kept
@@ -560,6 +564,13 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by))
 
+  const revisedTo = async (part: Part, revision: Revision): Promise<void> => {
+    const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
+    await keep([next])
+    await seenWhenAsked(next.ask)
+    timed(next)
+  }
+
   const statedSame = (ask: Ask, raised: Trouble): boolean => ask.context === raised.context && JSON.stringify(ask.questions) === JSON.stringify(raised.questions.map(raisedQuestion))
 
   const stateAs = (tendy: TendyId, key: string, raised: Trouble | null, by: RaisedAs): Promise<void> =>
@@ -571,7 +582,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       }
       if (raised === null) await settledBy(part, STATED_EMPTY)
       else if (statedSame(part.ask, raised)) return
-      else await keep([{ ...part, ask: revised(part.ask, { ...raised, argument: { kind: "none" }, change: STATED_CHANGED }, nowAt(world.clock)) }])
+      else await revisedTo(part, { ...raised, argument: { kind: "none" }, change: STATED_CHANGED })
     })
 
   const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
@@ -604,10 +615,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (part === null) return noneOpen(by.tendy, revision.key)
       const pageless = argumentRefusal(by.tendy, revision.argument)
       if (pageless !== null) return pageless
-      const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
-      await keep([next])
-      await seenWhenAsked(next.ask)
-      timed(next)
+      await revisedTo(part, revision)
       return queued("the person to answer the changed question", { kind: "asks", asks: [part.ask.id] })
     })
 
@@ -742,6 +750,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const now = nowAt(world.clock)
       const first = nextOrder()
       await keep(still.map((part, index) => ({ ...part, state: { kind: "ended", at: now, order: first + index } })))
+      still.forEach((part) => ended(part.ask))
     }).catch((error: unknown) => report("the asks of a Tendy that ended were not closed", error))
   }
 
@@ -790,7 +799,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         return part === undefined ? null : askKeptOf(part.ask, part.state.kind === "open")
       },
       waiting: (tendy) => {
-        const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks" && part.ask.askedBy !== "proposal")
+        const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
         const first = mine.find((part) => part.ask.askedBy === "program") ?? mine[0]
         return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt, program: first.ask.askedBy === "program" }
       },

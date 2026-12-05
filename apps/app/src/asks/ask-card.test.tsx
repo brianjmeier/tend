@@ -165,3 +165,9 @@ test("Clear on a Tendy's own question states its whole message and asks first: C
   await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: CAP }]))
   expect([clear.textContent, clear.getAttribute("title")]).toEqual(["Clear", "Clear without answering: Linden is told you cleared it"])
 })
+
+test("a question's lines after its first stand under the card's title as words on the card, not behind a tooltip", () => {
+  const reasoned: AskView = { ...CARD, title: "Delete Clover for good?", questions: [{ ...CARD.questions[0]!, words: "Delete Clover for good?\nIts branch was merged." }] }
+  const view = render(<AskCard ask={reasoned} onAct={() => {}} opens={false} />)
+  expect([view.getAllByText("Delete Clover for good?").length, view.getByText("Its branch was merged.").tagName]).toEqual([1, "P"])
+})

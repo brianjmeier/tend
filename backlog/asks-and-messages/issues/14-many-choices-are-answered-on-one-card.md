@@ -1,5 +1,5 @@
 ID: ASK-14
-Status: needs-triage
+Status: needs-info
 Type: feature
 Created: 2026-12-04
 Project: asks-and-messages
@@ -21,11 +21,24 @@ Spec: [Asks and messages](../spec.md)
 
 - The records stay where they were: a name proposal and a deletion proposal on the roster, a settings set held under `settings-proposed/<tendy>` on the state doc. `apps/daemon/src/proposals` states them as one ask per proposer, keyed `proposals`, asked by `proposal`, one question per choice. The ask is a view of the records, so nothing keeps two copies.
 - A settings set is one question, Change N settings or Drop, since it is written whole.
-- A proposal ask holds no turn: `asks.waiting` leaves it out, so the Tendy keeps working while it waits.
+- A proposal ask holds no turn: it is raised on the assumption that nothing proposed is done until it is answered, so it waits as the asks a Tendy went ahead on do, and `asks.waiting` needs no check of its own.
 - The person's clear drops every proposal on the card and tells the Tendy once which.
 - An answer to a card whose choices changed since it was shown does nothing, says so, and the card is stated again. The card is stated again when a proposal is made or the card is answered, not on every roster change.
 - The answer letter is how a Tendy learns the person's pick. Before, it was told nothing for names and deletions.
-- Region proposals stay on the card's bar for now. Each applies only after the proposals waiting before it and previews in place, so a question on one card would lose both. Left for a follow-up.
 - The kit part keeps the name Proposals, so stored boards still draw. It now shows only calls waiting for a machine's link.
 - The test bench and the view fake draw no proposals ask. The contract tests check the records, and the daemon's socket tests check the card. The kit page draws one sample of the card.
 - The card was checked in the browser on `bun run dev:kit`, not `bun run dev`. `dev` will not start without a daemon's socket, and the only daemon here is the installed one.
+
+2026-12-04, after review:
+
+- Held for Brian: region proposals. The What names them ("and region proposals while they remain") and the How names their Keep and Drop on a card's bar, and they are still on the bar. Taking them in is one more Source on the proposals card. What it costs:
+  - Preview in place goes. Today a region someone proposes is drawn on the board as it would stand, with Keep and Drop on that card, so the person judges it where it lands. On the proposals card it is a sentence ("adds Weekly, and moves Notes down").
+  - Order binds the answers. A proposal applies only after those waiting before it, so on one card a Keep on a later one with a Drop on an earlier one is refused, and the card would need to say so before Send.
+  - Options: (a) take them in and lose preview; (b) take them in and keep the board's preview drawn while the card waits, the card's question naming the region; (c) leave them on the bar, since they are already answered where they show, and close this bullet. Lean: (b).
+- Held for Brian: the words field on every option. Four yes or no choices draw eight full-width "Your words" fields, about doubling the card's height. ASK-13 asks for words under each option. Options: (a) a choice's words field shows once that choice is picked; (b) one words field per question; (c) leave it. Lean: (a), for every ask, since it keeps words per option.
+- A proposal names what it does in its question: a deletion's reason and a settings set's lines (each setting, its new value and its value now) are the lines under the question, so nothing waits behind a tooltip.
+- A card of many questions is titled by their count ("Four questions"), and each question stands under it. A question's first line is the title of a card of one question, and the rest of it stands under it.
+- A proposals ask states no holds-up and no context: the card draws only its questions.
+- When a proposer ends, each of its proposals is dropped, through the same decisions the person's clear takes, and nobody is told.
+- When one decision is refused partway through an answer, the Tendy is told which were done before it, and the rest waits on the card.
+- A restated card gets a new time to be answered by, through the same step a Tendy's revise takes.

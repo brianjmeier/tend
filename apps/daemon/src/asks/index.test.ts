@@ -100,7 +100,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
   const kept: Bench["kept"] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, clearing: () => {}, report: (what) => { reported.push(what) }, life: life.signal })
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, clearing: () => {}, ended: () => {}, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
   return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept }
 }
@@ -628,9 +628,9 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     expect([b.asks.open(), b.asks.kept(id)?.waiting, mail.sent]).toEqual([[], false, []])
   })
 
-  test("is answered by the person alone: its Tendy cannot withdraw it, and it holds no turn of that Tendy", async () => {
+  test("is answered by the person alone: its Tendy cannot withdraw it, and stated on an assumption it holds no turn of that Tendy", async () => {
     const b = await bench(recording().send)
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, { ...stated([DELETE]), wait: { kind: "assumption", assumption: "nothing is done until answered" } }, "proposal")
     const id = b.asks.open()[0]!.id
     expect([await b.asks.withdraw(handOf(FERN), id, "not needed"), b.asks.waiting(FERN.id)]).toEqual([refused("denied", `${id} was raised by Tend in quiet fern's name, so only the person clears it`), null])
   })

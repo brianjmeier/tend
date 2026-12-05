@@ -25,15 +25,19 @@ export type Proposals = {
   resume(): Promise<void>
   answering(ask: Ask, labels: readonly string[]): Promise<Refusal | null>
   clearing(ask: Ask): void
+  ended(ask: Ask): void
 }
 
 export const PROPOSALS_KEY = "proposals"
 
-export const PROPOSED_CONTEXT = "Nothing proposed here is done until you answer."
+export const PROPOSED_ASSUMPTION = "nothing proposed is done until it is answered"
 
 export const SHOWN_CHANGED = "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"
 
 export const CLEARED_TOLD = (questions: readonly string[]): string => ["The person cleared your proposals without answering, so each is dropped and nothing of it was done:", ...questions.map((one) => `- ${one}`)].join("\n")
+
+export const DONE_BEFORE_REFUSED = (done: readonly string[], why: string): string =>
+  [`The person answered your proposals, and this much was done before one was refused (${why}); the rest waits on the card again:`, ...done.map((one) => `- ${one}`)].join("\n")
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
@@ -42,6 +46,8 @@ const optionOf = (offer: Offer): AskOption => ({ ...offer, lean: false, whole: n
 const questionOf = (choice: Choice): RaisedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false })
 
 const said = (question: RaisedQuestion): string => JSON.stringify([question.question, question.options.map((one) => [one.label, one.consequence])])
+
+const headOf = (choice: Choice): string => choice.question.split("\n")[0] ?? choice.question
 
 const isShown = (choices: readonly Choice[], ask: Ask): boolean => choices.map((one) => said(questionOf(one))).join("\n") === ask.questions.map(said).join("\n")
 
@@ -53,10 +59,10 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
 
   const troubleOf = (choices: readonly Choice[]): Trouble => ({
     key: PROPOSALS_KEY,
-    holdsUp: "only what is proposed here",
-    context: PROPOSED_CONTEXT,
+    holdsUp: null,
+    context: "",
     questions: choices.map(questionOf),
-    wait: { kind: "blocks" },
+    wait: { kind: "assumption", assumption: PROPOSED_ASSUMPTION },
     answerBy: stampOf(options.clock.now() + ANSWER_WITHIN_MS),
     field: { kind: "choice" },
   })
@@ -78,17 +84,27 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     void changed(tendy).catch((error: unknown) => report(`the proposals of ${tendy} were not stated again`, error))
   }
 
-  const decided = async (choices: readonly Choice[], labels: readonly string[]): Promise<Refusal | null> => {
+  type Decided = { readonly done: readonly string[]; readonly refusal: Refusal | null }
+
+  const decided = async (choices: readonly Choice[], labels: readonly string[]): Promise<Decided> => {
+    const done: string[] = []
     for (const [at, choice] of choices.entries()) {
-      const done = await choice.decide(labels[at] === choice.yes.label)
-      if (done.kind === "refused") return done.refusal
+      const label = labels[at] ?? choice.no.label
+      const answer = await choice.decide(label === choice.yes.label)
+      if (answer.kind === "refused") return { done, refusal: answer.refusal }
+      done.push(`${headOf(choice)} → ${label}`)
     }
-    return null
+    return { done, refusal: null }
   }
 
   const answering = async (ask: Ask, labels: readonly string[]): Promise<Refusal | null> => {
     const choices = await choicesOf(ask.from)
-    const refused = isShown(choices, ask) ? await decided(choices, labels) : refusal("invalid", SHOWN_CHANGED)
+    if (!isShown(choices, ask)) {
+      later(ask.from)
+      return refusal("invalid", SHOWN_CHANGED)
+    }
+    const { done, refusal: refused } = await decided(choices, labels)
+    if (refused !== null && done.length > 0) void options.tell(ask.from, DONE_BEFORE_REFUSED(done, refused.why)).catch((error: unknown) => report(`${ask.from} was not told what of its proposals was done`, error))
     later(ask.from)
     return refused
   }
@@ -96,7 +112,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
   const dropped = async (ask: Ask): Promise<void> => {
     const choices = await choicesOf(ask.from)
     await decided(choices, [])
-    await options.tell(ask.from, CLEARED_TOLD(choices.map((one) => one.question)))
+    await options.tell(ask.from, CLEARED_TOLD(choices.map(headOf)))
     await changed(ask.from)
   }
 
@@ -104,9 +120,17 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     void dropped(ask).catch((error: unknown) => report(`the proposals of ${ask.from} were not dropped when the person cleared them`, error))
   }
 
+  const ended = (ask: Ask): void => {
+    const drop = async (): Promise<void> => {
+      const { refusal: refused } = await decided(await choicesOf(ask.from), [])
+      if (refused !== null) throw new Error(refused.why)
+    }
+    void drop().catch((error: unknown) => report(`the proposals of ${ask.from}, which ended, were not dropped`, error))
+  }
+
   const resume = async (): Promise<void> => {
     for (const tendy of options.tendies()) await changed(tendy)
   }
 
-  return { changed, resume, answering, clearing }
+  return { changed, resume, answering, clearing, ended }
 }

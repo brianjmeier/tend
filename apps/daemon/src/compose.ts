@@ -589,6 +589,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       refusals.cleared(ask)
       schedule?.readShown(REFUSED)
     },
+    ended: (ask) => {
+      if (ask.askedBy === "proposal") proposals.ended(ask)
+    },
     report,
     life: life.signal,
   })

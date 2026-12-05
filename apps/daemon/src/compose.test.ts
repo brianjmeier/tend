@@ -6845,7 +6845,7 @@ const shedSet = (garden: TendyId): Json => ({
 
 const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations", "reviewers.autoReview"]
 
-const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: Gardener: Reviewers, GitHub, Review (now none); The board each role starts from here: Gardener: Reviewers desk (now none); Automations: On (now Off); Auto Review: On (now Off)"]
+const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: Gardener: Reviewers, GitHub, Review (now none)", "The board each role starts from here: Gardener: Reviewers desk (now none)", "Automations: On (now Off)", "Auto Review: On (now Off)"]
 
 const SETTINGS_PROPOSED = "Nothing is written yet: the set waits as one question on your proposals card, where the person picks Change to write it or Drop. Their answer reaches you as a letter, and nothing is written when a value moved since."
 
@@ -6873,7 +6873,7 @@ const proposalsOf = async (daemon: Daemon, tendy: TendyId): Promise<Ask | null> 
 const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<Card> => {
   const question = (await proposalsOf(daemon, tendy))?.questions.find((one) => one.question.startsWith("Change "))
   if (question === undefined) return { words: [], presses: [] }
-  return { words: [question.question, question.options[0]?.consequence ?? ""], presses: question.options.map((one) => ({ label: one.label })) }
+  return { words: question.question.split("\n"), presses: question.options.map((one) => ({ label: one.label })) }
 }
 
 const answerCard = async (daemon: Daemon, tendy: TendyId, labels: readonly string[]): Promise<Answer> => {
@@ -6931,10 +6931,10 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const left = await proposalsOf(daemon, daemon.home)
     await daemon.stop()
     expect(ask.questions.map((one) => [one.question, one.options.map((option) => option.label)])).toEqual([
-      ["Delete Clover shelf for good?", ["Delete", "Keep"]],
-      ["Delete Sorrel shelf for good?", ["Delete", "Keep"]],
-      ["Delete Yarrow shelf for good?", ["Delete", "Keep"]],
-      ["Change 4 settings in Shed reviews?", ["Change 4 settings", "Drop"]],
+      ["Delete Clover shelf for good?\nnothing in it is needed again", ["Delete", "Keep"]],
+      ["Delete Sorrel shelf for good?\nnothing in it is needed again", ["Delete", "Keep"]],
+      ["Delete Yarrow shelf for good?\nnothing in it is needed again", ["Delete", "Keep"]],
+      [SHED_CARD.join("\n"), ["Change 4 settings", "Drop"]],
     ] as never)
     expect([answered.kind, archived, left]).toEqual(["done", [["Sorrel shelf", null]], null] as never)
     expect(after.map(([id, , chosen]) => [id, chosen])).toEqual([["automations", true], ["roles.carry", true], ["roles.board", true], ["reviewers.autoReview", true]] as never)
@@ -6994,7 +6994,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const cardAfter = await settingsCard(daemon, daemon.home)
     await daemon.stop()
     expect((onPage as Answer).kind).toEqual("done")
-    expect([pressed, shown.words[1]?.includes("Automations: On (now On)"), again]).toEqual([refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), true, refused("invalid", "Automations changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
+    expect([pressed, shown.words.includes("Automations: On (now On)"), again]).toEqual([refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), true, refused("invalid", "Automations changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
     expect(after).toEqual([["automations", "on", true], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
     expect([dropped.kind, cardAfter.presses]).toEqual(["done", []] as never)
   })
@@ -7030,7 +7030,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop()
     expect(card.words).toEqual([
       "Change 2 settings in Shed reviews?",
-      `What the reviewer is told ordinary work looks like: \`Calm \\u0060work\\u0060.\\u000A\\u000A- **Safety**: Reviews each call\` (now none); The comment that asks the review bot to review a head, up to three times, 15 minutes apart: \`${ask.slice(0, 120)}…\` (300 characters in all) (now none)`,
+      `What the reviewer is told ordinary work looks like: \`Calm \\u0060work\\u0060.\\u000A\\u000A- **Safety**: Reviews each call\` (now none)`,
+      `The comment that asks the review bot to review a head, up to three times, 15 minutes apart: \`${ask.slice(0, 120)}…\` (300 characters in all) (now none)`,
     ])
   })
 

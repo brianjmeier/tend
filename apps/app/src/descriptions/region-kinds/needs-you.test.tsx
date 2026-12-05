@@ -54,7 +54,7 @@ const SPLIT_ASK: AskView = {
   holdsUp: "the rate limiter",
   changed: null,
   overdue: null,
-  title: "Which slice goes first?",
+  title: "Two questions",
   line: "Which slice goes first? And one more question.",
   why: null,
   questions: [
@@ -159,10 +159,10 @@ describe("Needs you", () => {
     expect(acts.map(labelOf)).toEqual(["Per endpoint", "Per plan"])
   })
 
-  test("a group shows every question with its own lettered options and one Send answer, which sends a reply for each question once all are picked", async () => {
+  test("a group is titled by how many questions it holds, shows every question once with its own lettered options and one Send answer, which sends a reply for each question once all are picked", async () => {
     const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], waiting: [] })
     const split = within(card(SPLIT))
-    expect([split.getAllByText("Which slice goes first?").length, split.getByText("Who reviews it?")]).toEqual([2, expect.anything()])
+    expect([split.getByText("Two questions"), split.getAllByText("Which slice goes first?").length, split.getByText("Who reviews it?")]).toEqual([expect.anything(), 1, expect.anything()])
     expect(split.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Schema", "B · Pages", "A · Fern", "B · Moss", "Send answer", "Clear", "Open"])
     const send = split.getByRole("button", { name: "Send answer" }) as HTMLButtonElement
     await act(async () => {

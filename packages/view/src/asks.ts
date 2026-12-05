@@ -36,7 +36,11 @@ const sendsOnPick = (ask: Ask): boolean => {
 
 export const askerWords = (name: string): string => `${name} asks`
 
-const titleOf = (ask: Ask): string => ask.questions[0]?.question ?? ask.context
+const titleOf = (ask: Ask): string => {
+  const [first, ...rest] = ask.questions
+  if (first === undefined) return ask.context
+  return rest.length === 0 ? firstLine(first.question) : `${capitalised(countedWord(ask.questions.length))} questions`
+}
 
 const toldOf = (ask: Ask): string => (ask.askedBy === "program" && ask.questions.length > 0 ? "" : ask.context)
 
@@ -49,7 +53,11 @@ const firstLine = (words: string): string => words.split("\n")[0] ?? ""
 
 const COUNTED = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 
-const moreWords = (more: number): string => `And ${COUNTED[more - 1] ?? String(more)} more ${more === 1 ? "question" : "questions"}.`
+const countedWord = (count: number): string => COUNTED[count - 1] ?? String(count)
+
+const capitalised = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+
+const moreWords = (more: number): string => `And ${countedWord(more)} more ${more === 1 ? "question" : "questions"}.`
 
 export const turnOpen = (data: Data, tendy: TendyId): boolean => {
   const state = data.tendies.find((one) => one.id === tendy)?.state

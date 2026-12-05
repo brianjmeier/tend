@@ -292,7 +292,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, about)
   }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {}, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks

@@ -53,7 +53,7 @@ describe("a program's question, seen as an ask", () => {
       holdsUp: null,
       changed: null,
       overdue: null,
-      title: "Which checks?",
+      title: "Two questions",
       line: "Which checks? And one more question.",
       why: null,
       questions: [
@@ -194,9 +194,10 @@ describe("an ask's one line, what is being asked", () => {
     ])
   })
 
-  test("is what a waiting ask's view names it by in one line", () => {
-    const [view] = viewsOf(holding([GROUP]), WREN)
-    expect([view?.title, view?.line]).toEqual(["Which checks?", "Which checks? And one more question."])
+  test("is what a waiting ask's view names it by in one line, and its title is its one question's first line or how many questions it holds", () => {
+    const [group] = viewsOf(holding([GROUP]), WREN)
+    const [one] = viewsOf(holding([{ ...WORDS, questions: [question("Delete Clover for good?\nIts branch was merged.", ["Delete", "Keep"], false, "each option")] }]), WREN)
+    expect([group?.title, group?.line, one?.title]).toEqual(["Two questions", "Which checks? And one more question.", "Delete Clover for good?"])
   })
 })
 

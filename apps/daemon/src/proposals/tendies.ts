@@ -13,8 +13,8 @@ export const deletionsProposed =
         ? []
         : [
             {
-              question: `Delete ${line.name} for good?`,
-              yes: { label: "Delete", consequence: `${line.deletion.why} ${staysWords(line.leaves)}` },
+              question: `Delete ${line.name} for good?\n${line.deletion.why}`,
+              yes: { label: "Delete", consequence: staysWords(line.leaves) },
               no: { label: "Keep", consequence: `${line.name} stays in the archive.` },
               decide: (yes: boolean) => (yes ? roster.forget(line.id, PERSON) : roster.dropDeletion(line.id, PERSON)),
             },

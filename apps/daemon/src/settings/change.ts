@@ -285,7 +285,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (input === null) return []
     const lines = await shownLines(input)
     const many = counted(input.changes.length)
-    return [{ question: `Change ${many} in ${nameOf(input.garden)}?`, yes: { label: `Change ${many}`, consequence: lines.join("; ") }, no: { label: "Drop", consequence: "Nothing is written." }, decide: (yes) => decided(tendy, input, yes) }]
+    return [{ question: [`Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"), yes: { label: `Change ${many}`, consequence: "Each is written as the question says." }, no: { label: "Drop", consequence: "Nothing is written." }, decide: (yes) => decided(tendy, input, yes) }]
   }
 
   const byPerson = (input: SettingsChange): Promise<Answer> => checkedWrite({ kind: "page" }, input)

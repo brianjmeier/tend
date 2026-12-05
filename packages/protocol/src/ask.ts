@@ -97,7 +97,7 @@ export type RaisedQuestion = Omit<Question, "ownWords">
 
 export const raisedQuestion = (one: RaisedQuestion): Question => ({ ...one, ownWords: "each option" })
 
-export type Raising = Pick<Ask, "context" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly holdsUp: string; readonly questions: readonly RaisedQuestion[] }
+export type Raising = Pick<Ask, "context" | "holdsUp" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly questions: readonly RaisedQuestion[] }
 
 export type Revision = Omit<Raising, "field"> & { readonly change: string }
 

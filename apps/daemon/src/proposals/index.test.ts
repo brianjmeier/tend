@@ -4,11 +4,11 @@ import { pickedReply, RoleId, TendyId, type Answer, type Ask } from "../../../..
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
-import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openAsks, type Asks } from "../asks/index"
 import { openWriter } from "../state/index"
-import { CLEARED_TOLD, openProposals, PROPOSALS_KEY, SHOWN_CHANGED, type Choice, type Proposals } from "./index"
+import { CLEARED_TOLD, DONE_BEFORE_REFUSED, openProposals, PROPOSALS_KEY, SHOWN_CHANGED, type Choice, type Proposals } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const reported: string[] = []
@@ -24,7 +24,7 @@ const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", r
 
 type Held = { readonly name: string; decided: boolean | null; refusal: string | null }
 
-type Bench = { readonly asks: Asks; readonly proposals: Proposals; readonly held: Held[]; readonly told: string[]; readonly mailed: string[] }
+type Bench = { readonly asks: Asks; readonly proposals: Proposals; readonly held: Held[]; readonly told: string[]; readonly mailed: string[]; readonly roster: ReturnType<typeof fakeRoster>; readonly clock: FakeWorld["clock"] }
 
 const choiceOf = (one: Held): Choice => ({
   question: `Delete ${one.name} for good?`,
@@ -47,6 +47,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
   const told: string[] = []
   const mailed: string[] = []
   let asks: Asks | null = null
+  const roster = fakeRoster([FERN])
   const proposals = openProposals({
     sources: [async (tendy) => (tendy === FERN.id ? held.filter((one) => one.decided === null).map(choiceOf) : [])],
     asks: () => asks,
@@ -62,7 +63,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
   const made = await openAsks({
     world: fake.world,
     writer: writing.writer,
-    lookup: fakeLookup(fakeRoster([FERN])),
+    lookup: fakeLookup(roster),
     mail: async (_from, _to, body) => {
       mailed.push(body)
       return done("mailed", body)
@@ -76,6 +77,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     touched: () => {},
     answering: (ask, labels) => proposals.answering(ask, labels),
     clearing: (ask) => proposals.clearing(ask),
+    ended: (ask) => proposals.ended(ask),
     report: (what) => {
       reported.push(what)
     },
@@ -84,7 +86,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
   if (made.kind === "refused") throw new Error(made.why)
   asks = made.asks
   await proposals.resume()
-  return { asks: made.asks, proposals, held, told, mailed }
+  return { asks: made.asks, proposals, held, told, mailed, roster, clock: fake.clock }
 }
 
 const settle = async (): Promise<void> => {
@@ -134,6 +136,28 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const answered = await answer(b, ["Delete", "Delete"])
     await settle()
     expect([answered.kind === "refused" && answered.refusal.why, b.held.map((one) => one.decided), questionsOf(b), b.mailed]).toEqual(["Sorrel's record could not be kept", [true, null], ["Delete Sorrel for good?"], []] as never)
+    expect(b.told).toEqual([DONE_BEFORE_REFUSED(["Delete Clover for good? → Delete"], "Sorrel's record could not be kept")])
+  })
+
+  test("when its proposer ends, each proposal is dropped and nobody is told", async () => {
+    const b = await bench(["Clover", "Sorrel"])
+    b.roster.remove(FERN.id)
+    await settle()
+    expect([b.held.map((one) => one.decided), b.told, b.mailed, shown(b)]).toEqual([[false, false], [], [], []] as never)
+  })
+
+  test("a proposal made while the card waits gives the card a new time to be answered by, and it is not overdue at the old one", async () => {
+    const b = await bench(["Clover"])
+    const day = 24 * 60 * 60 * 1000
+    b.clock.advance(day / 2)
+    b.held.push({ name: "Sorrel", decided: null, refusal: null })
+    await b.proposals.changed(FERN.id)
+    b.clock.advance(day / 2)
+    await settle()
+    const atTheOld = shown(b).map((ask) => ask.overdue)
+    b.clock.advance(day / 2)
+    await settle()
+    expect([atTheOld, shown(b).map((ask) => ask.overdue)]).toEqual([[false], [true]])
   })
 
   test("the person's clear drops each proposal, tells the Tendy once which, and leaves no card", async () => {
