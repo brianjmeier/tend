@@ -16,3 +16,11 @@ Spec: [Board and comments](../spec.md)
 **How it is proved**: "This PR is on <garden>" drawn by an agent in a page and in a table row, and a press on it opens the garden.
 
 ## Comments
+
+2026-12-04, the Builder's leans:
+
+- The general link is the garden chip the conversation already drew for a Tendy named in its words (`TendyChip`). Tie, Piece, the new `Garden` part and words all draw that one chip, and a press on it sends the one open act an agent's `garden.open` reaches.
+- Inside words, a Tendy's id (`t-reed`) is the garden, bare or in backticks, in a Text, a Markdown, a markdown page and a Table's cell. The board now hands its live Tendies to words the way the conversation does, so a Tendy's name used once in the garden also becomes its chip, as it already does in the conversation.
+- A Tie's press is now the garden's name, not its whole line; the keyboard's along key still reaches it.
+- A Piece's Step in press is gone: the Tendy's name on it is the press, and Enter on the focused card still steps in.
+- `Garden` is a new part, so the kit version rose to 5. The Table sample's "Garden" group became "Orchard" so the kit page keeps one region per name.

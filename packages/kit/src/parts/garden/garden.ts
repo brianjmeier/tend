@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { part, words } from "../../part"
+import { lines, part, words } from "../../part"
 import { SIGNED } from "./garden.signature"
 
 export const Garden = part({
@@ -9,5 +9,13 @@ export const Garden = part({
   props: z.object({ to: words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("row", [Text("This PR is on"), Garden("t-reed")])', narrow: false },
+  sample: {
+    text: lines(
+      'root = Stack("stack", [on, said, prs])',
+      'on = Stack("row", [Text("This PR is on"), Garden("t-reed")])',
+      'said = Text("Its review is on t-moss.")',
+      'prs = Table("Pull requests", ["Pull request", "Where"], [["#482", "This PR is on t-reed"]], false)',
+    ),
+    narrow: true,
+  },
 })
