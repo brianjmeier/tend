@@ -27,6 +27,10 @@ Spec: [Board and comments](../spec.md)
 
 2026-12-04, the fixer's leans after review:
 
-- The Tendies words can name are resolved once, by the window (`windowOf` takes them as `tendies`), from the app's live Tendies and its one act. The board's own copy and the conversation's own copy are gone, and the overlay's conversation names gardens the same way. `tendyRefsOf` builds the open act itself, so it is spelled once.
 - The garden chip's title and accessible name are the whole act, "Open Thistle's garden"; the id is no longer shown. No key is named on the chip: Enter on the focused chip is the button's own, and Enter on a focused Piece is the card's, not the chip's.
-- Where the chip stands as the press (a Tie, a Piece, a `Garden` part) it is at least 44 px tall on a touch screen. Inside a sentence it keeps the line's height, so prose does not grow on a phone.
+
+2026-12-04, the second fixer's leans after review:
+
+- The Tendies words can name come from what is drawn, not from the window: a board reads them from the live data its parts read (`GardensInWords` in the descriptions layer), and the conversation from its own data and act. Both use one hook, `useTendyRefs`, so a Garden part and a sentence beside it always name the same Tendies, on the kit page and in tests too. The window carries no Tendies, so the app, the overlay, the kit page, the seal and the tests stop handing them in.
+- Where the chip stands as the press (a Tie, a Piece, a `Garden` part) it ends in an arrow, so it reads as a way in beside a role badge that has none, and on a touch screen an unpainted 44 px reach sits behind it, so the pill keeps its line's height. Inside a sentence the chip has neither.
+- The chip never cuts a name off: a long name wraps inside the pill.

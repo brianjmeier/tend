@@ -1,6 +1,5 @@
 import "../../../../test-support/dom"
 
-import { tendyRefsOf } from "../../../transcript/tendy-refs"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
@@ -27,10 +26,9 @@ const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 
 
 const canvasOf = async (here: TendyId, data: Data, bodies: readonly FixtureBody[], acts: Act[]): Promise<HTMLElement> => {
   const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] })
-  const sent = (act: Act) => void acts.push(act)
   const { view } = drawnWith(
     <WindowOf call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
-      {(window) => <Surface text={CANVAS} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent, answers: UNSCRIPTED }), () => {}), window: { ...window, words: { ...window.words, tendies: tendyRefsOf(data.tendies, sent) } } }} />}
+      {(window) => <Surface text={CANVAS} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED }), () => {}), window }} />}
     </WindowOf>,
   )
   await waitFor(() => expect(view.container.querySelector("[data-page-fetching]")).toBeNull())

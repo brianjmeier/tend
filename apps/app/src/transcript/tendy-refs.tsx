@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts } from "../../../../packages/view/src/index"
@@ -28,6 +28,8 @@ export const tendyRefsOf = (tendies: readonly TendyRef[], act: Acts): TendyRefs 
   return { pattern, find: (word) => byWord.get(word) ?? null, open: (tendy) => void act({ kind: "open", subject: { kind: "tendy", tendy } }) }
 }
 
+export const useTendyRefs = (tendies: readonly TendyRef[], act: Acts): TendyRefs => useMemo(() => tendyRefsOf(tendies, act), [tendies, act])
+
 export type ChipStands = "in words" | "as the press"
 
 export function TendyChip({ tendy, open, stands }: { readonly tendy: TendyRef; readonly open: (tendy: TendyId) => void; readonly stands: ChipStands }) {
@@ -38,14 +40,20 @@ export function TendyChip({ tendy, open, stands }: { readonly tendy: TendyRef; r
       data-tendy-ref={tendy.id}
       title={act}
       aria-label={act}
-      className={cx("inline-flex max-w-[240px] cursor-pointer items-center gap-[4px] rounded-chip border-0 bg-accent-wash py-px pl-[5px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-accent-text hover:underline", stands === "as the press" ? "touch:min-h-11" : "", FOCUS_RING)}
+      className={cx("relative inline-block max-w-full cursor-pointer rounded-chip border-0 bg-accent-wash py-px pl-[5px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-accent-text text-left [overflow-wrap:anywhere] hover:underline", FOCUS_RING)}
       onClick={(event) => {
         event.stopPropagation()
         open(tendy.id)
       }}
     >
-      <Icon name="users" size={11} />
-      <span className="truncate">{tendy.name}</span>
+      <span className="mr-[4px] inline-block align-[-1px]"><Icon name="users" size={11} /></span>
+      {tendy.name}
+      {stands === "as the press" ? (
+        <>
+          <span className="ml-[4px] inline-block align-[-2px]"><Icon name="right" size={13} /></span>
+          <span data-hit="" aria-hidden="true" className="absolute inset-x-0 top-1/2 hidden h-11 -translate-y-1/2 touch:block" />
+        </>
+      ) : null}
     </button>
   )
 }

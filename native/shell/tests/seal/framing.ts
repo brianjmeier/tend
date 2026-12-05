@@ -73,7 +73,6 @@ const WINDOW = windowOf({
   timers,
   outside: { open: () => {}, copy: () => Promise.reject(new Error(NO_DAEMON)), file: async () => ({ kind: "refused", why: NO_DAEMON }) },
   notice: () => {},
-  tendies: NO_TENDY_REFS,
   comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, naming: NO_NAMING, now: FIXTURE_NOW },
   viewer: { timeZone: "UTC", locale: "en-US" },
   aims: { kind: "none" },

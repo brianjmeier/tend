@@ -177,6 +177,14 @@ describe("the kit page", () => {
     ]).toEqual([1, 2, 2, 2, 2, 2, 1])
   })
 
+  test("the Garden sample draws each garden its row, its sentence and its table cell name as that garden's press, never as a raw id", () => {
+    const view = render(<KitPage />)
+    const garden = view.getAllByRole("region", { name: "Garden" })[0]!
+    const presses = [...garden.querySelectorAll("[data-tendy-ref]")].map((press) => press.getAttribute("aria-label"))
+    const drawn = [...garden.querySelectorAll('[role="group"]')].map((box) => box.textContent).join(" ")
+    expect([presses, drawn.includes("Its review is on Moss."), /\bt-(reed|moss)\b/.test(drawn)]).toEqual([["Open Thistle's garden", "Open Moss's garden", "Open Thistle's garden", "Open Thistle's garden", "Open Moss's garden", "Open Thistle's garden"], true, false])
+  })
+
   test("the Conversation sample draws the canvas page once in each of its boxes, not twice", async () => {
     const view = render(<KitPage />)
     const boxes = [...view.getByRole("region", { name: "Conversation" }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)

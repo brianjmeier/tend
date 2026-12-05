@@ -11,7 +11,6 @@ import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Drafting } from "../../src/comments/book"
 import type { Listing } from "../../src/descriptions/listing"
 import { windowOf, type WindowFacts, type WindowPorts } from "../../src/descriptions/window"
-import { NO_TENDY_REFS, tendyRefsOf } from "../../src/transcript/tendy-refs"
 import { pageBook, WHOLE_PAGES } from "../../src/pages/book"
 import { fakeScroll } from "../scroll"
 import { fakeVisibility } from "../visibility"
@@ -52,7 +51,6 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     timers: manualClock(0),
     outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) },
     notice: () => {},
-    tendies: NO_TENDY_REFS,
     comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, naming: NO_NAMING, now: FIXTURE_NOW },
     viewer: { timeZone: "UTC", locale: "en-US" },
     aims: { kind: "none" },
@@ -73,7 +71,7 @@ export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts =
 
 export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pressed) => void): Ports => ({
     writer: "garden",
-    window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), tendies: tendyRefsOf(live.data.tendies, presses.send) }),
+    window: windowOn(UNSCRIPTED, []),
     live,
     presses,
     toTendy,

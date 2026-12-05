@@ -6,7 +6,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
-import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, isVisibleIn, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -38,9 +38,22 @@ test("a Piece whose Tendy is not here draws one plain line", () => {
   expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("t-nobody")]).toEqual(["That Tendy is no longer there.", null])
 })
 
-test("on a touch screen the press into a Piece's garden and into the garden of a Tie it holds is each at least 44 px tall", () => {
+test("on a touch screen the press into a Piece's garden and into the garden of a Tie it holds each reaches 44 px, while the chip it paints keeps its line's height", () => {
   const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren")])])', fixture())
   const piece = within(view.getByRole("article"))
   const presses = [piece.getByRole("button", { name: "Open Moss's garden" }), piece.getByRole("button", { name: "Open Linden's garden" })]
-  expect(presses.map((press) => boxHeightPx(press, PHONE_LIGHT) >= 44)).toEqual([true, true])
+  const reach = (press: HTMLElement) => press.querySelector("[data-hit]")!
+  expect(presses.map((press) => [boxHeightPx(press, PHONE_LIGHT) < 44, isVisibleIn(reach(press), PHONE_LIGHT), boxHeightPx(reach(press), PHONE_LIGHT) >= 44, isVisibleIn(reach(press), DESKTOP_LIGHT)])).toEqual([
+    [true, true, true, false],
+    [true, true, true, false],
+  ])
+})
+
+test("the press into a Piece's garden points the way with a glyph its role badge does not carry, and a long name wraps whole", () => {
+  const { view } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-reed", "Written.", "", 0, 0, [])])', fixture())
+  const piece = view.getByRole("article")
+  const press = within(piece).getByRole("button", { name: "Open Thistle's garden" })
+  const badge = piece.querySelector("[data-role-chip]")!
+  const style = computedStyleOf(press, DESKTOP_LIGHT)
+  expect([press.querySelector('[data-glyph="right"]') !== null, badge.querySelector('[data-glyph="right"]'), style.get("white-space"), style.get("text-overflow"), style.get("overflow-wrap")]).toEqual([true, null, undefined, undefined, "anywhere"])
 })

@@ -87,7 +87,6 @@ import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel } from "./terminal/panel"
 import { terminalPort } from "./terminal/port"
 import type { Outside } from "./transcript/markdown"
-import { tendyRefsOf } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import type { Scroll } from "./transcript/scroll"
@@ -756,13 +755,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   )
 
   const face = useSyncExternalStore(appearance.watch, appearance.face)
-  const tendies = tendyRefsOf(data.tendies, onAct)
   const windowPorts = windowOf({
     granted: reach,
     timers: clock,
     outside,
     notice: setNotice,
-    tendies,
     comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), naming: namingIn(data), now },
     viewer,
     aims: { kind: "kept", aim, keep: setAim },
