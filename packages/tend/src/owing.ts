@@ -26,7 +26,6 @@ export const owedTrouble = (name: string, call: CallName, now: number): Trouble 
         { label: "Say what is in the way", consequence: `${name} tells you what keeps it from calling ${call}.`, lean: false, whole: null },
       ],
       several: false,
-      ownWords: "shown",
     },
   ],
   wait: { kind: "blocks" },

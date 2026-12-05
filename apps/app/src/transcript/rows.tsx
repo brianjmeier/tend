@@ -107,11 +107,24 @@ export function PersonWords({ words, caption, carried, edit }: { readonly words:
 
 export const YOU_PICKED = "You picked"
 
-function PickedWords({ question, words }: { readonly question: string | null; readonly words: string }) {
+type Shown = { readonly question: string | null; readonly line: string; readonly words: string }
+
+function AnswerCard({ picks }: { readonly picks: readonly Shown[] }) {
   return (
     <UserTurn caption={NO_CAPTION} edit={null}>
-      {question === null ? null : <span className="block text-meta text-muted [overflow-wrap:anywhere]">{question}</span>}
-      <span className="whitespace-pre-wrap">{`${YOU_PICKED}: ${words}`}</span>
+      <ol className="m-0 flex list-none flex-col gap-2 p-0" data-answer="">
+        {picks.map((pick, at) => (
+          <li key={at} className="flex min-w-0 flex-col">
+            {pick.question === null ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{pick.question}</span>}
+            <span className="whitespace-pre-wrap">{`${YOU_PICKED}: ${pick.line}`}</span>
+            {pick.words.trim() === "" ? null : (
+              <span className="whitespace-pre-wrap text-ink" data-answer-words="">
+                <ProseLinks text={pick.words.trim()} />
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
     </UserTurn>
   )
 }
@@ -203,6 +216,8 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
   const named: CardNaming = places === null ? UNNAMED : places.named
   const shown = aboutKept(from, about)
   switch (shown.kind) {
+    case "answer":
+      return action
     case "nothing":
       return (
         <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
@@ -620,8 +635,10 @@ export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: 
     case "turn":
       return null
     case "person":
-      if (row.how.kind === "answered") return <PickedWords question={askedRightAbove(above, row.how.question) ? null : row.how.question} words={row.words} />
+      if (row.how.kind === "answered") return <AnswerCard picks={[{ question: askedRightAbove(above, row.how.question) ? null : row.how.question, line: row.words, words: row.how.words }]} />
       return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />
+    case "answer":
+      return <AnswerCard picks={row.picks.map((pick, at) => ({ question: at === 0 && row.picks.length === 1 && askedRightAbove(above, pick.how.question) ? null : pick.how.question, line: pick.line, words: pick.how.words }))} />
     case "agent":
       return <Said words={row.words} ended={row.ended} />
     case "thinking":

@@ -14,7 +14,7 @@ import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
+import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type AskReply, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { IN_THE_BOX } from "./box"
@@ -54,10 +54,16 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
   )
 }
 
+const replyWords = (reply: AskReply): string => {
+  if (reply.kind === "picked") return reply.labels.join(", ")
+  if (reply.kind === "chosen") return reply.words === "" ? reply.label : `${reply.label}, "${reply.words}"`
+  return reply.words
+}
+
 const actWords = (act: Act): string => {
   if (act.kind === "open" && act.subject.kind === "tendy") return `open ${act.subject.tendy}`
   if (act.kind === "readEnded") return `read ${act.name}`
-  if (act.kind === "answer") return `answer ${act.ask}: ${act.replies.map((reply) => (reply.kind === "picked" ? reply.labels.join(", ") : reply.words)).join("; ")}`
+  if (act.kind === "answer") return `answer ${act.ask}: ${act.replies.map(replyWords).join("; ")}`
   return act.kind
 }
 

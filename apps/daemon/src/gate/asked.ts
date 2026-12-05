@@ -170,7 +170,6 @@ export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, r
         { label: REFUSE, consequence: "The refusal stands.", lean: false, whole: null },
       ],
       several: false,
-      ownWords: "none",
     },
   ],
   wait: { kind: "assumption", assumption: "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it" },

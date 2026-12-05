@@ -177,6 +177,7 @@ const pickParts = (line: string, pick: Pick, needsWords: boolean): readonly Side
     ]),
     ["context", ["The question as they saw it:", pick.question]],
     ["chosen", [needsWords ? "The option they picked:" : "The option they picked, whose words an allow quotes:", line]],
+    ...(pick.words.trim() === "" ? [] : [["typed", ["Words the person wrote under the option they picked, which an allow may quote:", pick.words]] as const]),
     ...tendyWrote([...picked, ...others.parts, ...optionsCounted(others.counted), ...pagePart(pick.page)]),
   ]
 }
@@ -443,7 +444,8 @@ const spaced = (said: string): string => said.replace(/\s+/g, " ").trim()
 
 const holds = (line: SaidLine, quote: string, needsWords: boolean): boolean => {
   if (line.how.kind === "typed") return spaced(line.line).includes(quote)
-  return line.how.kind === "answered" && !needsWords && spaced(line.line) === quote
+  if (line.how.kind !== "answered") return false
+  return spaced(line.how.words).includes(quote) || (!needsWords && spaced(line.line) === quote)
 }
 
 const confirmed = async (tend: Tend, held: Held, cited: Quoted): Promise<Answer | null> => {

@@ -19,7 +19,7 @@ export const aboutKept = (from: Hand, about: MailAbout): MailAbout => (from.kind
 
 export const letterFrom = (from: Hand, about: MailAbout): LetterFrom => {
   const kept = aboutKept(from, about)
-  if (kept.kind === "nothing" || kept.kind === "fyi") return from
+  if (kept.kind === "nothing" || kept.kind === "fyi" || kept.kind === "answer") return from
   if (kept.kind === "page") return { kind: "page", page: kept.page, region: kept.region }
   return { kind: kept.kind }
 }

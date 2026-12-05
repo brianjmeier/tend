@@ -85,7 +85,9 @@ const turn = async (running: Running, tendy: string, words: string): Promise<str
 const WORDS_ON_THE_CARD = "ship it tonight, and file a ticket for the cellar"
 
 const personRows = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> =>
-  ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row: TranscriptRow) => row.kind === "person")
+  ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row: TranscriptRow) => row.kind === "person" || row.kind === "answer")
+
+const wordsUnder = (row: TranscriptRow): readonly string[] => (row.kind === "answer" ? row.picks.map((pick) => pick.how.words) : [])
 
 const stateOf = (running: Running, tendy: string): Promise<WorkState> =>
   running.waits.until(`${tendy} waiting on the person`, async () => (await running.rpc("tendies.state", { tendy })).body as WorkState, (state) => state.kind === "waitingOnYou")
@@ -101,7 +103,7 @@ type Seen = {
   readonly heard: string
   readonly left: readonly Ask[]
   readonly conversations: readonly string[]
-  readonly typed: readonly TranscriptRow[]
+  readonly answers: readonly TranscriptRow[]
 }
 
 const ran = async (root: string): Promise<Seen> => {
@@ -137,10 +139,10 @@ const ran = async (root: string): Promise<Seen> => {
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     await turn(second, builder, 'ask through Tend "Anything to add before the shelf ships?"')
     const open = (await second.rpc("asks.list", {})).body as readonly Ask[]
-    await second.rpc("asks.answer", { ask: open[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "words", words: WORDS_ON_THE_CARD }] })
-    const typed = await second.waits.until("the person's words on the card in the Builder's transcript", () => personRows(second, builder), (rows) => rows.some((row) => row.kind === "person" && row.words === WORDS_ON_THE_CARD))
+    await second.rpc("asks.answer", { ask: open[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "chosen", label: "Yes", words: WORDS_ON_THE_CARD }] })
+    const answers = await second.waits.until("the person's words on the card in the Builder's transcript", () => personRows(second, builder), (rows) => rows.some((row) => wordsUnder(row).includes(WORDS_ON_THE_CARD)))
     await stopped(second)
-    return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations, typed }
+    return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations, answers }
   } finally {
     started.forEach((one) => one.daemon.kill("SIGKILL"))
   }
@@ -177,7 +179,7 @@ describe("the tracer: a Builder asks the person through Tend, and hears the answ
     expect([seen.conversations.length, seen.conversations[1]]).toEqual([2, seen.conversations[0]])
   })
 
-  test("words the person writes on the Builder's question reach it as a line the person typed", () => {
-    expect(seen.typed.filter((row) => row.kind === "person" && row.words === WORDS_ON_THE_CARD).map((row) => (row.kind === "person" ? row.how : null))).toEqual([{ kind: "typed" }])
+  test("words the person writes under an option of the Builder's question are kept in its conversation with the pick, in the answer's one row, and as no typed line", () => {
+    expect([seen.answers.filter((row) => row.kind === "answer").map(wordsUnder), seen.answers.filter((row) => row.kind === "person" && row.words === WORDS_ON_THE_CARD).length]).toEqual([[[""], [WORDS_ON_THE_CARD]], 0])
   })
 })

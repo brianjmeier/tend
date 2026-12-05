@@ -19,7 +19,7 @@ const capView = (): AskView => {
   return askViewOf(data, data.tendies.find((tendy) => tendy.id === ask.from)!, ask, FIXTURE_NOW)
 }
 
-const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label] }] })
+const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "chosen", label, words: "" }] })
 
 type Held = { readonly acts: Act[]; readonly settle: Array<(refused: boolean) => void> }
 
@@ -46,7 +46,7 @@ test("an ask that does not send on a pick keeps what was chosen, and sends it on
   act(() => result.current.send())
   expect([held.acts, result.current.pressed, result.current.sent]).toEqual([[answer("Per plan")], "send", null])
   await act(async () => held.settle[0]!(false))
-  expect(result.current.sent).toEqual([{ kind: "picked", labels: ["Per plan"] }])
+  expect(result.current.sent).toEqual([{ kind: "chosen", label: "Per plan", words: "" }])
 })
 
 test("an ask that sends on a pick answers with the pick at once, while choosing only marks it, and keeps what it sent", async () => {
@@ -57,7 +57,7 @@ test("an ask that sends on a pick answers with the pick at once, while choosing 
   act(() => result.current.pick(0, "Per plan"))
   expect([held.acts, result.current.pressed]).toEqual([[answer("Per plan")], "B"])
   await act(async () => held.settle[0]?.(false))
-  expect(result.current.sent).toEqual([{ kind: "picked", labels: ["Per plan"] }])
+  expect(result.current.sent).toEqual([{ kind: "chosen", label: "Per plan", words: "" }])
 })
 
 test("an answer the app refuses frees the ask to be answered again", async () => {
@@ -80,7 +80,7 @@ test("while the ask waits for its link nothing is sent, and when the wait ends a
   await act(async () => held.settle[0]!(false))
   rerender({ ask: { ...view, waitsFor: "devbox" } })
   act(() => result.current.send())
-  expect([result.current.held, held.acts.length, result.current.sent]).toEqual([true, 1, [{ kind: "picked", labels: ["Per plan"] }]])
+  expect([result.current.held, held.acts.length, result.current.sent]).toEqual([true, 1, [{ kind: "chosen", label: "Per plan", words: "" }]])
   rerender({ ask: view })
   expect([result.current.held, result.current.pressed, result.current.sent]).toEqual([false, null, null])
 })

@@ -151,19 +151,19 @@ describe("what the person chose becomes one reply per question", () => {
 
   test("several picks toggle and stay together, one pick replaces the last, and nothing is sent until every question has a reply", () => {
     const picked = chose(checks!, chose(checks!, chose(checks!, NOTHING_CHOSEN, "Unit"), "Lint"), "Unit")
-    expect(picked).toEqual({ picked: ["Lint"], words: "" })
+    expect(picked).toEqual({ picked: ["Lint"], words: "", underOptions: {} })
     expect(repliesOf(view!, [picked, NOTHING_CHOSEN])).toBeNull()
-    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret" }])).toEqual([
+    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret", underOptions: {} }])).toEqual([
       { kind: "picked", labels: ["Lint", "Browser"] },
       { kind: "words", words: "s3cret" },
     ])
     const single = { ...checks!, several: false }
-    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], words: "" })
+    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], words: "", underOptions: {} })
   })
 
   test("own words win over a pick where the question takes them, and blank words are no reply", () => {
-    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones" }, { picked: [], words: "  " }])).toBeNull()
-    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones" }, { picked: [], words: "t" }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
+    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {} }, { picked: [], words: "  ", underOptions: {} }])).toBeNull()
+    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {} }, { picked: [], words: "t", underOptions: {} }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
     expect(token?.ownWords).toBe("masked")
   })
 

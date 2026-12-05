@@ -51,7 +51,6 @@ export const proposalTrouble = (name: string, link: string, rounds: number, prop
         { label: "Wider", consequence: "The design reaches past this pull request, and you take it up across the work it touches.", lean: false, whole: null },
       ],
       several: false,
-      ownWords: "shown",
     },
   ],
   wait: { kind: "blocks" },

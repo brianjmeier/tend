@@ -58,6 +58,7 @@
       "picked": [
         "Yes, ship it tonight"
       ],
+      "words": "only after the backup ends",
       "page": {
         "kind": "none"
       }
@@ -85,6 +86,7 @@
       "picked": [
         "No"
       ],
+      "words": "",
       "page": {
         "kind": "shown",
         "words": "jam, honey"
@@ -113,6 +115,7 @@
       "picked": [
         "Yes"
       ],
+      "words": "",
       "page": {
         "kind": "unkept",
         "region": "canvas"

@@ -31,7 +31,7 @@ const questionView = (ask: Ask, question: Question, index: number): AskQuestionV
 
 const sendsOnPick = (ask: Ask): boolean => {
   const [only] = ask.questions
-  return ask.questions.length === 1 && only !== undefined && !only.several && only.ownWords === "none" && only.options.length > 0
+  return ask.questions.length === 1 && only !== undefined && !only.several && (only.ownWords === "none" || only.ownWords === "each option") && only.options.length > 0
 }
 
 export const askerWords = (name: string): string => `${name} asks`
@@ -149,11 +149,15 @@ export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly Ask
   return data.asks.filter((ask) => ask.from === tendy).map((ask) => askViewOf(data, found, ask, now))
 }
 
-export type Chosen = { readonly picked: readonly string[]; readonly words: string }
+export type Chosen = { readonly picked: readonly string[]; readonly words: string; readonly underOptions: Readonly<Record<string, string>> }
 
-export const NOTHING_CHOSEN: Chosen = { picked: [], words: "" }
+export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {} }
+
+export const wordsUnder = (chosen: Chosen, label: string): string => chosen.underOptions[label] ?? ""
 
 const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
+  const [label] = chosen.picked
+  if (question.ownWords === "each option") return label === undefined ? null : { kind: "chosen", label, words: wordsUnder(chosen, label) }
   if (question.ownWords !== "none" && chosen.words.trim() !== "") return { kind: "words", words: chosen.words }
   if (chosen.picked.length > 0) return { kind: "picked", labels: chosen.picked }
   return null
@@ -166,10 +170,12 @@ export const repliesOf = (view: AskView, chosen: readonly Chosen[]): readonly As
 }
 
 export const chose = (question: AskQuestionView, chosen: Chosen, label: string): Chosen => {
-  if (!question.several) return { picked: [label], words: "" }
+  if (!question.several) return { ...chosen, picked: [label], words: "" }
   const picked = chosen.picked.includes(label) ? chosen.picked.filter((one) => one !== label) : [...chosen.picked, label]
-  return { picked, words: chosen.words }
+  return { ...chosen, picked }
 }
+
+export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen => ({ ...chosen, picked: [label], underOptions: { ...chosen.underOptions, [label]: words } })
 
 export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
   const open = data.asks.filter((ask) => ask.from === tendy && ask.askedBy === "program")
@@ -197,14 +203,23 @@ const atOf = (answered: AnsweredAsk, now: number): string => (answered.closed ==
 
 const keptWords = (reply: KeptReply): string => {
   if (reply.kind === "picked") return reply.labels.join(", ")
+  if (reply.kind === "chosen") return reply.words.trim() === "" ? reply.label : `${reply.label}, “${reply.words.trim()}”`
   return reply.kind === "words" ? reply.words : HIDDEN_WORDS
+}
+
+const pickedIn = (reply: KeptReply | undefined, label: string): boolean => (reply?.kind === "picked" && reply.labels.includes(label)) || (reply?.kind === "chosen" && reply.label === label)
+
+const replyWords = (reply: KeptReply | undefined): string | null => {
+  if (reply === undefined || reply.kind === "picked") return null
+  if (reply.kind === "chosen") return reply.words.trim() === "" ? null : reply.words.trim()
+  return keptWords(reply)
 }
 
 const answeredQuestionOf = (ask: Ask, question: Question, index: number, reply: KeptReply | undefined): AnsweredQuestionView => ({
   key: `${ask.id}-${index}`,
   words: question.question,
-  options: question.options.map((option, at) => ({ key: letterOf(at), label: option.label, consequence: option.consequence, picked: reply?.kind === "picked" && reply.labels.includes(option.label) })),
-  reply: reply === undefined || reply.kind === "picked" ? null : keptWords(reply),
+  options: question.options.map((option, at) => ({ key: letterOf(at), label: option.label, consequence: option.consequence, picked: pickedIn(reply, option.label) })),
+  reply: replyWords(reply),
 })
 
 const answeredViewOf = (data: Data, tendy: Tendy, answered: AnsweredAsk, now: number): AnsweredView => ({

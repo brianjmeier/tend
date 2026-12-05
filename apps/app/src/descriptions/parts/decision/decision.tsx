@@ -2,10 +2,11 @@ import { useId, useState, type KeyboardEvent } from "react"
 
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
-import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
+import { NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answering"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
+import { OptionWords } from "../../../asks/option-words"
 import { AskStanding } from "../../../asks/standing"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
@@ -32,12 +33,27 @@ const askedOf = (live: Live, id: string): Asked | null => {
 
 const replyWords = (reply: AskReply, question: AskQuestionView): string => {
   if (reply.kind === "picked") return reply.labels.join(", ")
+  if (reply.kind === "chosen") return reply.words.trim() === "" ? reply.label : `${reply.label}, “${reply.words.trim()}”`
   return question.ownWords === "masked" ? "your own words, kept hidden" : reply.words
 }
 
 const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(reply, view.questions[at]!)).join("; ")
 
-function Choices({ at, view, question, chosen, held, pressed, onPick, onWords }: { readonly at: number; readonly view: AskView; readonly question: AskQuestionView; readonly chosen: Chosen; readonly held: boolean; readonly pressed: string | null; readonly onPick: (label: string) => void; readonly onWords: (words: string) => void }) {
+type ChoicesProps = {
+  readonly at: number
+  readonly view: AskView
+  readonly question: AskQuestionView
+  readonly chosen: Chosen
+  readonly held: boolean
+  readonly pressed: string | null
+  readonly onPick: (label: string) => void
+  readonly onWords: (words: string) => void
+  readonly onWordsUnder: (label: string, words: string) => void
+  readonly onSend: () => void
+}
+
+function Choices({ at, view, question, chosen, held, pressed, onPick, onWords, onWordsUnder, onSend }: ChoicesProps) {
+  const eachOption = question.ownWords === "each option"
   const shown = view.questions.length > 1 || question.words !== view.title
   const own = ownWordsLabel(question)
   return (
@@ -49,32 +65,34 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords }:
             const on = chosen.picked.includes(option.label)
             const sending = view.sendsOnPick && pressed === option.key
             return (
-              <button
-                key={option.key}
-                type="button"
-                data-stop=""
-                data-need={option === question.options[0] ? "" : undefined}
-                role={question.several ? "checkbox" : "radio"}
-                aria-checked={on || sending}
-                aria-busy={sending || undefined}
-                aria-keyshortcuts={option.key}
-                disabled={held || (view.sendsOnPick && pressed !== null)}
-                className={cx("flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
-                onClick={() => onPick(option.label)}
-              >
-                <span className="flex items-center gap-2 text-ui font-semibold text-ink">
-                  {sending ? <Loader /> : <Icon name={glyphOf(on, question.several)} size={14} />}
-                  <span className="font-mono text-fact text-muted">{option.key}</span>
-                  {option.label}
-                </span>
-                {option.consequence === "" ? null : <span className="text-meta text-muted">{option.consequence}</span>}
-                {option.lean ? <span className="text-meta text-faint">{view.who.name} would take this one.</span> : null}
-              </button>
+              <div key={option.key} className="flex min-w-0 flex-col gap-1">
+                <button
+                  type="button"
+                  data-stop=""
+                  data-need={option === question.options[0] ? "" : undefined}
+                  role={question.several ? "checkbox" : "radio"}
+                  aria-checked={on || sending}
+                  aria-busy={sending || undefined}
+                  aria-keyshortcuts={option.key}
+                  disabled={held || (view.sendsOnPick && pressed !== null)}
+                  className={cx("flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
+                  onClick={() => onPick(option.label)}
+                >
+                  <span className="flex items-center gap-2 text-ui font-semibold text-ink">
+                    {sending ? <Loader /> : <Icon name={glyphOf(on, question.several)} size={14} />}
+                    <span className="font-mono text-fact text-muted">{option.key}</span>
+                    {option.label}
+                  </span>
+                  {option.consequence === "" ? null : <span className="text-meta text-muted">{option.consequence}</span>}
+                  {option.lean ? <span className="text-meta text-faint">{view.who.name} would take this one.</span> : null}
+                </button>
+                {eachOption ? <OptionWords label={option.label} words={wordsUnder(chosen, option.label)} disabled={held} onWords={(said) => onWordsUnder(option.label, said)} onEnter={() => (view.sendsOnPick ? onPick(option.label) : onSend())} /> : null}
+              </div>
             )
           })}
         </div>
       )}
-      {question.ownWords === "none" ? null : (
+      {question.ownWords === "none" || eachOption ? null : (
         <input
           type={question.ownWords === "masked" ? "password" : "text"}
           aria-label={`${own}: ${question.words}`}
@@ -149,7 +167,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const { view } = asked
   const heading = useId()
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
-  const { chosen, pressed, held, replies, sent, pick, write, send, clear } = useAnswering(view, telling)
+  const { chosen, pressed, held, replies, sent, pick, write, writeUnder, send, clear } = useAnswering(view, telling)
   const clearing = useClearAll(view.clearAll, "press", telling)
   const clearingOne = useClearOne(view.clear, clear)
   const sending = pressed === "send"
@@ -204,6 +222,8 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
             pressed={pressed}
             onPick={(label) => pick(at, label)}
             onWords={(words) => write(at, words)}
+            onWordsUnder={(label, words) => writeUnder(at, label, words)}
+            onSend={send}
           />
         ))}
         {asked.signIn === null ? null : (

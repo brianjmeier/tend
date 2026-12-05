@@ -114,6 +114,20 @@ describe("a transcript", () => {
       { line: "third", answered: null, at: AT, how: { kind: "typed" } },
     ])
   })
+
+  test("an answer to an ask is one row, read as one person line per pick with the words written under it, each after the agent message it answered", async () => {
+    const kept = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
+    const how = (question: string, label: string, words: string) => ({ kind: "answered" as const, ask: "ask-7" as never, context: "choosing", question, options: [{ label, consequence: "" }], picked: [label], words, page: { kind: "none" as const } })
+    const picks = [{ line: "Nightly", how: how("When?", "Nightly", "after the backup") }, { line: "Moss", how: how("Who?", "Moss", "") }]
+    await kept.append([{ kind: "agent", words: "Asked you.", ended: WHOLE }, { kind: "answer", picks }])
+    expect([(await kept.rows()).length, await kept.personLines()]).toEqual([
+      2,
+      [
+        { line: "Nightly", answered: "Asked you.", at: AT, how: picks[0]!.how },
+        { line: "Moss", answered: "Asked you.", at: AT, how: picks[1]!.how },
+      ],
+    ])
+  })
 })
 
 describe("the whole of a text a row cut", () => {

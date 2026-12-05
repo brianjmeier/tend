@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, pickedReply, RegionId, RoleId, TendyId, type Answer, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { AskId, chosenReply, pickedReply, RegionId, RoleId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -8,7 +8,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, notPassedOn, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
+import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -90,25 +90,19 @@ type Bench = {
   readonly writer: Writer
   readonly asks: Asks
   readonly touches: () => number
-  readonly typed: { readonly tendy: TendyId; readonly words: string; readonly id: string }[]
+  readonly kept: { readonly tendy: TendyId; readonly picks: readonly AnswerPick[] }[]
 }
 
-const saidDone = (id: string): Answer => done("said", id)
-
-const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs(), sayAnswer: (id: string) => Answer = saidDone): Promise<Bench> => {
+const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
   const life = new AbortController()
   lives.push(life)
   const writing = await openWriter(fake.world, STATE, "the asks test")
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
-  const typed: Bench["typed"] = []
-  const say: AsksOptions["say"] = async (tendy, words, id) => {
-    typed.push({ tendy, words, id })
-    return sayAnswer(id)
-  }
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, say, picked: async () => {}, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, clearing: () => {}, report: (what) => { reported.push(what) }, life: life.signal })
+  const kept: Bench["kept"] = []
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, clearing: () => {}, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, typed }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -162,7 +156,7 @@ describe("raising an ask", () => {
     expect(answer).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [id] } } })
     expect(id).not.toBe("ask-named-by-the-tool" as AskId)
     expect(partOf(b.writer, id)).not.toBeNull()
-    expect(b.asks.open()).toEqual([{ ...asked, id, from: FERN.id, raisedAt: new Date(FAKE_START + 60_000).toISOString() }])
+    expect(b.asks.open()).toEqual([{ ...asked, questions: asked.questions.map((one) => ({ ...one, ownWords: "each option" })), id, from: FERN.id, raisedAt: new Date(FAKE_START + 60_000).toISOString() }])
   })
 
   test("code raises an ask as a Tendy's own: it is listed as that Tendy's, and its answer goes to that Tendy by mail as one the Tendy raised; one for a Tendy not on the roster is gone", async () => {
@@ -171,7 +165,7 @@ describe("raising an ask", () => {
     const id = idOf(await b.asks.raiseAs(FERN.id, askOf(MOSS, BLOCKS), "reminder"))
     const gone = await b.asks.raiseAs(TendyId.spelled("t-gone"), askOf(FERN, BLOCKS), "reminder")
     const open = b.asks.open().map((ask) => [ask.id, ask.from, ask.askedBy])
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     await settle()
     expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND, FERN.id]]])
   })
@@ -211,7 +205,7 @@ describe("answering an ask", () => {
     const id = await raised(b, FERN, BLOCKS)
     b.fake.clock.advance(5 * 60_000)
     const at = new Date(FAKE_START + 5 * 60_000).toISOString()
-    expect(await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly")] })).toEqual({ kind: "answered", answered: { ask: id, by: "person", at, replies: [pickedReply("Hourly")], undoUntil: at } })
+    expect(await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Hourly", "")] })).toEqual({ kind: "answered", answered: { ask: id, by: "person", at, replies: [chosenReply("Hourly", "")], undoUntil: at } })
     await settle()
     expect(b.asks.open()).toEqual([])
     expect(mail.sent).toEqual([
@@ -229,7 +223,7 @@ describe("answering an ask", () => {
     const mail = recording()
     const b = await bench(mail.send)
     const id = await raised(b, FERN, { kind: "assumption", assumption: "nightly is fine" })
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     await settle()
     expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([
       ["1. Ship the refunds page nightly? → Nightly", "You went on assuming: nightly is fine.", "Check the work since then that relied on this, redo what the answer changes, and say what changed."],
@@ -240,10 +234,10 @@ describe("answering an ask", () => {
     const mail = recording()
     const b = await bench(mail.send)
     const id = await raised(b, FERN, BLOCKS)
-    const wrong = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Weekly")] })
-    const many = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), pickedReply("Hourly")] })
+    const wrong = await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Weekly", "")] })
+    const many = await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", ""), chosenReply("Hourly", "")] })
     expect(wrong).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `"Weekly" is not an answer to "Ship the refunds page nightly?": answer Nightly or Hourly` } })
-    expect(many).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${id} asks 1 question, so it takes 1 value, not 2` } })
+    expect(many).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${id} asks 1 question, so it takes 1 answer, not 2` } })
     expect(b.asks.open().map((ask) => ask.id)).toEqual([id])
     expect(mail.sent).toEqual([])
   })
@@ -251,9 +245,9 @@ describe("answering an ask", () => {
   test("an ask that is settled stays settled: a second answer is gone, saying how it was settled; an ask never raised is unknown", async () => {
     const b = await bench(recording().send)
     const id = await raised(b, FERN, BLOCKS)
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
-    const again = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly")] })
-    const never = await b.asks.answer({ ask: AskId.spelled("ask-never"), version: 1, replies: [pickedReply("Hourly")] })
+    await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
+    const again = await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Hourly", "")] })
+    const never = await b.asks.answer({ ask: AskId.spelled("ask-never"), version: 1, replies: [chosenReply("Hourly", "")] })
     expect(again).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: `${id} was answered at ${NOW}, and the answer has gone to quiet fern` } })
     expect(never.kind === "refused" ? never.refusal.kind.kind : never.kind).toBe("unknown")
   })
@@ -262,7 +256,7 @@ describe("answering an ask", () => {
     const b = await bench(recording().send)
     const id = await raised(b, FERN, BLOCKS)
     const open = await b.asks.undo(id)
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     expect(await b.asks.undo(id)).toEqual({ kind: { kind: "gone" }, why: "the answer has already gone to quiet fern" })
     expect(open).toEqual({ kind: { kind: "invalid" }, why: `${id} has no answer to take back` })
   })
@@ -272,65 +266,65 @@ const revisionOf = (asked: Ask & { readonly key: string; readonly holdsUp: strin
   key: asked.key,
   holdsUp: "the refunds page and the payouts page",
   context: asked.context,
-  questions: [{ question: "Ship the refunds page nightly or weekly?", options: labels.map((label, at) => ({ label, consequence: `it runs ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false, ownWords: "none" }],
+  questions: [{ question: "Ship the refunds page nightly or weekly?", options: labels.map((label, at) => ({ label, consequence: `it runs ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false }],
   wait: asked.wait,
   answerBy: asked.answerBy,
   argument: asked.argument,
   change,
 })
 
-describe("words the person writes on a Tendy's question", () => {
-  const twoQuestions = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => {
+describe("words the person writes under an option of a Tendy's question", () => {
+  const threeQuestions = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => {
     const asked = askOf(from, BLOCKS)
-    return { ...asked, questions: [asked.questions[0]!, { question: "Anything else for the payouts page?", options: [{ label: "No", consequence: "nothing more", lean: true, whole: null }], several: false, ownWords: "shown" }] }
+    const more = (question: string, labels: readonly string[]) => ({ question, options: labels.map((label, at) => ({ label, consequence: `it is ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false, ownWords: "each option" as const })
+    return { ...asked, questions: [asked.questions[0]!, more("Anything else for the payouts page?", ["No", "Yes"]), more("Who reviews it?", ["Fern", "Moss"])] }
   }
 
-  test("reach the asker as the line the person typed, after which the letter names the picks and says which question was answered in their words", async () => {
-    const mail = recording()
-    const b = await bench(mail.send)
-    const id = idOf(await b.asks.raise(handOf(FERN), twoQuestions(FERN)))
-    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), { kind: "words", words: "this one now, and a ticket for the other" }] })
-    await settle()
-    expect(answered.kind).toBe("answered")
-    expect(b.typed).toEqual([{ tendy: FERN.id, words: "this one now, and a ticket for the other", id: `ask-words-${id}-0` }])
-    expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([["1. Ship the refunds page nightly? → Nightly", `2. Anything else for the payouts page? → ${IN_THEIR_WORDS}`]])
-  })
+  const ANSWER = [chosenReply("Nightly", "after the backup ends"), chosenReply("No", ""), chosenReply("Moss", "and copy me\non the review")]
 
-  test("that cannot be said to the asker still go out in Tend's letter, which says they could not be passed on and why, without quoting them", async () => {
-    const mail = recording()
-    const why = "quiet fern's run ended before it heard you"
-    const b = await opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail.send, programs(), () => refused("gone", why))
-    const id = idOf(await b.asks.raise(handOf(FERN), twoQuestions(FERN)))
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), { kind: "words", words: "this one now, and a ticket for the other" }] })
-    await settle()
-    const body = mail.sent.map((one) => one.body).join("\n")
-    expect([mail.sent.length, body.includes("this one now"), body.includes("typed"), body.includes(`2. Anything else for the payouts page? → ${notPassedOn(why)}`)]).toEqual([1, false, false, true])
-  })
-
-  test("a pick reaches the asker only as Tend's letter, never as a typed line", async () => {
+  test("every question of a Tendy's ask takes words under each of its options", async () => {
     const b = await bench(recording().send)
-    const id = idOf(await b.asks.raise(handOf(FERN), twoQuestions(FERN)))
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly"), pickedReply("No")] })
-    await settle()
-    expect(b.typed).toEqual([])
+    await b.asks.raise(handOf(FERN), threeQuestions(FERN))
+    expect(b.asks.open().flatMap((ask) => ask.questions.map((one) => one.ownWords))).toEqual(["each option", "each option", "each option"])
   })
 
-  test("words on a masked question never reach the asker, and the letter says only that they are kept from it", async () => {
+  test("reach the asker in Tend's one letter, each under the pick it was written on, and a pick with no words carries none", async () => {
     const mail = recording()
     const b = await bench(mail.send)
-    const asked = askOf(FERN, BLOCKS)
-    const id = idOf(await b.asks.raise(handOf(FERN), { ...asked, questions: [{ question: "The staging password?", options: [], several: false, ownWords: "masked" }] }))
-    expect((await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "hunter2-staging" }] })).kind).toBe("answered")
+    const id = idOf(await b.asks.raise(handOf(FERN), threeQuestions(FERN)))
+    expect((await b.asks.answer({ ask: id, version: 1, replies: ANSWER })).kind).toBe("answered")
     await settle()
-    const body = mail.sent.map((one) => one.body).join("\n")
-    expect([b.typed, body.includes("hunter2-staging"), body.includes("typed"), body.includes("1. The staging password? → in words the person gave, which are kept from you")]).toEqual([[], false, false, true])
+    expect(mail.sent.map((one) => [one.key, one.body.split("\n").slice(1)])).toEqual([
+      [`ask-answer-${id}`, ["1. Ship the refunds page nightly? → Nightly", "   In their words: after the backup ends", "2. Anything else for the payouts page? → No", "3. Who reviews it? → Moss", "   In their words: and copy me", "   on the review"]],
+    ])
   })
 
-  test("words on a question that takes none are refused, and the ask stays open", async () => {
+  test("the whole answer is kept in the asker's conversation at once, as one set of picks with the words of each", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raise(handOf(FERN), threeQuestions(FERN)))
+    await b.asks.answer({ ask: id, version: 1, replies: ANSWER })
+    await settle()
+    expect(b.kept.map((one) => [one.tendy, one.picks.map((pick) => [pick.line, pick.how.question, pick.how.words])])).toEqual([
+      [FERN.id, [["Nightly", "Ship the refunds page nightly?", "after the backup ends"], ["No", "Anything else for the payouts page?", ""], ["Moss", "Who reviews it?", "and copy me\non the review"]]],
+    ])
+  })
+
+  test("words with no option picked, or two options picked, are refused naming the options, and the ask stays open", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = await raised(b, FERN, BLOCKS)
+    const loose = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "weekly" }] })
+    const both = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "picked", labels: ["Nightly", "Hourly"] }] })
+    const refusal = `Pick one option, with any words of yours under it, to answer "Ship the refunds page nightly?": answer Nightly or Hourly`
+    expect([loose, both].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind))).toEqual([refusal, refusal])
+    expect([b.asks.open().map((one) => one.id), b.kept, mail.sent]).toEqual([[id], [], []])
+  })
+
+  test("a pick sent as an app before this build sends it, with no words, is taken as that option with none", async () => {
     const b = await bench(recording().send)
     const id = await raised(b, FERN, BLOCKS)
-    const refusedWords = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "weekly" }] })
-    expect([refusedWords.kind, b.typed, b.asks.open().map((one) => one.id)]).toEqual(["refused", [], [id]])
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    expect(b.asks.answered().map((one) => one.replies)).toEqual([[{ kind: "chosen", label: "Nightly", words: "" }]])
   })
 })
 
@@ -346,13 +340,13 @@ describe("an ask past the time its asker gave", () => {
     expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
     b.fake.clock.advance(1)
     await settle()
-    expect([b.asks.open().map((one) => [one.id, one.overdue]), mail.sent, b.typed]).toEqual([[[id, true]], [], []])
+    expect([b.asks.open().map((one) => [one.id, one.overdue]), mail.sent]).toEqual([[[id, true]], []])
   })
 
   test("an ask answered in time is never marked overdue", async () => {
     const b = await bench(recording().send)
     const id = idOf(await b.asks.raise(handOf(FERN), due(FERN, 30)))
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     b.fake.clock.advance(60 * 60_000)
     await settle()
     expect(partOf(b.writer, id)).toMatchObject({ ask: { overdue: false }, state: { kind: "answered" } })
@@ -427,7 +421,7 @@ describe("revising an ask", () => {
     const b = await bench(recording().send)
     const asked = askOf(FERN, BLOCKS)
     const id = idOf(await b.asks.raise(handOf(FERN), asked))
-    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     const late = await b.asks.revise(handOf(FERN), revisionOf(asked, "the release moved", ["Nightly", "Weekly"]))
     const why = late.kind === "refused" ? late.refusal.why : ""
     expect([kindOf(late), why.includes("was answered"), why.includes("on its way to you"), why.includes("messages.")]).toEqual(["gone", true, true, false])
@@ -439,11 +433,11 @@ describe("revising an ask", () => {
     const asked = askOf(FERN, BLOCKS)
     const id = idOf(await b.asks.raise(handOf(FERN), asked))
     await b.asks.revise(handOf(FERN), revisionOf(asked, "Hourly was measured too slow", ["Nightly", "Weekly"]))
-    const stale = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    const stale = await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     expect(stale).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `Your answer was not sent, because quiet fern changed this question since you read it at ${NOW.slice(11, 16)} UTC: Hourly was measured too slow. The card now shows the question as it stands; answer that one.` } })
-    const withdrawn = await b.asks.answer({ ask: id, version: 2, replies: [pickedReply("Hourly")] })
+    const withdrawn = await b.asks.answer({ ask: id, version: 2, replies: [chosenReply("Hourly", "")] })
     expect(withdrawn.kind === "refused" ? withdrawn.refusal.kind.kind : withdrawn.kind).toBe("invalid")
-    expect((await b.asks.answer({ ask: id, version: 2, replies: [pickedReply("Weekly")] })).kind).toBe("answered")
+    expect((await b.asks.answer({ ask: id, version: 2, replies: [chosenReply("Weekly", "")] })).kind).toBe("answered")
     await settle()
     expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([["1. Ship the refunds page nightly or weekly? → Weekly", "You changed this question before it was answered:", `- ${NOW.slice(11, 16)} UTC: Hourly was measured too slow`]])
   })
@@ -504,7 +498,7 @@ describe("withdrawing and closing an ask", () => {
     const other = await b.asks.withdraw(handOf(MOSS), id, "mine now")
     const own = await b.asks.withdraw(handOf(FERN), id, "found it in the docs")
     const again = await b.asks.withdraw(handOf(FERN), id, "again")
-    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     await settle()
     expect([other, own]).toEqual([refused("denied", `${id} is quiet fern's to withdraw; another Tendy closes it, saying why`), done("withdrawn", id)])
     expect([again, answered]).toEqual([refused("gone", `${id} was withdrawn by quiet fern: found it in the docs`), { kind: "refused", refusal: { kind: { kind: "gone" }, why: `${id} was withdrawn by quiet fern: found it in the docs` } }])
@@ -607,7 +601,7 @@ describe("when the asker ends", () => {
     const kept = await raised(b, MOSS, BLOCKS)
     b.roster.remove(FERN.id)
     await settle()
-    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [chosenReply("Nightly", "")] })
     expect(b.asks.open().map((ask) => ask.id)).toEqual([kept])
     expect(answered).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: `${id} was closed when quiet fern, which asked it, ended` } })
     expect(mail.sent).toEqual([])
@@ -634,7 +628,7 @@ describe("what is kept", () => {
     const first = await opened(fake, roster, failing)
     const open = await raised(first, FERN, BLOCKS)
     const answeredId = await raised(first, MOSS, BLOCKS)
-    await first.asks.answer({ ask: answeredId, version: 1, replies: [pickedReply("Nightly")] })
+    await first.asks.answer({ ask: answeredId, version: 1, replies: [chosenReply("Nightly", "")] })
     await settle()
     expect(reported.splice(0)).toEqual([`the answer to ${answeredId} was not handed to mail`])
     await first.asks.stop()
@@ -874,20 +868,10 @@ describe("an answer that holds hidden words", () => {
 })
 
 describe("the asks the person answered", () => {
-  const masked = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), questions: [{ question: "The staging password?", options: [], several: false, ownWords: "masked" }] })
-
-  const ownWords = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), questions: [{ question: "Anything else for the payouts page?", options: [], several: false, ownWords: "shown" }] })
-
-  test("are listed newest first with when and what he answered, words kept from the asker as withheld, one he cleared as cleared, and never one withdrawn, closed or still open", async () => {
+  test("are listed newest first with when and what he answered, each pick with the words under it, a program's masked words as withheld, one he cleared as cleared, and never one withdrawn, closed or still open", async () => {
     const b = await bench(recording().send)
     const picked = await raised(b, FERN, BLOCKS)
-    await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
-    b.fake.clock.advance(60_000)
-    const typed = idOf(await b.asks.raise(handOf(MOSS), ownWords(MOSS)))
-    await b.asks.answer({ ask: typed, version: 1, replies: [{ kind: "words", words: "a ticket for the payouts page" }] })
-    b.fake.clock.advance(60_000)
-    const hidden = idOf(await b.asks.raise(handOf(FERN), masked(FERN)))
-    await b.asks.answer({ ask: hidden, version: 1, replies: [{ kind: "words", words: "hunter2-staging" }] })
+    await b.asks.answer({ ask: picked, version: 1, replies: [chosenReply("Hourly", "after the backup ends")] })
     b.fake.clock.advance(60_000)
     const program = await fromProgram(b, FERN, programAsked("toolu_9", null))
     await b.asks.answer({ ask: program, version: 1, replies: repliesOf(FITS) })
@@ -900,21 +884,18 @@ describe("the asks the person answered", () => {
     await raised(b, MOSS, BLOCKS)
     await settle()
     const at = (minutes: number): string => new Date(FAKE_START + minutes * 60_000).toISOString()
-    expect(b.asks.answered()).toMatchObject([{ closed: "cleared" }, { closed: "answered" }, { closed: "answered" }, { closed: "answered" }, { closed: "answered" }])
+    expect(b.asks.answered()).toMatchObject([{ closed: "cleared" }, { closed: "answered" }, { closed: "answered" }])
     expect(b.asks.answered().map((one) => [one.ask.id, one.ask.from, one.at, one.replies])).toEqual([
-      [dismissed, FERN.id, at(3), []],
-      [program, FERN.id, at(3), [{ kind: "picked", labels: ["Yes"] }, { kind: "picked", labels: ["Unit", "Browser"] }, { kind: "withheld" }]],
-      [hidden, FERN.id, at(2), [{ kind: "withheld" }]],
-      [typed, MOSS.id, at(1), [{ kind: "words", words: "a ticket for the payouts page" }]],
-      [picked, FERN.id, at(0), [{ kind: "picked", labels: ["Hourly"] }]],
+      [dismissed, FERN.id, at(1), []],
+      [program, FERN.id, at(1), [{ kind: "picked", labels: ["Yes"] }, { kind: "picked", labels: ["Unit", "Browser"] }, { kind: "withheld" }]],
+      [picked, FERN.id, at(0), [{ kind: "chosen", label: "Hourly", words: "after the backup ends" }]],
     ])
-    expect(JSON.stringify(b.writer.doc().keys().map((key) => b.writer.doc().part(key)))).not.toContain("hunter2-staging")
   })
 
   test("never lists one whose asker ended before it was answered", async () => {
     const b = await bench(recording().send)
     const picked = await raised(b, MOSS, BLOCKS)
-    await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
+    await b.asks.answer({ ask: picked, version: 1, replies: [chosenReply("Hourly", "")] })
     const ended = await raised(b, FERN, BLOCKS)
     b.roster.remove(FERN.id)
     await settle()
@@ -924,7 +905,7 @@ describe("the asks the person answered", () => {
   test("never lists one settled for another reason, as its program taking it back", async () => {
     const b = await bench(recording().send)
     const picked = await raised(b, MOSS, BLOCKS)
-    await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
+    await b.asks.answer({ ask: picked, version: 1, replies: [chosenReply("Hourly", "")] })
     const settledOne = await fromProgram(b, FERN, programAsked("toolu_back", null))
     b.programs.feed(FERN, { kind: "ask-taken-back", id: askedId("toolu_back"), because: "program" })
     await settle()

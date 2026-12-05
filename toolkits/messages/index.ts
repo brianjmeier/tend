@@ -37,7 +37,7 @@ const waitOf = (wait: WaitInput): Ask["wait"] | null => {
 
 const optionOf = (option: OptionInput) => ({ label: option.label, consequence: option.consequence, lean: option.lean, whole: option.whole === undefined ? null : { ...option.whole } })
 
-type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[]; readonly words: "none" | "shown" }
+type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[] }
 
 type ArgumentInput = { readonly kind: "none" | "page"; readonly region?: string }
 
@@ -59,6 +59,8 @@ const argumentOf = (argument: ArgumentInput): Ask["argument"] | null => {
   return argument.region === undefined || argument.region.trim() === "" ? null : { kind: "page", region: argument.region as RegionId }
 }
 
+const NO_OPTIONS = "every question needs at least one option, under which the person picks and writes: give each question its options and ask again"
+
 const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
 
 const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
@@ -66,6 +68,7 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (input.holdsUp.trim() === "") return NO_HOLDS_UP
   if (!Number.isInteger(input.answerWithinMinutes) || input.answerWithinMinutes < FLOOR_MINUTES) return TOO_SOON
   if (input.answerWithinMinutes > CEILING_MINUTES) return TOO_LATE
+  if (input.questions.some((one) => one.options.length === 0)) return NO_OPTIONS
   const waiting = waitOf(input.wait)
   if (waiting === null) return NO_WAIT
   const argument = argumentOf(input.argument)
@@ -75,7 +78,7 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     key: input.key,
     holdsUp: input.holdsUp,
     context: input.context,
-    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: one.words })),
+    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false })),
     wait: waiting,
     answerBy: stampOf(tend.world.clock.now() + input.answerWithinMinutes * MINUTE_MS),
     field: { kind: "choice" },
@@ -114,7 +117,7 @@ const asking = {
   holdsUp: "string",
   answerWithinMinutes: "number",
   context: "string",
-  questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option }, words: { type: "string", enum: ["none", "shown"] } } } },
+  questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option } } } },
   wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
 } as const
 
@@ -143,7 +146,7 @@ export default defineToolkit({
       call: async (tend, input) => addressed(tend, input.to, (tendy) => tend.unfyi(tendy, input.fyi)),
     },
     ask: {
-      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
+      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),

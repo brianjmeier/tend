@@ -67,7 +67,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("it asks the person a question only they can answer through Tend", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const home = g.tendOf(g.home)
-    const asked = await home.call("messages.ask", { argument: { kind: "none" }, key: "which-shelf", holdsUp: "the shelf work", answerWithinMinutes: 60, context: "", questions: [{ question: "Which shelf comes first?", options: [{ label: "Top", consequence: "the top shelf is built first", lean: true }, { label: "Bottom", consequence: "the bottom shelf is built first", lean: false }], words: "none" }], wait: { kind: "blocks" } })
+    const asked = await home.call("messages.ask", { argument: { kind: "none" }, key: "which-shelf", holdsUp: "the shelf work", answerWithinMinutes: 60, context: "", questions: [{ question: "Which shelf comes first?", options: [{ label: "Top", consequence: "the top shelf is built first", lean: true }, { label: "Bottom", consequence: "the bottom shelf is built first", lean: false }] }], wait: { kind: "blocks" } })
     expect(asked.kind).toBe("queued")
   })
 

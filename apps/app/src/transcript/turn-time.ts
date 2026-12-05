@@ -5,10 +5,12 @@ export type ViewerClock = { readonly timeZone: string; readonly locale: string }
 const agentSide = (kind: TranscriptRow["kind"] | null): boolean => kind === "agent" || kind === "tool" || kind === "thinking"
 
 const opensAfter = (kind: TranscriptRow["kind"], previous: TranscriptRow["kind"] | null): boolean =>
-  kind === "person" || kind === "mail" || (agentSide(kind) && !agentSide(previous))
+  kind === "person" || kind === "answer" || kind === "mail" || (agentSide(kind) && !agentSide(previous))
+
+const isAnswerLetter = (row: TranscriptRow): boolean => row.kind === "mail" && row.about.kind === "answer"
 
 export const turnTimesOf = (rows: readonly Row[]): ReadonlyMap<number, string> =>
-  new Map(rows.flatMap((one, index) => (opensAfter(one.row.kind, rows[index - 1]?.row.kind ?? null) ? [[one.n, one.at] as const] : [])))
+  new Map(rows.flatMap((one, index) => (!isAnswerLetter(one.row) && opensAfter(one.row.kind, rows[index - 1]?.row.kind ?? null) ? [[one.n, one.at] as const] : [])))
 
 const dayOf = (instant: number, timeZone: string): string => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant)
 

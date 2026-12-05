@@ -305,7 +305,7 @@ export const ask = async (tend: Tend, input: { readonly ticket: string; readonly
     key: askKey(input.ticket),
     holdsUp: askHoldsUpWords(titleAt(read.desk, input.ticket)),
     context: ASK_CONTEXT,
-    questions: [{ question: input.question, options: input.answers.map((one, at) => ({ label: one.label, consequence: one.consequence, lean: at === 0, whole: null })), several: false, ownWords: "none" }],
+    questions: [{ question: input.question, options: input.answers.map((one, at) => ({ label: one.label, consequence: one.consequence, lean: at === 0, whole: null })), several: false }],
     wait: { kind: "assumption", assumption: ASK_ASSUMES },
     answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
     argument: { kind: "none" },

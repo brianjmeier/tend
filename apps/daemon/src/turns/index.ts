@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type At, type HowSaid, type PickedHow, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -151,7 +151,7 @@ export type Conversations = {
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
-  picked(tendy: TendyId, option: string, how: PickedHow, at: At): Promise<void>
+  picked(tendy: TendyId, picks: readonly AnswerPick[], at: At): Promise<void>
   startedOver(tendy: TendyId): Promise<void>
   goBack(tendy: TendyId, row: number, ended: () => Promise<Refusal | null>): Promise<GoneBack>
   broughtBack(tendy: TendyId, kept: () => Promise<Refusal | null>): Promise<BroughtBack>
@@ -209,7 +209,7 @@ const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: d
 const said = (delivery: Delivery): TurnRow =>
   isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
 
-const isPick = (row: TurnRow, how: PickedHow): boolean => row.kind === "person" && row.how.kind === "answered" && row.how.ask === how.ask && row.how.question === how.question
+const answers = (row: TurnRow, ask: AskId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
 
 const isMarkAfter = (one: Row, at: At): boolean => (one.row.kind === "wentBack" || one.row.kind === "startedOver") && Date.parse(one.at) > Date.parse(at)
 
@@ -1527,8 +1527,8 @@ export const conversations = (
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
     marked: (tendy, edge) => written(tendy, async (kept) => kept.append([edgeOf(edge)])),
-    picked: (tendy, option, how, at) =>
-      written(tendy, async (kept) => ((await kept.every()).some((one) => isPick(one.row, how) || isMarkAfter(one, at)) ? [] : kept.appendAt(at, [{ kind: "person", words: option, id: null, files: [], how }]))),
+    picked: (tendy, picks, at) =>
+      written(tendy, async (kept) => ((await kept.every()).some((one) => picks.some((pick) => answers(one.row, pick.how.ask)) || isMarkAfter(one, at)) ? [] : kept.appendAt(at, [{ kind: "answer", picks }]))),
     startedOver: (tendy) => {
       const owner = ownerOf(tendy)
       owner.facts = []

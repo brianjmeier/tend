@@ -169,7 +169,7 @@ describe("the page on a phone", () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
     })
-    expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => call.input)).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+    expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => call.input)).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "chosen", label: "Per plan", words: "" }] }])
   })
 })
 

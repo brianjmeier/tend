@@ -104,15 +104,28 @@ describe("the person's own words", () => {
   })
 
   test("an option they picked on an ask is drawn under its question as their pick, and offers no going back to it", () => {
-    const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], page: { kind: "none" as const } }
+    const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
     const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "Yes, start all five", id: null, files: [], how }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={() => {}} />)
     expect(view.container.textContent).toBe("Start these five project gardens, with these words?You picked: Yes, start all five")
     expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
   })
 
+  test("an answer to a three-question ask is one card with each question, its pick and the words under it, and the letter Tend sent with it draws no row of its own", () => {
+    const how = (question: string, label: string, words: string) => ({ kind: "answered" as const, ask: "ask-three" as never, context: "laying the shelf", question, options: [{ label, consequence: "" }], picked: [label], words, page: { kind: "none" as const } })
+    const answer: TranscriptRow = { kind: "answer", picks: [{ line: "Oak", how: how("Which wood?", "Oak", "the pale one") }, { line: "Two", how: how("How many shelves?", "Two", "") }, { line: "Moss", how: how("Who fits it?", "Moss", "after lunch") }] }
+    const letter: TranscriptRow = { kind: "mail", from: { kind: "tend" }, words: "[tend answer] ask-three", about: { kind: "answer" } }
+    const view = drawn(page([answer, letter]), [])
+    const cards = view.container.querySelectorAll("[data-answer]")
+    expect([cards.length, [...cards[0]!.querySelectorAll("li")].map((one) => one.textContent), view.container.textContent?.includes("[tend answer]")]).toEqual([
+      1,
+      ["Which wood?You picked: Oakthe pale one", "How many shelves?You picked: Two", "Who fits it?You picked: Mossafter lunch"],
+      false,
+    ])
+  })
+
   test("a pick drawn right under its question says only the pick, and a pick far from it keeps the question", () => {
     const question = "Start these five project gardens, with these words?"
-    const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], page: { kind: "none" as const } }
+    const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
     const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], how }
     const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }
     const times = (text: string): number => text.split(question).length - 1

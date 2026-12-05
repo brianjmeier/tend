@@ -60,11 +60,21 @@ export type PickPage = { readonly kind: "none" } | { readonly kind: "shown"; rea
 
 export const pickPage = union<PickPage>({ none: {}, shown: { words: text }, unkept: { region: RegionId } })
 
-export type PickedHow = { readonly kind: "answered"; readonly ask: AskId; readonly context: string; readonly question: string; readonly options: readonly PickedOption[]; readonly picked: readonly string[]; readonly page: PickPage }
+export type PickedHow = { readonly kind: "answered"; readonly ask: AskId; readonly context: string; readonly question: string; readonly options: readonly PickedOption[]; readonly picked: readonly string[]; readonly words: string; readonly page: PickPage }
 
 export type HowSaid = { readonly kind: "typed" } | { readonly kind: "pressed"; readonly pressed: Pressed } | PickedHow
 
-export const howSaid = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: { ask: AskId, context: text, question: text, options: list(struct<PickedOption>({ label: text, consequence: text })), picked: list(text), page: pickPage } })
+const pickedFields = { ask: AskId, context: text, question: text, options: list(struct<PickedOption>({ label: text, consequence: text })), picked: list(text), words: text, page: pickPage }
+
+const howSaidKinds = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: pickedFields })
+
+export const howSaid: Decoder<HowSaid> = {
+  decode: (value, where, refuse) => howSaidKinds.decode(isRecord(value) && value.kind === "answered" && !Object.hasOwn(value, "words") ? { ...value, words: "" } : value, where, refuse),
+}
+
+export type AnswerPick = { readonly line: string; readonly how: PickedHow }
+
+const answerPick = struct<AnswerPick>({ line: text, how: union<PickedHow>({ answered: pickedFields }) })
 
 export const TYPED: HowSaid = { kind: "typed" }
 
@@ -77,6 +87,7 @@ export type TurnEdge = "opened" | "ended" | "stopped"
 export type TranscriptRow =
   | { readonly kind: "turn"; readonly edge: TurnEdge }
   | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly how: HowSaid }
+  | { readonly kind: "answer"; readonly picks: readonly AnswerPick[] }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
   | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut; readonly edits: Edits }
@@ -90,6 +101,7 @@ export type TranscriptRow =
 const rowKinds = union<TranscriptRow>({
   turn: { edge: words<TurnEdge>(["opened", "ended", "stopped"]) },
   person: { words: text, id: nullable(SayId), files: list(fileFacts), how: howSaid },
+  answer: { picks: list(answerPick) },
   agent: { words: text, ended },
   thinking: { words: text, cut },
   tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut, edits },

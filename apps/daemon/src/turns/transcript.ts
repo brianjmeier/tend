@@ -320,6 +320,10 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
         found.push({ line: row.words, answered, at: when, how: row.how })
         answered = null
       }
+      if (row.kind === "answer") {
+        found.push(...row.picks.map((pick) => ({ line: pick.line, answered, at: when, how: pick.how })))
+        answered = null
+      }
     }
     return found
   }

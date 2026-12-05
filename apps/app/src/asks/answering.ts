@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 
 import type { AskReply } from "../../../../packages/protocol/src/index"
-import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../packages/view/src/asks"
+import { chose, NOTHING_CHOSEN, repliesOf, wroteUnder, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { useWaitEnds } from "./wait-ends"
 
@@ -23,6 +23,7 @@ export type Answering = {
   readonly choose: (at: number, label: string) => void
   readonly pick: (at: number, label: string) => void
   readonly write: (at: number, words: string) => void
+  readonly writeUnder: (at: number, label: string, words: string) => void
   readonly send: () => void
   readonly clear: () => void
 }
@@ -40,7 +41,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   }
   if (seen.version !== ask.version) {
     setSeen(ask)
-    setChosen((was) => ask.questions.map((question, at) => ({ ...NOTHING_CHOSEN, words: seen.questions[at]?.ownWords === question.ownWords ? (was[at]?.words ?? "") : "" })))
+    setChosen((was) => ask.questions.map((question, at) => ({ ...NOTHING_CHOSEN, words: seen.questions[at]?.ownWords === question.ownWords ? (was[at]?.words ?? "") : "", underOptions: was[at]?.underOptions ?? {} })))
     free()
   }
   useWaitEnds(ask.waitsFor, free)
@@ -64,10 +65,11 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     if (question === undefined) return
     if (!ask.sendsOnPick) return choose(at, label)
     const key = question.options.find((option) => option.label === label)?.key ?? label
-    const picked: readonly AskReply[] = [{ kind: "picked", labels: [label] }]
-    acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
+    const picked = repliesOf(ask, chosen.map((one, index) => (index === at ? chose(question, one, label) : one)))
+    if (picked !== null) acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
+  const writeUnder = (at: number, label: string, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteUnder(one, label, words) : one)))
   const clear = () => acting("clear", ask.clear.act, () => {})
-  return { chosen, pressed, held, replies, sent, choose, pick, write, send, clear }
+  return { chosen, pressed, held, replies, sent, choose, pick, write, writeUnder, send, clear }
 }

@@ -1,21 +1,21 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
-import { askerWords, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
+import { askerWords, NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "./answering"
 import { ClearPress } from "./clear-all"
+import { OptionWords } from "./option-words"
 import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
+import { FIELD } from "../kit/field"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
 import { RoleChip } from "../kit/role-chip"
 import { Tip } from "../kit/tip"
 import { useShowWords } from "./shown-page"
 
 const FACT = "font-mono text-fact text-muted"
-
-const FIELD = cx("h-7 touch:min-h-11 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink", FOCUS_RING)
 
 const CHOICE_ON_TOUCH = "touch:h-auto touch:w-full touch:items-start touch:whitespace-normal touch:py-[10px] touch:text-left"
 
@@ -37,18 +37,25 @@ type QuestionProps = {
   readonly pressed: string | null
   readonly onPick: (at: number, label: string) => void
   readonly onWords: (at: number, words: string) => void
+  readonly onWordsUnder: (at: number, label: string, words: string) => void
+  readonly onSend: () => void
 }
 
-function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, onWords }: QuestionProps) {
+const OPTIONS_IN_A_ROW = "mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch"
+
+const OPTIONS_WITH_WORDS = "mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-1 touch:grid-cols-1"
+
+function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, onWords, onWordsUnder, onSend }: QuestionProps) {
   const shown = ask.questions.length > 1 || question.words !== ask.title
   const words = ownWordsLabel(question)
   const drawn = useId()
+  const eachOption = question.ownWords === "each option"
   return (
     <div data-ask-question={question.key} className="mt-2 first:mt-1">
       {shown ? <p className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{question.words}</p> : null}
       {question.several ? <p className="m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
       {question.options.length === 0 ? null : (
-        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch">
+        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className={eachOption ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}>
           {question.options.map((option, index) => {
             const on = chosen.picked.includes(option.label)
             const sending = ask.sendsOnPick && pressed === option.key && !held
@@ -82,12 +89,13 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
                     {option.consequence}
                   </p>
                 ) : null}
+                {eachOption ? <OptionWords label={option.label} words={wordsUnder(chosen, option.label)} disabled={held} onWords={(said) => onWordsUnder(at, option.label, said)} onEnter={() => (ask.sendsOnPick ? onPick(at, option.label) : onSend())} /> : null}
               </div>
             )
           })}
         </div>
       )}
-      {question.ownWords === "none" ? null : (
+      {question.ownWords === "none" || eachOption ? null : (
         <input
           type={question.ownWords === "masked" ? "password" : "text"}
           aria-label={`${words}: ${question.words}`}
@@ -95,7 +103,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
           spellCheck={question.ownWords === "masked" ? false : undefined}
           placeholder={words}
           disabled={held}
-          className={cx(FIELD, "mt-1")}
+          className={cx(FIELD, "mt-1 w-full")}
           value={chosen.words}
           onChange={(event) => onWords(at, event.currentTarget.value)}
         />
@@ -117,7 +125,7 @@ function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonl
 }
 
 export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean }) {
-  const { chosen, pressed, held, replies, pick, write, send, clear } = useAnswering(ask, onAct)
+  const { chosen, pressed, held, replies, pick, write, writeUnder, send, clear } = useAnswering(ask, onAct)
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const who = ask.who
   const argument = ask.argument
@@ -190,7 +198,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
           <AskStanding view={ask} />
         </div>
         {ask.questions.map((question, at) => (
-          <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} />
+          <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} onWordsUnder={writeUnder} onSend={send} />
         ))}
         {ask.waitsFor === null ? null : (
           <p role="status" className="m-0 mt-1 flex items-center gap-[6px] text-meta text-muted">

@@ -67,12 +67,15 @@ export type MailAbout =
   | { readonly kind: "reply"; readonly thread: ThreadAbout; readonly reply: string }
   | { readonly kind: "page"; readonly page: PageId; readonly region: RegionId }
   | { readonly kind: "fyi" }
+  | { readonly kind: "answer" }
 
-export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId }, fyi: {} })
+export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId }, fyi: {}, answer: {} })
 
 export const ABOUT_FYI: MailAbout = { kind: "fyi" }
 
 export const ABOUT_NOTHING: MailAbout = { kind: "nothing" }
+
+export const ABOUT_ANSWER: MailAbout = { kind: "answer" }
 
 export const threadAboutOf = (one: Thread): ThreadAbout => ({ id: one.id, about: one.about, body: one.body })
 

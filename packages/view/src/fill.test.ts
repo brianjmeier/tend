@@ -105,7 +105,7 @@ describe("the board filled for Home", () => {
                 { key: "B", label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false },
               ],
               several: false,
-              ownWords: "none",
+              ownWords: "each option",
             },
           ],
           sendsOnPick: true,

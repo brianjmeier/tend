@@ -204,7 +204,7 @@ describe("mail a Tendy sent", () => {
 
 describe("an ask a Tendy raised, in the conversation", () => {
   const ASK_CALL = `${messages.id}.ask`
-  const asking = { key: "go-on", holdsUp: "the release", answerWithinMinutes: 60, context: "The person asked me to check first.", questions: [{ question: "Go on?", options: [{ label: "Yes" }, { label: "No" }], words: "none" }, { question: "Which branch?", options: [], words: "shown" }], wait: { kind: "blocks" } }
+  const asking = { key: "go-on", holdsUp: "the release", answerWithinMinutes: 60, context: "The person asked me to check first.", questions: [{ question: "Go on?", options: [{ label: "Yes" }, { label: "No" }] }, { question: "Which branch?", options: [] }], wait: { kind: "blocks" } }
   const raised: TranscriptRow = { kind: "tool", tool: ASK_CALL, input: { kind: "said", input: asking }, output: "Asked.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }
   const lineOf = (shown: ReturnType<typeof render>) => [shown.container.querySelector("[data-turn='asked']")?.textContent ?? null, shown.container.querySelector("[data-trace='tool']"), shown.container.textContent!.includes("{")]
 

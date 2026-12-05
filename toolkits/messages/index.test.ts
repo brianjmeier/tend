@@ -25,7 +25,6 @@ const QUESTION: Json & { readonly question: string } = {
     { label: "Nightly", consequence: "it runs at midnight", lean: true },
     { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
   ],
-  words: "none",
 }
 
 const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", answerWithinMinutes: 45, argument: { kind: "none" }, context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
@@ -128,7 +127,7 @@ describe("messages.ask", () => {
               { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
             ],
             several: false,
-            ownWords: "none",
+            ownWords: "each option",
           },
         ],
         wait: { kind: "blocks" },
@@ -202,7 +201,6 @@ const NEXT = {
     { label: "Nightly", consequence: "it runs at midnight", lean: false },
     { label: "Weekly", consequence: "it runs on Sundays", lean: true },
   ],
-  words: "shown",
 }
 
 describe("where an ask's argument is", () => {
@@ -279,18 +277,17 @@ describe("the time an ask gives the person", () => {
 })
 
 describe("words on a question", () => {
-  test("each question says whether it takes the person's own words, shown as they type, or none", async () => {
+  test("every option of every question takes the person's words, and the asker says nothing about words", async () => {
     const g = planted()
     const talker = g.wear("talker")
-    await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, { ...NEXT, words: "shown" }] })
-    expect(g.record().asks).toEqual([expect.objectContaining({ questions: [expect.objectContaining({ ownWords: "none" }), expect.objectContaining({ ownWords: "shown" })] })])
+    await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, NEXT] })
+    expect(g.record().asks).toEqual([expect.objectContaining({ questions: [expect.objectContaining({ ownWords: "each option" }), expect.objectContaining({ ownWords: "each option" })] })])
   })
 
-  test("a question that does not say whether it takes words, or asks them masked, is refused and nothing is asked", async () => {
+  test("a question with no option is refused, since the person answers by picking one, and nothing is asked", async () => {
     const g = planted()
     const talker = g.wear("talker")
-    const { words: _words, ...unsaid } = NEXT
-    for (const question of [unsaid, { ...NEXT, words: "masked" }] as readonly Json[]) expect(kindOf(await talker.call("messages.ask", { ...ASKING, questions: [question] }))).toBe("invalid")
+    expect(kindOf(await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, { ...NEXT, options: [] }] }))).toBe("invalid")
     expect(g.record().asks).toEqual([])
   })
 })

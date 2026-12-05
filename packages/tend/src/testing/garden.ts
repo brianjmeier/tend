@@ -9,6 +9,7 @@ import {
   ARGUMENT_WITHOUT_PAGE,
   NO_ASK_KEYED,
   REVISE_THE_ASK,
+  raisedQuestion,
   revised,
   closest,
   moveRefusal,
@@ -537,7 +538,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const raiseAs = (tendy: TendyId, trouble: Trouble, askedBy: RaisedAs): Answer => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
-    kept.asks.push({ ...trouble, argument: { kind: "none" }, id, from: tendy, askedBy, raisedAt: at(), version: 1, changes: [], overdue: false })
+    kept.asks.push({ ...trouble, questions: trouble.questions.map(raisedQuestion), argument: { kind: "none" }, id, from: tendy, askedBy, raisedAt: at(), version: 1, changes: [], overdue: false })
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
   const madeAs = (caller: Caller, call: CallName, answer: Answer): void => {
@@ -1117,7 +1118,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const id = `ask-${mint()}` as AskId
       openAsks.set(id, who)
       ownAsks.add(id)
-      kept.asks.push({ ...raising, id, from: who.tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
+      kept.asks.push({ ...raising, questions: raising.questions.map(raisedQuestion), id, from: who.tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
       return queued("the person to answer", { kind: "asks", asks: [id] })
     },
     revise: async (tend, revision) => {
@@ -1668,7 +1669,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (!labels.includes(label)) return refused("invalid", `${ask} offers ${labels.join(", ")}, not ${label}`)
     openAsks.delete(ask)
     const raised = kept.asks.find((one) => one.id === ask)
-    if (raised !== undefined) words.say(raised.from, { line: label, answered: null, at: at(), how: { kind: "answered", ask, context: raised.context, question: raised.questions[0]!.question, options: raised.questions[0]!.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: [label], page: raised.argument.kind === "page" ? { kind: "unkept", region: raised.argument.region } : { kind: "none" } } })
+    if (raised !== undefined) words.say(raised.from, { line: label, answered: null, at: at(), how: { kind: "answered", ask, context: raised.context, question: raised.questions[0]!.question, options: raised.questions[0]!.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: [label], words: "", page: raised.argument.kind === "page" ? { kind: "unkept", region: raised.argument.region } : { kind: "none" } } })
     return done("answered", ask)
   }
 

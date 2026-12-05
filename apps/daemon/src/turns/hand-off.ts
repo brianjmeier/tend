@@ -45,6 +45,7 @@ const HISTORY_NAMING: Naming = { person: "the person", tendy: (tendy) => `the Te
 
 export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "person") return `The person: ${row.words}`
+  if (row.kind === "answer") return `The person answered: ${row.picks.map((one) => one.line).join("; ")}`
   if (row.kind === "agent") return `You: ${row.words}`
   if (row.kind === "thinking") return null
   if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`

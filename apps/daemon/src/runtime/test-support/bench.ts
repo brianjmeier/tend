@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, chosenReply, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -248,7 +248,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
-  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
+  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
   const tending = await openTendies({
     world,
     machine,
@@ -288,11 +288,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const following = roster.follow(life.signal)
   const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
   const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, asked: (by, letter) => letters.deliver(by, letter), under: `${UNDER}/mail`, machine, life: life.signal, report })
-  const send = (from: Hand, to: TendyId, body: string, key: string | null): Promise<Answer> => {
+  const send = (from: Hand, to: TendyId, body: string, key: string | null, about: MailAbout): Promise<Answer> => {
     sent.push({ from, to, body, key })
-    return letters.send(from, to, body, key, ABOUT_NOTHING)
+    return letters.send(from, to, body, key, about)
   }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []), picked: (tendy, option, how, at) => talks.picked(tendy, option, how, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -329,7 +329,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     handedTo: (tendy) => roster.handedTo(tendy),
     missed: (tendy) => roster.missed(tendy),
     keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed),
-    remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
+    remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null, ABOUT_NOTHING),
     raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by),
     note: async (tendy, words) => {
       notes.push({ tendy, words })
@@ -396,7 +396,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       const fallen = kept.kind === "replaces" ? [] : keptAs(olderOf(declared), declared.default).items.map((value) => ({ value, from: { kind: "default" } as const }))
       return [...kept.items.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })), ...fallen]
     },
-    mail: (from, to, body) => send(from, to, body, null),
+    mail: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
     fyi: (from, to, body) => letters.fyi(from, to, body),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: (tendy) => roster.told(tendy),
@@ -446,7 +446,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
     writer,
     report,
-    tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
+    tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null, ABOUT_NOTHING),
     touched: changes.touch,
     held: (_name, work) => work(),
     isolate: watchedIsolate(taught, w),
@@ -602,8 +602,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       return structuredClone(w.acts)
     },
     answer: async (ask, label) => {
-      const version = up.asks.open().find((one) => one.id === ask)?.version ?? 0
-      const read = await up.asks.answer({ ask, version, replies: [pickedReply(label)] })
+      const open = up.asks.open().find((one) => one.id === ask)
+      const reply = open?.questions[0]?.ownWords === "each option" ? chosenReply(label, "") : pickedReply(label)
+      const read = await up.asks.answer({ ask, version: open?.version ?? 0, replies: [reply] })
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => up.looking.published().find((one) => one.name === name)?.value ?? null,

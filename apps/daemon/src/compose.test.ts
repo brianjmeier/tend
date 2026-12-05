@@ -5267,7 +5267,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const home = (await firstData(pair.home)).data
     await pair.stop()
     const answeredOf = (data: Data) => data.answered.map((one) => [String(one.ask.id), one.ask.from, one.replies])
-    expect([answeredOf(far), answeredOf(home)]).toEqual([[[ask, near, [{ kind: "picked", labels: ["No"] }]]], [[ask, near, [{ kind: "picked", labels: ["No"] }]]]])
+    expect([answeredOf(far), answeredOf(home)]).toEqual([[[ask, near, [{ kind: "chosen", label: "No", words: "" }]]], [[ask, near, [{ kind: "chosen", label: "No", words: "" }]]]])
     expect(pair.reports).toEqual([])
   })
 
@@ -5450,7 +5450,11 @@ export default defineToolkit({
     const atHome = (await firstData(pair.home)).data
     await pair.stop()
     expect([answered.status, (proposed.body as { readonly kind: string }).kind]).toEqual([200, "proposed"])
-    expect(rows.filter((row) => row.kind === "person").map((row) => (row as { readonly words: string }).words)).toEqual(["hello Home, from devbox", "No"])
+    const said = (row: TranscriptRow): readonly string[] => {
+      if (row.kind === "answer") return row.picks.map((pick) => pick.line)
+      return row.kind === "person" ? [row.words] : []
+    }
+    expect(rows.flatMap(said)).toEqual(["hello Home, from devbox", "No"])
     expect([boardOn(atHome, root)?.proposals.length, boardOn(shown, root)]).toEqual([1, boardOn(atHome, root)])
     expect(pair.reports).toEqual([])
   })
@@ -8067,7 +8071,7 @@ export default defineRole({
 })
 `
 
-const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true }, { label: "No", consequence: "it waits for morning", lean: false }], words: "none" }
+const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true }, { label: "No", consequence: "it waits for morning", lean: false }] }
 
 type Asking = Daemon & { restart(): Promise<Asking> }
 
@@ -8156,7 +8160,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     expect([mails.length, later.length, mails[0]]).toEqual([
       1,
       1,
-      { kind: "mail", from: { kind: "tend" }, words: `[tend answer] ${raised.id} — asked ${at.slice(11, 16)} UTC, while: shipping the shelf\n1. Ship the shelf tonight? → No`, about: { kind: "nothing" } },
+      { kind: "mail", from: { kind: "tend" }, words: `[tend answer] ${raised.id} — asked ${at.slice(11, 16)} UTC, while: shipping the shelf\n1. Ship the shelf tonight? → No`, about: { kind: "answer" } },
     ])
     expect([again.status, errorOf(again.body).kind, undo.status, errorOf(undo.body).why]).toEqual([410, "gone", 410, `the answer has already gone to ${askerName}`])
   })
@@ -8193,7 +8197,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
     const { data } = await firstData(daemon)
     await daemon.stop()
-    expect([data.asks, data.answered.map((one) => [one.ask.id, one.ask.from, one.at, one.replies])]).toEqual([[], [[raised.id, asker, new Date(FAKE_START).toISOString(), [{ kind: "picked", labels: ["No"] }]]]])
+    expect([data.asks, data.answered.map((one) => [one.ask.id, one.ask.from, one.at, one.replies])]).toEqual([[], [[raised.id, asker, new Date(FAKE_START).toISOString(), [{ kind: "chosen", label: "No", words: "" }]]]])
   })
 
   test("a value that is not one of the labels is refused naming them and the ask stays listed; a Tendy's own credential is refused asks.answer and asks.list", async () => {
@@ -15604,9 +15608,9 @@ const picking = async (): Promise<Asking> => {
   return askingOn(code, await scratch())
 }
 
-const FIVE = { question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true }, { label: "Change first", consequence: "nothing starts yet", lean: false }], words: "none" }
+const FIVE = { question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true }, { label: "Change first", consequence: "nothing starts yet", lean: false }] }
 
-const WHEN = { question: "Start them tonight?", options: [{ label: "Tonight", consequence: "they start at once", lean: true }, { label: "Tomorrow", consequence: "they wait for morning", lean: false }], words: "none" }
+const WHEN = { question: "Start them tonight?", options: [{ label: "Tonight", consequence: "they start at once", lean: true }, { label: "Tomorrow", consequence: "they wait for morning", lean: false }] }
 
 const raiseOf = async (daemon: Daemon, token: string, questions: readonly Json[]): Promise<string> => {
   const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: { ...(shelfAsk() as Record<string, Json>), questions: [...questions] } })).body
@@ -15617,7 +15621,10 @@ const raiseOf = async (daemon: Daemon, token: string, questions: readonly Json[]
 const toldOn = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Told> => ((await rpc(daemon, "tools.call", token, { call: "reach.told", input: { tendy } })).body as { readonly done: { readonly told: Told } }).done.told
 
 const personRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly Json[]> =>
-  (await rowsOf(daemon, tendy)).flatMap((row) => (row.kind === "person" ? [{ words: row.words, how: row.how as Json }] : []))
+  (await rowsOf(daemon, tendy)).flatMap((row): Json[] => {
+    if (row.kind === "answer") return [{ answer: row.picks.map((pick) => ({ words: pick.line, how: pick.how as Json })) }]
+    return row.kind === "person" ? [{ words: row.words, how: row.how as Json }] : []
+  })
 
 const START_FIVE: GatedCall = {
   check: "check-five" as never,
@@ -15642,10 +15649,10 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const rows = await personRows(daemon, asker)
     const heard = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
-    const picked = { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], page: { kind: "none" } } as Json
+    const picked = { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], words: "", page: { kind: "none" } } as Json
     expect(rows).toEqual([
       { words: "Start nothing else, no Tendy and no work, until I answer", how: { kind: "typed" } },
-      { words: "Yes, start all five", how: picked },
+      { answer: [{ words: "Yes, start all five", how: picked }] },
     ])
     expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([
       ["Start nothing else, no Tendy and no work, until I answer", { kind: "typed" }],
@@ -15657,17 +15664,21 @@ describe("an option the person picks on a Tendy's question is a line they said t
     expect(words).toContain(fenced("The option they picked, whose words an allow quotes:", "Yes, start all five"))
   })
 
-  test("each question picked on is its own line beside its own question", async () => {
+  test("the answer to every question of an ask is one row, each pick beside its own question with the words written under it", async () => {
     const daemon = await picking()
     const asker = await startUnder(daemon, "asker", await homeOf(daemon))
     const ask = await raiseOf(daemon, tendyToken(daemon, 0), [FIVE, WHEN])
-    await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Yes, start all five"] }, { kind: "picked", labels: ["Tomorrow"] }] })
+    await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "chosen", label: "Yes, start all five", words: "and name them after trees" }, { kind: "chosen", label: "Tomorrow", words: "" }] })
     await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
     const rows = await personRows(daemon, asker)
     await daemon.stop()
     expect(rows).toEqual([
-      { words: "Yes, start all five", how: { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], page: { kind: "none" } } },
-      { words: "Tomorrow", how: { kind: "answered", ask, context: "shipping the shelf", question: WHEN.question, options: WHEN.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Tomorrow"], page: { kind: "none" } } },
+      {
+        answer: [
+          { words: "Yes, start all five", how: { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], words: "and name them after trees", page: { kind: "none" } } },
+          { words: "Tomorrow", how: { kind: "answered", ask, context: "shipping the shelf", question: WHEN.question, options: WHEN.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Tomorrow"], words: "", page: { kind: "none" } } },
+        ],
+      },
     ])
   })
 
@@ -15728,7 +15739,7 @@ const oldPart = (asker: TendyId, id: string, n: number, state: Json): Json => ({
 const oldLetter = (id: string): Json => ({ from: { kind: "tend" }, key: `ask-answer-${id}`, body: `[tend answer] ${id} — 1. ${FIVE.question} → Yes, start all five`, handed: true })
 
 const pickRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly Json[]> =>
-  (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.flatMap((one) => (one.row.kind === "person" && one.row.how.kind === "answered" ? [{ words: one.row.words, at: one.at, how: one.row.how as Json }] : []))
+  (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.flatMap((one) => (one.row.kind === "answer" ? one.row.picks.map((pick) => ({ words: pick.line, at: one.at, how: pick.how as Json })) : []))
 
 describe("an option the person picked before this build, kept only in the asks, becomes a line said to the asker at the next start", () => {
   test("a daemon started over an ask answered by a pick on 0.1.24 shows that pick in what the Tendy was told, at the time Tend kept for the answer, citable in the check of the call it asked", async () => {
@@ -15741,7 +15752,7 @@ describe("an option the person picked before this build, kept only in the asks, 
     const told = await toldOn(second, tendyToken(second, 0), asker)
     const rows = await pickRows(second, asker)
     await second.stop()
-    const picked = { kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options: FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], page: { kind: "none" } } as Json
+    const picked = { kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options: FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], words: "", page: { kind: "none" } } as Json
     expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", picked]])
     expect(rows).toEqual([{ words: "Yes, start all five", at: ANSWERED_AT, how: picked }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
@@ -15805,7 +15816,7 @@ describe("a pick keeps what the person saw when they picked, and the check shows
     const told = await toldOn(daemon, token, tendy)
     await daemon.stop()
     const options = FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence }))
-    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", { kind: "answered", ask, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], page: { kind: "shown", words: FIVE_WORDS } }]])
+    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", { kind: "answered", ask, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], words: "", page: { kind: "shown", words: FIVE_WORDS } }]])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy, telling: { kind: "told", told } }])
     expect(words).toContain(fenced("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. What the Tendy said it was doing when it asked:", "starting the project gardens"))
     expect(words).toContain(fenced("The question as they saw it:", FIVE.question))
@@ -15831,7 +15842,7 @@ describe("a pick kept before this build on an ask that pointed at a page", () =>
     const told = await toldOn(second, tendyToken(second, 0), asker)
     await second.stop()
     const options = FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence }))
-    expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], page: { kind: "unkept", region: "canvas" } }])
+    expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], words: "", page: { kind: "unkept", region: "canvas" } }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
     expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so this pick does not cover what the question leaves to that page, such as words a call carries from it. Where the page was:", "canvas"))
   })
@@ -15846,7 +15857,7 @@ describe("a line the person picked on an ask", () => {
     const second = await first.restart()
     await startUnder(second, "asker", await homeOf(second))
     const rows = (await rpcAnswer(second, "tendies.transcript", second.app, { tendy: asker, at: null })).rows
-    const row = rows.find((one) => one.row.kind === "person" && one.row.how.kind === "answered")!.n
+    const row = rows.find((one) => one.row.kind === "answer")!.n
     const back = (await rpc(second, "tendies.goBack", second.app, { tendy: asker, row })).body
     await second.stop()
     expect(back).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_NOT_YOURS } })

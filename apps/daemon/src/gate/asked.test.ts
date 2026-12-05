@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, CheckId, RegionId, RoleId, TendyId, type Answer, type Ask, type Json, type View, type Wait } from "../../../../packages/protocol/src/index"
+import { AskId, CheckId, raisedQuestion, RegionId, RoleId, TendyId, type Answer, type Ask, type Json, type View, type Wait } from "../../../../packages/protocol/src/index"
 import { doneAll, queued } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import type { Tend } from "../../../../packages/tend/src/tend"
@@ -426,7 +426,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       raise: async (tendy, trouble) => {
         made += 1
         const id = AskId.spelled(`ask-${made}`)
-        opened.push({ ...trouble, argument: { kind: "none" }, id, from: tendy, askedBy: "safety", version: 1, changes: [], overdue: false, raisedAt: "2026-01-05T09:00:00.000Z" })
+        opened.push({ ...trouble, questions: trouble.questions.map(raisedQuestion), argument: { kind: "none" }, id, from: tendy, askedBy: "safety", version: 1, changes: [], overdue: false, raisedAt: "2026-01-05T09:00:00.000Z" })
         return queued("the person to answer", { kind: "asks", asks: [id] })
       },
       open: () => opened.filter((ask) => !closed.some(([id]) => id === ask.id)),

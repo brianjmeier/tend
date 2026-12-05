@@ -371,7 +371,7 @@ describe("the reviewer's verdict", () => {
 
   test("a Tendy's own long question cannot push its parents' briefs out of the check: every brief comes before any line, and the words a Tendy wrote are cut to a stated bound", () => {
     const call = { check: "check-crowd", caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-near" }, role: "planner", garden: "t-near" }, gated: { kind: "tool", call: "shelf.put", input: { item: "cup" }, onlyReads: false }, at: AT, madeBy: { kind: "caller" } } as unknown as GatedCall
-    const picked = (n: number) => ({ line: "Yes", answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: "c".repeat(9_000), question: `Shall I ${n}?`, options: [{ label: "Yes", consequence: "it goes" }], picked: ["Yes"], page: { kind: "none" as const } } })
+    const picked = (n: number) => ({ line: "Yes", answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: "c".repeat(9_000), question: `Shall I ${n}?`, options: [{ label: "Yes", consequence: "it goes" }], picked: ["Yes"], words: "", page: { kind: "none" as const } } })
     const near = { tendy: "t-near" as TendyId, telling: { kind: "told" as const, told: { brief: "near", said: [picked(1), picked(2), picked(3)], pressed: [] } } }
     const far = { tendy: "t-far" as TendyId, telling: { kind: "told" as const, told: { brief: "Only the far brief says the shelf is closed.", said: [], pressed: [] } } }
     const words = checkWords(call, { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [near, far] as never)
@@ -383,7 +383,7 @@ describe("the reviewer's verdict", () => {
   const toldOf = (tendy: string, brief: string, said: readonly unknown[]) => ({ tendy: tendy as TendyId, telling: { kind: "told" as const, told: { brief, said, pressed: [] } } })
   const manyOptions = (consequence: (n: number) => string) => {
     const options = Array.from({ length: 20 }, (_, n) => ({ label: `Shelf ${n}`, consequence: consequence(n) }))
-    return { line: "Shelf 7", answered: null, at: AT, how: { kind: "answered" as const, ask: "ask-many", context: "choosing a shelf", question: "Which shelf?", options, picked: ["Shelf 7"], page: { kind: "none" as const } } }
+    return { line: "Shelf 7", answered: null, at: AT, how: { kind: "answered" as const, ask: "ask-many", context: "choosing a shelf", question: "Which shelf?", options, picked: ["Shelf 7"], words: "", page: { kind: "none" as const } } }
   }
   const bytesOfWords = (words: string): number => new TextEncoder().encode(words).length
 
@@ -450,11 +450,22 @@ describe("an answer the person gave to a Tendy's question", () => {
   test("a label picked on it, told only in Tend's letter, cannot be cited as the person's words, while a line the person typed to that Tendy still can", async () => {
     const { g, planner, id } = bench()
     asked.needsWords = true
-    const raised = await planner.ask({ argument: { kind: "none" }, key: "shelf-day", holdsUp: "the shelf", context: "When the shelf is filled", questions: [{ question: "Fill it daily?", options: [{ label: "Daily", consequence: "every morning", lean: true, whole: null }], several: false, ownWords: "shown" }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00.000Z", field: { kind: "choice" } })
+    const raised = await planner.ask({ argument: { kind: "none" }, key: "shelf-day", holdsUp: "the shelf", context: "When the shelf is filled", questions: [{ question: "Fill it daily?", options: [{ label: "Daily", consequence: "every morning", lean: true, whole: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00.000Z", field: { kind: "choice" } })
     if (raised.kind !== "queued" || raised.condition.on.kind !== "asks") throw new Error("the ask was not raised")
     expect(kindOf(await g.answer(raised.condition.on.asks[0]!, "Daily"))).toBe("done")
     g.words.say(id, { line: "only on weekdays, and put the cup up first", answered: null, at: AT, how: { kind: "typed" } })
     const { check, reviewer } = await checking(g, planner, "cup")
+    expect(why(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "Daily" }])))).toStartWith(`the person typed no line to ${id} holding "Daily"`)
+    expect(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "put the cup up first" }]))).toEqual(done("kept", check))
+  })
+
+  test("words the person wrote under the option they picked are shown in the check as theirs and may be cited, as a typed line may", async () => {
+    const { g, planner, id } = bench()
+    asked.needsWords = true
+    const how = { kind: "answered" as const, ask: "ask-shelf" as never, context: "When the shelf is filled", question: "Fill it daily?", options: [{ label: "Daily", consequence: "every morning" }], picked: ["Daily"], words: "only on weekdays, and put the cup up first", page: { kind: "none" as const } }
+    g.words.say(id, { line: "Daily", answered: null, at: AT, how })
+    const { body, check, reviewer } = await checking(g, planner, "cup")
+    expect(body).toContain("Words the person wrote under the option they picked, which an allow may quote:")
     expect(why(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "Daily" }])))).toStartWith(`the person typed no line to ${id} holding "Daily"`)
     expect(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "put the cup up first" }]))).toEqual(done("kept", check))
   })
@@ -597,7 +608,7 @@ const fiveAsk = (key: string) => ({
   key,
   holdsUp: "the five gardens",
   context: "starting the project gardens",
-  questions: [{ question: FIVE, options: [{ label: "Yes, start all five", consequence: "the five start", lean: true, whole: null }, { label: "Change first", consequence: "nothing starts yet", lean: false, whole: null }], several: false, ownWords: "none" as const }],
+  questions: [{ question: FIVE, options: [{ label: "Yes, start all five", consequence: "the five start", lean: true, whole: null }, { label: "Change first", consequence: "nothing starts yet", lean: false, whole: null }], several: false }],
   wait: { kind: "blocks" as const },
   answerBy: "2026-01-05T10:00:00.000Z",
   field: { kind: "choice" as const },
@@ -661,7 +672,7 @@ describe("an option the person picked on a question the Tendy asked them", () =>
 describe("the option a pick names", () => {
   test("is told by the labels Tend kept for the pick, never by splitting its words, so another option named inside it stays another option", async () => {
     const { g, planner } = bench()
-    const raised = await planner.ask({ ...fiveAsk("five-comma"), questions: [{ question: FIVE, options: [{ label: "Yes, start all five", consequence: "the five start", lean: true, whole: null }, { label: "start all five", consequence: "only the first starts now", lean: false, whole: null }], several: false, ownWords: "none" as const }] })
+    const raised = await planner.ask({ ...fiveAsk("five-comma"), questions: [{ question: FIVE, options: [{ label: "Yes, start all five", consequence: "the five start", lean: true, whole: null }, { label: "start all five", consequence: "only the first starts now", lean: false, whole: null }], several: false }] })
     if (raised.kind !== "queued" || raised.condition.on.kind !== "asks") throw new Error("the ask was not raised")
     expect(kindOf(await g.answer(raised.condition.on.asks[0]!, "Yes, start all five"))).toBe("done")
     const { body } = await checking(g, planner, "cup")
@@ -733,7 +744,7 @@ describe("a line the person typed holds its place in the person's half, whatever
   const pickOf = (draw: (below: number) => number, tendy: number, at: number) => {
     const options = Array.from({ length: draw(6) + 1 }, (_, n) => ({ label: `option ${tendy}.${at}.${n}: ${hostileOf(draw).slice(0, 2_000)}`, consequence: hostileOf(draw) }))
     const picked = options[draw(options.length)]!.label
-    return { line: picked, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${tendy}.${at}`, context: hostileOf(draw), question: `Q${tendy}.${at} ${hostileOf(draw)}`, options, picked: [picked], page: draw(2) === 0 ? { kind: "none" as const } : { kind: "shown" as const, words: hostileOf(draw) } } }
+    return { line: picked, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${tendy}.${at}`, context: hostileOf(draw), question: `Q${tendy}.${at} ${hostileOf(draw)}`, options, picked: [picked], words: "", page: draw(2) === 0 ? { kind: "none" as const } : { kind: "shown" as const, words: hostileOf(draw) } } }
   }
 
   const saidOf = (draw: (below: number) => number, tendy: number, at: number): unknown => {
@@ -831,7 +842,7 @@ describe("a line the person typed holds its place in the person's half, whatever
 
   test("questions and answered words of hostile length cannot make an answer disappear: each answer's context is cut to a fixed bound that says its length, every answer stands with it, and a line that answered nothing stands alone", () => {
     const ticks = "`".repeat(29_000)
-    const picks = Array.from({ length: 4 }, (_, n) => ({ line: `No ${n}, never.`, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: ticks, question: `Q${n} ${ticks} shall I push?`, options: [{ label: `No ${n}, never.`, consequence: ticks }, { label: "Yes", consequence: ticks }], picked: [`No ${n}, never.`], page: { kind: "shown" as const, words: ticks } } }))
+    const picks = Array.from({ length: 4 }, (_, n) => ({ line: `No ${n}, never.`, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: ticks, question: `Q${n} ${ticks} shall I push?`, options: [{ label: `No ${n}, never.`, consequence: ticks }, { label: "Yes", consequence: ticks }], picked: [`No ${n}, never.`], words: "", page: { kind: "shown" as const, words: ticks } } }))
     const answers = Array.from({ length: 3 }, (_, n) => typedLine(`Not on shelf ${n}.`, `A${n} ${ticks} which shelf?`))
     const chain = [tellingOf("t-0", ticks, [typedLine("Never push today.", null), ...picks, ...answers]), tellingOf("t-1", ticks, [typedLine("Nobody merges.", `A-top ${ticks}`)])]
     const words = checkWords(callWith("check-crowded-questions", `cup ${"`".repeat(700)}`), ASKED, chain as never)

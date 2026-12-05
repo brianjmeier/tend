@@ -301,5 +301,62 @@
       },
       "reply": "Never mind, it is right."
     }
+  },
+  {
+    "kind": "answer",
+    "picks": [
+      {
+        "line": "Nightly",
+        "how": {
+          "kind": "answered",
+          "ask": "ask-7",
+          "context": "choosing when refunds go out",
+          "question": "Ship the refunds page nightly?",
+          "options": [
+            {
+              "label": "Nightly",
+              "consequence": "it runs at midnight"
+            },
+            {
+              "label": "Hourly",
+              "consequence": "it runs every hour"
+            }
+          ],
+          "picked": [
+            "Nightly"
+          ],
+          "words": "after the backup ends",
+          "page": {
+            "kind": "none"
+          }
+        }
+      },
+      {
+        "line": "Moss",
+        "how": {
+          "kind": "answered",
+          "ask": "ask-7",
+          "context": "choosing when refunds go out",
+          "question": "Who reviews it?",
+          "options": [
+            {
+              "label": "Fern",
+              "consequence": "Fern reviews"
+            },
+            {
+              "label": "Moss",
+              "consequence": "Moss reviews"
+            }
+          ],
+          "picked": [
+            "Moss"
+          ],
+          "words": "",
+          "page": {
+            "kind": "none"
+          }
+        }
+      }
+    ]
   }
 ]

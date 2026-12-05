@@ -48,6 +48,27 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
 })
 
+test("every option of a Tendy's question has its own words field, and a pick sends the words written under that option", () => {
+  const acts: Act[] = []
+  const eachOption: AskView = { ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
+  const view = render(<AskCard ask={eachOption} onAct={(act) => void acts.push(act)} opens={false} />)
+  expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
+  fireEvent.change(view.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "and the free plan gets half" } })
+  fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "chosen", label: "Per plan", words: "and the free plan gets half" }] }])
+})
+
+test("on a card of several questions, words written under an option pick it, and Enter in the field sends the whole card", () => {
+  const acts: Act[] = []
+  const second = { key: "cap-1", words: "Who reviews it?", options: [{ key: "A", label: "Fern", consequence: "", lean: false }, { key: "B", label: "Moss", consequence: "", lean: true }], several: false, ownWords: "each option" as const }
+  const two: AskView = { ...CARD, sendsOnPick: false, questions: [{ ...CARD.questions[0]!, ownWords: "each option" }, second] }
+  const view = render(<AskCard ask={two} onAct={(act) => void acts.push(act)} opens={false} />)
+  fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
+  fireEvent.change(view.getByRole("textbox", { name: "Your words on Moss" }), { target: { value: "after lunch" } })
+  fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Moss" }), { key: "Enter" })
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "chosen", label: "Per endpoint", words: "" }, { kind: "chosen", label: "Moss", words: "after lunch" }] }])
+})
+
 test("a program's question on a card says nothing of what it holds up or of a change", () => {
   const view = render(<AskCard ask={{ ...CARD, holdsUp: null, changed: null }} onAct={() => {}} opens={false} />)
   expect([view.queryByText(/^Holds up/), view.queryByText(/^Changed /)]).toEqual([null, null])
