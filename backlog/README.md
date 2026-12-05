@@ -160,7 +160,7 @@ What a Tendy draws on its board, and how the person reads it, selects text on it
 | [BOARD-02 — One rule broken in many rows is said once](board-and-comments/issues/02-one-rule-broken-in-many-rows-is-said-once.md) | bug | needs-triage |
 | [BOARD-03 — Text on the board is selected and copied, and a comment lands on one element of a card](board-and-comments/issues/03-text-on-the-board-is-selected-and-copied-and-a-comment-lands-on-one-element-of-a-card.md) | feature | in-review |
 | [BOARD-08 — Every board zooms, Home's included](board-and-comments/issues/08-every-board-zooms-homes-included.md) | feature | needs-triage |
-| [BOARD-09 — Any element on a board is deleted by hand, and by an agent with the same tool](board-and-comments/issues/09-any-element-is-deleted-by-hand-and-by-an-agent.md) | feature | needs-triage |
+| [BOARD-09 — Any element on a board is deleted by hand, and by an agent with the same tool](board-and-comments/issues/09-any-element-is-deleted-by-hand-and-by-an-agent.md) | feature | done |
 | [BOARD-10 — Elements are dragged to any place on the board, and stay there](board-and-comments/issues/10-elements-are-dragged-to-any-place.md) | feature | needs-triage |
 | [BOARD-11 — A garden is linked anywhere, as a part](board-and-comments/issues/11-a-garden-is-linked-anywhere.md) | feature | needs-triage |
 | [BOARD-12 — A page grows to the room it needs, diagrams first](board-and-comments/issues/12-a-page-grows-to-the-room-it-needs.md) | bug | needs-triage |
