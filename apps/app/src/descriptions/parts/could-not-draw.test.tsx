@@ -16,6 +16,7 @@ import { PressesIn } from "../presses"
 import { CanvasSeatContext, type CanvasSeat } from "../selection"
 import { pressPort, UNSCRIPTED } from "../../../test-support/descriptions/ports"
 import type { Act } from "../acts"
+import { OnTheMac, renderOnTheMac } from "../../../test-support/reach"
 
 afterEach(cleanup)
 
@@ -34,13 +35,15 @@ const brokenBadge = () => {
   const troubles = troublesOf((line) => said.push(line))
   const caught: string[] = []
   const drawnAt = (text: string, state: Readonly<Record<string, unknown>>) => (
-    <TimersContext.Provider value={clock}>
-      <TroublesIn value={troubles}>
-        <DrawnFrom.Provider value={0}>
-          <Renderer response={text} library={library} isStreaming={false} publishObservability={false} initialState={state} onError={(errors) => caught.push(...errors.filter((error) => error.source !== "parser").map((error) => error.message))} />
-        </DrawnFrom.Provider>
-      </TroublesIn>
-    </TimersContext.Provider>
+    <OnTheMac>
+      <TimersContext.Provider value={clock}>
+        <TroublesIn value={troubles}>
+          <DrawnFrom.Provider value={0}>
+            <Renderer response={text} library={library} isStreaming={false} publishObservability={false} initialState={state} onError={(errors) => caught.push(...errors.filter((error) => error.source !== "parser").map((error) => error.message))} />
+          </DrawnFrom.Provider>
+        </TroublesIn>
+      </TimersContext.Provider>
+    </OnTheMac>
   )
   return { seen, clock, said, caught, drawnAt }
 }
@@ -139,7 +142,7 @@ test("when the window's frame cannot draw, its line names the window inside the 
   })
   const library = createLibrary({ root: KIT_ROOT, components: [...Object.values(KIT_DRAWN.tend.components).filter((one) => one.name !== Badge.name), Frame], actions: [Do] })
   const acts: Act[] = []
-  const view = render(
+  const view = renderOnTheMac(
     <TimersContext.Provider value={manualClock(0)}>
       <PressesIn presses={pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED })}>
         <DrawnFrom.Provider value={0}>

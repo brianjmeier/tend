@@ -45,6 +45,7 @@ import { DrawnTerminal } from "./parts/terminal/terminal"
 import { DrawnText } from "./parts/text/text"
 import { DrawnTextField } from "./parts/textfield/textfield"
 import { DrawnTie } from "./parts/tie/tie"
+import { DrawnGarden } from "./parts/garden/garden"
 import { DrawnTip } from "./parts/tip/tip"
 import { DrawnTitle } from "./parts/title/title"
 import { DrawnWordmark } from "./parts/wordmark/wordmark"
@@ -146,6 +147,7 @@ const DRAWINGS = {
   Decision: DrawnDecision,
   Machines: DrawnMachines,
   Tie: DrawnTie,
+  Garden: DrawnGarden,
   Piece: DrawnPiece,
   Hold: DrawnHold,
   Shell: DrawnShell,

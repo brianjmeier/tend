@@ -3,7 +3,8 @@ import { useState } from "react"
 import { rowsOf, Table, type Cell, type Group, type Row } from "../../../../../../packages/kit/src/parts/table/table"
 import { cx, Icon } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { TableFace, type TableCell } from "../../../transcript/markdown"
+import { TableFace, useWords, type TableCell } from "../../../transcript/markdown"
+import { withTendyChips, type TendyRefs } from "../../../transcript/tendy-refs"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
@@ -14,13 +15,14 @@ const NAME = "m-0 text-pane-title font-semibold text-ink"
 
 const WRAPS = "[overflow-wrap:anywhere]"
 
-const cellOf = (cell: Cell): TableCell => ({
-  shown: cell.tone === null ? cell.words : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
+const cellOf = (cell: Cell, tendies: TendyRefs): TableCell => ({
+  shown: cell.tone === null ? withTendyChips(cell.words, "cell", tendies) : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
   look: WRAPS,
 })
 
 function Cells({ columns, rows }: { readonly columns: readonly string[]; readonly rows: readonly Row[] }) {
-  return <TableFace head={columns.map((heading) => ({ shown: heading, look: WRAPS }))} rows={rows.map((row) => row.cells.map(cellOf))} />
+  const { tendies } = useWords()
+  return <TableFace head={columns.map((heading) => ({ shown: heading, look: WRAPS }))} rows={rows.map((row) => row.cells.map((cell) => cellOf(cell, tendies)))} />
 }
 
 function Folded({ table, columns, group, open }: { readonly table: string; readonly columns: readonly string[]; readonly group: Group; readonly open: boolean }) {
