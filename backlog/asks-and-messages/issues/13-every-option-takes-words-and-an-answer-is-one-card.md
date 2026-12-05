@@ -1,9 +1,10 @@
 ID: ASK-13
-Status: needs-triage
+Status: done
 Type: feature
 Created: 2026-12-04
 Project: asks-and-messages
 Spec: [Asks and messages](../spec.md)
+Landed: e4d7868b2ed29680cf7b7480246e02543e488c12
 
 # Every option takes words, and an answer shows as one card, not message rows
 
@@ -41,3 +42,8 @@ Spec: [Asks and messages](../spec.md)
 - A program's question takes words under each option too, wherever the program takes words of the person's own: a single-choice question from Claude Code, Codex (with its own-answer option) or Pi (with its custom-response option). A pick with words goes to the program as one words reply, the option then the words (`Nightly: after the backup ends`). This replaces the two leans above that kept program questions out. A question that takes its options alone (an Allow or Deny, a Pi confirm, a form's picker) has no place for words, so it shows no field and refuses words under an option in the program's own words. A question of several picks keeps its one words field, since words hang on one pick.
 - On a one-question ask that sends on the pick, an option with words typed under it shows a send glyph in its pill; the others show circles. The check is gone from pills nothing has picked.
 - "You answered" is the card's heading, in ink and medium weight like the other folded rows' verbs; the questions stay muted under it, and the gap between answers is wider than the gaps inside one.
+
+2026-12-04, Lander, landed:
+- Subtracted: the question-level `words: "none" | "shown"` of `messages.ask`, the person-line "say" path for answers, the second `chosen` reply, a row per answer in the conversation, and "You picked:".
+- Added: words under each option, carried on the one `picked` reply (`labels` and `words`) to the Tendy's letter, to Safety's review and to a program that takes words of the person's own; one answer card in the conversation ("You answered", each question, the pick, the words under it); an old Tendy ask asked in words alone closes at start with a letter to ask again.
+- Proved: rebased on origin/main, `bun run check-types`, `bun run check-deps` and `bun run test` green on the rebased head (13701 pass, 0 fail across 884 files); the daemon's ask tests check each option's words in the letter, the gate tests check Safety cites them, and the transcript tests check a multi-question answer draws one card.
