@@ -50,7 +50,7 @@ const keptOnce = async (files: Files, home: string, primary: string, name: strin
 
 type Held = { readonly kind: "held"; readonly value: Record<string, unknown> | null } | { readonly kind: "unread"; readonly why: string }
 
-const objectAt = async (files: Files, path: string): Promise<Held> => {
+export const objectAt = async (files: Files, path: string): Promise<Held> => {
   if ((await files.kind(path)).kind === "missing") return { kind: "held", value: null }
   const unread: Held = { kind: "unread", why: `${path} does not hold a JSON object` }
   try {
@@ -84,27 +84,34 @@ const mergedIn = async (files: Files, merged: Merged, from: string, home: string
 
 export const accountHome = (homes: string, program: ProgramName, name: CredentialName): string => `${homes}/${program}/${name}`
 
+export type Personal = { readonly primary: string; readonly top: string; readonly named: boolean }
+
+export const personalHome = (kind: HomeKind, env: World["env"]): Personal | null => {
+  const declared = env.var(kind.variable)
+  if (declared !== null && declared.startsWith("/")) return { primary: declared, top: declared, named: true }
+  const personal = env.var("HOME")
+  return personal === null ? null : { primary: `${personal}/${kind.under}`, top: personal, named: false }
+}
+
 export const prepareHome = async (kind: HomeKind, program: ProgramName, credential: Credential, homes: string, world: Pick<World, "files" | "env" | "clock">): Promise<Prepared> => {
   if (credential.kind !== "home") return { kind: "none" }
   const path = accountHome(homes, program, credential.name)
-  const declared = world.env.var(kind.variable)
-  const named = declared !== null && declared.startsWith("/") ? declared : null
-  const personal = world.env.var("HOME")
-  const primary = named ?? (personal === null ? null : `${personal}/${kind.under}`)
-  if (primary === null) {
+  const person = personalHome(kind, world.env)
+  if (person === null) {
     return { kind: "missing", why: `the primary home is not set: the environment carries neither an absolute ${kind.variable} nor HOME` }
   }
+  const { primary, top, named } = person
   try {
     await world.files.createDirAll(path)
     for (const name of kind.threads) await keptOnce(world.files, path, primary, name, world.clock.now())
     const held = new Set((await world.files.list(path)).map(nameOf))
     const shared = (await listed(world, primary)).filter((entry) => !held.has(nameOf(entry)) && sharedTakes(kind.unshared, nameOf(entry)))
     for (const entry of shared) await world.files.symlink(entry, `${path}/${nameOf(entry)}`)
-    const unread = kind.merged === null ? null : await mergedIn(world.files, kind.merged, named ?? personal ?? primary, path)
+    const unread = kind.merged === null ? null : await mergedIn(world.files, kind.merged, top, path)
     if (unread !== null) return { kind: "invalid", why: unread }
   } catch (error) {
     if (error instanceof FileError) return { kind: "missing", why: `the account home ${path} could not be made: ${error.message}` }
     throw error
   }
-  return { kind: "home", home: { variable: kind.variable, path, primary, named: named !== null } }
+  return { kind: "home", home: { variable: kind.variable, path, primary, named } }
 }

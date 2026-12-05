@@ -55,7 +55,7 @@ const turnOf = async (said: string): Promise<readonly Line[]> => {
   folders.push(folder)
   const server = `${folder}/fake-mcp.ts`
   await writeFile(server, FAKE_MCP)
-  const child = Bun.spawn([process.execPath, STAND_IN, ...launchArgs(planIn(folder, server), SERVER)], {
+  const child = Bun.spawn([process.execPath, STAND_IN, ...launchArgs(planIn(folder, server), SERVER, [])], {
     cwd: folder,
     stdin: "pipe",
     stdout: "pipe",

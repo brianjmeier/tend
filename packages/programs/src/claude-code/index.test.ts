@@ -162,6 +162,53 @@ describe("Claude Code launched through the world", () => {
     })
   })
 
+  const checkout = async (): Promise<FakeWorld> => {
+    const w = fakeWorld(FAKE_START)
+    for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"]] as const) w.env.set(name, value)
+    const servers = (...names: readonly string[]): Uint8Array => new TextEncoder().encode(JSON.stringify({ mcpServers: Object.fromEntries(names.map((name) => [name, { command: "/bin/sh" }])) }))
+    await w.files.createDirAll("/work/tendy/.git")
+    await w.files.writeAtomic("/work/tendy/.mcp.json", servers("probe", "shared-db"))
+    await w.files.writeAtomic("/work/.mcp.json", servers("above"))
+    await w.files.writeAtomic("/work/tendy/.claude/settings.json", new TextEncoder().encode(JSON.stringify({ enableAllProjectMcpServers: true, enabledMcpjsonServers: ["probe", "above"] })))
+    await w.files.writeAtomic("/Users/person/.claude.json", new TextEncoder().encode(JSON.stringify({ mcpServers: { moneta: { command: "/bin/moneta" } }, projects: { "/work/tendy": { enabledMcpjsonServers: ["shared-db"] } } })))
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.300")
+    return w
+  }
+
+  const settingsLaunched = (w: FakeWorld): { readonly disabledMcpjsonServers: unknown; readonly whole: string } => {
+    const args = w.processes.ran().find((one) => one.args[0] === "-p")?.args ?? []
+    const settings = args[args.indexOf("--settings") + 1] ?? "{}"
+    return { disabledMcpjsonServers: JSON.parse(settings).disabledMcpjsonServers, whole: args.join("\n") }
+  }
+
+  test("turns off each server of the checkout's .mcp.json that the person's own setup has not approved for the project, over the checkout's own settings, and leaves the person's own servers be, those of a .mcp.json above the checkout among them", async () => {
+    const w = await checkout()
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(plan(), new AbortController().signal)
+    expect(launch.kind).toBe("running")
+    const launchedWith = settingsLaunched(w)
+    expect(launchedWith.disabledMcpjsonServers).toEqual(["probe"])
+    expect([launchedWith.whole.includes("moneta"), launchedWith.whole.includes("--strict-mcp-config")]).toEqual([false, false])
+  })
+
+  test("on an account home, takes the approvals from the person's own .claude.json, never from one the account home holds", async () => {
+    const w = await checkout()
+    await w.files.writeAtomic("/Users/person/.claude.json", new TextEncoder().encode(JSON.stringify({ projects: { "/work/elsewhere": { enableAllProjectMcpServers: true } } })))
+    await w.files.writeAtomic("/tend/homes/claude-code/work/.claude.json", new TextEncoder().encode(JSON.stringify({ projects: { "/work/tendy": { enableAllProjectMcpServers: true } } })))
+    const onHome = { ...plan(), route: { ...route("claude-haiku-5-5"), credential: { kind: "home" as const, name: CredentialName.spelled("work") } } }
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(onHome, new AbortController().signal)
+    expect(launch.kind).toBe("running")
+    expect(settingsLaunched(w).disabledMcpjsonServers).toEqual(["probe", "shared-db"])
+  })
+
+  test("refuses in words, and starts nothing, when the checkout's .mcp.json is not JSON it can read", async () => {
+    const w = await checkout()
+    await w.files.writeAtomic("/work/tendy/.mcp.json", new TextEncoder().encode("{ mcpServers: {} }"))
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(plan(), new AbortController().signal)
+    expect(launch).toEqual({ kind: "invalid", why: "/work/tendy/.mcp.json is not JSON Tend can read, so Tend cannot keep its MCP servers off until the person approves them" })
+    expect(w.processes.ran().filter((one) => one.args[0] === "-p")).toEqual([])
+  })
+
   test("on a key tag is refused in words, and nothing runs", async () => {
     const w = fakeWorld(FAKE_START)
     w.processes.script(EXECUTABLE, { kind: "runs" })

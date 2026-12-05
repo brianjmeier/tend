@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName } from "../../../protocol/src/index"
 import { CredentialName, Effort, NONE, resumeToken, tendGuidance, type LaunchPlan } from "../index"
 import { serverName } from "../server"
-import { hookSettings, launchArgs, launchEnv, mcpConfig, refusal, toolsAt, versionRefusal } from "./launch"
+import { gateSettings, launchArgs, launchEnv, mcpConfig, refusal, toolsAt, versionRefusal } from "./launch"
 import { installUnder } from "../../../world/src/install"
 
 const SECRET = "0123456789abcdef0123456789abcdef"
@@ -27,7 +27,7 @@ const flag = (args: readonly string[], name: string): readonly string[] => args.
 
 describe("a launch's argument list", () => {
   test("is the tracer's launch line, asking for each part as it is written, with Tend's server named for the launch", () => {
-    const args = launchArgs(plan({}), SERVER)
+    const args = launchArgs(plan({}), SERVER, [])
     expect(args.slice(0, 8)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages"])
     expect(args[8]).toBe("--append-system-prompt")
     expect(args[9]).toContain(toolsAt(SERVER))
@@ -39,42 +39,48 @@ describe("a launch's argument list", () => {
       "--permission-prompt-tool",
       "stdio",
       "--settings",
-      hookSettings(SERVER, HOOK),
+      gateSettings(SERVER, HOOK, []),
       "--dangerously-skip-permissions",
     ])
   })
 
   test("adds Tend's server to the MCP servers of the person's own setup, never as the only one: no --strict-mcp-config, which drops the rest", () => {
-    for (const programTools of ["all", "none"] as const) expect(launchArgs(plan({ programTools }), SERVER)).not.toContain("--strict-mcp-config")
+    for (const programTools of ["all", "none"] as const) expect(launchArgs(plan({ programTools }), SERVER, [])).not.toContain("--strict-mcp-config")
   })
 
   test("names the route's model and effort, and a resume or a fork of the plan", () => {
     const route = { ...plan({}).route, model: ModelId.spelled("claude-haiku-5-5"), effort: Effort.spelled("low") }
-    const resumed = launchArgs(plan({ route, resume: { kind: "continue", token: resumeToken("conversation-1") } }), SERVER)
+    const resumed = launchArgs(plan({ route, resume: { kind: "continue", token: resumeToken("conversation-1") } }), SERVER, [])
     expect(resumed.slice(-6)).toEqual(["--model", "claude-haiku-5-5", "--effort", "low", "--resume", "conversation-1"])
-    const forked = launchArgs(plan({ resume: { kind: "fork", token: resumeToken("conversation-1") } }), SERVER)
+    const forked = launchArgs(plan({ resume: { kind: "fork", token: resumeToken("conversation-1") } }), SERVER, [])
     expect(forked.slice(-3)).toEqual(["--resume", "conversation-1", "--fork-session"])
   })
 
   test("for a role that holds none of its program's own tools, offers none of Claude Code's built-in tools, as its --help documents --tools \"\", and keeps Tend's server and the hook that refuses whatever else is called", () => {
-    const none = launchArgs(plan({ programTools: "none" }), SERVER)
-    const all = launchArgs(plan({}), SERVER)
+    const none = launchArgs(plan({ programTools: "none" }), SERVER, [])
+    const all = launchArgs(plan({}), SERVER, [])
     expect([flag(none, "--tools"), flag(all, "--tools"), flag(none, "--allowedTools"), none.includes("--settings")]).toEqual([[""], [], [`mcp__${SERVER}`], true])
   })
 
   test("never carries a credential or a secret", () => {
-    expect(launchArgs(plan({}), SERVER).join("\n")).not.toContain(SECRET)
+    expect(launchArgs(plan({}), SERVER, []).join("\n")).not.toContain(SECRET)
+  })
+
+  test("turns off the .mcp.json servers the person has not approved in the settings that carry the hook, and no other server", () => {
+    const args = launchArgs(plan({}), SERVER, ["probe", "shared-db"])
+    expect(flag(args, "--settings").map((settings) => JSON.parse(settings).disabledMcpjsonServers)).toEqual([["probe", "shared-db"]])
+    expect(args.filter((arg) => arg.includes("probe"))).toEqual([gateSettings(SERVER, HOOK, ["probe", "shared-db"])])
   })
 
   test("skips Claude Code's own permission prompts only with the hook in place", () => {
-    expect(launchArgs(plan({}), SERVER)).toContain("--dangerously-skip-permissions")
-    const ungated = launchArgs(plan({ hook: null }), SERVER)
+    expect(launchArgs(plan({}), SERVER, [])).toContain("--dangerously-skip-permissions")
+    const ungated = launchArgs(plan({ hook: null }), SERVER, [])
     expect([ungated.includes("--dangerously-skip-permissions"), ungated.includes("--settings")]).toEqual([false, false])
   })
 })
 
 describe("the hook a launch names", () => {
-  const settings = JSON.parse(hookSettings(SERVER, HOOK)) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
+  const settings = JSON.parse(gateSettings(SERVER, HOOK, [])) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
 
   test("says hooks stay on, so a repository's own settings cannot switch the gate off", () => {
     expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(false)

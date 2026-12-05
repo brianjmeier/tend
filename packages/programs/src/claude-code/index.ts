@@ -1,13 +1,14 @@
 import { ProgramName } from "../../../protocol/src/index"
-import { thrownWords, type World } from "../../../world/src/index"
+import { FileError, thrownWords, type World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
 import { ownCall } from "./hook"
 import { serverName } from "../server"
-import { prepareHome, type Home } from "../home"
+import { personalHome, prepareHome, type Home } from "../home"
 import { HOME, launchArgs, launchEnv, modelsEnv, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
 import { exchanged, MODELS_CWD } from "../models"
 import { heardModels, MODELS_ARGS, modelsAsked } from "./models"
+import { unapprovedServers, type Unapproved } from "./project-servers"
 import { runningOver } from "./running"
 import { translate } from "./translate"
 
@@ -35,6 +36,15 @@ const skillsWritten = async (world: World, plan: LaunchPlan): Promise<LaunchRefu
   return null
 }
 
+const projectServersOff = async (world: World, plan: LaunchPlan): Promise<Unapproved> => {
+  try {
+    return await unapprovedServers(world.files, plan.cwd, personalHome(HOME, world.env))
+  } catch (error) {
+    if (error instanceof FileError) return { kind: "missing", why: `the .mcp.json files above ${plan.cwd} could not be read, so their MCP servers could not be kept off: ${error.message}` }
+    throw error
+  }
+}
+
 export const claudeCode = (world: World, options: ClaudeCodeOptions): Program => ({
   name: options.name,
   kind: "claude-code",
@@ -48,10 +58,12 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
     const home = prepared.kind === "home" ? prepared.home : null
     const refused = (await printedVersion(world, options, plan, home, signal)) ?? (await skillsWritten(world, plan))
     if (refused !== null) return refused
+    const unapproved = await projectServersOff(world, plan)
+    if (unapproved.kind !== "read") return unapproved
     const server = serverName(world.random)
     const started = await world.processes.pipe({
       program: options.executable,
-      args: launchArgs(plan, server),
+      args: launchArgs(plan, server, unapproved.names),
       cwd: plan.cwd,
       env: launchEnv(plan, world.env.vars(), home),
       stdin: new Uint8Array(),

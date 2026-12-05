@@ -30,13 +30,13 @@ export const mcpConfig = (server: string, mcp: McpServer): string => {
   return JSON.stringify({ mcpServers: { [server]: { type: "stdio", command: mcp.command, args: mcp.args, env, alwaysLoad: true } } })
 }
 
-export const hookSettings = (server: string, hook: Hook): string => {
+export const gateSettings = (server: string, hook: Hook, unapproved: readonly string[]): string => {
   const command = { type: "command", command: hook.command, args: hook.args, timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }
-  return JSON.stringify({ disableAllHooks: false, hooks: { PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }] } })
+  return JSON.stringify({ disableAllHooks: false, disabledMcpjsonServers: unapproved, hooks: { PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }] } })
 }
 
-const gating = (plan: LaunchPlan, server: string): readonly string[] =>
-  plan.hook === null ? [] : ["--settings", hookSettings(server, plan.hook), "--dangerously-skip-permissions"]
+const gating = (plan: LaunchPlan, server: string, unapproved: readonly string[]): readonly string[] =>
+  plan.hook === null ? [] : ["--settings", gateSettings(server, plan.hook, unapproved), "--dangerously-skip-permissions"]
 
 const builtIn = (plan: LaunchPlan): readonly string[] => (plan.programTools === "none" ? ["--tools", ""] : [])
 
@@ -61,7 +61,7 @@ const plugged = (plan: LaunchPlan): readonly string[] => {
   return folder === null ? [] : ["--plugin-dir", folder]
 }
 
-export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] => [
+export const launchArgs = (plan: LaunchPlan, server: string, unapproved: readonly string[]): readonly string[] => [
   "-p",
   "--input-format",
   "stream-json",
@@ -79,7 +79,7 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   "--permission-prompt-tool",
   "stdio",
   ...builtIn(plan),
-  ...gating(plan, server),
+  ...gating(plan, server, unapproved),
   ...plugged(plan),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),
   ...(plan.route.effort === null ? [] : ["--effort", plan.route.effort]),
