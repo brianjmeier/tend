@@ -1,5 +1,5 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
-import type { Answer, Hand, MoveAnswering, MoveBook, MoveKept, MoveOutcome, MoveWaiting, Moving, TendyId } from "../../protocol/src/index"
+import { andJoined, sameHand, type Answer, type Hand, type MoveAnswering, type MoveBook, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { gardenCalled, getTendy, type Roster } from "./ports"
 
@@ -38,17 +38,13 @@ const TEND: Hand = { kind: "tend" }
 
 const VOID_WORDS = "You were asked to answer this move: that ask is void now, so do not answer it; garden.answerMove refuses an answer to a settled move."
 
-const sameHand = (a: Hand, b: Hand): boolean => a.kind === b.kind && (a.kind !== "tendy" || (b.kind === "tendy" && a.tendy === b.tendy))
-
-const both = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
-
 const sameIds = (a: readonly TendyId[], b: readonly TendyId[]): boolean => a.length === b.length && a.every((one) => b.includes(one))
 
 const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: TendyId) => string): string => {
   const asked = `asked by ${move.asker} because "${move.why}"`
-  if (outcome.kind === "landed") return `${move.name} moved ${move.about}, ${asked}; agreed by ${both([named(move.from), named(move.to)])}.`
+  if (outcome.kind === "landed") return `${move.name} moved ${move.about}, ${asked}; agreed by ${andJoined([named(move.from), named(move.to)])}.`
   if (outcome.kind === "refused") return `${named(outcome.by)} refused moving ${move.name} ${move.about}, ${asked}: "${outcome.words}". Nothing moved.`
-  if (outcome.kind === "lapsed") return `The move of ${move.name} ${move.about}, ${asked}, lapsed: ${both(outcome.waiting.map(named))} did not answer within a day. Nothing moved.`
+  if (outcome.kind === "lapsed") return `The move of ${move.name} ${move.about}, ${asked}, lapsed: ${andJoined(outcome.waiting.map(named))} did not answer within a day. Nothing moved.`
   if (outcome.kind === "ended") return `The move of ${move.name} ${move.about}, ${asked}, is over: ${named(outcome.tendy)} has ended. Nothing moved.`
   return `The move of ${move.name} ${move.about}, ${asked}, was agreed, but the gardens changed before it landed: ${outcome.why}. Nothing moved: ask again if it still holds.`
 }
@@ -57,7 +53,7 @@ const askWords = (move: MoveWaiting, head: TendyId, named: (tendy: TendyId) => s
   [
     `${move.asker} asks to move ${move.name}, with every Tendy in its garden, ${move.about}. ${move.asker} wrote: "${move.why}"`,
     head === move.to ? `It joins your garden: you could then end, rename, change the role of and move ${move.name} and the Tendies under it.` : `It leaves your garden.`,
-    `Answer with garden.answerMove: tendy ${move.tendy}, head ${head}, answer agree or refuse, and words the asker reads. ${both([named(move.from), named(move.to)])} each answer, and nothing moves until both agree; unanswered by ${move.due}, it lapses.`,
+    `Answer with garden.answerMove: tendy ${move.tendy}, head ${head}, answer agree or refuse, and words the asker reads. ${andJoined([named(move.from), named(move.to)])} each answer, and nothing moves until both agree; unanswered by ${move.due}, it lapses.`,
   ].join("\n\n")
 
 export const agreedMoves = (ports: MovePorts): Moves => {
@@ -149,7 +145,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       if (from === moving.parent) return { answer: refused("invalid", `${entry.name} already grows in ${gardenOf(from)}`), told: [] }
       const book = ports.read()
       const open = book.waiting.find((one) => one.tendy === entry.id)
-      if (open !== undefined) return { answer: refused("invalid", `${entry.name} has a move asked by ${open.asker}, waiting on ${both(open.waiting.map(named))}: wait for it to settle`), told: [] }
+      if (open !== undefined) return { answer: refused("invalid", `${entry.name} has a move asked by ${open.asker}, waiting on ${andJoined(open.waiting.map(named))}: wait for it to settle`), told: [] }
       const last = book.kept.filter((one) => one.tendy === entry.id).at(-1)
       if (last !== undefined && last.outcome.kind === "refused" && last.from === from && last.to === moving.parent && sameIds(last.outcome.garden, inside(last.outcome.by)))
         return { answer: refused("denied", `${named(last.outcome.by)} refused this move at ${last.settled}: ${last.outcome.words}; ask again once ${gardenOf(last.outcome.by)} changes`), told: [] }
@@ -170,7 +166,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
         waiting: [from, moving.parent].filter((head) => by.kind !== "tendy" || by.tendy !== head),
       }
       await ports.write({ ...book, waiting: [...book.waiting, move] })
-      return { answer: queued(`${both(move.waiting.map(named))} to agree`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
+      return { answer: queued(`${andJoined(move.waiting.map(named))} to agree`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
     })
     arm()
     await tell(answered.told)
@@ -183,7 +179,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       const move = book.waiting.find((one) => one.tendy === answering.tendy)
       if (move === undefined) return { answer: refused("gone", `no move of ${named(answering.tendy)} is waiting`), told: [] }
       const sides = [move.from, move.to]
-      const heads = both(sides.map(named))
+      const heads = andJoined(sides.map(named))
       if (by.kind === "tendy" && !sides.includes(by.tendy)) return { answer: refused("denied", `${heads} answer this move: you are neither`), told: [] }
       if (by.kind === "tendy" && by.tendy !== answering.head) return { answer: refused("denied", "you answer for your own side alone: give head your own id"), told: [] }
       if (!sides.includes(answering.head)) return { answer: refused("invalid", `${heads} answer this move: ${named(answering.head)} is neither`), told: [] }

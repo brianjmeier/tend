@@ -1,5 +1,6 @@
 import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, covers, expandedBoard, type Displaced, type Edited, type KeptEdit, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
+import { andJoined } from "./answer"
 import { ComponentId } from "./ids"
 
 export type Proposer =
@@ -48,10 +49,7 @@ const proposalWords = (template: Template, edit: KeptEdit): string => {
   return `The proposal that ${DOES[edit.kind]} ${found === undefined ? "a region" : `"${regionWords(found)}"`}`
 }
 
-const quoted = (names: readonly string[]): string => {
-  const each = names.map((name) => `"${name}"`)
-  return each.length < 2 ? each.join("") : `${each.slice(0, -1).join(", ")} and ${each.at(-1)}`
-}
+const quoted = (names: readonly string[]): string => andJoined(names.map((name) => `"${name}"`))
 
 const CHANGED_SINCE = (name: string): string => `The board changed since it was proposed: moving "${name}" there now moves other regions than it showed.`
 

@@ -1,4 +1,4 @@
-import { closest, type Answer, type CheckId, type Hand, type Json, type PressKept, type Refusal, type TendyId } from "../../../protocol/src/index"
+import { closest, handKey, sameHand, type Answer, type CheckId, type Hand, type Json, type PressKept, type Refusal, type TendyId } from "../../../protocol/src/index"
 import { within } from "../../../world/src/index"
 import { refusal, refused } from "../answers"
 import type { CallName } from "../ids"
@@ -29,12 +29,7 @@ import {
 } from "../ports"
 import { wordsOf, type Tend } from "../tend"
 
-export const handKey = (hand: Hand): string => {
-  if (hand.kind === "tendy") return `tendy:${hand.tendy}`
-  return hand.kind
-}
-
-export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)
+export { handKey, sameHand }
 
 export type FakeRoster = {
   put(entry: RosterEntry): void
