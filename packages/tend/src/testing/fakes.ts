@@ -54,7 +54,7 @@ export const fakeRoster = (entries: readonly RosterEntry[]): FakeRoster => {
     watchers.forEach((seen) => seen(now))
   }
   return {
-    put: (entry) => changed({ entries: [...now.entries.filter((kept) => kept.id !== entry.id), entry] }),
+    put: (entry) => changed({ entries: getTendy(now, entry.id) === null ? [...now.entries, entry] : now.entries.map((kept) => (kept.id === entry.id ? entry : kept)) }),
     remove: (id) => {
       gone = { entries: [...gone.entries, ...now.entries.filter((kept) => kept.id === id)] }
       changed({ entries: now.entries.filter((kept) => kept.id !== id) })
