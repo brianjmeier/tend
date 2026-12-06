@@ -37,7 +37,6 @@ export function useRepositoryPress(line: Line | null, presses: Presses): Reposit
   }
   const name = line.value === "" ? NONE : repositoryName(line.value)
   const said = saidOf(line, name)
-  const back = line.back
   const press = (
     <button type="button" aria-label={said} title={said} className={cx(pressClass("quiet"), "min-w-0 max-w-full")} onClick={() => setPicking(true)}>
       <Icon name="folder" size={14} />
@@ -59,20 +58,10 @@ export function useRepositoryPress(line: Line | null, presses: Presses): Reposit
           value={line.value}
           takes="repository"
           place={{ kind: "on", where: line.where, browse: (at) => presses.ask({ kind: "browseFolders", garden: line.garden, at }) }}
-          back={
-            back === null
-              ? null
-              : {
-                  words: back,
-                  onPress: () => {
-                    setPicking(false)
-                    void write(null)
-                  },
-                }
-          }
           onTake={(path) => {
             setPicking(false)
-            if (path !== line.value || line.back === null) void write(path)
+            const written = path === line.above ? null : path
+            if (written !== line.own) void write(written)
           }}
           onClose={() => setPicking(false)}
         />

@@ -182,27 +182,16 @@ test("either chip opens the same repository picker for the garden", () => {
   }
 })
 
-test("at Home, where the repository is chosen, the picker the chip opens offers no repository in plain words, which sends the repository emptied, and the strip offers no way back of its own", async () => {
-  const { view, seen } = drawnLive(GARDEN_HEAD, fixture())
-  const strip = stripIn(view.container)
-  const inStrip = [...strip.querySelectorAll("button")].filter((press) => /^Use /.test(press.textContent!.trim())).length
-  fireEvent.click(chipIn(view.container))
-  const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
-  await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Use no repository" })))
-  expect([inStrip, seen.acts.flatMap((one) => (one.kind === "setRepository" ? [[one.garden, one.value]] : [])), view.queryByRole("dialog")]).toEqual([0, [["t-juniper", null]], null])
-})
-
-test("where a garden chose its own repository the picker offers Home's back, named with Home's repository, or Home's choice of none", () => {
-  const backIn = (shown: Data): string => {
-    const { view } = drawnLiveAt(GARDEN_HEAD, shown, FERN)
+test("the picker the chip opens offers no way back, at Home or where a garden chose its own, and the strip offers none of its own", () => {
+  const waysIn = (shown: Data, garden: TendyId): readonly number[] => {
+    const { view } = drawnLiveAt(GARDEN_HEAD, shown, garden)
+    const inStrip = [...stripIn(view.container).querySelectorAll("button")].filter((press) => /^Use /.test(press.textContent!.trim())).length
     fireEvent.click(chipIn(view.container))
-    const words = within(view.getByRole("dialog")).getByRole("button", { name: /^Use / }).textContent!.trim()
+    const inPicker = within(view.getByRole("dialog")).queryAllByRole("button", { name: /^Use / }).length
     cleanup()
-    return words
+    return [inStrip, inPicker]
   }
-  const own = withFern((one) => ({ ...one, from: { kind: "chosen", at: FERN } }))
-  const homeHasNone: Data = { ...own, repositories: own.repositories.map((one) => (one.garden === at("t-juniper") ? { ...one, repository: "" } : one)) }
-  expect([backIn(own), backIn(homeHasNone)]).toEqual(["Use Home's repository: shelf", "Use Home's choice: no repository"])
+  expect([waysIn(fixture(), at("t-juniper")), waysIn(withFern((one) => ({ ...one, from: { kind: "chosen", at: FERN } })), FERN)]).toEqual([[0, 0], [0, 0]])
 })
 
 test("More holds the page's Details and Answered, then the same Tendy items as the garden's row in the sidebar", async () => {

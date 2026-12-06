@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, failed, fakeClient, waiting, type Frame } from "../../../../../../packages/client/src/fake"
 import { TendyId, type FoldersAsked, type Json, type SettingChoice } from "../../../../../../packages/protocol/src/index"
+import type { Data } from "../../../../../../packages/view/src/index"
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
 import { recordedPresses } from "../../../../test-support/descriptions/seen-live"
@@ -30,7 +31,7 @@ const writeFrame = (writes: Writes, choice: SettingChoice): Frame => {
   return writes.kind === "done" ? answered({ kind: "done", done: { written: choice.id } }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: writes.why } })
 }
 
-const drawn = (here: TendyId, writes: readonly Writes[], lists: readonly (() => Frame)[]) => {
+const drawn = (here: TendyId, writes: readonly Writes[], lists: readonly (() => Frame)[], data: Data) => {
   const written: SettingChoice[] = []
   const asked: FoldersAsked[] = []
   const listing = [...lists]
@@ -48,7 +49,7 @@ const drawn = (here: TendyId, writes: readonly Writes[], lists: readonly (() => 
     return writeFrame(answers.shift() ?? DONE, choice)
   }
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": folders, "settings.write": write } })
-  const view = drawnWith(HEAD, portsFor({ data: fixture(), now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(client.call).presses, () => {}))
+  const view = drawnWith(HEAD, portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(client.call).presses, () => {}))
   return { view, written, asked }
 }
 
@@ -68,7 +69,7 @@ const typed = async (view: ReturnType<typeof drawn>["view"], words: string, chos
 
 describe("The head's repository chip", () => {
   test("Change opens the repository picker on the garden's machine, at the folder it holds, and the folder taken is written for that garden", async () => {
-    const { view, written, asked } = drawn(FERN, [DONE], [])
+    const { view, written, asked } = drawn(FERN, [DONE], [], fixture())
     fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
     const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository Fern's Tendies work in" }))
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/` } })
@@ -81,7 +82,7 @@ describe("The head's repository chip", () => {
 
   for (const [garden, machine] of [[FERN, "the machine you sit at"], [EMBER, "devbox"]] as const) {
     test(`the picker's known repositories are headed with the machine ${machine === "devbox" ? "a garden is hosted on" : "Home runs on"}, as the strip names it, never with the garden's name`, async () => {
-      const { view } = drawn(garden, [DONE], [() => answered({ at: `${ME}/code/shelf`, folders: [], known: [`${ME}/code/tend`] })])
+      const { view } = drawn(garden, [DONE], [() => answered({ at: `${ME}/code/shelf`, folders: [], known: [`${ME}/code/tend`] })], fixture())
       fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
       const picker = await waitFor(() => view.getByRole("dialog"))
       await waitFor(() => within(picker).getByRole("option", { name: `${ME}/code/tend` }))
@@ -90,48 +91,55 @@ describe("The head's repository chip", () => {
   }
 
   test("an address git fetches is taken as typed", async () => {
-    const { view, written } = drawn(FERN, [DONE], [])
+    const { view, written } = drawn(FERN, [DONE], [], fixture())
     await typed(view, "git@github.com:you/shelf.git", "git@github.com:you/shelf.git")
     expect(values(written)).toEqual([[FERN, "repository", "git@github.com:you/shelf.git"]])
   })
 
-  test("from a garden above, Change writes this garden's own, even the same repository", async () => {
-    const { view, written } = drawn(FERN, [DONE], [])
+  test("from a garden above, taking the repository it already takes writes nothing", async () => {
+    const { view, written } = drawn(FERN, [DONE], [], fixture())
     await typed(view, `${ME}/code/shelf`, "shelf")
-    expect(values(written)).toEqual([[FERN, "repository", `${ME}/code/shelf`]])
+    expect([values(written), view.queryByRole("dialog")]).toEqual([[], null])
+  })
+
+  test("where the garden holds its own, taking the repository the garden above gives clears the garden's own, and the picker offers no other way back", async () => {
+    const own: Data = { ...fixture(), repositories: fixture().repositories.map((one) => (one.garden === FERN ? { ...one, repository: "git@github.com:you/tend.git", from: { kind: "chosen", at: FERN } } : one)) }
+    const { view, written } = drawn(FERN, [DONE], [], own)
+    fireEvent.click(within(lineOn()).getByRole("button", { name: /^Repository: tend/ }))
+    const picker = await waitFor(() => view.getByRole("dialog"))
+    const ways = within(picker).queryAllByRole("button", { name: /^Use / }).length
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/shelf` } })
+    await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose shelf" })))
+    expect([ways, values(written)]).toEqual([0, [[FERN, "repository", null]]])
   })
 
   test("a write the daemon refuses is shown on the line in the daemon's words", async () => {
     const why = '"the shelf" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from'
-    const { view } = drawn(FERN, [{ kind: "refused", why }], [])
+    const { view } = drawn(FERN, [{ kind: "refused", why }], [], fixture())
     await typed(view, "the shelf", "the shelf")
     expect([within(lineOn()).getByRole("alert").textContent, within(lineOn()).getByRole("alert").dataset.tone]).toEqual([why, "error"])
   })
 
   test("a write that waits for the link to the garden's machine is told in the informing tone, in plain words, not as a refusal", async () => {
-    const { view } = drawn(FERN, [{ kind: "waits", machine: "devbox" }], [])
+    const { view } = drawn(FERN, [{ kind: "waits", machine: "devbox" }], [], fixture())
     await typed(view, "git@github.com:you/shelf.git", "git@github.com:you/shelf.git")
     const told = within(lineOn()).getByRole("status")
     expect([told.textContent, told.dataset.tone, within(lineOn()).queryByRole("alert")]).toEqual(["The repository waits for the link to devbox.", "info", null])
   })
 
   test("a write whose call fails before the daemon answers says what failed on the line, and the next write goes through", async () => {
-    const { view, written } = drawn(JUNIPER, [{ kind: "fails" }, DONE], [])
-    const useNone = async () => {
-      fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
-      await act(async () => fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Use no repository" })))
-    }
-    await useNone()
+    const { view, written } = drawn(JUNIPER, [{ kind: "fails" }, DONE], [], fixture())
+    await typed(view, `${ME}/code/tend`, "tend")
     await waitFor(() => expect(within(lineOn()).getByRole("alert").textContent).toBe("The repository was not set: the call failed before the daemon answered: the socket closed"))
-    await useNone()
-    expect([values(written), within(lineOn()).queryByRole("alert")]).toEqual([[[JUNIPER, "repository", null], [JUNIPER, "repository", null]], null])
+    await typed(view, `${ME}/code/tend`, "tend")
+    expect([values(written), within(lineOn()).queryByRole("alert")]).toEqual([[[JUNIPER, "repository", `${ME}/code/tend`], [JUNIPER, "repository", `${ME}/code/tend`]], null])
   })
 
   test("folder browsing whose call fails before the daemon answers says what failed in the picker, and the next folder is listed", async () => {
     const fails = () => {
       throw new Error("the socket closed")
     }
-    const { view } = drawn(FERN, [], [fails])
+    const { view } = drawn(FERN, [], [fails], fixture())
     fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
     const picker = await waitFor(() => view.getByRole("dialog"))
     await waitFor(() => expect(within(picker).getByRole("alert").textContent).toBe(`The folders in ${ME}/code/shelf could not be listed: the call failed before the daemon answered: the socket closed`))

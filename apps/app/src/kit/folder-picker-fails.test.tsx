@@ -26,7 +26,7 @@ const client = () => {
   return fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": () => listed() } })
 }
 
-const picked = (place: FoldersOn) => renderOnTheMac(<FolderPicker title="Where it works" value={`${ME}/code/shelf`} takes="repository" place={place} back={null} onTake={() => {}} onClose={() => {}} />)
+const picked = (place: FoldersOn) => renderOnTheMac(<FolderPicker title="Where it works" value={`${ME}/code/shelf`} takes="repository" place={place} onTake={() => {}} onClose={() => {}} />)
 
 describe("a folder picker whose listing fails before the daemon answers", () => {
   const PLACES: readonly (readonly [string, () => FoldersOn])[] = [

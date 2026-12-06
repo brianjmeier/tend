@@ -7,7 +7,8 @@ export type RepositoryLine = {
   readonly garden: TendyId
   readonly value: string
   readonly from: string | null
-  readonly back: string | null
+  readonly own: string | null
+  readonly above: string | null
   readonly title: string
   readonly where: string
 }
@@ -25,14 +26,9 @@ const machineOfGarden = (data: Data, garden: TendyId): string => {
 
 export const repositoryOfGarden = (data: Data, garden: TendyId): GardenRepository | null => data.repositories.find((one) => one.garden === garden) ?? null
 
-const backFrom = (data: Data, garden: TendyId, above: From): string => {
-  if (above.kind === "unheard") return `Use ${nameIn(data, above.at)}'s repository, once ${machineOfGarden(data, above.at)} is heard from`
-  if (above.kind === "chosen") {
-    const value = repositoryOfGarden(data, above.at)?.repository ?? ""
-    return value === "" ? `Use ${nameIn(data, above.at)}'s choice: no repository` : `Use ${nameIn(data, above.at)}'s repository: ${repositoryName(value)}`
-  }
-  const parent = data.tendies.find((one) => one.id === garden)?.parent ?? null
-  return parent === null ? "Use no repository" : `Use ${nameIn(data, parent)}'s choice: no repository`
+const aboveOf = (data: Data, above: From): string | null => {
+  if (above.kind === "unheard") return null
+  return above.kind === "chosen" ? (repositoryOfGarden(data, above.at)?.repository ?? null) : ""
 }
 
 export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | null => {
@@ -43,7 +39,8 @@ export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | 
     garden,
     value: kept.repository,
     from: isAbove(kept.from, garden) && kept.repository !== "" ? `from ${nameIn(data, kept.from.at)}` : null,
-    back: isHere(kept.from, garden) ? backFrom(data, garden, kept.above) : null,
+    own: isHere(kept.from, garden) ? kept.repository : null,
+    above: aboveOf(data, kept.above),
     title: `The repository ${name}'s Tendies work in`,
     where: machineOfGarden(data, garden),
   }

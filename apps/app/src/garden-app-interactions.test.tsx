@@ -1269,13 +1269,16 @@ describe("a press on a garden's board reaches the daemon through the page", () =
     await waitFor(() => expect(headed("Plan").querySelector("[data-press-refused]")?.textContent).toBe("pr 42 is closed"))
   })
 
-  test("the repository line's way back writes the garden's own repository as settings.write, and a refusal is told on the line", async () => {
+  test("taking, on the repository line of a garden that holds its own, the repository Home gives writes null as settings.write, and a refusal is told on the line", async () => {
     const data = fixture()
-    const own = { ...data, repositories: data.repositories.map((one) => (one.garden === MOSS ? { ...one, from: { kind: "chosen", at: MOSS } as const } : one)) }
-    const { client } = mountedIn(MOSS, { stream: [own], script: { ...NO_TRANSCRIPT, "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "the shelf is gone" } }) } })
+    const own = { ...data, repositories: data.repositories.map((one) => (one.garden === MOSS ? { ...one, repository: "git@github.com:you/tend.git", from: { kind: "chosen", at: MOSS } as const } : one)) }
+    const folders = (asked: { readonly at: string | null }) => answered({ at: asked.at ?? "/Users/you", folders: asked.at === "/Users/you/code" ? ["shelf"] : [], known: [] })
+    const { client } = mountedIn(MOSS, { stream: [own], script: { ...NO_TRANSCRIPT, "folders.list": folders, "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "the shelf is gone" } }) } })
     const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
-    fireEvent.click(within(line).getByRole("button", { name: /^Repository: shelf/ }))
-    await act(async () => fireEvent.click(within(body().getByRole("dialog")).getByRole("button", { name: "Use Home's repository: shelf" })))
+    fireEvent.click(within(line).getByRole("button", { name: /^Repository: tend/ }))
+    const picker = within(body().getByRole("dialog"))
+    fireEvent.change(picker.getByRole("searchbox"), { target: { value: "/Users/you/code/shelf" } })
+    await act(async () => fireEvent.click(await waitFor(() => picker.getByRole("button", { name: "Choose shelf" }))))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: MOSS, id: "repository", path: [], value: null }]))
     await waitFor(() => expect(within(document.querySelector("[data-repository-line]") as HTMLElement).getByRole("alert").textContent).toBe("the shelf is gone"))
   })

@@ -21,45 +21,38 @@ const kept = (garden: TendyId, repository: string, from: From, above: From): Gar
 const withRepositories = (...repositories: readonly GardenRepository[]): Data => ({ ...fixture(), repositories })
 
 describe("the repository line on a garden's board", () => {
-  test("chosen here it holds the repository and the way back named with what it gives: the repository above, or at Home, which has nothing above it, no repository", () => {
-    const data = withRepositories(kept(JUNIPER, "/Users/you/code/tend", at(JUNIPER), NONE), kept(MOSS, "git@github.com:you/shelf.git", at(MOSS), at(JUNIPER)))
+  const TEND = "/Users/you/code/tend"
+  const SHELF = "git@github.com:you/shelf.git"
+
+  test("chosen here it holds the repository as the garden's own and the one it would take without it: the repository above, or at Home, which has nothing above it, none", () => {
+    const data = withRepositories(kept(JUNIPER, TEND, at(JUNIPER), NONE), kept(MOSS, SHELF, at(MOSS), at(JUNIPER)))
     expect([repositoryLineOf(data, JUNIPER), repositoryLineOf(data, MOSS)]).toEqual([
-      { garden: JUNIPER, value: "/Users/you/code/tend", from: null, back: "Use no repository", title: "The repository Home's Tendies work in", where: "the machine you sit at" },
-      { garden: MOSS, value: "git@github.com:you/shelf.git", from: null, back: "Use Home's repository: tend", title: "The repository Moss's Tendies work in", where: "the machine you sit at" },
+      { garden: JUNIPER, value: TEND, from: null, own: TEND, above: "", title: "The repository Home's Tendies work in", where: "the machine you sit at" },
+      { garden: MOSS, value: SHELF, from: null, own: SHELF, above: TEND, title: "The repository Moss's Tendies work in", where: "the machine you sit at" },
     ])
   })
 
-  test("under a garden where nothing above chose one, the way back names the garden above and says it gives no repository", () => {
-    const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(MOSS), NONE), kept(REED, "/Users/you/code/shelf", at(REED), NONE))
-    expect([repositoryLineOf(data, MOSS)?.back, repositoryLineOf(data, REED)?.back]).toEqual(["Use Home's choice: no repository", "Use Moss's choice: no repository"])
-  })
-
-  test("from a garden above it names that garden, Home by its name, with no way back to offer", () => {
-    const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)), kept(REED, "/Users/you/code/shelf", at(MOSS), at(MOSS)))
-    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, REED)]).toMatchObject([
-      { from: "from Home", back: null },
-      { from: "from Moss", back: null },
+  test("from a garden above it names that garden, Home by its name, holds none of its own, and would take that garden's", () => {
+    const data = withRepositories(kept(JUNIPER, TEND, at(JUNIPER), NONE), kept(MOSS, SHELF, at(MOSS), at(JUNIPER)), kept(REED, SHELF, at(MOSS), at(MOSS)), kept(EMBER, TEND, at(JUNIPER), at(JUNIPER)))
+    expect([repositoryLineOf(data, EMBER), repositoryLineOf(data, REED)]).toMatchObject([
+      { from: "from Home", own: null, above: TEND },
+      { from: "from Moss", own: null, above: SHELF },
     ])
   })
 
   test("with none chosen anywhere it holds no repository; a garden it holds nothing for has no line", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
-    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", from: null, back: null, title: "The repository Moss's Tendies work in", where: "the machine you sit at" }, null])
+    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", from: null, own: null, above: "", title: "The repository Moss's Tendies work in", where: "the machine you sit at" }, null])
   })
 
-  test("for a garden hosted on another machine it reads the same: Home's choice named as from Home, and its own with the way back, which waits to say what it gives until the machine you sit at is heard from", () => {
-    const inherited = withRepositories(kept(EMBER, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)))
-    const own = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), { kind: "unheard", at: JUNIPER }))
+  test("for a garden hosted on another machine it reads the same, and while the garden above is not heard from the one it would take is not known", () => {
+    const inherited = withRepositories(kept(JUNIPER, TEND, at(JUNIPER), NONE), kept(EMBER, TEND, at(JUNIPER), at(JUNIPER)))
+    const own = withRepositories(kept(EMBER, SHELF, at(EMBER), { kind: "unheard", at: JUNIPER }))
     expect(fixture().tendies.find((one) => one.id === EMBER)?.machine).toBe("devbox")
     expect([repositoryLineOf(inherited, EMBER), repositoryLineOf(own, EMBER)]).toEqual([
-      { garden: EMBER, value: "/Users/you/code/tend", from: "from Home", back: null, title: "The repository Poppy's Tendies work in", where: "devbox" },
-      { garden: EMBER, value: "git@github.com:you/shelf.git", from: null, back: "Use Home's repository, once the machine you sit at is heard from", title: "The repository Poppy's Tendies work in", where: "devbox" },
+      { garden: EMBER, value: TEND, from: "from Home", own: null, above: TEND, title: "The repository Poppy's Tendies work in", where: "devbox" },
+      { garden: EMBER, value: SHELF, from: null, own: SHELF, above: null, title: "The repository Poppy's Tendies work in", where: "devbox" },
     ])
-  })
-
-  test("under a garden on another machine whose choice is not heard yet, the way back waits on that machine named as the strip names it, not on the garden", () => {
-    const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(MOSS), { kind: "unheard", at: EMBER }))
-    expect(repositoryLineOf(data, MOSS)?.back).toBe("Use Poppy's repository, once devbox is heard from")
   })
 })
 

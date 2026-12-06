@@ -129,6 +129,15 @@ describe("the gear in a garden's header", () => {
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
+  test("the garden it opened for stays shown after going to Machines and back to Gardens", async () => {
+    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), { runs: [] })
+    const panel = await openSettingsFromGear("Moss")
+    const rail = within(within(panel).getByRole("navigation", { name: "Settings sections" }))
+    await act(async () => fireEvent.click(rail.getByRole("button", { name: "Machines" })))
+    await act(async () => fireEvent.click(rail.getByRole("button", { name: "Gardens" })))
+    expect(gardensShown(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([JUNIPER, MOSS])
+  })
+
   test("on Home's board it opens Gardens with Home alone shown, and a second press after going to another section opens Gardens again", async () => {
     const { scroll } = mounted({})
     const panel = await openSettingsFromGear("Home")

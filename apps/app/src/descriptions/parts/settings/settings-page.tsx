@@ -356,7 +356,7 @@ function EverySetting({
   readonly overlay: OverlaySwitch | null
   readonly reviewers: ReactNode
 }) {
-  const opened = gardenOf(first, home)
+  const [opened] = useState(() => gardenOf(first, home))
   const reported = useRef<FirstSection>(first)
   const scroll = useScroll()
   const pageRef = useRef<HTMLDivElement | null>(null)

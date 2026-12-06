@@ -148,14 +148,16 @@ describe("the kit page", () => {
     expect(view.getByRole("status").textContent).toContain('"open t-moss"')
   })
 
-  test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and using no repository says what that press does", async () => {
+  test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and taking a folder says what that press does", async () => {
     const view = render(<KitPage />)
     fireEvent.click(view.getByRole("region", { name: "Strips" }).querySelector<HTMLElement>('[data-head-cluster] [data-repository-line] button[title^="Repository: "]')!)
     await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
     await act(async () => {})
     expect(view.getByRole("status").textContent).toBe("Nothing pressed yet.")
-    fireEvent.click(within(view.getByRole("dialog", { name: "The repository Home's Tendies work in" })).getByRole("button", { name: "Use no repository" }))
-    await waitFor(() => expect(view.getByRole("status").textContent).toBe('The last press did "use the default repository for t-juniper".'))
+    const picker = within(view.getByRole("dialog", { name: "The repository Home's Tendies work in" }))
+    fireEvent.change(picker.getByRole("searchbox"), { target: { value: "/Users/reed/notes" } })
+    fireEvent.click(await waitFor(() => picker.getByRole("button", { name: "Choose notes" })))
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe('The last press did "set the repository for t-juniper to /Users/reed/notes".'))
   })
 
   test("a part that reaches the page's folders browses the kit page's stand-in folders", () => {
