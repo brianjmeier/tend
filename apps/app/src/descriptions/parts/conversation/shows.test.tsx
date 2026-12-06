@@ -48,7 +48,7 @@ const SEEN = { plan: "2026-11-11T11:18:00.000Z", canvas: NOTES_MARK }
 
 type Sized = { readonly wide: number; readonly tall: number; readonly extent: Size; readonly boxes: Readonly<Record<string, Box>> }
 
-const DESK: Sized = { wide: 1000, tall: 600, extent: { width: 600, height: 900 }, boxes: { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 } } }
+const DESK: Sized = { wide: 1000, tall: 600, extent: { width: 536, height: 900 }, boxes: { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 } } }
 
 const WIDE_DESK: Sized = { ...DESK, extent: { width: 1500, height: 900 } }
 

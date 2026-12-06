@@ -70,20 +70,24 @@ type Measured = { readonly cards: readonly Card[]; readonly held: readonly Box[]
 
 const NOTHING_MEASURED_YET: Measured = { cards: [], held: [], asks: [], covered: NO_BOX, foot: [], head: [], selected: null }
 
-const shownBy = ({ kept, moved, extent, pane }: Viewed): Camera => {
+type Beside = (pane: Size) => number
+
+const fitOf = (extent: Size, pane: Size, beside: Beside): Camera => firstCamera(extent, { ...pane, width: pane.width - beside(pane) })
+
+const shownBy = ({ kept, moved, extent, pane }: Viewed, beside: Beside): Camera => {
   if (moved !== null) return moved
   const camera = kept === null ? null : cameraOf(kept, pane)
-  return camera !== null && showsAny(camera, extent, pane) ? camera : firstCamera(extent, pane)
+  return camera !== null && showsAny(camera, extent, pane) ? camera : fitOf(extent, pane, beside)
 }
 
 const movedTo = (was: Viewed, camera: Camera): Viewed => ({ ...was, kept: keptOf(camera, was.pane), moved: camera })
 
-const resized = (was: Viewed, pane: Size, extent: Size, shift: Point): Viewed => {
+const resized = (was: Viewed, pane: Size, extent: Size, shift: Point, beside: Beside): Viewed => {
   const still = shift.x === 0 && shift.y === 0
   if (still && sameSize(was.pane, pane) && sameSize(was.extent, extent)) return was
   if (still) return { ...was, pane, extent, moved: sameSize(was.pane, pane) ? was.moved : null }
   if (was.kept === null || was.pane.width === 0) return { ...was, pane, extent, moved: null }
-  const shown = shownBy(was)
+  const shown = shownBy(was, beside)
   const camera = { scale: shown.scale, x: shown.x - shift.x, y: shown.y - shift.y }
   return { ...was, pane, extent, kept: keptOf(camera, pane), moved: camera }
 }
@@ -281,8 +285,8 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   useKeeping(place, kept)
   const [room, setRoom] = useState<number | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
-  const camera = shownBy(viewed)
-  const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[] })
+  const camera = shownBy(viewed, talk)
+  const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
   const moving = useRef<Moving>(STILL)
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
@@ -300,7 +304,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       const at = scroll.box(element, element.ownerDocument.documentElement)
       const shift = { x: at.x - stood.at.x, y: at.y - stood.at.y }
       stood.at = at
-      setViewed((was) => resized(was, size, measured, shift))
+      setViewed((was) => resized(was, size, measured, shift, now.current.talk))
     }
     read()
     const around = element.parentElement
@@ -419,7 +423,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     lastCards.current = cards
     setViewed((was) => {
       if (was.pane.width === 0) return was
-      const shown = shownBy(was)
+      const shown = shownBy(was, talk)
       const still = keptStill(before, cards, shown, was.pane)
       if (still.x === shown.x && still.y === shown.y) return was
       return movedTo(was, still)
@@ -430,7 +434,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const tall = head.reduce((sum, one) => sum + one.height, 0)
     const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
     lastStrip.current = tall
-    if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
+    if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was, talk), y: shownBy(was, talk).y + grew }))
     const selected = content.querySelector<HTMLElement>("[data-selected]")
     const next: Measured = { cards, held: heldOn(content).map((one) => scroll.box(one, content)), asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
     latest.current = next
@@ -442,7 +446,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = measured.cards.filter((card) => unseen.has(card.region))
   const covering = covers(pane)
-  const opening = firstCamera(extent, pane).scale
+  const opening = fitOf(extent, pane, talk).scale
   const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const seen = openPartOf(pane, measured.covered)
@@ -450,7 +454,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const reserve = commenting && !onPhone(pane) && !covers(pane) ? panelReserveOf(free.width) : 0
   const headed = onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
   const open = { ...headed, width: Math.max(0, headed.width - reserve) }
-  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held }
+  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held, talk }
   const goTo = (region: string, from: Camera): void => {
     const card = measured.cards.find((one) => one.region === region)
     const element = world.current === null ? null : cardIn(world.current, region)
@@ -486,7 +490,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     if (wished === null || pane.width === 0 || !sameMeasured(measured, latest.current)) return
     if (wished.kind !== "bring") {
       shows.drop(tendy)
-      return moveTo(wished.kind === "fit" ? firstCamera(extent, { ...pane, width: pane.width - talk(pane) }) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
+      return moveTo(wished.kind === "fit" ? fitOf(extent, pane, talk) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
     if (!measured.cards.some((card) => card.region === wished.region)) return
     if (covering) return uncover(pane)

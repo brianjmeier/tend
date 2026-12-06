@@ -89,6 +89,16 @@ test("with the conversation open, Fit fits a page wider than the room into the r
   expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: Math.round(((1440 - BUBBLE_AT_1440 - 16 - 48) / 1400) * 1000) / 1000 })
 })
 
+test("with the conversation open, the canvas opens on a page wider than the room as Fit would show it", () => {
+  const { view, scroll } = drawnOf(1440, 900, pagedOnMoss(), 'root = Stack("stack", [Conversation("Talk", [Page("canvas")])])')
+  scroll.boxOf = (element) => (element.hasAttribute("data-drawing-card") ? { x: 0, y: 0, width: 1400, height: 600 } : { x: 0, y: 0, width: 0, height: 0 })
+  opened(view)
+  act(() => scroll.resize())
+  const opening = cameraOf(view)
+  fireEvent.click(view.getByRole("button", { name: "Fit the widest card across the canvas, from the top" }))
+  expect([opening, cameraOf(view)]).toEqual([{ x: 24, y: 24, scale: Math.round(((1440 - BUBBLE_AT_1440 - 16 - 48) / 1400) * 1000) / 1000 }, opening])
+})
+
 test("on a phone the open conversation is a sheet below, so the room keeps the whole width", () => {
   const { view } = drawnOn(380, 700)
   opened(view)

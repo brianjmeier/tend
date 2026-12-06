@@ -50,7 +50,7 @@ const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow
   const scroll = fakeScroll()
   scroll.wide = width
   scroll.tall = 600
-  scroll.extent = { width: 600, height: 1500 }
+  scroll.extent = { width: 536, height: 1500 }
   scroll.boxOf = (element) => ((element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part")) === region ? plan : NOTHING)
   const talk = () => (
     <WholesContext.Provider value={NOTHING_KEPT}>

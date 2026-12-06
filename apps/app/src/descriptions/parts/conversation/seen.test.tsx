@@ -283,7 +283,7 @@ test("a card beyond a corner takes the edge it lies farther beyond", async () =>
 
 test("a card under the open bubble is pointed at from the open part's edge beside the bubble, and its press brings it wholly into the open part, never under the bubble", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
-  const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 650, y: 0, width: 200, height: 200 }, bubble: { x: 600, y: 16, width: 384, height: 504 } })
+  const { view } = drawnSeenBy(stored, withNotes(1), { ...BELOW, plan: { x: 650, y: 0, width: 200, height: 200 }, bubble: { x: 600, y: 16, width: 384, height: 504 } }, fakeVisibility(), { ...WIDE, extent: { width: 536, height: 900 } })
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   const pointed = arrowsIn(view)
   fireEvent.click(view.getByRole("button", { name: "A changed drawing to the right: go to it" }))
@@ -426,7 +426,7 @@ const footOf = (wide: number) => ({ zoom: { x: 12, y: 558, width: 165, height: 3
 
 test("beside a bubble at its reading size in a pane two panes wide, the down arrow stands in the open part above the zoom corner, not on it", async () => {
   const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
-  const { view } = drawnSeenBy(stored, withNotes(1), { ...BELOW, ...footOf(700), bubble: { x: 300, y: 16, width: 384, height: 504 } }, fakeVisibility(), { ...WIDE, wide: 700 })
+  const { view } = drawnSeenBy(stored, withNotes(1), { ...BELOW, ...footOf(700), bubble: { x: 300, y: 16, width: 384, height: 504 } }, fakeVisibility(), { ...WIDE, wide: 700, extent: { width: 236, height: 900 } })
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   expect(placeOf(view, "down")).toEqual({ left: "150px", top: "", right: "", bottom: "54px" })
 })
@@ -578,13 +578,13 @@ test("a garden reopened three times and reloaded, while its pages get their size
     const view = drawnWith(BOARD, ports)
     const sized = async () => {
       Object.assign(boxes, settled)
-      scroll.extent = { width: 693, height: 4314 }
+      scroll.extent = { width: 512, height: 4314 }
       await act(async () => scroll.resize())
       act(() => clock.advance(1_000))
     }
     return { view, clock, sized }
   }
-  const first = opened(settled, { width: 693, height: 4314 })
+  const first = opened(settled, { width: 512, height: 4314 })
   const ground = first.view.container.querySelector<HTMLElement>("[data-conversation]")!
   fireEvent.wheel(ground, { deltaX: 0, deltaY: 100, deltaMode: 0, ctrlKey: true, clientX: 500, clientY: 300 })
   fireEvent.wheel(ground, { deltaX: 0, deltaY: 3340, deltaMode: 0 })
@@ -594,7 +594,7 @@ test("a garden reopened three times and reloaded, while its pages get their size
   cleanup()
   const again = []
   for (const _ of [1, 2, 3, 4]) {
-    const one = opened(arriving, { width: 720, height: 1260 })
+    const one = opened(arriving, { width: 536, height: 1260 })
     await one.sized()
     again.push(cameraOf(one.view))
     cleanup()

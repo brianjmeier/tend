@@ -160,7 +160,7 @@ const NOTE_BOXES: readonly { readonly words: string; readonly box: { readonly x:
 
 test("on a board of notes, a wheel up brings the top of a note taller than the pane back into the open part, and a wheel down still keeps the last note's foot 48 px in it", () => {
   const { view, scroll } = drawnOf(1000, fixture(), NOTES)
-  scroll.extent = { width: 720, height: 1868 }
+  scroll.extent = { width: 536, height: 1868 }
   scroll.boxOf = (element) => {
     if (element.hasAttribute("data-zoom")) return { x: 12, y: 546, width: 170, height: 30 }
     if (element.hasAttribute("data-tendy-press")) return { x: 936, y: 536, width: 48, height: 48 }
@@ -172,6 +172,7 @@ test("on a board of notes, a wheel up brings the top of a note taller than the p
   }
   const canvas = canvasOf(view)
   opened(view)
+  act(() => scroll.resize())
   fireEvent.wheel(canvas, { deltaX: 0, deltaY: 1400, deltaMode: 0 })
   fireEvent.wheel(canvas, { deltaX: 0, deltaY: -20000, deltaMode: 0 })
   const up = cameraOf(view).y

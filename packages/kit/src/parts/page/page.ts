@@ -9,5 +9,5 @@ export const Page = part({
   props: z.object({ region: words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Page("canvas")])', narrow: true },
+  sample: { text: 'root = Stack("stack", [Conversation("Talk", [Page("canvas")])])', narrow: true },
 })
