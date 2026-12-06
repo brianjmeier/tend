@@ -152,7 +152,7 @@ describe("the kit page", () => {
     await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
     await act(async () => {})
     expect(view.getByRole("status").textContent).toBe("Nothing pressed yet.")
-    fireEvent.click(within(view.getAllByRole("dialog").at(-1)!).getByRole("button", { name: "Use no repository" }))
+    fireEvent.click(within(view.getByRole("dialog", { name: "The repository Home's Tendies work in" })).getByRole("button", { name: "Use no repository" }))
     await waitFor(() => expect(view.getByRole("status").textContent).toBe('The last press did "use the default repository for t-juniper".'))
   })
 

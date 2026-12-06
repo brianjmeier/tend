@@ -11,7 +11,7 @@ import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
 import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../descriptions/description"
 import { useFolds } from "../descriptions/listing"
-import { useWindowPorts } from "../descriptions/window"
+import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
@@ -24,9 +24,13 @@ import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
 
 const SAMPLE_BOX = "relative isolate flex min-h-[120px] max-h-[min(calc(var(--screen-height,100dvh)-160px),880px)] min-w-0 flex-col overflow-auto [&>div]:flex-1 [&>div>div]:flex-1"
 
+const keptApart = (window: WindowPorts, sample: string): WindowPorts => ({ ...window, stashes: (key) => window.stashes(`kit.${sample}.${key}`) })
+
 function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports }) {
   const id = useId()
   const narrowId = useId()
+  const wide = useMemo(() => keptApart(ports.window, part.name), [ports.window, part.name])
+  const narrow = useMemo(() => keptApart(ports.window, `${part.name} in 360px`), [ports.window, part.name])
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
       <h2 id={id} className="m-0 text-pane-title font-semibold text-ink">
@@ -37,7 +41,7 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
         <div className="flex min-w-0 flex-col gap-4">
           <div role="group" aria-label={`${part.name}, drawn`} className={SAMPLE_BOX}>
-            <Surface text={part.sample.text} ports={ports} />
+            <Surface text={part.sample.text} ports={{ ...ports, window: wide }} />
           </div>
           {part.sample.narrow ? (
             <div className="flex w-full max-w-[360px] flex-col gap-1.5">
@@ -45,7 +49,7 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
                 The same {part.name} in 360px
               </p>
               <div role="group" aria-labelledby={narrowId} className={SAMPLE_BOX}>
-                <Surface text={part.sample.text} ports={ports} />
+                <Surface text={part.sample.text} ports={{ ...ports, window: narrow }} />
               </div>
             </div>
           ) : null}

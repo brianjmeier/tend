@@ -89,6 +89,7 @@ const resized = (was: Viewed, pane: Size, extent: Size, shift: Point, beside: Be
   if (was.kept === null || was.pane.width === 0) return { ...was, pane, extent, moved: null }
   const shown = shownBy(was, beside)
   const camera = { scale: shown.scale, x: shown.x - shift.x, y: shown.y - shift.y }
+  if (!showsAny(camera, extent, pane)) return { ...was, pane, extent, kept: null, moved: null }
   return { ...was, pane, extent, kept: keptOf(camera, pane), moved: camera }
 }
 

@@ -541,6 +541,17 @@ test("a kept camera that shows none of the content is not used", () => {
   expect([cameraOf(view), writes]).toEqual([{ x: 24, y: 24, scale: 1 }, []])
 })
 
+test("when the pane moves so far on the screen that holding the cards still would show none of them, the canvas opens at the fit again and keeps nothing for it", async () => {
+  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0, down: 0, zoom: 1, width: 1000 }) })
+  const { view, scroll, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
+  const at = { top: 0 }
+  scroll.boxOf = (element) => (element === canvasOf(view) ? { x: 0, y: at.top, width: scroll.wide, height: 600 } : { x: 0, y: 0, width: 0, height: 0 })
+  at.top = 2000
+  await act(async () => scroll.resize())
+  act(() => clock.advance(1000))
+  expect([cameraOf(view), writes]).toEqual([{ x: 24, y: 24, scale: 1 }, []])
+})
+
 test("on a resize of the window or the pane the same content point stays at the top left at the same percent, and nothing is written for it", async () => {
   const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.4, down: 0.3, zoom: 2, width: 1000 }) })
   const { view, scroll, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)

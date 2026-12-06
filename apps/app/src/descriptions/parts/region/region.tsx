@@ -2,7 +2,7 @@ import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import { isComponent, regionWords, type Erased } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
-import { CARD, WIDE_CARD, WIDTHS, type Width } from "../../region-kinds/regions"
+import { FRAMES, WIDTHS, type Width } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -20,8 +20,6 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
 }
 
 const widthOf = (component: string): Width => (isComponent(component) ? WIDTHS[component] : "reading")
-
-const FRAMES: { readonly [W in Width]: string } = { reading: CARD, "its columns": WIDE_CARD }
 
 const UNFRAMED = "w-auto min-w-0"
 
@@ -61,8 +59,8 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       proposals={shown.proposals}
       erases={body === "drawn" ? shownErased(shown) : null}
       as="section"
-      look={cx("flex flex-col gap-2 empty:hidden", look, framed ? FRAMES[width] : UNFRAMED)}
-      marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}), ...(width === "its columns" ? { "data-wide": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
+      look={cx("flex flex-col gap-2 empty:hidden", look, framed ? FRAMES[width].look : UNFRAMED)}
+      marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}), ...FRAMES[width].marks } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
     >
       <Changes shown={shown} proposals={said} />
       {body === "not drawn" ? null : <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />}

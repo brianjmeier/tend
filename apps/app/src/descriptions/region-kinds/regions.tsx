@@ -799,9 +799,15 @@ const CARD_FACE = "box-content flex flex-col gap-2 rounded-card border border-li
 
 export const CARD = cx(CARD_FACE, "w-auto min-w-0 max-w-[min(720px,calc(100%-26px))]")
 
-export const WIDE_CARD = cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]")
+export type Width = "reading" | "its columns" | "its page"
 
-const PAGE_CARD = cx(CARD_FACE, "w-min min-w-[min(720px,calc(100%-26px))]")
+type Frame = { readonly look: string; readonly marks: Readonly<Record<`data-${string}`, string>> }
+
+export const FRAMES: { readonly [W in Width]: Frame } = {
+  reading: { look: CARD, marks: {} },
+  "its columns": { look: cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]"), marks: { "data-wide": "" } },
+  "its page": { look: cx(CARD_FACE, "w-min min-w-[min(720px,calc(100%-26px))]"), marks: { "data-wide": "" } },
+}
 
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout; readonly erases: Erased | null } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } }, erases: null }
@@ -832,8 +838,8 @@ export function DrawingCard({ title, view }: { readonly title: string | null; re
     </>
   )
   const commented = commentedOn(drawing, name)
-  const look = drawing.kind === "page" ? PAGE_CARD : CARD
-  const marks: Readonly<Record<`data-${string}`, string>> = drawing.kind === "page" ? { "data-drawing-card": "", "data-wide": "" } : { "data-drawing-card": "" }
+  const frame = FRAMES[drawing.kind === "page" ? "its page" : "reading"]
+  const marks = { "data-drawing-card": "", ...frame.marks }
   const shown =
     drawing.kind === "page" ? (
       <PageShown maker={view.maker} drawing={drawing} name={name} bar={bar} />
@@ -845,12 +851,12 @@ export function DrawingCard({ title, view }: { readonly title: string | null; re
     )
   if (commented === null)
     return (
-      <article {...marks} className={look}>
+      <article {...marks} className={frame.look}>
         {shown}
       </article>
     )
   return (
-    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} erases={commented.erases} as="article" look={look} marks={marks}>
+    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} erases={commented.erases} as="article" look={frame.look} marks={marks}>
       {shown}
     </Card>
   )
@@ -892,8 +898,6 @@ export function CanvasShown({ title, view }: { readonly title: string | null; re
 type Renders = {
   readonly [C in ComponentName]: (props: { readonly title: string | null; readonly view: ShapeViews[(typeof COMPONENTS)[C]] }) => ReactNode
 }
-
-export type Width = "reading" | "its columns"
 
 export const WIDTHS: { readonly [C in ComponentName]: Width } = {
   "tendy-header": "reading",

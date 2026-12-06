@@ -81,8 +81,8 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
     )
   }
   return (
-    <div className="group relative my-2">
-      <pre className="overflow-x-auto rounded-card border border-line bg-paper-deep px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink">
+    <div className="group relative my-2 [contain:inline-size]">
+      <pre className="overflow-x-auto rounded-card border border-line bg-paper-deep px-3 pt-9 pb-[10px] font-mono text-meta leading-[1.5] text-ink">
         <code className="whitespace-pre">{text}</code>
         {block.open ? <span className="text-accent">▌</span> : null}
       </pre>
@@ -119,7 +119,7 @@ export type TableCell = { readonly shown: ReactNode; readonly look: string | nul
 
 export function TableFace({ head, rows }: { readonly head: readonly TableCell[]; readonly rows: readonly (readonly TableCell[])[] }) {
   return (
-    <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line">
+    <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line [contain:inline-size]">
       <table className="w-full border-collapse text-meta leading-[1.45]">
         <thead>
           <tr>
