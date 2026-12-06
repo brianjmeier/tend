@@ -351,11 +351,11 @@ export const TROUBLES_BY_A_TOOLKIT = "only a toolkit's own code reads Health's t
 
 const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
-export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, from its own call: the person, a supervisor, a toolkit's own hand and a listener give none"
+export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, in its own call or its own listener: the person, a supervisor, a toolkit's own hand and a part's hander give none"
 
-export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board in its own call; the person erases with Delete on the card's bar"
+export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board, in its own call or its own listener; the person erases with Delete on the card's bar"
 
-export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call: the person, a supervisor and a toolkit's own hand write none"
+export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call or its own listener: the person, a supervisor, a toolkit's own hand and a part's hander neither write nor read it"
 
 export const NO_DESCRIPTION = "your garden has no description yet: write one with board.describe"
 
@@ -400,7 +400,7 @@ export const openTend = (opening: Opening): Opened => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
-  const describing = (change: Describing): Promise<Answer> => (ownGarden === null ? Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY)) : act(() => host.describe(ownGarden, change)))
+  const describing = (change: Describing): Promise<Answer> => (byItsTendy === null ? Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY)) : act(() => host.describe(byItsTendy, change)))
   const inItsOwnName = (verb: () => Promise<Answer>): Promise<Answer> => {
     const why = inItsOwnNameRefusal(caller, madeBy)
     return why === null ? verb() : Promise.resolve(refused("denied", why))
@@ -453,6 +453,7 @@ export const openTend = (opening: Opening): Opened => {
     return Promise.resolve(refused({ kind: "unknown", closest: closest(ref, seen.map((entry) => entry.name)) }, unseenWords(ref)))
   }
   const ownGarden = isOwnCall ? caller.who.tendy : null
+  const byItsTendy = caller.kind === "tendy" && (madeBy.kind === "caller" || madeBy.kind === "listener" || madeBy.kind === "written") ? caller.who.tendy : null
   const tend: Tend = {
     caller,
     madeBy,
@@ -520,10 +521,10 @@ export const openTend = (opening: Opening): Opened => {
     describe: (statements) => describing({ kind: "statements", statements }),
     note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
     erase: (kind, name) => {
-      if (ownGarden === null) return Promise.resolve(refused("denied", ERASED_BY_ITS_TENDY))
-      return kind === "note" ? act(() => host.erase(ownGarden, { kind, name })) : spelled(RegionId, name, (region) => host.erase(ownGarden, { kind, region }))
+      if (byItsTendy === null) return Promise.resolve(refused("denied", ERASED_BY_ITS_TENDY))
+      return kind === "note" ? act(() => host.erase(byItsTendy, { kind, name })) : spelled(RegionId, name, (region) => host.erase(byItsTendy, { kind, region }))
     },
-    description: () => (ownGarden === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(ownGarden))),
+    description: () => (byItsTendy === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(byItsTendy))),
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
     threads: () => host.threads(tend),
@@ -542,11 +543,11 @@ export const openTend = (opening: Opening): Opened => {
     listeners: () => host.listeners(tend),
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => asItsTendy(refused("invalid", noWorktreeWords(caller.kind)), (by) => host.push(tend, by, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => asItsTendy(refused("invalid", noWorktreeWords(caller.kind)), (by) => host.squash(tend, by, base, message))),
-    land: () => notThePerson(PERSON_LANDS_NOTHING, () => (ownGarden === null ? Promise.resolve(refused("invalid", LANDED_BY_ITS_TENDY)) : act(() => host.land(tend, ownGarden)))),
+    land: () => notThePerson(PERSON_LANDS_NOTHING, () => (byItsTendy === null ? Promise.resolve(refused("invalid", LANDED_BY_ITS_TENDY)) : act(() => host.land(tend, byItsTendy)))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
-    give: (path, label) => (ownGarden === null ? Promise.resolve(refused("denied", GIVEN_BY_A_TENDY)) : act(() => host.give(tend, ownGarden, path, label))),
+    give: (path, label) => (byItsTendy === null ? Promise.resolve(refused("denied", GIVEN_BY_A_TENDY)) : act(() => host.give(tend, byItsTendy, path, label))),
     roster: () => host.roster(tend),
     startable: () => host.startable(tend),
     opensRole: () => host.opensRole(tend),

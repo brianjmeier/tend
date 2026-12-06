@@ -312,24 +312,26 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     expect([await fern.call("shelf.land", {}), g.mainOf(SHED)]).toEqual([doneAll({ already: `main already holds ${ferns}, this worktree's HEAD, so nothing new landed`, commit: ferns }), past])
   })
 
-  test("a toolkit's listener and a role's listener, though they run as the Tendy, are refused in words, and nothing lands", async () => {
-    const seen: Answer[] = []
-    const lander = { id: "lander", every: 60_000, when: async () => true, then: async (tend: Tend) => {
-      seen.push(await tend.land())
-      return { kind: "settled" } as const
-    } }
-    const listening = defineToolkit({ id: "listening", name: "Listening", settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, parts: {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander] })
-    const watcher = defineRole({ id: "watcher", tools: [], listens: [{ ...lander, id: "own-lander" }], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-    const g = garden({ toolkits: [listening], roles: [role("builder", ["listening.land"]), watcher] })
-    const fern = g.wear("builder")
-    const moss = g.wear("watcher")
-    g.worktree(idOf(fern), SHED)
-    g.worktree(idOf(moss), SHED)
-    const before = g.mainOf(SHED)
-    g.commitIn(idOf(fern))
-    g.commitIn(idOf(moss))
-    await g.advance(60_000)
-    expect([seen.map((answer) => [kindOf(answer), why(answer)]), g.mainOf(SHED)]).toEqual([[["invalid", LANDED_BY_ITS_TENDY], ["invalid", LANDED_BY_ITS_TENDY]], before])
+  test("a toolkit's listener and a role's listener each land their own Tendy's head, never another's", async () => {
+    const landedBy = async (listenerOf: "toolkit" | "role"): Promise<readonly [readonly string[], boolean]> => {
+      const seen: Answer[] = []
+      const lander = { id: "lander", every: 60_000, when: async () => true, then: async (tend: Tend) => {
+        seen.push(await tend.land())
+        return { kind: "settled" } as const
+      } }
+      const listening = defineToolkit({ id: "listening", name: "Listening", settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, parts: {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander].filter(() => listenerOf === "toolkit") })
+      const watcher = defineRole({ id: "watcher", tools: ["listening.land"], listens: [lander].filter(() => listenerOf === "role"), skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+      const g = garden({ toolkits: [listening], roles: [watcher, role("bystander", [])] })
+      const fern = g.wear("watcher")
+      const moss = g.wear("bystander")
+      g.worktree(idOf(fern), SHED)
+      g.worktree(idOf(moss), SHED)
+      g.commitIn(idOf(moss))
+      const ferns = g.commitIn(idOf(fern))
+      await g.advance(60_000)
+      return [seen.map(kindOf), g.mainOf(SHED) === ferns]
+    }
+    expect([await landedBy("toolkit"), await landedBy("role")]).toEqual([[["done"], true], [["done"], true]])
   })
 
   test("in a handed part, the hander's Tend is refused and the holder's own lands the holder's worktree", async () => {
