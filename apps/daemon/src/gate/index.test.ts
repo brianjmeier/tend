@@ -168,6 +168,22 @@ describe("gate", () => {
     expect(checker.asked()).toHaveLength(2)
   })
 
+  test("a late allow of a turn's call is the turn's: its listener's same call is judged afresh and leaves the pass for the turn", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock } = setup(checker)
+    const call = by(BUILDER, command("git push"))
+    const judging = kept.judge(call, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    await judging
+    checker.answer(call.check, ALLOWED)
+    await flush()
+    void kept.judge(callBy(BUILDER, command("git push"), LISTENER), null)
+    await flush()
+    const asked = checker.asked().length
+    expect([asked, await kept.judge(by(BUILDER, command("git push")), null), checker.asked().length]).toEqual([2, { kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] }, 2])
+  })
+
   test("a late allow after the person spoke runs nothing and leaves no pass", async () => {
     const checker = fakeChecker.held()
     const { kept, clock, spoke } = setup(checker)

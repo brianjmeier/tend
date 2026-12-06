@@ -910,6 +910,8 @@ export type FakeHttp = Http & {
   sent(): HttpRequest[]
 }
 
+const FOLLOWED: readonly number[] = [301, 302, 303, 307, 308]
+
 export const fakeHttp = (): FakeHttp => {
   const answers = new Map<string, Answer[]>()
   const sent: HttpRequest[] = []
@@ -924,7 +926,7 @@ export const fakeHttp = (): FakeHttp => {
     if (next === undefined) return Promise.resolve({ kind: "unreachable", why: `nothing answers ${request.method} ${request.url}` })
     if (next.kind === "answer") {
       const answer = next.answer
-      const location = answer.kind === "response" && answer.status >= 300 && answer.status <= 399 ? answer.headers.find(([name]) => name.toLowerCase() === "location") : undefined
+      const location = answer.kind === "response" && FOLLOWED.includes(answer.status) ? answer.headers.find(([name]) => name.toLowerCase() === "location") : undefined
       if (request.redirects === "follow" && location !== undefined) return send({ ...request, url: new URL(location[1], request.url).href }, signal)
       return Promise.resolve(answer)
     }

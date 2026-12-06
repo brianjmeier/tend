@@ -331,10 +331,10 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return d
   }
 
-  const passed = (call: GatedCall, h: Held, key: string): Judgment | null => {
+  const passed = (call: GatedCall, h: Held, key: string, taking: "every pass" | "the person's"): Judgment | null => {
     const now = clock.now()
     h.passes = h.passes.filter((pass) => pass.until === null || now < pass.until)
-    const pass = h.passes.find((one) => one.key === key)
+    const pass = h.passes.find((one) => one.key === key && (taking === "every pass" || one.until === null))
     if (pass === undefined) return null
     h.passes = h.passes.filter((one) => one !== pass)
     put(call, pass.decided)
@@ -344,7 +344,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
   const inTurn = async (call: GatedCall, tendy: TendyId, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
     const h = heldOf(tendy)
     const key = keyOf(call.gated)
-    const pass = passed(call, h, key)
+    const pass = passed(call, h, key, "every pass")
     if (pass !== null) return pass
     if (h.heldUntilSpoken.has(key)) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
@@ -375,7 +375,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
 
   const direct = async (call: GatedCall, h: Held | null, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
     const key = keyOf(call.gated)
-    const pass = h === null ? null : passed(call, h, key)
+    const pass = h === null ? null : passed(call, h, key, "the person's")
     if (pass !== null) return pass
     if (h !== null && h.heldUntilSpoken.has(key)) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
