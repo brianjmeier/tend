@@ -26,9 +26,9 @@ export const PAGE_PROSE_RUN = 12
 
 const listed = (all: readonly string[]): string => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`
 
-export const TONE_CLASSES = listed(PAGE_TONES.map((tone) => `class="${toneClass(tone)}"`))
+const TONE_CLASSES = listed(PAGE_TONES.map((tone) => `class="${toneClass(tone)}"`))
 
-export const INK_VARIABLES = listed([...PAGE_INKS.map((ink) => `var(${inkProperty(ink)})`), ...TONE_PARTS.map((part) => `var(${toneProperty("good", part)})`)])
+const INK_VARIABLES = listed([...PAGE_INKS.map((ink) => `var(${inkProperty(ink)})`), ...TONE_PARTS.map((part) => `var(${toneProperty("good", part)})`)])
 
 export const PAGE_COLOURS = `Tend colours the page so it reads in light and dark: write ${TONE_CLASSES} on a box, a chip, a table cell or an svg shape (a tone stands on an element that says its state in words, so a page has no legend), and ${INK_VARIABLES} (any tone for good) in a style; currentColor, transparent, inherit and none pass, and a colour written out, as #hex, rgb(), hsl() or a named colour, is refused`
 
