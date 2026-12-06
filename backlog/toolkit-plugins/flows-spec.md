@@ -189,9 +189,8 @@ append of agents.md, when inactive they are not." It may land after v0.
   name the flows, toolkits and roles enabled in the garden, one line each,
   and nothing that is disabled. Words that depend on what a Tendy holds
   exist already (the board and `files.give` lines, `:79-82`).
-- **Lean, waits for Brian:** a Tendy already running when something is
-  enabled or disabled is told by an fyi that wakes nobody; its skills and
-  first words change when it next starts.
+- **Ruled 6 Dec:** it applies to Tendies started after the change. A Tendy
+  already running is not told and keeps what it started with.
 
 ## How today's pieces move
 
