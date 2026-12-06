@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -185,7 +185,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -194,7 +194,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {

@@ -10,11 +10,25 @@ export const TONE_PARTS = ["fill", "edge", "ink"] as const
 
 export type TonePart = (typeof TONE_PARTS)[number]
 
+export const PAGE_TYPES = ["prose", "meta", "heading", "subheading"] as const
+
+export type PageType = (typeof PAGE_TYPES)[number]
+
+export const PAGE_FONTS = ["sans", "mono"] as const
+
+export type PageFont = (typeof PAGE_FONTS)[number]
+
+export const QUIET_CLASS = "quiet"
+
 export const toneClass = (tone: PageTone): string => `tone-${tone}`
 
 export const toneProperty = (tone: PageTone, part: TonePart): string => `--tone-${tone}-${part}`
 
 export const inkProperty = (ink: PageInk): string => `--${ink}`
+
+export const typeProperty = (type: PageType | PageFont): string => `--${type}`
+
+export const PAGE_CLASSES: readonly string[] = [...PAGE_TONES.map(toneClass), QUIET_CLASS]
 
 export const PAGE_SHOWING_WORDS = 200
 
@@ -31,5 +45,11 @@ const TONE_CLASSES = listed(PAGE_TONES.map((tone) => `class="${toneClass(tone)}"
 const INK_VARIABLES = listed([...PAGE_INKS.map((ink) => `var(${inkProperty(ink)})`), ...TONE_PARTS.map((part) => `var(${toneProperty("good", part)})`)])
 
 export const PAGE_COLOURS = `Tend colours the page so it reads in light and dark: write ${TONE_CLASSES} on a box, a chip, a table cell or an svg shape (a tone stands on an element that says its state in words, so a page has no legend), and ${INK_VARIABLES} (any tone for good) in a style; currentColor, transparent, inherit and none pass, and a colour written out, as #hex, rgb(), hsl() or a named colour, is refused`
+
+const TYPE_VARIABLES = listed(PAGE_TYPES.map((type) => `var(${typeProperty(type)})`))
+
+const FONT_VARIABLES = listed(PAGE_FONTS.map((font) => `var(${typeProperty(font)})`))
+
+export const PAGE_TYPE = `Tend sets the page's type: headings, small and code carry its sizes, a style writes ${TYPE_VARIABLES} as a font-size and ${FONT_VARIABLES} as a font-family, and a class is a tone, class="${QUIET_CLASS}" for quieter words, or one the page's own <style> defines; a font-size, font-family or font written out, and a class nothing on the page defines, are refused`
 
 export const PAGE_BOUNDS = `a page shows at most ${PAGE_SHOWING_WORDS} words of prose before anything is pressed, prose being any run of more than ${PAGE_PROSE_RUN} words (a heading, a label, a chip or a table cell is not prose), and holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")} in all, with no paragraph, list item, table cell or code block over ${PAGE_RUN_WORDS}: a board is a picture, a table, or one short line per item, and reference goes behind <details> with a <summary> that says what is inside`

@@ -1,4 +1,4 @@
-import { inkProperty, PAGE_INKS, PAGE_TONES, toneClass, toneProperty, TONE_PARTS, type PageInk, type PageTone, type TonePart } from "../../../../../packages/protocol/src/index"
+import { inkProperty, PAGE_FONTS, PAGE_INKS, PAGE_TONES, PAGE_TYPES, QUIET_CLASS, toneClass, toneProperty, TONE_PARTS, typeProperty, type PageFont, type PageInk, type PageTone, type PageType, type TonePart } from "../../../../../packages/protocol/src/index"
 import type { Face } from "../../settings/appearance"
 
 export type TokenOf = (token: string) => string
@@ -12,12 +12,20 @@ const TONE_TOKENS: Readonly<Record<PageTone, Readonly<Record<TonePart, string>>>
   waits: { fill: "--color-waits-wash", edge: "--color-waits", ink: "--color-waits-text" },
 }
 
-const OWN = { link: "--color-accent-text", raised: "--color-turn", sans: "--font-sans", mono: "--font-mono", prose: "--text-prose", meta: "--text-meta", heading: "--text-page-heading", subheading: "--text-touch", turn: "--duration-pop", curve: "--ease-out" } as const
+const TYPE_TOKENS: Readonly<Record<PageType | PageFont, string>> = { prose: "--text-prose", meta: "--text-meta", heading: "--text-page-heading", subheading: "--text-touch", sans: "--font-sans", mono: "--font-mono" }
 
-export const PAGE_TOKENS: readonly string[] = [...Object.values(INK_TOKENS), ...Object.values(TONE_TOKENS).flatMap((parts) => Object.values(parts)), ...Object.values(OWN)]
+const OWN = { link: "--color-accent-text", raised: "--color-turn", turn: "--duration-pop", curve: "--ease-out" } as const
+
+export const PAGE_TOKENS: readonly string[] = [...Object.values(INK_TOKENS), ...Object.values(TONE_TOKENS).flatMap((parts) => Object.values(parts)), ...Object.values(TYPE_TOKENS), ...Object.values(OWN)]
 
 const properties = (read: TokenOf): string =>
-  [...PAGE_INKS.map((ink) => `${inkProperty(ink)}:${read(INK_TOKENS[ink])}`), ...PAGE_TONES.flatMap((tone) => TONE_PARTS.map((part) => `${toneProperty(tone, part)}:${read(TONE_TOKENS[tone][part])}`))].join(";")
+  [
+    ...PAGE_INKS.map((ink) => `${inkProperty(ink)}:${read(INK_TOKENS[ink])}`),
+    ...PAGE_TONES.flatMap((tone) => TONE_PARTS.map((part) => `${toneProperty(tone, part)}:${read(TONE_TOKENS[tone][part])}`)),
+    ...[...PAGE_TYPES, ...PAGE_FONTS].map((type) => `${typeProperty(type)}:${read(TYPE_TOKENS[type])}`),
+  ].join(";")
+
+const type = (named: PageType | PageFont): string => `var(${typeProperty(named)})`
 
 const toneRules = (tone: PageTone): string => {
   const of = (part: TonePart): string => `var(${toneProperty(tone, part)})`
@@ -31,13 +39,13 @@ export const pageLook = (face: Face, read: TokenOf): string => {
   return [
     `:root{color-scheme:${face};${properties(read)}}`,
     "*,*::before,*::after{box-sizing:border-box}",
-    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${read(OWN.sans)};font-size:${read(OWN.prose)};line-height:1.55;overflow-wrap:break-word;max-width:var(--room,100vw)}`,
+    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${type("sans")};font-size:${type("prose")};line-height:1.55;overflow-wrap:break-word;max-width:var(--room,100vw)}`,
     `html::-webkit-scrollbar{height:8px}html::-webkit-scrollbar-thumb{background:var(${toneProperty("plain", "edge")});border-radius:4px}`,
-    `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${read(OWN.heading)}}h2,h3{font-size:${read(OWN.subheading)}}h4,h5,h6{font-size:${read(OWN.prose)}}`,
+    `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${type("heading")}}h2,h3{font-size:${type("subheading")}}h4,h5,h6{font-size:${type("prose")}}`,
     "p,ul,ol,dl,table,pre,blockquote,details{margin:.5em 0}ul,ol{padding-left:22px}",
-    `small,figcaption,.quiet{color:${quiet}}`,
+    `small,figcaption,.${QUIET_CLASS}{color:${quiet}}`,
     `a{color:${read(OWN.link)}}`,
-    `code,kbd,pre{font-family:${read(OWN.mono)};font-size:${read(OWN.meta)}}code{background:${read(OWN.raised)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.raised)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
+    `code,kbd,pre{font-family:${type("mono")};font-size:${type("meta")}}code{background:${read(OWN.raised)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.raised)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
     `table{border-collapse:collapse;max-width:100%}th,td{border:1px solid ${line};padding:4px 8px;text-align:left;vertical-align:top}th{background:${read(OWN.raised)}}`,
     `blockquote{margin-left:0;padding-left:10px;color:${quiet}}hr{border:0;border-top:1px solid ${line}}`,
     `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{max-width:100%;height:auto}svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}svg{color:${ink}}svg text{fill:currentColor}`,

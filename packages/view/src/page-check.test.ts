@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, type PageBody } from "../../protocol/src/index"
+import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, PAGE_TYPE, type PageBody } from "../../protocol/src/index"
 import { pageRefusal } from "./page-check"
 
 const html = (written: string): PageBody => ({ kind: "html", html: written })
@@ -29,16 +29,16 @@ const labelsOf = (page: string): readonly string[] => [...page.matchAll(/>([^<>]
 describe("a page that names its own colours is refused, with what to write instead", () => {
   test("a hex, an rgb(), an hsl() and a named colour in a style attribute are each refused, naming the colour and where it is", () => {
     const refusals = ["#f4e3c1", "#fff", "rgb(20 30 40)", "rgba(0,0,0,0.5)", "hsl(120 40% 50%)", "white", "Black"].map((colour) => pageRefusal("plan", html(`<div style="background: ${colour}; padding: 4px">Alder</div>`)))
-    expect(refusals).toEqual(["#f4e3c1", "#fff", "rgb(20 30 40)", "rgba(0,0,0,0.5)", "hsl(120 40% 50%)", "white", "Black"].map((colour) => `page plan names its own colours: ${colour} in a style attribute. ${PAGE_COLOURS}`))
+    expect(refusals).toEqual(["#f4e3c1", "#fff", "rgb(20 30 40)", "rgba(0,0,0,0.5)", "hsl(120 40% 50%)", "white", "Black"].map((colour) => `page plan styles outside Tend's look: line 1: ${colour} in a style attribute. ${PAGE_COLOURS}`))
   })
 
   test("a colour in a <style> element and in an svg presentation attribute is refused, and the refusal names the first three it found", () => {
     const page = `<style>.lane { border: 1px solid #c0ffee; color: navy }</style><svg><rect fill="lightyellow" stroke="none"/><stop stop-color="red"/></svg><table bgcolor="#eee"></table>`
-    expect(pageRefusal("plan", html(page))).toBe(`page plan names its own colours: #c0ffee in a <style> element, navy in a <style> element, fill="lightyellow". ${PAGE_COLOURS}`)
+    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 1: #c0ffee in a <style> element; line 1: navy in a <style> element; line 1: fill="lightyellow". ${PAGE_COLOURS}`)
   })
 
   test("a scripted page is held to the same colours", () => {
-    expect(pageRefusal("plan", scripted(`<p style="color:#333">Birch</p><script>document.body.style.color = "red"</script>`))).toBe(`page plan names its own colours: #333 in a style attribute. ${PAGE_COLOURS}`)
+    expect(pageRefusal("plan", scripted(`<p style="color:#333">Birch</p><script>document.body.style.color = "red"</script>`))).toBe(`page plan styles outside Tend's look: line 1: #333 in a style attribute. ${PAGE_COLOURS}`)
   })
 
   test("Tend's custom properties, the tone classes, currentColor, transparent, inherit and none pass, as do words that only look like colours", () => {
@@ -61,17 +61,44 @@ describe("a page that names its own colours is refused, with what to write inste
       page(`<p style="color: Highlight; background: -webkit-link">Alder</p>`),
       page(`<p style="transition: background 1s">Alder</p>`),
     ]).toEqual([
-      `page plan names its own colours: #f00 in a style attribute. ${PAGE_COLOURS}`,
-      `page plan names its own colours: red in a style attribute. ${PAGE_COLOURS}`,
-      `page plan names its own colours: values="red;blue", to="navy". ${PAGE_COLOURS}`,
-      `page plan names its own colours: text="black", link="blue". ${PAGE_COLOURS}`,
-      `page plan names its own colours: Highlight in a style attribute, -webkit-link in a style attribute. ${PAGE_COLOURS}`,
+      `page plan styles outside Tend's look: line 1: #f00 in a style attribute. ${PAGE_COLOURS}`,
+      `page plan styles outside Tend's look: line 1: red in a style attribute. ${PAGE_COLOURS}`,
+      `page plan styles outside Tend's look: line 1: values="red;blue"; line 1: to="navy". ${PAGE_COLOURS}`,
+      `page plan styles outside Tend's look: line 1: text="black"; line 1: link="blue". ${PAGE_COLOURS}`,
+      `page plan styles outside Tend's look: line 1: Highlight in a style attribute; line 1: -webkit-link in a style attribute. ${PAGE_COLOURS}`,
       null,
     ])
   })
 
   test("markdown lets no html through, so html written in it names no colour", () => {
     expect(pageRefusal("plan", markdown(`<span style="color:red">Alder</span>`))).toBeNull()
+  })
+})
+
+describe("a page that sets its own type or uses a class nothing defines is refused, naming the line and what Tend gives instead", () => {
+  test("a font-size, font-family or font written out, in a style attribute or a <style> element, is refused at its line", () => {
+    const page = [`<p>Alder</p>`, `<p style="font-size: 13px">Birch</p>`, `<style>`, `.lane { display: grid }`, `.lane h3 { font-family: Helvetica, sans-serif }`, `pre { font: 11px/1.4 monospace }`, `</style>`].join("\n")
+    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 2: font-size:13px in a style attribute; line 5: font-family:Helvetica, sans-serif in a <style> element; line 6: font:11px/1.4 monospace in a <style> element. ${PAGE_TYPE}`)
+  })
+
+  test("Tend's type and font variables and inherit pass, and a variable Tend does not give is refused", () => {
+    const kept = [`<p style="font-size: var(--meta)">Alder</p>`, `<style>code { font-family: var(--mono) } .lane { font: inherit; font-size: var(--heading) !important }</style>`, `<p class="lane">Birch</p>`].join("\n")
+    expect([pageRefusal("plan", html(kept)), pageRefusal("plan", html(`<p style="font-size: var(--big)">Alder</p>`))]).toEqual([null, `page plan styles outside Tend's look: line 1: font-size:var(--big) in a style attribute. ${PAGE_TYPE}`])
+  })
+
+  test("a class that is not a tone, not quiet and not defined by the page's own <style>, wherever that <style> stands, is refused at its line", () => {
+    const page = [`<div class="lane tone-good">Alder</div>`, `<p class="quiet">Birch</p>`, `<span class="text-sm  bg-gray-100">Cedar</span>`, `<svg><rect class="node"/></svg>`, `<style>.lane { display: grid } svg .node { stroke: var(--line) }</style>`].join("\n")
+    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 3: class "text-sm"; line 3: class "bg-gray-100". ${PAGE_TYPE}`)
+  })
+
+  test("a page that names its own colours and its own type is told both rules, with the first three it found in the order they stand", () => {
+    const page = [`<div class="card">Alder</div>`, `<p style="color: #fff; font-family: Georgia">Birch</p>`, `<p class="pill">Cedar</p>`].join("\n")
+    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 1: class "card"; line 2: #fff in a style attribute; line 2: font-family:Georgia in a style attribute. ${PAGE_COLOURS}. ${PAGE_TYPE}`)
+  })
+
+  test("a scripted page's markup is held to the same classes, and a class only its script names is not read", () => {
+    const page = `<p class="hint">Alder</p><script>document.body.className = "anything"</script>`
+    expect(pageRefusal("plan", scripted(page))).toBe(`page plan styles outside Tend's look: line 1: class "hint". ${PAGE_TYPE}`)
   })
 })
 

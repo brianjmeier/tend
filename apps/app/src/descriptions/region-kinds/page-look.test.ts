@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { inkProperty, PAGE_INKS, PAGE_TONES, toneClass, toneProperty, TONE_PARTS } from "../../../../../packages/protocol/src/index"
+import { inkProperty, PAGE_FONTS, PAGE_INKS, PAGE_TONES, PAGE_TYPES, toneClass, toneProperty, TONE_PARTS, typeProperty } from "../../../../../packages/protocol/src/index"
 import { pageLook, PAGE_TOKENS } from "./page-look"
 
 const stylesheet = await Bun.file(new URL("../../design-system.css", import.meta.url)).text()
@@ -41,6 +41,12 @@ describe("the look Tend gives every page", () => {
     expect(looks.map((look) => names.filter((name) => !(look.get(name) ?? "").startsWith("#")))).toEqual([[], []])
     expect(looks[0]!.get(inkProperty("ink"))).toBe(LIGHT.get("--color-ink")!)
     expect(looks[1]!.get(inkProperty("ink"))).toBe(FACES.dark.get("--color-ink")!)
+  })
+
+  test("names each type size and font a page may write as a custom property, with the app's own value, and sets its own type through them", () => {
+    const look = pageLook("light", readIn(LIGHT))
+    const named = propertiesOf(look)
+    expect([[...PAGE_TYPES, ...PAGE_FONTS].filter((type) => (named.get(typeProperty(type)) ?? "") === ""), named.get(typeProperty("meta")), named.get(typeProperty("mono")), look.includes(`font-family:var(${typeProperty("sans")})`)]).toEqual([[], LIGHT.get("--text-meta")!, LIGHT.get("--font-mono")!, true])
   })
 
   test("follows a token: when the app's value changes, the page's changes with it", () => {

@@ -1,4 +1,4 @@
-import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, type PageBody } from "../../protocol/src/index"
+import { PAGE_ALL_WORDS, PAGE_CLASSES, PAGE_COLOURS, PAGE_FONTS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, PAGE_TYPE, PAGE_TYPES, typeProperty, type PageBody, type PageFont, type PageType } from "../../protocol/src/index"
 import { parseMarkdownBlocks, type ListItem, type MarkdownBlock } from "./markdown-blocks"
 
 const NAMED_COLOURS = new Set(
@@ -34,11 +34,55 @@ const literalsIn = (value: string): readonly string[] => {
 
 const DECLARATION = /([-\w]+)\s*:\s*([^;{}]+)/g
 
-const stylesheetLiterals = (css: string): readonly string[] => [...css.replace(/\/\*[\s\S]*?\*\//g, " ").matchAll(DECLARATION)].flatMap((match) => literalsIn(match[2]!))
+type Rule = "colours" | "type"
+
+type Finding = { readonly line: number; readonly what: string; readonly rule: Rule }
+
+const RULES: Readonly<Record<Rule, string>> = { colours: PAGE_COLOURS, type: PAGE_TYPE }
+
+const variables = (named: readonly (PageType | PageFont)[]): readonly string[] => named.map((name) => `var(${typeProperty(name)})`)
+
+const TYPE_VALUES: Readonly<Record<string, readonly string[]>> = { "font-size": variables(PAGE_TYPES), "font-family": variables(PAGE_FONTS), font: [] }
+
+const typeOutside = (property: string, value: string): string | null => {
+  const allowed = TYPE_VALUES[property.toLowerCase()]
+  const written = value.replace(/!important/i, "").trim()
+  const plain = written.replace(/\s+/g, "").toLowerCase()
+  return allowed === undefined || plain === "inherit" || allowed.includes(plain) ? null : `${property}:${written}`
+}
+
+const blanked = (css: string, pattern: RegExp): string => css.replace(pattern, (skipped) => skipped.replace(/[^\n]/g, " "))
+
+const declarationsOutside = (css: string, where: string, lineOf: (at: number) => number): readonly Finding[] =>
+  [...blanked(css, /\/\*[\s\S]*?\*\//g).matchAll(DECLARATION)].flatMap((match) => {
+    const line = lineOf(match.index)
+    const type = typeOutside(match[1]!, match[2]!)
+    return [...literalsIn(match[2]!).map((colour): Finding => ({ line, what: `${colour} in ${where}`, rule: "colours" })), ...(type === null ? [] : [{ line, what: `${type} in ${where}`, rule: "type" } as const])]
+  })
+
+const linesIn = (text: string, from: number, to: number): number => {
+  let lines = 0
+  for (let at = from; at < to; at += 1) if (text.charCodeAt(at) === 10) lines += 1
+  return lines
+}
+
+const stylesheetOutside = (css: string, line: number): readonly Finding[] => {
+  let counted = 0
+  let at = line
+  return declarationsOutside(css, "a <style> element", (offset) => {
+    at += linesIn(css, counted, offset)
+    counted = offset
+    return at
+  })
+}
+
+const CLASS_SELECTOR = /\.(-?[_a-zA-Z][\w-]*)/g
+
+const classesDefinedIn = (css: string): readonly string[] => [...blanked(css, /\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g).matchAll(CLASS_SELECTOR)].map((match) => match[1]!)
 
 type Tag = { readonly name: string; readonly closing: boolean; readonly attributes: ReadonlyMap<string, string> }
 
-type Piece = { readonly kind: "tag"; readonly tag: Tag } | { readonly kind: "text"; readonly text: string; readonly raw: string | null }
+type Piece = ({ readonly kind: "tag"; readonly tag: Tag } | { readonly kind: "text"; readonly text: string; readonly raw: string | null }) & { readonly line: number }
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", hairsp: " ", numsp: " ", puncsp: " ", emsp13: " ", emsp14: " ", MediumSpace: " ", NewLine: " ", Tab: " " }
 
@@ -70,6 +114,13 @@ const piecesOf = (html: string): readonly Piece[] => {
   const lower = html.toLowerCase()
   const pieces: Piece[] = []
   let at = 0
+  let line = 1
+  let counted = 0
+  const lineAt = (offset: number): number => {
+    line += linesIn(html, counted, offset)
+    counted = offset
+    return line
+  }
   while (at < html.length) {
     const opens = html[at] === "<" && TAG_START.test(html.slice(at, at + 3))
     const tag = opens ? tagAt(html, at) : null
@@ -81,18 +132,18 @@ const piecesOf = (html: string): readonly Piece[] => {
     } else if (tag !== null) {
       const name = tag[2]!.toLowerCase()
       const closing = tag[1] === "/"
-      pieces.push({ kind: "tag", tag: { name, closing, attributes: attributesOf(tag[3]!) } })
+      pieces.push({ kind: "tag", tag: { name, closing, attributes: attributesOf(tag[3]!) }, line: lineAt(at) })
       at += tag[0].length
       if (!closing && RAW_TEXT.has(name)) {
         const end = lower.indexOf(`</${name}`, at)
         const stop = end === -1 ? html.length : end
-        pieces.push({ kind: "text", text: html.slice(at, stop), raw: name })
+        pieces.push({ kind: "text", text: html.slice(at, stop), raw: name, line: lineAt(at) })
         at = stop
       }
     } else {
       const next = html.indexOf("<", at + 1)
       const stop = next === -1 ? html.length : next
-      pieces.push({ kind: "text", text: html.slice(at, stop), raw: null })
+      pieces.push({ kind: "text", text: html.slice(at, stop), raw: null, line: lineAt(at) })
       at = stop
     }
   }
@@ -103,7 +154,7 @@ type Fold = { readonly closed: boolean; summary: boolean }
 
 type Run = { words: number; showing: number; readonly first: string[]; kind: string }
 
-type Count = { prose: number; all: number; readonly run: Run; longest: Run; readonly colours: string[]; readonly open: string[] }
+type Count = { prose: number; all: number; readonly run: Run; longest: Run; readonly outside: Finding[]; readonly open: string[]; readonly classes: ReadonlySet<string> }
 
 const KINDS: Readonly<Record<string, string>> = { p: "paragraph", li: "list item", dd: "list item", dt: "list item", td: "table cell", th: "table cell", pre: "code block", blockquote: "quote", h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading", summary: "summary", caption: "caption", figcaption: "caption" }
 
@@ -115,10 +166,11 @@ const wordsOf = (text: string): readonly string[] => decoded(text).split(/\s+/).
 
 const hidden = (folds: readonly Fold[]): boolean => folds.some((fold, at) => fold.closed && !(at === folds.length - 1 && fold.summary))
 
-const tagColours = (tag: Tag): readonly string[] =>
-  [...tag.attributes].flatMap(([name, value]) => {
-    if (name === "style") return literalsIn(value).map((colour) => `${colour} in a style attribute`)
-    if (COLOUR_ATTRIBUTES.has(name)) return literalsIn(value).length === 0 ? [] : [`${name}="${value}"`]
+const tagOutside = (tag: Tag, line: number, classes: ReadonlySet<string>): readonly Finding[] =>
+  [...tag.attributes].flatMap(([name, value]): readonly Finding[] => {
+    if (name === "style") return declarationsOutside(value, "a style attribute", () => line)
+    if (name === "class") return value.split(/\s+/).filter((one) => one !== "" && !classes.has(one)).map((one) => ({ line, what: `class "${one}"`, rule: "type" }))
+    if (COLOUR_ATTRIBUTES.has(name)) return literalsIn(value).length === 0 ? [] : [{ line, what: `${name}="${value}"`, rule: "colours" }]
     return []
   })
 
@@ -137,13 +189,13 @@ const closedTo = (open: string[], name: string): void => {
   if (at !== -1) open.length = at
 }
 
-const tagged = (count: Count, folds: Fold[], tag: Tag): void => {
+const tagged = (count: Count, folds: Fold[], tag: Tag, line: number): void => {
   if (BLOCKS.has(tag.name)) ended(count)
   if (tag.closing && tag.name === "details") folds.pop()
   if (tag.closing && tag.name === "summary" && folds.length > 0) folds[folds.length - 1]!.summary = false
   if (tag.closing) return closedTo(count.open, tag.name)
   if (BLOCKS.has(tag.name) && !VOID.has(tag.name)) count.open.push(tag.name)
-  count.colours.push(...tagColours(tag))
+  count.outside.push(...tagOutside(tag, line, count.classes))
   if (tag.name === "details") folds.push({ closed: !tag.attributes.has("open"), summary: false })
   if (tag.name === "summary" && folds.length > 0) folds[folds.length - 1]!.summary = true
 }
@@ -159,11 +211,13 @@ const worded = (count: Count, folds: readonly Fold[], text: string): void => {
 }
 
 const counted = (html: string): Count => {
-  const count: Count = { prose: 0, all: 0, run: { words: 0, showing: 0, first: [], kind: "" }, longest: { words: 0, showing: 0, first: [], kind: "" }, colours: [], open: [] }
+  const pieces = piecesOf(html)
+  const classes = new Set([...PAGE_CLASSES, ...pieces.flatMap((piece) => (piece.kind === "text" && piece.raw === "style" ? classesDefinedIn(piece.text) : []))])
+  const count: Count = { prose: 0, all: 0, run: { words: 0, showing: 0, first: [], kind: "" }, longest: { words: 0, showing: 0, first: [], kind: "" }, outside: [], open: [], classes }
   const folds: Fold[] = []
-  piecesOf(html).forEach((piece) => {
-    if (piece.kind === "tag") return tagged(count, folds, piece.tag)
-    if (piece.raw === "style") return void count.colours.push(...stylesheetLiterals(piece.text).map((colour) => `${colour} in a <style> element`))
+  pieces.forEach((piece) => {
+    if (piece.kind === "tag") return tagged(count, folds, piece.tag, piece.line)
+    if (piece.raw === "style") return void count.outside.push(...stylesheetOutside(piece.text, piece.line))
     if (piece.raw !== null && UNSHOWN.has(piece.raw)) return
     worded(count, folds, piece.text)
   })
@@ -212,7 +266,10 @@ const overBounds = (count: Count): readonly string[] => [
 
 export const pageRefusal = (page: string, body: PageBody): string | null => {
   const count = counted(htmlOf(body))
-  if (count.colours.length > 0) return `page ${page} names its own colours: ${count.colours.slice(0, 3).join(", ")}. ${PAGE_COLOURS}`
+  if (count.outside.length > 0) {
+    const rules = (Object.keys(RULES) as Rule[]).filter((rule) => count.outside.some((found) => found.rule === rule)).map((rule) => RULES[rule])
+    return `page ${page} styles outside Tend's look: ${count.outside.slice(0, 3).map((found) => `line ${found.line}: ${found.what}`).join("; ")}. ${rules.join(". ")}`
+  }
   const over = overBounds(count)
   if (over.length === 0) return null
   return `page ${page} ${over.join("; it ")}. ${BOARD_IS}`

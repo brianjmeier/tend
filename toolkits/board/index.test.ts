@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
-import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TYPE, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeErasingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
@@ -127,12 +127,12 @@ describe("board.scripted", () => {
     expect([...[board.tools.page.says, board.tools.scripted.says].map((says) => says.includes(`${first}${PAGE_COLOURS}`)), unreadIn(decodeView(JSON.parse(example))).length]).toEqual([true, true, 0])
   })
 
-  test("tells the agent, on both page tools, that Tend colours the page so it reads in light and dark, by tone classes and custom properties, with a colour written out refused, and how many words a page shows and holds", () => {
-    expect([board.tools.page.says, board.tools.scripted.says].map((says) => [says.includes(PAGE_COLOURS), says.includes(PAGE_BOUNDS)])).toEqual([
-      [true, true],
-      [true, true],
+  test("tells the agent, on both page tools, that Tend colours the page so it reads in light and dark and sets its type, by tone classes and custom properties, with a colour, a type or a class of its own refused, and how many words a page shows and holds", () => {
+    expect([board.tools.page.says, board.tools.scripted.says].map((says) => [says.includes(PAGE_COLOURS), says.includes(PAGE_TYPE), says.includes(PAGE_BOUNDS)])).toEqual([
+      [true, true, true],
+      [true, true, true],
     ])
-    expect([PAGE_COLOURS.includes('class="tone-good"'), PAGE_COLOURS.includes("var(--ink)"), PAGE_COLOURS.includes("is refused"), PAGE_BOUNDS.includes("200 words"), PAGE_BOUNDS.includes("1,200"), PAGE_BOUNDS.includes("<details>"), PAGE_COLOURS.includes("a tone stands on an element that says its state in words, so a page has no legend")]).toEqual([true, true, true, true, true, true, true])
+    expect([PAGE_COLOURS.includes('class="tone-good"'), PAGE_COLOURS.includes("var(--ink)"), PAGE_COLOURS.includes("is refused"), PAGE_BOUNDS.includes("200 words"), PAGE_BOUNDS.includes("1,200"), PAGE_BOUNDS.includes("<details>"), PAGE_COLOURS.includes("a tone stands on an element that says its state in words, so a page has no legend"), PAGE_TYPE.includes("var(--meta)"), PAGE_TYPE.includes("var(--mono)"), PAGE_TYPE.includes('class="quiet"')]).toEqual([true, true, true, true, true, true, true, true, true, true])
   })
 
   test("tells the agent that a page is drawn as wide as itself up to 720 pixels and shown to its end up to a ceiling with no number the code does not hold, that a page past it or growing with its frame stops until the person presses for the rest, and says draw once", () => {
