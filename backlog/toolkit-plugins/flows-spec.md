@@ -82,7 +82,7 @@ Every part is optional.
 | roles | the jobs it brings, such as `advisor` with Step back | as today |
 | results | the typed outputs its tools leave and enforce | the principle above |
 | `needs` | the other toolkits it requires | new |
-| setup | per role in the garden: what it carries and the board it starts from; settings with their defaults; the questions it asks (such as the repository); Automations on or off | new |
+| setup | per role in the garden: what it carries and the board it starts from; settings with their defaults; the questions it asks (such as the repository) | new |
 
 A toolkit with no code of its own, only `needs` and a setup, is allowed. It
 is how someone shares a different arrangement of existing units, such as
@@ -225,7 +225,7 @@ marked **lean** is a choice taken here and waits for Brian's word.
 
 - `defineToolkit` (`packages/tend/src/toolkit.ts:105-176`) gains `needs`
   (toolkit ids) and `setup` (per role: carries, board; settings defaults;
-  asks; Automations). Declared in code, the loader checks them like the rest
+  asks). Declared in code, the loader checks them like the rest
   of a declaration, and they travel with the toolkit's files.
 - A toolkit holding only `needs` and a setup is allowed. Today one that holds
   nothing is refused (`toolkit.ts:174`).
@@ -288,8 +288,8 @@ one off is a setting, not an uninstall.
 ### Switching on and off in a garden
 
 - Switching on writes the setup through `settings.change` in one batch
-  (`apps/daemon/src/settings/change.ts`). `roles.carry` and `automations`
-  are critical, so the batch is a card the person presses (`change.ts:307`).
+  (`apps/daemon/src/settings/change.ts`). `roles.carry` is
+  critical, and every enable waits on a review (gap answer 5).
 - Switching off removes what the setup wrote, except a value the person has
   since changed (answer 1).
 - Settings are keyed by toolkit id (`roles.carry`, `roles.board`, each
@@ -340,7 +340,7 @@ typed input, and the daemon holds it to that.
 | Builder: outcome `done` set by its skill text, link and head in prose | `roles/builder/index.ts:3` | `{ pullRequest, head, summary }`, owed by the Builder's part |
 | Fixer: `fixed` or `nothing to change` set only by its skill text | `roles/fixer/index.ts:7` | a closed set with `{ pullRequest, head }`; a listener acts on it (none reads it today) |
 | a pull request link read out of a result's words by a regex | `toolkits/pr/holder.ts:56-60` | read from the Builder's typed result |
-| the Fixer asks for review, choosing whom | `roles/fixer/index.ts:7` | a listener asks when the pull request is ready (`pr/asking.ts` already re-asks stale reviewers in code) |
+| the Fixer asks for review, choosing whom | `roles/fixer/index.ts:7` | stays the agent's first ask (gap answer 21); code re-asks stale reviewers, as `pr/asking.ts` does |
 | the Reviewer posts to GitHub itself with `pr.review` | `roles/reviewer/index.ts:3,7` | only `review.post`; a listener posts |
 | the Gardener ends a Tendy once it judges the work finished | `roles/gardener/index.ts:13` | a listener ends it when its typed result lands |
 | follow-ups branch on `outcome === "done"` | `tests/own/toolkits/follow-ups/index.ts:128` | read the Builder's typed result |
@@ -425,13 +425,28 @@ agreed the lean.
     summary }` or `stopped { why }`.
 19. The Gardener or the person ends a Tendy, as now; a result only marks it
     finished.
-20. **Automations: open.** Brian: "I think the concept of automations on/off
-    is weird. Do we need it?" Being looked into.
-21. **Who is asked to review: open.** Brian rejected a `reviewers` field on
-    the result as coupling the review to GitHub: "maybe something more
-    generic like 'this runs after the review' and a tool of 'ask default
-    reviewers' only for the GitHub case." A design is being proposed.
-22. **A garden head's garden (GDN-16): open,** to be explained again.
+20. **Automations goes; one Pause stays.** Enabling a toolkit or flow is the
+    consent for work that starts by itself. One Pause press on Home stops
+    every listener's looks and restart revival on the machine; it is not
+    paused by default. The per-garden Automations setting, its glossary word
+    and its banner go. (Brian: "I think the concept of automations on/off is
+    weird." It came from the 15 Sep cost ruling; the press to enable now
+    carries that consent.)
+21. **The agent keeps the first ask for review.** The Builder and the Fixer
+    ask with `pr.requestReview`, from whom the person named or else who owns
+    the code; code only asks again reviewers whose review is out of date, as
+    `toolkits/pr/asking.ts` does now. Their typed results carry nothing about
+    GitHub. The "a listener asks when the pull request is ready" row in
+    "What changes" is replaced by this. (Brian rejected a `reviewers` field on
+    the result as coupling the review to GitHub, then chose this over noting
+    names on a pull request.)
+22. **A garden's head follows the garden it heads** (GDN-16, lean taken):
+    what a garden enables, with its skills, words and settings, holds for
+    its head as well as the Tendies inside it, nearest wins. Today the head
+    takes its toolkits from the garden it heads but their settings from the
+    garden above (`apps/daemon/src/runtime/index.ts:571,582,583`); those reads
+    change. Which program and model the head runs on still comes from the
+    garden above, which started it.
 23. Gardens that exist when v0 lands have every toolkit enabled, and values
     set before v0 count as the person's: switching off never removes them.
 
@@ -442,11 +457,45 @@ last-result slot per Tendy for display (`garden.peers`, the board, the
 archive); `owes` counts only turns that end with nothing pending; Reviewers'
 findings become a required typed list on `review.post`.
 
-**Foundation, asked 6 Dec, before the rest:** "A listener should be able to
-run any tool or sequence of tools (through codemode) the tendy can run. It
-should not be restricted." When a listener cannot do something, the
-workaround is a listener that wakes the agent to do it, which costs more.
-Being looked into: what a listener can call today against its Tendy.
+## Foundation first: a listener does what its Tendy can
+
+Asked 6 Dec, before the rest. Brian: "A listener should be able to run any
+tool or sequence of tools (through codemode) the tendy can run. It should
+not be restricted." When a listener cannot do something, the workaround is a
+listener that wakes the agent to do it, which costs more.
+
+**What is already true.** A listener calls as its Tendy, through the same
+admission and tool list as a turn (`apps/daemon/src/listeners/index.ts:240-243`,
+`packages/tend/src/admission.ts:32-47`, `packages/tend/src/holding.ts:56-70`):
+every Tend tool the Tendy holds, carried and handed ones included, and
+push, squash and moving its worktree. Listeners are code, so sequences work.
+
+**What changes** (ruled 6 Dec):
+
+1. **A judged command tool.** A listener can run its program's own tools
+   (shell, file edits; web as a second tool) in its Tendy's worktree. It is
+   a new Tend capability, not a plain toolkit tool: it holds only for roles
+   whose `programTools` are `"all"` and respects a reading-only `worksIn`,
+   and Safety judges each command as the Tendy's own (today `judgeOwn`,
+   `apps/daemon/src/runtime/index.ts:635-652`, always stamps the caller). The
+   program's own MCP servers stay out unless listed in the MCP proxy.
+2. **Own-call actions.** A listener may land, give a file, erase a card and
+   describe the garden. Forking and starting from its conversation stay the
+   Tendy's own (`packages/tend/src/tend.ts:393,455`).
+3. **A call Safety has not decided is never lost.** Today a listener's call
+   still undecided after 45 s comes back `queued`, counts as success and is
+   never replayed or reported (`runtime/index.ts:307`,
+   `listeners/index.ts:186,311-313`). It becomes a failure the Tendy hears.
+4. `tendy.listen`'s words say "every call you hold", not "any call your role
+   picks", and stop presenting mail as the way to act
+   (`toolkits/tendy/index.ts:46`).
+
+Known limits that stay: a listener's calls take the weaker Safety path (no
+one-time allows, no refused-until-the-person-speaks memory,
+`apps/daemon/src/gate/index.ts:368-393`); a written listener runs in a sandbox
+with 128 calls and 60 s for each `when` and `then`
+(`apps/daemon/src/isolate/index.ts:16-26`). Work that needs judgment, such as
+resolving a rebase's conflicts, still wakes the agent.
 
 ## Still open
 
