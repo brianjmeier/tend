@@ -343,7 +343,8 @@ free:
   the word, and no hook is added. A listener that runs the moment a typed
   result is left would be a new kind beside it, taken only if that delay
   turns out to matter.
-- Which shipped toolkits each garden has enabled when it is made (v0 below).- The core contract tests lean on `tendy.leaveResult`'s free label
+- Which shipped toolkits a new garden has enabled when it is made (v0 above).
+- The core contract tests lean on `tendy.leaveResult`'s free label
   (`packages/tend/src/testing/contract.ts:1387-1469`,
   `apps/daemon/src/compose.test.ts:10245-10427`): they move to a toolkit's
   typed result when it goes.
