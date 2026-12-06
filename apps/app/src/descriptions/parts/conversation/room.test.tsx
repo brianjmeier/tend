@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
 import { windowOf } from "../../window"
 import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
@@ -23,14 +24,23 @@ const BOARD = [
 
 const TALL_NOTE = 3000
 
-const drawnOn = (width: number, tall: number) => {
+const drawnOf = (width: number, tall: number, data: Data, board: string) => {
   const scroll = fakeScroll()
   scroll.wide = width
   scroll.tall = tall
   scroll.placeOf = (element) => (element.hasAttribute("data-board-column") ? { width: Number.parseFloat(element.style.width), height: TALL_NOTE } : null)
   const beside = { ...SEEN_SEATS.beside, drawn: () => () => {} }
-  const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }), seats: { ...SEEN_SEATS, beside } }
-  return { view: drawnWith(BOARD, ports), scroll }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }), seats: { ...SEEN_SEATS, beside } }
+  return { view: drawnWith(board, ports), scroll }
+}
+
+const drawnOn = (width: number, tall: number) => drawnOf(width, tall, fixture(), BOARD)
+
+const pagedOnMoss = (): Data => {
+  const data = fixture()
+  const page = data.pages.find((one) => one.tendy === MOSS_GARDEN)!.page
+  const canvas = data.drawn.find((one) => one.view.kind === "page")!
+  return { ...data, drawn: [...data.drawn, { ...canvas, by: MOSS_GARDEN, view: { kind: "page", tendy: MOSS_GARDEN, page }, made: { kind: "tendy", tendy: MOSS_GARDEN } }] }
 }
 
 type View = ReturnType<typeof drawnOn>["view"]
@@ -68,6 +78,15 @@ test("an open conversation narrows the room by the bubble's width, so nothing on
   const fitted = cameraOf(view)
   opened(view)
   expect([open, fitted, roomOf(view)]).toEqual([`${1440 - BUBBLE_AT_1440 - 16 - 48}px`, { x: 24, y: 24, scale: 1 }, "1392px"])
+})
+
+test("with the conversation open, Fit fits a page wider than the room into the room beside the bubble, so no part of it is under the bubble", () => {
+  const { view, scroll } = drawnOf(1440, 900, pagedOnMoss(), 'root = Stack("stack", [Conversation("Talk", [Page("canvas")])])')
+  scroll.boxOf = (element) => (element.hasAttribute("data-drawing-card") ? { x: 0, y: 0, width: 1400, height: 600 } : { x: 0, y: 0, width: 0, height: 0 })
+  opened(view)
+  act(() => scroll.resize())
+  fireEvent.click(view.getByRole("button", { name: "Fit the widest card across the canvas, from the top" }))
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: Math.round(((1440 - BUBBLE_AT_1440 - 16 - 48) / 1400) * 1000) / 1000 })
 })
 
 test("on a phone the open conversation is a sheet below, so the room keeps the whole width", () => {

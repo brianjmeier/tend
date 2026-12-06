@@ -179,6 +179,18 @@ test("on a board of notes, a wheel up brings the top of a note taller than the p
   expect([up, cameraOf(view).y]).toEqual([546 - 48, 48 - 1868])
 })
 
+test("Fit fits a page wider than the column across the canvas, as it fits a card of columns", () => {
+  const data = fixture()
+  const page = data.pages.find((one) => one.tendy === MOSS_GARDEN)!.page
+  const canvas = data.drawn.find((one) => one.view.kind === "page")!
+  const paged: Data = { ...data, drawn: [...data.drawn, { ...canvas, by: MOSS_GARDEN, view: { kind: "page", tendy: MOSS_GARDEN, page }, made: { kind: "tendy", tendy: MOSS_GARDEN } }] }
+  const { view, scroll } = drawnOf(1000, paged, 'root = Stack("stack", [Conversation("Talk", [Page("canvas")])])')
+  scroll.boxOf = (element) => (element.hasAttribute("data-drawing-card") ? { x: 0, y: 0, width: 1400, height: 600 } : { x: 0, y: 0, width: 0, height: 0 })
+  act(() => scroll.resize())
+  fireEvent.click(view.getByRole("button", { name: "Fit the widest card across the canvas, from the top" }))
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: Math.round(((1000 - 48) / 1400) * 1000) / 1000 })
+})
+
 test("a drag on the ground pans, and two fingers pinch about their middle", () => {
   const { view } = drawnAt(1000, fixture())
   const canvas = canvasOf(view)

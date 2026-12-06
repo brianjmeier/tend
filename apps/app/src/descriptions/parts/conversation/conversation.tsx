@@ -296,7 +296,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const stood = { at: scroll.box(element, element.ownerDocument.documentElement) }
     const read = (): void => {
       const size = scroll.size(element)
-      const measured = reachOf(scroll.place(content), cardsOn(content).filter((card) => card.element.hasAttribute("data-wide")).map((card) => scroll.box(card.element, content)))
+      const measured = reachOf(scroll.place(content), [...content.querySelectorAll<HTMLElement>("[data-wide]")].map((wide) => scroll.box(wide, content)))
       const at = scroll.box(element, element.ownerDocument.documentElement)
       const shift = { x: at.x - stood.at.x, y: at.y - stood.at.y }
       stood.at = at
@@ -486,7 +486,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     if (wished === null || pane.width === 0 || !sameMeasured(measured, latest.current)) return
     if (wished.kind !== "bring") {
       shows.drop(tendy)
-      return moveTo(wished.kind === "fit" ? firstCamera(extent, pane) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
+      return moveTo(wished.kind === "fit" ? firstCamera(extent, { ...pane, width: pane.width - talk(pane) }) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
     if (!measured.cards.some((card) => card.region === wished.region)) return
     if (covering) return uncover(pane)
