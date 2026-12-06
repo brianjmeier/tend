@@ -367,6 +367,19 @@ describe("gate", () => {
     expect(kept.allowOnce(refused.check, PERSON).kind).toBe("refused")
   })
 
+  test("the person's allow once on a listener's refused call lets whichever of the Tendy's callers repeats it first through, once", async () => {
+    const checker = counting(refusingRm)
+    const { kept } = setup(checker)
+    const refused = callBy(BUILDER, command("rm -rf ."), LISTENER)
+    await kept.judge(refused, null)
+    expect(kept.allowOnce(refused.check, PERSON).kind).toBe("done")
+    const once = callBy(BUILDER, command("rm -rf ."), LISTENER)
+    expect([await kept.judge(once, null), checker.asked()]).toEqual([{ kind: "allowed", allowed: [] }, 1])
+    expect(kept.journal()[0]).toMatchObject({ check: once.check, decided: { kind: "once" } })
+    const turnAfter = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect([turnAfter.kind === "refused" && turnAfter.by === SAFETY, checker.asked()]).toEqual([true, 2])
+  })
+
   test("a pass from an earlier stretch is dropped when the person speaks", async () => {
     const checker = counting(refusingRm)
     const { kept, spoke } = setup(checker)

@@ -331,17 +331,21 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return d
   }
 
-  const inTurn = async (call: GatedCall, tendy: TendyId, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
-    const h = heldOf(tendy)
-    const key = keyOf(call.gated)
+  const passed = (call: GatedCall, h: Held, key: string): Judgment | null => {
     const now = clock.now()
     h.passes = h.passes.filter((pass) => pass.until === null || now < pass.until)
     const pass = h.passes.find((one) => one.key === key)
-    if (pass !== undefined) {
-      h.passes = h.passes.filter((one) => one !== pass)
-      put(call, pass.decided)
-      return { kind: "allowed", allowed: pass.allowed }
-    }
+    if (pass === undefined) return null
+    h.passes = h.passes.filter((one) => one !== pass)
+    put(call, pass.decided)
+    return { kind: "allowed", allowed: pass.allowed }
+  }
+
+  const inTurn = async (call: GatedCall, tendy: TendyId, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
+    const h = heldOf(tendy)
+    const key = keyOf(call.gated)
+    const pass = passed(call, h, key)
+    if (pass !== null) return pass
     if (h.heldUntilSpoken.has(key)) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
       return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED, "until the person speaks", "unasked"), by: null }
@@ -371,6 +375,8 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
 
   const direct = async (call: GatedCall, h: Held | null, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
     const key = keyOf(call.gated)
+    const pass = h === null ? null : passed(call, h, key)
+    if (pass !== null) return pass
     if (h !== null && h.heldUntilSpoken.has(key)) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
       return { kind: "refused", reason: REPEATED, by: null }
