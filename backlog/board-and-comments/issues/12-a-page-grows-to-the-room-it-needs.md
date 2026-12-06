@@ -1,8 +1,9 @@
 ID: BOARD-12
-Status: needs-triage
+Status: done
 Type: bug
 Created: 2026-12-04
 Project: board-and-comments
+Landed: 7f475960eb829a0c703def7ac4d40c9743416b25
 Spec: [Board and comments](../spec.md)
 
 # A page grows to the room it needs, diagrams first
@@ -31,3 +32,4 @@ Spec: [Board and comments](../spec.md)
   - When the pane moves so far on the screen that keeping the cards still would show none of them, the canvas opens at the fit again rather than on an empty canvas. Each kit sample keeps its own camera.
   - A wide diagram on a phone, lean taken: it still opens at the fit of the whole card, as the ticket asks ("the zoom handles what does not fit the pane"), so its words are small until zoomed. Not built: wrapping the words at the phone's column inside a frame an svg widened, since the frame would have to read the room again, which this branch removed. The other choice for Brian: open at the column's fit, words at 100 % and the diagram running off to the right, reached by pan or Fit.
   - Evidence: `.cache/evidence/board-12/fix2/`.
+- 2026-12-05, Lander: landed on main. Subtracted: the three 720 px caps on a page (the frame no longer reads or sets the room, `--room` is gone), and a code block or table setting its holder's width. Added: a card as wide as its page needs (`Width` "its page" in one `FRAMES` map), an svg kept at its own or its viewBox's width, Fit reaching wide cards beside an open bubble, and the canvas opening at that fit. Proved on the rebased head: check-types, check-deps, `bun run test` (13744 pass, 0 fail), test:shell and test:seal green.
