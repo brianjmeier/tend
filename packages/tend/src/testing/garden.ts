@@ -28,6 +28,7 @@ import {
   letterRefusal,
   letterWords,
   inThread,
+  toldOfReply,
   othersThreadWords,
   regionNameOf,
   titleOf,
@@ -1285,8 +1286,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
       const owner = found.thread.tendy
-      const told = [owner, ...(found.thread.from.kind === "tendy" ? [found.thread.from.tendy] : [])].filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
-      told.forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), by.kind === "tendy" ? entryOf(by.tendy).name : "The person", tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
+      toldOfReply(found.thread, by).forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), by.kind === "tendy" ? entryOf(by.tendy).name : "The person", tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
       return done("replied", id)
     }),
     resolve: (tend, id, resolved) => asCommenter(tend.caller, tend.madeBy, async (by) => {

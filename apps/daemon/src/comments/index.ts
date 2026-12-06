@@ -6,6 +6,7 @@ import {
   letterRefusal,
   letterWords,
   inThread,
+  toldOfReply,
   othersThreadWords,
   list,
   replyRefusal,
@@ -296,8 +297,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
       return wrong === null ? { ...thread, replies: [...thread.replies, { from: by, body, at: nowAt(world.clock) }] } : refused("invalid", wrong)
     })
     if (!isThread(made)) return made
-    const author = made.from.kind === "tendy" ? [made.from.tendy] : []
-    const told = [seen.tendy, ...author].filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
+    const told = toldOfReply(made, by)
     const naming = namingOf(seen.tendy, regions(seen.tendy))
     const mailed = await Promise.all(
       told.map((tendy) =>

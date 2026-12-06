@@ -1,5 +1,5 @@
 import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
-import { hand, type Hand } from "./answer"
+import { andJoined, hand, type Hand } from "./answer"
 import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import type { PageBody } from "./view"
@@ -32,13 +32,13 @@ const aboutNow = union<CommentAbout>({ page: { page: PageId, on }, region: { reg
 
 const commentAbout: Decoder<CommentAbout> = { decode: (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse) }
 
-export const cardOf = (card: CardAbout): CardAbout => {
-  if (card.kind === "page") return { kind: "page", page: card.page }
-  if (card.kind === "region") return { kind: "region", region: card.region }
-  return card.kind === "ask" ? { kind: "ask", ask: card.ask } : { kind: "part", name: card.name }
+const cardKey = (card: CardAbout): string => {
+  if (card.kind === "page") return card.page
+  if (card.kind === "region") return card.region
+  return card.kind === "ask" ? card.ask : card.name
 }
 
-export const sameCard = (one: CardAbout, other: CardAbout): boolean => JSON.stringify(cardOf(one)) === JSON.stringify(cardOf(other))
+export const sameCard = (one: CardAbout, other: CardAbout): boolean => one.kind === other.kind && cardKey(one) === cardKey(other)
 
 export type Thread = {
   readonly id: ThreadId
@@ -125,9 +125,7 @@ export type HeldPage = { readonly page: PageId; readonly kind: PageBody["kind"] 
 
 export type Commentable = { readonly pages: readonly HeldPage[]; readonly regions: readonly RegionId[]; readonly asks: readonly AskId[] }
 
-const listed = (each: readonly string[]): string => (each.length < 2 ? each.join("") : `${each.slice(0, -1).join(", ")} and ${each.at(-1)}`)
-
-const quoted = (names: readonly string[]): string => listed(names.map((name) => `"${name}"`))
+const quoted = (names: readonly string[]): string => andJoined(names.map((name) => `"${name}"`))
 
 const bodyRefusal = (what: string, body: string): string | null => {
   if (body.trim() === "") return `${what} says something: its body is blank`
@@ -298,11 +296,13 @@ export const othersThreadWords = (thread: Thread, name: string): string => `thre
 
 export const inThread = (thread: Thread, tendy: TendyId): boolean => thread.tendy === tendy || (thread.from.kind === "tendy" && thread.from.tendy === tendy)
 
+export const toldOfReply = (thread: Thread, by: Hand): readonly TendyId[] => [thread.tendy, ...(thread.from.kind === "tendy" ? [thread.from.tendy] : [])].filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
+
 export const letterWords = (threads: readonly Thread[], naming: CardNaming, by: string): string => {
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]
   const head =
     places.length > 1
-      ? `${by} left ${threads.length} comments: ${listed(places.map((place) => `${threads.filter((one) => commentAboutWords(one.about) === place).length} on ${place}`))}.`
+      ? `${by} left ${threads.length} comments: ${andJoined(places.map((place) => `${threads.filter((one) => commentAboutWords(one.about) === place).length} on ${place}`))}.`
       : `${by} left ${counted(threads.length)} on ${places[0]}.`
   const entries = threads.map((one) => `Thread ${one.id}, on ${commentAboutWords(one.about)}:\n${commentSentence(one.about, naming, one.body)}`)
   return [head, ...entries, ANSWERING].join("\n\n")
