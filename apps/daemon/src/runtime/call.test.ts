@@ -13,7 +13,7 @@ import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages
 import { toolOfCall } from "../../../../packages/tend/src/holding"
 import { startersOf } from "../../../../packages/tend/src/helpers"
 import type { Admit, ArchivedEntry, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
-import { TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, withTend, type Tend } from "../../../../packages/tend/src/tend"
+import { COMMENTS_BY_A_TENDY, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, withTend, type Tend } from "../../../../packages/tend/src/tend"
 import type { Ending } from "../../../../packages/tend/src/toolkit"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
@@ -1252,13 +1252,13 @@ describe("a Tendy answers comments on its pages", () => {
     expect(b.c.events).toEqual([`reply ${BUILDER} th-1 fixed`, `resolve ${BUILDER} th-1 true`, `resolve ${BUILDER} th-1 false`])
   })
 
-  test("the person's press passes as the person, a toolkit's own hand passes as Tend, and neither reads any thread", async () => {
+  test("the person's own call passes as the person, a toolkit's own hand is refused before the comments hear it, and neither reads any thread", async () => {
     const b = await bench(asIs)
     const pressed = await b.calls.press(BUILDER, "probe.reply", { thread: "th-1" }, null)
     const read = await b.calls.press(BUILDER, "probe.threads", {}, null)
     const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.reply")), { kind: "caller" }), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads()])
-    expect([pressed, read, tool]).toEqual([done("replied", "th-1"), done("threads", []), [done("resolved", "th-1"), []]])
-    expect(b.c.events).toEqual(["reply the person th-1 fixed", "resolve the tend th-1 true"])
+    expect([pressed, read, tool]).toEqual([done("replied", "th-1"), done("threads", []), [refused("denied", COMMENTS_BY_A_TENDY), []]])
+    expect(b.c.events).toEqual(["reply the person th-1 fixed"])
   })
 })
 

@@ -152,7 +152,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, commenterRefusal, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asCommenter, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
@@ -1277,27 +1277,26 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       boards.set(by, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)
     },
-    comment: async (tend, letter) => commenterRefusal(tend.caller, reaches(roster.roster(), tend.caller.who, letter.to), letter.to) ?? commentAs(tend.caller.who, letter, `tool-${mint()}`),
-    reply: async (tend, id, body) => {
-      const found = threadFor(tend.caller.who, id)
+    comment: (tend, letter) => commentWithin(roster.roster(), tend, letter, (by) => commentAs(by, letter, `tool-${mint()}`)),
+    reply: (tend, id, body) => asCommenter(tend.caller, tend.madeBy, async (by) => {
+      const found = threadFor(by, id)
       if (found.kind === "refused") return found.answer
       const wrong = replyRefusal(found.thread, body)
       if (wrong !== null) return refused("invalid", wrong)
-      const by = tend.caller.who
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
       const owner = found.thread.tendy
       const told = [owner, ...(found.thread.from.kind === "tendy" ? [found.thread.from.tendy] : [])].filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
       told.forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), by.kind === "tendy" ? entryOf(by.tendy).name : "The person", tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
       return done("replied", id)
-    },
-    resolve: async (tend, id, resolved) => {
-      const found = threadFor(tend.caller.who, id)
+    }),
+    resolve: (tend, id, resolved) => asCommenter(tend.caller, tend.madeBy, async (by) => {
+      const found = threadFor(by, id)
       if (found.kind === "refused") return found.answer
       const answer = done(resolved ? "resolved" : "reopened", id)
       if ((found.thread.resolved !== null) === resolved) return answer
-      kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by: tend.caller.who, at: at() } : null }
+      kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by, at: at() } : null }
       return answer
-    },
+    }),
     board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: boardOf(tendy).template.regions } : { kind: "refused", why: unseenBoardWords(tendy) }),
     sources: () => publishedSources(toolkits.values()),
     code: async () => codeHere.now,

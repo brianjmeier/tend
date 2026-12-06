@@ -43,7 +43,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type View, type Erased, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
@@ -3084,6 +3084,38 @@ export const pressing = (make: MakePressingBench): void => {
       await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })
       expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
       expect(await b.pressed(b.home)).toEqual([])
+    })
+
+    test("a press on what a Tendy drew comments and replies as that Tendy: a comment on a Tendy it can see is left in its name, one on the garden above and a reply on a thread it is not in are refused", async () => {
+      const PLAN = { kind: "page", page: "plan", on: { kind: "page" } }
+      const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PageId.spelled("plan"), { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
+      const noting = toolkit(
+        "noting",
+        {
+          leave: { says: "Leaves a comment on a plan.", input: { tendy: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, PLAN, input.body) },
+          answer: { says: "Replies on a thread.", input: { thread: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body) },
+        },
+        [],
+      )
+      const b = await make([pager, noting], [plain("planner", ["pager.plan", "noting.leave"]), plain("keeper", ["noting.leave", "noting.answer"])])
+      const planner = await b.wear("planner")
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await planner.call("pager.plan", {})
+      await planner.call("noting.leave", { tendy: tendyOf(planner), body: "Mine" })
+      const mine = planner.threads()[0]!.id
+      const presses: readonly Press[] = [
+        { label: "Comment", tool: "noting.leave", input: { tendy: tendyOf(planner), body: "Friday?" }, open: [], glyph: null },
+        { label: "Comment above", tool: "noting.leave", input: { tendy: b.home, body: "Friday?" }, open: [], glyph: null },
+        { label: "Answer", tool: "noting.answer", input: { thread: mine, body: "Yes" }, open: [], glyph: null },
+      ]
+      await keeper.draw(CANVAS, { kind: "stack", items: presses.map((press) => ({ kind: "press", ...press })) }, "own")
+      const pressAt = (at: number): Promise<Answer> => b.pressOn(own, { region: CANVAS, at, label: presses[at]!.label, tool: presses[at]!.tool, input: presses[at]!.input })
+      const answers = [await pressAt(0), await pressAt(1), kindOf(await pressAt(2))]
+      expect([answers, planner.threads().map((one) => [one.body, one.from, one.replies.length])]).toEqual([
+        [done("sent", 1), refused("denied", unseenCommentWords(b.home)), "denied"],
+        [["Mine", { kind: "tendy", tendy: tendyOf(planner) }, 0], ["Friday?", { kind: "tendy", tendy: own }, 0]],
+      ] as never)
     })
 
     test("a press the tool refuses is kept as refused, with the tool's words", async () => {

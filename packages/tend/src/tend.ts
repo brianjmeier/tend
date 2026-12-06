@@ -36,8 +36,9 @@ import {
   type View,
   type YourFolder,
   type Erased,
+  type Hand,
 } from "../../protocol/src/index"
-import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
+import { inReach, reaches, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
@@ -89,11 +90,18 @@ export const unseenCommentWords = (tendy: TendyId): string => `${tendy} is no Te
 
 export const COMMENTS_BY_A_TENDY = "a comment is left by a Tendy or by the person, never by a toolkit's own code"
 
-export const commenterRefusal = (caller: Caller, reachable: boolean, to: TendyId): Answer | null => {
-  if (caller.kind === "person") return null
-  if (caller.kind !== "tendy") return refused("denied", COMMENTS_BY_A_TENDY)
-  return reachable ? null : refused("denied", unseenCommentWords(to))
+export const PRESS_COMMENTS_AS_ITS_TENDY = "a press comments, replies or resolves only as the Tendy that drew it, and no Tendy drew this one, so nothing was left: the person comments on the card itself"
+
+export const asCommenter = async (caller: Caller, madeBy: MadeBy, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
+  if (caller.kind === "tendy") return act(caller.who)
+  if (caller.kind !== "person") return refused("denied", COMMENTS_BY_A_TENDY)
+  if (madeBy.kind !== "pressed") return act(caller.who)
+  const drawnBy = madeBy.pressed.drawnBy
+  return drawnBy.kind === "tendy" ? act({ kind: "tendy", tendy: drawnBy.tendy }) : refused("denied", PRESS_COMMENTS_AS_ITS_TENDY)
 }
+
+export const commentWithin = (roster: Roster, tend: Tend, letter: Letter, deliver: (by: Hand) => Promise<Answer>): Promise<Answer> =>
+  asCommenter(tend.caller, tend.madeBy, async (by) => (reaches(roster, by, letter.to) ? deliver(by) : refused("denied", unseenCommentWords(letter.to))))
 
 export const unseenCallsWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its calls are not read: name one garden.peers lists, or yourself`
 
