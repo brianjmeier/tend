@@ -555,6 +555,33 @@ The render layer, slices 4 to 11. The plan: [render-layer/spec.md](render-layer/
 | --- | --- | --- |
 | [RENDER-12 — What the old garden layout showed and no description does](render-layer/issues/12-what-the-old-garden-layout-showed-and-no-description-does.md) | improvement | needs-triage |
 
+### Settings
+
+One Settings page made of kit parts that a Tendy draws too: secrets asked by handle, and every Tendy's change checked on a review before Save. Ruled 5 Dec ("option C"). [settings/spec.md](settings/spec.md)
+
+Rows run in build order.
+
+**Next**
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [SET-01 — Settings is one page, with its sections down the side and no tabs](settings/issues/01-settings-is-one-page-with-its-sections-down-the-side.md) | feature | ready-for-agent |
+| [SET-02 — A garden lists only what it sets itself, the rest reads "as Home", and it opens from a gear in its header](settings/issues/02-a-garden-lists-what-it-sets-itself-and-opens-from-its-gear.md) | feature | ready-for-agent |
+| [SET-03 — A setting's row and a garden's settings are kit parts, and the Gardens section is drawn from them](settings/issues/03-a-setting-row-and-a-gardens-settings-are-kit-parts.md) | task | ready-for-agent |
+| [SET-10 — A setting's control is chosen by its declared kind, never by its id, and the bag of 24 props is gone](settings/issues/10-a-settings-control-is-chosen-by-its-declared-kind.md) | task | ready-for-agent |
+| [SET-04 — The Settings page is a description of section parts](settings/issues/04-the-settings-page-is-a-description-of-section-parts.md) | task | ready-for-agent |
+| [SET-11 — The settings port carries no raw call, and the one opaque Settings part is gone](settings/issues/11-the-settings-port-carries-no-raw-call-and-the-opaque-settings-part-is-gone.md) | task | ready-for-agent |
+| [SET-05 — A Tendy draws the whole Settings page, one section or any set of settings on its board, with the page's own parts](settings/issues/05-a-tendy-draws-the-page-a-section-or-any-settings-on-its-board.md) | feature | ready-for-agent |
+
+**Then**
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [SET-07 — A Tendy's change waits on a review of live rows, the person can change any row before Save, and the Tendy hears what changed](settings/issues/07-a-tendys-change-waits-on-a-review-of-live-rows-until-save.md) | feature | ready-for-agent |
+| [SET-06 — A Tendy asks for the secrets it needs up front, the person types them on the board, and the Tendy holds only a handle](settings/issues/06-a-tendy-asks-for-secrets-up-front-and-holds-only-a-handle.md) | feature | ready-for-agent |
+| [SET-08 — A Tendy's change to Fallbacks or a role's models is reviewed on the maps canvas, editable before Save](settings/issues/08-a-tendys-change-to-fallbacks-is-reviewed-on-the-maps-canvas.md) | feature | ready-for-agent |
+| [SET-09 — No setting is typed as JSON by hand: a JSON setting reads as code, and a Tendy changes it on the review](settings/issues/09-no-setting-is-typed-as-json-by-hand.md) | task | ready-for-agent |
+
 ### Slack
 
 Slack from a Tendy: scheduled sends in working hours, and watching a channel or a thread. [slack/spec.md](slack/spec.md)

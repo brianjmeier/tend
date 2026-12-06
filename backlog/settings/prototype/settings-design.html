@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings Redesign Options</title>
+<style>
+:root{
+  --paper:#e9eee3;--paper-deep:#dfe6d6;--card:#fbfcf8;--ink:#16221b;--muted:#4a5950;--faint:#58665d;
+  --line:#d2dbc9;--line-strong:#b4c2a9;--accent:#35591d;--accent-wash:#e0ebd3;--amber:#8f641e;--amber-wash:#f7f0e4;
+  --red:#a64743;--red-wash:#f6e8e6;--green:#3d7653;--green-wash:#edf3ed;--control:#dfe6d6;--chrome:#dfe6d6;--chrome-raised:#d5ddcb;
+  --home:#3b5e81;--home-wash:#e8f1fb;--board:#7a5c92;--board-wash:rgb(122 92 146 / 9%);
+  --r-chip:5px;--r-row:6px;--r-press:8px;--r-card:12px;--r-pane:14px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141c17;--paper-deep:#18211b;--card:#1d2721;--ink:#e1e9db;--muted:#a5b6a8;--faint:#93a496;--line:#2c3a31;--line-strong:#3d4e42;
+  --accent:#a9d480;--accent-wash:#26351f;--amber:#d9a85a;--amber-wash:#2e2618;--red:#e08a85;--red-wash:#33201f;--green:#8cc39f;--green-wash:#1c2b22;
+  --control:#26312a;--chrome:#18211b;--chrome-raised:#202a23;--home:#8fb6dc;--home-wash:#1b2633;--board:#c3a6da;--board-wash:rgb(195 166 218 / 10%);
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:13.5px/1.5 "Geist",ui-sans-serif,system-ui,-apple-system,sans-serif}
+.doc{max-width:1180px;margin:0 auto;padding:40px 16px 96px}
+h1{font-size:32px;line-height:1.1;letter-spacing:-.018em;font-weight:560;margin:0 0 8px}
+h2{font-size:22px;letter-spacing:-.01em;font-weight:560;margin:56px 0 6px}
+h3{font-size:14.5px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 10px;max-width:72ch}
+.lede{font-size:14.5px;color:var(--muted);max-width:78ch}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.q{color:var(--muted);font-size:14.5px;max-width:78ch;margin-bottom:18px}
+.grid{display:grid;gap:20px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.option{background:var(--paper-deep);border:1px solid var(--line);border-radius:var(--r-pane);padding:16px;display:flex;flex-direction:column;gap:12px}
+.option header{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:var(--r-chip);background:var(--control);color:var(--muted)}
+.tag.lean{background:var(--accent-wash);color:var(--accent)}
+.pros{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;color:var(--muted)}
+.pros ul{margin:2px 0 0;padding-left:16px}
+.pros b{color:var(--ink);font-weight:600}
+/* mock window */
+.win{background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r-card);overflow:hidden;box-shadow:0 1px 0 rgb(0 0 0 / 3%),0 8px 24px -16px rgb(0 0 0 / 25%)}
+.chrome{display:flex;align-items:center;gap:6px;background:var(--chrome);padding:7px 10px;border-bottom:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line-strong)}
+.wtab{margin-left:8px;display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 9px;border-radius:var(--r-press);background:var(--card);border:1px solid var(--line)}
+.body{padding:16px 18px}
+.split{display:grid;grid-template-columns:150px 1fr;min-height:100%}
+.side{border-right:1px solid var(--line);padding:14px 8px;display:flex;flex-direction:column;gap:2px;background:var(--paper)}
+.side a{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:5px 8px;border-radius:var(--r-row);color:var(--muted);text-decoration:none}
+.side a.on{background:var(--card);color:var(--ink);font-weight:600}
+.ph{font-size:18px;font-weight:600;margin:0 0 12px}
+.sec{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin:16px 0 6px}
+.sec:first-of-type{margin-top:0}
+.card{border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line);min-height:40px}
+.row:first-child{border-top:0}
+.row .l{flex:1;min-width:0;font-weight:600;font-size:13px}
+.row .l small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.meta{font-size:12px;color:var(--muted)}
+.glyph{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:var(--r-press);color:var(--muted)}
+.glyph:hover{background:var(--control)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;padding:4px 10px;border-radius:var(--r-press);border:1px solid var(--line-strong);background:var(--card);white-space:nowrap}
+.pill.lead{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.lead{color:#16221b}}
+.seg{display:inline-flex;background:var(--control);border-radius:var(--r-press);padding:2px;font-size:12px}
+.seg span{padding:3px 9px;border-radius:6px;color:var(--muted)}
+.seg span.on{background:var(--card);color:var(--ink);font-weight:600}
+.sw{width:30px;height:18px;border-radius:9px;background:var(--accent);position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.sw.off{background:var(--line-strong)}.sw.off::after{right:auto;left:2px}
+.state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.state i{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}
+.state.amber{color:var(--amber)}.state.amber i{background:var(--amber)}
+/* talk & board */
+.garden{display:grid;grid-template-columns:2fr 1fr;min-height:360px}
+.boardp{background:var(--paper);padding:14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.talk{padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.gh{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.gh b{font-size:14.5px}
+.bubble{padding:8px 10px;border-radius:10px;background:var(--paper-deep);max-width:95%}
+.bubble.me{align-self:flex-end;background:var(--accent-wash)}
+.who{font-size:11px;font-weight:600;color:var(--faint);margin-bottom:2px}
+.ask{border:1px solid var(--line-strong);border-radius:var(--r-card);background:var(--card)}
+.ask .top{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.ask .top .state{margin-left:auto}
+.diff{display:grid;grid-template-columns:1fr auto auto auto;gap:4px 10px;padding:10px 12px;font-size:12.5px;align-items:center}
+.was{color:var(--muted);text-decoration:line-through}
+.now{font-weight:600}
+.arrow{color:var(--faint)}
+.foot{display:flex;gap:8px;justify-content:flex-end;padding:8px 12px;border-top:1px solid var(--line)}
+.bcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 12px}
+.bcard .t{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.bcard .t .by{margin-left:auto;font-size:11px;font-weight:500;color:var(--board)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:5px 14px;font-size:12.5px}
+.kv span:nth-child(odd){color:var(--muted)}
+.kv span:nth-child(even){font-weight:600;text-align:right}
+.field{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:var(--r-press);padding:3px 8px;font-size:12.5px;background:var(--card)}
+.disclose{display:flex;align-items:center;gap:8px;padding:9px 12px;font-weight:600;font-size:13px}
+.canvas{position:relative;height:150px;background:var(--paper);border-radius:var(--r-row);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:14px 14px}
+.node{position:absolute;padding:5px 9px;border:1px solid var(--line-strong);border-radius:var(--r-press);background:var(--card);font-size:12px;font-weight:600;white-space:nowrap}
+.node small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.node.prop{border-color:var(--board);background:var(--board-wash)}
+.secretbox{display:flex;gap:8px;align-items:center;padding:10px 12px}
+.secretbox .in{flex:1;border:1px solid var(--line-strong);border-radius:var(--r-press);padding:5px 8px;font-size:12.5px;color:var(--faint);letter-spacing:.2em}
+.cut{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:10px}
+.cut div{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 12px;font-size:12.5px}
+.cut b{display:block;margin-bottom:2px}
+.cut s{color:var(--muted)}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+.both{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-wash);padding:3px 9px;border-radius:var(--r-press);margin-bottom:12px}
+ol.qs{padding-left:18px;max-width:80ch}ol.qs li{margin-bottom:8px}
+svg{flex:none}
+@media (max-width:640px){.garden{grid-template-columns:1fr}.boardp{border-right:0;border-bottom:1px solid var(--line)}.split{grid-template-columns:1fr}.side{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.pros{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 3 3 3m-6 0 2 2"/></symbol>
+    <symbol id="i-machine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-chevd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h13l-3-3m6 13H7l3 3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-sprout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21v-9m0 0C12 7 8 5 4 5c0 4 3 7 8 7zm0 0c0-4 3-7 8-7 0 4-3 7-8 7"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></symbol>
+  </defs>
+</svg>
+
+<main class="doc">
+  <div class="eyebrow">Design options · 4 Dec</div>
+  <h1>Settings, set by agents</h1>
+  <p class="lede">Today's Settings draws every setting a toolkit declares as a form row, sorted into seven tabs by where the value is stored. This page shows the alternatives for the four open questions, drawn in Tend's own tokens. Nothing here is built.</p>
+
+  <h2>What stays a person's job either way</h2>
+  <p class="q">Some things only a person can do: type a secret an agent must never see, hold the phone that pairs, pick a look, press Refresh to install. Every option below keeps this one page, with no tabs. Its sections are listed down the side, and Home's settings sit under the page heading.</p>
+
+  <div class="win" style="max-width:860px">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="wtab"><svg width="12" height="12"><use href="#i-gear"/></svg>Settings</span></div>
+    <div class="split">
+      <nav class="side">
+        <a class="on" href="#"><svg width="14" height="14"><use href="#i-key"/></svg>Sign-ins</a>
+        <a href="#"><svg width="14" height="14"><use href="#i-machine"/></svg>Machines</a>
+        <a href="#"><svg width="14" height="14"><use href="#i-phone"/></svg>Phone</a>
+        <a href="#"><svg width="14" height="14"><use href="#i-eye"/></svg>Look and keys</a>
+        <a href="#"><svg width="14" height="14"><use href="#i-down"/></svg>Updates</a>
+      </nav>
+      <div class="body">
+        <div class="ph">Settings</div>
+        <div class="sec">Sign-ins</div>
+        <div class="card">
+          <div class="row"><span class="l">Claude Code<small>brian@… · Max plan</small></span><span class="state"><i></i>signed in</span><span class="glyph" title="More"><svg width="16" height="16"><use href="#i-dots"/></svg></span></div>
+          <div class="row"><span class="l">Pi<small>LiteLLM · Opus 5.5</small></span><span class="state"><i></i>signed in</span><span class="glyph"><svg width="16" height="16"><use href="#i-dots"/></svg></span></div>
+          <div class="row"><span class="l">Codex<small>Not signed in</small></span><span class="pill"><svg width="13" height="13"><use href="#i-key"/></svg>Sign in</span></div>
+        </div>
+        <div class="sec">Machines</div>
+        <div class="card">
+          <div class="row"><span class="l">This Mac<small>Home lives here</small></span><span class="state"><i></i>up to date</span></div>
+          <div class="row"><span class="l">devbox<small>Linked over ssh</small></span><span class="state amber"><i></i>needs a Google sign-in</span><span class="glyph"><svg width="16" height="16"><use href="#i-dots"/></svg></span></div>
+        </div>
+        <div class="sec">Look and keys</div>
+        <div class="card">
+          <div class="row"><span class="l">Appearance</span><span class="seg"><span>Light</span><span>Dark</span><span class="on">System</span></span></div>
+          <div class="row"><span class="l">Home's Tendy over your other windows</span><span class="field">⌥ Space</span><span class="sw"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Each of the four questions below changes only what gets added to this page and what moves to the garden or the talk.</p>
+
+  <!-- Q1 -->
+  <h2>1 · The settings toolkits declare</h2>
+  <p class="q">Safety, Automations, the database seed config, the PR nudge timing, which toolkits each role has, the board a role starts from. These make up most of today's page, and three of them are boxes of JSON.</p>
+  <div class="grid g3">
+    <section class="option">
+      <header><h3>A · Off the page</h3><span class="tag lean">my lean</span></header>
+      <p class="meta">Nothing fixed. You say what you want and the Tendy proposes the change on the ask card. To see what is set, ask, and it draws the values that differ from the default on the board.</p>
+      <div class="win">
+        <div class="gh"><svg width="14" height="14"><use href="#i-sprout"/></svg><b>Theo PRs</b></div>
+        <div class="garden" style="grid-template-columns:1fr;min-height:0">
+          <div class="talk">
+            <div class="bubble me">wait 2 hours before asking the review bot, and let it merge freely</div>
+            <div class="ask">
+              <div class="top"><b>Change 2 settings?</b><span class="state amber"><i></i>asks you</span></div>
+              <div class="diff">
+                <span>Before asking the review bot</span><span class="was">30 min</span><span class="arrow">→</span><span class="now">2 hours</span>
+                <span>How to merge</span><span class="was">Hold every merge</span><span class="arrow">→</span><span class="now">Merge freely</span>
+              </div>
+              <div class="foot"><span class="pill"><svg width="13" height="13"><use href="#i-x"/></svg>Drop</span><span class="pill lead"><svg width="13" height="13"><use href="#i-check"/></svg>Change</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pros"><div><b>Gains</b><ul><li>The form renderer, every picker and the JSON field are deleted</li><li>A setup-specific toolkit (Linear, step-back) never gets a row</li></ul></div><div><b>Costs</b><ul><li>You can't browse what exists. You find out by asking</li><li>Every change goes through a Tendy</li></ul></div></div>
+    </section>
+
+    <section class="option">
+      <header><h3>B · Collapsed "Advanced"</h3></header>
+      <p class="meta">The generic rows stay, folded under one disclosure per garden. Values show as read-only words, so the JSON boxes are gone. Pressing the pen opens the talk with that setting already quoted.</p>
+      <div class="win">
+        <div class="body">
+          <div class="sec">Theo PRs</div>
+          <div class="card">
+            <div class="disclose"><svg width="14" height="14"><use href="#i-chevd"/></svg>Advanced<span class="meta" style="margin-left:auto;font-weight:400">12 settings · 3 differ</span></div>
+            <div class="row"><span class="l">Safety<small>Reviews each call</small></span><span class="glyph"><svg width="15" height="15"><use href="#i-pen"/></svg></span></div>
+            <div class="row"><span class="l">Database seed<small>.env.local · 4 lines · <code>bun run db:seed</code></small></span><span class="glyph"><svg width="15" height="15"><use href="#i-pen"/></svg></span></div>
+            <div class="row"><span class="l">Before asking the review bot<small>30 min</small></span><span class="glyph"><svg width="15" height="15"><use href="#i-pen"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="pros"><div><b>Gains</b><ul><li>Everything can still be browsed</li><li>Less code removed, so it can ship sooner</li></ul></div><div><b>Costs</b><ul><li>Toolkit rows still decide what the page shows</li><li>Each JSON value needs its own "in words" reading</li></ul></div></div>
+    </section>
+
+    <section class="option">
+      <header><h3>C · Drawn by the agent, editable</h3></header>
+      <p class="meta">No fixed rows. Ask about a topic and the Tendy draws an OpenUI card with only those settings, as real controls. Pressing Save still goes through the ask card.</p>
+      <div class="win">
+        <div class="gh"><svg width="14" height="14"><use href="#i-sprout"/></svg><b>Theo PRs</b></div>
+        <div class="boardp" style="border-right:0">
+          <div class="bubble me" style="align-self:flex-end;font-size:12.5px">show me the merge settings</div>
+          <div class="bcard">
+            <div class="t">Merging<span class="by">drawn by Gardener</span></div>
+            <div class="kv" style="grid-template-columns:1fr auto;align-items:center">
+              <span>How to merge</span><span><span class="seg"><span>Hold</span><span class="on">Freely</span></span></span>
+              <span>Before asking the review bot</span><span><span class="field">2 h</span></span>
+              <span>Hold releases</span><span style="display:flex;justify-content:flex-end"><span class="sw off"></span></span>
+            </div>
+            <div class="foot" style="padding:8px 0 0;border:0"><span class="pill lead"><svg width="13" height="13"><use href="#i-check"/></svg>Save</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="pros"><div><b>Gains</b><ul><li>Real controls, shown only when you ask</li><li>Uses the render layer as planned</li></ul></div><div><b>Costs</b><ul><li>The kit still needs every picker (a role, a machine, a length of time)</li><li>Each card is different, so there's no muscle memory</li></ul></div></div>
+    </section>
+  </div>
+
+  <!-- Q2 -->
+  <h2>2 · A garden's own settings</h2>
+  <div class="both"><svg width="13" height="13"><use href="#i-check"/></svg>You picked both</div>
+  <p class="q">This replaces the 30-item garden dropdown. A garden's settings open from the garden itself. The gear in its header opens a fixed description scoped to that garden, and asking its Tendy draws the same reading on the board.</p>
+  <div class="grid g2">
+    <section class="option">
+      <header><h3>From the garden's header</h3></header>
+      <div class="win">
+        <div class="gh"><svg width="14" height="14"><use href="#i-sprout"/></svg><b>Theo PRs</b><span style="margin-left:auto" class="glyph" title="This garden's settings"><svg width="16" height="16"><use href="#i-gear"/></svg></span><span class="glyph"><svg width="16" height="16"><use href="#i-dots"/></svg></span></div>
+        <div class="body">
+          <div class="ph" style="font-size:15px">Theo PRs settings</div>
+          <div class="card">
+            <div class="row"><span class="l">Repository<small>theo-monorepo · each Tendy in its own worktree</small></span></div>
+            <div class="row"><span class="l">Roles here<small>Gardener, Builder, Reviewer, Fixer</small></span></div>
+            <div class="row"><span class="l">Differs from Home<small>Safety lets every call through · merge freely</small></span></div>
+          </div>
+          <p class="note">What this shows depends on question 1: under A it's a reading only, under B the folded rows, under C what the Tendy last drew.</p>
+        </div>
+      </div>
+    </section>
+    <section class="option">
+      <header><h3>From its Tendy, on the board</h3></header>
+      <div class="win">
+        <div class="gh"><svg width="14" height="14"><use href="#i-sprout"/></svg><b>Theo PRs</b></div>
+        <div class="garden" style="min-height:250px">
+          <div class="boardp">
+            <div class="bcard">
+              <div class="t">What's set here<span class="by">drawn by Gardener</span></div>
+              <div class="kv">
+                <span>Safety</span><span>Lets every call through</span>
+                <span>How to merge</span><span>Merge freely</span>
+                <span>Before asking the review bot</span><span>2 hours</span>
+              </div>
+              <p class="note" style="margin:8px 0 0">The other 9 are as Home has them.</p>
+            </div>
+          </div>
+          <div class="talk"><div class="bubble me">what have we changed here?</div><div><div class="who">Gardener</div><div class="bubble">Three things differ from Home. They're on the board.</div></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Q3 -->
+  <h2>3 · Secrets</h2>
+  <div class="both"><svg width="13" height="13"><use href="#i-check"/></svg>You picked both</div>
+  <p class="q">A secret is the one thing an agent can't type for you. When a toolkit needs one that's missing, you're asked for it in the talk, and the answer goes to the daemon without passing through the Tendy. Settings lists the secrets already entered so you can replace or remove them.</p>
+  <div class="grid g2">
+    <section class="option">
+      <header><h3>Asked when needed</h3></header>
+      <div class="win"><div class="talk">
+        <div><div class="who">Builder</div><div class="bubble">I need Linear to read the ticket for this branch.</div></div>
+        <div class="ask">
+          <div class="top"><svg width="14" height="14"><use href="#i-key"/></svg><b>Linear API key</b><span class="state amber"><i></i>asks you</span></div>
+          <div class="secretbox"><span class="in">••••••••••••</span><span class="pill lead"><svg width="13" height="13"><use href="#i-check"/></svg>Keep</span></div>
+          <p class="note" style="padding:0 12px 10px;margin:0">Kept on this Mac only. The Builder hears that it's there, never what it is.</p>
+        </div>
+      </div></div>
+    </section>
+    <section class="option">
+      <header><h3>Listed in Settings</h3></header>
+      <div class="win"><div class="body">
+        <div class="sec">Secrets</div>
+        <div class="card">
+          <div class="row"><span class="l">GitHub token<small>Kept on this Mac · used by pr, push</small></span><span class="glyph" title="Replace"><svg width="15" height="15"><use href="#i-swap"/></svg></span><span class="glyph" title="Remove"><svg width="15" height="15"><use href="#i-trash"/></svg></span></div>
+          <div class="row"><span class="l">Linear API key<small>Kept on this Mac · used by tickets</small></span><span class="glyph"><svg width="15" height="15"><use href="#i-swap"/></svg></span><span class="glyph"><svg width="15" height="15"><use href="#i-trash"/></svg></span></div>
+          <div class="row"><span class="l">Calendar token<small>Kept on devbox</small></span><span class="glyph"><svg width="15" height="15"><use href="#i-swap"/></svg></span><span class="glyph"><svg width="15" height="15"><use href="#i-trash"/></svg></span></div>
+        </div>
+        <p class="note">Only secrets that are already entered appear here. Nothing sits empty waiting for you.</p>
+      </div></div>
+    </section>
+  </div>
+
+  <!-- Q4 -->
+  <h2>4 · Fallback maps</h2>
+  <div class="both"><svg width="13" height="13"><use href="#i-check"/></svg>You picked both</div>
+  <p class="q">The canvas stays: you edit the maps by hand. A Tendy can also change a map through <code>settings.change</code>. Its proposal shows up on the same canvas in the board's tone, and the ask card next to it holds the yes or no.</p>
+  <div class="win" style="max-width:860px">
+    <div class="body">
+      <div class="sec">Builder's models</div>
+      <div class="canvas">
+        <div class="node" style="left:16px;top:20px">Opus 5.5<small>Claude Code · Max</small></div>
+        <div class="node" style="left:200px;top:20px">Sonnet 5.5<small>out of usage</small></div>
+        <div class="node prop" style="left:384px;top:20px">DeepSeek V4.1 flash<small>Gardener proposes · 429s</small></div>
+        <div class="node" style="left:200px;top:92px">Opus 5.5<small>Pi · LiteLLM · refused request</small></div>
+        <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" viewBox="0 0 820 150" preserveAspectRatio="none"><path d="M140 36H196M324 36H380M140 44C170 44 170 108 196 108" stroke="var(--line-strong)" stroke-width="1.5" fill="none"/></svg>
+      </div>
+      <div class="ask" style="margin-top:10px;max-width:420px">
+        <div class="top"><b>Add a rung after Sonnet 5.5?</b><span class="state amber"><i></i>asks you</span></div>
+        <div class="foot" style="border:0"><span class="pill"><svg width="13" height="13"><use href="#i-x"/></svg>Drop</span><span class="pill lead"><svg width="13" height="13"><use href="#i-check"/></svg>Change</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>What is removed</h2>
+  <p class="q">This is the same for every option. Option A on question 1 also removes the last column.</p>
+  <div class="cut">
+    <div><b>Seven tabs</b><s>Appearance · Keyboard · Programs and accounts · Machines · Phone · Updates · Home and gardens</s>, replaced by one page with sections down the side</div>
+    <div><b>The garden dropdown</b>A garden's settings open from that garden (question 2)</div>
+    <div><b>"Set here · Use the default" on every row</b>Replaced by one reading: what differs from Home</div>
+    <div><b>The JSON control</b><code>control: json</code> on the database seed config, the model ladders, linked machines and the safety review. Agents write the shape and people read it in words</div>
+    <div><b>Empty secret rows</b>A missing secret is asked for when needed (question 3)</div>
+    <div><b>Under A: the generic form</b><code>DeclaredSettings</code>, <code>kind-fields</code>, <code>item-entry</code>, <code>list-items</code>, about 900 lines, plus their tests</div>
+  </div>
+
+  <h2>Open for you</h2>
+  <ol class="qs">
+    <li><b>Question 1: A, B or C?</b> A removes the most and fits "settings are set by an agent". B ships fastest. C is the render-layer route with live controls.</li>
+    <li><b>Is the "what differs from Home" reading the right default?</b> All three options lean on it in place of today's per-row "Set here".</li>
+    <li><b>Phone and Updates:</b> keep them as their own sections, or fold them into Machines? The phone is a machine you pair, and updates are per machine.</li>
+  </ol>
+</main>
+</body>
+</html>

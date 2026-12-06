@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings Flow Prototype</title>
+<style>
+:root{
+  --paper:#e9eee3;--paper-deep:#dfe6d6;--card:#fbfcf8;--ink:#16221b;--muted:#4a5950;--faint:#58665d;
+  --line:#d2dbc9;--line-strong:#b4c2a9;--accent:#35591d;--accent-ink:#fff;--accent-wash:#e0ebd3;--amber:#8f641e;--amber-wash:#f7f0e4;
+  --green:#3d7653;--control:#dfe6d6;--chrome:#dfe6d6;--board:#7a5c92;--board-wash:rgb(122 92 146 / 9%);
+  --term:#16221b;--term-ink:#e1e9db;--term-muted:#a5b6a8;--term-key:#a9d480;--term-str:#e6c27a;
+  --r-chip:5px;--r-row:6px;--r-press:8px;--r-card:12px;--r-pane:14px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141c17;--paper-deep:#18211b;--card:#1d2721;--ink:#e1e9db;--muted:#a5b6a8;--faint:#93a496;--line:#2c3a31;--line-strong:#3d4e42;
+  --accent:#a9d480;--accent-ink:#16221b;--accent-wash:#26351f;--amber:#d9a85a;--amber-wash:#2e2618;--green:#8cc39f;
+  --control:#26312a;--chrome:#18211b;--board:#c3a6da;--board-wash:rgb(195 166 218 / 10%);--term:#0e1511;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:13.5px/1.5 "Geist",ui-sans-serif,system-ui,-apple-system,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+.top{max-width:1320px;margin:0 auto;padding:28px 16px 12px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+h1{font-size:28px;line-height:1.1;letter-spacing:-.018em;font-weight:560;margin:2px 0 6px}
+.lede{color:var(--muted);max-width:86ch;margin:0}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 0}
+.step{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:var(--r-press);border:1px solid var(--line);background:var(--card);font-size:12.5px;color:var(--muted)}
+.step b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--control);font-size:11px;color:var(--muted)}
+.step.on{border-color:var(--accent);color:var(--ink);font-weight:600}
+.step.on b{background:var(--accent);color:var(--accent-ink)}
+.step.done b{background:var(--accent-wash);color:var(--accent)}
+.stage{max-width:1320px;margin:0 auto;padding:12px 16px 64px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px}
+.caption{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 14px}
+.caption p{margin:0;flex:1;min-width:260px}
+.caption .nav{display:flex;gap:8px}
+.marks{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+/* window */
+.win{background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r-card);overflow:hidden;min-height:600px;display:flex;flex-direction:column}
+.chrome{display:flex;align-items:center;gap:6px;background:var(--chrome);padding:7px 10px;border-bottom:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line-strong)}
+.wtab{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 9px;border-radius:var(--r-press);color:var(--muted);border:1px solid transparent;background:none}
+.wtab.on{background:var(--card);border-color:var(--line);color:var(--ink)}
+.wtab:first-of-type{margin-left:8px}
+.split{display:grid;grid-template-columns:160px 1fr;flex:1}
+.side{border-right:1px solid var(--line);padding:14px 8px;display:flex;flex-direction:column;gap:2px;background:var(--paper)}
+.side a{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:5px 8px;border-radius:var(--r-row);color:var(--muted);text-decoration:none}
+.side a:hover{background:var(--card)}
+.side .gap{height:10px}
+.pagebody{padding:16px 20px;overflow:auto;max-height:720px}
+.ph{font-size:18px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--muted);font-size:12px;margin:0 0 12px}
+.garden{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);flex:1}
+.gh{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.gh b{font-size:14.5px}
+.boardp{background:var(--paper);padding:14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:680px}
+.boardp .empty{color:var(--faint);font-size:12.5px;margin:auto;text-align:center}
+.talk{padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;overflow:auto;max-height:680px}
+.bubble{padding:8px 10px;border-radius:10px;background:var(--paper-deep);max-width:95%}
+.bubble.me{align-self:flex-end;background:var(--accent-wash)}
+.who{font-size:11px;font-weight:600;color:var(--faint);margin-bottom:2px}
+/* components (shared by page and board) */
+.part{position:relative}
+body.marked .part{outline:1.5px solid var(--board);outline-offset:3px;border-radius:var(--r-card)}
+body.marked .part::before{content:attr(data-part);position:absolute;top:-10px;left:10px;font:600 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--board);color:#fff;padding:3px 6px;border-radius:var(--r-chip);z-index:2}
+.sec{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.sec .note{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+.section{margin-bottom:18px}
+.card{border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line);min-height:42px;flex-wrap:wrap}
+.card>.row:first-child,.card>.part:first-child>.row{border-top:0}
+.row .l{flex:1;min-width:150px;font-weight:600;font-size:13px}
+.row .l small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.row.proposed{background:var(--amber-wash)}
+.was{color:var(--muted);text-decoration:line-through;font-size:12px}
+.from{font-size:11px;font-weight:500;color:var(--muted);background:var(--control);padding:1px 6px;border-radius:var(--r-chip)}
+.from.here{color:var(--accent);background:var(--accent-wash)}
+.state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.state i{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}
+.state.amber{color:var(--amber)}.state.amber i{background:var(--amber)}
+.glyph{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:var(--r-press);color:var(--muted);border:0;background:none}
+.glyph:hover{background:var(--control)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;padding:4px 10px;border-radius:var(--r-press);border:1px solid var(--line-strong);background:var(--card);white-space:nowrap}
+.pill.lead{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.seg{display:inline-flex;background:var(--control);border-radius:var(--r-press);padding:2px;font-size:12px}
+.seg button{padding:3px 9px;border-radius:6px;color:var(--muted);border:0;background:none}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600}
+.dur{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.dur input{width:46px;border:1px solid var(--line-strong);border-radius:var(--r-press);padding:3px 6px;font:inherit;color:var(--ink);background:var(--card);text-align:right}
+.sw{width:32px;height:19px;border-radius:10px;background:var(--line-strong);position:relative;border:0;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--accent)}.sw.on::after{left:15px}
+.secretbox{display:flex;gap:8px;align-items:center;flex:1;min-width:220px;justify-content:flex-end}
+.secretbox input{flex:1;max-width:240px;border:1px solid var(--line-strong);border-radius:var(--r-press);padding:5px 8px;font:inherit;background:var(--card);color:var(--ink)}
+.bcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card)}
+.bcard .t{display:flex;align-items:center;gap:8px;font-weight:600;padding:9px 12px;border-bottom:1px solid var(--line)}
+.bcard .t .by{margin-left:auto;font-size:11px;font-weight:500;color:var(--board)}
+.foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}
+.foot .meta{margin-right:auto}
+.meta{font-size:12px;color:var(--muted)}
+.edited{font-size:11px;font-weight:600;color:var(--accent)}
+/* right panel */
+.panel{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
+.pcard h4{margin:0;padding:8px 12px;font-size:12px;font-weight:600;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.pcard h4 span{font-weight:400;color:var(--muted)}
+pre{margin:0;padding:10px 12px;background:var(--term);color:var(--term-ink);font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:330px;overflow:auto}
+pre .k{color:var(--term-key)}pre .s{color:var(--term-str)}pre .c{color:var(--term-muted)}
+.rules{padding:10px 12px;font-size:12.5px}
+.rules li{margin-bottom:5px}
+.rules ul{margin:0;padding-left:16px}
+svg{flex:none}
+@media (max-width:980px){.stage{grid-template-columns:1fr}}
+@media (max-width:640px){.garden{grid-template-columns:1fr}.boardp{border-right:0;border-bottom:1px solid var(--line)}.split{grid-template-columns:1fr}.side{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 3 3 3m-6 0 2 2"/></symbol>
+<symbol id="i-machine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></symbol>
+<symbol id="i-sprout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21v-9m0 0C12 7 8 5 4 5c0 4 3 7 8 7zm0 0c0-4 3-7 8-7 0 4-3 7-8 7"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L20 7"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h13l-3-3m6 13H7l3 3"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></symbol>
+<symbol id="i-restart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></symbol>
+</defs></svg>
+
+<header class="top">
+  <div class="eyebrow">Prototype · option C · 5 Dec</div>
+  <h1>One set of settings parts, drawn by the page or by a Tendy</h1>
+  <p class="lede">The Settings page is a description built from settings parts. A Tendy draws the same parts on a board: the whole page, one section, or any set of settings. Secrets are typed by you and kept by the daemon; the Tendy holds only a handle. Every change a Tendy proposes lands on a review drawn from the same rows, and nothing is written until you press Save.</p>
+  <div class="steps" id="steps"></div>
+</header>
+
+<div class="stage">
+  <div class="caption">
+    <p id="caption"></p>
+    <label class="marks"><span class="sw" id="markSw" role="switch" aria-checked="false" tabindex="0"></span>Outline the shared parts</label>
+    <div class="nav">
+      <button class="pill" id="back"><svg width="13" height="13"><use href="#i-left"/></svg>Back</button>
+      <button class="pill lead" id="next"><span id="nextWord">Next</span><svg width="13" height="13"><use href="#i-right"/></svg></button>
+    </div>
+  </div>
+  <div class="win" id="win"></div>
+  <aside class="panel">
+    <div class="pcard"><h4>What the Tendy sees <span>tool calls and answers</span></h4><pre id="agent"></pre></div>
+    <div class="pcard"><h4>The description drawn <span>OpenUI Lang</span></h4><pre id="desc"></pre></div>
+    <div class="pcard"><h4>Rules this step shows</h4><div class="rules" id="rules"></div></div>
+  </aside>
+</div>
+
+<script>
+const ic = (n, s = 14) => `<svg width="${s}" height="${s}"><use href="#i-${n}"/></svg>`
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+
+const DECL = {
+  "pr.merge": { label: "How to merge", kind: "select", options: [["hold", "Hold every merge"], ["free", "Merge freely"]] },
+  "pr.botWait": { label: "Before asking the review bot", kind: "duration" },
+  "safety.gate": { label: "Safety", kind: "select", options: [["reviewing", "Reviews each call"], ["open", "Lets every call through"]] },
+  "tickets.on": { label: "Tickets from Linear", kind: "toggle" },
+}
+const HOME_START = { "pr.merge": "hold", "pr.botWait": 30, "safety.gate": "reviewing", "tickets.on": false }
+
+let HOME = { ...HOME_START }
+const fresh = () => (HOME = { ...HOME_START }, {
+  theo: { "safety.gate": "open" },
+  secrets: { "github.token": { label: "GitHub token", where: "this Mac", entered: true }, "tickets.linearKey": { label: "Linear API key", where: "this Mac", entered: false } },
+  typed: "",
+  pending: null,
+  proposal: { "tickets.on": true, "pr.botWait": 120, "pr.merge": "free" },
+  edited: {},
+  saved: false,
+  step: 0,
+})
+let S = fresh()
+let vault = null
+
+const valueIn = (garden, id) => (garden === "home" ? HOME[id] : S.theo[id] ?? HOME[id])
+const words = (id, v) => {
+  const d = DECL[id]
+  if (d.kind === "select") return d.options.find((o) => o[0] === v)?.[1] ?? v
+  if (d.kind === "toggle") return v ? "On" : "Off"
+  const h = Math.floor(v / 60), m = v % 60
+  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ") || "0 min"
+}
+
+function control(id, v, act) {
+  const d = DECL[id]
+  if (d.kind === "select") return `<span class="seg">${d.options.map(([o, w]) => `<button data-act="${act}" data-id="${id}" data-v="${o}" class="${o === v ? "on" : ""}">${w}</button>`).join("")}</span>`
+  if (d.kind === "toggle") return `<button class="sw ${v ? "on" : ""}" role="switch" aria-checked="${!!v}" aria-label="${d.label}" data-act="${act}" data-id="${id}" data-v="${!v}"></button>`
+  const h = Math.floor(v / 60), m = v % 60
+  return `<span class="dur"><input type="number" min="0" value="${h}" aria-label="Hours" data-act="${act}" data-id="${id}" data-part="h">h<input type="number" min="0" max="59" value="${m}" aria-label="Minutes" data-act="${act}" data-id="${id}" data-part="m">min</span>`
+}
+
+const part = (name, html) => `<div class="part" data-part="${name}">${html}</div>`
+
+function SettingRow(garden, id, mode) {
+  const d = DECL[id]
+  if (mode === "proposed") {
+    const was = valueIn(garden, id)
+    const now = S.edited[id] ?? S.proposal[id]
+    const tag = S.edited[id] !== undefined ? `<span class="edited">changed by you</span>` : ""
+    return part("SettingRow", `<div class="row proposed"><span class="l">${d.label}<small><span class="was">${words(id, was)}</span> ${tag}</small></span>${control(id, now, "edit")}</div>`)
+  }
+  const v = valueIn(garden, id)
+  const differs = garden !== "home" && S.theo[id] !== undefined
+  const from = garden === "home" ? "" : differs ? `<span class="from here">set here</span>` : `<span class="from">as Home</span>`
+  return part("SettingRow", `<div class="row"><span class="l">${d.label}</span>${from}${control(id, v, `set:${garden}`)}</div>`)
+}
+
+function SecretEntry(id, mode) {
+  const s = S.secrets[id]
+  if (mode === "ask") {
+    if (S.pending) return part("SecretEntry", `<div class="row"><span class="l">${s.label}<small>Typed by you · held until you Save</small></span><span class="state"><i></i>typed</span></div>`)
+    return part("SecretEntry", `<div class="row"><span class="l">${ic("key", 13)} ${s.label}<small>Goes to the daemon on ${s.where}. The Tendy hears only that it was typed.</small></span><span class="secretbox"><input type="password" id="secretIn" placeholder="lin_api_…" value="${esc(S.typed)}" autocomplete="off"><button class="pill lead" data-act="keep" ${S.typed ? "" : "disabled"}>${ic("check", 13)}Keep</button></span></div>`)
+  }
+  if (mode === "review") return part("SecretEntry", `<div class="row proposed"><span class="l">${s.label}<small>Typed by you just now · kept on ${s.where} when you Save</small></span><span class="meta">••••••••</span></div>`)
+  if (!s.entered) return ""
+  return part("SecretEntry", `<div class="row"><span class="l">${s.label}<small>Kept on ${s.where}</small></span><button class="glyph" title="Replace">${ic("swap", 15)}</button></div>`)
+}
+
+const Section = (title, note, inner) => part("SettingsSection", `<div class="section"><div class="sec">${title}${note ? `<span class="note">${note}</span>` : ""}</div><div class="card">${inner}</div></div>`)
+
+function GardenSettings(garden, name, ids, mode) {
+  const list = ids ?? (mode === "differs" ? Object.keys(DECL).filter((id) => S.theo[id] !== undefined) : Object.keys(DECL))
+  const rest = Object.keys(DECL).length - list.length
+  const note = garden === "home" ? "every garden starts from these" : mode === "differs" ? (rest ? `${rest} more as Home` : "all set here") : ""
+  return Section(name, note, list.map((id) => SettingRow(garden, id, "set")).join(""))
+}
+
+function ChangeReview() {
+  const ids = Object.keys(S.proposal)
+  const rows = (S.pending ? [SecretEntry("tickets.linearKey", "review")] : []).concat(ids.map((id) => SettingRow("theo", id, "proposed")))
+  const n = rows.length
+  const body = S.saved
+    ? `<div class="row"><span class="l">Saved<small>${n} changes written to Theo PRs</small></span><span class="state"><i></i>saved</span></div>`
+    : rows.join("") + `<div class="foot"><span class="meta">Nothing is written until you Save. Change any row first if you like.</span><button class="pill" data-act="drop">${ic("x", 13)}Drop</button><button class="pill lead" data-act="save">${ic("check", 13)}Save</button></div>`
+  return part("ChangeReview", `<div class="bcard"><div class="t">Change ${n} settings in Theo PRs<span class="by">proposed by Gardener</span></div>${body}</div>`)
+}
+
+function SettingsPage(gardensHtml) {
+  const signins = `<div class="row"><span class="l">Claude Code<small>Max plan</small></span><span class="state"><i></i>signed in</span><button class="glyph">${ic("dots", 16)}</button></div><div class="row"><span class="l">Pi<small>LiteLLM · Opus 5.5</small></span><span class="state"><i></i>signed in</span><button class="glyph">${ic("dots", 16)}</button></div>`
+  const secrets = Object.keys(S.secrets).map((id) => SecretEntry(id, "listed")).join("")
+  const machines = `<div class="row"><span class="l">This Mac<small>Home lives here · Tendies run here</small></span><span class="state"><i></i>up to date</span></div><div class="row"><span class="l">devbox<small>Linked over ssh · Tendies run here</small></span><span class="state"><i></i>up to date</span><button class="glyph">${ic("dots", 16)}</button></div>`
+  const phone = `<div class="row"><span class="l">Your phone<small>Watches and answers your machines. No Tendy runs on it.</small></span><span class="state"><i></i>paired</span><button class="glyph">${ic("dots", 16)}</button></div>`
+  const look = `<div class="row"><span class="l">Appearance</span><span class="seg"><button>Light</button><button>Dark</button><button class="on">System</button></span></div>`
+  const updates = `<div class="row"><span class="l">Tend 0.1.31<small>On every machine</small></span><span class="state"><i></i>up to date</span></div>`
+  return part("SettingsPage", `<div class="ph">Settings</div><p class="sub">Tendies change these for you. Anything here you can also change by hand.</p>
+    ${Section("Sign-ins", "", signins)}${Section("Secrets", "only ones already kept", secrets)}${gardensHtml}${Section("Machines", "", machines)}${Section("Phone", "", phone)}${Section("Look and keys", "", look)}${Section("Updates", "", updates)}`)
+}
+
+const pageWindow = (gardensHtml) => `
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="wtab">${ic("sprout", 12)}Theo PRs</span><span class="wtab on">${ic("gear", 12)}Settings</span></div>
+  <div class="split"><nav class="side">
+    <a href="#">${ic("person")}Sign-ins</a><a href="#">${ic("key")}Secrets</a><a href="#">${ic("sprout")}Gardens</a><a href="#">${ic("machine")}Machines</a><a href="#">${ic("phone")}Phone</a><a href="#">${ic("eye")}Look and keys</a><a href="#">${ic("down")}Updates</a>
+  </nav><div class="pagebody">${SettingsPage(gardensHtml)}</div></div>`
+
+const gardenWindow = (board, talk) => `
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="wtab on">${ic("sprout", 12)}Theo PRs</span><span class="wtab">${ic("gear", 12)}Settings</span></div>
+  <div class="gh">${ic("sprout")}<b>Theo PRs</b><span style="margin-left:auto"></span><button class="glyph" title="This garden's settings">${ic("gear", 16)}</button></div>
+  <div class="garden"><div class="boardp">${board || `<div class="empty">The board is empty</div>`}</div><div class="talk">${talk}</div></div>`
+
+const me = (t) => `<div class="bubble me">${t}</div>`
+const them = (t) => `<div><div class="who">Gardener</div><div class="bubble">${t}</div></div>`
+const ASK = me("hook Theo PRs up to Linear, wait 2 hours before asking the review bot, and let it merge freely")
+
+const hl = (t) => esc(t).replace(/(\/\/[^\n]*)/g, '<span class="c">$1</span>').replace(/(&quot;[^&]*&quot;)/g, '<span class="s">$1</span>').replace(/^(→|←)/gm, '<span class="k">$1</span>')
+
+const gardensBlock = () => GardenSettings("home", "Home", null, "all") + GardenSettings("theo", "Theo PRs", null, "differs")
+
+const STEPS = [
+  {
+    name: "The Settings page",
+    caption: "One centralized page, no tabs. Every section is a settings part. A garden shows only what differs from Home; the rest reads \"as Home\". Change a value by hand here and it is written at once: it is your own press.",
+    view: () => pageWindow(gardensBlock()),
+    agent: () => `// nothing yet: this page is a fixed description Tend ships,\n// built from the same parts a Tendy can draw`,
+    desc: () => `root = SettingsPage([signins, secrets, home, theo, machines, phone, look, updates])\nsignins = SignIns()\nsecrets = Secrets("kept")\nhome = GardenSettings("home", "all")\ntheo = GardenSettings("theo-prs", "differs")\nmachines = Machines()\nphone = Phone()\nlook = Look()\nupdates = Updates()`,
+    rules: ["The page is a description, like any board region.", "A garden lists what differs from Home.", "The phone has its own section: it controls machines, no Tendy runs on it.", "Your own press writes at once."],
+  },
+  {
+    name: "Ask in a garden",
+    caption: "You ask the Gardener in words. It reads the settings it needs. A secret reads back only as kept or missing, never as a value.",
+    view: () => gardenWindow("", ASK + them("Reading the settings first.")),
+    agent: () => `→ settings.read { garden: "theo-prs",\n    ids: ["tickets.on", "pr.botWait", "pr.merge", "tickets.linearKey"] }\n← tickets.on         Off   (as Home)\n← pr.botWait         30 min (as Home)\n← pr.merge           Hold every merge (as Home)\n← tickets.linearKey  missing   // a secret: kept or missing, nothing more`,
+    desc: () => `// nothing drawn yet`,
+    rules: ["A Tendy reads settings by id; a secret is only \"kept\" or \"missing\"."],
+  },
+  {
+    name: "Secrets first",
+    caption: "The Gardener asks for the missing secret up front by drawing a SecretEntry on the board. Type anything and press Keep. Watch the left panel: the Tendy gets a handle, not the text.",
+    view: () => gardenWindow(part("SecretAsk", `<div class="bcard"><div class="t">Theo PRs needs one secret<span class="by">drawn by Gardener</span></div>${SecretEntry("tickets.linearKey", "ask")}</div>`), ASK + them("Tickets need a Linear API key. Type it on the board; I never see it.") + (S.pending ? them("Got it. Putting the changes together for you to check.") : "")),
+    agent: () => `→ secrets.ask { garden: "theo-prs", ids: ["tickets.linearKey"] }\n   // draws the SecretEntry and waits for your Keep\n` + (S.pending ? `← tickets.linearKey  typed, handle "${S.pending}"\n   // held by the daemon, not written yet` : `   … waiting for you`),
+    desc: () => `root = Stack("stack", [ask])\nask = SecretAsk("theo-prs", [key])\nkey = SecretEntry("tickets.linearKey")`,
+    rules: ["The typed text goes from the part to the daemon, never through the Tendy.", "The Tendy holds a handle it can pass, not read.", "Nothing is written on Keep: the secret waits for Save with the rest."],
+    gate: () => (S.pending ? null : "Keep the key to go on"),
+  },
+  {
+    name: "Check before saving",
+    caption: "The Gardener proposes the whole set with settings.change. The daemon draws a ChangeReview from the same SettingRow parts, each with its live control. Change a row if you like (try 2 h → 1 h 30), then Save.",
+    view: () => gardenWindow(ChangeReview(), ASK + them("Here is everything I would change, with the key you typed. Save when it looks right.") + (S.saved ? them("Saved." + (Object.keys(S.edited).length ? " I see you changed " + Object.keys(S.edited).map((id) => DECL[id].label.toLowerCase() + " to " + words(id, S.edited[id])).join(" and ") + "." : "")) : "")),
+    agent: () => `→ settings.change { garden: "theo-prs", changes: [\n    { id: "tickets.linearKey", secret: "${S.pending}" },\n    { id: "tickets.on", value: true },\n    { id: "pr.botWait", value: 120 },\n    { id: "pr.merge", value: "free" } ] }\n` + (S.saved ? `← saved by the person\n` + (Object.keys(S.edited).length ? Object.keys(S.edited).map((id) => `← they changed ${id} to ${JSON.stringify(S.edited[id])}`).join("\n") + "\n" : "") + `← tickets.linearKey  kept` : `   … waiting for Save or Drop`),
+    desc: () => `root = Stack("stack", [review])\nreview = ChangeReview("change-17")\n// the daemon draws this one itself from the proposal:\n// each row is SettingRow(id, "proposed"), the secret is\n// SecretEntry(id, "review"). Same parts as the page.`,
+    rules: ["A Tendy's change always waits for your Save.", "The review is option A: a fixed reading of option C's parts.", "You can change any row before you Save; the Tendy hears what you changed."],
+    gate: () => (S.saved ? null : "Save to go on"),
+  },
+  {
+    name: "Back on the page",
+    caption: "The page now reads the new values. Theo PRs lists four settings set here; the Linear key shows under Secrets.",
+    view: () => pageWindow(gardensBlock()),
+    agent: () => `// nothing: the page reads the same store the Tendy wrote through`,
+    desc: () => `root = SettingsPage([...])   // unchanged description, new values`,
+    rules: ["One store. The page, the board and the review read the same values."],
+  },
+  {
+    name: "Any part, anywhere",
+    caption: "Later you ask for one topic across gardens. The Gardener draws just those rows on the board, with the same parts as the page. Changing one here is your press, so it writes at once.",
+    view: () => gardenWindow(part("SettingsSubset", `<div class="bcard"><div class="t">Merging, in every garden<span class="by">drawn by Gardener</span></div><div style="padding:12px">${GardenSettings("home", "Home", ["pr.merge", "pr.botWait"], "all")}${GardenSettings("theo", "Theo PRs", ["pr.merge", "pr.botWait"], "all")}</div></div>`), me("show me how merging is set in every garden") + them("On the board. Change them there directly.")),
+    agent: () => `→ board.draw { region: "merging", description: … }\n← drawn`,
+    desc: () => `root = Stack("stack", [merging])\nmerging = Card("Merging, in every garden", [home, theo])\nhome = GardenSettings("home", ["pr.merge", "pr.botWait"])\ntheo = GardenSettings("theo-prs", ["pr.merge", "pr.botWait"])`,
+    rules: ["A Tendy can draw the whole page, one section, or any set of ids.", "Parts take ids; the drawing reads values live (DATA.md: a description is literal)."],
+  },
+]
+
+function render() {
+  const st = STEPS[S.step]
+  document.getElementById("steps").innerHTML = STEPS.map((s, i) => `<button class="step ${i === S.step ? "on" : i < S.step ? "done" : ""}" data-go="${i}"><b>${i + 1}</b>${s.name}</button>`).join("")
+  document.getElementById("caption").textContent = st.caption
+  document.getElementById("win").innerHTML = st.view()
+  document.getElementById("agent").innerHTML = hl(st.agent())
+  document.getElementById("desc").innerHTML = hl(st.desc())
+  document.getElementById("rules").innerHTML = `<ul>${st.rules.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>`
+  const gate = st.gate?.()
+  const last = S.step === STEPS.length - 1
+  const next = document.getElementById("next")
+  next.disabled = !!gate
+  document.getElementById("nextWord").textContent = gate ?? (last ? "Start again" : "Next")
+  next.querySelector("use").setAttribute("href", last ? "#i-restart" : "#i-right")
+  document.getElementById("back").disabled = S.step === 0
+  const si = document.getElementById("secretIn")
+  if (si) si.addEventListener("input", (e) => { S.typed = e.target.value; const b = document.querySelector('[data-act="keep"]'); if (b) b.disabled = !S.typed })
+}
+
+const canReach = (i) => STEPS.slice(0, i).every((s) => !s.gate?.())
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button")
+  if (!t) return
+  if (t.id === "next") { if (S.step === STEPS.length - 1) { S = fresh(); vault = null } else S.step++ ; return render() }
+  if (t.id === "back") { S.step--; return render() }
+  if (t.dataset.go) { const i = +t.dataset.go; if (canReach(i)) { S.step = i; render() } return }
+  const act = t.dataset.act
+  if (!act) return
+  if (act === "keep") { vault = S.typed; S.typed = ""; S.pending = "sec_7f3a"; return render() }
+  if (act === "save") { S.secrets["tickets.linearKey"].entered = true; for (const id of Object.keys(S.proposal)) S.theo[id] = S.edited[id] ?? S.proposal[id]; S.saved = true; return render() }
+  if (act === "drop") { S.edited = {}; return render() }
+  const id = t.dataset.id, raw = t.dataset.v
+  const v = raw === "true" ? true : raw === "false" ? false : raw
+  if (act === "edit") { if (v === S.proposal[id]) delete S.edited[id]; else S.edited[id] = v; return render() }
+  if (act.startsWith("set:")) { const g = act.slice(4); if (g === "theo") { if (v === HOME[id]) delete S.theo[id]; else S.theo[id] = v } else HOME[id] = v; return render() }
+})
+
+document.addEventListener("change", (e) => {
+  const t = e.target
+  if (t.tagName !== "INPUT" || !t.dataset.act || t.dataset.act === "keep") return
+  const id = t.dataset.id
+  const box = t.closest(".dur")
+  const [h, m] = [...box.querySelectorAll("input")].map((x) => Math.max(0, parseInt(x.value || "0", 10)))
+  const v = h * 60 + Math.min(m, 59)
+  if (t.dataset.act === "edit") { if (v === S.proposal[id]) delete S.edited[id]; else S.edited[id] = v }
+  else { const g = t.dataset.act.slice(4); if (g === "theo") { if (v === HOME[id]) delete S.theo[id]; else S.theo[id] = v } else HOME[id] = v }
+  render()
+})
+
+const markSw = document.getElementById("markSw")
+const flipMarks = () => { const on = document.body.classList.toggle("marked"); markSw.classList.toggle("on", on); markSw.setAttribute("aria-checked", on) }
+markSw.addEventListener("click", flipMarks)
+markSw.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flipMarks() } })
+
+render()
+</script>
+</body>
+</html>
