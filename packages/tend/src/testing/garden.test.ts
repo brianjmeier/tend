@@ -258,7 +258,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     const entry = getTendy(g.roster.roster(), tendy)!
     g.roster.put({ ...entry, machine: "devbox" as never })
     const before = g.roster.roster().entries.map((one) => one.id)
-    expect([await g.press(g.home).order(tendy, "first"), g.roster.roster().entries.map((one) => one.id)]).toEqual([refused("invalid", `${entry.name} runs on devbox: its own machine orders it`), before])
+    expect([await g.press(g.home).call("garden.order", { tendy, after: "first" }), g.roster.roster().entries.map((one) => one.id)]).toEqual([refused("invalid", `${entry.name} runs on devbox: its own machine orders it`), before])
   })
 
   test("a Tendy's own code and the person's press run no tool on a machine: only a toolkit's code does", async () => {

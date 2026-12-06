@@ -15,7 +15,7 @@ import {
   moveRefusal,
   orderedAfter,
   orderRefusal,
-  type After,
+  type Ordering,
   type Placed,
   type Refusal,
   type Seat,
@@ -387,7 +387,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const daemonBuilt: { from: BuiltFrom } = { from: FROM_UNKNOWN }
   const starts = derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
-  const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(planted.toolkits, starts), machinesRead))) as Map<ToolkitId, Toolkit>
+  const orders = derivedToolkit("tendies.order", "Garden", "anyRole", async (tend, input) => orderNow(tend, input))
+  const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(derivedIn(planted.toolkits, starts), machinesRead), orders))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
   given.forEach((role) =>
@@ -800,7 +801,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return entry === null ? roster.live(id)! : { id, name: entry.name, parent: entry.parent, machine: entry.machine }
   }
 
-  const orderNow = (tend: Tend, tendy: TendyId, after: After): Answer => {
+  const orderNow = (tend: Tend, { tendy, after }: Ordering): Answer => {
     const own = placedNow(tendy)
     if ("why" in own) return { kind: "refused", refusal: own }
     const before = after === "first" ? "first" : placedNow(after)
@@ -1104,7 +1105,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
     move: async (tend, tendy, parent) => moveNow(tend, tendy, parent),
-    order: async (tend, tendy, after) => orderNow(tend, tendy, after),
     repositories: async (tend, by) => {
       const held = heldOn(tend.machine)
       return typeof held === "string" ? refused("unreachable", held) : doneAll(repositoriesAnswer(held, worksIn(by)))

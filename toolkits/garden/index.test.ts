@@ -55,9 +55,9 @@ describe("a base toolkit", () => {
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its own tools are about, fork, forkedFrom, peers, end, rename, move, order, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start", () => {
+  test("its own tools are about, fork, forkedFrom, peers, end, rename, move, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start, and order from tendies.order", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "move", "order", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "forkedFrom", "peers", "repositories"], true, ["garden.start", "garden.startOnce"]])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls, PROCEDURES["tendies.order"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "move", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "forkedFrom", "peers", "repositories"], true, ["garden.start", "garden.startOnce"], ["garden.order"]])
   })
 })
 

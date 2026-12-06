@@ -2142,6 +2142,38 @@ export const gardens = (make: MakeBench): void => {
       expect([getTendy(lead.roster(), gardener)?.role, getTendy(lead.roster(), gardener)?.parent]).toEqual(["gardener" as RoleId, tendyOf(lead)])
     })
   })
+
+  describe("any Tendy places a Tendy among those beside it", () => {
+    const planted = async (b: Bench) => {
+      const lead = await b.wear("planner")
+      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
+      const [fern, moss, sedge] = [startedOf(await lead.start(under(tendyOf(lead), "Fern"))), startedOf(await lead.start(under(tendyOf(lead), "Moss"))), startedOf(await lead.start(under(tendyOf(lead), "Sedge")))]
+      const sorrel = startedOf(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
+      const beside = (): readonly string[] => lead.roster().entries.filter((entry) => entry.parent === tendyOf(lead)).map((entry) => entry.name)
+      return { lead, fern, moss, sedge, sorrel, beside }
+    }
+
+    test("garden.order puts Sedge first when Sorrel calls it from deeper down, the person's press puts Fern after Moss, and a rename keeps the order", async () => {
+      const b = await make([], [plain("planner", ["garden.order"])])
+      const { lead, fern, moss, sedge, sorrel, beside } = await planted(b)
+      const first = await (await b.tendOf(sorrel)).call("garden.order", { tendy: sedge, after: "first" })
+      const after = await b.press("garden.order", { tendy: fern, after: moss })
+      await lead.rename(moss, "Moss Bed")
+      expect([first, after, beside()]).toEqual([done("after", "first"), done("after", moss), ["Sedge", "Moss Bed", "Fern"]])
+    })
+
+    test("a Tendy is not placed after one in another garden, nor after itself, and nothing moves", async () => {
+      const b = await make([], [plain("planner", ["garden.order"])])
+      const { lead, moss, sorrel, beside } = await planted(b)
+      const across = await lead.call("garden.order", { tendy: moss, after: sorrel })
+      const itself = await lead.call("garden.order", { tendy: moss, after: moss })
+      expect([across, itself, beside()]).toEqual([
+        refused("invalid", "Sorrel grows in another garden than Moss: name first or a Tendy beside Moss"),
+        refused("invalid", "Moss cannot stand after itself: name first or a Tendy beside Moss"),
+        ["Fern", "Moss", "Sedge"],
+      ])
+    })
+  })
 }
 
 export const handing = (make: MakeBench): void => {
@@ -3419,43 +3451,6 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
         actsFor(lead.caller),
         done("parent", beds),
         beds,
-      ])
-    })
-  })
-
-  describe("any Tendy places a Tendy among those beside it", () => {
-    const planted = async (b: ReadingBench) => {
-      const lead = await b.wear("lead")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
-      const fern = startedBy(await lead.start(under(actsFor(lead.caller), "Fern")))
-      const moss = startedBy(await lead.start(under(actsFor(lead.caller), "Moss")))
-      const sedge = startedBy(await lead.start(under(actsFor(lead.caller), "Sedge")))
-      if (fern === null || moss === null || sedge === null) throw new Error("the lead started no planner")
-      const sorrel = startedBy(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
-      if (sorrel === null) throw new Error("Fern started no planner")
-      const beside = (): readonly (string | undefined)[] => lead.roster().entries.filter((entry) => entry.parent === actsFor(lead.caller)).map((entry) => entry.name)
-      return { lead, fern, moss, sedge, sorrel, beside }
-    }
-
-    test("garden.order puts Sedge first and Fern after Moss, called by Sorrel from deeper down, and a rename keeps the order", async () => {
-      const b = await make([garden], [plain("lead", []), plain("planner", [])])
-      const { lead, moss, sorrel, beside } = await planted(b)
-      const deeper = await b.tendOf(sorrel)
-      const first = await deeper.call("garden.order", { of: "Sedge", after: "first" })
-      const after = await deeper.call("garden.order", { of: "Fern", after: "Moss" })
-      await lead.call("garden.rename", { of: "Moss", name: "Moss Bed" })
-      expect([first, after, beside()]).toEqual([done("after", "first"), done("after", moss), ["Sedge", "Moss Bed", "Fern"]])
-    })
-
-    test("a Tendy is not placed after one in another garden, nor after itself, and nothing moves", async () => {
-      const b = await make([garden], [plain("lead", []), plain("planner", [])])
-      const { lead, beside } = await planted(b)
-      const across = await lead.call("garden.order", { of: "Moss", after: "Sorrel" })
-      const itself = await lead.call("garden.order", { of: "Moss", after: "Moss" })
-      expect([across, itself, beside()]).toEqual([
-        refused("invalid", "Sorrel grows in another garden than Moss: name first or a Tendy beside Moss"),
-        refused("invalid", "Moss cannot stand after itself: name first or a Tendy beside Moss"),
-        ["Fern", "Moss", "Sedge"],
       ])
     })
   })

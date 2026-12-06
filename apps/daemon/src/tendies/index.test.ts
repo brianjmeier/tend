@@ -3,7 +3,7 @@ import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { doneAll } from "../../../../packages/tend/src/answers"
+import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
@@ -3565,7 +3565,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
     await first.stop()
     const again = await bench(fake)
     const sidebar = gardenTreeOf(again.roster.data(), fake.world.clock.now())?.gardens.map((row) => row.id)
-    expect([placed, again.roster.lines().filter((one) => one.parent === home).map((one) => one.id), sidebar]).toEqual([[{ kind: "done", done: { after: "first" } as never }, { kind: "done", done: { after: moss } as never }], [yarrow, moss, fern], [yarrow, moss, fern]])
+    expect([placed, again.roster.lines().filter((one) => one.parent === home).map((one) => one.id), sidebar]).toEqual([[done("after", "first"), done("after", moss)], [yarrow, moss, fern], [yarrow, moss, fern]])
     await again.stop()
   })
 
@@ -3585,6 +3585,22 @@ describe("any Tendy places a Tendy among those beside it", () => {
         ["invalid", "Sorrel runs on devbox: its own machine orders it"],
       ],
       revision,
+    ])
+    await b.stop()
+  })
+
+  test("a Tendy still starting is not placed, nor is one placed after it", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const home = b.roster.root()!
+    const lead = await builderUnder(b, home)
+    const starting = b.roster.start({ name: null, role: BUILDER, parent: home, brief: "", machine: "local", route: null, once: null }, PERSON, null, [])
+    const fresh = b.roster.lines().at(-1)!.id
+    const answers = [await b.roster.order({ tendy: fresh, after: "first" }), await b.roster.order({ tendy: lead, after: fresh })]
+    const why = `${nameIn(b, fresh)} is still starting: place it once it has started`
+    await starting
+    expect(answers.map(refusalOf)).toEqual([
+      ["invalid", why],
+      ["invalid", why],
     ])
     await b.stop()
   })

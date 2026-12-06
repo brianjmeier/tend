@@ -213,7 +213,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const unloaded = new Set<RoleId>()
   const links = new Map<string, Linked>()
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
-  const registry = registryOf(derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
+  const orders = derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => up.roster.order(input))
+  const registry = registryOf(derivedIn(derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead), orders), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ") || what.endsWith("so its last value is kept")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -362,7 +363,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     end: (by, tendy, why) => roster.end(tendy, by, why),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     move: (by, tendy, parent) => roster.adopt({ tendy, parent }, by),
-    order: (tendy, after) => roster.order({ tendy, after }),
     repositories: async () => doneAll({ held: [], works: null, from: "none" }),
     chooseRepository: async (_garden, repository) => refused("invalid", heldRefusal(repository, [], HERE)!),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),

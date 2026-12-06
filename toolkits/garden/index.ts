@@ -152,12 +152,6 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => onPicked(pick(input.to, gardens(tend), GARDENS), (parent) => tend.move(id, parent))),
     },
-    order: {
-      says: "Places a Tendy among the Tendies beside it in its garden: first, or after the one named. of and after are a Tendy's id or its name, anywhere in the roster; after is first to put it first. Nobody is asked or told.",
-      input: { of: "string", after: "string" },
-      onlyReads: false,
-      call: async (tend, input) => onPicked(pick(input.of, gardens(tend), GARDENS), (id) => (input.after === "first" ? tend.order(id, "first") : onPicked(pick(input.after, gardens(tend), GARDENS), (after) => tend.order(id, after)))),
-    },
     changeRole: {
       says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills. Nobody else is told: `garden.peers` shows its new role. It may move to another program.",
       input: { of: "string", role: "string" },

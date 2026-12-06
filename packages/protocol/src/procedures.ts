@@ -183,8 +183,10 @@ export type Adopting = { readonly tendy: TendyId; readonly parent: TendyId }
 export const adopting = struct<Adopting>({ tendy: TendyId, parent: TendyId })
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
-const after: Decoder<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)) }
+const after: Schemed<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
 export const ordering = struct<Ordering>({ tendy: TendyId, after })
+
+const ORDER_SAYS = "Places a Tendy among the Tendies beside it in its garden: first, or right after the one named. tendy is its id, anywhere on the roster; after is first, or the id of a Tendy in the same garden. `garden.peers` gives the ids of the Tendies beside you and below you. Nobody is asked or told."
 
 export type Pinning = { readonly tendy: TendyId; readonly on: PinnedOn }
 export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn })
@@ -438,7 +440,7 @@ export const PROCEDURES = {
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
   "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
   "tendies.adopt": procedure(adopting, answer, itsTendy, "kept"),
-  "tendies.order": procedure(ordering, answer, itsTendy, "kept"),
+  "tendies.order": withTool(ordering, answer, itsTendy, "kept", { calls: ["garden.order"], says: ORDER_SAYS, onlyReads: false }),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),

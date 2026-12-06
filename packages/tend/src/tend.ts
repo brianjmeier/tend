@@ -1,6 +1,5 @@
 import {
   type Above,
-  type After,
   type AboveAt,
   closest,
   decodeEdit,
@@ -140,7 +139,6 @@ export type Tend = {
   end(tendy: TendyId, why: string): Promise<Answer>
   rename(tendy: TendyId, name: string): Promise<Answer>
   move(tendy: TendyId, parent: TendyId): Promise<Answer>
-  order(tendy: TendyId, after: After): Promise<Answer>
   repositories(): Promise<Answer>
   chooseRepository(garden: TendyId | "own", repository: string): Promise<Answer>
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
@@ -210,7 +208,6 @@ export type Host = {
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   rename(tend: Tend, tendy: TendyId, name: string): Promise<Answer>
   move(tend: Tend, tendy: TendyId, parent: TendyId): Promise<Answer>
-  order(tend: Tend, tendy: TendyId, after: After): Promise<Answer>
   repositories(tend: Tend, by: TendyId): Promise<Answer>
   chooseRepository(tend: Tend, by: TendyId, garden: TendyId, repository: string): Promise<Answer>
   proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
@@ -483,7 +480,6 @@ export const openTend = (opening: Opening): Opened => {
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
     move: (tendy, parent) => act(() => host.move(tend, tendy, parent)),
-    order: (tendy, after) => act(() => host.order(tend, tendy, after)),
     repositories: () => asItsTendy(refused("denied", REPOSITORY_BY_A_TENDY), (by) => host.repositories(tend, by)),
     chooseRepository: (garden, repository) => {
       const chosen = garden === "own" ? ownGarden : garden
