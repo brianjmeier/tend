@@ -1,5 +1,6 @@
 ID: BOARD-14
-Status: needs-triage
+Status: done
+Landed: 319d0798c9
 Type: feature
 Created: 2026-12-04
 Project: board-and-comments
@@ -53,3 +54,9 @@ Spec: [Board and comments](../spec.md)
 - A row of lanes wider than its room, and a column taller than its room, fade out on the side that has more, and only while it has more. The lane owns this (`useShowsMore` and the `shows-more-x`/`shows-more-y` utilities), so a toolkit's Columns, including an opened column, get it too. The fade is a mask, not a painted gradient, so it reaches the ground under it on the page and in a note's card in both appearances without a token per ground.
 - Lean: the fade alone, no scroll snap. Snapping would change how the row scrolls; the fade answers "is there more" without that.
 - Lean: the column cap stays at 70dvh. Capping at the row's height is circular, since the tallest column sets the row's height, and a lower fixed cap would cut short columns on tall windows. The bottom fade now says the long column scrolls.
+
+2026-12-05, landed:
+
+- Subtracted: the toolkit's `Columns` and the agent's `Board` no longer draw columns two ways; both draw from one lane and one row of lanes (`apps/app/src/descriptions/parts/column/lane.tsx`). Board's own 720 px stacking threshold is gone.
+- Added: a Column's count, its required tone (`"plain"`/`"waits"`, kit 6), its own scroll and the fade on the side that has more; a Board that scrolls sideways when wide and fills a note's card; `Board(...)` in `board.note`'s parts; a standup as the Board's kit sample.
+- Proved: the kit's Board, Column and toolkit tests, a kit-5 Board refused naming the tone, and the whole suite green on the rebased head (check-types, check-deps, `bun run test`: 13742 pass, 0 fail). The rebase met `board.note`'s new placement words on main; both were kept. Home's own standup is redrawn by Home's Tendy once this is installed.
