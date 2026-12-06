@@ -16,3 +16,11 @@ Spec: [Board and comments](../spec.md)
 **How it is proved**: The Roles diagram from his screenshot fills its card at 100 % and fits the pane with Fit.
 
 ## Comments
+- 2026-12-05, Builder (`brian/board-12-dec5`): built without BOARD-10, since a card that grows past the column needs no placed cards. Leans taken:
+  - A page's words still wrap at the room its card gives: 720 px, or the column's width when it is narrower, as on a phone. Only what runs past that room widens the frame and its card; nothing scrolls sideways any more. Laying every page out at 720 px whatever the pane was the other choice, and was not taken: a phone would open every board with a page zoomed out to about half.
+  - "A diagram is never squeezed" is read as: an svg keeps its own width, and an svg with a viewBox and no width, or a width in percent, is drawn at its viewBox's width. Images (`img`) still fit the page's width.
+  - The frame no longer reads or sets the room (`--room` and the room's measure are gone); the frame fills its card by CSS, and the card is `w-min` with a floor of the room, so it grows only for what is wider.
+  - Only pages lift the cap. A drawing made with `board.draw` keeps its 720 px card: its parts wrap, and a Graph fits itself.
+  - Fit reaches any card marked wide (pages and cards of columns) and, with the conversation open, fits into the room beside the bubble, so no part of a wide page sits under it. The canvas still opens at the pane's own fit.
+  - The tool's words say a page is as wide as it needs, its words wrapping at 720 px and an svg keeping its width; the line that a page's drawing shrinks on a phone now says a phone sees it only zoomed out.
+  - Evidence: `.cache/evidence/board-12/` (kit page, a 640-wide viewBox diagram at 100 % in a 404 px and 604 px column, and after Fit).
