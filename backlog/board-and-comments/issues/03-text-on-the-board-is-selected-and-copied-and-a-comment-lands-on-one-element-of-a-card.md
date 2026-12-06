@@ -1,6 +1,6 @@
 ID: BOARD-03
-Status: in-review
-Status was: doing
+Status: done
+Landed: bcf3cb3ce8
 Type: feature
 Created: 2026-12-01
 Project: board-and-comments
@@ -43,3 +43,7 @@ Spec: [Board and comments](../spec.md)
   - The wash, hovered or open, is on the element the comment takes (the list item or row), not its block.
   - The composer opens below the washed element, on a canvas and off it.
   - A block's pin stands in the block's own right gutter, inside its card, so the Tendy's bubble never covers it. This replaces the AFTER-161 rule that the dot stands past the card's edge.
+- 2026-12-05, lander, result on main at `bcf3cb3ce8`:
+  - Subtracted: the separate "a word drag leaves the card unselected" rule and the dot past the card's edge; every card's comment is one `about` (the card plus `on`), with no new kind of comment.
+  - Added: Comment on selected words in any card, quoting them; a comment on one element (paragraph, list item, row, question, option) placed by one owner (`apps/app/src/comments/element.ts`); `board.comment` for Tendies through the person's own path, held by the Builder and the Gardener.
+  - Proved: on the head rebased on `origin/main` (conflicts in `packages/tend/src/tend.ts`, `toolkits/board/index.ts` and the Builder's and Gardener's tool lists, each resolved by keeping main's change and adding `board.comment`), `check-types`, `check-deps`, `bun run test` (13766 pass, 0 fail), `test:shell` and `test:seal` (rows 31 to 33 drag words and ground in the WebKit bed) all green.
