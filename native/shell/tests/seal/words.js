@@ -80,7 +80,7 @@ const until = (target, done, ms) =>
 
 const CHANGE_MS = 4_000
 
-const PAGE = { width: 300, height: 250, grown: 200, wide: 720, unmeasured: "720x160" }
+const PAGE = { width: 300, height: 250, grown: 200, wide: 720, unmeasured: "0x160" }
 const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="display: block"></svg>`
 const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
 const SELECTED_WEB = "https://example.invalid/words-selected-web"
@@ -98,6 +98,11 @@ const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() =>
 
 const boxOf = (frame) => `${parseInt(frame.style.width, 10)}x${parseInt(frame.style.height, 10)}`
 
+const roomOf = (card) => {
+  const style = getComputedStyle(card)
+  return card.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+}
+
 const changed = async (frame, from) => {
   await until(frame, () => boxOf(frame) !== from, CHANGE_MS)
   await settle(300)
@@ -111,13 +116,14 @@ const appFramed = async () => {
   const words = wordsDrawn.frame
   wordsFrames["words-app"] = words
   const first = await changed(words, PAGE.unmeasured)
-  appRow("words-app", "the app's own frame for a words page is drawn at the page's size, read from outside, not at the box it starts in", first !== PAGE.unmeasured && parseInt(first, 10) === PAGE.width, `the frame is ${first}; its sandbox is "${tokensOf(words)}"`)
+  const filled = Math.round(words.getBoundingClientRect().width)
+  appRow("words-app", "the app's own frame for a words page is as tall as the page, read from outside, not the box it starts in, and fills its card's room, as its page is no wider", first !== PAGE.unmeasured && parseInt(first, 10) === 0 && filled === Math.round(roomOf(wordsDrawn.card)), `the frame is styled ${first} and drawn ${filled} px wide in a room of ${Math.round(roomOf(wordsDrawn.card))}; its sandbox is "${tokensOf(words)}"`)
   const more = words.contentDocument.createElement("div")
   more.style.height = `${PAGE.grown}px`
   words.contentDocument.body.append(more)
   const tall = parseInt(first.split("x")[1], 10) + PAGE.grown
   const grown = await changed(words, first)
-  appRow("words-app", `it grows with the page: ${PAGE.grown} px added inside it make it ${PAGE.grown} px taller`, grown === `${PAGE.width}x${tall}`, `the frame went from ${first} to ${grown}`)
+  appRow("words-app", `it grows with the page: ${PAGE.grown} px added inside it make it ${PAGE.grown} px taller`, grown === `0x${tall}`, `the frame went from ${first} to ${grown}`)
   const box = words.getBoundingClientRect()
   const under = document.elementFromPoint(box.left + 10, box.top + PAGE.height + 5)
   appRow("words-app", "a link in it cannot be clicked: the frame takes no pointer", getComputedStyle(words).pointerEvents === "none" && under !== words, `pointer-events is ${getComputedStyle(words).pointerEvents}; the point over its link hits ${under === words ? "the frame" : (under?.tagName ?? "nothing")}`)
@@ -193,7 +199,7 @@ const appFramed = async () => {
   const cardStyle = getComputedStyle(wideDrawn.card)
   const room = edge.right - parseFloat(cardStyle.borderRightWidth) - parseFloat(cardStyle.paddingRight)
   const shown = wide.getBoundingClientRect()
-  appRow("words-app-wide", `a page exactly ${PAGE.wide} px wide, in its card, is drawn whole: its frame is ${PAGE.wide} px wide and its right edge is inside the card`, drawnWide === `${PAGE.wide}x100` && Math.round(shown.width) === PAGE.wide && shown.right <= room + 0.5, `the frame is styled ${drawnWide} and drawn ${Math.round(shown.width)} px wide, its right edge at ${Math.round(shown.right)} where the card's room ends at ${Math.round(room)}`)
+  appRow("words-app-wide", `a page exactly ${PAGE.wide} px wide, in its card, is drawn whole: its frame is ${PAGE.wide} px wide and its right edge is inside the card`, drawnWide === "0x100" && Math.round(shown.width) === PAGE.wide && shown.right <= room + 0.5, `the frame is styled ${drawnWide} and drawn ${Math.round(shown.width)} px wide, its right edge at ${Math.round(shown.right)} where the card's room ends at ${Math.round(room)}`)
   wideDrawn.remove()
   const hugeDrawn = await tendFraming.drawPage({ kind: "html", html: APP_HUGE }, "words-app-huge")
   const huge = hugeDrawn.frame
@@ -206,11 +212,10 @@ const appFramed = async () => {
   const hugeBox = `${HUGE.width}x${HUGE.height + 20}`
   const last = huge.contentDocument?.getElementById("last")?.getBoundingClientRect()
   const drawnTall = huge.getBoundingClientRect().height
-  const holder = huge.closest("[data-page-room]")
-  const given = holder?.parentElement ?? null
-  const hugeRoom = given === null ? 0 : given.clientWidth - parseFloat(getComputedStyle(given).paddingLeft) - parseFloat(getComputedStyle(given).paddingRight)
-  const scrolls = holder !== null && Math.abs(holder.clientWidth - hugeRoom) <= 1 && holder.clientWidth < HUGE.width && holder.scrollWidth >= HUGE.width
-  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${HUGE.width} wide in a holder as wide as the room its card gives, which scrolls sideways, to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${HUGE.width}x${CEILING}` && scrolls && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}; ${holder === null ? "no holder holds it" : `its holder is ${holder.clientWidth} wide in a room of ${Math.round(hugeRoom)} and scrolls ${holder.scrollWidth}`}`)
+  const hugeShown = huge.getBoundingClientRect()
+  const hugeEdge = hugeDrawn.card.getBoundingClientRect().right - parseFloat(getComputedStyle(hugeDrawn.card).borderRightWidth) - parseFloat(getComputedStyle(hugeDrawn.card).paddingRight)
+  const hugeHeld = Math.round(hugeShown.width) === HUGE.width && hugeShown.right <= hugeEdge + 0.5
+  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${HUGE.width} wide in a card that widens to hold it, nothing scrolling sideways, to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${HUGE.width}x${CEILING}` && hugeHeld && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}; it is drawn ${Math.round(hugeShown.width)} wide, its right edge at ${Math.round(hugeShown.right)} where the card's room ends at ${Math.round(hugeEdge)}`)
   hugeDrawn.remove()
   const followsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_FOLLOWS }, "words-app-follows")
   const follows = followsDrawn.frame
@@ -237,7 +242,7 @@ const appFramed = async () => {
   const scriptedDrawn = await tendFraming.drawPage({ kind: "scripted", html: APP_SCRIPTED, presses: [], tells: false }, "scripted-app")
   const scripted = scriptedDrawn.frame
   const opened = await changed(scripted, PAGE.unmeasured)
-  const tallest = `${PAGE.width}x${PAGE.height + PAGE.grown}`
+  const tallest = `0x${PAGE.height + PAGE.grown}`
   const sized = opened === tallest ? opened : await changed(scripted, opened)
   appRow("scripted-app", "the app's own frame for a scripted page takes the size Tend's script in it reports, and again when the page's own script grows it", sized === tallest, `the frame was ${opened}, then ${sized}`)
   appRow("scripted-app", "a scripted page's frame is never given both allow-scripts and allow-same-origin", tokensOf(scripted) === "allow-scripts", `its sandbox is "${tokensOf(scripted)}"`)
