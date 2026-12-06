@@ -9,6 +9,8 @@ import { partsIn } from "../../packages/kit/src/presses"
 
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
+import builder from "../../roles/builder/index"
+import gardener from "../../roles/gardener/index"
 import databases from "../databases/index"
 import board, { componentText, DATA_EXAMPLES, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON } from "./index"
 
@@ -463,7 +465,7 @@ describe("board.comment", () => {
     await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
     const pressed = { kind: "comments", to: me, comments: [{ about: { kind: "page", page: "plan", on: { kind: "element", selector: "", quote: "Ship on Friday." } }, body: "Which Friday?" }] }
     expect(await g.comment(pressed as never, "draft-1")).toEqual(done("sent", 1))
-    expect(await commenter.call("board.comment", { tendy: me, card: "page", name: "plan", quote: "Ship on Friday.", body: "Which Friday?" })).toEqual(done("sent", 1))
+    expect(await commenter.call("board.comment", { tendy: me, card: "page", name: "plan", element: "", quote: "Ship on Friday.", body: "Which Friday?" })).toEqual(done("sent", 1))
     const [byPerson, byTendy] = g.record().threads.map(({ about, body, tendy, from }) => ({ about, body, tendy, from }))
     const [toldOfPerson, toldOfTendy] = g.record().mails.map((one) => one.body.split("\n\n"))
     const sentence = (told: readonly string[]): string => told[1]!.split("\n")[1]!
@@ -476,9 +478,39 @@ describe("board.comment", () => {
     const drawer = g.wear("drawer")
     const commenter = g.wear("commenter")
     const me = tendyOf(drawer.caller.who)
-    expect(await commenter.call("board.comment", { tendy: me, card: "region", name: "canvas", quote: "", body: "Wider." })).toEqual(done("sent", 1))
-    const refused = await commenter.call("board.comment", { tendy: me, card: "region", name: "attic", quote: "", body: "Old?" })
+    expect(await commenter.call("board.comment", { tendy: me, card: "region", name: "canvas", element: "", quote: "", body: "Wider." })).toEqual(done("sent", 1))
+    const refused = await commenter.call("board.comment", { tendy: me, card: "region", name: "attic", element: "", quote: "", body: "Old?" })
     expect<unknown>([g.record().threads.map((one) => one.about), whyOf(refused).startsWith('"attic" is not a region of ')]).toEqual([[{ kind: "region", region: "canvas", on: { kind: "page" } }], true])
+  })
+})
+
+describe("board.comment from a shipped role", () => {
+  test("a Builder and a Gardener each comment on another Tendy's card, and an element named by its mark is the element the person's press names", async () => {
+    const g = garden({ toolkits: [board, databases, refusedListed], roles: [builder, gardener, role("drawer", ["board.page"])] })
+    const drawer = g.wear("drawer")
+    const me = tendyOf(drawer.caller.who)
+    const marked = { kind: "region", region: "canvas", on: { kind: "element", selector: '[data-comment-element="option Per plan of question 2"]', quote: "" } }
+    expect(await g.comment({ kind: "comments", to: me, comments: [{ about: marked, body: "This one." }] } as never, "draft-1")).toEqual(done("sent", 1))
+    expect(await g.wear("builder").call("board.comment", { tendy: me, card: "region", name: "canvas", element: "option Per plan of question 2", quote: "", body: "This one." })).toEqual(done("sent", 1))
+    expect(await g.tendOf(g.home).call("board.comment", { tendy: me, card: "region", name: "canvas", element: "", quote: "", body: "Wider." })).toEqual(done("sent", 1))
+    const [byPerson, byBuilder, byGardener] = g.record().threads.map((one) => one.about)
+    const sentences = g.record().mails.map((one) => one.body.split("\n\n")[1]!.split("\n")[1])
+    expect<unknown>([byBuilder, byGardener, sentences[1]]).toEqual([byPerson, { kind: "region", region: "canvas", on: { kind: "page" } }, sentences[0]])
+    expect(sentences[0]).toStartWith("On option Per plan of question 2 in ")
+  })
+
+  test("the Tendy that opened a thread on another's card lists it, naming whose card it is on, and the card's Tendy lists it as its own", async () => {
+    const g = garden({ toolkits: [board, databases, refusedListed], roles: [builder, role("drawer", ["board.page", "board.threads"])] })
+    const drawer = g.wear("drawer")
+    const author = g.wear("builder")
+    const me = tendyOf(drawer.caller.who)
+    const name = g.roster.roster().entries.find((one) => one.id === me)!.name
+    await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await author.call("board.comment", { tendy: me, card: "page", name: "plan", element: "", quote: "Ship on Friday.", body: "Which Friday?" })
+    const thread = g.record().threads[0]!.id
+    const at = new Date(g.clock.now()).toISOString()
+    const listed = (about: string) => done("threads", [{ thread, about, on: "the words “Ship on Friday.”", body: "Which Friday?", at, replies: [] }])
+    expect([await author.call("board.threads", {}), await drawer.call("board.threads", {})]).toEqual([listed(`${name}'s page "plan"`), listed('your page "plan"')])
   })
 })
 

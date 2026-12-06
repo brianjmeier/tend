@@ -5,6 +5,7 @@ import {
   words,
   letterRefusal,
   letterWords,
+  inThread,
   othersThreadWords,
   list,
   replyRefusal,
@@ -262,7 +263,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     const tendy = thread.tendy
     const placed = place(tendy)
     const name = nameOf(tendy)
-    const own = by.kind === "person" || (by.kind === "tendy" && (by.tendy === tendy || (thread.from.kind === "tendy" && thread.from.tendy === by.tendy)))
+    const own = by.kind === "person" || (by.kind === "tendy" && inThread(thread, by.tendy))
     if (!own) return { kind: "refused", answer: refused("denied", othersThreadWords(thread, name)) }
     if (placed.kind === "ended" || placed.kind === "unknown") return { kind: "refused", answer: refused("gone", `${name} has ended, so its threads are closed to replies and resolves`) }
     return { kind: "found", tendy, name, thread }
@@ -324,7 +325,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     resolve,
     delete: remove,
     clear,
-    threads: (tendy) => keptOf(writer.doc(), tendy),
+    threads: (tendy) => allKept().filter((one) => inThread(one, tendy)),
     belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
     shown: () => {
       const doc = writer.doc()

@@ -89,6 +89,7 @@ export default defineRole({
     "board.page",
     "board.scripted",
     "board.threads",
+    "board.comment",
     "board.reply",
     "board.resolve",
     "board.reopen",

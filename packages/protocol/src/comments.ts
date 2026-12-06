@@ -292,7 +292,11 @@ const aboutWords = (about: CommentAbout, whose: string): string => {
 
 export const commentAboutWords = (about: CommentAbout): string => aboutWords(about, "your")
 
-export const othersThreadWords = (thread: Thread, name: string): string => `thread ${thread.id} is on ${aboutWords(thread.about, `${name}'s`)}: only the person and ${name} answer or close it`
+export const othersAboutWords = (about: CommentAbout, name: string): string => aboutWords(about, `${name}'s`)
+
+export const othersThreadWords = (thread: Thread, name: string): string => `thread ${thread.id} is on ${othersAboutWords(thread.about, name)}: only the person and ${name} answer or close it`
+
+export const inThread = (thread: Thread, tendy: TendyId): boolean => thread.tendy === tendy || (thread.from.kind === "tendy" && thread.from.tendy === tendy)
 
 export const letterWords = (threads: readonly Thread[], naming: CardNaming, by: string): string => {
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]

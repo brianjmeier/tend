@@ -395,6 +395,13 @@ describe("a comment a Tendy leaves", () => {
       [WREN, `Finch replied on thread ${id} of your page "plan", which began: "Which Friday?"`],
     ])
   })
+
+  test("is among the threads of the Tendy that left it as well as the card's Tendy's, and of no other", async () => {
+    const b = await bench()
+    await b.comments.deliver(asFinch, letterTo(WREN, [onPage(PLAN, "Which Friday?")]), "tool-1")
+    const id = b.comments.threads(WREN)[0]!.id
+    expect([WREN, FINCH, TendyId.spelled("t-robin")].map((tendy) => b.comments.threads(tendy).map((one) => one.id))).toEqual([[id], [id], []])
+  })
 })
 
 describe("replying on a thread", () => {

@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 
 const CARD_KINDS = ["page", "region", "part", "ask"] as const
 
@@ -294,21 +294,23 @@ export default defineToolkit({
       },
     },
     threads: {
-      says: "Lists the open comment threads on your pages and cards: each thread's id, the page, region or card it is about, where on it, the person's words and the replies so far.",
+      says: "Lists the open comment threads on your pages and cards, and those you opened on another Tendy's with board.comment: each thread's id, the page, region or card it is about, where on it, the words it opened with and the replies so far.",
       input: {},
       onlyReads: true,
       call: async (tend) => {
         const roster = tend.roster()
+        const me = tend.caller.who
         const open = tend.threads().filter((one) => one.resolved === null)
+        const aboutOf = (one: (typeof open)[number]): string => (me.kind === "tendy" && one.tendy !== me.tendy ? othersAboutWords(one.about, handName(roster, { kind: "tendy", tendy: one.tendy })) : commentAboutWords(one.about))
         return done(
           "threads",
-          open.map((one) => ({ thread: one.id, about: commentAboutWords(one.about), on: aboutOnWords(one.about), body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
+          open.map((one) => ({ thread: one.id, about: aboutOf(one), on: aboutOnWords(one.about), body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
         )
       },
     },
     comment: {
-      says: "Leaves a comment on a card of another Tendy's board, as the person does with Comment: name the Tendy as garden.peers lists it, the card by its kind and name (a page or region by its id, an ask by its id, a part by the words it reads as), the words of the card it is on, quoted as the card shows them, or nothing for the card as a whole, and what you say. The Tendy is told; the person reads it on the card; a reply on it reaches you by letter.",
-      input: { tendy: "string", card: { type: "string", enum: CARD_KINDS }, name: "string", quote: "string", body: "string" },
+      says: "Leaves a comment on a card of another Tendy's board, as the person does with Comment: name the Tendy as garden.peers lists it, the card by its kind and name (a page or region by its id, an ask by its id, a part by the words it reads as), the element it is on by its mark, such as question 2 or option Per plan of question 2 on an ask, or nothing, the words of the card it is on, quoted as the card shows them, or nothing, and what you say. With neither, it is on the card as a whole. The Tendy is told; the person reads it on the card; a reply on it reaches you by letter.",
+      input: { tendy: "string", card: { type: "string", enum: CARD_KINDS }, name: "string", element: "string", quote: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => {
         const roster = tend.roster()
@@ -316,7 +318,8 @@ export default defineToolkit({
         if (twice !== null) return refused("invalid", twice)
         const found = findTendy(roster, input.tendy)
         if (found === null) return refused("invalid", NO_TENDY(input.tendy))
-        const on: Json = input.quote.trim() === "" ? { kind: "page" } : { kind: "element", selector: "", quote: input.quote }
+        const selector = input.element.trim() === "" ? "" : markSelector(input.element.trim())
+        const on: Json = selector === "" && input.quote.trim() === "" ? { kind: "page" } : { kind: "element", selector, quote: input.quote }
         const about: Json = { kind: input.card, [CARD_FIELD[input.card]]: input.name, on }
         return tend.comment(found.id, about, input.body)
       },

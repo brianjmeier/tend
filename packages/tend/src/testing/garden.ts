@@ -25,6 +25,7 @@ import {
   kindRefusal,
   letterRefusal,
   letterWords,
+  inThread,
   othersThreadWords,
   regionNameOf,
   titleOf,
@@ -1263,7 +1264,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: boardOf(tendy).template.regions } : { kind: "refused", why: unseenBoardWords(tendy) }),
     sources: () => publishedSources(toolkits.values()),
     code: async () => codeHere.now,
-    threads: (tend) => kept.threads.filter((one) => tend.caller.who.kind === "tendy" && one.tendy === tend.caller.who.tendy),
+    threads: (tend) => { const who = tend.caller.who; return kept.threads.filter((one) => who.kind === "tendy" && inThread(one, who.tendy)) },
     listen: async (tend, listener) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "only a Tendy adds a listener; a toolkit or a role declares its own")
@@ -1383,7 +1384,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const threadFor = (by: Hand, id: ThreadId): Found => {
     const thread = kept.threads.find((one) => one.id === id)
     if (thread === undefined) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(id, kept.threads.map((one) => one.id)) }, `no comment thread ${id} is kept`) }
-    const own = by.kind === "person" || (by.kind === "tendy" && (by.tendy === thread.tendy || (thread.from.kind === "tendy" && thread.from.tendy === by.tendy)))
+    const own = by.kind === "person" || (by.kind === "tendy" && inThread(thread, by.tendy))
     return own ? { kind: "thread", thread } : { kind: "refused", answer: refused("denied", othersThreadWords(thread, entryOf(thread.tendy).name)) }
   }
 
