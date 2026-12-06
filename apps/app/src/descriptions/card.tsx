@@ -102,6 +102,8 @@ const placesNow = (shape: CardShape, arranges: boolean, seat: CanvasSeat | null)
   return erases === null || seat === null ? null : placedCardOf(erases)
 }
 
+const STILL_BAR: Point = { x: 0, y: 0 }
+
 const NUDGE_PX = 8
 
 const NUDGES: Readonly<Record<string, Point>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
@@ -258,7 +260,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   const [composing, setComposing] = useState<HTMLDivElement | null>(null)
   const composed = useSizeOf(composing, scroll.size)
   const erasing = erasesNow(shape, arranges)
-  const barAt = seat === null || card === null ? null : seat.barOf(card, size)
+  const barAt = seat === null || card === null ? null : seat.barOf(card, size, placing?.carried ?? STILL_BAR)
   const beside = instead !== null && instead.bar === "with" ? instead.beside : null
   const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed, beside)
   const floating = instead !== null && instead.bar === "with" ? instead.drawn : null
@@ -315,7 +317,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   return createPortal(
     <>
       {seat.sheet !== null && instead !== null && instead.bar === "with" ? <Dimmed onTap={instead.close} /> : null}
-      <div className="pointer-events-auto absolute" style={placing === null ? barAt : { ...barAt, transform: `translate(${placing.carried.x * seat.scale}px, ${placing.carried.y * seat.scale}px)` }}>
+      <div className="pointer-events-auto absolute" style={barAt}>
         {drawn}
       </div>
     </>,

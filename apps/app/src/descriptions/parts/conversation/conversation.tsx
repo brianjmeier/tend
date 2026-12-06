@@ -51,6 +51,8 @@ const DOT_PX = 18
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
+const NOT_MOVED: Point = { x: 0, y: 0 }
+
 const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
 
 const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof Element) || target.closest(NOT_PANNED) === null
@@ -81,7 +83,7 @@ const shownBy = ({ kept, moved, extent, pane }: Viewed, beside: Beside): Camera 
 const movedTo = (was: Viewed, camera: Camera): Viewed => ({ ...was, kept: keptOf(camera, was.pane), moved: camera })
 
 const resized = (was: Viewed, pane: Size, extent: Size, shift: Point, beside: Beside): Viewed => {
-  const still = shift.x === 0 && shift.y === 0
+  const still = (shift.x === 0 && shift.y === 0) || sameSize(was.pane, pane)
   if (still && sameSize(was.pane, pane) && sameSize(was.extent, extent)) return was
   if (still) return { ...was, pane, extent, moved: sameSize(was.pane, pane) ? was.moved : null }
   if (was.kept === null || was.pane.width === 0) return { ...was, pane, extent, moved: null }
@@ -526,9 +528,10 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     read()
     return scroll.resized(strip, read)
   }, [strip, scroll])
-  const barAt = (card: HTMLElement, bar: Size): Box | null => {
+  const barAt = (card: HTMLElement, bar: Size, moved: Point): Box | null => {
     if (covering || world.current === null) return null
-    const shown = onScreen(scroll.box(card, world.current), camera)
+    const box = scroll.box(card, world.current)
+    const shown = onScreen({ ...box, x: box.x + moved.x, y: box.y + moved.y }, camera)
     if (whollyOut(shown, seen)) return null
     const placed = barBeside(ringAround(shown, camera.scale), bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
     return { x: placed.left, y: placed.top, ...bar }
@@ -563,8 +566,8 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     strip: phone && !covering ? strip : null,
     sheet: phone ? sheet : null,
     scale: camera.scale,
-    barOf: (card, bar) => {
-      const placed = barAt(card, bar)
+    barOf: (card, bar, moved) => {
+      const placed = barAt(card, bar, moved)
       return placed === null ? null : { left: placed.x, top: placed.y }
     },
     besideOf: (drawing, at, pin, box, bar, about) => {
@@ -574,7 +577,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       const seenPin = pin * camera.scale
       const anchor = { left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }
       if (whollyOut({ x: open.x + anchor.left, y: open.y + anchor.top - seenPin, width: seenPin, height: seenPin }, open)) return null
-      const barred = bar === null ? null : barAt(card, bar)
+      const barred = bar === null ? null : barAt(card, bar, NOT_MOVED)
       const kept = barred === null ? [] : [{ ...barred, x: barred.x - open.x, y: barred.y - open.y }]
       const words = about === null ? null : { x: shown.x + about.x * camera.scale - open.x, y: shown.y + about.y * camera.scale - open.y, width: about.width * camera.scale, height: about.height * camera.scale }
       const tallest = Math.max(0, open.height - 2 * MARGIN_PX)
@@ -597,7 +600,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       return { left: open.x + placed.left, top: open.y + band.top + placed.top, maxWidth, maxHeight: lower }
     },
     composerOf: (card, bar, composer, beside) => {
-      const barred = barAt(card, bar)
+      const barred = barAt(card, bar, NOT_MOVED)
       if (barred === null || world.current === null) return null
       const shown = onScreen(scroll.box(card, world.current), camera)
       const under = beside === null ? null : onScreen(scroll.box(beside, world.current), camera)

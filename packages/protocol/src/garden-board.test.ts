@@ -76,6 +76,19 @@ describe("placing a card", () => {
     const kept = boardOf(keptOne(placed, "p1", CORE))
     expect([boardOf(locked(placed, CORE)).places, kept.places, discarded(placed).places, boardOf(withoutRegion(kept, "asks", CORE)).places]).toEqual([[at(asks, 40, 120)], [at(asks, 40, 120)], [at(asks, 40, 120)], []])
   })
+
+  test("a region's place goes when a kept or locked proposal takes the region off, or when the proposal that added it is dropped or discarded; a note's place stays", () => {
+    const widgetCard = { kind: "region", region: RegionId.spelled("widget") } as const
+    const removing = boardOf(withPlace(boardOf(withPlace(boardOf(withProposal(GARDEN, { kind: "remove", region: "asks" }, { id: "p1", by: PERSON, at: AT }, CORE)), at(asks, 40, 120))), at(plan, 8, 8)))
+    const adding = boardOf(withPlace(boardOf(withPlace(boardOf(withProposal(GARDEN, ADD, { id: "p1", by: PERSON, at: AT }, CORE)), at(widgetCard, 40, 120))), at(plan, 8, 8)))
+    expect([boardOf(keptOne(removing, "p1", CORE)).places, boardOf(locked(removing, CORE)).places, boardOf(withoutProposal(adding, "p1", PERSON)).places, discarded(adding).places, boardOf(keptOne(adding, "p1", CORE)).places]).toEqual([
+      [at(plan, 8, 8)],
+      [at(plan, 8, 8)],
+      [at(plan, 8, 8)],
+      [at(plan, 8, 8)],
+      [at(widgetCard, 40, 120), at(plan, 8, 8)],
+    ])
+  })
 })
 
 describe("proposing", () => {

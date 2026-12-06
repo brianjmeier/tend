@@ -66,7 +66,7 @@ const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<strin
     return <Surface text={text} ports={{ ...portsFor({ data: shown, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
   }
   const view = render(<Drawn />)
-  return { view, acts: recorded.seen, opened, redrawn: (next: Data) => act(() => given.set(next)), sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
+  return { view, scroll, acts: recorded.seen, opened, redrawn: (next: Data) => act(() => given.set(next)), sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
 }
 
 type View = ReturnType<typeof drawnIn>["view"]
@@ -499,6 +499,32 @@ test("a region on the canvas is moved by Move on its bar: dragged by it, the car
   const following = cardNamed(view, "plan").style.transform
   fireEvent.pointerUp(move, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
   expect([following, standing(cardNamed(view, "plan")), acts, cameraOf(view)]).toEqual(["translate(60px, 40px)", [true, "60px", "340px"], [{ kind: "place", tendy: MOSS_GARDEN, place: { card: PLAN, x: 60, y: 340 } }], camera])
+})
+
+test("a card let go after the canvas moved in the window with its size unchanged stays where it was let go, and the camera does not move", () => {
+  const { view, scroll } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 300, width: 600, height: 200 } })
+  const ground = view.container.querySelector<HTMLElement>("[data-conversation]")!
+  const boxOf = scroll.boxOf
+  scroll.boxOf = (element) => (element === ground ? { x: 0, y: -60, width: scroll.wide, height: scroll.tall } : boxOf(element))
+  fireEvent.click(cardNamed(view, "plan"))
+  const move = within(barOf(view)!).getByRole("button", { name: 'Move "Plan"' })
+  const camera = cameraOf(view)
+  fireEvent.pointerDown(move, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
+  fireEvent.pointerMove(move, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  fireEvent.pointerUp(move, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  act(() => scroll.resize())
+  expect([standing(cardNamed(view, "plan")), cameraOf(view)]).toEqual([[true, "60px", "340px"], camera])
+})
+
+test("a card carried toward the open bubble keeps its bar, and the Move held in it, clear of the bubble", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 300, width: 500, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  fireEvent.click(cardNamed(view, "plan"))
+  const move = within(barOf(view)!).getByRole("button", { name: 'Move "Plan"' })
+  fireEvent.pointerDown(move, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
+  fireEvent.pointerMove(move, { pointerId: 1, clientX: 400, clientY: 100, pointerType: "mouse" })
+  const bar = barOf(view)!.parentElement!
+  expect([parseFloat(bar.style.left) + 80 <= 600, bar.style.transform]).toEqual([true, ""])
 })
 
 test("Move on a card's bar moves it by the arrow keys, 8 px a press and 32 px with Shift, sending each place", () => {

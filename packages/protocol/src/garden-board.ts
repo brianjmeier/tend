@@ -21,7 +21,11 @@ export type GardenBoard = { readonly template: Template; readonly proposals: rea
 
 export const lockedBoard = (template: Template): GardenBoard => ({ template, proposals: [], places: [] })
 
-const settled = (board: GardenBoard, template: Template): GardenBoard => ({ template, proposals: [], places: board.places })
+const settled = (board: GardenBoard, template: Template, proposals: readonly Proposal[]): GardenBoard => {
+  const next = { template, proposals: onShownRegions({ template, proposals: [], places: [] }, proposals), places: [] }
+  const shown = shownRegions(next)
+  return { ...next, places: board.places.filter(({ card }) => card.kind === "note" || shown.some((one) => one.id === card.region)) }
+}
 
 export const samePlaced = (one: PlacedCard, other: PlacedCard): boolean => (one.kind === "note" ? other.kind === "note" && one.name === other.name : other.kind === "region" && one.region === other.region)
 
@@ -103,7 +107,7 @@ export const withoutProposal = (board: GardenBoard, id: string, by: Proposer): C
   const proposal = board.proposals.find((candidate) => candidate.id === id)
   if (proposal === undefined) return refused("That proposal is no longer waiting on this board.")
   if (by.kind !== "person" && !sameProposer(by, proposal.by)) return refused("A proposal is dropped by the person or whoever made it.")
-  return { kind: "board", board: { ...board, proposals: onShownRegions(board, board.proposals.filter((candidate) => candidate.id !== id)) } }
+  return { kind: "board", board: settled(board, board.template, board.proposals.filter((candidate) => candidate.id !== id)) }
 }
 
 export type RegionTrouble = { readonly region: string; readonly why: string }
@@ -156,19 +160,18 @@ export const componentsShown = (board: GardenBoard, catalogue: Catalogue): reado
 export const withoutRegion = (board: GardenBoard, region: string, catalogue: Catalogue): Changed => {
   const shown = shownRegions(board)
   if (!shown.some((one) => one.id === region)) return refused(`${region} is not a region of your board: its regions are ${shown.map((one) => one.id).join(", ")}`)
-  if (!board.template.regions.some((one) => one.id === region)) return { kind: "board", board: { ...board, proposals: onShownRegions(board, board.proposals.filter((one) => regionOf(one.edit) !== region)) } }
+  if (!board.template.regions.some((one) => one.id === region)) return { kind: "board", board: settled(board, board.template, board.proposals.filter((one) => regionOf(one.edit) !== region)) }
   const outcome = editTemplate(board.template, { kind: "remove", region }, catalogue)
   if (outcome.kind === "refused") return refused(outcome.reasons.join(" "))
-  const next = { ...settled(board, outcome.template), places: board.places.filter((one) => !samePlaced(one.card, { kind: "region", region: RegionId.spelled(region) })) }
-  return { kind: "board", board: { ...next, proposals: onShownRegions(next, board.proposals) } }
+  return { kind: "board", board: settled(board, outcome.template, board.proposals) }
 }
 
-export const discarded = (board: GardenBoard): GardenBoard => settled(board, board.template)
+export const discarded = (board: GardenBoard): GardenBoard => settled(board, board.template, [])
 
 export const locked = (board: GardenBoard, catalogue: Catalogue): Changed => {
   const pending = pendingOf(board, catalogue)
   if (pending.stale.length > 0) return refused(`${pending.stale.join(" ")} Drop it, then lock.`)
-  return { kind: "board", board: settled(board, pending.template) }
+  return { kind: "board", board: settled(board, pending.template, []) }
 }
 
 export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): Changed => {
@@ -180,8 +183,7 @@ export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): C
     if (editTemplate(before, proposal.edit, catalogue).kind === "edited") return refused(`${proposalWords(before, proposal.edit)} applies only after the proposals waiting before it: keep those first, or press "Lock layout".`)
     return refused(`${staleWords(board.template, proposal.edit)} Drop it.`)
   }
-  const next = settled(board, outcome.template)
-  return { kind: "board", board: { ...next, proposals: onShownRegions(next, board.proposals.filter((candidate) => candidate.id !== id)) } }
+  return { kind: "board", board: settled(board, outcome.template, board.proposals.filter((candidate) => candidate.id !== id)) }
 }
 
 const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<string, string> =>

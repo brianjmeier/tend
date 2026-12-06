@@ -80,7 +80,7 @@ export type CanvasSeat = {
   readonly strip: HTMLElement | null
   readonly sheet: HTMLElement | null
   readonly scale: number
-  readonly barOf: (card: HTMLElement, bar: Size) => CSSProperties | null
+  readonly barOf: (card: HTMLElement, bar: Size, moved: { readonly x: number; readonly y: number }) => CSSProperties | null
   readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size, bar: Size | null, about: Box | null) => CSSProperties | null
   readonly composerOf: (card: HTMLElement, bar: Size, composer: Size, beside: HTMLElement | null) => { readonly left: number; readonly top: number; readonly maxWidth: number } | null
   readonly bring: (card: HTMLElement) => void
