@@ -26,9 +26,9 @@ Read from `~/dev/tend-worktrees/frame-joined` at d6a4e8b59c (brian/frame-joined)
   - settings and secrets must be `<id>` or `<id>.<x>` (`tend/src/declare.ts:131,156`)
   - listeners and parts are checked once each, within the toolkit (`toolkit.ts:169-170`). [read]
 - A clash with one of your own toolkits, or with one Tend ships: the whole load is refused with "<a> and <b> are both the toolkit <id>" (`registry/index.ts:132`). A clash with a toolkit the daemon provides (the MCP proxy) is refused too, with "rename the one in …" (`registry/index.ts:171`). There is no shadowing and no override. [read]
-- "Toolkits each role carries here" (`roles.carry`) stores pairs `{ role, toolkit }`, and the toolkit is the **id** (`settings/tend.ts:87-93,106`). Roles name toolkits by id too, in `tools: ["approval.ask"]` and `carries` (`tests/own/roles/planner.ts:5,12`). A carry naming an id that no longer exists refuses that role's load with "carries X, which no toolkit is" (`registry/index.ts:178`). For kept garden settings I did not trace whether a stale id is dropped or refused. [infer]
+- "Toolkits each role carries here" (`roles.carry`) stores pairs `{ role, toolkit }`, and the toolkit is the **id** (`settings/tend.ts:87-93,106`). Roles name toolkits by id too, in `tools: ["greeting.greet"]` and `carries` (`tests/own/roles/welcomer.ts:5,12`). A carry naming an id that no longer exists refuses that role's load with "carries X, which no toolkit is" (`registry/index.ts:178`). For kept garden settings I did not trace whether a stale id is dropped or refused. [infer]
 - So renaming the id breaks every role, every carry, every stored setting value, every component placed on a board and every `call("<id>.x")` in other toolkits. Two copies of one shared toolkit refuse your whole folder. [infer from the above]
-- Toolkits also depend on each other by relative path: `project` does `import … from "../approval/index"` (`tests/own/toolkits/project/index.ts:3`) and calls `review-loop.start` (`:101`). [read]
+- Toolkits depended on each other by relative path: the `project` example imported `../approval/index` and called `review-loop.start`. It was removed on 5 Dec (OWN-14), and no example in `tests/own` imports another by path now. [read]
 
 ## 3. The SDK seam
 

@@ -2424,6 +2424,8 @@ Added on 24 November, found while VAL-1 was built.
 
 ### EX-4. A project garden
 
+Dropped 5 Dec (OWN-14, wontfix): the Gardener plans and forks itself into one Builder per ticket with `review-loop.start`. The toolkit, the planner role and the ninth scenario were removed.
+
 - **Changes:** `tests/own/roles/planner` and
   `tests/own/toolkits/project`. Its `start` starts a planner and hands it
   the part whose tool takes the plan with its tickets. A plan you have
