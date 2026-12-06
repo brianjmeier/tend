@@ -307,12 +307,14 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     if (!mine) return selecting(event.currentTarget)
     if (inner !== null) select({ card: key, inner: null })
   }
-  const pressedTo = (event: MouseEvent<HTMLElement>): On => (event.target instanceof Node ? onIn(event.currentTarget, event.target, "") : WHOLE)
-  const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
-    if (!commentable || landsInside(event.target) || pressedOn(event.target, event.currentTarget)) return
-    const on = pressedTo(event)
+  const commentPressed = (event: MouseEvent<HTMLElement>): void => {
+    const on = event.target instanceof Node ? onIn(event.currentTarget, event.target, "") : WHOLE
     select({ card: key, inner: on.kind === "element" ? on : null })
     startComment("press", on)
+  }
+  const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
+    if (!commentable || landsInside(event.target) || pressedOn(event.target, event.currentTarget)) return
+    commentPressed(event)
   }
   const turnedOn = useRef(commenting)
   useEffect(() => {
@@ -325,9 +327,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     if (!commenting || seat === null || !commentable || claimed !== null || landsInside(event.target) || !pressedOn(event.target, event.currentTarget)) return linked(event)
     event.preventDefault()
     event.stopPropagation()
-    const on = pressedTo(event)
-    select({ card: key, inner: on.kind === "element" ? on : null })
-    startComment("press", on)
+    commentPressed(event)
   }
   const linked = (event: MouseEvent<HTMLElement>): void => {
     if (mine || !(event.target instanceof Element) || event.target.closest("a[href]") === null) return
