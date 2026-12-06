@@ -85,6 +85,8 @@ import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
 import { DrawnConversation } from "./parts/conversation/conversation"
 import { DrawnMore } from "./parts/more/more"
+import { DrawnSettingRow } from "./parts/settingrow/settingrow"
+import { DrawnGardenSettings } from "./parts/gardensettings/gardensettings"
 import { DrawnPlots } from "./parts/plots/plots"
 import { DrawnTendies } from "./parts/tendies/tendies"
 import { DrawnPage } from "./parts/page/page"
@@ -195,6 +197,8 @@ const DRAWINGS = {
   Regions: DrawnRegions,
   Conversation: DrawnConversation,
   More: DrawnMore,
+  SettingRow: DrawnSettingRow,
+  GardenSettings: DrawnGardenSettings,
   Reports: DrawnReports,
   Archived: DrawnArchived,
   Settings: DrawnSettings,

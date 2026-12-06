@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -516,4 +516,18 @@ export const HAZEL = TendyId.spelled("t-hazel")
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()
   return planted(data, [tendyOf({ ...plant(HAZEL, GARDENER, JUNIPER, { kind: "idle" }), board: shippedBoard("home") })])
+}
+
+const SAFETY_CHOICES = [
+  { value: "reviewing", words: "Reviews each call" },
+  { value: "yolo", words: "Lets every call through" },
+]
+
+export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
+  const home = garden === "home"
+  const chosenAtHome = { kind: "chosen", at: JUNIPER } as const
+  return [
+    { setting: { id: SettingId.spelled("gate.safety"), path: [], label: "Safety", control: { kind: "select", options: SAFETY_CHOICES }, value: "reviewing" }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: "reviewing", default: "reviewing", items: null },
+    { setting: { id: SettingId.spelled("agents.sound"), path: [], label: "Sound", control: { kind: "toggle" }, value: false }, heading: "Agents", chosen: home, from: chosenAtHome, above: home ? { kind: "default" } : chosenAtHome, aboveValue: home ? true : false, default: true, items: null },
+  ]
 }

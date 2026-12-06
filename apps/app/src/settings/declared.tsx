@@ -1,21 +1,21 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import { replacedWords, type Control, type From, type Json, type ListControl, type ListedSetting, type ListItem, type RoleId, type Setting, type TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { HOME_NAME, type Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
-import { EmptyState, FOCUS_RING, Press, TYPED } from "../kit/primitives"
+import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Recents } from "../kit/route-picker"
 import type { Measure } from "../kit/measure"
 import { useScroll } from "../transcript/scroll"
 import type { ViewerClock } from "../transcript/turn-time"
-import { editOf, groupsOf, isHere, ownEdit, same, shown, shownItems, type Shown } from "./edits"
-import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
+import { editOf, isHere, ownEdit, same, shown, shownItems, type Shown } from "./edits"
+import { FallbackMaps } from "./fallbacks"
 import { ListRows } from "./list-items"
 import { fieldPlaceOf, offersOf } from "./item-entry"
-import { machinesNamed, useMachineReads, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
+import type { MachinePicks, ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
@@ -31,7 +31,6 @@ import type { ReadHosts } from "./use-hosts"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
-import { Group, SettingsCard } from "./group"
 import { addsToWords, GATE_SAFETY, SAFETY_RULES, SafetyRow, type ReviewerPlace } from "./safety-row"
 import { ImportRules } from "./import-rules"
 
@@ -235,7 +234,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
   )
 }
 
-function FallbackSetting({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
+export function FallbackSetting({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const { setting } = listed
   const maps = shownItems(listed, state.edits.get(setting.id), place.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, place.here) || item.from.kind === "default" ? null : (markOf(item.from, place) ?? NOT_HEARD) }))
   const scroll = useScroll()
@@ -248,7 +247,7 @@ function FallbackSetting({ listed, state, place, picks }: { readonly listed: Lis
   )
 }
 
-function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
+export function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const control = listed.setting.control
   if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => markOf(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} place={place} />
@@ -267,43 +266,8 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   return <SettingRow listed={listed} state={state} place={place} below={null} />
 }
 
-const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])
+export const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])
 
 export const TENDS_OWN = "Tend"
 
-const tendFirst = <G extends { readonly name: string }>(groups: readonly G[]): readonly G[] => [...groups.filter((group) => group.name === TENDS_OWN), ...groups.filter((group) => group.name !== TENDS_OWN)]
-
-export function DeclaredSettings({ settings, place, tendIs }: { readonly settings: DeclaredState; readonly place: Place; readonly tendIs: string }) {
-  const { listing } = settings
-  const routed = listing.kind === "read" && listing.listed.some((each) => each.setting.id === PROGRAMS || each.setting.id === MODELS_LADDERS)
-  const picks = useMachineReads(place.readPicks, routed ? machinesNamed(place.machines.map((one) => one.value), programItems(listing)) : [], listing)
-  if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${place.name}'s settings.`}</EmptyState>
-  if (listing.kind === "refused")
-    return (
-      <p role="alert" className="m-0 py-1 text-meta text-red">
-        {listing.why}
-      </p>
-    )
-  if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${place.name}.`}</EmptyState>
-  return (
-    <>
-      {tendFirst(groupsOf(listing.listed)).map((group) => (
-        <Fragment key={group.name}>
-          <section aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
-            <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
-            <SettingsCard>
-              {group.listed.filter((listed) => listed.setting.id !== MODELS_LADDERS).map((listed) => (
-                <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />
-              ))}
-            </SettingsCard>
-          </section>
-          {group.listed.filter((listed) => listed.setting.id === MODELS_LADDERS).map((listed) => (
-            <Group key={listed.setting.id} name={listed.setting.label}>
-              <FallbackSetting listed={listed} state={settings} place={place} picks={picks} />
-            </Group>
-          ))}
-        </Fragment>
-      ))}
-    </>
-  )
-}
+export const tendFirst = <G extends { readonly name: string }>(groups: readonly G[]): readonly G[] => [...groups.filter((group) => group.name === TENDS_OWN), ...groups.filter((group) => group.name !== TENDS_OWN)]

@@ -1,11 +1,11 @@
 import { isRefused, isWaits, type Call, type Called, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, type AgainAnswer, type ArchivedLine, type DaemonReport, type MachineLink } from "../../../packages/protocol/src/index"
+import { REPOSITORY, type AgainAnswer, type ArchivedLine, type DaemonReport, type ListedSetting, type MachineLink } from "../../../packages/protocol/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
 import type { Answer } from "../../../packages/protocol/src/index"
-import type { Answering, ArchiveAnswer, ArchivedAnswer, CommentAnswer, LinksAnswer, PressAnswer, ReportAnswer, RepositoryAnswer, SayAnswer, TellAnswer } from "./descriptions/acts"
+import type { Answering, ArchiveAnswer, ArchivedAnswer, ChangeAnswer, CommentAnswer, LinksAnswer, PressAnswer, ReportAnswer, RepositoryAnswer, SayAnswer, SettingsAnswer, TellAnswer } from "./descriptions/acts"
 import { foldersListed } from "./kit/folder-picker"
 import { asked, FAILED } from "./asked"
-import { outcomeOf } from "./outcome"
+import { noticeOf, outcomeOf } from "./outcome"
 import { DELETE_REFUSED, noticeOr, READ_FAILED, RESTORE_REFUSED } from "./archive/restore"
 
 const GIVE_UP_REFUSED = "Tend could not give up this worktree."
@@ -85,6 +85,19 @@ const archivedAnswerOf = (called: Answer | Refused | Waits, fallback: string): A
   return why === null ? { kind: "done" } : { kind: "refused", why }
 }
 
+const settingsAnswerOf = (called: readonly ListedSetting[] | Refused | Waits): SettingsAnswer => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" ? { kind: "read", listed: outcome.answer } : { kind: "refused", why: outcome.why }
+}
+
+const changeAnswerOf = (called: Answer | Refused | Waits): ChangeAnswer => {
+  if (isWaits(called)) return { kind: "waits", machine: called.machine }
+  const why = noticeOf(called)
+  return why === null ? { kind: "done" } : { kind: "refused", why }
+}
+
+const unreadSettings = (why: string): SettingsAnswer => ({ kind: "refused", why: `${FAILED}: ${why}` })
+
 export const answersOn = (call: Call): Answering => ({
   pressBoard: ({ on, press, input }) => asked(() => call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input }), pressAnswerOf, (why) => ({ kind: "refused", words: `This press failed before the daemon answered: ${why}` })),
   readFields: ({ on, press }) => asked(() => call("boards.fields", { board: on.board, tool: press.tool }), (read) => fieldsOf(press, read), (why) => ({ kind: "unread", words: unreadWords(press.tool, `${FAILED}: ${why}`) })),
@@ -104,4 +117,6 @@ export const answersOn = (call: Call): Answering => ({
   readReport: ({ machine }) => asked(() => call("daemon.report", { machine }), reportAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
   viewBoard: ({ garden, view }) => asked(() => call("boards.view", { garden, view }), commentAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
   giveUpWorktree: ({ machine, owner }) => call("worktrees.giveUp", { machine, owner }).then((called) => archivedAnswerOf(called, GIVE_UP_REFUSED)),
+  readSettings: ({ garden }) => (garden === "home" ? asked(() => call("settings.list", {}), settingsAnswerOf, unreadSettings) : asked(() => call("tendies.settings", { tendy: garden }), settingsAnswerOf, unreadSettings)),
+  changeSettings: ({ garden, changes }) => asked(() => call("settings.change", { garden, changes }), changeAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
 })

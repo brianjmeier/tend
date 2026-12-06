@@ -71,6 +71,8 @@ const IN_A_MENU: Exempt = { name: "More", reason: "Put in a Head, More is an ite
 
 const EXEMPT: readonly Exempt[] = [FRAME_ONLY, DRAWS_NOTHING, IN_A_MENU]
 
+const pressedLine = (page: HTMLElement): HTMLElement => within(page.querySelector<HTMLElement>("header")!).getByRole("status")
+
 afterEach(cleanup)
 
 describe("the kit page", () => {
@@ -118,26 +120,26 @@ describe("the kit page", () => {
     expect(document.activeElement).toBe(document.body)
     const sheet = within(view.getByRole("region", { name: "Sheet" }))
     fireEvent.click(sheet.getAllByRole("button", { name: "Close" })[0]!)
-    expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person pressed "Close" in your garden: Close the question about the ledger, and ask it again later.')
+    expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person pressed "Close" in your garden: Close the question about the ledger, and ask it again later.')
   })
 
   test("pressing a Press on the page says what the description named", () => {
     const view = render(<KitPage />)
     const press = within(view.getByRole("region", { name: "Press" }))
     fireEvent.click(press.getAllByRole("button")[0]!)
-    expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person pressed "Open" in your garden: Open a new garden beside this one.')
+    expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person pressed "Open" in your garden: Open a new garden beside this one.')
   })
 
   test("setting a field says what its Tendy is told, with the value set, and a secret saved says it was set and shows no value", () => {
     const view = render(<KitPage />)
     const flips = within(view.getByRole("region", { name: "Switch" }))
     fireEvent.click(flips.getAllByRole("switch", { name: "Starts work by itself" })[0]!)
-    expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person turned "Starts work by itself" off in your garden: Start work by yourself, or wait to be asked, as the person set.')
+    expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person turned "Starts work by itself" off in your garden: Start work by yourself, or wait to be asked, as the person set.')
     const secret = within(view.getByRole("region", { name: "SecretField" }))
     fireEvent.click(secret.getAllByRole("button", { name: "Replace" })[0]!)
     fireEvent.change(secret.getByLabelText("Key for Codex value"), { target: { value: "not-a-real-key" } })
     fireEvent.click(secret.getByRole("button", { name: "Save" }))
-    const line = view.getByRole("status").textContent ?? ""
+    const line = pressedLine(view.container).textContent ?? ""
     expect([line, line.includes("not-a-real-key")]).toEqual(['Its Tendy is told: The person set "Key for Codex" in your garden, and its value is kept from you: Keep the new key for Codex the person typed, in place of the old one.', false])
   })
 
@@ -145,7 +147,7 @@ describe("the kit page", () => {
     const view = render(<KitPage />)
     const plot = within(view.getByRole("region", { name: "Plot" }))
     fireEvent.click(plot.getAllByRole("button", { name: "Moss" })[0]!)
-    expect(view.getByRole("status").textContent).toContain('"open t-moss"')
+    expect(pressedLine(view.container).textContent).toContain('"open t-moss"')
   })
 
   test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and taking a folder says what that press does", async () => {
@@ -153,11 +155,11 @@ describe("the kit page", () => {
     fireEvent.click(view.getByRole("region", { name: "Strips" }).querySelector<HTMLElement>('[data-head-cluster] [data-repository-line] button[title^="Repository: "]')!)
     await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
     await act(async () => {})
-    expect(view.getByRole("status").textContent).toBe("Nothing pressed yet.")
+    expect(pressedLine(view.container).textContent).toBe("Nothing pressed yet.")
     const picker = within(view.getByRole("dialog", { name: "The repository Home's Tendies work in" }))
     fireEvent.change(picker.getByRole("searchbox"), { target: { value: "/Users/reed/notes" } })
     fireEvent.click(await waitFor(() => picker.getByRole("button", { name: "Choose notes" })))
-    await waitFor(() => expect(view.getByRole("status").textContent).toBe('The last press did "set the repository for t-juniper to /Users/reed/notes".'))
+    await waitFor(() => expect(pressedLine(view.container).textContent).toBe('The last press did "set the repository for t-juniper to /Users/reed/notes".'))
   })
 
   test("a part that reaches the page's folders browses the kit page's stand-in folders", () => {
@@ -171,7 +173,7 @@ describe("the kit page", () => {
     const route = within(view.getByRole("region", { name: "RouteField" }))
     fireEvent.click(route.getAllByRole("button", { name: "Choose" })[0]!)
     fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("button", { name: "Follow strong" }))
-    expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
+    expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
   })
 
   test("the Outlet sample draws the seat's line on the page's own ground, with no frame's chrome around it", () => {

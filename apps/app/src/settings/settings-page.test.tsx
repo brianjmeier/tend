@@ -410,7 +410,8 @@ describe("Home's settings, as they are declared", () => {
       ["Builder", ["builder.mirror"]],
       ["Agents", ["agents.sound", "agents.pace"]],
     ])
-    expect([...document.querySelectorAll(`[data-garden-settings="${HOME}"] h3`)].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents", "Safety's reviewers"])
+    expect([...document.querySelectorAll(`[data-garden-settings="${HOME}"] h3`)].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents"])
+    expect([...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents", "Safety's reviewers"])
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined()
     expect(mark("gate.safety")).toBe("")
   })

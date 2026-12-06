@@ -1,4 +1,4 @@
-import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Json, MachineLink, SayId, SourceBinding, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -21,6 +21,12 @@ export type ArchivedAnswer = { readonly kind: "done" } | { readonly kind: "refus
 
 export type ReportAnswer = { readonly kind: "read"; readonly report: DaemonReport } | { readonly kind: "refused"; readonly why: string }
 
+export type SettingsOf = "home" | TendyId
+
+export type SettingsAnswer = { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
+
+export type ChangeAnswer = { readonly kind: "done" } | { readonly kind: "waits"; readonly machine: string } | { readonly kind: "refused"; readonly why: string }
+
 export type Answers = {
   readonly pressBoard: PressAnswer
   readonly readFields: OpenFields
@@ -40,6 +46,8 @@ export type Answers = {
   readonly forgetTendy: ArchivedAnswer
   readonly readAgain: AgainAnswer
   readonly viewBoard: CommentAnswer
+  readonly readSettings: SettingsAnswer
+  readonly changeSettings: ChangeAnswer
 }
 
 type Asks = {
@@ -61,6 +69,8 @@ type Asks = {
   readonly forgetTendy: { readonly tendy: TendyId }
   readonly readAgain: { readonly on: PressedOn; readonly source: SourceBinding }
   readonly viewBoard: { readonly garden: TendyId; readonly view: BoardView }
+  readonly readSettings: { readonly garden: SettingsOf }
+  readonly changeSettings: { readonly garden: TendyId; readonly changes: readonly SettingChange[] }
 }
 
 export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]
@@ -75,6 +85,11 @@ export type Presses = { readonly send: Send; readonly ask: Ask; readonly ids: Id
 
 export type Answering = { readonly [K in keyof Answers]: (question: Question<K>) => Promise<Answers[K]> }
 
-export const pressesOf = (send: Send, answering: Answering, ids: Ids): Presses => ({ send, ids, ask: <K extends keyof Answers>(question: Question<K>) => answering[question.kind](question) })
+export const askOf =
+  (answering: Answering): Ask =>
+  <K extends keyof Answers>(question: Question<K>) =>
+    answering[question.kind](question)
+
+export const pressesOf = (send: Send, answering: Answering, ids: Ids): Presses => ({ send, ids, ask: askOf(answering) })
 
 export type { Act } from "../../../../packages/view/src/index"

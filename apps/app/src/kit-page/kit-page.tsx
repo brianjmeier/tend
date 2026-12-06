@@ -3,7 +3,7 @@ import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { replyWords } from "../../../../packages/view/src/asks"
-import { archivedFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, standInName } from "../../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, settingsFixture, standInName } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
@@ -243,6 +243,8 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   readArchive: async () => ({ kind: "read", lines: archivedFixture() }),
   restoreTendy: async ({ tendy }) => (did(`restore ${tendy}`), { kind: "done" }),
   forgetTendy: async ({ tendy }) => (did(`delete ${tendy} forever`), { kind: "done" }),
+  readSettings: async ({ garden }) => ({ kind: "read", listed: settingsFixture(garden) }),
+  changeSettings: async ({ garden, changes }) => (did(`change ${changes.map((one) => one.id).join(", ")} in ${garden}`), { kind: "done" }),
 })
 
 const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did), seqIds())

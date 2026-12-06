@@ -1,29 +1,25 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { DIALING_MACHINE, placeWordsOf, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type SettingId, type TendyId } from "../../../../../../packages/protocol/src/index"
-import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
-import type { Picks } from "../../../kit/route-picker"
+import { DIALING_MACHINE, placeWordsOf, type BuildId, type From, type ListedSetting, type RoleId, type Setting, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../../../packages/view/src/machines"
-import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
+import { noticeOf, recentsOf } from "../../../outcome"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { LastHeard } from "../../../kit/heard"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { Press, pressClass } from "../../../kit/primitives"
 import { PageHead } from "../head/head"
 import { Group, GroupHeading, SettingsCard } from "../../../settings/group"
-import { MODELS_LADDERS } from "../../../settings/fallbacks"
 import { accountCalls, AccountsSection, type AccountsWhere } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearance"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
-import { asWords, DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Marks, type Place, type SecretsOn } from "../../../settings/declared"
-import { isHere } from "../../../settings/edits"
-import type { StartsRead } from "../../../settings/safety-row"
+import { SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
 import { only, useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
+import { useGardenSettings } from "../../../settings/readers"
 import type { Garden } from "../../../settings/gardens"
 import { KeyboardSection } from "../../../settings/keyboard-section"
 import { UpdateSettings } from "../../../updates/update-settings"
@@ -36,7 +32,7 @@ import { PHONE_SETTINGS, PhoneSection, phoneCalls } from "../../../settings/phon
 import { useWords } from "../../../transcript/markdown"
 import { HandedFolder, yourFolderOn, type YourFolderPlace } from "../../../settings/your-folder"
 import { hostsOf, programsOn } from "../../../use-set-up"
-import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
+import { foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
 import type { LinkingPlace } from "../../../settings/linked-machines"
 import { useEvery } from "../../../kit/timers"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
@@ -44,7 +40,12 @@ import { ThisPhoneSection } from "../../../phone/this-phone"
 import { useScroll, type Scroll } from "../../../transcript/scroll"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { machineSignInCalls } from "../../../reach/sign-in"
-import type { FirstSection, NamedSection } from "../../settings-port"
+import { useReadersAsking, type FirstSection, type NamedSection } from "../../settings-port"
+import { askOf } from "../../acts"
+import { answersOn } from "../../../answers"
+import { GardenSettingsAt, SettingGroups } from "../gardensettings/gardensettings"
+import type { SettingsAt } from "../settingrow/settingrow"
+import { gardenPlaces, placeCallsOn } from "./places"
 
 export type { FirstSection } from "../../settings-port"
 
@@ -92,8 +93,6 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
 
 const ALWAYS = (): boolean => true
 
-const NOT_HERE: Picks = { kind: "refused", why: "Whether a reviewer can start is read on the machine you sit at, and this window is not on one." }
-
 const isSecret = (listed: ListedSetting): boolean => listed.setting.control.kind === "secret"
 
 const THIS_MACHINE = "This machine"
@@ -109,57 +108,9 @@ type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFold
 
 const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" }, folders: FOLDERS_NOWHERE }
 
-const LINKING_NONE: LinkingPlace = { kind: "none" }
-
-const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
-
 const MACHINES_PICK_NONE: ReadMachinePicks = async () => ({ kind: "refused", why: "a machine's own settings pick no model" })
 
 const MACHINES_REVIEW_NONE: Place["reviewer"] = { served: async () => ({ kind: "refused", why: "a machine's own settings start no reviewer" }), keep: async () => {}, startsOn: async () => ({ kind: "unheard" }) }
-
-const writtenAt =
-  (call: Call, tendy: TendyId): WriteSetting =>
-  (id, value, was) =>
-    call("settings.change", { garden: tendy, changes: [{ id, value, was }] })
-
-type Held = { readonly kind: "own"; readonly ids: ReadonlySet<SettingId> } | { readonly kind: "all" }
-
-const unheardWords = (listed: readonly ListedSetting[], place: Place): string | null => {
-  const far = listed.find((one) => one.from.kind === "unheard")?.from
-  return far === undefined || far.kind !== "unheard" ? null : `${place.nameOf(far.at)} is on a machine not heard from, so these are the defaults until it answers.`
-}
-
-function GardenSettings({ call, garden, place }: { readonly call: Call; readonly garden: Garden; readonly place: Place }) {
-  const read = useCallback(() => call("tendies.settings", { tendy: garden.id }), [call, garden.id])
-  const write = useMemo(() => writtenAt(call, garden.id), [call, garden.id])
-  const settings = only(useDeclared(call, write, garden.name, read), (listed) => !isSecret(listed))
-  const [held, setHeld] = useState<Held>({ kind: "own", ids: new Set() })
-  const listed = settings.listing.kind === "read" ? settings.listing.listed : []
-  const fresh = held.kind === "own" ? listed.filter((one) => isHere(one.from, place.here) && !held.ids.has(one.setting.id)) : []
-  if (held.kind === "own" && fresh.length > 0) setHeld({ kind: "own", ids: new Set([...held.ids, ...fresh.map((one) => one.setting.id)]) })
-  const shown = held.kind === "all" ? settings : only(settings, (one) => held.ids.has(one.setting.id) || isHere(one.from, place.here))
-  const count = shown.listing.kind === "read" ? shown.listing.listed.length : 0
-  const rest = listed.length - count
-  const unheard = unheardWords(listed, place)
-  return (
-    <div data-garden-settings={garden.id} className="flex min-w-0 flex-col gap-4">
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 min-w-0 break-words text-row-title font-semibold text-ink">{garden.name}</h3>
-        {rest === 0 ? null : (
-          <Press kind="quiet" icon="chevron_d" onClick={() => setHeld({ kind: "all" })}>
-            {`${rest} more ${asWords(HOME_NAME)}`}
-          </Press>
-        )}
-      </header>
-      {unheard === null ? null : (
-        <p role="status" className="m-0 break-words text-meta text-muted">
-          {unheard}
-        </p>
-      )}
-      {settings.listing.kind === "read" && count === 0 ? null : <DeclaredSettings settings={shown} place={place} tendIs={TENDS_OWN} />}
-    </div>
-  )
-}
 
 const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
 
@@ -174,7 +125,7 @@ function MachineSettings({ call, place }: { readonly call: Call; readonly place:
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
-      {none ? null : <DeclaredSettings settings={declared} place={place} tendIs={THIS_MACHINE} />}
+      {none ? null : <SettingGroups settings={declared} place={place} tendIs={THIS_MACHINE} />}
       <HandedFolder place={place.yourFolder} />
     </>
   )
@@ -217,7 +168,7 @@ function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly 
     </Group>
     {settings.listing.kind === "refused" ? null : (
       <>
-        <DeclaredSettings settings={settings} place={place} tendIs={`Settings on ${machine.label}`} />
+        <SettingGroups settings={settings} place={place} tendIs={`Settings on ${machine.label}`} />
         <HandedFolder place={place.yourFolder} />
       </>
     )}
@@ -273,19 +224,6 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
       {machines.filter((machine) => machine.value !== here).map((machine) => (
         <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
       ))}
-    </>
-  )
-}
-
-function HomesOwn({ heard, settings, place }: { readonly heard: string | null; readonly settings: Parameters<typeof DeclaredSettings>[0]["settings"]; readonly place: Place }) {
-  return (
-    <>
-      {heard === null ? null : (
-        <p role="status" className="m-0">
-          <LastHeard words={heard} className="" />
-        </p>
-      )}
-      <DeclaredSettings settings={settings} place={place} tendIs={HOME_NAME} />
     </>
   )
 }
@@ -365,41 +303,26 @@ function EverySetting({
     reported.current = shown
     onShown(shown)
   }
-  const readHome = useCallback(() => call("settings.list", {}), [call])
-  const writeHome = useMemo(() => writtenAt(call, home), [call, home])
-  const homeSettings = useDeclared(call, writeHome, HOME_NAME, readHome)
   const linked = machines.filter((machine) => machine.value !== here)
   const sections = ORDER.filter((kind) => kind !== "updates" || updates !== null)
   const garden = gardens.find((one) => one.id === opened) ?? null
-  const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
-  const gardenChoices = [{ value: home, label: HOME_NAME }, ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
-  const recents = useMemo(() => recentsOf(call), [call])
-  const hosts = useCallback(() => hostsOf(call), [call])
-  const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
-  const readCarried = useCallback((garden: TendyId) => call("tendies.carried", { tendy: garden }), [call])
-  const readStarts = useCallback((garden: TendyId) => call("tendies.starts", { tendy: garden }), [call])
-  const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await call("tendies.picks", { kind: "garden", garden, machine })), [call])
-  const homePicks = useMemo(() => readPicks(home), [readPicks, home])
-  const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const keptIn = (garden: TendyId, machine: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(call, garden, machine) })
-  const served = useCallback(async (garden: TendyId): Promise<Picks> => (here === null ? NOT_HERE : picksOf(await call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))), [call, here])
-  const keepReviewer = async (picked: Picked): Promise<void> => {
-    const ladders = homeSettings.listing.kind === "read" ? homeSettings.listing.listed.find((one) => one.setting.id === MODELS_LADDERS) : undefined
-    if (ladders !== undefined) await homeSettings.save(ladders.setting, reviewerLadders(ladders.setting.value, picked))
-  }
-  const startsOn = useCallback(async (garden: TendyId, machine: string): Promise<StartsRead> => {
-    const outcome = outcomeOf(await call("models.startsOn", { parent: garden, role: REVIEWER_ROLE, machine }))
-    if (outcome.kind === "answer") return { kind: "read", starts: outcome.answer }
-    return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
-  }, [call])
-  const reviewer = { served, keep: keepReviewer, startsOn }
-  const placeOf = (from: From, name: string, marks: Marks, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace, importsRules: boolean): Place => ({ here: from, name, marks, importsRules, nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, "garden", gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE, false)
+  const readers = useReadersAsking(useMemo(() => askOf(answersOn(call)), [call]))
+  const calls = useMemo(() => placeCallsOn(call, here), [call, here])
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
-  const homePlace = placeOf(chosenAt(home), HOME_NAME, "home", homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
+  const places = gardenPlaces(calls, { home, homeOn, gardens, secrets, machines, roles, mapRoles, now, viewer }, readers)
+  const settingsAt: SettingsAt = { readers, places, moved: call, here: null }
+  const homeAt = places.atOf(home)
+  const homeSettings = useGardenSettings(readers, homeAt, call)
+  const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
+    readers.note(home, setting.id, null)
+    const why = noticeOf(await call("settings.secret", { id: setting.id, value }))
+    if (why !== null) readers.note(home, setting.id, { words: why, tone: "error" })
+    await readers.read(homeAt)
+    return why === null
+  }
   const drawnOf = (kind: NamedSection): ReactNode => {
     if (kind === "signins")
       return everyMachine.map((machine) => (
@@ -407,7 +330,7 @@ function EverySetting({
           <Accounts call={call} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={now} viewer={viewer} />
         </Group>
       ))
-    if (kind === "secrets") return <Secrets settings={only(homeSettings, isSecret)} place={homePlace} />
+    if (kind === "secrets") return <Secrets settings={{ ...only(homeSettings, isSecret), giveSecret }} place={places.placeOf(home)} />
     if (kind === "machines") return <MachinesSection call={call} here={here} machines={machines} daemons={daemons} secrets={secrets} now={now} viewer={viewer} onHealth={onHealth} />
     if (kind === "phone" && everyMachine.length === 0)
       return (
@@ -440,11 +363,16 @@ function EverySetting({
     if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
     return (
       <>
-        <div data-garden-settings={home} className="flex min-w-0 flex-col gap-4">
-          <HomesOwn heard={heard} settings={only(homeSettings, (listed) => !isSecret(listed))} place={homePlace} />
+        <div className="flex min-w-0 flex-col gap-4">
+          {heard === null ? null : (
+            <p role="status" className="m-0">
+              <LastHeard words={heard} className="" />
+            </p>
+          )}
+          <GardenSettingsAt at={settingsAt} garden={home} shows="all" />
           <Group name="Safety's reviewers">{reviewers}</Group>
         </div>
-        {garden === null ? null : <GardenSettings key={garden.id} call={call} garden={garden} place={gardenPlace(garden)} />}
+        {garden === null ? null : <GardenSettingsAt key={garden.id} at={settingsAt} garden={garden.id} shows="set here" />}
       </>
     )
   }
@@ -490,7 +418,7 @@ function Secrets({ settings, place }: { readonly settings: DeclaredState; readon
         Nothing declares a secret.
       </p>
     )
-  return <DeclaredSettings settings={settings} place={place} tendIs={TENDS_OWN} />
+  return <SettingGroups settings={settings} place={place} tendIs={TENDS_OWN} />
 }
 
 function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {
