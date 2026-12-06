@@ -787,7 +787,13 @@ const measureWordsScheme = async (): Promise<readonly string[]> => {
   return found
 }
 
-const DRAGGED = 'root = Stack("stack", [Conversation("Talk", [Region("plan")])])'
+type DragCase = "region" | "page"
+
+const DRAGGED: Readonly<Record<DragCase, string>> = { region: 'root = Stack("stack", [Conversation("Talk", [Region("plan")])])', page: 'root = Stack("stack", [Conversation("Talk", [Page("canvas")])])' }
+
+const DRAGGED_CARD: Readonly<Record<DragCase, string>> = { region: "plan", page: "canvas" }
+
+const DRAGGED_PAGE = { kind: "markdown", markdown: "# Rounding\n\nRound half to even on every invoice line." } as const
 
 const DRAG_PX = 60
 
@@ -795,7 +801,14 @@ const GROUND_MS = 2_000
 
 const GROUND_STEP_MS = 20
 
-const DRAGGED_ON: Moment = { data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-moss"), inView: GARDEN_IN_VIEW }
+const DRAGGED_BY = TendyId.spelled("t-moss")
+
+const DRAGGED_ON: Readonly<Record<DragCase, Moment>> = {
+  region: { data: fixture(), now: FIXTURE_NOW, here: DRAGGED_BY, inView: GARDEN_IN_VIEW },
+  page: { data: { ...fixture(), drawn: [...fixture().drawn, { by: DRAGGED_BY, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: DRAGGED_BY, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: DRAGGED_BY }, at: new Date(FIXTURE_NOW).toISOString() }] }, now: FIXTURE_NOW, here: DRAGGED_BY, inView: GARDEN_IN_VIEW },
+}
+
+const DRAGGED_WINDOW: Readonly<Record<DragCase, typeof WINDOW>> = { region: WINDOW, page: { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body: DRAGGED_PAGE }) }, stream: [] }).call, WHOLE_PAGES) } }
 
 type Dragged = { readonly words: string; readonly selected: string; readonly offered: string; readonly copied: string; readonly before: string; readonly after: string }
 
@@ -813,15 +826,16 @@ const placeOf = (element: Element | null): string => (element === null ? "nowher
 
 const saidAt = (x: number, y: number): string => document.elementsFromPoint(x, y).slice(0, 6).map((one) => `${one.tagName.toLowerCase()}${[...one.attributes].filter((each) => each.name.startsWith("data-")).map((each) => `[${each.name}]`).join("")}`).join(" > ")
 
-const measureWordsDrag = async (): Promise<Dragged | { readonly failed: string }> => {
+const measureWordsDrag = async (drag: DragCase): Promise<Dragged | { readonly failed: string }> => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: fixed; inset: 0; overflow-y: auto; z-index: 30; background: white"
   document.body.append(holder)
-  const root = drawnInto(holder, createElement(Surface, { text: DRAGGED, ports: { ...portsIn(IN_THE_WINDOW, () => {}), live: DRAGGED_ON } }))
-  await fontsSettled("a drag across a region card's words")
-  const grounded = (): boolean => holder.querySelector('[data-card="plan"] p') !== null && (holder.querySelector<HTMLElement>("[data-conversation]")?.style.height ?? "") !== ""
+  const named = `[data-card="${DRAGGED_CARD[drag]}"]`
+  const root = drawnInto(holder, createElement(Surface, { text: DRAGGED[drag], ports: { ...portsIn(IN_THE_WINDOW, () => {}), window: DRAGGED_WINDOW[drag], live: DRAGGED_ON[drag] } }))
+  await fontsSettled(`a drag across a ${drag} card's words`)
+  const grounded = (): boolean => holder.querySelector(`${named} p`) !== null && (holder.querySelector<HTMLElement>("[data-conversation]")?.style.height ?? "") !== ""
   for (const ends = timers.monotonic() + GROUND_MS; !grounded() && timers.monotonic() < ends; ) await new Promise<void>((resolve) => timers.setTimeout(() => resolve(), GROUND_STEP_MS))
-  const card = holder.querySelector<HTMLElement>('[data-card="plan"]')
+  const card = holder.querySelector<HTMLElement>(named)
   const camera = (): string => holder.querySelector<HTMLElement>("[data-board-column]")?.style.transform ?? "no camera"
   const text = card === null ? null : firstWordsIn(card.querySelector("p") ?? card)
   const finish = <T,>(result: T): T => {
@@ -830,7 +844,7 @@ const measureWordsDrag = async (): Promise<Dragged | { readonly failed: string }
     holder.remove()
     return result
   }
-  if (card === null || text === null) return finish({ failed: `the board drew ${card === null ? "no Plan card" : "a Plan card with no run of two words"}: ${saidBy(holder).slice(0, 200)}` })
+  if (card === null || text === null) return finish({ failed: `the board drew ${card === null ? `no ${drag} card` : `a ${drag} card with no run of two words`}: ${saidBy(holder).slice(0, 200)}` })
   const words = (text.nodeValue ?? "").trim().split(/\s+/).slice(0, 2).join(" ")
   const start = (text.nodeValue ?? "").indexOf(words)
   const span = document.createRange()

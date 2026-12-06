@@ -34,3 +34,12 @@ Spec: [Board and comments](../spec.md)
   - One sentence everywhere: `On the words “…” in <card>`, curly quotes, inner quotes turned to single ones.
   - The composer opens at its element's top, and the element keeps a quiet wash while it is open. With no room above a card in a scrolling region, its bar stands inside the card's top edge.
   - The WebKit bed drags across a region card's words with dispatched pointer events. WebKit refuses `execCommand("copy")` without a person's press, so the bed checks Copy by a copy event: nothing in the app takes it over, and it carries the selected words.
+- 2026-12-05, Fixer (`brian/board-03-dec5`), second review. Leans taken:
+  - The Builder and the Gardener hold `board.comment`. It takes the element's mark (`question 2`, `option Per plan of question 2`) beside the quote, so an agent names the element the person's press names, and the two leave the same thread and sentence.
+  - A Tendy's threads are those on its cards and those it opened; `board.threads` lists both, naming the other Tendy's card for the second.
+  - What a card's comment will be on is one value, the selection's `inner`: words dragged, a block or list item pressed, or an element pressed in the comment mode. The bar's words and its Comment both read it, so a page card says `Comment on the words “…” in <card>` like every other card, and keeps the picked item. A word drag on a page card that is not selected selects it.
+  - Words selected with no drag, as a long press does on a phone, select their card too (a `selectionchange`), with no move of the camera. A tap on a non-canvas card already selects it in the unit bed; the 390 px emulation that found no route was not reproduced there.
+  - A page's blocks keep one shape whether or not the card is selected, so selecting the card no longer drops the words just selected.
+  - The wash, hovered or open, is on the element the comment takes (the list item or row), not its block.
+  - The composer opens below the washed element, on a canvas and off it.
+  - A block's pin stands in the block's own right gutter, inside its card, so the Tendy's bubble never covers it. This replaces the AFTER-161 rule that the dot stands past the card's edge.

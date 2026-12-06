@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
+import type { On } from "../../../../packages/protocol/src/index"
 import type { Size } from "../kit/measure"
 import type { Box } from "../transcript/scroll"
 import { isEditable, ownerOf } from "../shell/keys"
@@ -28,7 +29,7 @@ export const wordsSelectedIn = (element: Element): boolean => {
   return selection !== null && !selection.isCollapsed && element.contains(selection.anchorNode)
 }
 
-export type Selected = { readonly card: string; readonly inner: string | null }
+export type Selected = { readonly card: string; readonly inner: On | null }
 
 export type Selection = { readonly selected: Selected | null; readonly select: (next: Selected | null) => void; readonly commenting: boolean; readonly comment: (on: boolean) => void }
 

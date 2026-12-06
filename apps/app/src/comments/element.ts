@@ -70,11 +70,35 @@ export const onAt = (root: Element, node: Node, selected: string, under: string)
   return element === null || quote === "" ? WHOLE : { kind: "element", selector: selectorIn(root, element, under), quote }
 }
 
-export const selectedOn = (root: Element): On | null => {
-  const selection = root.ownerDocument.getSelection()
+const SHOWN = "data-block-shown"
+
+export const onIn = (card: Element, node: Node, selected: string): On => {
+  const shown = (node instanceof Element ? node : node.parentElement)?.closest(`[${SHOWN}]`) ?? null
+  const root = shown !== null && card.contains(shown) ? shown.firstElementChild : null
+  if (shown === null || root === null) return onAt(card, node, selected, CARD)
+  const under = shown.getAttribute(SHOWN) ?? ""
+  const on = onAt(root, node, selected, under)
+  if (on.kind === "element") return on
+  const quote = quoteOf(wordsIn(root), selected)
+  return quote === "" ? WHOLE : { kind: "element", selector: under, quote }
+}
+
+export const selectedOn = (card: Element): On | null => {
+  const selection = card.ownerDocument.getSelection()
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return null
-  const on = onAt(root, selection.getRangeAt(0).startContainer, selection.toString(), CARD)
+  const on = onIn(card, selection.getRangeAt(0).startContainer, selection.toString())
   return on.kind === "element" ? on : null
+}
+
+export const blockElementAt = (card: Element, on: On): Element | null => {
+  if (on.kind !== "element") return null
+  const found = [...card.querySelectorAll(`[${SHOWN}]`)].flatMap((shown) => {
+    const root = shown.firstElementChild
+    const under = shown.getAttribute(SHOWN) ?? ""
+    if (root === null) return []
+    return under === on.selector ? [root] : elementsIn(root, under).flatMap((one) => (one.selector === on.selector ? [one.element] : []))
+  })
+  return found[0] ?? null
 }
 
 export type Where = { readonly kind: "element"; readonly element: Element; readonly selector: string } | { readonly kind: "whole"; readonly changed: boolean }

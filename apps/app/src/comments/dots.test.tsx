@@ -283,13 +283,14 @@ test("a dot in the band beside the zoom bar, outside the open part, opens its th
   expect(drawn).toEqual([true, true])
 })
 
-test("a block's dot stands on the board past its card's right edge: nothing between the dot and the card clips it", async () => {
+test("a block's dot stands in the block's own right gutter, inside its card, so nothing beside the card covers it, and nothing between the dot and the card clips it", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS]), {})
   const dot = dotOf(shown.view, "p:nth-of-type(1)")!
   const card = cardOf(shown.view)
   const clipping: string[] = []
   for (let at = dot.parentElement; at !== null && at !== card; at = at.parentElement) clipping.push(...[...at.classList].filter((one) => one.startsWith("overflow-")))
-  expect([clipping, dot.closest("[data-comment-pins]")!.className.includes("left-full")]).toEqual([[], true])
+  const pins = dot.closest("[data-comment-pins]")!
+  expect([clipping, pins.className.split(" ").filter((one) => ["left-full", "right-1"].includes(one)), pins.parentElement!.closest("[data-block]")!.className.includes("pr-8")]).toEqual([[], ["right-1"], true])
 })
 
 test("the panel quotes the page as written, wraps every line, and names what a resolved comment is on the same way", async () => {

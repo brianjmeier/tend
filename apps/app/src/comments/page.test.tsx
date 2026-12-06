@@ -190,7 +190,38 @@ describe("selecting the page", () => {
     fireEvent.click(target(region(), "p:nth-of-type(1)"))
     const before = composer(region())
     fireEvent.click(commentPress(region()))
-    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words “half to even”') !== null]).toEqual([null, "Comment on the block you selected in Handoff (M)", true])
+    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words “half to even”') !== null]).toEqual([null, "Comment on the words “half to even” in Handoff (M)", true])
+  })
+
+  test("a press on one list item picks that item, not its list: the bar comments on the item's words, the item alone is washed while its composer is open, and the comment is on the item", async () => {
+    const { region } = await mounted(markdown, [], DONE)
+    fireEvent.click(cardOf(region()))
+    const item = within(target(region(), "ul:nth-of-type(1)")).getByText("Credits use the same rule.")
+    fireEvent.click(item)
+    const label = commentPress(region()).getAttribute("aria-label")
+    fireEvent.click(commentPress(region()))
+    const washed = [...region().querySelectorAll("[data-comment-wash]")].map((one) => one.tagName.toLowerCase())
+    expect([label, washed, within(region()).getByText("On the words “Credits use the same rule.”") !== null]).toEqual(["Comment on the words “Credits use the same rule.” in Handoff (M)", ["li"], true])
+  })
+
+  test("a drag across words of a card that is not selected selects it, and its bar offers Comment on those words", async () => {
+    const { region } = await mounted(markdown, [], DONE)
+    const words = region().querySelector('[data-block="p:nth-of-type(1)"] p')!
+    fireEvent.pointerDown(words, { pointerId: 1, button: 0, pointerType: "mouse" })
+    selectIn(words as HTMLElement, "now round")
+    fireEvent.click(words)
+    expect([cardOf(region()).hasAttribute("data-selected"), commentPress(region()).getAttribute("aria-label")]).toEqual([true, "Comment on the words “now round” in Handoff (M)"])
+    fireEvent.click(commentPress(region()))
+    expect(within(region()).getByText("On the words “now round”")).toBeDefined()
+  })
+
+  test("words selected in a card with no drag, as a long press on a phone does, select it and offer Comment on them", async () => {
+    const { region } = await mounted(markdown, [], DONE)
+    act(() => {
+      selectIn(region().querySelector<HTMLElement>('[data-block="p:nth-of-type(1)"] p')!, "now round")
+      document.dispatchEvent(new (document.defaultView!.Event)("selectionchange"))
+    })
+    expect([cardOf(region()).hasAttribute("data-selected"), commentPress(region()).getAttribute("aria-label")]).toEqual([true, "Comment on the words “now round” in Handoff (M)"])
   })
 
   test("Esc with nothing selected is left to the page", async () => {

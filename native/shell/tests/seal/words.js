@@ -391,10 +391,10 @@ const wordsSealed = async () => {
   return rows
 }
 
-const wordsDragged = async () => {
-  const drag = await tendFraming.measureWordsDrag().catch((error) => ({ failed: String(error) }))
+const wordsDragged = (kind) => async () => {
+  const drag = await tendFraming.measureWordsDrag(kind).catch((error) => ({ failed: String(error) }))
   const quoted = drag.failed === undefined ? `“${drag.words}”` : ""
   const held = drag.failed === undefined && drag.selected === drag.words && drag.offered.startsWith(`Comment on the words ${quoted} in `) && drag.copied === drag.words && drag.before === drag.after
   const detail = drag.failed ?? `the drag chose ${quoted}; the selection reads "${drag.selected}"; the bar's first press is "${drag.offered}"; Copy took ${drag.copied === drag.words ? quoted : drag.copied}; the camera was ${drag.before} and is ${drag.after}`
-  return { line: 0, attack: "a drag with real pointer events across a region card's words keeps the words selected, its bar offers Comment on the words, Copy takes the words, and the camera does not move", outcome: held ? "tried" : "reached", detail: detail.slice(0, 600) }
+  return { line: 0, attack: `a drag with real pointer events across a ${kind} card's words, the card not selected first, keeps the words selected, its bar offers Comment on the words, Copy takes the words, and the camera does not move`, outcome: held ? "tried" : "reached", detail: detail.slice(0, 600) }
 }

@@ -582,7 +582,8 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       const barred = barAt(card, bar)
       if (barred === null || world.current === null) return null
       const shown = onScreen(scroll.box(card, world.current), camera)
-      const from = beside === null ? shown.y : onScreen(scroll.box(beside, world.current), camera).y
+      const under = beside === null ? null : onScreen(scroll.box(beside, world.current), camera)
+      const from = under === null ? shown.y : under.y + under.height
       const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
       const placed = placeClear({ ...shown, x: shown.x - open.x, y: shown.y - open.y }, { ...barred, x: barred.x - open.x, y: barred.y - open.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, open, from - open.y)
       return { left: open.x + placed.left, top: open.y + placed.top, maxWidth }

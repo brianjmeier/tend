@@ -10,7 +10,9 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import type { Act } from "../../acts"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
-import { portsFor, pressPort, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
+import { portsFor, pressPort, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { fakeScroll } from "../../../../test-support/scroll"
+import { windowOf } from "../../window"
 import { drawnLiveAt, MOSS_GARDEN, WREN, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 import { Timed } from "../../../../test-support/descriptions/seen"
 
@@ -369,4 +371,34 @@ test("each option of a Decision is named within its question, so two questions o
   const marks = [...view.container.querySelectorAll("[data-comment-element]")].map((one) => one.getAttribute("data-comment-element"))
   const options = capQuestion(twice.asks.find((one) => one.id === CAP)!).options.map((option) => option.label)
   expect(marks).toEqual(["question 1", ...options.map((label) => `option ${label} of question 1`), "question 2", ...options.map((label) => `option ${label} of question 2`)])
+})
+
+test("a comment on words of one question opens its composer below that question, so the words it quotes and the question's options stay in view", () => {
+  const twice = asking((ask) => ({ ...ask, questions: [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }] }))
+  const scroll = fakeScroll()
+  scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null)
+  scroll.boxOf = (element) => (element.tagName === "P" ? { x: 0, y: 140, width: 400, height: 24 } : { x: 0, y: 0, width: 0, height: 0 })
+  const ports = portsFor({ data: twice, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
+  const view = render(<Surface text={'root = Stack("stack", [Asks("own")])'} ports={{ ...ports, window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
+  const question = view.getByText("Cap the free tier the same way?")
+  const range = document.createRange()
+  range.setStart(question.firstChild!, 0)
+  range.setEnd(question.firstChild!, 3)
+  document.getSelection()!.removeAllRanges()
+  document.getSelection()!.addRange(range)
+  fireEvent.pointerDown(question, { pointerId: 1, button: 0, pointerType: "mouse" })
+  fireEvent.click(question)
+  fireEvent.click(view.getByRole("button", { name: /^Comment on the words “Cap” in / }))
+  const at = view.container.querySelector<HTMLElement>("[data-composer-at]")!
+  expect([question.hasAttribute("data-comment-wash"), at.style.top]).toEqual([true, "166px"])
+})
+
+test("a tap on a question's words selects its ask card, and the card's bar offers Comment", () => {
+  const twice = asking((ask) => ({ ...ask, questions: [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }] }))
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', twice, WREN)
+  const question = view.getByText("Cap the free tier the same way?")
+  document.getSelection()!.removeAllRanges()
+  fireEvent.pointerDown(question, { pointerId: 1, button: 0, pointerType: "touch" })
+  fireEvent.click(question)
+  expect([question.closest("[data-card]")!.hasAttribute("data-selected"), view.queryAllByRole("button", { name: /^Comment on / }).length]).toEqual([true, 1])
 })
