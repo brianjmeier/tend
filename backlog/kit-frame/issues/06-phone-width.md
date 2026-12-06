@@ -16,3 +16,5 @@ Blocked by: FRAME-05
 **Ref**: prototype `shots/n-home-620.png`, `shots/n-home-side-620.png`; `apps/app/src/phone/`.
 
 ## Comments
+
+2026-12-05, Fixer (from BOARD-08's review): in a 390 px browser window the desktop page keeps its 720 px floor, so it scrolls sideways (scrollWidth 720), and Home's Zoom bar (Fit, comments), Open settings, More for Home, the Again presses and the Tendy's talk press sit past the right edge; the head row wraps "Automations off" onto a cut-off second line. Since BOARD-08 the Zoom bar is how Home is zoomed, so this frame work is what makes it reachable there. Evidence: `.cache/evidence/board-08-look2/home-390-light.png`, `home-390-dark.png` and `narrow-390-fit.png` in the BOARD-08 worktree.

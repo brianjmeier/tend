@@ -13,7 +13,7 @@ export const KEPT_IN_VIEW_PX = 48
 const FIT_ZOOM_MAX = 1
 
 export type Camera = { readonly x: number; readonly y: number; readonly scale: number }
-export type Kept = { readonly across: number; readonly down: number; readonly zoom: number }
+export type Kept = { readonly across: number; readonly down: number; readonly zoom: number; readonly width: number }
 export type Point = { readonly x: number; readonly y: number }
 export type WheelDelta = { readonly deltaX: number; readonly deltaY: number; readonly deltaMode: number }
 
@@ -84,12 +84,12 @@ export const columnOf = (pane: Size, beside: number): number => Math.max(0, pane
 
 const whole = (length: number): number => Math.max(1, length)
 
-const fitsColumn = (pane: Size): number => Math.min(1, whole(pane.width) / COLUMN_PX)
+const fitsColumn = (width: number): number => Math.min(1, whole(width) / COLUMN_PX)
 
-export const keptOf = (camera: Camera, pane: Size): Kept => ({ across: (MARGIN_PX - camera.x) / camera.scale / COLUMN_PX, down: (MARGIN_PX - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale / fitsColumn(pane) })
+export const keptOf = (camera: Camera, pane: Size): Kept => ({ across: (MARGIN_PX - camera.x) / camera.scale / COLUMN_PX, down: (MARGIN_PX - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale, width: pane.width })
 
 export const cameraOf = (kept: Kept, pane: Size): Camera => {
-  const scale = zoomed(kept.zoom * fitsColumn(pane))
+  const scale = zoomed(kept.zoom * Math.min(1, fitsColumn(pane.width) / fitsColumn(kept.width)))
   return { scale, x: MARGIN_PX - kept.across * COLUMN_PX * scale, y: MARGIN_PX - kept.down * COLUMN_PX * scale }
 }
 
@@ -122,9 +122,9 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 export const readCamera = (place: Place): Kept | null => {
   const kept = readKept(place)
   if (typeof kept !== "object" || kept === null || Array.isArray(kept)) return null
-  const { across, down, zoom } = kept as Record<string, unknown>
-  if (!finite(across) || !finite(down) || !finite(zoom) || zoom <= 0) return null
-  return { across, down, zoom }
+  const { across, down, zoom, width } = kept as Record<string, unknown>
+  if (!finite(across) || !finite(down) || !finite(zoom) || !finite(width) || zoom <= 0) return null
+  return { across, down, zoom, width }
 }
 
 export const cameraTransformOf = (camera: Camera): string => `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`

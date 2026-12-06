@@ -458,7 +458,7 @@ const drawnKept = (here: TendyId, pane: { readonly width: number; readonly heigh
 
 const keyOf = (tendy: TendyId): string => `tend.canvas.camera.${tendy}`
 
-const kept = (shares: { readonly across: number; readonly down: number; readonly zoom: number }): string => JSON.stringify(shares)
+const kept = (shares: { readonly across: number; readonly down: number; readonly zoom: number; readonly width: number }): string => JSON.stringify(shares)
 
 const sharesOf = (view: View, pane: { readonly width: number; readonly height: number }) => {
   const camera = exactCameraOf(view)
@@ -467,7 +467,7 @@ const sharesOf = (view: View, pane: { readonly width: number; readonly height: n
 }
 
 test("when the sidebar is kept open or folded the canvas's left edge moves in the window in one step, and the cards stay where they stood on the screen at the zoom they had, with no fit on the way", async () => {
-  const { stashes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1 }) })
+  const { stashes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1, width: 1000 }) })
   const { view, scroll } = drawnKept(MOSS_GARDEN, { width: 1592, height: 600 }, stashes)
   const at = { left: 0 }
   scroll.boxOf = (element) => (element === canvasOf(view) ? { x: at.left, y: 0, width: scroll.wide, height: 600 } : { x: 0, y: 0, width: 0, height: 0 })
@@ -484,7 +484,7 @@ test("when the sidebar is kept open or folded the canvas's left edge moves in th
   expect([folded, pinnedAgain]).toEqual([pinned, pinned])
 })
 
-test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure and the zoom as its percent where the column fits, never as pixels", () => {
+test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure with the zoom as its percent and the pane's width it was kept at, never as pixels", () => {
   const { stashes, writes } = keptIn({})
   const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   fireEvent.wheel(canvasOf(view), { deltaX: 0, deltaY: 100, deltaMode: 0 })
@@ -493,9 +493,9 @@ test("a pan is kept on this device once, 300 ms after it ends, as the content's 
   act(() => clock.advance(299))
   const early = writes.length
   act(() => clock.advance(1))
-  expect([early, writes.map(([key]) => key), Object.keys(writes[0]![1] as object)]).toEqual([0, [keyOf(MOSS_GARDEN)], ["across", "down", "zoom"]])
-  const shares = writes[0]![1] as { readonly across: number; readonly down: number; readonly zoom: number }
-  expect([shares.across, shares.down, shares.zoom].map((one) => Math.round(one * 1e4) / 1e4)).toEqual([0, 200 / COLUMN_PX, 1].map((one) => Math.round(one * 1e4) / 1e4))
+  expect([early, writes.map(([key]) => key), Object.keys(writes[0]![1] as object)]).toEqual([0, [keyOf(MOSS_GARDEN)], ["across", "down", "zoom", "width"]])
+  const shares = writes[0]![1] as { readonly across: number; readonly down: number; readonly zoom: number; readonly width: number }
+  expect([shares.across, shares.down, shares.zoom, shares.width].map((one) => Math.round(one * 1e4) / 1e4)).toEqual([0, 200 / COLUMN_PX, 1, 1000].map((one) => Math.round(one * 1e4) / 1e4))
 })
 
 test("a pan not yet kept when the garden closes is kept as it closes", () => {
@@ -507,7 +507,7 @@ test("a pan not yet kept when the garden closes is kept as it closes", () => {
 })
 
 test("a garden opens where this device kept it, and two gardens keep two cameras", () => {
-  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1 }) })
+  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1, width: 1000 }) })
   const moss = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes).view
   const pane = { width: 1000, height: 600 }
   expect([sharesOf(moss, pane), percentOf(moss), writes]).toEqual([{ across: 0.5, down: 0.25, shown: Math.round((1000 / COLUMN_PX) * 1000) / 1000 }, "100 %", []])
@@ -522,14 +522,14 @@ test("a garden opens where this device kept it, and two gardens keep two cameras
 })
 
 test("a kept camera that shows none of the content is not used", () => {
-  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 5, down: 0.5, zoom: 1 }) })
+  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 5, down: 0.5, zoom: 1, width: 1000 }) })
   const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   act(() => clock.advance(1000))
   expect([cameraOf(view), writes]).toEqual([{ x: 24, y: 24, scale: 1 }, []])
 })
 
 test("on a resize of the window or the pane the same content point stays at the top left at the same percent, and nothing is written for it", async () => {
-  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.4, down: 0.3, zoom: 2 }) })
+  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.4, down: 0.3, zoom: 2, width: 1000 }) })
   const { view, scroll, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   const pointAndPercent = () => {
     const { across, down } = sharesOf(view, { width: 0, height: 0 })
@@ -561,7 +561,7 @@ test("restored on a screen of another size or pixel density, where the pane meas
 })
 
 const steadyCanvas = () => {
-  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1.5 }) })
+  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1.5, width: 1000 }) })
   const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   const settled = () => {
     act(() => clock.advance(1_000))
@@ -609,7 +609,7 @@ test("a drag and a wheel that start on the bubble's conversation do not move the
 })
 
 test("when the column grows after the person has moved the canvas, what they were looking at stays put, and nothing more is kept", async () => {
-  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1 }) })
+  const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1, width: 1000 }) })
   const { view, scroll, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   fireEvent.wheel(canvasOf(view), { deltaX: 0, deltaY: 100, deltaMode: 0 })
   act(() => clock.advance(300))
@@ -621,7 +621,7 @@ test("when the column grows after the person has moved the canvas, what they wer
 })
 
 test("a camera restored on a column still arriving keeps its place as the column grows, and the stash is left as it was", async () => {
-  const stored = kept({ across: 0.5, down: 0.8, zoom: 1 })
+  const stored = kept({ across: 0.5, down: 0.8, zoom: 1, width: 1000 })
   const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: stored })
   const scroll = fakeScroll()
   scroll.wide = 1000

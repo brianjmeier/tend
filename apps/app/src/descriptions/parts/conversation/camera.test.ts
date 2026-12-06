@@ -41,18 +41,18 @@ test("a canvas opens at 100 % at the top left, or at the content's width when it
   expect([narrow.scale, narrow.x, narrow.y]).toEqual([(380 - 48) / 600, 24, 24])
 })
 
-test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, and the zoom as the scale itself on a pane the column fits in", () => {
+test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, the zoom as the scale itself, and the pane's width", () => {
   const camera = { x: 24 - 360 * 1.5, y: 24 - 900 * 1.5, scale: 1.5 }
   const kept = keptOf(camera, PANE)
   expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10)
   expect(kept.down).toBeCloseTo(900 / COLUMN_PX, 10)
-  expect(kept.zoom).toBeCloseTo(1.5, 10)
+  expect([kept.zoom, kept.width]).toEqual([1.5, PANE.width])
   const back = cameraOf(kept, PANE)
   expect([back.x, back.y, back.scale].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([camera.x, camera.y, camera.scale])
 })
 
-test("on any pane the column fits in the same point stays at the top left at the same percent, and on a pane narrower than the column the same share of the column stays visible", () => {
-  const kept: Kept = { across: 0.25, down: 0.6, zoom: 2 }
+test("kept where the column fits, on any pane the column fits in the same point stays at the top left at the same percent, and on a pane narrower than the column the same share of the column stays visible", () => {
+  const kept: Kept = { across: 0.25, down: 0.6, zoom: 2, width: 1440 }
   const shareShown = (camera: Camera, pane: Size) => pane.width / (COLUMN_PX * camera.scale)
   const [big, middle, column, phone] = [{ width: 1600, height: 1000 }, { width: 1024, height: 700 }, { width: COLUMN_PX, height: 700 }, { width: 360, height: 700 }]
   const [onBig, onMiddle, onColumn, onPhone] = [cameraOf(kept, big), cameraOf(kept, middle), cameraOf(kept, column), cameraOf(kept, phone)]
@@ -67,22 +67,27 @@ test("a camera kept at 100 % on a wide pane opens at 100 % on any pane the colum
   expect([cameraOf(kept, { width: 1024, height: 700 }).scale, cameraOf(kept, { width: 720, height: 700 }).scale, cameraOf(kept, { width: 390, height: 700 }).scale]).toEqual([1, 1, 390 / 720])
 })
 
+test("Back to 100 % on a pane narrower than the column opens at 100 % there again and on any wider pane, and scales down only on a narrower one", () => {
+  const kept = keptOf({ x: 24, y: 24, scale: 1 }, { width: 466, height: 800 })
+  expect([466, 720, 1186, 360].map((width) => cameraOf(kept, { width, height: 800 }).scale)).toEqual([1, 1, 1, 360 / 466])
+})
+
 test("a camera that shows none of the content is told apart from one that shows some", () => {
   const extent = { width: 720, height: 900 }
   expect(showsAny({ x: 24, y: 24, scale: 1 }, extent, PANE)).toBe(true)
   expect(showsAny({ x: -5000, y: 24, scale: 1 }, extent, PANE)).toBe(false)
   expect(showsAny({ x: 24, y: 700, scale: 1 }, extent, PANE)).toBe(false)
-  expect(showsAny(cameraOf({ across: 4, down: 0.5, zoom: 1 }, PANE), extent, PANE)).toBe(false)
+  expect(showsAny(cameraOf({ across: 4, down: 0.5, zoom: 1, width: PANE.width }, PANE), extent, PANE)).toBe(false)
 })
 
 test("a kept camera is read back as shares, and anything else kept there reads as nothing kept", () => {
   const held = { text: null as string | null }
-  writeKept(placeOf(held), { across: 0.5, down: 0.25, zoom: 1.2 })
+  writeKept(placeOf(held), { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 })
   expect([JSON.parse(held.text!), readCamera(placeOf(held))]).toEqual([
-    { across: 0.5, down: 0.25, zoom: 1.2 },
-    { across: 0.5, down: 0.25, zoom: 1.2 },
+    { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 },
+    { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 },
   ])
-  for (const text of [null, "not json", "[]", '{"across":0.5,"down":0.2}', '{"across":0.5,"down":0.2,"zoom":0}', '{"x":10,"y":20,"scale":1}']) expect(readCamera(placeOf({ text }))).toBeNull()
+  for (const text of [null, "not json", "[]", '{"across":0.5,"down":0.2}', '{"across":0.5,"down":0.2,"zoom":1}', '{"across":0.5,"down":0.2,"zoom":0,"width":1440}', '{"x":10,"y":20,"scale":1}']) expect(readCamera(placeOf({ text }))).toBeNull()
   expect(readCamera({ read: () => { throw new Error("storage is off") }, write: () => {} })).toBeNull()
 })
 
