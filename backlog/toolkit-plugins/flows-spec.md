@@ -43,15 +43,15 @@ So:
    words, so the agent tries again. An agent never sends its output onward
    itself.
 2. **What happens to an output is a listener: code.** "A review was left →
-   post it to GitHub", "→ mail the Builder", "→ mail a friend" are hooks
+   post it to GitHub", "→ mail the Builder", "→ mail a friend" are listeners
    that read the typed result. No agent reads a result and decides where it
    goes.
 3. **The one who starts a flow does not coordinate it.** The Gardener starts
    a Builder and forgets it. Hand-off, review, rounds and the Fixer happen on
-   the hooks.
+   the listeners.
 4. **A unit knows nothing of the flows it is in.** The Reviewer's toolkit is
    the same code whether the review came from an internal Builder, a
-   stranger's pull request or a friend's ask. Only the hook that receives its
+   stranger's pull request or a friend's ask. Only the listener that receives its
    output differs.
 
 ```
@@ -61,7 +61,7 @@ units: each works alone and knows nothing of any flow
   [Reviewer]  result: a review         (verdict, words)   ← same code everywhere
   [Fixer]     result: fixed | nothing to change
 
-a flow: which result goes where, as hooks (code)
+a flow: which result goes where, as listeners (code)
 
   review loop:  Builder ─handed in─▶ Reviewer ─review─▶ Builder becomes Fixer
   Reviewers:    pull request opened ─▶ Reviewer ─review─▶ GitHub
@@ -91,20 +91,20 @@ comes with it.
 
 ## What a flow is
 
-A flow is a skill plus hooks:
+A flow is a skill plus listeners:
 
 - **The skill** is the flow's name and description: the units it connects,
   which result goes where, and what must be switched on. People read it to
   understand the flow. The Gardener reads it to explain the flow, propose it
   and set it up.
-- **The hooks** are listeners in toolkits (point 2 above). The review loop's
-  glue becomes a small toolkit of hooks and nothing else.
+- **The listeners** live in toolkits (point 2 above). The review loop's
+  glue becomes a small toolkit of listeners and nothing else.
 - **The setup** is the data above, applied in one review the person
   confirms.
 
 Tend's core never runs a flow and never routes work. `AGENTS.md`'s "no
 workflow concept ever earns a Tend code path" changes in wording only: a
-flow is a description plus hooks, and core never decides who receives work.
+flow is a description plus listeners, and core never decides who receives work.
 
 ## Installing and switching on
 
@@ -136,10 +136,15 @@ flow is a description plus hooks, and core never decides who receives work.
 
 ## Still open
 
+- Listeners look on an interval (`every`), so a result is acted on at the
+  next look, not the instant it is left. Kept as is, 6 Dec: "listener" stays
+  the word, and no hook is added. A listener that runs the moment a typed
+  result is left would be a new kind beside it, taken only if that delay
+  turns out to matter.
 - How the existing pieces move: `plugin.json` (`toolkits[]`, `roles[]`) and
   the lock file become the toolkit's own manifest; the shipped toolkits
   (`pr`, `github`, `tickets` and the rest) become toolkits that can be
   switched off, with the core always on. Which ones are core is his to say.
 - Which results today are still free text an agent writes and routes, and
-  must become typed results with hooks (the review loop's hand-in, the
+  must become typed results with listeners (the review loop's hand-in, the
   Fixer's outcome, `tendy.leaveResult`'s free label).
