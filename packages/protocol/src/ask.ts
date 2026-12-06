@@ -21,9 +21,9 @@ export const question = refined(struct<Question>({ question: text, options: list
   return leans > 1 ? `${leans} options lean in ${JSON.stringify(question)}; at most one may` : null
 })
 
-export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string }
+export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string } | { readonly kind: "nothing" }
 
-export const wait = union<Wait>({ blocks: {}, assumption: { assumption: text } })
+export const wait = union<Wait>({ blocks: {}, assumption: { assumption: text }, nothing: {} })
 
 export type AskField =
   | { readonly kind: "choice" }

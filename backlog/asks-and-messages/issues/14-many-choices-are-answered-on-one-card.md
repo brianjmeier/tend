@@ -21,7 +21,7 @@ Spec: [Asks and messages](../spec.md)
 
 - The records stay where they were: a name proposal and a deletion proposal on the roster, a settings set held under `settings-proposed/<tendy>` on the state doc. `apps/daemon/src/proposals` states them as one ask per proposer, keyed `proposals`, asked by `proposal`, one question per choice. The ask is a view of the records, so nothing keeps two copies.
 - A settings set is one question, Change N settings or Drop, since it is written whole.
-- A proposal ask holds no turn: it is raised on the assumption that nothing proposed is done until it is answered, so it waits as the asks a Tendy went ahead on do, and `asks.waiting` needs no check of its own.
+- A proposal ask holds no turn: its wait is `nothing`, so `asks.waiting` needs no check of its own (it was an assumption until 2026-12-05).
 - The person's clear drops every proposal on the card and tells the Tendy once which.
 - An answer to a card whose choices changed since it was shown does nothing, says so, and the card is stated again. The card is stated again when a proposal is made or the card is answered, not on every roster change.
 - The answer letter is how a Tendy learns the person's pick. Before, it was told nothing for names and deletions.
@@ -57,3 +57,13 @@ Spec: [Asks and messages](../spec.md)
 - A Keep whose earlier proposal was dropped in the same answer is refused: "The change to “…” applies only after the proposals waiting before it, and one of those was dropped, so it went with it." A Drop of one that already went with it is done, so clearing or ending still drops everything.
 - A Keep while another Tendy's earlier proposal still waits is refused in the board's own words ("applies only after the proposals waiting before it").
 - The card was checked in the browser on `bun run dev:kit` (port 5203), whose sample card now carries a region question.
+
+2026-12-05, after the second review (each taken, none changes what was asked):
+
+- A proposals ask waits on `{ kind: "nothing" }`, a third wait beside blocks and assumption: it holds no turn, its answer letter asks the Tendy to redo nothing, and the card stands in the ordinary Needs you list with no "Went ahead on" heading.
+- An answer letter for an ask Tend raised in someone's name (safety, reminder, proposal) leaves out "You changed this question": the card changed because proposals came and went, not because the Tendy changed it.
+- A clear, or a proposer ending, goes on past a refused drop. The Tendy is told what was dropped and what was not (with why), and what was not waits on a card again; an ended proposer's refused drops are reported.
+- Send answer says how many questions are left ("Send answer · 2 left") on a card of more than one question.
+- One option column for the whole card, so every "Your words" field starts at the same x. A question's first line is ink and medium; the lines under it are muted meta; questions are parted by a solid hairline; the card's title is semibold.
+- A settings change reads from old to new: "Automations: Off → On". A role's order of accounts reads "would try X, instead of Y" (or "where it cannot start now").
+- The card was checked on `bun run dev:kit` at 1440 and 390: the words fields line up, and no "Went ahead on" line stands over it.

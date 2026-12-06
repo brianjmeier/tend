@@ -244,7 +244,7 @@ export const roleRuns = (options: RunsOptions) => {
     const now = before.kind === "on" ? triedWords(before.order) : null
     const then = triedWords(next.order)
     if (now === then) return { kind: "tries", words: null }
-    return { kind: "tries", words: `${roleWords} would try ${then} (now ${now ?? "it cannot start"})` }
+    return { kind: "tries", words: `${roleWords} would try ${then}, ${now === null ? "where it cannot start now" : `instead of ${now}`}` }
   }
 
   const uniqueName = (garden: TendyId, kind: FallbackItem["kind"], wanted: string): LadderName => {

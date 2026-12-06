@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
-import { askerWords, NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../packages/view/src/asks"
+import { askerWords, leftOf, NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "./answering"
 import { ClearPress } from "./clear-all"
@@ -41,19 +41,22 @@ type QuestionProps = {
   readonly onSend: () => void
 }
 
-const OPTIONS_IN_A_ROW = "mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch"
+const OPTIONS_IN_A_ROW = "col-span-full mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch"
 
-const OPTIONS_WITH_WORDS = "mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-1 touch:grid-cols-1"
+const OPTIONS_WITH_WORDS = "col-span-full mt-1 grid grid-cols-subgrid items-center gap-y-1"
 
 function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, onWords, onWordsUnder, onSend }: QuestionProps) {
-  const shown = question.words.startsWith(ask.title) ? question.words.slice(ask.title.length).trim() : question.words
+  const [first = "", ...rest] = question.words.split("\n")
+  const head = first === ask.title || first === "" ? null : first
+  const under = rest.join("\n").trim()
   const words = ownWordsLabel(question)
   const drawn = useId()
   const eachOption = question.ownWords === "each option"
   return (
-    <div data-ask-question={question.key} className="mt-2 first:mt-1">
-      {shown === "" ? null : <p className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{shown}</p>}
-      {question.several ? <p className="m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
+    <div data-ask-question={question.key} className="col-span-full grid grid-cols-subgrid py-2 first:pt-1 last:pb-0">
+      {head === null ? null : <p className="col-span-full m-0 break-words text-ui font-medium text-ink">{head}</p>}
+      {under === "" ? null : <p className="col-span-full m-0 mt-[2px] whitespace-pre-wrap break-words text-meta text-muted">{under}</p>}
+      {question.several ? <p className="col-span-full m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className={eachOption ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}>
           {question.options.map((option, index) => {
@@ -103,7 +106,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
           spellCheck={question.ownWords === "masked" ? false : undefined}
           placeholder={words}
           disabled={held}
-          className={cx(FIELD, "mt-1 w-full")}
+          className={cx(FIELD, "col-span-full mt-1 w-full")}
           value={chosen.words}
           onChange={(event) => onWords(at, event.currentTarget.value)}
         />
@@ -171,6 +174,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
   }
 
   const sendable = !ask.sendsOnPick && ask.questions.length > 0
+  const left = ask.questions.length > 1 ? leftOf(ask, chosen) : 0
   return (
     <article
       data-ask={ask.key}
@@ -188,7 +192,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{who.garden}</span>
           <span className={cx(FACT, "flex-none")}>{ask.at}</span>
         </div>
-        <p className="m-0 mt-1 text-ui font-medium text-ink [overflow-wrap:anywhere]">{ask.title}</p>
+        <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</p>
         {ask.why === null ? null : (
           <p data-ask-why="" className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
             {ask.why}
@@ -197,9 +201,11 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
         <div className="mt-1">
           <AskStanding view={ask} />
         </div>
-        {ask.questions.map((question, at) => (
-          <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} onWordsUnder={writeUnder} onSend={send} />
-        ))}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 divide-y divide-line touch:grid-cols-1">
+          {ask.questions.map((question, at) => (
+            <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} onWordsUnder={writeUnder} onSend={send} />
+          ))}
+        </div>
         {ask.waitsFor === null ? null : (
           <p role="status" className="m-0 mt-1 flex items-center gap-[6px] text-meta text-muted">
             <span className="text-faint">
@@ -218,7 +224,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
               ) : (
                 <Icon name="send" size={14} />
               )}
-              Send answer
+              {left === 0 ? "Send answer" : `Send answer · ${left} left`}
             </button>
           ) : null}
           <ClearPress clear={ask.clear} run={clear} disabled={held || pressed !== null} />

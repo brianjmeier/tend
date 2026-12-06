@@ -6845,7 +6845,7 @@ const shedSet = (garden: TendyId): Json => ({
 
 const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations", "reviewers.autoReview"]
 
-const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: Gardener: Reviewers, GitHub, Review (now none)", "The board each role starts from here: Gardener: Reviewers desk (now none)", "Automations: On (now Off)", "Auto Review: On (now Off)"]
+const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: none → Gardener: Reviewers, GitHub, Review", "The board each role starts from here: none → Gardener: Reviewers desk", "Automations: Off → On", "Auto Review: Off → On"]
 
 const SETTINGS_PROPOSED = "Nothing is written yet: the set waits as one question on your proposals card, where the person picks Change to write it or Drop. Their answer reaches you as a letter, and nothing is written when a value moved since."
 
@@ -6927,7 +6927,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const answered = await answerCard(daemon, daemon.home, ["Delete", "Keep", "Delete", "Change 4 settings"])
     const archived = (await rpcAnswer(daemon, "tendies.archived", daemon.app, {})).filter((one) => ended.includes(one.id)).map((one) => [one.name, one.deletion])
     const after = await shedChosen(daemon, shed)
-    const told = await toldOf(daemon, daemon.home, "4. Change 4 settings in Shed reviews? → Change 4 settings")
+    await toldOf(daemon, daemon.home, "4. Change 4 settings in Shed reviews? → Change 4 settings")
+    const letters = (await rowsOf(daemon, daemon.home)).flatMap((row) => (row.kind === "mail" && row.words.startsWith("[tend answer]") ? [row.words] : []))
     const left = await proposalsOf(daemon, daemon.home)
     await daemon.stop()
     expect(ask.questions.map((one) => [one.question, one.options.map((option) => option.label)])).toEqual([
@@ -6938,7 +6939,19 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ] as never)
     expect([answered.kind, archived, left]).toEqual(["done", [["Sorrel shelf", null]], null] as never)
     expect(after.map(([id, , chosen]) => [id, chosen])).toEqual([["automations", true], ["roles.carry", true], ["roles.board", true], ["reviewers.autoReview", true]] as never)
-    expect(told.includes("1. Delete Clover shelf for good? → Delete") && told.includes("2. Delete Sorrel shelf for good? → Keep") && told.includes("3. Delete Yarrow shelf for good? → Delete")).toBe(true)
+    expect(letters).toEqual([
+      [
+        `[tend answer] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC`,
+        "1. Delete Clover shelf for good? → Delete",
+        "   nothing in it is needed again",
+        "2. Delete Sorrel shelf for good? → Keep",
+        "   nothing in it is needed again",
+        "3. Delete Yarrow shelf for good? → Delete",
+        "   nothing in it is needed again",
+        "4. Change 4 settings in Shed reviews? → Change 4 settings",
+        ...SHED_CARD.slice(1).map((line) => `   ${line}`),
+      ].join("\n"),
+    ])
   })
 
   test("the person drops the set: nothing is written, the card leaves, the Tendy is told by the answer, and no answer runs again", async () => {
@@ -6968,7 +6981,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const after = await shedChosen(daemon, shed)
     await daemon.stop()
     expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
-    expect([card.words, card.presses.map((one) => one.label), pressed?.kind]).toEqual([["Change 1 setting in Shed reviews?", "Automations: On (now Off)"], ["Change 1 setting", "Drop"], "done"] as never)
+    expect([card.words, card.presses.map((one) => one.label), pressed?.kind]).toEqual([["Change 1 setting in Shed reviews?", "Automations: Off → On"], ["Change 1 setting", "Drop"], "done"] as never)
     expect(after.find(([id]) => id === "automations")).toEqual(["automations", "on", true] as never)
   })
 
@@ -6994,7 +7007,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const cardAfter = await settingsCard(daemon, daemon.home)
     await daemon.stop()
     expect((onPage as Answer).kind).toEqual("done")
-    expect([pressed, shown.words.includes("Automations: On (now On)"), again]).toEqual([refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), true, refused("invalid", "Automations changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
+    expect([pressed, shown.words.includes("Automations: On → On"), again]).toEqual([refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), true, refused("invalid", "Automations changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
     expect(after).toEqual([["automations", "on", true], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
     expect([dropped.kind, cardAfter.presses]).toEqual(["done", []] as never)
   })
@@ -7030,8 +7043,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop()
     expect(card.words).toEqual([
       "Change 2 settings in Shed reviews?",
-      `What the reviewer is told ordinary work looks like: \`Calm \\u0060work\\u0060.\\u000A\\u000A- **Safety**: Reviews each call\` (now none)`,
-      `The comment that asks the review bot to review a head, up to three times, 15 minutes apart: \`${ask.slice(0, 120)}…\` (300 characters in all) (now none)`,
+      `What the reviewer is told ordinary work looks like: none → \`Calm \\u0060work\\u0060.\\u000A\\u000A- **Safety**: Reviews each call\``,
+      `The comment that asks the review bot to review a head, up to three times, 15 minutes apart: none → \`${ask.slice(0, 120)}…\` (300 characters in all)`,
     ])
   })
 
@@ -7197,7 +7210,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.model) === "lamp-small"))
     await shed.daemon.stop()
     expect([proposed, before, pressed.kind]).toEqual([done("proposed", SETTINGS_PROPOSED), LARGE_NOW, "done"] as never)
-    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", "Builder's models: Lamp small · high effort (now Lamp large · default effort)"])
+    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · high effort"])
     expect([runOf(read, "builder")?.models, runOf(read, "fixer")?.models]).toEqual([
       { id: "roles.builder.models", label: "Builder's models", now: [{ model: "lamp-small", effort: "high" }], words: "Lamp small · high effort", from: "Shed reviews", critical: "it changes what the role runs on and what it spends" },
       { id: "roles.fixer.models", label: "Fixer's models", now: LARGE_NOW, words: "Lamp large · default effort", from: "Home", critical: "it changes what the role runs on and what it spends" },
@@ -7218,7 +7231,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.model) === "lamp-small"))
     await shed.daemon.stop()
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), LARGE_NOW] as never)
-    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp small · default effort (now Lamp large · default effort); the builder would try lamp · ${OWN}, then taper · ${OWN} (now lamp · ${OWN}, then wick · ${OWN})`])
+    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential]).toEqual([ProgramName.spelled("lamp"), { kind: "own" }] as never)
   })
@@ -7236,7 +7249,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const after = runOf(await readRoles(shed), "builder")?.models.now
     await shed.daemon.stop()
     expect([rewritten.kind, stale, between]).toEqual(["done", refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), LARGE_NOW] as never)
-    expect(redrawn.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp small · default effort (now Lamp large · default effort); the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN} (now lamp · ${OWN}, then wick · ${OWN})`])
+    expect(redrawn.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
   })
 
@@ -7282,7 +7295,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     await shed.daemon.stop()
     expect(offersNone).toEqual(refused("invalid", "Builder's accounts cannot be stand-in · The machine's own sign-in: stand-in offers none of the builder's models (Lamp large · default effort), it offers nothing, so nothing was changed") as never)
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), own] as never)
-    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", "Builder's accounts: wick · The machine's own sign-in, running Lamp large · default effort (now lamp · The machine's own sign-in)"])
+    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", "Builder's accounts: lamp · The machine's own sign-in → wick · The machine's own sign-in, running Lamp large · default effort"])
     expect([pressed.kind, after?.now, after?.from]).toEqual(["done", moved, "Shed reviews"] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential, launched.at(-1)?.route.model]).toEqual([ProgramName.spelled("wick"), { kind: "own" }, ModelId.spelled("lamp-large")] as never)
   })

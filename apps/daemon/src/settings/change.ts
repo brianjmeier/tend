@@ -145,11 +145,11 @@ type Lines = { readonly kind: "lines"; readonly lines: readonly string[] } | { r
 
 const unwordedWords = (label: string): string => `${label} cannot be said in words on the question the person answers, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page`
 
+const fromTo = (now: string | null, next: string): string => (now === null ? next : `${now} → ${next}`)
+
 const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string | null => {
-  const was = now === null ? "" : ` (now ${now})`
-  if (value === null) return `${shown.label}: as the garden above holds it${was}`
-  const words = valueWords(shown, value, names)
-  return words === null ? null : `${shown.label}: ${words}${was}`
+  const words = value === null ? "as the garden above holds it" : valueWords(shown, value, names)
+  return words === null ? null : `${shown.label}: ${fromTo(now, words)}`
 }
 
 const replaced = (name: string): string => `Your earlier set for ${name} was still waiting for the person's answer: it is replaced, and nothing of it was written.`
@@ -242,7 +242,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const runs = input.changes.map(runOf)
     const runLine = (at: number): Line | null => {
       const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
-      return run === undefined ? null : { kind: "line", line: `${run.label}: ${run.now}${withNow ? ` (now ${run.was})` : ""}${run.tries === null ? "" : `; ${run.tries}`}` }
+      return run === undefined ? null : { kind: "line", line: `${run.label}: ${fromTo(withNow ? run.was : null, run.now)}${run.tries === null ? "" : `; ${run.tries}`}` }
     }
     const each = input.changes.map((change, at) => runLine(at) ?? lineFor(input, change, withNow, names))
     const unworded = each.find((one) => one.kind === "unworded")

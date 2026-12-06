@@ -262,7 +262,7 @@ const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked 
 const assumed = (ask: Ask): readonly string[] => (ask.wait.kind === "assumption" ? [`You went on assuming: ${ask.wait.assumption}.`] : [])
 
 const changeLines = (ask: Ask): readonly string[] =>
-  ask.changes.length === 0 ? [] : ["You changed this question before it was answered:", ...ask.changes.map((change) => `- ${utc(change.at)}: ${change.why}`)]
+  ask.changes.length === 0 || raisedInName(ask.askedBy) !== null ? [] : ["You changed this question before it was answered:", ...ask.changes.map((change) => `- ${utc(change.at)}: ${change.why}`)]
 
 type Picked = Extract<AskReply, { readonly kind: "picked" }>
 

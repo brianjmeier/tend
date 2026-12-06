@@ -50,6 +50,14 @@ describe("Region of a garden's Needs you", () => {
     expect([onCards, all.querySelectorAll("svg").length, seen.acts]).toEqual([[], 1, [{ kind: "dismiss", ask: jam.id }, { kind: "dismiss", ask: fig.id }]])
   })
 
+  test("a Tendy's proposals card stands with the asks waiting on the person, under no went-ahead heading", () => {
+    const data = fixture()
+    const cap = data.asks.find((one) => one.id === CAP)!
+    const proposals = { ...cap, id: AskId.spelled("ask-proposals"), key: "proposals", askedBy: "proposal" as const, wait: { kind: "nothing" as const } }
+    const { view } = drawnIn({ ...data, asks: [...data.asks, proposals] }, MOSS)
+    expect([heading(view.container), card(view.container, proposals.id).closest("[aria-labelledby]")]).toEqual(["Needs you21 went ahead", null])
+  })
+
   test("a lettered option pressed sends one answer with its ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("button", { name: "B · Per plan" })))

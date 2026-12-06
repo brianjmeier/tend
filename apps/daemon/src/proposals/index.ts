@@ -30,14 +30,19 @@ export type Proposals = {
 
 export const PROPOSALS_KEY = "proposals"
 
-export const PROPOSED_ASSUMPTION = "nothing proposed is done until it is answered"
-
 export const SHOWN_CHANGED = "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"
 
-export const CLEARED_TOLD = (questions: readonly string[]): string => ["The person cleared your proposals without answering, so each is dropped and nothing of it was done:", ...questions.map((one) => `- ${one}`)].join("\n")
+const listed = (lines: readonly string[]): readonly string[] => lines.map((one) => `- ${one}`)
+
+export const CLEARED_TOLD = (dropped: readonly string[], kept: readonly string[]): string =>
+  [
+    "The person cleared your proposals without answering.",
+    ...(dropped.length === 0 ? [] : ["Each of these is dropped, and nothing of it was done:", ...listed(dropped)]),
+    ...(kept.length === 0 ? [] : ["Each of these could not be dropped, so it waits on the card again:", ...listed(kept)]),
+  ].join("\n")
 
 export const DONE_BEFORE_REFUSED = (done: readonly string[], why: string): string =>
-  [`The person answered your proposals, and this much was done before one was refused (${why}); the rest waits on the card again:`, ...done.map((one) => `- ${one}`)].join("\n")
+  [`The person answered your proposals, and this much was done before one was refused (${why}); the rest waits on the card again:`, ...listed(done)].join("\n")
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
@@ -62,7 +67,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     holdsUp: null,
     context: "",
     questions: choices.map(questionOf),
-    wait: { kind: "assumption", assumption: PROPOSED_ASSUMPTION },
+    wait: { kind: "nothing" },
     answerBy: stampOf(options.clock.now() + ANSWER_WITHIN_MS),
     field: { kind: "choice" },
   })
@@ -109,10 +114,22 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     return refused
   }
 
+  type Dropped = { readonly dropped: readonly string[]; readonly kept: readonly string[] }
+
+  const dropEach = async (tendy: TendyId): Promise<Dropped> => {
+    const dropped: string[] = []
+    const kept: string[] = []
+    for (const choice of await choicesOf(tendy)) {
+      const answer = await choice.decide(false)
+      if (answer.kind === "refused") kept.push(`${headOf(choice)} (${answer.refusal.why})`)
+      else dropped.push(headOf(choice))
+    }
+    return { dropped, kept }
+  }
+
   const dropped = async (ask: Ask): Promise<void> => {
-    const choices = await choicesOf(ask.from)
-    await decided(choices, [])
-    await options.tell(ask.from, CLEARED_TOLD(choices.map(headOf)))
+    const { dropped, kept } = await dropEach(ask.from)
+    if (dropped.length + kept.length > 0) await options.tell(ask.from, CLEARED_TOLD(dropped, kept))
     await changed(ask.from)
   }
 
@@ -122,8 +139,8 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
 
   const ended = (ask: Ask): void => {
     const drop = async (): Promise<void> => {
-      const { refusal: refused } = await decided(await choicesOf(ask.from), [])
-      if (refused !== null) throw new Error(refused.why)
+      const { kept } = await dropEach(ask.from)
+      if (kept.length > 0) throw new Error(kept.join("; "))
     }
     void drop().catch((error: unknown) => report(`the proposals of ${ask.from}, which ended, were not dropped`, error))
   }

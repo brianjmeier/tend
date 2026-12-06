@@ -174,6 +174,8 @@ const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => 
   return null
 }
 
+export const leftOf = (view: AskView, chosen: readonly Chosen[]): number => view.questions.filter((question, index) => replyOf(question, chosen[index] ?? NOTHING_CHOSEN) === null).length
+
 export const repliesOf = (view: AskView, chosen: readonly Chosen[]): readonly AskReply[] | null => {
   if (view.questions.length === 0) return null
   const replies = view.questions.map((question, index) => replyOf(question, chosen[index] ?? NOTHING_CHOSEN))
