@@ -83,7 +83,7 @@ import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
-import { agreedMoves } from "../../../packages/tend/src/moves"
+import { agreedMoves, moveToolkits } from "../../../packages/tend/src/moves"
 import { heldSets, settingsChanging, settingsToolkits, type Changing } from "./settings/change"
 import { openProposals } from "./proposals/index"
 import { regionsProposed, type Garden } from "./proposals/boards"
@@ -319,7 +319,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => agreed.ask(tend.caller.who, input)), derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => agreed.answer(tend.caller.who, input)), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), viewsToolkit(() => viewing)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), viewsToolkit(() => viewing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))

@@ -24,7 +24,7 @@ import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolat
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
 import { derivedIn, derivedToolkit } from "../../../../../packages/tend/src/derived"
-import { agreedMoves } from "../../../../../packages/tend/src/moves"
+import { agreedMoves, moveToolkits } from "../../../../../packages/tend/src/moves"
 import { movesKept } from "../../tendies/moves"
 import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
@@ -216,9 +216,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const links = new Map<string, Linked>()
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => up.roster.order(input))
-  const moves = derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => up.agreed.ask(tend.caller.who, input))
-  const answersMove = derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => up.agreed.answer(tend.caller.who, input))
-  const registry = registryOf([orders, moves, answersMove].reduce(derivedIn, derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
+  const registry = registryOf([orders, ...moveToolkits(() => up.agreed)].reduce(derivedIn, derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ") || what.endsWith("so its last value is kept")) return
     throw new Error(`${what}: ${thrownWords(error)}`)

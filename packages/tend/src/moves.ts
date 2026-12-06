@@ -1,7 +1,9 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
 import { andJoined, letterFromWords, sameHand, type Answer, type Hand, type MoveAnswering, type MoveBook, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
+import { derivedToolkit } from "./derived"
 import { gardenCalled, getTendy, type Roster } from "./ports"
+import type { Toolkit } from "./toolkit"
 
 export type MovePorts = {
   readonly clock: Clock
@@ -215,3 +217,8 @@ export const agreedMoves = (ports: MovePorts): Moves => {
   arm()
   return { ask, answer, seen }
 }
+
+export const moveToolkits = (moves: () => Moves): readonly Toolkit[] => [
+  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => moves().ask(tend.caller.who, input)),
+  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => moves().answer(tend.caller.who, input)),
+]
