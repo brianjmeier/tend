@@ -60,21 +60,16 @@ const declarationsOutside = (css: string, where: string, lineOf: (at: number) =>
     return [...literalsIn(match[2]!).map((colour): Finding => ({ line, what: `${colour} in ${where}`, rule: "colours" })), ...(type === null ? [] : [{ line, what: `${type} in ${where}`, rule: "type" } as const])]
   })
 
-const linesIn = (text: string, from: number, to: number): number => {
-  let lines = 0
-  for (let at = from; at < to; at += 1) if (text.charCodeAt(at) === 10) lines += 1
-  return lines
+const linesFrom = (text: string, first: number): ((offset: number) => number) => {
+  let line = first
+  let counted = 0
+  return (offset) => {
+    for (; counted < offset; counted += 1) if (text.charCodeAt(counted) === 10) line += 1
+    return line
+  }
 }
 
-const stylesheetOutside = (css: string, line: number): readonly Finding[] => {
-  let counted = 0
-  let at = line
-  return declarationsOutside(css, "a <style> element", (offset) => {
-    at += linesIn(css, counted, offset)
-    counted = offset
-    return at
-  })
-}
+const stylesheetOutside = (css: string, line: number): readonly Finding[] => declarationsOutside(css, "a <style> element", linesFrom(css, line))
 
 const CLASS_SELECTOR = /\.(-?[_a-zA-Z][\w-]*)/g
 
@@ -114,13 +109,7 @@ const piecesOf = (html: string): readonly Piece[] => {
   const lower = html.toLowerCase()
   const pieces: Piece[] = []
   let at = 0
-  let line = 1
-  let counted = 0
-  const lineAt = (offset: number): number => {
-    line += linesIn(html, counted, offset)
-    counted = offset
-    return line
-  }
+  const lineAt = linesFrom(html, 1)
   while (at < html.length) {
     const opens = html[at] === "<" && TAG_START.test(html.slice(at, at + 3))
     const tag = opens ? tagAt(html, at) : null

@@ -33,7 +33,7 @@ import { ClearTogether } from "../../asks/clear-all"
 import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
-import { cx, Icon, type IconName } from "../../kit/icons"
+import { cx, Icon } from "../../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../../files/downloads"
 import { Loader } from "../../kit/loader"
@@ -128,37 +128,27 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
   )
 }
 
-type PressedOnce<K> = { readonly pressed: K | null; readonly press: (which: K, chosen: Act) => void }
+type PressedOnce = { readonly going: boolean; readonly press: (chosen: Act) => void }
 
-const usePressedOnce = <K,>(): PressedOnce<K> => {
+const usePressedOnce = (): PressedOnce => {
   const act = usePresses().send
-  const latch = useRef<K | null>(null)
-  const [pressed, setPressed] = useState<K | null>(null)
-  const press = (which: K, chosen: Act) => {
-    if (latch.current !== null) return
-    latch.current = which
-    setPressed(which)
+  const latch = useRef(false)
+  const [going, setGoing] = useState(false)
+  const press = (chosen: Act) => {
+    if (latch.current) return
+    latch.current = true
+    setGoing(true)
     Promise.resolve(act(chosen)).catch(() => {
-      latch.current = null
-      setPressed(null)
+      latch.current = false
+      setGoing(false)
     })
   }
-  return { pressed, press }
-}
-
-function BusyGlyph({ busy, icon }: { readonly busy: boolean; readonly icon: IconName }) {
-  if (!busy) return <Icon name={icon} size={14} />
-  return (
-    <span className="-mx-[3px] inline-flex">
-      <Loader />
-    </span>
-  )
+  return { going, press }
 }
 
 export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
   const offers = useOffered()
-  const { pressed, press } = usePressedOnce<"drop">()
-  const going = pressed !== null
+  const { going, press } = usePressedOnce()
   const refused = line.refused
   return (
     <div data-waiting-call={line.key} data-refused={refused === null ? undefined : ""} className="flex min-w-0 items-start gap-2 py-2 text-ui">
@@ -177,8 +167,14 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
         <span className={cx(FACT, "flex-none")}>{line.since}</span>
       </span>
       {offers.dropWaiting ? (
-        <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={() => press("drop", line.drop)}>
-          <BusyGlyph busy={going} icon="trash" />
+        <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={() => press(line.drop)}>
+          {going ? (
+            <span className="-mx-[3px] inline-flex">
+              <Loader />
+            </span>
+          ) : (
+            <Icon name="trash" size={14} />
+          )}
           Drop
         </button>
       ) : null}

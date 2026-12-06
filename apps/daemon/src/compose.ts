@@ -537,7 +537,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden: standing.garden }
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
-  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach((tendy) => void proposals.changed(tendy).catch((error: unknown) => report(`the proposals of ${tendy} were not stated again after its board changed`, error))) })
+  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach(proposals.later) })
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
@@ -554,7 +554,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
   const toldByTend = (tendy: TendyId, words: string): Promise<Answer> => letters.send(TEND, tendy, words, null, ABOUT_NOTHING)
-  const tell = async (tendy: TendyId, words: string, key: string): Promise<void> => {
+  const tell = async (tendy: TendyId, words: string, key: string | null): Promise<void> => {
     const told = await letters.send(TEND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
@@ -572,10 +572,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere)],
     asks: () => asking,
     tendies: () => roster.roster().entries.map((entry) => entry.id),
-    tell: async (tendy, words) => {
-      const told = await toldByTend(tendy, words)
-      if (told.kind === "refused") throw new Error(told.refusal.why)
-    },
+    tell: (tendy, words) => tell(tendy, words, null),
     clock: world.clock,
     report,
   })

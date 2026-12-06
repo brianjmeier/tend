@@ -22,6 +22,7 @@ export type ProposalsOptions = {
 
 export type Proposals = {
   changed(tendy: TendyId): Promise<void>
+  later(tendy: TendyId): void
   resume(): Promise<void>
   answering(ask: Ask, labels: readonly string[]): Promise<Refusal | null>
   clearing(ask: Ask): void
@@ -149,5 +150,5 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     for (const tendy of options.tendies()) await changed(tendy)
   }
 
-  return { changed, resume, answering, clearing, ended }
+  return { changed, later, resume, answering, clearing, ended }
 }

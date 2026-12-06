@@ -24,10 +24,11 @@ export const showsOf = (): Shows => {
     drop: (tendy) => {
       if (held.delete(tendy)) told()
     },
-    keepOnly: (shown) => [...held.keys()].filter((tendy) => !shown.includes(tendy)).forEach((tendy) => {
-      held.delete(tendy)
-      told()
-    }),
+    keepOnly: (shown) => {
+      const gone = [...held.keys()].filter((tendy) => !shown.includes(tendy))
+      gone.forEach((tendy) => held.delete(tendy))
+      if (gone.length > 0) told()
+    },
     watch: (changed) => {
       watchers.add(changed)
       return () => watchers.delete(changed)
