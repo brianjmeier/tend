@@ -134,6 +134,181 @@ flow is a description plus listeners, and core never decides who receives work.
    theirs to arrange. A setup never reaches outside the garden it is
    switched on in: a flow that spans gardens is switched on in each.
 
+## How today's pieces move
+
+Asked 6 Dec ("let's spec it"). Mapped from the code that day; each line
+marked **lean** is a choice taken here and waits for Brian's word.
+
+```
+ today                                   becomes
+ ─────────────────────────────────────   ─────────────────────────────────────
+ plugin.json  {name, version,            gone. What a toolkit needs and how it
+   writtenFor, toolkits[], roles[]}      switches on is declared in its code
+                                         (defineToolkit), so it is typed and
+                                         travels with the toolkit
+ plugins.lock: one line per plugin       toolkits.lock: one line per toolkit
+   (source, commit, files, sha256)       (source, commit, files, sha256)
+ plugins.look / propose / press          toolkits.look / propose / press
+ Settings › your folder › Plugins        Settings › Toolkits
+ a toolkit must hold at least one thing  a toolkit may hold only needs + setup
+ shipped toolkits always loaded          shipped toolkits switch off, except
+                                         the core
+ tests/own examples, copied by hand      toolkits installed from Tend's own
+                                         address
+ Brian's folder, copied by hand          adopted: each toolkit gets its lock
+                                         line, or is installed again from its
+                                         address
+```
+
+### The toolkit declares its needs and setup
+
+- `defineToolkit` (`packages/tend/src/toolkit.ts:105-176`) gains `needs`
+  (toolkit ids) and `setup` (per role: carries, board; settings defaults;
+  asks; Automations). Declared in code, the loader checks them like the rest
+  of a declaration, and they travel with the toolkit's files.
+- A toolkit holding only `needs` and a setup is allowed. Today one that holds
+  nothing is refused (`toolkit.ts:174`).
+- Raising the SDK interface (`SDK_INTERFACE`, `packages/tend/src/version.ts:1`)
+  comes with it; `writtenFor` stays the one check between a toolkit and Tend.
+
+### One lock line per toolkit, not per plugin
+
+- `plugin.json` goes. An address holds a folder laid out like a person's
+  (`toolkits/`, `roles/`). Installing picks one or more toolkits from it;
+  each gets its own lock line, so update and remove work per toolkit.
+- **Lean:** a role travels with the toolkit that names it in its setup.
+  A role several toolkits use (the stock `reviewer`) ships with Tend or
+  lives in a toolkit the others `need`.
+- The lock file is renamed `toolkits.lock`. Lock lines on machines today are
+  read once in the old shape and written in the new (the file is per
+  folder, so this is one step at load).
+- The hand-off to a linked machine carries the lock already
+  (`machines/own.ts:22-44`); `needs` and setup travel inside the code.
+- The rules that exist stay: an id that arrives twice refuses the newcomer
+  (now shown on the review, answers 2 and 3); a hand-edited toolkit keeps
+  its edit (answer 1), and its update is done by an agent with the person.
+
+### The word "plugin" leaves
+
+- `plugins.*` tools and procedures become `toolkits.*`; the Settings list
+  "Plugins" becomes "Toolkits"; the words, tests and fixtures move with them.
+- Claude Code's own plugin folder (`packages/programs/src/claude-code/launch.ts:51`)
+  is a different thing and keeps its name.
+
+### Shipped toolkits switch off, the core stays on
+
+The core is wider than `base: true` (`garden`, `memory`, `values`): Tend's
+own code names `messages` (`isolate/index.ts:28`), `files`
+(`machines/route.ts`), `board` (`settings/tend.ts:157`) and `safety-rules`
+(the gate, `gate/asked.ts:255-263`), and the `gardener` role is required
+(`registry/index.ts:393`).
+
+- **Lean, core (always on):** garden, memory, values, messages, files,
+  board, tendy, safety-rules, and the settings toolkits.
+- **Lean, switchable:** pr, github, review, tickets, push, tunnels,
+  databases, saving.
+- **Waits for Brian:** which ones are core.
+
+What has to change first, because today a shipped problem refuses the whole
+load (`registry/index.ts:345,365`):
+
+1. A role's pick of a tool from a toolkit that is off is dropped, and shown
+   as off, not refused. Today `pr` off would fail the gardener, builder,
+   fixer, reviewer and reader.
+2. A board region shows rows from the toolkit that owns them. Today
+   `board`'s components bind `databases` and `safety-rules` sources
+   (`board/index.ts:173-175,330-332`) and `pr`'s binds `databases`
+   (`pr/index.ts:67`), so none of them can be off alone.
+3. A supervising toolkit is in use only while it is on. Today it is always
+   in use (`registry/index.ts:34`).
+
+Shipped toolkits live in the app, not in the person's folder, so switching
+one off is a setting, not an uninstall.
+
+### Switching on and off in a garden
+
+- Switching on writes the setup through `settings.change` in one batch
+  (`apps/daemon/src/settings/change.ts`). `roles.carry` and `automations`
+  are critical, so the batch is a card the person presses (`change.ts:307`).
+- Switching off removes what the setup wrote, except a value the person has
+  since changed (answer 1).
+- Settings are keyed by toolkit id (`roles.carry`, `roles.board`, each
+  toolkit's own). A pair whose toolkit is gone is shown with a fault today
+  (`packages/tend/src/holding.ts:152-157`); that stays.
+
+### Examples and Brian's folder
+
+- The `tests/own` examples become toolkits installed from Tend's own
+  address (finding them in Settings is later, answer 4). They stay loaded in
+  the tree's tests as now.
+- Brian's folder (`~/dev/ai-sharing/brian-setup/tend-gardens`) has no lock;
+  its source commits are in README prose. Each toolkit there is adopted (a
+  lock line written for the copy as it stands) or installed again from its
+  address. `review-loop`, `reviewers` and `step-back` are what others would
+  want; `upkeep` keeps Tend's own backlog.
+
+## Every result becomes typed
+
+Ruled 6 Dec: every result an agent writes as free text, or routes itself,
+becomes a typed result its toolkit enforces, acted on by a listener. Mapped
+from the code that day.
+
+### The pattern already shipped
+
+`review.post` (`toolkits/review/index.ts:3,14-19`): a verdict from a closed
+set, then words. The same unit is filled by four flows, each with its own
+listener, and the Reviewer's code never changes:
+
+```
+ Reviewer ─ review.post {verdict, words} ─┬─▶ pr: post to GitHub        pr/reviewing.ts:85-97
+                                          ├─▶ review loop: approve →    review-loop/index.ts:292-302
+                                          │   Builder becomes Fixer
+                                          ├─▶ upkeep: mail the Builder  upkeep/review.ts:204-211
+                                          └─▶ reviewers: post or hold   reviewers/index.ts:807-900
+```
+
+A part's `owes` (`apps/daemon/src/owing/index.ts:45-62`) already reminds a
+Tendy, or raises trouble, when its turn ends without the call it owes. That
+is how a typed result is enforced: the unit's last act is a tool with a
+typed input, and the daemon holds it to that.
+
+### What changes
+
+| Result today | Where | Becomes |
+|---|---|---|
+| `tendy.leaveResult`: a free label of 1 to 40 characters "the reader branches on", and free words | `toolkits/tendy/index.ts:15-19` | gone; each toolkit declares its unit's own result |
+| Builder: outcome `done` set by its skill text, link and head in prose | `roles/builder/index.ts:3` | `{ pullRequest, head, summary }`, owed by the Builder's part |
+| Fixer: `fixed` or `nothing to change` set only by its skill text | `roles/fixer/index.ts:7` | a closed set with `{ pullRequest, head }`; a listener acts on it (none reads it today) |
+| a pull request link read out of a result's words by a regex | `toolkits/pr/holder.ts:56-60` | read from the Builder's typed result |
+| the Fixer asks for review, choosing whom | `roles/fixer/index.ts:7` | a listener asks when the pull request is ready (`pr/asking.ts` already re-asks stale reviewers in code) |
+| the Reviewer posts to GitHub itself with `pr.review` | `roles/reviewer/index.ts:3,7` | only `review.post`; a listener posts |
+| the Gardener ends a Tendy once it judges the work finished | `roles/gardener/index.ts:13` | a listener ends it when its typed result lands |
+| follow-ups branch on `outcome === "done"` | `tests/own/toolkits/follow-ups/index.ts:128` | read the Builder's typed result |
+| review loop's hand-in: head asked for in the words | `tests/own/toolkits/review-loop/index.ts:478-482`, `words.ts:11` | `head` is a field |
+| the Builder in the review loop also leaves `done`: two channels | `roles/builder/index.ts:3` with `review-loop/words.ts:11` | one typed hand-in |
+| Reviewers' findings parsed from the review's words, a line each | `tests/own/toolkits/reviewers/findings.ts:88-96` | `findings: [{ path, line, body }]` |
+| Upkeep's ticket status: an agent edits a `Status:` line, code parses the file | `tests/own/toolkits/upkeep/keeper.ts:159` | a tool sets the status from the closed set |
+| the example Greeter mails its greeting on itself | `tests/own/roles/greeter.ts:7` | a listener mails it |
+
+Already right, kept as they are: `pr.reply` (`REPLY_OUTCOMES`), Step back's
+`consider` (`step back` or `carry on`), `safety-rules.verdict`, Reviewers'
+`judge`, Upkeep's `hold` and `report`, and `approval.approve`, which only
+the person's press calls. Brian's folder holds older copies of the same
+toolkits (its `reviewers` differs from `tests/own`'s): they change the same
+way.
+
+### What is not a result
+
+**Lean, waits for Brian:** a result is what a unit leaves when its work
+ends, for the next unit. Two kinds of words are not results and stay
+free:
+
+- talk with the person ("tell the person it is saved",
+  `roles/builder/index.ts:21`; Step back's proposal, which the person reads);
+- conversation between Tendies while they work (`messages.mail` and
+  `messages.fyi` on the Builder and the Fixer), and the Gardener passing on
+  the person's own words (`roles/gardener/index.ts:9,11`).
+
 ## Still open
 
 - Listeners look on an interval (`every`), so a result is acted on at the
@@ -141,10 +316,10 @@ flow is a description plus listeners, and core never decides who receives work.
   the word, and no hook is added. A listener that runs the moment a typed
   result is left would be a new kind beside it, taken only if that delay
   turns out to matter.
-- How the existing pieces move: `plugin.json` (`toolkits[]`, `roles[]`) and
-  the lock file become the toolkit's own manifest; the shipped toolkits
-  (`pr`, `github`, `tickets` and the rest) become toolkits that can be
-  switched off, with the core always on. Which ones are core is his to say.
-- Which results today are still free text an agent writes and routes, and
-  must become typed results with listeners (the review loop's hand-in, the
-  Fixer's outcome, `tendy.leaveResult`'s free label).
+- Which shipped toolkits are core (lean above).
+- Whether a role travels with the toolkit that names it (lean above).
+- What is not a result (lean above).
+- The core contract tests lean on `tendy.leaveResult`'s free label
+  (`packages/tend/src/testing/contract.ts:1387-1469`,
+  `apps/daemon/src/compose.test.ts:10245-10427`): they move to a toolkit's
+  typed result when it goes.
