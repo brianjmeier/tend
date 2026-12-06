@@ -152,7 +152,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, commenterRefusal, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
@@ -1277,7 +1277,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       boards.set(by, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)
     },
-    comment: (tend, letter) => commentAs(tend.caller.who, letter, `tool-${mint()}`),
+    comment: async (tend, letter) => commenterRefusal(tend.caller, reaches(roster.roster(), tend.caller.who, letter.to), letter.to) ?? commentAs(tend.caller.who, letter, `tool-${mint()}`),
     reply: async (tend, id, body) => {
       const found = threadFor(tend.caller.who, id)
       if (found.kind === "refused") return found.answer

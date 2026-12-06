@@ -85,6 +85,16 @@ export const HOME_STANDS_IN_NO_GARDEN = "Home's Tendy stands in no garden, so no
 
 export const unseenBoardWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its board is not read: name one garden.peers lists, or yourself`
 
+export const unseenCommentWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so no comment was left: name one garden.peers lists`
+
+export const COMMENTS_BY_A_TENDY = "a comment is left by a Tendy or by the person, never by a toolkit's own code"
+
+export const commenterRefusal = (caller: Caller, reachable: boolean, to: TendyId): Answer | null => {
+  if (caller.kind === "person") return null
+  if (caller.kind !== "tendy") return refused("denied", COMMENTS_BY_A_TENDY)
+  return reachable ? null : refused("denied", unseenCommentWords(to))
+}
+
 export const unseenCallsWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its calls are not read: name one garden.peers lists, or yourself`
 
 export const awayCallsWords = (entry: RosterEntry, here: MachineId): string => `${entry.name} runs on ${placeWordsOf(entry.machine)}, not ${placeWordsOf(here)}, so its calls are not read here`

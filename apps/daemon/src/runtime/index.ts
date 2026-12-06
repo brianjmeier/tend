@@ -35,7 +35,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, commenterRefusal, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -553,7 +553,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     describe,
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     described,
-    comment: (tend, letter) => comments.deliver(tend.caller.who, letter, `tool-${world.ids.mint()}`),
+    comment: (tend, letter) => commenterRefusal(tend.caller, reaches(lookup.now(), tend.caller.who, letter.to), letter.to) ?? comments.deliver(tend.caller.who, letter, `tool-${world.ids.mint()}`),
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
     threads: (tend) => asTendy(tend.caller, [], (tendy) => comments.threads(tendy)),

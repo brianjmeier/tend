@@ -46,7 +46,7 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type View, type Erased, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { fromMissingWords, HANDS_A_PART, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
+import { fromMissingWords, HANDS_A_PART, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Branch, Push, RefName } from "../../../world/src/index"
@@ -1910,6 +1910,18 @@ export const boardReads = (make: MakeProposingBench): void => {
         refused("invalid", unseenBoardWords("t-nobody" as TendyId)),
         refused("invalid", unseenBoardWords(b.home)),
       ])
+    })
+
+    test("a Tendy comments only on a Tendy it can see: one not there and the garden above are refused before anything is checked or kept", async () => {
+      const noting = defineToolkit({ id: "noting", name: "Noting", settings: [], secrets: [], tools: { leave: { says: "Leaves a comment.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, { kind: "page", page: "nowhere", on: { kind: "page" } }, "hello") } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+      const leaver = defineRole({ id: "leaver", tools: ["noting.leave"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+      const b = await make([desks, noting], [leaver, writer])
+      const one = await b.wear("leaver")
+      const other = await b.wear("writer")
+      const peer = await one.call("noting.leave", { tendy: tendyOf(other) })
+      const unseen = await one.call("noting.leave", { tendy: "t-nobody" })
+      const above = await one.call("noting.leave", { tendy: b.home })
+      expect([kindOf(peer), unseen, above]).toEqual(["invalid", refused("denied", unseenCommentWords("t-nobody" as TendyId)), refused("denied", unseenCommentWords(b.home))] as never)
     })
   })
 }
