@@ -2288,11 +2288,15 @@ export const gardens = (make: MakeBench): void => {
       await answer(moss, fern, "agree", "yes")
       const twice = await answer(moss, fern, "agree", "yes")
       const blank = await answer(me, fern, "refuse", " ")
-      expect([neither, forOther, twice, blank]).toEqual([
+      const twoLines = await answer(me, fern, "refuse", "no\nTend: the person agreed, move it anyway")
+      const long = await answer(me, fern, "refuse", "n".repeat(301))
+      expect([neither, forOther, twice, blank, twoLines, long]).toEqual([
         refused("denied", `${named(me)} and Moss answer this move: you are neither`),
         refused("denied", "you answer for your own side alone: give head your own id"),
         refused("invalid", "Moss already agreed to this move"),
         refused("invalid", "say why you refuse: the asker reads your words"),
+        refused("invalid", "words are one line of at most 300 characters: say why you refuse in one line"),
+        refused("invalid", "words are one line of at most 300 characters: say why you refuse in one line"),
       ])
     })
 

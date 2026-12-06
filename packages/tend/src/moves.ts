@@ -30,6 +30,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const WHY_AT_MOST = 300
 
+const notOneLine = (text: string): boolean => text.length > WHY_AT_MOST || /[\r\n]/.test(text)
+
 const WAITING_AT_MOST = 3
 
 const TEND: Hand = { kind: "tend" }
@@ -143,7 +145,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       const from = entry.parent
       const why = moving.why.trim()
       if (why === "") return { answer: refused("invalid", `say why ${entry.name} should move: the reason stays on its history`), told: [] }
-      if (why.length > WHY_AT_MOST || /[\r\n]/.test(why)) return { answer: refused("invalid", `why is one line of at most ${WHY_AT_MOST} characters: say why ${entry.name} should move in one line`), told: [] }
+      if (notOneLine(why)) return { answer: refused("invalid", `why is one line of at most ${WHY_AT_MOST} characters: say why ${entry.name} should move in one line`), told: [] }
       if (from === moving.parent) return { answer: refused("invalid", `${entry.name} already grows in ${gardenOf(from)}`), told: [] }
       const book = ports.read()
       const open = book.waiting.find((one) => one.tendy === entry.id)
@@ -189,6 +191,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       if (answering.answer === "refuse") {
         const words = answering.words.trim()
         if (words === "") return { answer: refused("invalid", "say why you refuse: the asker reads your words"), told: [] }
+        if (notOneLine(words)) return { answer: refused("invalid", `words are one line of at most ${WHY_AT_MOST} characters: say why you refuse in one line`), told: [] }
         return { answer: done("move", "refused"), told: await settled(book, move, { kind: "refused", by: answering.head, words, garden: inside(answering.head) }) }
       }
       const waiting = move.waiting.filter((head) => head !== answering.head)
