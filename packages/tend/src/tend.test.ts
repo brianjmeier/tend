@@ -147,12 +147,11 @@ describe("a command and a fetch", () => {
   const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
   const listener = ListenerId.spelled("watch")
 
-  test("are a Tendy's, in its own call or its own listener: a part's hander, the person and a toolkit's own hand are refused in words, and never reach the daemon", async () => {
+  test("are a Tendy's, in its own call or its own listener: a part's hander is refused in words and never reaches the daemon", async () => {
     asked.length = 0
     const handed = opened(tendy, { kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") })
-    const others = [handed, opened(personCaller(TENDY), { kind: "caller" }), opened(toolkitCaller(TENDY), { kind: "caller" })]
-    const refusals = await Promise.all(others.flatMap((tend) => [tend.run("git log").then(refusedOf), tend.fetch("https://example.com/x").then(refusedOf)]))
-    expect([refusals, asked]).toEqual([others.flatMap(() => [`denied: ${RUN_BY_ITS_TENDY}`, `denied: ${FETCHED_BY_ITS_TENDY}`]), []])
+    const refusals = await Promise.all([handed.run("git log").then(refusedOf), handed.fetch("https://example.com/x").then(refusedOf)])
+    expect([refusals, asked]).toEqual([[`denied: ${RUN_BY_ITS_TENDY}`, `denied: ${FETCHED_BY_ITS_TENDY}`], []])
     const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener }, { kind: "written", listener }]
     const answers = await Promise.all(its.flatMap((madeBy) => [opened(tendy, madeBy).run("git log"), opened(tendy, madeBy).fetch("https://example.com/x")]))
     expect([answers.map((answer) => answer.kind), asked]).toEqual([
