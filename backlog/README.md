@@ -416,7 +416,7 @@ What a Tendy may do, and the secrets it may hold. Safety and Databases gaps. Wha
 
 ### Toolkits
 
-How a toolkit is written, tested on the fake garden, shared as a plugin and loaded. Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins/plan.md](toolkit-plugins/plan.md).
+How a toolkit is written, tested on the fake garden, shared as a plugin and loaded. Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins/plan.md](toolkit-plugins/plan.md). Toolkits, roles and flows, the spec for PLUG-11 drafted 6 Dec: [toolkit-plugins/flows-spec.md](toolkit-plugins/flows-spec.md).
 
 Asked on 27 November 2026, to be built after the redesign is installed and on Brian's word. A plugin is a folder laid out like a person's own, with a manifest; installing copies it into the one named folder and records where it came from. The plan, with what Tend must gain first and the six rulings he gave: [toolkit-plugins/plan.md](toolkit-plugins/plan.md). The facts under it, with file and line: [toolkit-plugins/map.md](toolkit-plugins/map.md).
 
