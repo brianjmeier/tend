@@ -68,7 +68,9 @@ type Kept = { readonly held: HeldRead; readonly text: string }
 
 type Looked = { readonly kind: "looked"; readonly look: Look } | { readonly kind: "late" }
 
-type Refused = { readonly call: CallName; readonly why: string }
+type Failing = { readonly call: CallName; readonly why: string; readonly what: string }
+
+const UNDECIDED = "Safety did not decide it in time"
 
 const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
 
@@ -177,13 +179,14 @@ const toldWords = (from: From, named: string, what: string, error: unknown): str
   return `Your role's listener ${named} ${what}: ${wordsOf(error)}`
 }
 
-const watched = (on: Opening, refusals: Refused[]): Opening => ({
+const watched = (on: Opening, failings: Failing[]): Opening => ({
   ...on,
   host: {
     ...on.host,
     call: async (tend, call, input) => {
       const answer = await on.host.call(tend, call, input)
-      if (answer.kind === "refused") refusals.push({ call, why: answer.refusal.why })
+      if (answer.kind === "refused") failings.push({ call, why: answer.refusal.why, what: `was refused ${call}` })
+      if (answer.kind === "queued" && answer.condition.on.kind === "gate") failings.push({ call, why: UNDECIDED, what: `waited on Safety for ${call}` })
       return answer
     },
   },
@@ -300,7 +303,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       })
   }
 
-  const afterThen = (unit: Listening, ran: Promise<Awaited<ReturnType<typeof runThen>>>, refusals: readonly Refused[]): void => {
+  const afterThen = (unit: Listening, ran: Promise<Awaited<ReturnType<typeof runThen>>>, failings: readonly Failing[]): void => {
     running.add(unit.key)
     const at = clock.now()
     noted(unit, (was) => ({ ...was, acted: at }))
@@ -308,8 +311,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
       .then((outcome) => {
         if (outcome.kind === "crashed") return failed(unit, "crashed", new Error(outcome.words))
         if (outcome.kind === "failed") return failed(unit, "failed", new Error(outcome.refusal.why))
-        const first = refusals[0]
-        if (first !== undefined) return failed(unit, `was refused ${first.call}`, new Error(first.why))
+        const first = failings[0]
+        if (first !== undefined) return failed(unit, first.what, new Error(first.why))
         worked(unit)
       })
       .finally(() => running.delete(unit.key))
@@ -344,8 +347,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (looked.kind === "looked" && looked.look.kind === "nothing") worked(unit)
     if (looked.kind === "looked" && looked.look.kind === "seen") {
       const seen = looked.look.seen
-      const refusals: Refused[] = []
-      afterThen(unit, runThen(watched(on, refusals), (tend) => unit.listener.then(tend, seen)), refusals)
+      const failings: Failing[] = []
+      afterThen(unit, runThen(watched(on, failings), (tend) => unit.listener.then(tend, seen)), failings)
     }
     arm(key, last)
   }

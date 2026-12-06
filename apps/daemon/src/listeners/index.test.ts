@@ -5,7 +5,7 @@ import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
-import { done, doneAll, refused, type Outcome } from "../../../../packages/tend/src/answers"
+import { done, doneAll, queued, refused, type Outcome } from "../../../../packages/tend/src/answers"
 import { type ListenerDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -1401,6 +1401,45 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     expect(outcomes).toEqual(["guard refused tally.count: no counting on a schedule"])
     expect(heard).toEqual([{ tendy: { kind: "tendy", tendy: FERN }, madeBy: { kind: "listener", listener: "note" as never } }])
     expect(d.told.map((one) => one.tendy)).toEqual([FERN])
+    await d.stop()
+  })
+
+  test("a call Safety leaves undecided fails the listener's run, naming the call, and its Tendy is told", async () => {
+    const w = watched()
+    const outcomes: string[] = []
+    w.then = async (tend) => {
+      const answer = await tend.call("tally.count", {})
+      outcomes.push(answer.kind)
+    }
+    const guard = guarding([
+      {
+        id: ListenerId.spelled("ponders"),
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" ? call : null),
+        then: () => new Promise<never>(() => {}),
+      },
+    ])
+    const d = await wearing(registryOf([tally("v1", tallied(), "look"), guard], [picking(GARDENER, []), watching(WATCHER, ["tally.count"], w, "note")]), [fern], REVIEWING)
+    await stepped(d, 2 * MINUTE)
+    const undecided = "Safety did not decide it in time"
+    expect([outcomes, d.reports, d.told, d.schedule.ran(FERN)[0]?.failed]).toEqual([
+      ["queued"],
+      [`the listener watcher.note looking as Fern waited on Safety for tally.count: ${undecided}`],
+      [{ tendy: FERN, words: `Your role's listener watcher.note waited on Safety for tally.count: ${undecided}` }],
+      expect.objectContaining({ what: "waited on Safety for tally.count", why: undecided }),
+    ])
+    await d.stop()
+  })
+
+  test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
+    const post = defineToolkit({ id: "post", name: "Post", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+    const w = watched()
+    const outcomes: string[] = []
+    w.then = async (tend) => {
+      outcomes.push((await tend.call("post.send", {})).kind)
+    }
+    const d = await wearing(registryOf([post], [picking(GARDENER, []), watching(WATCHER, ["post.send"], w, "note")]), [fern], YOLO)
+    await stepped(d, MINUTE)
+    expect([outcomes, d.reports, d.told, d.schedule.ran(FERN)[0]?.failed]).toEqual([["queued"], [], [], null])
     await d.stop()
   })
 })
