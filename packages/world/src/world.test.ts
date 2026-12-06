@@ -55,6 +55,9 @@ httpContract("fake", () => {
   http.respond("GET", `${base}/ping`, { kind: "response", status: 200, headers: [], body: encoded("pong") })
   http.respond("POST", `${base}/echo`, { kind: "response", status: 200, headers: [], body: encoded("hi") })
   http.respondNever("GET", `${base}/stall`)
+  const moved = { kind: "response" as const, status: 302, headers: [["location", "/ping"] as const], body: new Uint8Array() }
+  http.respond("GET", `${base}/moved`, moved)
+  http.respond("GET", `${base}/moved`, moved)
   return { http, base, unreachable: "http://127.0.0.1:1" }
 })
 
@@ -130,12 +133,6 @@ processesContract("real", async () => {
 filesContract("real", async () => ({ files: real.files, root: await scratch() }))
 httpContract("real", () => ({ http: real.http, base: `http://127.0.0.1:${server.port}`, unreachable: "http://127.0.0.1:1" }))
 
-test("real http follows a redirect only when asked, and otherwise answers the redirect itself", async () => {
-  const moved = (redirects: "follow" | "answer") => real.http.send({ method: "GET", url: `http://127.0.0.1:${server.port}/moved`, redirects, socket: null, headers: [], body: new Uint8Array() }, null)
-  const [answered, followed] = [await moved("answer"), await moved("follow")]
-  const seen = (answer: Awaited<ReturnType<typeof moved>>) => (answer.kind === "response" ? [answer.status, answer.headers.find(([name]) => name === "location")?.[1] ?? null, new TextDecoder().decode(answer.body)] : [answer.kind])
-  expect([seen(answered), seen(followed)]).toEqual([[302, "/ping", ""], [200, null, "pong"]])
-})
 socketsContract("real", async () => ({ sockets: real.sockets, http: real.http, folder: await scratch() }))
 linesContract("real", async () => ({ lines: real.lines, echo: `ws://127.0.0.1:${echoServer.port}/r/line`, nothing: "ws://127.0.0.1:1/r/line" }))
 

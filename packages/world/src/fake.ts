@@ -917,20 +917,26 @@ export const fakeHttp = (): FakeHttp => {
     const key = `${method} ${url}`
     answers.set(key, [...(answers.get(key) ?? []), answer])
   }
+  const send = (request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer> => {
+    if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+    sent.push(request)
+    const next = answers.get(`${request.method} ${request.url}`)?.shift()
+    if (next === undefined) return Promise.resolve({ kind: "unreachable", why: `nothing answers ${request.method} ${request.url}` })
+    if (next.kind === "answer") {
+      const answer = next.answer
+      const location = answer.kind === "response" && answer.status >= 300 && answer.status <= 399 ? answer.headers.find(([name]) => name.toLowerCase() === "location") : undefined
+      if (request.redirects === "follow" && location !== undefined) return send({ ...request, url: new URL(location[1], request.url).href }, signal)
+      return Promise.resolve(answer)
+    }
+    return new Promise<HttpAnswer>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+    })
+  }
   return {
     respond: (method, url, answer) => { queue(method, url, { kind: "answer", answer }) },
     respondNever: (method, url) => { queue(method, url, { kind: "never" }) },
     sent: () => [...sent],
-    send: (request, signal) => {
-      if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
-      sent.push(request)
-      const next = answers.get(`${request.method} ${request.url}`)?.shift()
-      if (next === undefined) return Promise.resolve({ kind: "unreachable", why: `nothing answers ${request.method} ${request.url}` })
-      if (next.kind === "answer") return Promise.resolve(next.answer)
-      return new Promise<HttpAnswer>((_, reject) => {
-        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
-      })
-    },
+    send,
   }
 }
 

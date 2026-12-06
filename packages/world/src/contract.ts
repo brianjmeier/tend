@@ -19,6 +19,7 @@ import {
   type Group,
   type GroupId,
   type Http,
+  type HttpAnswer,
   type Ids,
   type LineHeard,
   type Lines,
@@ -649,6 +650,14 @@ export const httpContract = (adapter: string, make: () => HttpSubject): void => 
       const echo = await http.send({ method: "POST", url: `${base}/echo`, redirects: "follow", socket: null, headers: [["x-tend", "1"]], body: bytes("hi") }, null)
       if (echo.kind !== "response") throw new Error(`echo was not answered: ${echo.kind}`)
       expect(text(echo.body)).toBe("hi")
+    })
+
+    test("a redirect is followed only when asked, and otherwise is the answer", async () => {
+      const { http, base } = make()
+      const moved = (redirects: "follow" | "answer") => http.send({ ...get(`${base}/moved`), redirects }, null)
+      const [answered, followed] = [await moved("answer"), await moved("follow")]
+      const seen = (answer: HttpAnswer) => (answer.kind === "response" ? [answer.status, answer.headers.find(([name]) => name.toLowerCase() === "location")?.[1] ?? null, text(answer.body)] : [answer.kind])
+      expect([seen(answered), seen(followed)]).toEqual([[302, "/ping", ""], [200, null, "pong"]])
     })
 
     test("a host nothing listens on is unreachable", async () => {
