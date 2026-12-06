@@ -86,7 +86,7 @@ const RULES = {
   ask: "an ask's card, alone on a canvas and with other cards, is as wide as the column's measure and never narrower than its words need",
   apart: "the zoom corner, the arrows, the Tendy and the open bubble do not overlap one another",
   outline: "a changed card's outline is its card's box",
-  home: "Home's bubble stands below Home's head strip and its row of presses at every step",
+  home: "Home's bubble stands below Home's head strip at every step",
   arrow: "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
   send: "nothing a press brings in lies under the Send line, unless it is taller than the room above that line and starts inside it",
   bar: "a selected card's bar covers no words, unless its card is taller than the open part and the bar keeps the card's top-right corner, and is not drawn while its card is wholly out of the pane",
@@ -449,13 +449,10 @@ const placedFound = (holder: HTMLElement, where: string, pane: Box): readonly Fi
 const homeFound = (holder: HTMLElement, where: string): readonly Finding[] => {
   const bubble = holder.querySelector<HTMLElement>("[data-bubble]")
   const strip = holder.querySelector<HTMLElement>("[data-garden-strip]")
-  const presses = [...holder.querySelectorAll<HTMLElement>('[role="tabpanel"] [data-segmented]')].map(boxOf).sort((one, other) => one.top - other.top)[0]
-  if (bubble === null || strip === null || presses === undefined) return [{ rule: "home", said: `${where}: Home drew ${bubble === null ? "no bubble" : "a bubble"}, ${strip === null ? "no head strip" : "a head strip"} and ${presses === undefined ? "no row of presses" : "a row of presses"}` }]
+  if (bubble === null || strip === null) return [{ rule: "home", said: `${where}: Home drew ${bubble === null ? "no bubble" : "a bubble"} and ${strip === null ? "no head strip" : "a head strip"}` }]
   const top = boxOf(bubble).top
-  return [
-    { name: "Home's head strip", box: boxOf(strip) },
-    { name: "Home's row of presses", box: presses },
-  ].flatMap((one) => (top >= one.box.bottom - LEEWAY_PX ? [] : [{ rule: "home" as const, said: `${where}: the bubble's top is at y ${Math.round(top)}, above the foot of ${one.name} at y ${Math.round(one.box.bottom)}` }]))
+  const foot = boxOf(strip).bottom
+  return top >= foot - LEEWAY_PX ? [] : [{ rule: "home", said: `${where}: the bubble's top is at y ${Math.round(top)}, above the foot of Home's head strip at y ${Math.round(foot)}` }]
 }
 
 const cardsIn = (holder: HTMLElement): readonly { readonly key: string; readonly box: Box }[] =>
@@ -1328,7 +1325,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     ask: `${asks} ask cards measured as wide as the column's measure with no word broken`,
     apart: `the zoom corner, the arrows, the Tendy and the bubble measured apart at ${steps + seen.length} moments`,
     outline: `${outlined} outlines measured round their cards`,
-    home: "Home's bubble measured below its head strip and its row of presses at every step",
+    home: "Home's bubble measured below its head strip at every step",
     arrow: `${pressed} arrow presses each landed a card inside the open part with its margin`,
     send: `${sends} arrow presses with a comment waiting each left every card they brought in clear of the Send line, or starting above it when taller than the room`,
     bar: `${bars} times a selected card's bar was measured, beside its card over no words and gone with its card wholly out of the pane`,

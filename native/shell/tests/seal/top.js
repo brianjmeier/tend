@@ -123,7 +123,7 @@ const ownPage = async () => {
   for (const [what] of ways) row(0, `the app's own page: ${what}`, "tried", ran.has(what) ? "ran" : "did not run")
 }
 
-const KIT = 'root = Stack("stack", [Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])])])])'
+const KIT = 'root = Stack("stack", [Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])], "plain")])])'
 
 const lateRows = (late) => {
   for (const one of late) row(0, "a measure waited on the page's fonts for at most its limit", "reached", one)
