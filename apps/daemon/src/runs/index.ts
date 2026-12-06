@@ -4,7 +4,7 @@ import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/
 import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import { isOpening, skillDescription, skillText } from "../../../../packages/tend/src/role"
-import { nowAt, tokenOf, type World } from "../../../../packages/world/src/index"
+import { nowAt, tokenOf, type Files, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
 import type { HandOffWhy } from "../turns/index"
@@ -107,8 +107,16 @@ export const launchGuidance = (launching: Pick<Launching, "tools" | "skills" | "
   return { items: [...guidance.items, ...briefed(launching.brief), ...(programTools === "none" ? others.map(skillInWords) : [])] }
 }
 
+export const workFolder = (files: Pick<Files, "createDirAll">, under: string) =>
+  async (tendy: TendyId, worktree: string | null): Promise<string> => {
+    const folder = worktree ?? `${under}/work/${tendy}`
+    if (worktree === null) await files.createDirAll(folder)
+    return folder
+  }
+
 export const runs = (options: RunsOptions): Runs => {
   const { world, adapters, here, entries, scope, report, under, socket, helper, opened, fresh, answer } = options
+  const workIn = workFolder(world.files, under)
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
@@ -146,10 +154,8 @@ export const runs = (options: RunsOptions): Runs => {
   }
 
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
-    const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
-    if (launching.worktree === null) await world.files.createDirAll(cwd)
     return {
-      cwd,
+      cwd: await workIn(launching.tendy, launching.worktree),
       folder: await folderOf(run),
       guidance: launchGuidance(launching, programTools),
       skills: programTools === "none" ? [] : launching.skills,
