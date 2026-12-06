@@ -3589,6 +3589,25 @@ describe("any Tendy places a Tendy among those beside it", () => {
     await b.stop()
   })
 
+  test("a Tendy placed while another starts beside it keeps its place, and both are listed after a restart", async () => {
+    const state = heldState(fakeWorld(FAKE_START))
+    const first = await bench(state.fake)
+    const home = first.roster.root()!
+    const [fern, moss] = [await builderUnder(first, home), await builderUnder(first, home)]
+    state.hold()
+    const starting = first.roster.start({ name: null, role: BUILDER, parent: home, brief: "", machine: "local", route: null, once: null }, PERSON, null, [])
+    const fresh = first.roster.lines().at(-1)!.id
+    while (first.ran.live(fresh) === null) await settle()
+    for (let waits = 0; waits < 5; waits += 1) await settle()
+    const placing = first.roster.order({ tendy: moss, after: "first" })
+    state.release()
+    const answers = [await placing, startedBy(await starting)]
+    await first.stop()
+    const again = await bench(state.fake)
+    expect([answers, again.roster.lines().filter((one) => one.parent === home).map((one) => one.id)]).toEqual([[done("after", "first"), fresh], [moss, fern, fresh]])
+    await again.stop()
+  })
+
   test("a Tendy still starting is not placed, nor is one placed after it", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const home = b.roster.root()!

@@ -886,20 +886,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       launching.delete(entry.id)
       return { kind: "refused", refusal: refusal("unreachable", `${entry.name} was not started in the role ${role.id}: ${launched.why}`) }
     }
-    const written = launching.get(entry.id)!
-    try {
+    const listed = await inTurn(async () => {
+      const written = launching.get(entry.id)!
       await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const]), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
-    } catch (error) {
+      const latest = launching.get(entry.id)!
+      records.set(entry.id, latest)
+      order.push(entry.id)
+      launching.delete(entry.id)
+      return { written, latest }
+    }).catch((error: unknown) => thrownWords(error))
+    if (typeof listed === "string") {
       await runs.end(entry.id, { kind: "tend" })
       await releasing(placed)
       launching.delete(entry.id)
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id)
-      return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${thrownWords(error)})`)
+      return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${listed})`)
     }
-    const latest = launching.get(entry.id)!
-    records.set(entry.id, latest)
-    order.push(entry.id)
-    launching.delete(entry.id)
+    const { written, latest } = listed
     if (picked !== null) await pinnedAtStart(latest, picked, by)
     if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
@@ -2043,26 +2046,24 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const isPlaced = (read: InOrder | Refused): read is InOrder => !("refusal" in read)
 
-  const orderNow = async (ordering: Ordering): Promise<Answer> => {
-    const tendy = placedHere(ordering.tendy)
-    if (!isPlaced(tendy)) return tendy
-    const after = ordering.after === "first" ? "first" : placedHere(ordering.after)
-    if (after !== "first" && !isPlaced(after)) return after
-    const refusing = orderRefusal(tendy, after, machine)
-    if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
-    const beside = (id: TendyId): boolean => records.get(id)?.parent === tendy.parent
-    try {
-      await inTurn(async () => {
-        const ids = orderedAfter(order, tendy.id, ordering.after, beside)
+  const orderNow = (ordering: Ordering): Promise<Answer> =>
+    inTurn(async () => {
+      const tendy = placedHere(ordering.tendy)
+      if (!isPlaced(tendy)) return tendy
+      const after = ordering.after === "first" ? "first" : placedHere(ordering.after)
+      if (after !== "first" && !isPlaced(after)) return after
+      const refusing = orderRefusal(tendy, after, machine)
+      if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
+      const ids = orderedAfter(order, tendy.id, ordering.after, (id) => records.get(id)?.parent === tendy.parent)
+      try {
         await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }]]))
-        order.splice(0, order.length, ...ids)
-        touched()
-      })
-    } catch (error) {
-      return refused("unreachable", `${tendy.name} was not placed: the roster's order could not be kept (${thrownWords(error)})`)
-    }
-    return done("after", ordering.after)
-  }
+      } catch (error) {
+        return refused("unreachable", `${tendy.name} was not placed: the roster's order could not be kept (${thrownWords(error)})`)
+      }
+      order.splice(0, order.length, ...ids)
+      touched()
+      return done("after", ordering.after)
+    })
 
   const movedNow = async (entry: Live, answer: Answer): Promise<Answer> => {
     if (answer.kind !== "done") return answer
