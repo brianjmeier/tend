@@ -1,5 +1,6 @@
 ID: BOARD-15
-Status: needs-triage
+Status: done
+Landed: 49453a5916
 Type: improvement
 Created: 2026-12-04
 Project: board-and-comments
@@ -25,3 +26,9 @@ Spec: [Board and comments](../spec.md)
 - A class passes when it is a tone, `quiet`, or one the page's own `<style>` defines, wherever that `<style>` stands. Classes a script sets are not read. SVG presentation attributes for type (`font-size="11"`) are not checked.
 - Every finding names its line; a refusal lists the first three in page order.
 - The standup and the Roles pages live in the installed app's data, which a Builder does not touch; redrawing them is for after the install.
+
+2026-12-05, landed:
+
+- Subtracted: the tone classes and ink variables are no longer exports of their own; they are words inside the colour rule, from the one list in `packages/protocol/src/page-look.ts`.
+- Added: `PAGE_TYPE` (SDK interface 16), the type and class rule both page tools carry; type and font words (`PAGE_TYPES`, `PAGE_FONTS`) and `QUIET_CLASS` in the one list, mapped by the app to design-system tokens; a check that refuses a font-size, font-family or `font` that is not one of Tend's variables or `inherit`, and a class that is not a tone, `quiet` or the page's own, each at its line, with the rules the findings broke.
+- Proved: the page-check, page-look and board toolkit tests (an off-theme page refused with the fix named; a property named like an object member never throws), and the whole suite green on the rebased head (check-types, check-deps, `bun run test`: 13743 pass, 0 fail). The standup and Roles pages are redrawn after the install.

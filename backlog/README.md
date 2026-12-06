@@ -166,7 +166,7 @@ What a Tendy draws on its board, and how the person reads it, selects text on it
 | [BOARD-12 — A page grows to the room it needs, diagrams first](board-and-comments/issues/12-a-page-grows-to-the-room-it-needs.md) | bug | needs-triage |
 | [BOARD-13 — "Working here" sits with the board, not floated in a gap beside it](board-and-comments/issues/13-working-here-sits-with-the-board.md) | bug | done |
 | [BOARD-14 — A kanban part agents draw with, so no board is scripted HTML](board-and-comments/issues/14-a-kanban-part-agents-draw-with.md) | feature | done |
-| [BOARD-15 — A page in HTML uses Tend's classes and tokens, and is checked for it](board-and-comments/issues/15-html-pages-use-tends-classes-and-are-checked.md) | improvement | needs-triage |
+| [BOARD-15 — A page in HTML uses Tend's classes and tokens, and is checked for it](board-and-comments/issues/15-html-pages-use-tends-classes-and-are-checked.md) | improvement | done |
 
 **Then**
 
