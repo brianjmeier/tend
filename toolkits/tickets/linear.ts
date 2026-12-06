@@ -83,7 +83,7 @@ export const answered = async (tend: Tend, query: string, variables: Json): Prom
     {
       method: "POST",
       url: LINEAR,
-      socket: null,
+      redirects: "follow", socket: null,
       headers: [
         ["authorization", token],
         ["content-type", "application/json"],

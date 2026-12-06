@@ -9,6 +9,7 @@ import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { COMPACTED_BY_ITS_TENDY, FORKED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, NAME_PROPOSED_BY_ITS_TENDY, noWorktreeWords, PERSON_HOLDS_NO_WORKTREE, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, TROUBLE_SHOWN_BY_ITS_TOOLKIT, ERASED_BY_ITS_TENDY, DESCRIBED_BY_ITS_TENDY } from "./tend"
+import { BLANK_COMMAND, fetchAddressWords, FETCHED_BY_ITS_TENDY, RUN_BY_ITS_TENDY } from "./tend"
 import { fromMissingWords, GIVEN_BY_A_TENDY, openTend, STARTED_FROM_ITS_TENDY, START_FROM_WORDS, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
 
 describe("a start's place", () => {
@@ -90,6 +91,8 @@ describe("a verb only a Tendy may ask", () => {
     ["trouble", (tend) => tend.trouble([TENDY], { key: "shelf" } as never), denied(TROUBLE_SHOWN_BY_ITS_TOOLKIT)],
     ["propose", (tend) => tend.propose({ kind: "add" } as never), denied(PROPOSED_BY_ITS_TENDY)],
     ["give", (tend) => tend.give("/work/sheet.csv", null), denied(GIVEN_BY_A_TENDY)],
+    ["run", (tend) => tend.run("git log"), denied(RUN_BY_ITS_TENDY)],
+    ["fetch", (tend) => tend.fetch("https://example.com/x"), denied(FETCHED_BY_ITS_TENDY)],
     ["push", (tend) => tend.push(edge), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
     ["squash", (tend) => tend.squash("main" as never, "Squashed."), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
     ["land", (tend) => tend.land(), landWords],
@@ -126,6 +129,47 @@ describe("a give", () => {
     expect((await opened(tendy, { kind: "listener", listener }).give("/work/sheet.csv", "From the listener")).kind).toBe("done")
     expect((await opened(tendy, { kind: "written", listener }).give("/work/sheet.csv", "From the written one")).kind).toBe("done")
     expect(asked).toEqual(["give /work/sheet.csv The numbers", "give /work/sheet.csv From the listener", "give /work/sheet.csv From the written one"])
+  })
+})
+
+describe("a command and a fetch", () => {
+  const TENDY = TendyId.spelled("t-quiet-heron")
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const asked: string[] = []
+  const host = new Proxy({} as Host, {
+    get: (_target, verb) => (_tend: Tend, by: TendyId, what: string) => {
+      asked.push(`${String(verb)} ${by} ${what}`)
+      return Promise.resolve(doneAll({ ran: what }))
+    },
+  })
+  const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
+  const opened = (caller: Caller, madeBy: MadeBy): Tend => openTend({ host, caller, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: null }).tend
+  const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+  const listener = ListenerId.spelled("watch")
+
+  test("are a Tendy's, in its own call or its own listener: a part's hander, the person and a toolkit's own hand are refused in words, and never reach the daemon", async () => {
+    asked.length = 0
+    const handed = opened(tendy, { kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") })
+    const others = [handed, opened(personCaller(TENDY), { kind: "caller" }), opened(toolkitCaller(TENDY), { kind: "caller" })]
+    const refusals = await Promise.all(others.flatMap((tend) => [tend.run("git log").then(refusedOf), tend.fetch("https://example.com/x").then(refusedOf)]))
+    expect([refusals, asked]).toEqual([others.flatMap(() => [`denied: ${RUN_BY_ITS_TENDY}`, `denied: ${FETCHED_BY_ITS_TENDY}`]), []])
+    const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener }, { kind: "written", listener }]
+    const answers = await Promise.all(its.flatMap((madeBy) => [opened(tendy, madeBy).run("git log"), opened(tendy, madeBy).fetch("https://example.com/x")]))
+    expect([answers.map((answer) => answer.kind), asked]).toEqual([
+      ["done", "done", "done", "done", "done", "done"],
+      its.flatMap(() => [`run ${TENDY} git log`, `fetch ${TENDY} https://example.com/x`]),
+    ])
+  })
+
+  test("a blank line and an address that is not http or https are refused as invalid before the daemon", async () => {
+    asked.length = 0
+    const tend = opened(tendy, { kind: "listener", listener })
+    expect([await tend.run("  ").then(refusedOf), await tend.fetch("file:///etc/passwd").then(refusedOf), await tend.fetch("not a url").then(refusedOf), asked]).toEqual([
+      `invalid: ${BLANK_COMMAND}`,
+      `invalid: ${fetchAddressWords("file:///etc/passwd")}`,
+      `invalid: ${fetchAddressWords("not a url")}`,
+      [],
+    ])
   })
 })
 

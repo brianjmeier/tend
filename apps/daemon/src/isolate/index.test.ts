@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import type { Json } from "../../../../packages/protocol/src/index"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
 import type { Isolated } from "../../../../packages/tend/src/ports"
@@ -102,6 +102,19 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
     expect(on.g.record().mails.map((one) => [one.to, one.body])).toEqual([[me, "CI is green"]])
   })
 
+  test("a source runs its Tendy's command and fetches a web address across the bridge, and a non-text line rejects inside the source", async () => {
+    const allowing = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], helpers: [] }, parts: {}, skills: [], components: {}, ended: async () => {} })
+    const g = garden({ toolkits: [echo, allowing], roles: [role("speaker", ["echo.say"])] })
+    const on = { g, tend: g.wear("speaker") }
+    g.world.processes.scriptArgs("/bin/sh", ["-c", "git log"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("abc\n"), stderr: new Uint8Array() } })
+    g.world.http.respond("GET", "https://example.com/notes", { kind: "response", status: 200, headers: [], body: new TextEncoder().encode("notes") })
+    const source = `async (tend) => [await tend.run("git log"), await tend.fetch("https://example.com/notes"), await tend.run(42).then(() => "ran", (error) => error.message)]`
+    expect(await run(source, [], on)).toEqual({
+      kind: "answered",
+      value: [doneAll({ exit: { kind: "code", code: 0 }, stdout: "abc\n", stderr: "", cut: null }), doneAll({ status: 200, type: null, body: "notes", cut: null, movesTo: null }), "a command is text, not 42"],
+    })
+  })
+
   test("a source mails only its own Tendy: mail to another rejects inside the source, naming the call that is judged, and nothing is sent", async () => {
     const g = garden({ toolkits: [echo], roles: [role("speaker", ["echo.say"])] })
     const on = { g, tend: g.wear("speaker") }
@@ -117,7 +130,7 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
       const refused = await tend.mail(42, "x").then(() => "sent", (error) => error.message)
       return [typeof tend.listen, typeof tend.world, typeof tend.signal, Object.keys(tend).sort(), Object.keys(tend.store).sort(), refused]
     }`
-    expect(await run(source)).toEqual({ kind: "answered", value: ["undefined", "undefined", "undefined", ["call", "caller", "mail", "store"], ["get", "keys", "put", "remove"], "whom mail goes to is text, not 42"] })
+    expect(await run(source)).toEqual({ kind: "answered", value: ["undefined", "undefined", "undefined", ["call", "caller", "fetch", "mail", "run", "store"], ["get", "keys", "put", "remove"], "whom mail goes to is text, not 42"] })
   })
 
   test("a source that does not parse, or is not a function, is refused in words, and a throw is its answer", async () => {
@@ -232,7 +245,7 @@ for await (const chunk of process.stdin) {
   if (reply !== undefined) process.stdout.write(JSON.stringify({ t: "done", ok: true, value: reply }) + "\\n")
 }`
     const answered = await isolate(processes, { program: process.execPath, args: ["-e", asking] }).run("async () => 1", bench().tend, [], LIMIT_MS)
-    expect(answered).toEqual({ kind: "answered", value: { id: 1, ok: false, message: "process.spawn is not on the bridge: a source holds call, mail, store.get, store.put, store.remove, store.keys" } })
+    expect(answered).toEqual({ kind: "answered", value: { id: 1, ok: false, message: "process.spawn is not on the bridge: a source holds call, run, fetch, mail, store.get, store.put, store.remove, store.keys" } })
   })
 
   test("a child that dies before it answers is a crash that carries what it said", async () => {

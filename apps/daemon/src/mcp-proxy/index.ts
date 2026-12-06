@@ -71,7 +71,7 @@ export const fetchOver =
     const request = new Request(url, init)
     const method = METHODS.find((one) => one === request.method) ?? null
     if (method === null) throw new TypeError(`Tend sends no ${request.method} request`)
-    const sent = await http.send({ method, url: request.url, socket: null, headers: [...request.headers.entries()], body: new Uint8Array(await request.arrayBuffer()) }, request.signal)
+    const sent = await http.send({ method, url: request.url, redirects: "follow", socket: null, headers: [...request.headers.entries()], body: new Uint8Array(await request.arrayBuffer()) }, request.signal)
     if (sent.kind !== "response") throw new TypeError(sent.why)
     return new Response(sent.status === 204 || sent.status === 304 ? null : new Uint8Array(sent.body), { status: sent.status, headers: sent.headers.map(([name, value]): [string, string] => [name, value]) })
   }

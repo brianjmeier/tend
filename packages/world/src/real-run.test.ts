@@ -38,6 +38,19 @@ describe("a process run is stopped by a signal it can clean up after", () => {
   })
 })
 
+describe("a process run whose shell started more programs", () => {
+  test("an abort stops the programs the shell started too, not only the shell", async () => {
+    const told = await fifo()
+    const held = await fifo()
+    const stop = new AbortController()
+    const closed = readFile(held, "utf8")
+    const running = world.processes.run({ program: "/bin/sh", args: ["-c", `(exec 3>"$2"; echo ready > "$1"; exec sleep 37) & wait`, "sh", told, held], cwd: ROOT, env: [["PATH", "/usr/bin:/bin"]], stdin: new Uint8Array() }, stop.signal).catch((error: unknown) => error)
+    expect(await readFile(told, "utf8")).toBe("ready\n")
+    stop.abort(new Error("cut"))
+    expect([await running, await closed]).toEqual([new Error("cut"), ""])
+  }, 1_000)
+})
+
 const turns = async (count: number): Promise<void> => {
   for (const _ of Array.from({ length: count })) await new Promise((resolve) => setImmediate(resolve))
 }

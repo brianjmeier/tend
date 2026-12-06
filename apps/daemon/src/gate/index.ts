@@ -100,6 +100,7 @@ type Deciding = {
 type Held = {
   stretch: number
   refused: { readonly key: string; readonly label: string; readonly stands: Stands }[]
+  heldOff: string[]
   stopped: boolean
   passes: Pass[]
   readonly standing: Map<string, readonly Allowed[]>
@@ -178,7 +179,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
   const heldOf = (tendy: TendyId): Held => {
     const found = held.get(tendy)
     if (found !== undefined) return found
-    const made: Held = { stretch: 0, refused: [], stopped: false, passes: [], standing: new Map(), deciding: [], tail: Promise.resolve() }
+    const made: Held = { stretch: 0, refused: [], heldOff: [], stopped: false, passes: [], standing: new Map(), deciding: [], tail: Promise.resolve() }
     held.set(tendy, made)
     return made
   }
@@ -202,6 +203,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     if (h === undefined) return
     h.stretch += 1
     h.refused = []
+    h.heldOff = []
     h.stopped = false
     h.passes = []
     h.standing.clear()
@@ -338,7 +340,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       put(call, pass.decided)
       return { kind: "allowed", allowed: pass.allowed }
     }
-    if (h.refused.some((one) => one.key === key && one.stands === "until the person speaks")) {
+    if (standsRefused(h, key)) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
       return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED, "until the person speaks", "unasked"), by: null }
     }
@@ -365,8 +367,14 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return { kind: "pending", check: call.check }
   }
 
+  const standsRefused = (h: Held, key: string): boolean => h.heldOff.includes(key) || h.refused.some((one) => one.key === key && one.stands === "until the person speaks")
+
   const direct = async (call: GatedCall, h: Held | null, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
     const key = keyOf(call.gated)
+    if (h !== null && standsRefused(h, key)) {
+      put(call, { kind: "refused", reason: REPEATED, by: null })
+      return { kind: "refused", reason: REPEATED, by: null }
+    }
     const standing = h === null ? undefined : h.standing.get(key)
     if (standing !== undefined) {
       put(call, { kind: "allowed", allowed: standing })
@@ -389,6 +397,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     const decided = decidedOf(waited.value)
     put(call, decided)
     if (decided.kind === "allowed" && onlyReads(call.gated) && h !== null && h.stretch === stretch) h.standing.set(key, decided.allowed)
+    if (waited.value.kind === "refused" && waited.value.stands === "until the person speaks" && h !== null && h.stretch === stretch) h.heldOff.push(key)
     return judgmentOf(call.check, decided)
   }
 
@@ -456,6 +465,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       const h = heldOf(who.tendy)
       const key = keyOf(entry.call.gated)
       h.refused = h.refused.filter((one) => one.key !== key)
+      h.heldOff = h.heldOff.filter((one) => one !== key)
       h.passes.push({ key, decided: { kind: "once" }, allowed: [], until: null, from: [check] })
       return done("allowedOnce", check)
     },

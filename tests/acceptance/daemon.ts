@@ -136,7 +136,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
   const daemon: Daemon = {
     call: async (name, input, as) => {
       const answer = await world.http.send(
-        { method: "POST", url: `http://tend/v1/rpc/${name}`, socket: composed.socket, headers: [bearer(credentialOf(as)), ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(input)) },
+        { method: "POST", url: `http://tend/v1/rpc/${name}`, redirects: "follow", socket: composed.socket, headers: [bearer(credentialOf(as)), ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(input)) },
         null,
       )
       if (answer.kind !== "response") throw new Error(`${name} was not answered on ${fakes.machine}: ${answer.why}`)

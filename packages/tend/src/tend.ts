@@ -205,6 +205,8 @@ export type Tend = {
   fetched(): Promise<Fetched>
   moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
+  run(line: string): Promise<Answer>
+  fetch(url: string): Promise<Answer>
   roster(): Roster
   startable(): readonly Startable[]
   opensRole(): boolean
@@ -270,6 +272,8 @@ export type Host = {
   fetched(tend: Tend): Promise<Fetched>
   moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(tend: Tend, by: TendyId, path: string, label: string | null): Promise<Answer>
+  run(tend: Tend, by: TendyId, line: string): Promise<Answer>
+  fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
   setting(tend: Tend, id: SettingId): SettingValue | null
   items(tend: Tend, id: SettingId): readonly ListItem[]
@@ -372,6 +376,16 @@ export const TROUBLES_BY_A_TOOLKIT = "only a toolkit's own code reads Health's t
 const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
 export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, in its own call or its own listener: the person, a supervisor, a toolkit's own hand and a part's hander give none"
+
+export const RUN_BY_ITS_TENDY = "a command is run by a Tendy, in its own folder, in its own call or its own listener: the person, a supervisor, a toolkit's own hand and a part's hander run none"
+
+export const FETCHED_BY_ITS_TENDY = "a web address is fetched by a Tendy, in its own call or its own listener: the person, a supervisor, a toolkit's own hand and a part's hander fetch none"
+
+export const BLANK_COMMAND = "a command is one line of shell to run, so it cannot be blank"
+
+export const fetchAddressWords = (url: string): string => `a fetch takes a web address that starts with http:// or https://, not ${JSON.stringify(url)}`
+
+const isWebAddress = (url: string): boolean => URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol)
 
 export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board, in its own call or its own listener; the person erases with Delete on the card's bar"
 
@@ -571,6 +585,8 @@ export const openTend = (opening: Opening): Opened => {
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
     give: (path, label) => (byItsTendy === null ? Promise.resolve(refused("denied", GIVEN_BY_A_TENDY)) : act(() => host.give(tend, byItsTendy, path, label))),
+    run: (line) => (byItsTendy === null ? Promise.resolve(refused("denied", RUN_BY_ITS_TENDY)) : line.trim() === "" ? Promise.resolve(refused("invalid", BLANK_COMMAND)) : act(() => host.run(tend, byItsTendy, line))),
+    fetch: (url) => (byItsTendy === null ? Promise.resolve(refused("denied", FETCHED_BY_ITS_TENDY)) : !isWebAddress(url) ? Promise.resolve(refused("invalid", fetchAddressWords(url))) : act(() => host.fetch(tend, byItsTendy, url))),
     roster: () => host.roster(tend),
     startable: () => host.startable(tend),
     opensRole: () => host.opensRole(tend),

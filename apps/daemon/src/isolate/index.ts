@@ -38,6 +38,8 @@ const jsonOf = (value: unknown): Json => (value === undefined ? null : (value as
 
 const BRIDGE: Readonly<Record<string, Bridged>> = {
   call: async (tend, [call, input]) => tend.call(textOf(call, "a call's name"), jsonOf(input)),
+  run: async (tend, [line]) => tend.run(textOf(line, "a command")),
+  fetch: async (tend, [url]) => tend.fetch(textOf(url, "a web address")),
   mail: async (tend, [to, body]) => {
     const parsed = TendyId.parse(textOf(to, "whom mail goes to"))
     if (parsed.kind === "refused") throw new Error(`mail goes to a Tendy by its id: ${idRefusalWords(parsed.refusal)}`)

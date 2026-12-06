@@ -2,7 +2,7 @@ import { sourceKey, type AgainAnswer, type Answer, type Automations, type Json, 
 import type { Listener } from "../../../../packages/tend/src/declare"
 import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
-import { sourceName, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../../../../packages/tend/src/source-reads"
@@ -68,7 +68,7 @@ type Kept = { readonly held: HeldRead; readonly text: string }
 
 type Looked = { readonly kind: "looked"; readonly look: Look } | { readonly kind: "late" }
 
-type Failing = { readonly call: CallName; readonly why: string; readonly what: string }
+type Failing = { readonly why: string; readonly what: string }
 
 const UNDECIDED = "Safety did not decide it in time"
 
@@ -179,16 +179,19 @@ const toldWords = (from: From, named: string, what: string, error: unknown): str
   return `Your role's listener ${named} ${what}: ${wordsOf(error)}`
 }
 
+const failedOn = (failings: Failing[], named: string, answer: Answer): Answer => {
+  if (answer.kind === "refused") failings.push({ why: answer.refusal.why, what: `was refused ${named}` })
+  if (answer.kind === "queued" && answer.condition.on.kind === "gate") failings.push({ why: UNDECIDED, what: `waited on Safety for ${named}` })
+  return answer
+}
+
 const watched = (on: Opening, failings: Failing[]): Opening => ({
   ...on,
   host: {
     ...on.host,
-    call: async (tend, call, input) => {
-      const answer = await on.host.call(tend, call, input)
-      if (answer.kind === "refused") failings.push({ call, why: answer.refusal.why, what: `was refused ${call}` })
-      if (answer.kind === "queued" && answer.condition.on.kind === "gate") failings.push({ call, why: UNDECIDED, what: `waited on Safety for ${call}` })
-      return answer
-    },
+    call: async (tend, call, input) => failedOn(failings, call, await on.host.call(tend, call, input)),
+    run: async (tend, by, line) => failedOn(failings, `the command \`${line}\``, await on.host.run(tend, by, line)),
+    fetch: async (tend, by, url) => failedOn(failings, `the fetch of ${url}`, await on.host.fetch(tend, by, url)),
   },
 })
 

@@ -198,6 +198,27 @@ describe("gate", () => {
     expect(checker.asked()).toBe(2)
   })
 
+  test("a refusal that stands holds a Tendy's listener and its turns alike: neither asks again until the person speaks", async () => {
+    const checker = counting(refusingRm)
+    const { kept, spoke } = setup(checker)
+    const repeated = (reason: string): boolean => reason.startsWith("This exact call was already refused since the person last spoke.")
+    const first = await kept.judge(callBy(BUILDER, command("rm -rf ."), LISTENER), null)
+    const listenerAgain = await kept.judge(callBy(BUILDER, command("rm -rf ."), LISTENER), null)
+    const turnAfter = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect([first.kind === "refused" && first.by === SAFETY, listenerAgain.kind === "refused" && listenerAgain.by === null && repeated(listenerAgain.reason), turnAfter.kind === "refused" && turnAfter.by === null && repeated(turnAfter.reason), checker.asked()]).toEqual([true, true, true, 1])
+    await spoke(BUILDER)
+    const afresh = await kept.judge(callBy(BUILDER, command("rm -rf ."), LISTENER), null)
+    expect([afresh.kind === "refused" && afresh.by === SAFETY, checker.asked()]).toEqual([true, 2])
+  })
+
+  test("a refusal that stands from a Tendy's turn holds its written listener too", async () => {
+    const checker = counting(refusingRm)
+    const { kept } = setup(checker)
+    await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    const listened = await kept.judge(callBy(BUILDER, command("rm -rf ."), WRITTEN), null)
+    expect([listened.kind === "refused" && listened.by === null && listened.reason.startsWith("This exact call was already refused"), checker.asked()]).toEqual([true, 1])
+  })
+
   test("a call refused by a ruling that rests on what it read is weighed again on an exact retry, and runs once the supervisor allows it, with no word from the person", async () => {
     const hold = { on: true }
     const checker = counting({ check: async () => (hold.on ? HELD : ALLOWED) })
@@ -453,7 +474,7 @@ describe("gate", () => {
     expect(checker.asked()).toHaveLength(2)
   })
 
-  test("a listener's exact repeat of an allowed read rides the allow; its other calls are judged, never counted or queued", async () => {
+  test("a listener's exact repeat of an allowed read rides the allow; its other calls are judged, never counted or queued, and a refusal that stands is not asked again", async () => {
     const held = fakeChecker.held()
     const checker = counting({ check: (call) => (call.gated.kind === "command" && call.gated.line === "sleep" ? held.check(call) : refusingRm.check(call)) })
     const { kept, stops } = setup(checker)
@@ -464,12 +485,13 @@ describe("gate", () => {
     await flush()
     expect((await kept.judge(callBy(BUILDER, read("other.json"), LISTENER), null)).kind).toBe("allowed")
     expect(checker.asked()).toBe(3)
+    const reasons: string[] = []
     for (let n = 0; n <= STOP_AFTER; n += 1) {
       const refused = await kept.judge(callBy(BUILDER, command("rm -rf ."), LISTENER), null)
-      expect(refused.kind === "refused" && refused.reason).toBe("it deletes the checkout")
+      reasons.push(refused.kind === "refused" ? refused.reason : refused.kind)
     }
     await flush()
-    expect(stops()).toBe(0)
+    expect([reasons, checker.asked(), stops()]).toEqual([["it deletes the checkout", ...Array.from({ length: STOP_AFTER }, () => "This exact call was already refused since the person last spoke.")], 4, 0])
   })
 
   test("a listener's repeat of an allowed call that does more than read is judged every time", async () => {
@@ -492,12 +514,13 @@ describe("gate", () => {
     expect((await kept.judge(callBy(BUILDER, read("ci.json"), WRITTEN), null)).kind).toBe("allowed")
     expect((await kept.judge(callBy(BUILDER, read("ci.json"), WRITTEN), null)).kind).toBe("allowed")
     expect(checker.asked()).toBe(2)
+    const reasons: string[] = []
     for (let n = 0; n <= STOP_AFTER; n += 1) {
       const refused = await kept.judge(callBy(BUILDER, command("rm -rf ."), WRITTEN), null)
-      expect(refused.kind === "refused" && refused.reason).toBe("it deletes the checkout")
+      reasons.push(refused.kind === "refused" ? refused.reason : refused.kind)
     }
     await flush()
-    expect(stops()).toBe(0)
+    expect([reasons, checker.asked(), stops()]).toEqual([["it deletes the checkout", ...Array.from({ length: STOP_AFTER }, () => "This exact call was already refused since the person last spoke.")], 3, 0])
   })
 
   test("once the daemon's life ends the gate hears no more of the person's messages", async () => {

@@ -41,7 +41,7 @@ const asked = async (job: HookJob, body: Uint8Array, token: string): Promise<Hea
     (): Heard => ({ kind: "blocked", why: `the gate did not answer within ${HOOK_PATIENCE_MS / 1000} s` }),
     (): Heard => ({ kind: "blocked", why: "the wait for the gate was stopped" }),
   )
-  const request: HttpRequest = { method: "POST", url: JUDGE_URL, socket: job.socket, headers: [["authorization", `Bearer ${token}`], ["content-type", "application/json"]], body }
+  const request: HttpRequest = { method: "POST", url: JUDGE_URL, redirects: "follow", socket: job.socket, headers: [["authorization", `Bearer ${token}`], ["content-type", "application/json"]], body }
   const sent = job.http.send(request, stop.signal).then(heardOf, (error: unknown): Heard => ({ kind: "blocked", why: `the request to Tend failed: ${String(error)}` }))
   try {
     return await Promise.race([sent, late])

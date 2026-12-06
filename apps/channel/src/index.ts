@@ -326,7 +326,7 @@ export const placed = async (files: Files, folder: string, artifact: Artifact, m
 
 const poke = async (world: ChannelWorld, home: string): Promise<PokeHeard> => {
   const socket = `${home}/${daemonPlace("macos").data}/${POKE_SOCKET}`
-  const answer = await world.http.send({ method: "POST", url: `http://tend.local${POKE_PATH}`, socket, headers: [], body: new Uint8Array() }, null).then(
+  const answer = await world.http.send({ method: "POST", url: `http://tend.local${POKE_PATH}`, socket, redirects: "follow", headers: [], body: new Uint8Array() }, null).then(
     (heard) => heard,
     () => null,
   )

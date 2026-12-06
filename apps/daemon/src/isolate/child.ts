@@ -41,6 +41,8 @@ const REALM = String.raw`(() => {
     const tend = freeze({
       caller: frozen(caller),
       call: bridge("call"),
+      run: bridge("run"),
+      fetch: bridge("fetch"),
       mail: bridge("mail"),
       store: freeze({ get: bridge("store.get"), put: bridge("store.put"), remove: bridge("store.remove"), keys: bridge("store.keys") }),
     });

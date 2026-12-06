@@ -143,7 +143,7 @@ const logEnd = async (files: Files, log: string): Promise<string> => {
 type Answered = { readonly kind: "answered"; readonly build: string } | { readonly kind: "silent" }
 
 const health = async (http: Http, socket: string): Promise<Answered> => {
-  const answer = await http.send({ method: "GET", url: HEALTH_URL, socket, headers: [], body: new Uint8Array() }, null)
+  const answer = await http.send({ method: "GET", url: HEALTH_URL, socket, redirects: "follow", headers: [], body: new Uint8Array() }, null)
   if (answer.kind !== "response" || answer.status !== 200) return { kind: "silent" }
   try {
     const body = JSON.parse(decoder.decode(answer.body)) as { readonly build?: unknown }

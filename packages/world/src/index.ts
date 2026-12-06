@@ -307,6 +307,7 @@ export type HttpRequest = {
   readonly socket: string | null
   readonly headers: readonly (readonly [string, string])[]
   readonly body: Uint8Array
+  readonly redirects: "follow" | "answer"
 }
 
 export type HttpAnswer =

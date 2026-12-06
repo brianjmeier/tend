@@ -246,6 +246,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 
 const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
   const { world, runtime, adapters, helper, build, report, repo: heldRepo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, builtFrom, diagnostics } = composition
+  const workOf = (tendy: TendyId, worktree: string | null): string => worktree ?? `${under}/work/${tendy}`
   const machine = machineOf(here)
   const { repo, fetches } = fetchedRepo(heldRepo, world.clock)
   await steps.next("the folder")
@@ -679,6 +680,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     writer,
     worktree: worktreeActs(lookup, repo),
     fetched: (garden) => fetchedIn(worksOf(garden), standsOn(garden), machine, fetches),
+    folderOf: async (entry) => {
+      const folder = workOf(entry.id, entry.worktree)
+      if (entry.worktree === null) await world.files.createDirAll(folder)
+      return folder
+    },
     report,
     holding: held,
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
@@ -901,7 +907,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }
   }
 
-  const launchOf = loginShell({ env: world.env, files: world.files, hosting: roster.hosting, folderOf: (tendy) => getTendy(roster.roster(), tendy)?.worktree ?? `${under}/work/${tendy}` })
+  const launchOf = loginShell({ env: world.env, files: world.files, hosting: roster.hosting, folderOf: (tendy) => workOf(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null) })
   const shells = terminals({ scope: runtime.scope("programs"), launch: launchOf, start: world.processes.terminal, timers: world.clock, report })
   const hostedHere = (tendy: TendyId): boolean => roster.hosting(tendy).kind === "hosting"
   ownTask(runtime.scope("runs"), "ending the terminals of Tendies that ended", report, (signal) => eachChange(changes, () => shells.keepFor(hostedHere), signal))

@@ -214,6 +214,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     const request = {
       method,
       url,
+      redirects: "follow" as const,
       socket: null,
       headers: [
         ["authorization", `bearer ${signIn.token}`],

@@ -91,6 +91,7 @@ const server = Bun.serve({
     if (path === "/ping") return new Response("pong")
     if (path === "/echo") return new Response(await request.arrayBuffer())
     if (path === "/stall") return new Promise<Response>(() => {})
+    if (path === "/moved") return new Response(null, { status: 302, headers: { location: "/ping" } })
     return new Response("not here", { status: 404 })
   },
 })
@@ -128,6 +129,13 @@ processesContract("real", async () => {
 })
 filesContract("real", async () => ({ files: real.files, root: await scratch() }))
 httpContract("real", () => ({ http: real.http, base: `http://127.0.0.1:${server.port}`, unreachable: "http://127.0.0.1:1" }))
+
+test("real http follows a redirect only when asked, and otherwise answers the redirect itself", async () => {
+  const moved = (redirects: "follow" | "answer") => real.http.send({ method: "GET", url: `http://127.0.0.1:${server.port}/moved`, redirects, socket: null, headers: [], body: new Uint8Array() }, null)
+  const [answered, followed] = [await moved("answer"), await moved("follow")]
+  const seen = (answer: Awaited<ReturnType<typeof moved>>) => (answer.kind === "response" ? [answer.status, answer.headers.find(([name]) => name === "location")?.[1] ?? null, new TextDecoder().decode(answer.body)] : [answer.kind])
+  expect([seen(answered), seen(followed)]).toEqual([[302, "/ping", ""], [200, null, "pong"]])
+})
 socketsContract("real", async () => ({ sockets: real.sockets, http: real.http, folder: await scratch() }))
 linesContract("real", async () => ({ lines: real.lines, echo: `ws://127.0.0.1:${echoServer.port}/r/line`, nothing: "ws://127.0.0.1:1/r/line" }))
 
@@ -280,7 +288,7 @@ describe("real adapters, beyond the shared contract", () => {
     const left = (await stat(socket)).isSocket()
     const listening = await real.sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: encoded("taken") }))
     if (listening.kind !== "listening") throw new Error(listening.why)
-    const answer = await real.http.send({ method: "GET", url: "http://tend/", socket, headers: [], body: new Uint8Array() }, null)
+    const answer = await real.http.send({ method: "GET", url: "http://tend/", socket, redirects: "follow", headers: [], body: new Uint8Array() }, null)
     await listening.listener.close()
     expect([left, answer.kind === "response" ? new TextDecoder().decode(answer.body) : answer.kind]).toEqual([true, "taken"])
   })

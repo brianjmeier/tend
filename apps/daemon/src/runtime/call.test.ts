@@ -340,6 +340,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     heard: () => {},
     writer: opened.writer,
     fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
+    folderOf: async (entry) => entry.worktree ?? `/under/work/${entry.id}`,
     worktree: {
       here: async (tendy) => {
         acted.push(`here ${tendy}`)

@@ -61,10 +61,10 @@ export const reviewerRuling = (gated: Gated): Settle =>
 
 export const REVIEWED_FROM_LISTENERS: readonly string[] = ["pr.keepRules"]
 
-const reviewedFromListeners = (gated: Gated): boolean => gated.kind === "tool" && REVIEWED_FROM_LISTENERS.includes(gated.call)
+const repeatedByListeners = (gated: Gated): boolean => gated.kind === "tool" && !REVIEWED_FROM_LISTENERS.includes(gated.call)
 
 export const sharedRuling = (answered: Answered, madeBy: MadeBy, gated: Gated): Judged => {
   if (answered.kind === "ruled") return answered
-  if (madeBy.kind === "listener" && !reviewedFromListeners(gated)) return { kind: "ruled", ruling: { kind: "allow", reason: `A listener repeats a call the shared rules leave to judgment (${answered.reason}); the rules do not deny it.`, words: null } }
+  if (madeBy.kind === "listener" && repeatedByListeners(gated)) return { kind: "ruled", ruling: { kind: "allow", reason: `A listener repeats a call the shared rules leave to judgment (${answered.reason}); the rules do not deny it.`, words: null } }
   return { kind: "review", reason: answered.reason, needsWords: false }
 }

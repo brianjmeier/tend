@@ -91,7 +91,7 @@ export const relay = async (plan: Relay): Promise<void> => {
       {
         method: "POST",
         url: MCP_URL,
-        socket: plan.socket,
+        redirects: "follow", socket: plan.socket,
         headers: [["authorization", `Bearer ${plan.token}`], ["content-type", "application/json"]],
         body: new TextEncoder().encode(line),
       },

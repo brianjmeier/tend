@@ -75,6 +75,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     writer: writing(opened.writer),
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
+    folderOf: async (entry) => entry.worktree ?? `/under/work/${entry.id}`,
     report: () => {},
     holding: codeHolding(() => registry, () => [], () => []),
     hand: async () => refused("unreachable", "no part is handed in this test"),

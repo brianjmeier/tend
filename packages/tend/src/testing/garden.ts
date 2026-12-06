@@ -158,6 +158,7 @@ import {
 } from "../ports"
 import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asCommenter, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
+import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
@@ -996,18 +997,34 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
   const repositoryChosen = (): boolean => repositoryOf({ chosen: chosen.get(REPOSITORY) ?? null, default: REPOSITORY_SETTING.default }) !== ""
 
+  const ownJudged = async (entry: RosterEntry, gated: Gated, madeBy: MadeBy): Promise<Extract<OwnJudged, { readonly kind: "allowed" | "refused" }>> => {
+    const holdsNone = programToolRefusal(code, entry, gated, repositoryChosen)
+    if (holdsNone !== null) return { kind: "refused", reason: holdsNone }
+    const over = supervisorsOver(roster.roster(), supervising(), entry.id)
+    const call: GatedCall = { check: `check-${mint()}` as CheckId, caller: tendyCaller(entry), gated, at: at(), madeBy }
+    const heard = await heardOver(over, call, entry.machine)
+    if (heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, entry.name) }
+    const weighed = weigh(heard)
+    if (weighed.kind === "refused") {
+      refusedAt(call, weighed.reason)
+      return { kind: "refused", reason: `${weighed.by} refused it: ${weighed.reason}` }
+    }
+    const still = stillHeld(code, roster.roster(), entry.id, gated, repositoryChosen)
+    return still.kind === "allow" ? { kind: "allowed" } : { kind: "refused", reason: still.reason }
+  }
+
   const own = async (tendy: TendyId, gated: Gated): Promise<GateAnswer> => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
-    const holdsNone = programToolRefusal(code, entry, gated, repositoryChosen)
-    if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
-    const over = supervisorsOver(roster.roster(), supervising(), tendy)
-    const call: GatedCall = { check: `check-${mint()}` as CheckId, caller: tendyCaller(entry), gated, at: at(), madeBy: { kind: "caller" } }
-    const heard = await heardOver(over, call, entry.machine)
-    if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
-    const weighed = weigh(heard)
-    if (weighed.kind === "refused") refusedAt(call, weighed.reason)
-    return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : stillHeld(code, roster.roster(), tendy, gated, repositoryChosen)
+    const judged = await ownJudged(entry, gated, { kind: "caller" })
+    return judged.kind === "allowed" ? { kind: "allow" } : { kind: "refuse", reason: judged.reason }
+  }
+
+  const ownActs: OwnActs = {
+    stopped: new AbortController().signal,
+    entry: (tendy) => getTendy(roster.roster(), tendy),
+    folder: async (entry) => entry.worktree ?? `/machines/${entry.machine}/work/${entry.id}`,
+    judged: (entry, gated, madeBy) => ownJudged(entry, gated, madeBy),
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): ToolkitId | null => {
@@ -1378,6 +1395,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.gives.push({ by: tend.caller.who, path, label })
       return doneAll({ id: `g-${mint()}`, name: path.slice(path.lastIndexOf("/") + 1), bytes })
     },
+    run: (tend, by, line) => ownCommand(ownActs, tend, by, line),
+    fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, setting) => {
       const declared = settings.get(setting)

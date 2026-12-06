@@ -400,7 +400,7 @@ describe("files in memory", () => {
 describe("scripted http", () => {
   test("answers each scripted answer once, in order, and nothing unscripted", async () => {
     const http = fakeHttp()
-    const get = { method: "GET" as const, url: "http://fake/a", socket: null, headers: [], body: new Uint8Array() }
+    const get = { method: "GET" as const, url: "http://fake/a", redirects: "follow" as const, socket: null, headers: [], body: new Uint8Array() }
     http.respond("GET", get.url, { kind: "response", status: 200, headers: [], body: encoded("one") })
     http.respond("GET", get.url, { kind: "broken", why: "reset" })
     const answers = [await http.send(get, null), await http.send(get, null), await http.send(get, null)]

@@ -199,6 +199,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
+    folderOf: async (entry) => entry.worktree ?? `/under/work/${entry.id}`,
     report,
     holding: codeHolding(() => code, () => setup.carried, () => []),
     hand: async () => refused("unreachable", "no part is handed in this test"),
@@ -1425,6 +1426,52 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
       [`the listener watcher.note looking as Fern waited on Safety for tally.count: ${undecided}`],
       [{ tendy: FERN, words: `Your role's listener watcher.note waited on Safety for tally.count: ${undecided}` }],
       expect.objectContaining({ what: "waited on Safety for tally.count", why: undecided }),
+    ])
+    await d.stop()
+  })
+
+  test("a command Safety leaves undecided answers queued on the gate, fails the listener's run naming the command, and its Tendy is told", async () => {
+    const w = watched()
+    const outcomes: string[] = []
+    w.then = async (tend) => {
+      outcomes.push((await tend.run("git log")).kind)
+    }
+    const guard = guarding([
+      {
+        id: ListenerId.spelled("ponders"),
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "command" ? call : null),
+        then: () => new Promise<never>(() => {}),
+      },
+    ])
+    const d = await wearing(registryOf([tally("v1", tallied(), "look"), guard], [picking(GARDENER, []), watching(WATCHER, [], w, "note")]), [fern], REVIEWING)
+    await stepped(d, 2 * MINUTE)
+    const undecided = "Safety did not decide it in time"
+    expect([outcomes, d.reports, d.told, d.fake.processes.ran().filter((one) => one.program === "/bin/sh")]).toEqual([
+      ["queued"],
+      [`the listener watcher.note looking as Fern waited on Safety for the command \`git log\`: ${undecided}`],
+      [{ tendy: FERN, words: `Your role's listener watcher.note waited on Safety for the command \`git log\`: ${undecided}` }],
+      [],
+    ])
+    await d.stop()
+  })
+
+  test("a command Safety refuses fails the listener's run in the refusal's words", async () => {
+    const w = watched()
+    w.then = async (tend) => {
+      await tend.run("git push")
+    }
+    const guard = guarding([
+      {
+        id: ListenerId.spelled("refuses"),
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "command" ? call : null),
+        then: async () => ({ kind: "refuse", reason: "not on a Friday", stands: "until the person speaks" }),
+      },
+    ])
+    const d = await wearing(registryOf([tally("v1", tallied(), "look"), guard], [picking(GARDENER, []), watching(WATCHER, [], w, "note")]), [fern], REVIEWING)
+    await stepped(d, MINUTE)
+    expect([d.reports, d.fake.processes.ran().filter((one) => one.program === "/bin/sh")]).toEqual([
+      ["the listener watcher.note looking as Fern was refused the command `git push`: guard refused it: not on a Friday"],
+      [],
     ])
     await d.stop()
   })

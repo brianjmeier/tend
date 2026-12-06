@@ -16,6 +16,8 @@ export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from
 export { expandToJsonSchema } from "./tool-schema"
 export type { Named, Trouble } from "./owing"
 export type { BoardRead, CallsRead, PublishedSource, CodeHere, DrawnWords, HandedStartAsked, Host, ListenerText, Look, Opening, Opened, Place, RefusedRead, SettingRead, StartAsked, SettingValue, Store, Tend, TroublesRead, WorktreeHere, WorktreeLeaving, WorktreeMove, Written } from "./tend"
+export { BLANK_COMMAND, fetchAddressWords, FETCHED_BY_ITS_TENDY, RUN_BY_ITS_TENDY } from "./tend"
+export { ACT_ENDED, awayActWords, ENDED_UNJUDGED, fetchPastWords, notStartedWords, OUTPUT_AT_MOST, ranPastWords, unreachedWords, type OwnJudged } from "./own-acts"
 export { BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, unseenBoardWords, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOLKIT, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { runTool } from "./run"
 export { ToolName, CallName, callName, ListenerId, PublishedName, sourceName, ToolkitId, toolkitOf } from "./ids"

@@ -197,7 +197,7 @@ const notStarted = (why: string): Output => ({ exit: { kind: "not-started", why 
 
 export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
   if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
-  const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"] })
+  const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"], detached: true })
   const exit = exited(child)
   const stdout = collected(child.stdout)
   const stderr = collected(child.stderr)
@@ -211,9 +211,16 @@ export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
   if (signal === null) return finished
   return new Promise<Output>((resolve, reject) => {
     const aborted = (): void => {
-      child.kill("SIGTERM")
-      const late = timers.setTimeout(() => child.kill("SIGKILL"), RUN_STOP_GRACE_MS)
-      void exit.then(() => timers.clearTimeout(late))
+      const pid = child.pid
+      if (pid === undefined) {
+        reject(signal.reason)
+        return
+      }
+      signalled(pid, "SIGTERM")
+      const late = timers.setTimeout(() => signalled(pid, "SIGKILL"), RUN_STOP_GRACE_MS)
+      void exit.then(() => {
+        if (groupGone(pid)) timers.clearTimeout(late)
+      })
       reject(signal.reason)
     }
     signal.addEventListener("abort", aborted, { once: true })
@@ -629,6 +636,7 @@ const realHttp: Http = {
     try {
       const response = await fetch(request.url, {
         method: request.method,
+        redirect: request.redirects === "follow" ? "follow" : "manual",
         headers: request.headers.map(([name, value]): [string, string] => [name, value]),
         ...(carriesBody ? { body: new Uint8Array(request.body) } : {}),
         ...(signal === null ? {} : { signal }),

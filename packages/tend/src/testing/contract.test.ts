@@ -69,6 +69,11 @@ const fetchingGarden: contract.MakeFetchingBench = async (toolkits, roles) => {
 }
 
 contract.fetching(fetchingGarden)
+contract.ownActs(async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  const { wear, advance, acted } = benchOf(g)
+  return { processes: g.world.processes, http: g.world.http, wear, advance, acted }
+})
 contract.programTools(owning)
 contract.refusedCalls(owning)
 contract.recentCalls(fake)

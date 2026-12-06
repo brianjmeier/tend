@@ -41,7 +41,7 @@ const scratch = async (): Promise<string> => {
 type Daemon = { readonly under: string; readonly socket: string; readonly app: string; readonly program: FakeProgram; stop(): Promise<void> }
 
 const send = async (daemon: Pick<Daemon, "socket">, path: string, credential: string, body: Json): Promise<Json> => {
-  const answer = await realWorld().http.send({ method: "POST", url: `http://tend${path}`, socket: daemon.socket, headers: [["authorization", `Bearer ${credential}`]], body: new TextEncoder().encode(JSON.stringify(body)) }, null)
+  const answer = await realWorld().http.send({ method: "POST", url: `http://tend${path}`, redirects: "follow", socket: daemon.socket, headers: [["authorization", `Bearer ${credential}`]], body: new TextEncoder().encode(JSON.stringify(body)) }, null)
   if (answer.kind !== "response") throw new Error(`${path} was not answered: ${answer.why}`)
   return JSON.parse(new TextDecoder().decode(answer.body)) as Json
 }

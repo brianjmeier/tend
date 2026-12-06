@@ -55,6 +55,7 @@ import type { Startable } from "../../../../packages/tend/src/role"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
+import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../../../../packages/tend/src/own-acts"
 import { forkedRefusal, handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
 import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type HandedPart, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
@@ -78,6 +79,7 @@ export type RuntimeOptions = {
   readonly writer: Writer
   readonly worktree: WorktreeActs
   readonly fetched: (garden: TendyId) => Promise<Fetched>
+  readonly folderOf: (entry: RosterEntry) => Promise<string>
   readonly report: Report
   readonly holding: Holding
   readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking) => Promise<Answer>
@@ -577,6 +579,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       })
     },
     give: async (_tend, by, path, label) => give(by, path, label),
+    run: (tend, by, line) => ownCommand(acts, tend, by, line),
+    fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
@@ -631,24 +635,34 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const repositoryChosen = (garden: TendyId): boolean => repositoryOf(setting(garden, REPOSITORY)) !== ""
 
-  const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
-    const entry = getTendy(lookup.now(), tendy)
-    if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
+  const ownJudged = async (entry: RosterEntry, gated: Gated, madeBy: MadeBy, signal: AbortSignal): Promise<OwnJudged> => {
     const holdsNone = programToolRefusal(registry(), entry, gated, repositoryChosen)
-    if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
-    const caller = tendyCaller(entry)
+    if (holdsNone !== null) return { kind: "refused", reason: holdsNone }
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
-    const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
-    const call: GatedCall = { check, caller, gated, at: nowAt(world.clock), madeBy: { kind: "caller" } }
+    const call: GatedCall = { check, caller: tendyCaller(entry), gated, at: nowAt(world.clock), madeBy }
     const judgment = await judged.judge(call, signal).catch((error: unknown) => {
       if (signal.aborted) return null
       throw error
     })
-    if (judgment === null) return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
-    if (judgment.kind === "allowed") return stillHeld(registry(), lookup.now(), tendy, gated, repositoryChosen)
-    if (judgment.kind === "pending") return { kind: "refuse", reason: `the gate had not decided ${check} when it stopped waiting, so the call did not run` }
-    return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
+    if (judgment === null) return { kind: "cancelled" }
+    if (judgment.kind === "pending") return { kind: "pending", check }
+    if (judgment.kind === "refused") return { kind: "refused", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
+    const still = stillHeld(registry(), lookup.now(), entry.id, gated, repositoryChosen)
+    return still.kind === "allow" ? { kind: "allowed" } : { kind: "refused", reason: still.reason }
   }
+
+  const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
+    const entry = getTendy(lookup.now(), tendy)
+    if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
+    const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
+    const own = await ownJudged(entry, gated, { kind: "caller" }, signal)
+    if (own.kind === "allowed") return { kind: "allow" }
+    if (own.kind === "refused") return { kind: "refuse", reason: own.reason }
+    if (own.kind === "cancelled") return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
+    return { kind: "refuse", reason: `the gate had not decided ${own.check} when it stopped waiting, so the call did not run` }
+  }
+
+  const acts: OwnActs = { stopped: life.signal, entry: (tendy) => getTendy(lookup.now(), tendy), folder: options.folderOf, judged: ownJudged }
 
   const readUnfinished = (): readonly Unfinished[] =>
     readList(unfinishedCodec, UNFINISHED, `the toolkits' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`).map((one) => ({ ...one, by: one.by ?? endedBy(one.tendy) ?? TEND }))

@@ -46,7 +46,7 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { fromMissingWords, HANDS_A_PART, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
+import { fromMissingWords, HANDS_A_PART, nobodyRuled, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Branch, Push, RefName } from "../../../world/src/index"
@@ -5069,6 +5069,95 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const note = await eraser.call("board.erase", { kind: "note", name: "plan" })
       const region = await eraser.call("board.erase", { kind: "region", name: "frost" })
       expect([kindOf(note), whyOf(note), kindOf(region), whyOf(region).startsWith("frost is not a region of your board: its regions are canvas, asks, conversation"), b.board(own).template.regions.length === regions, b.noted(own)]).toEqual(["invalid", 'your board holds no note, so "plan" is not taken off', "invalid", true, true, []] as never)
+    })
+  })
+}
+
+export type OwnActsBench = {
+  readonly processes: FakeProcesses
+  readonly http: FakeHttp
+  wear(role: string): Tend | Promise<Tend>
+  advance(ms: number): Promise<readonly Looked[]>
+  acted(): Promise<readonly Acted[]>
+}
+
+export type MakeOwnActsBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<OwnActsBench>
+
+export const ownActs = (make: MakeOwnActsBench): void => {
+  describe("a listener runs its Tendy's commands and fetches, judged like a turn", () => {
+    const ADDRESS = "https://example.com/notes"
+    const output = (stdout: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() } }) as const
+    type Heard = { readonly gated: Gated; readonly madeBy: GatedCall["madeBy"] }
+    const noting = (heard: Heard[], ruling: Ruling): Toolkit =>
+      supervising("notes", "owner", [{ id: "all", when: async () => true, then: async (_tend, call) => {
+        heard.push({ gated: call.gated, madeBy: call.madeBy })
+        return ruling
+      } }], [])
+    const ALLOW: Ruling = { kind: "allow", reason: "fine", words: null }
+    const running = (seen: Answer[], act: (tend: Tend) => Promise<Answer>): ListenerDeclaration<unknown> => ({ id: "runner", every: MINUTE, when: async () => true, then: async (tend: Tend) => {
+      seen.push(await act(tend))
+      return settled
+    } })
+    const nameOf = (tend: Tend): string => tend.roster().entries.find((entry) => entry.id === tendyOf(tend))!.name
+
+    test("a Tendy's own listener runs a command in its Tendy's folder and reads its exit, output and errors, judged once, as a command its listener made", async () => {
+      const heard: Heard[] = []
+      const seen: Answer[] = []
+      const b = await make([noting(heard, ALLOW)], [role("builder", [], { listens: [running(seen, (tend) => tend.run("git log"))] })])
+      b.processes.scriptArgs("/bin/sh", ["-c", "git log"], output("abc\n"))
+      await b.wear("builder")
+      await b.advance(MINUTE)
+      await b.acted()
+      const ran = b.processes.ran().filter((one) => one.program === "/bin/sh")
+      expect(seen).toEqual([doneAll({ exit: { kind: "code", code: 0 }, stdout: "abc\n", stderr: "", cut: null })])
+      expect(heard.map((one) => [one.gated.kind, one.gated.kind === "command" ? one.gated.line : null, one.madeBy.kind])).toEqual([["command", "git log", "listener"]])
+      expect(ran.map((one) => one.cwd)).toEqual([heard[0]!.gated.kind === "command" ? heard[0]!.gated.cwd : ""])
+    })
+
+    test("a fetch from the listener is judged as a program's web call and answers status, type and body", async () => {
+      const heard: Heard[] = []
+      const seen: Answer[] = []
+      const b = await make([noting(heard, ALLOW)], [role("builder", [], { listens: [running(seen, (tend) => tend.fetch(ADDRESS))] })])
+      b.http.respond("GET", ADDRESS, { kind: "response", status: 200, headers: [["content-type", "text/plain"]], body: new TextEncoder().encode("notes") })
+      await b.wear("builder")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect(heard.map((one) => [one.gated.kind === "program" ? [one.gated.tool, one.gated.callKind, one.gated.subject] : one.gated.kind, one.madeBy.kind])).toEqual([[["fetch", "web", ADDRESS], "listener"]])
+      expect([seen, b.http.sent().map((one) => [one.method, one.url])]).toEqual([[doneAll({ status: 200, type: "text/plain", body: "notes", cut: null, movesTo: null })], [["GET", ADDRESS]]])
+    })
+
+    test("the same listener of a Tendy whose role holds none of its program's tools is refused in words before any supervisor hears it, and nothing runs", async () => {
+      const heard: Heard[] = []
+      const seen: Answer[] = []
+      const reader = defineRole({ id: "reader", tools: [], listens: [running(seen, (tend) => tend.run("git log"))], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "none", palette: "role-1", offeredFirst: false })
+      const b = await make([noting(heard, ALLOW)], [reader])
+      await b.wear("reader")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect([seen, heard, b.processes.ran().filter((one) => one.program === "/bin/sh")]).toEqual([
+        [refused("denied", "this Tendy's role, reader, holds none of its program's own tools, so the command `git log` did not run: it calls only Tend's tools, and this stands until its role changes")],
+        [],
+        [],
+      ])
+    })
+
+    test("a command a supervisor refuses is refused to the listener in that supervisor's words, as in a turn, and nothing runs", async () => {
+      const heard: Heard[] = []
+      const seen: Answer[] = []
+      const b = await make([noting(heard, { kind: "refuse", reason: "not on a Friday", stands: "until the person speaks" })], [role("builder", [], { listens: [running(seen, (tend) => tend.run("git push"))] })])
+      await b.wear("builder")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect([seen, b.processes.ran().filter((one) => one.program === "/bin/sh")]).toEqual([[refused("denied", "notes refused it: not on a Friday")], []])
+    })
+
+    test("with nothing supervising the Tendy, a command is refused in words saying nobody judges it, and nothing runs", async () => {
+      const seen: Answer[] = []
+      const b = await make([], [role("builder", [], { listens: [running(seen, (tend) => tend.run("git log"))] })])
+      const builder = await b.wear("builder")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect([seen, b.processes.ran().filter((one) => one.program === "/bin/sh")]).toEqual([[refused("denied", nobodyRuled([], nameOf(builder)))], []])
     })
   })
 }

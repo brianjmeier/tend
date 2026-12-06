@@ -472,13 +472,14 @@ push, squash and moving its worktree. Listeners are code, so sequences work.
 
 **What changes** (ruled 6 Dec):
 
-1. **A judged command tool.** A listener can run its program's own tools
-   (a shell command, which also writes files; web as a second tool) in its Tendy's worktree. It is
-   a new Tend capability, not a plain toolkit tool: it holds only for roles
-   whose `programTools` are `"all"` and respects a reading-only `worksIn`,
-   and Safety judges each command as the Tendy's own (today `judgeOwn`,
-   `apps/daemon/src/runtime/index.ts:635-652`, always stamps the caller). The
-   program's own MCP servers stay out unless listed in the MCP proxy.
+1. **Judged commands and fetches.** A listener can run its program's own tools
+   in its Tendy's worktree, as two methods on the Tend object: `tend.run(line)`
+   runs a shell command, which also writes files, and `tend.fetch(url)` reads a
+   web address. They are not toolkit tools: they hold only for roles
+   whose `programTools` are `"all"` and respect a reading-only `worksIn`,
+   and Safety judges each once, as a command or a web call the listener
+   made, the way it judges the same one in a turn. The program's own MCP
+   servers stay out unless listed in the MCP proxy.
 2. **Own-call actions.** A listener may land, give a file, erase a card and
    describe the garden. Forking and starting from its conversation stay the
    Tendy's own (`packages/tend/src/tend.ts:393,455`).

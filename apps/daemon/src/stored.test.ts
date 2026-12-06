@@ -42,7 +42,7 @@ type Daemon = { readonly socket: string; readonly app: string; readonly program:
 type Sent = { readonly status: number; readonly body: Json }
 
 const sent = async (daemon: Daemon, procedure: string, credential: string, input: Json): Promise<Sent> => {
-  const answer = await realWorld().http.send({ method: "POST", url: `http://tend/v1/rpc/${procedure}`, socket: daemon.socket, headers: [["authorization", `Bearer ${credential}`]], body: new TextEncoder().encode(JSON.stringify(input)) }, null)
+  const answer = await realWorld().http.send({ method: "POST", url: `http://tend/v1/rpc/${procedure}`, redirects: "follow", socket: daemon.socket, headers: [["authorization", `Bearer ${credential}`]], body: new TextEncoder().encode(JSON.stringify(input)) }, null)
   if (answer.kind !== "response") throw new Error(`${procedure} was not answered: ${answer.why}`)
   return { status: answer.status, body: JSON.parse(new TextDecoder().decode(answer.body)) as Json }
 }

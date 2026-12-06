@@ -148,7 +148,7 @@ const helperStandIn = (real: World): World => {
     const message = JSON.parse(new TextDecoder().decode(cmd.stdin)) as { params: { name: string; arguments: Json } }
     const sent = { ...message, params: { ...message.params, arguments: MODEL_ARGUMENTS[message.params.name] ?? message.params.arguments } }
     const answer = await real.http.send(
-      { method: "POST", url: "http://tend/v1/mcp", socket, headers: [["authorization", `Bearer ${token}`], ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(sent)) },
+      { method: "POST", url: "http://tend/v1/mcp", socket, redirects: "follow", headers: [["authorization", `Bearer ${token}`], ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(sent)) },
       signal,
     )
     if (answer.kind !== "response" || answer.status !== 200) return ended(2)
@@ -248,7 +248,7 @@ const send = async (daemon: Pick<Daemon, "socket">, method: "GET" | "POST", path
     {
       method,
       url: `http://tend${path}`,
-      socket: daemon.socket,
+      redirects: "follow", socket: daemon.socket,
       headers: credential === null ? [] : [["authorization", `Bearer ${credential}`]],
       body: method === "GET" ? new Uint8Array() : new TextEncoder().encode(JSON.stringify(body)),
     },
@@ -754,7 +754,7 @@ describe("the composed daemon, over its socket", () => {
     await startBuilder(daemon)
     await daemon.stop()
     const socket = await stat(daemon.socket).then(() => "there", () => "gone")
-    const after = await realWorld().http.send({ method: "GET", url: "http://tend/v1/health", socket: daemon.socket, headers: [], body: new Uint8Array() }, null)
+    const after = await realWorld().http.send({ method: "GET", url: "http://tend/v1/health", redirects: "follow", socket: daemon.socket, headers: [], body: new Uint8Array() }, null)
     expect([socket, after.kind]).toEqual(["gone", "unreachable"])
   })
 })
@@ -6373,7 +6373,7 @@ export default defineToolkit({
     await homeIdle(pair.home, root)
     pair.holdTakes()
     const pressed = new AbortController()
-    const pressing = realWorld().http.send({ method: "POST", url: "http://tend/v1/rpc/tendies.moveHome", socket: pair.home.socket, headers: [["authorization", `Bearer ${pair.home.app}`]], body: new TextEncoder().encode(JSON.stringify({ machine: "devbox" })) }, pressed.signal).catch(() => null)
+    const pressing = realWorld().http.send({ method: "POST", url: "http://tend/v1/rpc/tendies.moveHome", redirects: "follow", socket: pair.home.socket, headers: [["authorization", `Bearer ${pair.home.app}`]], body: new TextEncoder().encode(JSON.stringify({ machine: "devbox" })) }, pressed.signal).catch(() => null)
     await until(async () => pair.takesHeld(), (held) => held === 1)
     pressed.abort()
     await pressing

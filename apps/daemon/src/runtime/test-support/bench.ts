@@ -375,6 +375,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     writer,
     worktree: worktreeActs(lookup, working),
     fetched: () => fetchedIn(worksHere(), machine, machine, fetching.fetches),
+    folderOf: async (entry) => entry.worktree ?? `${UNDER}/work/${entry.id}`,
     report,
     holding: held,
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
@@ -743,6 +744,8 @@ export const fetchingDaemon: contract.MakeFetchingBench = async (toolkits, roles
   }
   return { wear: bench.wear, tendOf: bench.tendOf, choose: bench.choose, clone: bench.clone, chooseFor }
 }
+
+export const actingDaemon: contract.MakeOwnActsBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 

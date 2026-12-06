@@ -302,6 +302,55 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
   })
 })
 
+describe("a command a Builder's listener runs is judged by Safety as in a turn (PLUG-24)", () => {
+  const LINE = "make build"
+  const running = (outcomes: Answer[]) =>
+    defineRole({ id: "builder", tools: ["tendy.result"], listens: [{ id: "builds", every: 60_000, when: async () => true, then: async (own: Tend) => {
+      outcomes.push(await own.run(LINE))
+      return { kind: "settled" as const }
+    } }], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const shells = (g: Garden) => g.world.processes.ran().filter((one) => one.program === "/bin/sh")
+  const reviewed = async (verdict: "allow" | "refuse", reason: string) => {
+    const outcomes: Answer[] = []
+    const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit], roles: [reviewer, running(outcomes)] })
+    g.world.processes.scriptArgs("/bin/sh", ["-c", LINE], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("built\n"), stderr: new Uint8Array() } })
+    const tend = g.wear("builder")
+    await ruled(g, tend, LEFT_OPEN)
+    const before = g.record().mails.length
+    const looking = g.advance(60_000)
+    await settle(() => g.record().mails.length > before)
+    const mail = g.record().mails.at(-1)!
+    const check = /The check's id:\n`+\n(.+)\n/.exec(mail.body)?.[1] ?? ""
+    const ranWhileHeld = shells(g).length
+    await g.tendOf(mail.to).call("safety-rules.verdict", { check, verdict, reason, words: [], presses: [] })
+    for (let step = 0; step < 8 && outcomes.length === 0; step += 1) {
+      g.clock.advance(POLL_MS)
+      await settle(() => outcomes.length > 0)
+    }
+    await looking
+    return { reviewerRole: String(g.roster.roster().entries.find((one) => one.id === mail.to)?.role), names: mail.body.includes(LINE), ranWhileHeld, outcomes, ran: shells(g).length }
+  }
+
+  test("a command the rules leave open, run by a Builder's listener, goes to a reviewer as in a turn; refused, it is refused to the listener and never runs", async () => {
+    const { reviewerRole, names, ranWhileHeld, outcomes, ran } = await reviewed("refuse", "nothing waits on a build")
+    expect([reviewerRole, names, ranWhileHeld, outcomes.map(whyOf), ran]).toEqual(["safety-reviewer", true, 0, ["safety-rules refused it: nothing waits on a build"], 0])
+  })
+
+  test("allowed by the reviewer, it runs and the listener reads its output", async () => {
+    const { outcomes, ran } = await reviewed("allow", "the build is the brief")
+    expect([outcomes.map((answer) => (answer.kind === "done" ? answer.done["stdout"] : whyOf(answer))), ran]).toEqual([["built\n"], 1])
+  })
+
+  test("a command the person's rules deny is refused to the listener without a reviewer", async () => {
+    const outcomes: Answer[] = []
+    const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit], roles: [reviewer, running(outcomes)] })
+    const tend = g.wear("builder")
+    await ruled(g, tend, { bash: { deny: ["make *"] }, tend: { tend: { allow: [`${VIEW} *`] } } })
+    await g.advance(60_000)
+    expect([outcomes.map(whyOf).map((why) => why.startsWith("safety-rules refused it:")), g.record().starts.length, shells(g).length]).toEqual([[true], 0, 0])
+  })
+})
+
 describe("with Safety on, the real pr toolkit sends whom a Tendy decides to ask, on any pull request, once Safety lets the call through (AFTER-218)", () => {
   const REQUESTED = `${REST}/pulls/1/requested_reviewers`
 

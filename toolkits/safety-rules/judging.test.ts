@@ -137,6 +137,19 @@ describe("what each rule rules", () => {
     expect(sharedRuling(left, WRITTEN, VIEW)).toEqual({ kind: "review", reason: left.reason, needsWords: false })
   })
 
+  test("a command or a program's web call left to judgment goes to the reviewer when a listener or a listener its Tendy wrote makes it, as in a turn", () => {
+    const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
+    const pushes = command("git push").gated
+    const fetches = programCall("web", "https://example.com/x", "fetch").gated
+    const reviewed = { kind: "review", reason: left.reason, needsWords: false } as const
+    expect([sharedRuling(left, LISTENER, pushes), sharedRuling(left, WRITTEN, pushes), sharedRuling(left, CALLER, pushes), sharedRuling(left, LISTENER, fetches), sharedRuling(left, WRITTEN, fetches)]).toEqual([reviewed, reviewed, reviewed, reviewed, reviewed])
+  })
+
+  test("a ruled deny of a listener's command stays a deny", () => {
+    const refused: Settle = { kind: "refuse", reason: "denied by git push *" }
+    expect(sharedRuling({ kind: "ruled", ruling: refused }, LISTENER, command("git push").gated)).toEqual({ kind: "ruled", ruling: refused })
+  })
+
   test("a read inside the caller's reach is allowed without the reviewer, whoever made it, and the reviewer's own read is still refused", () => {
     const read = toolCall("tendy.result", { of: "reviewer" })
     const written: GatedCall = { ...read, madeBy: WRITTEN }
