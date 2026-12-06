@@ -1,4 +1,4 @@
-import { canWrite, control, declaredIn, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, type Control, type FieldControl, type IdKind, type Json, type ListControl } from "../../protocol/src/index"
+import { cannotTakeWords, canWrite, control, declaredIn, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, TENDS_OWN_KINDS, type Control, type FieldControl, type IdKind, type Json, type ListControl } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { ListenerId } from "./ids"
 import type { Tend } from "./tend"
@@ -7,9 +7,7 @@ export type Refuses = (value: Json) => string | null
 
 export const refusesNothing: Refuses = () => null
 
-const ENDS_A_SENTENCE = /[.!?]$/
-
-export const cannotTake = (id: SettingId, declared: { readonly label: string }, why: string): string => `${declared.label.trim() === "" ? id : declared.label} cannot take that value: ${why}${ENDS_A_SENTENCE.test(why) ? "" : "."}`
+export const cannotTake = (id: SettingId, declared: { readonly label: string }, why: string): string => cannotTakeWords(declared.label.trim() === "" ? id : declared.label, why)
 
 export type OlderItems = (kept: Json) => readonly Json[]
 
@@ -170,6 +168,7 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     if (untrimmed !== null) fault(untrimmed, UNTRIMMED)
     const unworded = unwordedIn(setting.control, `${field}.control`)
     if (unworded !== null) fault(unworded, UNWORDED)
+    if (isRecord(setting.control) && (TENDS_OWN_KINDS as readonly unknown[]).includes(setting.control.kind)) fault(`${field}.control`, `is the ${String(setting.control.kind)} kind, which is Tend's own: declare a list or a select`)
     const pageless = undrawnIn(setting.control, `${field}.control`)
     if (pageless !== null) fault(pageless.at, pageless.words)
     const drawn = decodeWith(control, setting.control)

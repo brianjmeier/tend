@@ -1,10 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { placeWordsOf, type BuildId, type From, type ListedSetting, type TendyId } from "../../../../../../packages/protocol/src/index"
-import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
-import type { SecretWords } from "../../../../../../packages/view/src/machines"
-import { recentsOf } from "../../../outcome"
+import type { ListedSetting, TendyId } from "../../../../../../packages/protocol/src/index"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { LastHeard } from "../../../kit/heard"
 import { cx, Icon, type IconName } from "../../../kit/icons"
@@ -12,35 +9,25 @@ import { Press, pressClass } from "../../../kit/primitives"
 import { PageHead } from "../head/head"
 import { Group, GroupHeading, SettingsCard } from "../../../settings/group"
 import { accountCalls, AccountsSection, type AccountsWhere } from "./accounts"
-import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearance"
-import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
+import type { Appearances } from "../../../settings/appearance"
 import { AppearanceSection } from "./appearance-section"
-import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
-import { MoveHome, type HomeIs } from "../../../settings/move-home"
-import { SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
-import { only, secretKept, useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
+import type { DaemonFacts } from "../../../settings/daemon-row"
+import { TENDS_OWN } from "../../../settings/declared"
+import { only, secretKept, type DeclaredState } from "../../../settings/use-declared"
 import { useGardenSettings } from "../../../settings/readers"
+import type { RowAt } from "../../../settings/row-at"
 import { KeyboardSection } from "../../../settings/keyboard-section"
 import { UpdateSettings } from "../../../updates/update-settings"
 import type { UpdatesPort } from "../../../updates/updates"
 import type { OverlaySwitch } from "../../../overlay/switch"
-import type { ReadMachinePicks } from "../../../settings/machine-picks"
-import { mcpProxyCalls, type McpProxyPlace } from "../../../settings/mcp-proxy"
-import { MARK, ROW } from "../../../settings/row"
-import { PHONE_SETTINGS, PhoneSection, phoneCalls } from "../../../settings/phone-section"
+import { PhoneSection, phoneCalls } from "../../../settings/phone-section"
 import { useWords } from "../../../transcript/markdown"
-import { HandedFolder, yourFolderOn, type YourFolderPlace } from "../../../settings/your-folder"
-import { hostsOf, programsOn } from "../../../use-set-up"
-import { foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
-import type { LinkingPlace } from "../../../settings/linked-machines"
-import { useEvery } from "../../../kit/timers"
-import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { useScroll, type Scroll } from "../../../transcript/scroll"
 import { useReach, type ThisPhone } from "../../../kit/offered"
-import { machineSignInCalls } from "../../../reach/sign-in"
 import type { FirstSection, NamedSection } from "../../settings-port"
-import { GardenSettingsAt, SettingGroups } from "../gardensettings/gardensettings"
+import { byKindIn, GardenSettingsAt, SettingGroups } from "../gardensettings/gardensettings"
+import { MachinesSection } from "./machines"
 import type { SettingsAt } from "../settingrow/settingrow"
 
 export type { FirstSection } from "../../settings-port"
@@ -82,45 +69,7 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
   return namedOf(drawn.filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX).at(-1))
 }
 
-const ALWAYS = (): boolean => true
-
 const isSecret = (listed: ListedSetting): boolean => listed.setting.control.kind === "secret"
-
-const THIS_MACHINE = "This machine"
-
-
-const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewhere" || ((home.kind === "moving" || home.kind === "took") && home.to === here)
-
-const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [], judging: 0 }, home: { kind: "unheard" } }
-
-const MACHINE: From = { kind: "machine" }
-
-type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFolderPlace; readonly folders: FolderPlace }
-
-const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" }, folders: FOLDERS_NOWHERE }
-
-const MACHINES_PICK_NONE: ReadMachinePicks = async () => ({ kind: "refused", why: "a machine's own settings pick no model" })
-
-const MACHINES_REVIEW_NONE: Place["reviewer"] = { served: async () => ({ kind: "refused", why: "a machine's own settings start no reviewer" }), keep: async () => {}, startsOn: async () => ({ kind: "unheard" }) }
-
-const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
-
-const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANCE_SETTING || PHONE_SETTINGS.has(one.setting.id) || KEYBOARDS_OWN.has(one.setting.id)
-
-const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
-
-function MachineSettings({ call, place }: { readonly call: Call; readonly place: Place }) {
-  const read = useCallback(async () => withoutShownApart(await call("settings.listHere", {})), [call])
-  const write = useCallback<WriteSetting>((id, value) => call("settings.writeHere", { id, path: [], value }), [call])
-  const declared = useDeclared(call, write, THIS_MACHINE, read)
-  const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
-  return (
-    <>
-      {none ? null : <SettingGroups settings={declared} place={place} tendIs={THIS_MACHINE} />}
-      <HandedFolder place={place.yourFolder} />
-    </>
-  )
-}
 
 function Accounts({ call, machine, where, now, viewer }: { readonly call: Call; readonly machine: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
   const calls = useMemo(() => accountCalls(call, machine), [call, machine])
@@ -131,92 +80,6 @@ function Phone({ call, machine, now }: { readonly call: Call; readonly machine: 
   const { copy } = useWords()
   const calls = useMemo(() => phoneCalls(call, machine, copy), [call, machine, copy])
   return <PhoneSection calls={calls} machine={machine} now={now} />
-}
-
-function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
-  const read = useCallback(async () => withoutShownApart(await call("settings.listOn", { machine: machine.value })), [call, machine.value])
-  const write = useCallback<WriteSetting>((id, value) => call("settings.writeOn", { machine: machine.value, id, path: [], value }), [call, machine.value])
-  const settings = useDeclared(call, write, machine.label, read)
-  const signsIn = useReach().offered.signInMachines
-  return (
-    <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
-    <Group name={machine.label}>
-      <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} signIn={signsIn ? machineSignInCalls(call, machine.value) : null} />
-      <MoveHome call={call} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
-      {settings.listing.kind === "refused" ? (
-        <div aria-label={machine.label} data-machine-waiting={machine.value}>
-          <div className={ROW}>
-            <span className="text-faint">
-              <Icon name="circle" size={8} />
-            </span>
-            <span className="min-w-0 flex-1 break-words font-semibold">Its settings appear when it answers.</span>
-            <span className={MARK} title={settings.listing.why}>
-              waiting
-            </span>
-          </div>
-        </div>
-      ) : null}
-    </Group>
-    {settings.listing.kind === "refused" ? null : (
-      <>
-        <SettingGroups settings={settings} place={place} tendIs={`Settings on ${machine.label}`} />
-        <HandedFolder place={place.yourFolder} />
-      </>
-    )}
-    </div>
-  )
-}
-
-export function MachinesSection({ call, here, machines, daemons, secrets, now, viewer, onHealth }: {
-  readonly call: Call
-  readonly here: string | null
-  readonly machines: readonly Choice<string>[]
-  readonly daemons: ReadonlyMap<string, DaemonFacts>
-  readonly secrets: SecretWords
-  readonly now: number
-  readonly viewer: ViewerClock
-  readonly onHealth: (() => void) | null
-}) {
-  const recents = useMemo(() => recentsOf(call), [call])
-  const hosts = useCallback(() => hostsOf(call), [call])
-  const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
-  const readCarried = useCallback((garden: TendyId) => call("tendies.carried", { tendy: garden }), [call])
-  const readStarts = useCallback((garden: TendyId) => call("tendies.starts", { tendy: garden }), [call])
-  const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
-  const links = useMachineLinks(call, useEvery(), JSON.stringify(entries), ALWAYS)
-  const ours = useBuildOn(call, here)
-  const askedOn = useMemo(() => {
-    const made = new Map<string, AskedOn>()
-    return (machine: string | null): AskedOn => {
-      if (machine === null) return ASKED_NOWHERE
-      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(call, machine) }, yourFolder: yourFolderOn(call, machine), folders: foldersOnMachine(call, machine, machine === here ? "this machine" : machine) }
-      made.set(machine, asked)
-      return asked
-    }
-  }, [call, here])
-  const placeOf = (name: string, asked: AskedOn, words: SecretWords, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: MACHINE, name, marks: "machine", importsRules: false, nameOf: (at) => at, secrets: words, secretsOn, machines, roles: [], mapRoles: [], gardens: [], now, viewer, recents, readPicks: MACHINES_PICK_NONE, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer: MACHINES_REVIEW_NONE, ...asked })
-  const linkedPlace = (machine: Choice<string>): Place => placeOf(machine.label, askedOn(machine.value), { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` }, { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label })
-  const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
-  return (
-    <>
-      {onHealth === null ? null : (
-        <p className="m-0">
-          <Press kind="quiet" icon="health" onClick={onHealth}>
-            Health of every machine
-          </Press>
-        </p>
-      )}
-      {here === null || !movesHere(homeHere, here) ? null : (
-        <Group name={HOME_NAME}>
-          <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
-        </Group>
-      )}
-      <MachineSettings call={call} place={placeOf(THIS_MACHINE, askedOn(here), secrets, SECRETS_HERE, { kind: "here", links: links.links, entries })} />
-      {machines.filter((machine) => machine.value !== here).map((machine) => (
-        <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
-      ))}
-    </>
-  )
 }
 
 type SettingsProps = Parameters<typeof EverySetting>[0]
@@ -294,7 +157,7 @@ function EverySetting({
           <Accounts call={call} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={now} viewer={viewer} />
         </Group>
       ))
-    if (kind === "secrets") return <Secrets settings={homeSecrets} place={at.places.placeOf(home)} />
+    if (kind === "secrets") return <Secrets settings={homeSecrets} at={at.places.rowAtOf(home)} />
     if (kind === "machines") return <MachinesSection call={call} here={here} machines={machines} daemons={daemons} secrets={secrets} now={now} viewer={viewer} onHealth={onHealth} />
     if (kind === "phone" && everyMachine.length === 0)
       return (
@@ -375,14 +238,14 @@ function EverySetting({
   )
 }
 
-function Secrets({ settings, place }: { readonly settings: DeclaredState; readonly place: Place }) {
+function Secrets({ settings, at }: { readonly settings: DeclaredState; readonly at: RowAt }) {
   if (settings.listing.kind === "read" && settings.listing.listed.length === 0)
     return (
       <p role="status" className="m-0 break-words text-meta text-muted">
         Nothing declares a secret.
       </p>
     )
-  return <SettingGroups settings={settings} place={place} tendIs={TENDS_OWN} />
+  return <SettingGroups settings={settings} at={at} tendIs={TENDS_OWN} row={byKindIn(settings, at)} />
 }
 
 function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {

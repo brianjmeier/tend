@@ -25,7 +25,7 @@ export type SettingsStore = {
   readonly subscribe: (key: string, heard: () => void) => () => void
   readonly readFor: (source: SettingsSource, moved: unknown) => void
   readonly read: (source: SettingsSource) => Promise<void>
-  readonly write: (source: SettingsSource, setting: Setting, edit: Edit) => Promise<void>
+  readonly write: (source: SettingsSource, setting: Setting, edit: Edit) => Promise<Notice | null>
   readonly save: (source: SettingsSource, setting: Setting, value: Json) => Promise<Notice | null>
   readonly giveSecret: (source: SettingsSource, setting: Setting, value: string | null, keep: KeepSecret) => Promise<boolean>
   readonly note: (key: string, id: SettingId, notice: Notice | null) => void
@@ -101,6 +101,7 @@ export const settingsStore = (): SettingsStore => {
     write: async (source, setting, edit) => {
       const told = await sent(source, setting, edit)
       if (told !== null) note(source.key, setting.id, told)
+      return told
     },
     save: async (source, setting, value) => {
       const told = await sent(source, setting, { kind: "value", value })
@@ -136,7 +137,7 @@ export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unk
   useEffect(() => store.readFor(source, moved), [store, source.key, source.name, moved])
   return {
     ...held,
-    write: (setting, edit) => void store.write(source, setting, edit),
+    write: (setting, edit) => store.write(source, setting, edit),
     save: (setting, value) => store.save(source, setting, value),
     giveSecret: (setting, value) => store.giveSecret(source, setting, value, keep),
     refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),

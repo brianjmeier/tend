@@ -54,7 +54,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
   const items = (): ListItem[] => [OUTER, HOME].flatMap((at) => kept.get(at)!.map((value): ListItem => ({ value, from: { kind: "chosen", at } })))
   const listed = (): ListedSetting[] => [
     {
-      setting: { id: CARRY, path: [], label: "Toolkits each role carries here", control: CONTROL, value: items().map((item) => item.value) },
+      setting: { id: CARRY, path: [], label: "Toolkits each role carries here", control: { kind: "carried", list: CONTROL }, value: items().map((item) => item.value) },
       heading: "Tend",
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },

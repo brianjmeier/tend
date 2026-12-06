@@ -14,6 +14,8 @@ export const LADDERS = SettingId.spelled("models.ladders")
 
 export const FIRST_RUN = SettingId.spelled("first-run")
 
+export const GATE_SAFETY = SettingId.spelled("gate.safety")
+
 export const valueIn = (listed: readonly ListedSetting[], id: SettingId): Json => listed.find((one) => one.setting.id === id)?.setting.value ?? null
 
 export const hostsOf = async (call: Call): Promise<HostsRead> => {

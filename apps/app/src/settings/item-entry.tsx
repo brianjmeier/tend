@@ -14,7 +14,6 @@ import type { Notice } from "../kit/refusal"
 import { Switch } from "../kit/switch"
 import { kindItems, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
 import { ProgramMark } from "../kit/program-mark"
-import type { Place } from "./declared"
 import { Note } from "./note"
 import { outcomeOf } from "../outcome"
 
@@ -33,20 +32,12 @@ export type ItemOffers = FieldPlace & {
   readonly toolsOf: (server: string) => Promise<ToolsRead>
 }
 
-export const fieldPlaceOf = (place: Place): FieldPlace => ({ machines: place.machines, roles: place.roles, timeZone: place.viewer.timeZone, folders: place.folders, hosts: place.hosts })
-
 export const toolsRead = (answer: readonly McpProxyToolListed[] | Refused | Waits): ToolsRead => {
   const outcome = outcomeOf(answer)
   return outcome.kind === "answer" ? { kind: "read", tools: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
-const NO_SERVERS: ToolsRead = { kind: "refused", why: "An MCP server's tools are offered in the settings of the machine it is kept on." }
-
-export const offersOf = (place: Place): ItemOffers => ({
-  ...fieldPlaceOf(place),
-  programsOn: place.programsOn,
-  toolsOf: async (server) => (place.mcpProxy.kind === "here" ? toolsRead(await place.mcpProxy.calls.tools(server)) : NO_SERVERS),
-})
+export const NO_SERVERS: ToolsRead = { kind: "refused", why: "An MCP server's tools are offered in the settings of the machine it is kept on." }
 
 const textIn = (value: Json | undefined): string => (typeof value === "string" ? value : "")
 

@@ -7,9 +7,9 @@ import { foldersOfGarden, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit
 import type { Picks, Recents } from "../../../kit/route-picker"
 import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
 import type { ReadCarried } from "../../../settings/carrying"
-import { SECRETS_HERE, type Place } from "../../../settings/declared"
 import type { Garden } from "../../../settings/gardens"
-import { MODELS_LADDERS } from "../../../settings/fallbacks"
+import { NO_SERVERS } from "../../../settings/item-entry"
+import type { RowAt } from "../../../settings/row-at"
 import type { ReadMachinePicks } from "../../../settings/machine-picks"
 import type { GardenAt, SettingsReaders } from "../../../settings/readers"
 import type { StartsRead } from "../../../settings/safety-row"
@@ -86,46 +86,38 @@ export type PlaceFacts = {
   readonly viewer: ViewerClock
 }
 
-export type GardenPlaces = { readonly home: TendyId; readonly atOf: (garden: TendyId) => GardenAt; readonly placeOf: (garden: TendyId) => Place }
+export type GardenPlaces = { readonly home: TendyId; readonly atOf: (garden: TendyId) => GardenAt; readonly rowAtOf: (garden: TendyId) => RowAt }
 
 export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: SettingsReaders): GardenPlaces => {
   const nameOf = (at: TendyId): string => (at === facts.home ? HOME_NAME : (facts.gardens.find((garden) => garden.id === at)?.name ?? at))
   const atOf = (garden: TendyId): GardenAt => ({ id: garden, name: nameOf(garden), home: garden === facts.home })
   const keep = async (picked: Picked): Promise<void> => {
     const listing = readers.store.held(facts.home).listing
-    const ladders = listing.kind === "read" ? listing.listed.find((one) => one.setting.id === MODELS_LADDERS) : undefined
+    const ladders = listing.kind === "read" ? listing.listed.find((one) => one.setting.control.kind === "fallbacks") : undefined
     if (ladders !== undefined) await readers.store.save(readers.sourceOf(atOf(facts.home)), ladders.setting, reviewerLadders(ladders.setting.value, picked))
   }
   const choices = [{ value: facts.home, label: HOME_NAME }, ...facts.gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
-  const placeOf = (garden: TendyId): Place => {
+  const rowAtOf = (garden: TendyId): RowAt => {
     const home = garden === facts.home
     const machine = home ? facts.homeOn : (facts.gardens.find((one) => one.id === garden)?.machine ?? facts.homeOn)
     return {
       here: { kind: "chosen", at: garden },
       name: nameOf(garden),
       marks: home ? "home" : "garden",
-      importsRules: home,
       nameOf,
-      secrets: facts.secrets,
-      secretsOn: SECRETS_HERE,
-      machines: facts.machines,
-      roles: facts.roles,
-      mapRoles: facts.mapRoles,
-      gardens: choices,
-      now: facts.now,
-      viewer: facts.viewer,
-      recents: calls.recents,
-      readPicks: calls.readPicks(garden),
-      hosts: calls.hosts,
-      linking: { kind: "none" },
-      programsOn: calls.programsOn,
-      readCarried: calls.readCarried,
-      readStarts: calls.readStarts,
-      reviewer: { served: calls.served, keep, startsOn: calls.startsOn },
-      mcpProxy: { kind: "none" },
-      yourFolder: { kind: "none" },
-      folders: calls.folders(garden, machine),
+      facts: { machines: facts.machines, roles: facts.roles, mapRoles: facts.mapRoles, gardens: choices, secrets: facts.secrets, now: facts.now, viewer: facts.viewer },
+      calls: {
+        recents: calls.recents,
+        hosts: calls.hosts,
+        folders: calls.folders(garden, machine),
+        programsOn: calls.programsOn,
+        toolsOf: async () => NO_SERVERS,
+        readPicks: calls.readPicks(garden),
+        readCarried: calls.readCarried,
+        readStarts: calls.readStarts,
+        reviewer: { served: calls.served, keep, startsOn: calls.startsOn },
+      },
     }
   }
-  return { home: facts.home, atOf, placeOf }
+  return { home: facts.home, atOf, rowAtOf }
 }

@@ -63,8 +63,8 @@ type Held = { programs: Json; ladders: Json }
 
 const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
   const listed = (): ListedSetting[] => [
-    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: PROGRAMS_LIST, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, aboveValue: [], default: [], items: own(held.programs) },
-    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "list", titledBy: "name", shows: [], starts: NEW_MAP, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, aboveValue: [], default: [], items: own(held.ladders) },
+    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: { kind: "programs", list: PROGRAMS_LIST }, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, aboveValue: [], default: [], items: own(held.programs) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: NEW_MAP, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] } }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, aboveValue: [], default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
     live: [],

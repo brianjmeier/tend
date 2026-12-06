@@ -60,7 +60,7 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
   const items = (): ListItem[] => [OUTER, HOME].flatMap((at) => kept.get(at)!.map((value): ListItem => ({ value, from: { kind: "chosen", at } })))
   const listed = (): ListedSetting[] => [
     {
-      setting: { id: SettingId.spelled(BOARD), path: [], label: "The board each role starts from here", control: CONTROL, value: items().map((item) => item.value) },
+      setting: { id: SettingId.spelled(BOARD), path: [], label: "The board each role starts from here", control: { kind: "starts", list: CONTROL }, value: items().map((item) => item.value) },
       heading: "Tend",
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },

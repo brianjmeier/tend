@@ -77,6 +77,15 @@ describe("a setting", () => {
     expect(decodeWith(control, decisions)).toEqual({ kind: "decoded", value: decisions } as never)
   })
 
+  test("Tend's own kinds decode with the list or the options they carry, and are checked as that list or select", () => {
+    const list = { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] } as const
+    const options = [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }]
+    const owned = [{ kind: "programs", list }, { kind: "carried", list }, { kind: "starts", list }, { kind: "fallbacks", list }, { kind: "gate", options }] as const
+    expect(owned.map((one) => decodeWith(control, one))).toEqual(owned.map((value) => ({ kind: "decoded", value })) as never)
+    expect([{ kind: "programs" }, { kind: "carried", list: { kind: "select", options } }, { kind: "starts", list: { kind: "list", titledBy: "says", shows: [], starts: {} } }, { kind: "gate" }, { kind: "gate", options: "yolo" }].map((one) => decodeWith(control, one).kind)).toEqual(["refused", "refused", "refused", "refused", "refused"])
+    expect(owned.map((one) => [canWrite(one, one.kind === "gate" ? "yolo" : [{ says: "a" }]), canWrite(one, one.kind === "gate" ? "maybe" : { says: "a" })])).toEqual(owned.map(() => [true, false]))
+  })
+
   test("a machine is one name, or left empty while none is chosen", () => {
     const machine = { kind: "machine" } as const
     expect([canWrite(machine, ""), canWrite(machine, "local"), canWrite(machine, "devbox"), canWrite(machine, "dev box"), canWrite(machine, 1)]).toEqual([true, true, true, false, false])

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type From, type Json, type ListControl, type ListedSetting, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
@@ -21,21 +21,21 @@ afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
-const SELECT: Control = { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }
+const SELECT_OPTIONS = [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }]
 const ON_OFF: Control = { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }
-const LIST = (titledBy: string): Control => ({ kind: "list", titledBy, shows: [], starts: {}, fields: [] })
+const LIST = (titledBy: string): ListControl => ({ kind: "list", titledBy, shows: [], starts: {}, fields: [] })
 
 type Row = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
 const INHERITED: readonly Row[] = [
-  { id: "gate.safety", heading: "Tend", label: "Safety", control: SELECT, default: "reviewing" },
+  { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "gate", options: SELECT_OPTIONS }, default: "reviewing" },
   { id: "automations", heading: "Tend", label: "Automations", control: ON_OFF, default: "off" },
   { id: "repository", heading: "Tend", label: "The repository this garden's Tendies work in", control: { kind: "text", trims: true }, default: "" },
-  { id: "programs", heading: "Tend", label: "Programs", control: LIST("name"), default: [] },
-  { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: LIST("name"), default: [] },
+  { id: "programs", heading: "Tend", label: "Programs", control: { kind: "programs", list: LIST("name") }, default: [] },
+  { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "fallbacks", list: LIST("name") }, default: [] },
   { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: [{ value: "never", words: "Never" }, { value: "15", words: "After 15 minutes idle" }] }, default: "never" },
-  { id: "roles.carry", heading: "Tend", label: "Toolkits each role carries here", control: LIST("role"), default: [] },
-  { id: "roles.board", heading: "Tend", label: "The board each role starts from here", control: LIST("role"), default: [] },
+  { id: "roles.carry", heading: "Tend", label: "Toolkits each role carries here", control: { kind: "carried", list: LIST("role") }, default: [] },
+  { id: "roles.board", heading: "Tend", label: "The board each role starts from here", control: { kind: "starts", list: LIST("role") }, default: [] },
   { id: "github.token", heading: "GitHub", label: "GitHub token", control: { kind: "secret" }, default: null },
   { id: "safety-rules.rules", heading: "Safety rules", label: "The rules Safety judges every call by", control: { kind: "json" }, default: {} },
   { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: LIST("says"), default: [] },

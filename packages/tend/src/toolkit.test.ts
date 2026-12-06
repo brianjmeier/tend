@@ -5,6 +5,15 @@ import { defineRole } from "./role"
 import { type ToolInputs } from "./tool"
 import { defineToolkit, fill, TEMPLATE_WORDS } from "./toolkit"
 
+const thrownBy = (declare: () => unknown): string | null => {
+  try {
+    declare()
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
 const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclaration<ToolInputs> => ({
   id: "hours",
   name: "Working hours",
@@ -168,6 +177,13 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const starts = { id: "hours.starts", label: "Starts", critical: null, default: [], control: { kind: "list", titledBy: "start", shows: [], starts: { start: "" }, fields }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [start] }))).toThrow(`toolkit "hours": settings[0].control ${UNDRAWN}`)
     expect(() => defineToolkit(toolkit({ settings: [starts] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control ${UNDRAWN}`)
+  })
+
+  test("a setting of one of Tend's own kinds is refused when a toolkit declares it, since only Tend draws the programs, the code carried, the start boards, Fallbacks and Safety's gate", () => {
+    const list = { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] } as const
+    const owned = [{ kind: "programs", list }, { kind: "carried", list }, { kind: "starts", list }, { kind: "fallbacks", list }, { kind: "gate", options: [{ value: "on", words: "On" }] }] as const
+    const declared = owned.map((control) => ({ id: "hours.own", label: "Own", critical: null, default: control.kind === "gate" ? "on" : [], control, refuses: refusesNothing }))
+    expect(declared.map((one) => thrownBy(() => defineToolkit(toolkit({ settings: [one] }))))).toEqual(owned.map((one) => `toolkit "hours": settings[0].control is the ${one.kind} kind, which is Tend's own: declare a list or a select`))
   })
 
   test("a list written before its fields were declared is refused when declared, in words that say what to write", () => {

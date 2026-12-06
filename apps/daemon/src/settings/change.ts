@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, REPOSITORY, settingsChange, unseenEscaped, type Answer, type Control, type FieldControl, type Hand, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, plainOf, REPOSITORY, settingsChange, unseenEscaped, type Answer, type Control, type FieldControl, type Hand, type Json, type ListControl, type Plain, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
@@ -66,7 +66,7 @@ const asWritten = (text: string): string => {
   return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\` (${chars.length} characters in all)`
 }
 
-const controlWords = (control: Control | FieldControl, value: Json, names: Names): string | null => {
+const controlWords = (control: Plain | FieldControl, value: Json, names: Names): string | null => {
   if (control.kind === "toggle") return ON_OFF(value)
   if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? null
   if (control.kind === "role" && value === null) return control.none
@@ -96,7 +96,7 @@ const itemsWords = (control: ListControl, items: readonly Json[], names: Names):
   return [...grouped].map(([title, each]) => `${title}: ${each.join(", ")}`).join("; ")
 }
 
-const fieldTakes = (control: Control | FieldControl): string => {
+const fieldTakes = (control: Plain | FieldControl): string => {
   if (control.kind === "select") return `one of ${control.options.map((one) => `"${one.value}" (${one.words})`).join(", ")}`
   if (control.kind === "toggle") return "true or false"
   if (control.kind === "count") return `a whole number from ${control.least} to ${control.most}`
@@ -109,7 +109,8 @@ const fieldTakes = (control: Control | FieldControl): string => {
   return "text"
 }
 
-const takesOf = (control: Control): string => {
+const takesOf = (declared: Control): string => {
+  const control = plainOf(declared)
   if (control.kind !== "list") return fieldTakes(control)
   return `a list, each { ${control.fields.map((field) => `"${field.path.join(".")}": ${fieldTakes(field.control)}`).join(", ")} }`
 }
@@ -117,9 +118,10 @@ const takesOf = (control: Control): string => {
 const listed = (value: Json): readonly Json[] => (Array.isArray(value) ? value : [])
 
 const valueWords = (shown: SettingShown, value: Json, names: Names): string | null => {
-  if (shown.control.kind !== "list") return controlWords(shown.control, value, names)
+  const control = plainOf(shown.control)
+  if (control.kind !== "list") return controlWords(control, value, names)
   const items = listed(value)
-  return items.length === 0 ? "none" : itemsWords(shown.control, items, names)
+  return items.length === 0 ? "none" : itemsWords(control, items, names)
 }
 
 const UNSAID = "a value only the settings page shows"

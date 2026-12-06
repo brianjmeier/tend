@@ -3,7 +3,7 @@ import { ComponentId, ONE_WORD, ProgramName, RoleId, SettingId, TendyId, Toolkit
 
 export type SelectOption = { readonly value: string; readonly words: string }
 
-type Drawn =
+export type DrawnControl =
   | { readonly kind: "select"; readonly options: readonly SelectOption[] }
   | { readonly kind: "toggle" }
   | { readonly kind: "text"; readonly trims: boolean }
@@ -20,7 +20,7 @@ type Drawn =
   | { readonly kind: "moment" }
 
 export type FieldControl =
-  | Drawn
+  | DrawnControl
   | { readonly kind: "programKind"; readonly machine: readonly string[] }
   | { readonly kind: "programName"; readonly program: readonly string[] }
   | { readonly kind: "executable"; readonly machine: readonly string[]; readonly program: readonly string[] }
@@ -32,10 +32,34 @@ export type ItemField = { readonly path: readonly string[]; readonly label: stri
 
 export type ListControl = { readonly kind: "list"; readonly titledBy: string; readonly shows: readonly (readonly string[])[]; readonly starts: Json; readonly fields: readonly ItemField[] }
 
-export type Control = Drawn | { readonly kind: "secret" } | ListControl
+export type Plain = DrawnControl | { readonly kind: "secret" } | ListControl
+
+export type TendsOwn =
+  | { readonly kind: "programs"; readonly list: ListControl }
+  | { readonly kind: "carried"; readonly list: ListControl }
+  | { readonly kind: "starts"; readonly list: ListControl }
+  | { readonly kind: "fallbacks"; readonly list: ListControl }
+  | { readonly kind: "gate"; readonly options: readonly SelectOption[] }
+
+export type Control = Plain | TendsOwn
+
+export const TENDS_OWN_KINDS: readonly TendsOwn["kind"][] = ["programs", "carried", "starts", "fallbacks", "gate"]
+
+export const plainOf = (control: Control): Plain => {
+  if (control.kind === "gate") return { kind: "select", options: control.options }
+  if (control.kind === "programs" || control.kind === "carried" || control.kind === "starts" || control.kind === "fallbacks") return control.list
+  return control
+}
+
+export const listOf = (control: Control): ListControl | null => {
+  const plain = plainOf(control)
+  return plain.kind === "list" ? plain : null
+}
+
+const SELECT_OPTIONS = list(struct<SelectOption>({ value: text, words: text }))
 
 const DRAWN = {
-  select: { options: list(struct<SelectOption>({ value: text, words: text })) },
+  select: { options: SELECT_OPTIONS },
   toggle: {},
   text: { trims: flag },
   json: {},
@@ -63,13 +87,35 @@ const applies = struct<Applies>({ path: list(text), is: list(text) })
 
 const itemField: Decoder<ItemField> = struct<ItemField>({ path: list(text), label: text, control: fieldControl, when: nullable(applies) })
 
+const LIST = { titledBy: text, shows: list(list(text)), starts: json, fields: list(itemField) }
+
+const listControl = union<ListControl>({ list: LIST })
+
 export const control = union<Control>({
   ...DRAWN,
   secret: {},
-  list: { titledBy: text, shows: list(list(text)), starts: json, fields: list(itemField) },
+  list: LIST,
+  programs: { list: listControl },
+  carried: { list: listControl },
+  starts: { list: listControl },
+  fallbacks: { list: listControl },
+  gate: { options: SELECT_OPTIONS },
 })
 
 const MINUTE_MS = 60_000
+
+const CANNOT_TAKE = " cannot take that value: "
+
+const ENDS_A_SENTENCE = /[.!?]$/
+
+export const cannotTakeWords = (named: string, why: string): string => `${named}${CANNOT_TAKE}${why}${ENDS_A_SENTENCE.test(why) ? "" : "."}`
+
+export const whyAlone = (label: string, words: string): string => {
+  const said = `${label}${CANNOT_TAKE}`
+  if (!words.startsWith(said)) return words
+  const why = words.slice(said.length)
+  return `${why.charAt(0).toUpperCase()}${why.slice(1)}`
+}
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
 
@@ -183,7 +229,8 @@ const listRefusal = (field: ListControl, value: Json): string | null => {
   return value.flatMap((item, at) => fieldRefusals(field.fields, item, at))[0] ?? null
 }
 
-export const kindRefusal = (field: Control | FieldControl, value: Json): string | null => {
+export const kindRefusal = (control: Control | FieldControl, value: Json): string | null => {
+  const field = control.kind === "programKind" || control.kind === "programName" || control.kind === "executable" || control.kind === "mcpTools" ? control : plainOf(control)
   const cannot = `its ${field.kind} field cannot write it`
   if (field.kind === "select") return typeof value === "string" && field.options.some((option) => option.value === value) ? null : cannot
   if (field.kind === "toggle") return typeof value === "boolean" ? null : cannot

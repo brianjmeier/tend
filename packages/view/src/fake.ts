@@ -527,7 +527,7 @@ export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
   const home = garden === "home"
   const chosenAtHome = { kind: "chosen", at: JUNIPER } as const
   return [
-    { setting: { id: SettingId.spelled("gate.safety"), path: [], label: "Safety", control: { kind: "select", options: SAFETY_CHOICES }, value: "reviewing" }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: "reviewing", default: "reviewing", items: null },
+    { setting: { id: SettingId.spelled("gate.safety"), path: [], label: "Safety", control: { kind: "gate", options: SAFETY_CHOICES }, value: "reviewing" }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: "reviewing", default: "reviewing", items: null },
     { setting: { id: SettingId.spelled("agents.sound"), path: [], label: "Sound", control: { kind: "toggle" }, value: false }, heading: "Agents", chosen: home, from: chosenAtHome, above: home ? { kind: "default" } : chosenAtHome, aboveValue: home ? true : false, default: true, items: null },
   ]
 }

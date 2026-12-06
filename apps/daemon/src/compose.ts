@@ -166,7 +166,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, critical: { why: "it starts work on a clock and hands pull requests on to be fixed" } },
   REPOSITORY_SETTING,
-  { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
+  { id: PROGRAMS, label: "Programs", default: [], control: { kind: "programs", list: PROGRAMS_LIST }, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
   MODELS_LADDERS_SETTING,
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing, critical: null },
   ROLES_CARRY_SETTING,

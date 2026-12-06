@@ -18,7 +18,7 @@ export type DeclaredState = {
   readonly listing: Listing
   readonly edits: Edits
   readonly notes: ReadonlyMap<SettingId, Notice>
-  readonly write: (setting: Setting, edit: Edit) => void
+  readonly write: (setting: Setting, edit: Edit) => Promise<Notice | null>
   readonly save: (setting: Setting, value: Json) => Promise<Notice | null>
   readonly giveSecret: (setting: Setting, value: string | null) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void

@@ -1,4 +1,4 @@
-import { isRecord, kindRefusal, replacedWords, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, kindRefusal, listOf, replacedWords, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
@@ -219,14 +219,14 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
 
   const fallen = (declared: Declared): Seen => {
     const from: From = { kind: "default" }
-    return { value: declared.default, from, items: declared.control.kind === "list" ? itemsOf(declared, declared.default, from) : null }
+    return { value: declared.default, from, items: listOf(declared.control) !== null ? itemsOf(declared, declared.default, from) : null }
   }
 
   const listedFor = (garden: TendyId, id: SettingId, declared: Declared): Seen => {
     const far = options.far(garden)
     if (far === null) return { ...fallen(declared), from: { kind: "unheard", at: garden } }
     const found = far.find((one) => one.id === id)
-    return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items ?? (declared.control.kind === "list" ? itemsOf(declared, found.value, found.from) : null) }
+    return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items ?? (listOf(declared.control) !== null ? itemsOf(declared, found.value, found.from) : null) }
   }
 
   const grown = (own: readonly ListItem[], from: From, further: Seen): Seen => {
@@ -241,7 +241,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const choices = choicesIn(part(partOf(at).key))
     if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared)
     const from: From = { kind: "chosen", at }
-    if (declared.control.kind !== "list") return { value: choices[id]!, from, items: null }
+    if (listOf(declared.control) === null) return { value: choices[id]!, from, items: null }
     const kept = keptAs(declared.older, choices[id]!)
     const own = itemsIn(kept.items, from)
     return kept.kind === "replaces" ? { value: choices[id]!, from, items: own } : grown(own, from, walked(part, rest, id, declared))
@@ -251,7 +251,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const choices = choicesIn(part(MACHINE_PART))
     if (!Object.hasOwn(choices, id)) return fallen(declared)
     const from: From = { kind: "machine" }
-    return { value: choices[id]!, from, items: declared.control.kind === "list" ? itemsOf(declared, choices[id]!, from) : null }
+    return { value: choices[id]!, from, items: listOf(declared.control) !== null ? itemsOf(declared, choices[id]!, from) : null }
   }
 
   const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => {
@@ -356,7 +356,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   const ownIn = (doc: Doc, key: PartKey, id: SettingId, declared: Declared): Json | null => {
     const choices = choicesIn(doc.part(key))
     if (!Object.hasOwn(choices, id)) return null
-    return declared.control.kind === "list" ? [...keptAs(declared.older, choices[id]!).items] : choices[id]!
+    return listOf(declared.control) !== null ? [...keptAs(declared.older, choices[id]!).items] : choices[id]!
   }
 
   const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[], moved: Moved): Planned => {
@@ -431,7 +431,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     items: (garden, id) => {
       const declared = declarationsNow().get(id)
       if (declared === undefined) throw new Error(`nothing declares the setting ${id}`)
-      if (declared.control.kind !== "list") return []
+      if (listOf(declared.control) === null) return []
       const doc = writer.doc()
       return seen((key) => doc.part(key), garden, id, declared).items ?? []
     },

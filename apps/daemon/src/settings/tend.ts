@@ -20,7 +20,7 @@ export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = { reviewing: "Reviews each call", yolo: "Lets every call through" }
 
-export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
+export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
 
 const fromWords = (from: From, garden: (id: TendyId) => string): string => {
   if (from.kind === "chosen") return `from ${garden(from.at)}`
@@ -63,7 +63,7 @@ export const PROGRAMS = SettingId.spelled("programs")
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
-export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: LADDERS_LIST, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
+export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: { kind: "fallbacks", list: LADDERS_LIST }, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
 
 export const APPEARANCE = SettingId.spelled("appearance")
 
@@ -149,7 +149,7 @@ const ROLES_CARRY_LIST: ListControl = {
   ],
 }
 
-export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: ROLES_CARRY_LIST, refuses: pairsRefusal(CARRIED), critical: { why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls" } }
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: { kind: "carried", list: ROLES_CARRY_LIST }, refuses: pairsRefusal(CARRIED), critical: { why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls" } }
 
 export const carriedIn = (value: SettingValue | null): readonly Carried[] => pairsIn(CARRIED, valueOf(value))
 
@@ -210,7 +210,7 @@ const ROLES_BOARD_LIST: ListControl = {
   ],
 }
 
-export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: ROLES_BOARD_LIST, refuses: pairsRefusal(STARTS), critical: null }
+export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: { kind: "starts", list: ROLES_BOARD_LIST }, refuses: pairsRefusal(STARTS), critical: null }
 
 export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => keptPairs(STARTS, items)
 

@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react"
 
-import { SettingId, type ListedSetting, type RoleId, type RolesStarted, type TendyId } from "../../../../packages/protocol/src/index"
+import { type ListedSetting, type RoleId, type RolesStarted, type TendyId } from "../../../../packages/protocol/src/index"
 import { startPicked, startRemoved, startsOf, type OwnPair, type StartLine, type StartNote, type StartRow, type StartsReading, type StartsView } from "../../../../packages/view/src/starting"
 import { cx, Icon } from "../kit/icons"
 import { menuGroups, PressMenu, type MenuItem } from "../kit/menu"
 import { pressClass } from "../kit/primitives"
-import type { Place } from "./declared"
+import type { RowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
 import { ROW } from "./row"
 import type { DeclaredState } from "./use-declared"
-
-export const ROLES_BOARD = SettingId.spelled("roles.board")
 
 export type ReadStarts = ReadGarden<RolesStarted>
 
@@ -113,15 +111,15 @@ function Row({ row, onPick, onRemove }: { readonly row: StartRow; readonly onPic
   )
 }
 
-export function StartRows({ listed, state, place, garden }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly garden: TendyId }) {
+export function StartRows({ listed, state, at, garden }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly garden: TendyId }) {
   const { setting } = listed
   const [adding, setAdding] = useState<RoleId | null>(null)
   const note = state.notes.get(setting.id) ?? null
-  const reading = startedOf(useGardenReading(place.readStarts, garden, readingKey(setting.value, place.roles)))
-  const view = startsOf(reading, garden, place.nameOf, adding)
+  const reading = startedOf(useGardenReading(at.calls.readStarts, garden, readingKey(setting.value, at.facts.roles)))
+  const view = startsOf(reading, garden, at.nameOf, adding)
   const { box, mark } = usePendingFocus<Removing>(note, (removing) => view.kind === "read" && ownIn(rowIn(view, removing.role)) < removing.before, focusAfter)
-  const own = shownItems(listed, state.edits.get(setting.id), place.here)
-    .filter((item) => isHere(item.from, place.here))
+  const own = shownItems(listed, state.edits.get(setting.id), at.here)
+    .filter((item) => isHere(item.from, at.here))
     .map((item) => item.value)
   const addedRow = adding === null ? undefined : rowIn(view, adding)
   const addedShown = addedRow !== undefined && (addedRow.head !== null || addedRow.lines.length > 0)

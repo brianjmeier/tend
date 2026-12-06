@@ -9,8 +9,8 @@ import { IconButton, Press, pressClass, StateDot } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import type { DeclaredState } from "./use-declared"
-import type { Place } from "./declared"
-import { FieldSaid, ItemEntry, NO_EXTRA, NOTHING_FIXED, offersOf, toolsRead, type Fixed, type ItemExtra } from "./item-entry"
+import { offersOf, type RowAt } from "./row-at"
+import { FieldSaid, ItemEntry, NO_EXTRA, NOTHING_FIXED, toolsRead, type Fixed, type ItemExtra } from "./item-entry"
 import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
 import { MARK } from "./row"
@@ -218,7 +218,7 @@ function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly r
 
 const emptyWords: Readonly<Record<"read" | "reading" | "refused", string | null>> = { read: "No server is added yet.", reading: "Reading the servers.", refused: null }
 
-export function McpProxyRows({ listed, state, calls, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly place: Place }) {
+export function McpProxyRows({ listed, state, calls, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly at: RowAt }) {
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
@@ -234,7 +234,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
   const control = setting.control
   const own = ownServers(listed)
   const { rows, read } = useMcpProxyRows(calls, setting.value)
-  const offers = { ...offersOf(place), toolsOf: async (server: string) => (own.some((one) => nameOf(one) === server) ? toolsRead(await calls.tools(server)) : UNSAVED) }
+  const offers = { ...offersOf(at), toolsOf: async (server: string) => (own.some((one) => nameOf(one) === server) ? toolsRead(await calls.tools(server)) : UNSAVED) }
   const failed = (why: string | null): boolean => {
     setNotice(why === null ? null : { words: why, tone: "error" })
     return why !== null

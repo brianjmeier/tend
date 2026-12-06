@@ -9,7 +9,7 @@ import type { ReactElement } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { BuildId, MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { BuildId, listOf, MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
 import { pressClass } from "../kit/primitives"
@@ -43,7 +43,7 @@ const GARDENS = [
 
 type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
-const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
+const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "gate", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
 const FOLDER: Declared = { id: "builder.folder", heading: "Builder", label: "The folder each Builder starts in", control: { kind: "folder" }, default: "" }
 const REPOSITORY: Declared = { id: "builder.mirror", heading: "Builder", label: "The mirror each Builder fetches from", control: { kind: "text", trims: false }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
@@ -92,7 +92,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
   ]
   const valueOn = (way: readonly TendyId[], each: Declared): Json => {
     const from = fromIn(way, each.id)
-    if (each.control.kind === "list") return itemsOf(way, each).map((item) => item.value)
+    if (listOf(each.control) !== null) return itemsOf(way, each).map((item) => item.value)
     return from.kind === "chosen" ? chosen.get(from.at)!.get(each.id)! : each.default
   }
   const listed = (here: TendyId): ListedSetting[] =>
@@ -108,7 +108,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
         above: secret ? { kind: "default" } : fromIn(ABOVE.get(here)!, each.id),
         aboveValue: secret ? null : valueOn(ABOVE.get(here)!, each),
         default: each.default,
-        items: each.control.kind === "list" ? itemsOf(way, each) : null,
+        items: listOf(each.control) !== null ? itemsOf(way, each) : null,
       }
     })
   const write = (choice: SettingChoice): Frame => {
@@ -215,7 +215,7 @@ const row = (id: string): HTMLElement => [...document.querySelectorAll<HTMLEleme
 
 const mark = (id: string): string => row(id).querySelector("[data-source-mark] > span")?.textContent ?? ""
 
-const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "list", titledBy: "name", shows: [], starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] }, default: [] }
+const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "programs", list: { kind: "list", titledBy: "name", shows: [], starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] } }, default: [] }
 
 const NEVER = new Promise<never>(() => {})
 
@@ -438,7 +438,7 @@ describe("Home's settings, as they are declared", () => {
 })
 
 describe("Safety that reviews each call where no reviewer is chosen", () => {
-  const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [] }, default: [] }
+  const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [] } }, default: [] }
   const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
   const ENTRIES = [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
   const NONE_STARTS = "Safety is off for Home because no reviewer is chosen, so every call runs unchecked."

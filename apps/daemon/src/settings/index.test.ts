@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo, type RolesStarted } from "../../../../packages/protocol/src/index"
+import { GARDENER, listOf, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo, type RolesStarted } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl, type SettingDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
@@ -1053,7 +1053,7 @@ describe("the board each role starts from, as the page picks it", () => {
     const loaded = await loadedWith([ROOT, OWN])
     const both = loaded.registry
     const yours = loaded.from(OWN).toolkits
-    expect(ROLES_BOARD_SETTING.control.kind === "list" ? ROLES_BOARD_SETTING.control.fields.map((field) => [field.path.join("."), field.control.kind]) : []).toEqual([
+    expect((listOf(ROLES_BOARD_SETTING.control)?.fields ?? []).map((field) => [field.path.join("."), field.control.kind])).toEqual([
       ["role", "role"],
       ["component", "component"],
     ])

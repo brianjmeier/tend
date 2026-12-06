@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
-import { isRecord, SettingId, type ItemField, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
+import { isRecord, type ItemField, type Json, type ListControl, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
@@ -10,17 +10,15 @@ import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
 import { Switch } from "../kit/switch"
-import type { Place } from "./declared"
+import { offersOf, type RowAt } from "./row-at"
 import type { DeclaredState } from "./use-declared"
 import { shownItems } from "./edits"
 import { AddableRows, type Adding } from "./list-items"
-import { ItemEntry, NO_EXTRA, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
+import { ItemEntry, NO_EXTRA, NOTHING_FIXED, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { RecordLine, RemovePress } from "../kit/records"
 import { MARK } from "./row"
-
-export const PROGRAMS = SettingId.spelled("programs")
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
 
@@ -34,11 +32,11 @@ const stateWords = (picks: Picks | undefined, name: string, now: number): { read
   return listed === null ? { words: "Not asked for its models yet", failed: false } : { words: `Offers ${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`, failed: false }
 }
 
-const machineName = (place: Place, machine: string): string => place.machines.find((one) => one.value === machine)?.label ?? machine
+const machineName = (at: RowAt, machine: string): string => at.facts.machines.find((one) => one.value === machine)?.label ?? machine
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
-function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
+function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const name = textOf(item.value, "name")
   const kind = textOf(item.value, "kind")
@@ -111,16 +109,16 @@ function OfferRow({ offer, onAdd }: { readonly offer: ProgramOffer; readonly onA
   )
 }
 
-function ProgramOffers({ place, kept, fields, adding }: { readonly place: Place; readonly kept: Json; readonly fields: readonly ItemField[]; readonly adding: Adding }) {
+function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt; readonly kept: Json; readonly fields: readonly ItemField[]; readonly adding: Adding }) {
   const [byPath, setByPath] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const group = useRef<HTMLDivElement>(null)
-  const reads = useReadings(place.machines.map((one) => one.value), place.programsOn)
+  const reads = useReadings(rowAt.facts.machines.map((one) => one.value), rowAt.calls.programsOn)
   useEffect(() => {
     group.current?.querySelector("button")?.focus()
   }, [])
-  if (byPath) return <ItemEntry label="New program" fields={fields} fixed={NOTHING_FIXED} start={adding.starts} extra={NO_EXTRA} offers={offersOf(place)} onSave={adding.onSave} onCancel={adding.onCancel} />
-  const shown = programOffersOf(place.machines, reads, kept)
+  if (byPath) return <ItemEntry label="New program" fields={fields} fixed={NOTHING_FIXED} start={adding.starts} extra={NO_EXTRA} offers={offersOf(rowAt)} onSave={adding.onSave} onCancel={adding.onCancel} />
+  const shown = programOffersOf(rowAt.facts.machines, reads, kept)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented || event.key !== "Escape") return
     event.preventDefault()
@@ -154,20 +152,20 @@ function ProgramOffers({ place, kept, fields, adding }: { readonly place: Place;
   )
 }
 
-export function ProgramRows({ listed, state, place, picks, now, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks; readonly now: number; readonly words: (item: ListItem) => string | null }) {
-  const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), place.programsOn)
-  const { control } = listed.setting
-  const kept = shownItems(listed, state.edits.get(listed.setting.id), place.here).map((item) => item.value)
+export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: RowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => string | null }) {
+  const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), rowAt.calls.programsOn)
+  const kept = shownItems(listed, state.edits.get(listed.setting.id), rowAt.here).map((item) => item.value)
   return (
     <AddableRows
       listed={listed}
+      list={list}
       state={state}
-      place={place}
+      at={rowAt}
       addLabel="Add a program"
       emptyWords="No program is added yet."
-      groupOf={(item) => machineName(place, textOf(item.value, "machine"))}
-      row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} place={place} picks={picks} found={found} now={now} words={words(item)} save={save} />}
-      adding={(adding) => (control.kind === "list" ? <ProgramOffers place={place} kept={kept} fields={control.fields} adding={adding} /> : null)}
+      groupOf={(item) => machineName(rowAt, textOf(item.value, "machine"))}
+      row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} picks={picks} found={found} now={rowAt.facts.now} words={words(item)} save={save} />}
+      adding={(adding) => <ProgramOffers rowAt={rowAt} kept={kept} fields={list.fields} adding={adding} />}
     />
   )
 }

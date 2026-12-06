@@ -216,7 +216,8 @@ const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => {
   })
 }
 
-export { MachinesSection, SettingsFrame, SettingsPage } from "./parts/settings/settings-page"
+export { SettingsFrame, SettingsPage } from "./parts/settings/settings-page"
+export { MachinesSection } from "./parts/settings/machines"
 
 export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> = {
   garden: libraryOf(Object.values({ ...DRAWINGS, Card: DrawnNote }).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { fieldsRefusal, kindRefusal, ONE_WORD, TendyId, type From } from "../../../../packages/protocol/src/index"
+import { fieldsRefusal, kindRefusal, listOf, ONE_WORD, TendyId, type From } from "../../../../packages/protocol/src/index"
 import { CODE_OWN, CODE_OWN_SETTING, gatingOf, ownFoldersOf, ROLES_CARRY_SETTING } from "./tend"
 
 describe("your folder, code.own", () => {
@@ -24,7 +24,8 @@ describe("your folder, code.own", () => {
 describe("what a garden's roles carry, roles.carry", () => {
   test("each pair's role and toolkit are picked from the roles and toolkits Tend has, and every pair kept before reads", () => {
     const control = ROLES_CARRY_SETTING.control
-    expect(control.kind === "list" ? [fieldsRefusal(control), control.fields.map((field) => [field.path.join("."), field.control.kind])] : null).toEqual([
+    const list = listOf(control)
+    expect(list === null ? null : [fieldsRefusal(list), list.fields.map((field) => [field.path.join("."), field.control.kind])]).toEqual([
       null,
       [
         ["role", "role"],

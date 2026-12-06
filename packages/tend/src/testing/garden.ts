@@ -27,6 +27,7 @@ import {
   GARDENER,
   NOT_DESCRIBED,
   kindRefusal,
+  listOf,
   letterRefusal,
   letterWords,
   inThread,
@@ -1498,7 +1499,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (declared === undefined) return null
       if (setting === REPOSITORY) return { chosen: repositoryAt(tend.caller.garden), default: declared.default }
       const own = chosen.get(setting) ?? null
-      if (own === null || declared.control.kind !== "list" || !Array.isArray(own) || !Array.isArray(declared.default)) return { chosen: own, default: declared.default }
+      if (own === null || listOf(declared.control) === null || !Array.isArray(own) || !Array.isArray(declared.default)) return { chosen: own, default: declared.default }
       return { chosen: [...own, ...declared.default], default: declared.default }
     },
     items: (_tend, setting) => {

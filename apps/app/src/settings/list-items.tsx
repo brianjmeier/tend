@@ -1,10 +1,10 @@
 import { Fragment, useState, type ReactNode } from "react"
 
-import { isRecord, valueAt, type From, type ItemField, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
+import { isRecord, valueAt, type From, type ItemField, type Json, type ListControl, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
-import type { Place } from "./declared"
+import type { RowAt } from "./row-at"
 import type { DeclaredState } from "./use-declared"
 import { isHere, shownItems } from "./edits"
 import { textOf } from "./machine-picks"
@@ -104,7 +104,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
               title={
                 isOwn(item.from) ? (
                   <Opener name={`item:${at}`}>
-                    <button type="button" className={cx("min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-ui text-ink", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
+                    <button type="button" className={cx("min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-ui text-ink touch:min-h-11", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
                       {titleOf(item.value, titledBy)}
                     </button>
                   </Opener>
@@ -137,7 +137,7 @@ export type AddableRow = { readonly item: ListItem; readonly at: number | null; 
 
 export type Adding = { readonly starts: Json; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }
 
-export function AddableRows({ listed, state, place, addLabel, emptyWords, groupOf, row, adding }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly addLabel: string; readonly emptyWords: string; readonly groupOf: (item: ListItem) => string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
+export function AddableRows({ listed, list, state, at, addLabel, emptyWords, groupOf, row, adding }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly at: RowAt; readonly addLabel: string; readonly emptyWords: string; readonly groupOf: (item: ListItem) => string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
   const { setting } = listed
   const [open, setOpen] = useState(false)
   const { root, backTo } = useFocusBack()
@@ -145,10 +145,9 @@ export function AddableRows({ listed, state, place, addLabel, emptyWords, groupO
     backTo("add")
     setOpen(false)
   }
-  const items = shownItems(listed, state.edits.get(setting.id), place.here)
-  const own = items.filter((item) => isHere(item.from, place.here)).map((item) => item.value)
+  const items = shownItems(listed, state.edits.get(setting.id), at.here)
+  const own = items.filter((item) => isHere(item.from, at.here)).map((item) => item.value)
   const groups = [...new Set(items.map(groupOf))]
-  const starts = setting.control.kind === "list" ? setting.control.starts : {}
   const save: SaveOwn = (next) => state.save(setting, next)
   const added = async (entry: Json): Promise<Notice | null> => {
     const told = await save([...own, entry])
@@ -171,11 +170,11 @@ export function AddableRows({ listed, state, place, addLabel, emptyWords, groupO
         }
         rows={groups.flatMap((group) => [
           ...(groups.length > 1 ? [<li key={`group-${group}`} data-group="" className="pt-3 pb-1 text-meta font-semibold text-muted">{group}</li>] : []),
-          ...items.flatMap((item, index) => (groupOf(item) === group ? [<Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, place.here) ? index : null, own, save })}</Fragment>] : [])),
+          ...items.flatMap((item, index) => (groupOf(item) === group ? [<Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, at.here) ? index : null, own, save })}</Fragment>] : [])),
         ])}
         empty={emptyWords}
       />
-      {open ? adding({ starts, onSave: added, onCancel: close }) : null}
+      {open ? adding({ starts: list.starts, onSave: added, onCancel: close }) : null}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )

@@ -5,12 +5,12 @@ import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/
 import { idRefusalWords, TendyId, type RoleId } from "../../../../../../packages/protocol/src/index"
 import { homeOf, type Choice, type Data, type Tendy } from "../../../../../../packages/view/src/index"
 import { machineWords, secretWords } from "../../../../../../packages/view/src/machines"
-import { FallbackSetting, programItems, SettingAt, type Place } from "../../../settings/declared"
-import { mapRolesOf, MODELS_LADDERS } from "../../../settings/fallbacks"
+import { programItems } from "../../../settings/declared"
+import { mapRolesOf } from "../../../settings/fallbacks"
 import { gardensOf } from "../../../settings/gardens"
 import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
-import { PROGRAMS } from "../../../settings/programs"
 import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
+import type { RowAt } from "../../../settings/row-at"
 import type { DeclaredState } from "../../../settings/use-declared"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { Reading, type Live } from "../../live"
@@ -18,6 +18,7 @@ import { useSettingsPort, useSettingsReaders } from "../../settings-port"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { gardenPlaces, placeCallsOn, PLACE_CALLS_NONE, type GardenPlaces, type PlaceFacts } from "../settings/places"
+import { ByKind, routesPicks } from "./by-kind"
 
 export type SettingsAt = { readonly readers: SettingsReaders; readonly facts: PlaceFacts; readonly places: GardenPlaces; readonly moved: unknown; readonly here: TendyId | null }
 
@@ -75,20 +76,19 @@ export function Refused({ why }: { readonly why: string }) {
   )
 }
 
-export const useRouted = (state: DeclaredState, place: Place, routes: boolean) => useMachineReads(place.readPicks, routes ? machinesNamed(place.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
+export const useRouted = (state: DeclaredState, at: RowAt, routes: boolean) => useMachineReads(at.calls.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
 
 function RowIn({ at, garden, id }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string }) {
   const named = at.places.atOf(garden)
   const state = useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS)
-  const place = at.places.placeOf(garden)
+  const rowAt = at.places.rowAtOf(garden)
   const listed = state.listing.kind === "read" ? (state.listing.listed.find((one) => one.setting.id === id) ?? null) : null
-  const picks = useRouted(state, place, listed !== null && (listed.setting.id === PROGRAMS || listed.setting.id === MODELS_LADDERS))
+  const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed))
   const body = (): ReactNode => {
     if (state.listing.kind === "reading") return <p className="m-0 py-2 text-meta text-muted">{`Reading ${named.name}'s settings.`}</p>
     if (state.listing.kind === "refused") return <Refused why={state.listing.why} />
     if (listed === null) return <p className="m-0 py-2 break-words text-meta text-muted">{`${named.name} declares no setting ${id}.`}</p>
-    if (listed.setting.id === MODELS_LADDERS) return <FallbackSetting listed={listed} state={state} place={place} picks={picks} />
-    return <SettingAt listed={listed} state={state} place={place} picks={picks} />
+    return <ByKind listed={listed} state={state} at={rowAt} picks={picks} />
   }
   return (
     <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col">

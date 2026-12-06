@@ -7,7 +7,7 @@ import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
 import { FOCUS_RING, Press, pressClass, TYPED } from "../kit/primitives"
-import type { Place } from "./declared"
+import type { RowAt } from "./row-at"
 import { shown } from "./edits"
 import { Note } from "./note"
 import { ROW } from "./row"
@@ -111,13 +111,13 @@ function NameField({ naming, onLink, onCancel }: { readonly naming: Naming; read
 
 const offerItem = (offer: HostOffer, onChoose: (offer: HostOffer) => void): MenuItem => ({ kind: "glyph", label: offer.host, icon: "machine", onSelect: () => onChoose(offer) })
 
-export function LinkedMachineRows({ listed, state, place, linking }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly linking: Seeing }) {
+export function LinkedMachineRows({ listed, state, at, linking }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly linking: Seeing }) {
   const { setting } = listed
-  const hosts = useHosts(linking.kind === "here" ? place.hosts : NOT_ASKED)
+  const hosts = useHosts(linking.kind === "here" ? at.calls.hosts : NOT_ASKED)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [removing, setRemoving] = useState<LinkedRow | null>(null)
-  const value: Json = shown(listed, state.edits.get(setting.id), place.here).value
-  const view = linkedMachinesOf(value, seenOf(linking), hosts, place.now)
+  const value: Json = shown(listed, state.edits.get(setting.id), at.here).value
+  const view = linkedMachinesOf(value, seenOf(linking), hosts, at.facts.now)
 
   const link = async (name: string, host: string): Promise<void> => {
     setNaming(null)

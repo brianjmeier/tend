@@ -173,6 +173,24 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect([told.split("→ Change 4 settings").length - 1, cardAfter.presses]).toEqual([1, []] as never)
   })
 
+  test("Safety's gate and the programs list are worded on the card and in settings.read as the select and the list they carry", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const programs = [{ name: "lamp", kind: "pi", machine: "local", executable: "/programs/lamp", on: false }]
+    const read = await call("settings.read", { garden: shed })
+    await call("settings.change", { garden: shed, changes: [{ id: "gate.safety", value: "reviewing", was: null }, { id: "programs", value: programs, was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    const takes = (read.kind === "done" ? ((read.done as unknown as { readonly settings: readonly { readonly id: string; readonly takes: string }[] }).settings) : []).filter((one) => one.id === "gate.safety" || one.id === "programs").map((one) => [one.id, one.takes])
+    expect(takes).toEqual([
+      ["gate.safety", 'one of "reviewing" (Reviews each call), "yolo" (Lets every call through)'],
+      ["programs", 'a list, each { "machine": text, "kind": text, "name": text, "executable": text, "on": true or false }'],
+    ])
+    expect(card.words.slice(1)).toEqual([
+      "Safety: Lets every call through → Reviews each call",
+      "Programs: `stand-in`: `local`, `claude-code`, `/programs/stand-in`, On; `stand-in-devbox`: `devbox`, `claude-code`, `/programs/stand-in`, On → `lamp`: `local`, `pi`, `/programs/lamp`, Off",
+    ])
+  })
+
   test("a value a Tendy chose never draws as the question's own words: its newlines and marks show as written, and a long one is cut with its length said", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const policy = "Calm `work`.\n\n- **Safety**: Reviews each call"

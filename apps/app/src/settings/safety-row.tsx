@@ -4,12 +4,10 @@ import { SettingId, type ListedSetting, type Picked, type StartsOn, type TendyId
 import type { Choice } from "../../../../packages/view/src/index"
 import { ReviewerPick } from "../kit/reviewer-pick"
 import type { Picks } from "../kit/route-picker"
-import type { Place } from "./declared"
+import { gardenOf, type RowAt } from "./row-at"
 import { shown } from "./edits"
 import { allPicks, useMachineReads } from "./machine-picks"
 import type { DeclaredState } from "./use-declared"
-
-export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 export const SAFETY_RULES = SettingId.spelled("safety-rules.rules")
 
@@ -47,12 +45,12 @@ const READING: Picks = { kind: "reading" }
 
 const offWords = (name: string): string => `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`
 
-export function SafetyRow({ listed, state, place, row }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly row: (below: ReactNode) => ReactNode }) {
-  const garden = place.here.kind === "chosen" ? place.here.at : null
-  const reviewing = shown(listed, state.edits.get(listed.setting.id), place.here).value === "reviewing"
+export function SafetyRow({ listed, state, at, row }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly row: (below: ReactNode) => ReactNode }) {
+  const garden = gardenOf(at)
+  const reviewing = shown(listed, state.edits.get(listed.setting.id), at.here).value === "reviewing"
   const [served, setServed] = useState<Picks>(READING)
   const [asked, setAsked] = useState(0)
-  const read = place.reviewer.served
+  const read = at.calls.reviewer.served
   useEffect(() => {
     if (garden === null || !reviewing) return
     let live = true
@@ -64,10 +62,10 @@ export function SafetyRow({ listed, state, place, row }: { readonly listed: List
     }
   }, [garden, reviewing, read, asked])
   const none = reviewing && served.kind === "read" && served.pickable.ladders.length === 0
-  const picks = allPicks(useMachineReads(place.readPicks, none ? place.machines.map((one) => one.value) : [], asked))
-  const lines = useMachineLines(place.reviewer.startsOn, reviewing ? garden : null, place.machines, asked)
+  const picks = allPicks(useMachineReads(at.calls.readPicks, none ? at.facts.machines.map((one) => one.value) : [], asked))
+  const lines = useMachineLines(at.calls.reviewer.startsOn, reviewing ? garden : null, at.facts.machines, asked)
   const keep = async (picked: Picked): Promise<void> => {
-    await place.reviewer.keep(picked)
+    await at.calls.reviewer.keep(picked)
     setAsked((was) => was + 1)
   }
   const perMachine = reviewing && lines.length > 0 ? (
@@ -82,8 +80,8 @@ export function SafetyRow({ listed, state, place, row }: { readonly listed: List
   return row(
     none ? (
       <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
-        <p className="m-0 text-meta text-amber">{offWords(place.name)}</p>
-        <ReviewerPick picks={picks} host={{ recents: place.recents }} chosen={null} onChoose={(picked) => void keep(picked)} />
+        <p className="m-0 text-meta text-amber">{offWords(at.name)}</p>
+        <ReviewerPick picks={picks} host={{ recents: at.calls.recents }} chosen={null} onChoose={(picked) => void keep(picked)} />
       </div>
     ) : (
       perMachine
