@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { COMPONENTS, CommentAbout, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
+import type { CardAbout, COMPONENTS, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
@@ -809,8 +809,8 @@ export const FRAMES: { readonly [W in Width]: Frame } = {
   "its page": { look: cx(CARD_FACE, "w-min min-w-[min(720px,calc(100%-26px))]"), marks: { "data-wide": "" } },
 }
 
-const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout; readonly erases: Erased | null } | null => {
-  if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } }, erases: null }
+const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CardAbout; readonly erases: Erased | null } | null => {
+  if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page }, erases: null }
   if (drawing.kind === "unheld" || drawing.on.board.kind !== "tendy") return null
   return { tendy: drawing.on.board.tendy, about: regionAbout(drawing.on.region, name), erases: regionErased(drawing.on.region, "drawn") }
 }

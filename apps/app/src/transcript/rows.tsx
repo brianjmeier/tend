@@ -156,7 +156,7 @@ const PLACE = "inline-flex min-w-0 max-w-full items-center gap-1 self-start font
 
 const CARD_AS_A_WHOLE = "The card as a whole"
 
-const aboutPlaceWords = (about: CommentAbout): string => (about.kind === "page" ? placeWords(about.on) : CARD_AS_A_WHOLE)
+const aboutPlaceWords = (about: CommentAbout): string => (about.kind !== "page" && about.on.kind === "page" ? CARD_AS_A_WHOLE : placeWords(about.on))
 
 const UNNAMED: CardNaming = { page: (page) => page, region: roleNameOf, ask: () => null }
 

@@ -566,7 +566,7 @@ describe("a comment on an ask outlives the ask", () => {
     await answerPerPlan()
     await waitFor(() => expect(client.calls.map((call) => call.name).filter((name) => name === "asks.answer" || name === "comments.send")).toEqual(["asks.answer", "comments.send"]), { timeout: 500 })
     const letter = (client.calls.find((call) => call.name === "comments.send")!.input as { readonly letter: Letter }).letter
-    expect([letter.to, letter.comments]).toEqual([LINDEN, [{ about: { kind: "ask", ask: ASK.id }, body: "Per plan, but cap the free tier lower." }]])
+    expect([letter.to, letter.comments]).toEqual([LINDEN, [{ about: { kind: "ask", ask: ASK.id, on: { kind: "page" } }, body: "Per plan, but cap the free tier lower." }]])
   })
 
   test("words typed on an ask and not added go with the answer too", async () => {
@@ -601,7 +601,7 @@ describe("a comment on an ask outlives the ask", () => {
   })
 
   test("a sent comment on an ask since answered reaches the list and names the ask as answered", async () => {
-    const thread: Thread = { id: ThreadId.spelled("th-ask"), tendy: LINDEN, about: { kind: "ask", ask: ASK.id }, body: "Why per plan?", at: "2026-11-11T11:28:00.000Z", replies: [], resolved: null }
+    const thread: Thread = { id: ThreadId.spelled("th-ask"), tendy: LINDEN, about: { kind: "ask", ask: ASK.id, on: { kind: "page" } }, body: "Why per plan?", at: "2026-11-11T11:28:00.000Z", replies: [], resolved: null }
     mountedWith([], threadsAfter(answeredData(fixture()), [thread]))
     fireEvent.click(await waitFor(() => within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Linden/ })).find((one) => one !== null)!))
     await waitFor(() => expect(document.querySelector("[data-zoom]")).not.toBeNull(), { timeout: 500 })

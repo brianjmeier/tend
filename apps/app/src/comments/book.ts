@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import { decodedOr, decodeWith, droppedSince, letter, list, shownRegions, struct, text, type CommentAbout, type Letter, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { decodedOr, decodeWith, droppedSince, letter, list, sameCard, shownRegions, struct, text, type CardAbout, type CommentAbout, type Letter, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { isAboutTendy } from "../../../../packages/view/src/waiting"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -33,7 +33,7 @@ export type Drafting = {
   readonly send: (tendy: TendyId) => void
   readonly sendDraft: (draft: string) => void
   readonly sendThese: (drafts: readonly string[]) => void
-  readonly sendOn: (about: CommentAbout) => void
+  readonly sendOn: (card: CardAbout) => void
   readonly retry: (key: string) => void
 }
 
@@ -98,8 +98,6 @@ const keptOf = (book: Book): KeptBook => ({
   drafts: book.drafts.filter((draft) => !goingIn(book).has(draft.id)).map((draft) => ({ id: draft.id, letter: letterOf(draft.tendy, [draft]) })),
   unsent: [...book.unsent].map(([spot, unsent]) => ({ spot, letter: { kind: "comments", to: unsent.tendy, comments: [{ about: unsent.about, body: unsent.words }] } })),
 })
-
-export const sameAbout = (one: CommentAbout, other: CommentAbout): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 export const standsIn = (data: Data, draft: { readonly tendy: TendyId; readonly about: CommentAbout }): boolean => {
   const about = draft.about
@@ -177,10 +175,10 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
       const these = free().filter((draft) => chosen.includes(draft.id))
       new Set(these.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), these.filter((draft) => draft.tendy === tendy)))
     },
-    sendOn: (about) => {
-      const typed = [...latest.current.unsent].filter(([, one]) => sameAbout(one.about, about))
+    sendOn: (card) => {
+      const typed = [...latest.current.unsent].filter(([, one]) => sameCard(one.about, card))
       const made = typed.map(([, one]): Draft => ({ id: ids.mint(), tendy: one.tendy, about: one.about, body: one.words }))
-      const on = [...free().filter((draft) => sameAbout(draft.about, about)), ...made]
+      const on = [...free().filter((draft) => sameCard(draft.about, card)), ...made]
       setBook((was) => ({ ...was, drafts: [...was.drafts, ...made], unsent: new Map([...was.unsent].filter(([spot]) => !typed.some(([held]) => held === spot))) }))
       new Set(on.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), on.filter((draft) => draft.tendy === tendy)))
     },

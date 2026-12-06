@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions])', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -298,7 +298,7 @@ export default defineToolkit({
         const open = tend.threads().filter((one) => one.resolved === null)
         return done(
           "threads",
-          open.map((one) => ({ thread: one.id, about: commentAboutWords(one.about), on: one.about.kind === "page" ? onWords(one.about.on) : "the card as a whole", body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
+          open.map((one) => ({ thread: one.id, about: commentAboutWords(one.about), on: aboutOnWords(one.about), body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
         )
       },
     },

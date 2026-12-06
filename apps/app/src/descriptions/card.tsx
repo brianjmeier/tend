@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { RegionId, type CommentAbout, type Erased, type TendyId } from "../../../../packages/protocol/src/index"
+import { RegionId, type CardAbout, type Erased, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
 import { Dimmed } from "../comments/dots"
@@ -70,7 +70,7 @@ const landsInside = (target: EventTarget | null): boolean => target instanceof E
 
 export type CardShape = {
   readonly tendy: TendyId
-  readonly about: CommentAbout
+  readonly about: CardAbout
   readonly name: string
   readonly proposals: readonly ProposalView[]
   readonly erases: Erased | null
@@ -98,12 +98,12 @@ export const regionErased = (region: string, kind: "drawn" | "region"): Erased |
 
 const erasesNow = (shape: CardShape, arranges: boolean): Erased | null => (arranges && shape.proposals.length === 0 ? shape.erases : null)
 
-export const regionAbout = (region: string, name: string): CommentAbout => {
+export const regionAbout = (region: string, name: string): CardAbout => {
   const parsed = RegionId.parse(region)
   return parsed.kind === "id" ? { kind: "region", region: parsed.id } : { kind: "part", name }
 }
 
-const keyOf = (tendy: TendyId, about: CommentAbout): string => JSON.stringify([tendy, about])
+const keyOf = (tendy: TendyId, about: CardAbout): string => JSON.stringify([tendy, about])
 
 const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   const press = target instanceof Element ? target.closest(PRESSES) : null
@@ -314,7 +314,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         {shape.children}
         <CardComments
           tendy={shape.tendy}
-          about={shape.about}
+          of={shape.about}
           name={shape.name}
           writing={writing}
           card={given}

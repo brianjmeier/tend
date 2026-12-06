@@ -903,7 +903,7 @@ test("a resolved thread keeps its number from the pins after it, and its number 
 })
 
 test("a page's pins take the board's numbers, the same as the panel's rows: a comment elsewhere on the board made first leaves the page's first pin 2, and a new pin takes the next", async () => {
-  const elsewhere: Thread = { ...threadAt("th-elsewhere", 0, 0, "2026-11-11T11:20:00.000Z"), about: { kind: "region", region: RegionId.spelled("plan") } }
+  const elsewhere: Thread = { ...threadAt("th-elsewhere", 0, 0, "2026-11-11T11:20:00.000Z"), about: { kind: "region", region: RegionId.spelled("plan"), on: { kind: "page" } } }
   const shown = await mounted(withThreads([elsewhere, threadAt("th-a", 20, 30, "2026-11-11T11:26:00.000Z")]), {}, MOUSE_PIN)
   const before = numbered(shown)
   commentOn(shown)

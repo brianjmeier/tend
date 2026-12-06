@@ -128,9 +128,9 @@ describe("a letter about comments", () => {
 
   test("a letter on cards names each card as its head does: a part by its words, a region or a proposal by its card's name, an ask by its question; each place is the card as a whole, with no press", () => {
     const cards: readonly ThreadAbout[] = [
-      { id: ThreadId.spelled("th-part"), about: { kind: "part", name: "Working here" }, body: "Still needed?" },
-      { id: ThreadId.spelled("th-region"), about: { kind: "region", region: RegionId.spelled("databases") }, body: "Drop one." },
-      { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: AskId.spelled("ask-7") }, body: "Not yet." },
+      { id: ThreadId.spelled("th-part"), about: { kind: "part", name: "Working here", on: { kind: "page" } }, body: "Still needed?" },
+      { id: ThreadId.spelled("th-region"), about: { kind: "region", region: RegionId.spelled("databases"), on: { kind: "page" } }, body: "Drop one." },
+      { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: AskId.spelled("ask-7"), on: { kind: "page" } }, body: "Not yet." },
     ]
     const view = held(<Entry above={null} n={0} row={comments(cards)} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, placesSeeing([PLAN]).places)
     expect(headings(view.container)).toEqual(["3 comments onWorking here, Bean rows, Dig the east end deeper?Still needed?"])

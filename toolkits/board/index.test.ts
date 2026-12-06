@@ -560,8 +560,8 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
       kind: "comments",
       to: tendyOf(drawer.caller.who),
       comments: [
-        { about: { kind: "region", region: "canvas" }, body: "Wider." },
-        { about: { kind: "part", name: "Working here" }, body: "Is fern still needed?" },
+        { about: { kind: "region", region: "canvas", on: { kind: "page" } }, body: "Wider." },
+        { about: { kind: "part", name: "Working here", on: { kind: "page" } }, body: "Is fern still needed?" },
       ],
     }
     expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))

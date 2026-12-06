@@ -259,16 +259,16 @@ describe("delivering the person's comments", () => {
 
 describe("a comment on a region or a part of the page", () => {
   const DATABASES = RegionId.spelled("databases")
-  const onRegion = (region: RegionId, body: string): NewComment => ({ about: { kind: "region", region }, body })
+  const onRegion = (region: RegionId, body: string): NewComment => ({ about: { kind: "region", region, on: { kind: "page" } }, body })
   const titled = (id: string, title: string | null): Titled => ({ id, title })
-  const onPart = (name: string, body: string): NewComment => ({ about: { kind: "part", name }, body })
+  const onPart = (name: string, body: string): NewComment => ({ about: { kind: "part", name, on: { kind: "page" } }, body })
 
   test("a comment on a region of the board and one on a part are kept under the Tendy's own part and mailed as the sentences the person read", async () => {
     const b = await bench()
     b.regions.set(WREN, [titled("canvas", "Canvas"), titled(DATABASES, "Databases")])
     expect(await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop the second one."), onPart("Working here", "Is fern still needed?")]), "draft-1")).toEqual(done("sent", 2))
     const [region, part] = b.comments.threads(WREN)
-    expect([region!.about, part!.about, b.writer.doc().part(commentsKey(WREN)) !== null]).toEqual([{ kind: "region", region: DATABASES }, { kind: "part", name: "Working here" }, true])
+    expect([region!.about, part!.about, b.writer.doc().part(commentsKey(WREN)) !== null]).toEqual([{ kind: "region", region: DATABASES, on: { kind: "page" } }, { kind: "part", name: "Working here", on: { kind: "page" } }, true])
     expect(b.mailed[0]!.body).toBe(
       [
         'The person left 2 comments: 1 on the region "databases" and 1 on Working here.',
@@ -329,7 +329,7 @@ describe("a comment on a region or a part of the page", () => {
 
 describe("a comment on one ask", () => {
   const GO_ON = AskId.spelled("ask-7")
-  const onAsk = (ask: AskId, body: string): NewComment => ({ about: { kind: "ask", ask }, body })
+  const onAsk = (ask: AskId, body: string): NewComment => ({ about: { kind: "ask", ask, on: { kind: "page" } }, body })
   const asked = (from: TendyId, waiting: boolean): AskKept => ({ from, question: "Go on?", waiting })
 
   test("a comment on an ask the Tendy asked is kept and mailed to it with the ask's question", async () => {
@@ -337,7 +337,7 @@ describe("a comment on one ask", () => {
     b.asks.set(GO_ON, asked(WREN, true))
     expect(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(GO_ON, "Not before the tests pass.")]), "draft-1")).toEqual(done("sent", 1))
     const [thread] = b.comments.threads(WREN)
-    expect([thread!.about, b.mailed[0]!.body.split("\n\n").slice(0, 2)]).toEqual([{ kind: "ask", ask: GO_ON }, ["The person left a comment on your ask ask-7.", `Thread ${thread!.id}, on your ask ask-7:\nOn the ask "Go on?": Not before the tests pass.`]])
+    expect([thread!.about, b.mailed[0]!.body.split("\n\n").slice(0, 2)]).toEqual([{ kind: "ask", ask: GO_ON, on: { kind: "page" } }, ["The person left a comment on your ask ask-7.", `Thread ${thread!.id}, on your ask ask-7:\nOn the ask "Go on?": Not before the tests pass.`]])
   })
 
   test("an ask another Tendy asked, or one not kept, is refused in words, and nothing is kept or mailed", async () => {

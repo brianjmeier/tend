@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
-import type { CommentAbout, TendyId } from "../../../../packages/protocol/src/index"
+import { sameCard, WHOLE, type CardAbout, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { useOffered } from "../kit/offered"
 import type { CardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
-import { sameAbout, type Draft } from "./book"
+import type { Draft } from "./book"
 import { useCommenting } from "./context"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
-export function CardComments({ tendy, about, name, writing, card, onClose }: { readonly tendy: TendyId; readonly about: CommentAbout; readonly name: string; readonly writing: boolean; readonly card: CardSeat; readonly onClose: () => void }) {
+export function CardComments({ tendy, of, name, writing, card, onClose }: { readonly tendy: TendyId; readonly of: CardAbout; readonly name: string; readonly writing: boolean; readonly card: CardSeat; readonly onClose: () => void }) {
   const { drafting, threads } = useCommenting()
   const comments = useOffered().commentPages
   const seat = useCanvasSeat()
   const [editing, setEditing] = useState<Draft | null>(null)
   const [boxed, setBoxed] = useState(false)
   const holder = useRef<HTMLDivElement>(null)
+  const about: CommentAbout = { ...of, on: WHOLE }
   const composing = comments && about.kind !== "page" && (writing || editing !== null)
   const unsentKey = JSON.stringify([tendy, about])
   const close = (): void => {
@@ -57,8 +58,8 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
     })
     return () => standIn(null)
   }, [composing, editing, standIn])
-  const mine = comments && about.kind !== "page" ? threads.filter((thread) => thread.tendy === tendy && sameAbout(thread.about, about)) : []
-  const held = mine.some((thread) => thread.resolved === null) || drafting.book.drafts.some((draft) => draft.tendy === tendy && sameAbout(draft.about, about))
+  const mine = comments && about.kind !== "page" ? threads.filter((thread) => thread.tendy === tendy && sameCard(thread.about, of)) : []
+  const held = mine.some((thread) => thread.resolved === null) || drafting.book.drafts.some((draft) => draft.tendy === tendy && sameCard(draft.about, of))
   useEffect(() => {
     if (!held) setBoxed(false)
   }, [held])
@@ -69,7 +70,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
   })
   if (!comments || about.kind === "page") return null
   const open = mine.filter((thread) => thread.resolved === null)
-  const drafts = drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameAbout(draft.about, about))
+  const drafts = drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameCard(draft.about, of))
   if (mine.length + drafts.length === 0) return null
   const edit = (draft: Draft): void => {
     if (!card.selected) card.pick(null)
@@ -99,7 +100,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
     <div data-card-comments="" className="flex min-w-0 flex-col gap-2">
       {shown}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} lineOf={onLine} />
-      {seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => sameAbout(one, about)) ? <SendLine tendy={tendy} /> : null}
+      {seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => sameCard(one, of)) ? <SendLine tendy={tendy} /> : null}
     </div>
   )
 }

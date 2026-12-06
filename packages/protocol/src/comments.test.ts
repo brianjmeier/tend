@@ -247,8 +247,8 @@ describe("a comment on any card", () => {
 
   test("a comment is about a drawn page, a region of the board, or a part the page draws", () => {
     expect<unknown>([onRegion("plan", "Drop the second one.").about, onPart("Working here", "Is fern still needed?").about]).toEqual([
-      { kind: "region", region: "plan" },
-      { kind: "part", name: "Working here" },
+      { kind: "region", region: "plan", on: { kind: "page" } },
+      { kind: "part", name: "Working here", on: { kind: "page" } },
     ])
     expect(decodeWith(letterCodec, { kind: "comments", to: WREN, comments: [{ about: { kind: "region", region: "plan", name: "Databases" }, body: "x" }] }).kind).toBe("refused")
     expect(decodeWith(letterCodec, { kind: "comments", to: WREN, comments: [{ about: { kind: "ask", name: "Go on?" }, body: "x" }] }).kind).toBe("refused")
@@ -341,7 +341,7 @@ describe("a comment on one ask", () => {
   const refusalOf = (comments: readonly NewComment[], shown: Commentable): string | null => letterRefusal(letterOf(comments), shown, "Wren", 0)
 
   test("an ask is named by its id, and a comment on one the Tendy asked goes", () => {
-    expect<unknown>(onAsk(GO_ON, "x").about).toEqual({ kind: "ask", ask: GO_ON })
+    expect<unknown>(onAsk(GO_ON, "x").about).toEqual({ kind: "ask", ask: GO_ON, on: { kind: "page" } })
     expect(refusalOf([onAsk(GO_ON, "Not before the tests pass.")], SHOWN)).toBeNull()
   })
 

@@ -22,9 +22,23 @@ export type Resolved = { readonly by: Hand; readonly at: At }
 
 export const resolved = struct<Resolved>({ by: hand, at })
 
-export type CommentAbout = { readonly kind: "page"; readonly page: PageId; readonly on: On } | { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "part"; readonly name: string } | { readonly kind: "ask"; readonly ask: AskId }
+export type CardAbout = { readonly kind: "page"; readonly page: PageId } | { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "part"; readonly name: string } | { readonly kind: "ask"; readonly ask: AskId }
 
-const commentAbout = union<CommentAbout>({ page: { page: PageId, on }, region: { region: RegionId }, part: { name: text }, ask: { ask: AskId } })
+export type CommentAbout = CardAbout & { readonly on: On }
+
+export const WHOLE: On = { kind: "page" }
+
+const aboutNow = union<CommentAbout>({ page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } })
+
+const commentAbout: Decoder<CommentAbout> = { decode: (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse) }
+
+export const cardOf = (card: CardAbout): CardAbout => {
+  if (card.kind === "page") return { kind: "page", page: card.page }
+  if (card.kind === "region") return { kind: "region", region: card.region }
+  return card.kind === "ask" ? { kind: "ask", ask: card.ask } : { kind: "part", name: card.name }
+}
+
+export const sameCard = (one: CardAbout, other: CardAbout): boolean => JSON.stringify(cardOf(one)) === JSON.stringify(cardOf(other))
 
 export type Thread = {
   readonly id: ThreadId
@@ -114,14 +128,22 @@ const bodyRefusal = (what: string, body: string): string | null => {
   return body.length > BODY_CHARS ? `${what} holds at most ${BODY_CHARS} characters, and this one holds ${body.length}` : null
 }
 
+const elementRefusal = ({ selector, quote }: Extract<On, { readonly kind: "element" }>): string | null => {
+  if (selector.trim() === "") return "a comment on an element names it: its selector is blank"
+  if (selector.length > SELECTOR_CHARS) return `an element's selector holds at most ${SELECTOR_CHARS} characters, and this one holds ${selector.length}`
+  return quote.length > QUOTE_CHARS ? `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${quote.length}` : null
+}
+
 const onRefusal = (on: On, page: HeldPage): string | null => {
   if (on.kind === "page") return null
   if (on.kind === "spot") return page.kind === "markdown" ? `"${page.page}" is a markdown page, whose blocks are its spots: comment on one of its blocks, or on the page as a whole` : spotRefusal(on)
   if (page.kind === "html") return `"${page.page}" is an html page, whose frame runs no script, so a comment on it is on the page as a whole`
-  const { selector, quote } = on
-  if (selector.trim() === "") return "a comment on an element names it: its selector is blank"
-  if (selector.length > SELECTOR_CHARS) return `an element's selector holds at most ${SELECTOR_CHARS} characters, and this one holds ${selector.length}`
-  return quote.length > QUOTE_CHARS ? `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${quote.length}` : null
+  return elementRefusal(on)
+}
+
+const cardOnRefusal = (on: On): string | null => {
+  if (on.kind === "page") return null
+  return on.kind === "spot" ? "a spot is a place on an html page's drawing: on a card, comment on one of its elements or on the card as a whole" : elementRefusal(on)
 }
 
 const spotRefusal = (on: Extract<On, { readonly kind: "spot" }>): string | null => {
@@ -147,11 +169,15 @@ const regionRefusal = (region: RegionId, regions: readonly RegionId[], name: str
 const askRefusal = (ask: AskId, asks: readonly AskId[], name: string): string | null =>
   asks.includes(ask) ? null : `no ask ${ask} of ${name}'s is kept here: a comment on an ask goes to the Tendy that asked it`
 
-const aboutRefusal = (about: CommentAbout, shown: Commentable, name: string): string | null => {
-  if (about.kind === "page") return pageRefusal(about.page, about.on, shown.pages, name)
+const cardRefusal = (about: CommentAbout, shown: Commentable, name: string): string | null => {
   if (about.kind === "region") return regionRefusal(about.region, shown.regions, name)
   if (about.kind === "ask") return askRefusal(about.ask, shown.asks, name)
-  return cardNameRefusal(about.name)
+  return about.kind === "part" ? cardNameRefusal(about.name) : null
+}
+
+const aboutRefusal = (about: CommentAbout, shown: Commentable, name: string): string | null => {
+  if (about.kind === "page") return pageRefusal(about.page, about.on, shown.pages, name)
+  return cardRefusal(about, shown, name) ?? cardOnRefusal(about.on)
 }
 
 const commentRefusal = (comment: NewComment, shown: Commentable, name: string): string | null => aboutRefusal(comment.about, shown, name) ?? bodyRefusal("a comment", comment.body)
@@ -191,7 +217,13 @@ export const onWords = (one: On): string => {
   return one.quote.trim() === "" ? `the element ${one.selector}` : `the words "${spotWords(one.quote)}"`
 }
 
-const whereOn = (one: On): string => (one.kind === "spot" && one.words === "" ? "" : `, on ${onWords(one)}`)
+export const aboutOnWords = (about: CommentAbout): string => (about.kind !== "page" && about.on.kind === "page" ? "the card as a whole" : onWords(about.on))
+
+const whereOn = (about: CommentAbout): string => {
+  const one = about.on
+  if (one.kind === "spot" && one.words === "") return ""
+  return about.kind !== "page" && one.kind === "page" ? "" : `, on ${aboutOnWords(about)}`
+}
 
 const counted = (n: number): string => (n === 1 ? "a comment" : `${n} comments`)
 
@@ -223,10 +255,10 @@ const askPlace = (kept: AskKept | null): string => {
 }
 
 export const commentPlace = (about: CommentAbout, naming: CardNaming): string => {
-  if (about.kind === "page") return `On ${naming.page(about.page)}${whereOn(about.on)}`
-  if (about.kind === "region") return `On ${naming.region(about.region)}`
-  if (about.kind === "ask") return askPlace(naming.ask(about.ask))
-  return `On ${about.name}`
+  if (about.kind === "page") return `On ${naming.page(about.page)}${whereOn(about)}`
+  if (about.kind === "region") return `On ${naming.region(about.region)}${whereOn(about)}`
+  if (about.kind === "ask") return `${askPlace(naming.ask(about.ask))}${whereOn(about)}`
+  return `On ${about.name}${whereOn(about)}`
 }
 
 export const commentSentence = (about: CommentAbout, naming: CardNaming, body: string): string => `${commentPlace(about, naming)}: ${body}`

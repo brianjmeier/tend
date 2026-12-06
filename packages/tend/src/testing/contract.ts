@@ -1963,8 +1963,8 @@ export const comments = (make: MakeCommentingBench): void => {
         kind: "comments",
         to: tendyOf(planner),
         comments: [
-          { about: { kind: "region", region: RegionId.spelled("canvas") }, body: "Wider, please." },
-          { about: { kind: "part", name: "Working here" }, body: "Is fern still needed?" },
+          { about: { kind: "region", region: RegionId.spelled("canvas"), on: { kind: "page" } }, body: "Wider, please." },
+          { about: { kind: "part", name: "Working here", on: { kind: "page" } }, body: "Is fern still needed?" },
         ],
       }
       expect(await b.comment(cards, "send-1")).toEqual(done("sent", 2))
@@ -1978,7 +1978,7 @@ export const comments = (make: MakeCommentingBench): void => {
       const planner = await paged(b)
       const proposed = await planner.call("proposer.pantry", {})
       expect(proposed.kind).toBe("done")
-      expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "region", region: RegionId.spelled("pantry") }, body: "Higher up." }] }, "send-1")).toEqual(done("sent", 1))
+      expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "region", region: RegionId.spelled("pantry"), on: { kind: "page" } }, body: "Higher up." }] }, "send-1")).toEqual(done("sent", 1))
       expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads()[0]!.id}, on the region "pantry":\nOn Pantry: Higher up.`)
     })
 
@@ -1988,16 +1988,16 @@ export const comments = (make: MakeCommentingBench): void => {
       const raising: Raising = { key: "week", holdsUp: "the week's plan", argument: { kind: "none" }, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
       const raised = await planner.ask(raising)
       const ask = raised.kind === "queued" && raised.condition.on.kind === "asks" ? raised.condition.on.asks[0]! : ("ask-none" as AskId)
-      expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask }, body: "Next week." }] }, "send-1")).toEqual(done("sent", 1))
+      expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask, on: { kind: "page" } }, body: "Next week." }] }, "send-1")).toEqual(done("sent", 1))
       expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads()[0]!.id}, on your ask ${ask}:\nOn the ask "This week?": Next week.`)
-      const refused = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask: "ask-none" as AskId }, body: "Old?" }] }, "send-2")
+      const refused = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask: "ask-none" as AskId, on: { kind: "page" } }, body: "Old?" }] }, "send-2")
       expect(refused.kind === "refused" ? refused.refusal.why : refused.kind).toMatch(/^no ask ask-none of .+'s is kept here: a comment on an ask goes to the Tendy that asked it$/)
     })
 
     test("a comment on a region that is not on the Tendy's board is refused in words, and nothing is kept or mailed", async () => {
       const b = await bench()
       const planner = await paged(b)
-      const answer = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "region", region: RegionId.spelled("attic") }, body: "Old?" }] }, "send-1")
+      const answer = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "region", region: RegionId.spelled("attic"), on: { kind: "page" } }, body: "Old?" }] }, "send-1")
       expect(answer.kind === "refused" ? answer.refusal.why : answer.kind).toStartWith(`"attic" is not a region of `)
       expect([planner.threads(), await b.letters(tendyOf(planner))]).toEqual([[], []])
     })
