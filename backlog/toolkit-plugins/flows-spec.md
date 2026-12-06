@@ -134,6 +134,34 @@ flow is a description plus listeners, and core never decides who receives work.
    theirs to arrange. A setup never reaches outside the garden it is
    switched on in: a flow that spans gardens is switched on in each.
 
+## v0 first, sharing later
+
+Ruled 6 Dec. Brian: "on does not mean enabled. Disabling without installing
+should be a thing. This could allow a simpler first version of this where we
+just provide everything but allow the user to configure. On a later version
+we deal with upgrading, shareable packages, etc. For this v0 let's just
+provide everything (not coupled to my setup) and then we add the plugin
+system of upgrade + share later."
+
+```
+ v0: Tend ships everything, each garden turns things on
+   - the generic toolkits move from tests/own into Tend's toolkits/,
+     with nothing of Brian's setup in them: review loop, Reviewers,
+     Step back, follow-ups, approval (Upkeep stays his)
+   - every shipped toolkit is loaded ("on"); each garden enables or
+     disables it, and disabling never uninstalls
+   - enabling applies the toolkit's setup in one review the person presses
+   - needs, setup and typed results are built
+   - the plugin machinery on main stays as it is, untouched
+
+ v1: upgrade and share
+   - one lock line per toolkit, "plugin" leaves, toolkits.*
+   - install and update from an address, dependents checked on update
+   - Brian's folder adopted; finding toolkits in Settings (answer 4)
+```
+
+The sections below describe the whole move; the v1 parts wait.
+
 ## How today's pieces move
 
 Asked 6 Dec ("let's spec it"). Mapped from the code that day; each line
@@ -176,9 +204,8 @@ marked **lean** is a choice taken here and waits for Brian's word.
 - `plugin.json` goes. An address holds a folder laid out like a person's
   (`toolkits/`, `roles/`). Installing picks one or more toolkits from it;
   each gets its own lock line, so update and remove work per toolkit.
-- **Lean:** a role travels with the toolkit that names it in its setup.
-  A role several toolkits use (the stock `reviewer`) ships with Tend or
-  lives in a toolkit the others `need`.
+- **Ruled 6 Dec: roles stay separate.** A role is installed on its own,
+  beside toolkits; a toolkit's setup only names the roles it uses.
 - The lock file is renamed `toolkits.lock`. Lock lines on machines today are
   read once in the old shape and written in the new (the file is per
   folder, so this is one step at load).
@@ -299,7 +326,7 @@ way.
 
 ### What is not a result
 
-**Lean, waits for Brian:** a result is what a unit leaves when its work
+**Ruled 6 Dec:** a result is what a unit leaves when its work
 ends, for the next unit. Two kinds of words are not results and stay
 free:
 
@@ -316,10 +343,7 @@ free:
   the word, and no hook is added. A listener that runs the moment a typed
   result is left would be a new kind beside it, taken only if that delay
   turns out to matter.
-- Which shipped toolkits are core (lean above).
-- Whether a role travels with the toolkit that names it (lean above).
-- What is not a result (lean above).
-- The core contract tests lean on `tendy.leaveResult`'s free label
+- Which shipped toolkits each garden has enabled when it is made (v0 below).- The core contract tests lean on `tendy.leaveResult`'s free label
   (`packages/tend/src/testing/contract.ts:1387-1469`,
   `apps/daemon/src/compose.test.ts:10245-10427`): they move to a toolkit's
   typed result when it goes.
