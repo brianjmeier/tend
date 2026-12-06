@@ -13,7 +13,7 @@ import { PressButton } from "../press/press"
 import { useCanvasSeat } from "../../selection"
 import { BadgeChip } from "../badge/badge"
 import { CardFace } from "../card/card"
-import { Lane, Lanes, SCROLLS_ON_ITS_OWN } from "../column/lane"
+import { Lane, Lanes, SCROLLS_ON_ITS_OWN, useShowsMore } from "../column/lane"
 import { drawn, LAID_OUT, Nothing } from "../drawing"
 import { RowsHead } from "../listed/listed"
 import { MeterBar } from "../meter/meter"
@@ -71,6 +71,7 @@ function FoldPress({ when, held, onOpen }: { readonly when: "wide" | "stacked"; 
 
 function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonly items: readonly ListItem[] } & Opening) {
   const [opened, setOpened] = useState(false)
+  const cards = useShowsMore("y")
   const count = items.length
   if (group.waits && count === 0) return null
   const shown = opened ? items : items.slice(0, WIDE_FOLD)
@@ -89,7 +90,7 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
       {count === 0 ? (
         <Nothing />
       ) : (
-        <div data-opened={opened ? "" : undefined} className={cx(group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2", opened && SCROLLS_ON_ITS_OWN)}>
+        <div ref={cards} data-opened={opened ? "" : undefined} className={cx(group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2", opened && SCROLLS_ON_ITS_OWN)}>
           {shown.map(cardAt)}
         </div>
       )}

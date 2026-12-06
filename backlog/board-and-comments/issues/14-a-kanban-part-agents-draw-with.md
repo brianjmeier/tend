@@ -47,3 +47,9 @@ Spec: [Board and comments](../spec.md)
 - A Markdown in a Column speaks in a card's voice: text-ui, muted, its links in the link colour at normal weight, so a card's link line sits under its Title. A note's own Markdown keeps the page voice, which is why the Column, not every Card, sets it.
 - A kit Markdown's first and last blocks lose their outer margins, so a card's padding and gap alone space it. The transcript's Markdown is left as it was.
 - The waiting Column follows the 15 Sep standing ruling (never a coloured edge; a component that needs him wears the row's state dot and word and a line-strong border): a needs-you dot and the waits word in its heading, a line-strong frame, and its count in the same voice as every other column. The other option, the coloured outline of round 2, is Brian's to bring back if he wants it.
+
+2026-12-05, review round 5 fixes:
+
+- A row of lanes wider than its room, and a column taller than its room, fade out on the side that has more, and only while it has more. The lane owns this (`useShowsMore` and the `shows-more-x`/`shows-more-y` utilities), so a toolkit's Columns, including an opened column, get it too. The fade is a mask, not a painted gradient, so it reaches the ground under it on the page and in a note's card in both appearances without a token per ground.
+- Lean: the fade alone, no scroll snap. Snapping would change how the row scrolls; the fade answers "is there more" without that.
+- Lean: the column cap stays at 70dvh. Capping at the row's height is circular, since the tallest column sets the row's height, and a lower fixed cap would cut short columns on tall windows. The bottom fade now says the long column scrolls.

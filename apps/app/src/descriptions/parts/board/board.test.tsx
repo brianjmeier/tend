@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, within } from "@testing-library/react"
+import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, problemsOf } from "../../../../test-support/descriptions/seen"
 
@@ -35,6 +35,39 @@ test("a Board's column scrolls its cards on its own while the columns stand side
   const cards = within(view.getByRole("region", { name: "Doing 1" })).getByText("One").closest<HTMLElement>('[class*="overflow-y-auto"]')!
   const look = cards.className.split(" ")
   expect([look.includes("@min-[420px]/lanes:overflow-y-auto"), look.includes("phone:overflow-y-visible")]).toEqual([true, true])
+})
+
+const measured = (scroller: HTMLElement, sizes: Record<string, number>): void => {
+  for (const [name, value] of Object.entries(sizes)) Object.defineProperty(scroller, name, { configurable: true, value, writable: true })
+}
+
+const moreOf = (scroller: HTMLElement): readonly boolean[] => [scroller.hasAttribute("data-more-before"), scroller.hasAttribute("data-more-after")]
+
+test("a Board wider than its room fades the side that has more columns, and only while it has more", () => {
+  const view = drawnFrom(lines('root = Stack("stack", [Board("Work", [a, b])])', 'a = Column("Look", [], "plain")', 'b = Column("Waits on you", [], "waits")'))
+  const row = view.container.querySelector<HTMLElement>("[data-columns]")!
+  const seen: (readonly boolean[])[] = [moreOf(row)]
+  measured(row, { clientWidth: 768, scrollWidth: 910, scrollLeft: 0 })
+  fireEvent.scroll(row)
+  seen.push(moreOf(row))
+  row.scrollLeft = 60
+  fireEvent.scroll(row)
+  seen.push(moreOf(row))
+  row.scrollLeft = 142
+  fireEvent.scroll(row)
+  seen.push(moreOf(row))
+  expect([row.className.split(" ").includes("shows-more-x"), seen]).toEqual([true, [[false, false], [false, true], [true, true], [true, false]]])
+})
+
+test("a Board's column taller than its room fades its bottom edge while more cards wait below, and its top once scrolled past", () => {
+  const view = drawnFrom('root = Stack("stack", [Board("Work", [Column("Doing", [Card([Text("One")])], "plain")])])')
+  const cards = within(view.getByRole("region", { name: "Doing 1" })).getByText("One").closest<HTMLElement>('[class*="overflow-y-auto"]')!
+  measured(cards, { clientHeight: 630, scrollHeight: 1835, scrollTop: 0 })
+  fireEvent.scroll(cards)
+  const top = moreOf(cards)
+  cards.scrollTop = 1205
+  fireEvent.scroll(cards)
+  expect([cards.className.split(" ").includes("shows-more-y"), top, moreOf(cards)]).toEqual([true, [false, true], [true, false]])
 })
 
 test("headings step down from a Board to its Column to a Card's Title, and a Title in a Column speaks no louder than the Column's name", () => {
