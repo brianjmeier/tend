@@ -14,7 +14,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { TimersContext } from "../kit/timers"
-import { SettingsPage } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -101,7 +101,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]): Promise<
   await act(async () =>
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings"
+        <SettingsPageOn title="Settings"
           first={OUTER}
           onShown={() => {}}
           call={client.call}

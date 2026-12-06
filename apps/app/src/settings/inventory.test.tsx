@@ -14,7 +14,8 @@ import { TimersContext } from "../kit/timers"
 import { KEY_ROWS } from "../shell/keys"
 import { ScrollContext } from "../transcript/scroll"
 import { keptAppearance } from "./appearance"
-import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
+import type { FirstSection } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -98,7 +99,7 @@ const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstS
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}>
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
+          <SettingsPageOn title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
         </TimersContext.Provider>
       </ScrollContext.Provider>,
     ),

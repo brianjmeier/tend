@@ -52,3 +52,13 @@ test("GardenSettings of all a garden's settings lists every row under its garden
   await waitFor(() => expect(ids(view.container)).toEqual(["agents.sound", "agents.pace", "pr.land", "pr.nudge"]))
   expect([view.getByRole("heading", { name: "Moss" }).tagName, view.queryByRole("button", { name: /more as Home/ })]).toEqual(["H3", null])
 })
+
+test("GardenSettings redrawn with the other shows draws what the new description says", async () => {
+  const { view, redraw } = drawnLiveCalling('root = Stack("stack", [GardenSettings("t-moss", "all")])', fixture(), daemon().call)
+  await waitFor(() => expect(ids(view.container)).toEqual(["agents.sound", "agents.pace", "pr.land", "pr.nudge"]))
+  redraw('root = Stack("stack", [GardenSettings("t-moss", "set here")])')
+  await waitFor(() => expect(ids(view.container)).toEqual(["agents.sound", "pr.land"]))
+  expect(view.getByRole("button", { name: "2 more as Home" }).textContent).toBe("2 more as Home")
+  redraw('root = Stack("stack", [GardenSettings("t-moss", "all")])')
+  await waitFor(() => expect(ids(view.container)).toEqual(["agents.sound", "agents.pace", "pr.land", "pr.nudge"]))
+})

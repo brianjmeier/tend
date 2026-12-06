@@ -14,7 +14,8 @@ import { TimersContext } from "./timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { boxHeightPx, breakSegmentsOf, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../test-support/drawn-style"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
+import type { FirstSection } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -74,7 +75,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
   act(async () =>
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings"
+        <SettingsPageOn title="Settings"
           first={first}
           onShown={() => {}}
           call={client.call}

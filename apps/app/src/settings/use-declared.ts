@@ -1,22 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useState } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import type { Answer, Json, ListedSetting, Setting, SettingId } from "../../../../packages/protocol/src/index"
-import { settingWords } from "../../../../packages/view/src/waiting"
+import { changeAnswerOf, settingsAnswerOf } from "../answers"
 import type { Notice } from "../kit/refusal"
-import { noticeOf, outcomeOf, toldOf } from "../outcome"
-import { ownOf, pendingEdits, without, type Edit, type Edits } from "./edits"
+import { noticeOf } from "../outcome"
+import type { Edit, Edits } from "./edits"
+import { settingsStore, useHeld, type KeepSecret, type SettingsSource } from "./readers"
 
 export type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
 export type WriteSetting = (id: SettingId, value: Json | null, was: Json) => Promise<Answer | Refused | Waits>
-
-const wasIn = (listing: Listing, id: SettingId): Json => {
-  const listed = listing.kind === "read" ? listing.listed.find((one) => one.setting.id === id) : undefined
-  return listed === undefined ? null : ownOf(listed)
-}
 
 export type DeclaredState = {
   readonly listing: Listing
@@ -28,58 +24,20 @@ export type DeclaredState = {
   readonly refuse: (setting: Setting, why: string) => void
 }
 
+export const secretKept =
+  (call: Call): KeepSecret =>
+  async (id, value) =>
+    noticeOf(await call("settings.secret", { id, value }))
+
 export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
-  const [listing, setListing] = useState<Listing>({ kind: "reading" })
-  const [edits, setEdits] = useState<Edits>(new Map())
-  const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
-  const note = (setting: Setting, notice: Notice): void => setNotes((held) => new Map(held).set(setting.id, notice))
-  const reads = useRef(0)
-  const read = useCallback(async (): Promise<void> => {
-    reads.current += 1
-    const mine = reads.current
-    const outcome = outcomeOf(await readListing())
-    if (mine !== reads.current) return
-    if (outcome.kind !== "answer") return setListing({ kind: "refused", why: outcome.why })
-    const listed = outcome.answer
-    setListing({ kind: "read", listed })
-    setEdits((held) => pendingEdits(held, listed))
-  }, [readListing])
-  useEffect(() => void read(), [read])
-  const sent = async (setting: Setting, edit: Edit): Promise<Notice | null> => {
-    setNotes((held) => without(held, setting.id))
-    setEdits((held) => new Map(held).set(setting.id, edit))
-    const answer = await writeSetting(setting.id, edit.kind === "default" ? null : edit.value, wasIn(listing, setting.id))
-    const told = toldOf(answer, settingWords(name))
-    if (told !== null) setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
-    await read()
-    return told
+  const [store] = useState(settingsStore)
+  const source: SettingsSource = {
+    key: name,
+    name,
+    read: async () => settingsAnswerOf(await readListing()),
+    change: async ({ id, value, was }) => changeAnswerOf(await writeSetting(id, value, was)),
   }
-  const write = async (setting: Setting, edit: Edit): Promise<void> => {
-    const told = await sent(setting, edit)
-    if (told !== null) note(setting, told)
-  }
-  const save = async (setting: Setting, value: Json): Promise<Notice | null> => {
-    const told = await sent(setting, { kind: "value", value })
-    if (told === null || told.tone === "error") return told
-    note(setting, told)
-    return null
-  }
-  const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
-    setNotes((held) => without(held, setting.id))
-    const why = noticeOf(await call("settings.secret", { id: setting.id, value }))
-    if (why !== null) note(setting, { words: why, tone: "error" })
-    await read()
-    return why === null
-  }
-  return {
-    listing,
-    edits,
-    notes,
-    write: (setting, edit) => void write(setting, edit),
-    save,
-    giveSecret,
-    refuse: (setting, why) => note(setting, { words: why, tone: "error" }),
-  }
+  return useHeld(store, source, readListing, secretKept(call))
 }
 
 export const only = (state: DeclaredState, keeps: (listed: ListedSetting) => boolean): DeclaredState =>

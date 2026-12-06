@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react"
 
-import type { Json, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Json, Setting, SettingChange, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import { settingWords, waitsWords } from "../../../../packages/view/src/waiting"
-import type { Ask, ChangeAnswer } from "../descriptions/acts"
+import type { Ask, ChangeAnswer, SettingsAnswer } from "../descriptions/acts"
 import type { Notice } from "../kit/refusal"
 import { ownOf, pendingEdits, without, type Edit, type Edits } from "./edits"
 import type { DeclaredState, Listing } from "./use-declared"
@@ -11,17 +11,29 @@ export type GardenAt = { readonly id: TendyId; readonly name: string; readonly h
 
 export type Held = { readonly listing: Listing; readonly edits: Edits; readonly notes: ReadonlyMap<SettingId, Notice> }
 
-type Reader = { held: Held; readonly heard: Set<() => void>; reads: number; moved: { readonly by: unknown } | null }
-
-export type SettingsReaders = {
-  readonly held: (garden: TendyId) => Held
-  readonly subscribe: (garden: TendyId, heard: () => void) => () => void
-  readonly readFor: (at: GardenAt, moved: unknown) => void
-  readonly read: (at: GardenAt) => Promise<void>
-  readonly write: (at: GardenAt, setting: Setting, edit: Edit) => Promise<void>
-  readonly save: (at: GardenAt, setting: Setting, value: Json) => Promise<Notice | null>
-  readonly note: (garden: TendyId, id: SettingId, notice: Notice | null) => void
+export type SettingsSource = {
+  readonly key: string
+  readonly name: string
+  readonly read: () => Promise<SettingsAnswer>
+  readonly change: (change: SettingChange) => Promise<ChangeAnswer>
 }
+
+export type KeepSecret = (id: SettingId, value: string | null) => Promise<string | null>
+
+export type SettingsStore = {
+  readonly held: (key: string) => Held
+  readonly subscribe: (key: string, heard: () => void) => () => void
+  readonly readFor: (source: SettingsSource, moved: unknown) => void
+  readonly read: (source: SettingsSource) => Promise<void>
+  readonly write: (source: SettingsSource, setting: Setting, edit: Edit) => Promise<void>
+  readonly save: (source: SettingsSource, setting: Setting, value: Json) => Promise<Notice | null>
+  readonly giveSecret: (source: SettingsSource, setting: Setting, value: string | null, keep: KeepSecret) => Promise<boolean>
+  readonly note: (key: string, id: SettingId, notice: Notice | null) => void
+}
+
+export type SettingsReaders = { readonly store: SettingsStore; readonly sourceOf: (at: GardenAt) => SettingsSource }
+
+type Reader = { held: Held; readonly heard: Set<() => void>; reads: number; moved: { readonly by: unknown } | null }
 
 const READING: Held = { listing: { kind: "reading" }, edits: new Map(), notes: new Map() }
 
@@ -36,85 +48,99 @@ const toldOf = (answer: ChangeAnswer, name: string): Notice | null => {
   return { words: answer.why, tone: "error" }
 }
 
-export const settingsReaders = (ask: () => Ask): SettingsReaders => {
-  const readers = new Map<TendyId, Reader>()
-  const readerOf = (garden: TendyId): Reader => {
-    const found = readers.get(garden)
+export const settingsStore = (): SettingsStore => {
+  const readers = new Map<string, Reader>()
+  const readerOf = (key: string): Reader => {
+    const found = readers.get(key)
     if (found !== undefined) return found
     const made: Reader = { held: READING, heard: new Set(), reads: 0, moved: null }
-    readers.set(garden, made)
+    readers.set(key, made)
     return made
   }
-  const change = (garden: TendyId, next: (held: Held) => Held): void => {
-    const reader = readerOf(garden)
+  const change = (key: string, next: (held: Held) => Held): void => {
+    const reader = readerOf(key)
     reader.held = next(reader.held)
     for (const heard of [...reader.heard]) heard()
   }
-  const read = async (at: GardenAt): Promise<void> => {
-    const reader = readerOf(at.id)
+  const read = async (source: SettingsSource): Promise<void> => {
+    const reader = readerOf(source.key)
     reader.reads += 1
     const mine = reader.reads
-    const answer = await ask()({ kind: "readSettings", garden: at.home ? "home" : at.id })
+    const answer = await source.read()
     if (mine !== reader.reads) return
-    if (answer.kind === "refused") return change(at.id, (held) => ({ ...held, listing: { kind: "refused", why: answer.why } }))
+    if (answer.kind === "refused") return change(source.key, (held) => ({ ...held, listing: { kind: "refused", why: answer.why } }))
     const listed = answer.listed
-    change(at.id, (held) => ({ ...held, listing: { kind: "read", listed }, edits: pendingEdits(held.edits, listed) }))
+    change(source.key, (held) => ({ ...held, listing: { kind: "read", listed }, edits: pendingEdits(held.edits, listed) }))
   }
-  const note = (garden: TendyId, id: SettingId, notice: Notice | null): void =>
-    change(garden, (held) => ({ ...held, notes: notice === null ? without(held.notes, id) : new Map(held.notes).set(id, notice) }))
-  const sent = async (at: GardenAt, setting: Setting, edit: Edit): Promise<Notice | null> => {
-    note(at.id, setting.id, null)
-    change(at.id, (held) => ({ ...held, edits: new Map(held.edits).set(setting.id, edit) }))
-    const was = wasIn(readerOf(at.id).held.listing, setting.id)
-    const answer = await ask()({ kind: "changeSettings", garden: at.id, changes: [{ id: setting.id, value: edit.kind === "default" ? null : edit.value, was }] })
-    const told = toldOf(answer, at.name)
-    if (told !== null) change(at.id, (held) => ({ ...held, edits: held.edits.get(setting.id) === edit ? without(held.edits, setting.id) : held.edits }))
-    await read(at)
+  const note = (key: string, id: SettingId, notice: Notice | null): void =>
+    change(key, (held) => ({ ...held, notes: notice === null ? without(held.notes, id) : new Map(held.notes).set(id, notice) }))
+  const sent = async (source: SettingsSource, setting: Setting, edit: Edit): Promise<Notice | null> => {
+    note(source.key, setting.id, null)
+    change(source.key, (held) => ({ ...held, edits: new Map(held.edits).set(setting.id, edit) }))
+    const was = wasIn(readerOf(source.key).held.listing, setting.id)
+    const told = toldOf(await source.change({ id: setting.id, value: edit.kind === "default" ? null : edit.value, was }), source.name)
+    if (told !== null) change(source.key, (held) => ({ ...held, edits: held.edits.get(setting.id) === edit ? without(held.edits, setting.id) : held.edits }))
+    await read(source)
     return told
   }
   return {
-    held: (garden) => readerOf(garden).held,
-    subscribe: (garden, heard) => {
-      const reader = readerOf(garden)
+    held: (key) => readerOf(key).held,
+    subscribe: (key, heard) => {
+      const reader = readerOf(key)
       reader.heard.add(heard)
       return () => void reader.heard.delete(heard)
     },
-    readFor: (at, moved) => {
-      const reader = readerOf(at.id)
+    readFor: (source, moved) => {
+      const reader = readerOf(source.key)
       if (reader.moved !== null && reader.moved.by === moved) return
       reader.moved = { by: moved }
-      void read(at)
+      void read(source)
     },
     read,
     note,
-    write: async (at, setting, edit) => {
-      const told = await sent(at, setting, edit)
-      if (told !== null) note(at.id, setting.id, told)
+    write: async (source, setting, edit) => {
+      const told = await sent(source, setting, edit)
+      if (told !== null) note(source.key, setting.id, told)
     },
-    save: async (at, setting, value) => {
-      const told = await sent(at, setting, { kind: "value", value })
+    save: async (source, setting, value) => {
+      const told = await sent(source, setting, { kind: "value", value })
       if (told === null || told.tone === "error") return told
-      note(at.id, setting.id, told)
+      note(source.key, setting.id, told)
       return null
     },
+    giveSecret: async (source, setting, value, keep) => {
+      note(source.key, setting.id, null)
+      const why = await keep(setting.id, value)
+      if (why !== null) note(source.key, setting.id, { words: why, tone: "error" })
+      await read(source)
+      return why === null
+    },
   }
 }
 
-export const SECRETS_ELSEWHERE = "A secret is entered under Secrets in Settings."
+export const settingsReaders = (ask: () => Ask): SettingsReaders => ({
+  store: settingsStore(),
+  sourceOf: (at) => ({
+    key: at.id,
+    name: at.name,
+    read: () => ask()({ kind: "readSettings", garden: at.home ? "home" : at.id }),
+    change: (one) => ask()({ kind: "changeSettings", garden: at.id, changes: [one] }),
+  }),
+})
 
-export const useGardenSettings = (readers: SettingsReaders, at: GardenAt, moved: unknown): DeclaredState => {
-  const subscribe = useCallback((heard: () => void) => readers.subscribe(at.id, heard), [readers, at.id])
-  const held = useSyncExternalStore(subscribe, () => readers.held(at.id))
-  useEffect(() => readers.readFor(at, moved), [readers, at.id, at.name, at.home, moved])
-  const refuse = (setting: Setting, why: string): void => readers.note(at.id, setting.id, { words: why, tone: "error" })
+export const KEPT_UNDER_SECRETS: KeepSecret = async () => "A secret is entered under Secrets in Settings."
+
+export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unknown, keep: KeepSecret): DeclaredState => {
+  const subscribe = useCallback((heard: () => void) => store.subscribe(source.key, heard), [store, source.key])
+  const held = useSyncExternalStore(subscribe, () => store.held(source.key))
+  useEffect(() => store.readFor(source, moved), [store, source.key, source.name, moved])
   return {
     ...held,
-    write: (setting, edit) => void readers.write(at, setting, edit),
-    save: (setting, value) => readers.save(at, setting, value),
-    giveSecret: async (setting) => {
-      refuse(setting, SECRETS_ELSEWHERE)
-      return false
-    },
-    refuse,
+    write: (setting, edit) => void store.write(source, setting, edit),
+    save: (setting, value) => store.save(source, setting, value),
+    giveSecret: (setting, value) => store.giveSecret(source, setting, value, keep),
+    refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),
   }
 }
+
+export const useGardenSettings = (readers: SettingsReaders, at: GardenAt, moved: unknown, keep: KeepSecret): DeclaredState => useHeld(readers.store, readers.sourceOf(at), moved, keep)

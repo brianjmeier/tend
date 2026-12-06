@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react"
 
+import type { Call } from "../../../../../../packages/client/src/index"
 import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
 import { idRefusalWords, TendyId, type RoleId } from "../../../../../../packages/protocol/src/index"
 import { homeOf, type Choice, type Data, type Tendy } from "../../../../../../packages/view/src/index"
@@ -9,16 +10,16 @@ import { mapRolesOf, MODELS_LADDERS } from "../../../settings/fallbacks"
 import { gardensOf } from "../../../settings/gardens"
 import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
 import { PROGRAMS } from "../../../settings/programs"
-import { useGardenSettings, type SettingsReaders } from "../../../settings/readers"
+import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
 import type { DeclaredState } from "../../../settings/use-declared"
 import type { ViewerClock } from "../../../transcript/turn-time"
-import { Reading, useLive, type Live } from "../../live"
+import { Reading, type Live } from "../../live"
 import { useSettingsPort, useSettingsReaders } from "../../settings-port"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { gardenPlaces, placeCallsOn, PLACE_CALLS_NONE, type GardenPlaces, type PlaceFacts } from "../settings/places"
 
-export type SettingsAt = { readonly readers: SettingsReaders; readonly places: GardenPlaces; readonly moved: unknown; readonly here: TendyId | null }
+export type SettingsAt = { readonly readers: SettingsReaders; readonly facts: PlaceFacts; readonly places: GardenPlaces; readonly moved: unknown; readonly here: TendyId | null }
 
 const NO_HOME = { words: "Settings appear once Home is here." }
 
@@ -39,15 +40,21 @@ const factsOf = (data: Data, home: Tendy, now: number, viewer: ViewerClock): Pla
   }
 }
 
-export function FromLive({ children }: { readonly children: (at: SettingsAt) => ReactNode }) {
-  const live = useLive()
-  const port = useSettingsPort()
+export const useSettingsAt = (call: Call | null, machine: string | null, facts: PlaceFacts, moved: unknown, here: TendyId | null): SettingsAt => {
   const readers = useSettingsReaders()
-  const { viewer } = useWindowPorts()
-  const call = port.kind === "open" ? port.call : null
-  const machine = live.data.machines.find((one) => one.kind === "here")?.machine ?? null
   const calls = useMemo(() => (call === null ? PLACE_CALLS_NONE : placeCallsOn(call, machine)), [call, machine])
-  return <Reading find={homeIn} missing={NO_HOME}>{(home) => children({ readers, places: gardenPlaces(calls, factsOf(live.data, home, live.now, viewer), readers), moved: live.data, here: live.here })}</Reading>
+  return { readers, facts, places: gardenPlaces(calls, facts, readers), moved, here }
+}
+
+function LiveAt({ home, live, children }: { readonly home: Tendy; readonly live: Live; readonly children: (at: SettingsAt) => ReactNode }) {
+  const port = useSettingsPort()
+  const { viewer } = useWindowPorts()
+  const machine = live.data.machines.find((one) => one.kind === "here")?.machine ?? null
+  return children(useSettingsAt(port.kind === "open" ? port.call : null, machine, factsOf(live.data, home, live.now, viewer), live.data, live.here))
+}
+
+export function FromLive({ children }: { readonly children: (at: SettingsAt) => ReactNode }) {
+  return <Reading find={homeIn} missing={NO_HOME}>{(home, live) => <LiveAt home={home} live={live}>{children}</LiveAt>}</Reading>
 }
 
 export const HOME_GARDEN = "home"
@@ -72,7 +79,7 @@ export const useRouted = (state: DeclaredState, place: Place, routes: boolean) =
 
 function RowIn({ at, garden, id }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string }) {
   const named = at.places.atOf(garden)
-  const state = useGardenSettings(at.readers, named, at.moved)
+  const state = useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS)
   const place = at.places.placeOf(garden)
   const listed = state.listing.kind === "read" ? (state.listing.listed.find((one) => one.setting.id === id) ?? null) : null
   const picks = useRouted(state, place, listed !== null && (listed.setting.id === PROGRAMS || listed.setting.id === MODELS_LADDERS))

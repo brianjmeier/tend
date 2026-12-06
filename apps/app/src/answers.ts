@@ -85,12 +85,12 @@ const archivedAnswerOf = (called: Answer | Refused | Waits, fallback: string): A
   return why === null ? { kind: "done" } : { kind: "refused", why }
 }
 
-const settingsAnswerOf = (called: readonly ListedSetting[] | Refused | Waits): SettingsAnswer => {
+export const settingsAnswerOf = (called: readonly ListedSetting[] | Refused | Waits): SettingsAnswer => {
   const outcome = outcomeOf(called)
   return outcome.kind === "answer" ? { kind: "read", listed: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
-const changeAnswerOf = (called: Answer | Refused | Waits): ChangeAnswer => {
+export const changeAnswerOf = (called: Answer | Refused | Waits): ChangeAnswer => {
   if (isWaits(called)) return { kind: "waits", machine: called.machine }
   const why = noticeOf(called)
   return why === null ? { kind: "done" } : { kind: "refused", why }

@@ -14,7 +14,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { TimersContext } from "../kit/timers"
-import { SettingsPage } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -114,7 +114,7 @@ const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer", machine: "the machine y
 
 const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES, first: TendyId) => (
   <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-    <SettingsPage title="Settings"
+    <SettingsPageOn title="Settings"
       first={first}
       onShown={() => {}}
       call={client.call}

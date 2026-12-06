@@ -12,7 +12,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPage } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 import { PLUGIN_LABEL } from "./plugins"
 
 afterEach(cleanup)
@@ -71,7 +71,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
   await act(async () =>
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={clock}>
-        <SettingsPage title="Settings"
+        <SettingsPageOn title="Settings"
           first="machines"
           onShown={() => {}}
           call={client.call}

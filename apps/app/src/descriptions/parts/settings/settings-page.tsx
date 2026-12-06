@@ -1,10 +1,10 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { DIALING_MACHINE, placeWordsOf, type BuildId, type From, type ListedSetting, type RoleId, type Setting, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { placeWordsOf, type BuildId, type From, type ListedSetting, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../../../packages/view/src/machines"
-import { noticeOf, recentsOf } from "../../../outcome"
+import { recentsOf } from "../../../outcome"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { LastHeard } from "../../../kit/heard"
 import { cx, Icon, type IconName } from "../../../kit/icons"
@@ -18,9 +18,8 @@ import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
-import { only, useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
+import { only, secretKept, useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
 import { useGardenSettings } from "../../../settings/readers"
-import type { Garden } from "../../../settings/gardens"
 import { KeyboardSection } from "../../../settings/keyboard-section"
 import { UpdateSettings } from "../../../updates/update-settings"
 import type { UpdatesPort } from "../../../updates/updates"
@@ -40,12 +39,9 @@ import { ThisPhoneSection } from "../../../phone/this-phone"
 import { useScroll, type Scroll } from "../../../transcript/scroll"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { machineSignInCalls } from "../../../reach/sign-in"
-import { useReadersAsking, type FirstSection, type NamedSection } from "../../settings-port"
-import { askOf } from "../../acts"
-import { answersOn } from "../../../answers"
+import type { FirstSection, NamedSection } from "../../settings-port"
 import { GardenSettingsAt, SettingGroups } from "../gardensettings/gardensettings"
 import type { SettingsAt } from "../settingrow/settingrow"
-import { gardenPlaces, placeCallsOn } from "./places"
 
 export type { FirstSection } from "../../settings-port"
 
@@ -68,11 +64,6 @@ const isNamed = (first: FirstSection): first is NamedSection => Object.hasOwn(SE
 const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
 
 const heldAtOpen = (first: FirstSection): NamedSection | null => (sectionOf(first) === ORDER[0] ? null : sectionOf(first))
-
-const homeMachineOf = (home: HomeIs, here: string): string => {
-  if (home.kind === "elsewhere") return home.on
-  return home.kind === "moving" || home.kind === "took" ? home.from : here
-}
 
 const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
 
@@ -255,19 +246,12 @@ function EverySetting({
   onShown,
   call,
   here,
-  home,
-  gardens,
+  at,
   appearance,
   heard,
-  secrets,
-  machines,
   daemons,
-  roles,
-  mapRoles,
-  now,
   onHealth,
   onKit,
-  viewer,
   updates,
   overlay,
   reviewers,
@@ -277,23 +261,17 @@ function EverySetting({
   readonly onShown: (shown: FirstSection) => void
   readonly call: Call
   readonly here: string | null
-  readonly home: TendyId
-  readonly gardens: readonly Garden[]
+  readonly at: SettingsAt
   readonly appearance: Appearances
   readonly heard: string | null
-  readonly secrets: SecretWords
-  readonly machines: readonly Choice<string>[]
   readonly daemons: ReadonlyMap<string, DaemonFacts>
-  readonly roles: readonly Choice<RoleId>[]
-  readonly mapRoles: readonly Choice<RoleId>[]
-  readonly now: number
   readonly onHealth: (() => void) | null
   readonly onKit: (() => void) | null
-  readonly viewer: ViewerClock
   readonly updates: UpdatesPort | null
   readonly overlay: OverlaySwitch | null
   readonly reviewers: ReactNode
 }) {
+  const { home, gardens, secrets, machines, now, viewer } = at.facts
   const [opened] = useState(() => gardenOf(first, home))
   const reported = useRef<FirstSection>(first)
   const scroll = useScroll()
@@ -306,23 +284,9 @@ function EverySetting({
   const linked = machines.filter((machine) => machine.value !== here)
   const sections = ORDER.filter((kind) => kind !== "updates" || updates !== null)
   const garden = gardens.find((one) => one.id === opened) ?? null
-  const readers = useReadersAsking(useMemo(() => askOf(answersOn(call)), [call]))
-  const calls = useMemo(() => placeCallsOn(call, here), [call, here])
-  const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
-  const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
-  const places = gardenPlaces(calls, { home, homeOn, gardens, secrets, machines, roles, mapRoles, now, viewer }, readers)
-  const settingsAt: SettingsAt = { readers, places, moved: call, here: null }
-  const homeAt = places.atOf(home)
-  const homeSettings = useGardenSettings(readers, homeAt, call)
-  const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
-    readers.note(home, setting.id, null)
-    const why = noticeOf(await call("settings.secret", { id: setting.id, value }))
-    if (why !== null) readers.note(home, setting.id, { words: why, tone: "error" })
-    await readers.read(homeAt)
-    return why === null
-  }
+  const homeSecrets = only(useGardenSettings(at.readers, at.places.atOf(home), at.moved, secretKept(call)), isSecret)
   const drawnOf = (kind: NamedSection): ReactNode => {
     if (kind === "signins")
       return everyMachine.map((machine) => (
@@ -330,7 +294,7 @@ function EverySetting({
           <Accounts call={call} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={now} viewer={viewer} />
         </Group>
       ))
-    if (kind === "secrets") return <Secrets settings={{ ...only(homeSettings, isSecret), giveSecret }} place={places.placeOf(home)} />
+    if (kind === "secrets") return <Secrets settings={homeSecrets} place={at.places.placeOf(home)} />
     if (kind === "machines") return <MachinesSection call={call} here={here} machines={machines} daemons={daemons} secrets={secrets} now={now} viewer={viewer} onHealth={onHealth} />
     if (kind === "phone" && everyMachine.length === 0)
       return (
@@ -369,10 +333,10 @@ function EverySetting({
               <LastHeard words={heard} className="" />
             </p>
           )}
-          <GardenSettingsAt at={settingsAt} garden={home} shows="all" />
+          <GardenSettingsAt at={at} garden={home} shows="all" />
           <Group name="Safety's reviewers">{reviewers}</Group>
         </div>
-        {garden === null ? null : <GardenSettingsAt key={garden.id} at={settingsAt} garden={garden.id} shows="set here" />}
+        {garden === null ? null : <GardenSettingsAt key={garden.id} at={at} garden={garden.id} shows="set here" />}
       </>
     )
   }

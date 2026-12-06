@@ -1,30 +1,22 @@
 import { Settings } from "../../../../../../packages/kit/src/parts/settings/settings"
-import type { RoleId } from "../../../../../../packages/protocol/src/index"
-import { homeOf, type Choice, type Tendy } from "../../../../../../packages/view/src/index"
-import { homeSettingsWords, machineWords, secretWords } from "../../../../../../packages/view/src/machines"
+import { homeSettingsWords } from "../../../../../../packages/view/src/machines"
 import { daemonFactsOf } from "../../../settings/daemon-row"
-import { gardensOf } from "../../../settings/gardens"
-import { mapRolesOf } from "../../../settings/fallbacks"
 import { Reviewers } from "../../../settings/reviewers"
 import { SettingsPage } from "./settings-page"
-import { Reading, type Live } from "../../live"
+import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { useSettingsPort, type SettingsPort } from "../../settings-port"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { openBubble } from "../tendy/tendy"
+import { FromLive, type SettingsAt } from "../settingrow/settingrow"
 
 export const SETTINGS_ELSEWHERE = "Tend's settings open from Settings in the frame."
 
-const NO_HOME = { words: "Settings appear once Home is here." }
-
-const homeIn = (live: Live): Tendy | null => homeOf(live.data)
-
-function Open({ title, port, home, live }: { readonly title: string; readonly port: Extract<SettingsPort, { readonly kind: "open" }>; readonly home: Tendy; readonly live: Live }) {
+function Open({ title, port, at }: { readonly title: string; readonly port: Extract<SettingsPort, { readonly kind: "open" }>; readonly at: SettingsAt }) {
   const presses = usePresses()
-  const { viewer, stashes } = useWindowPorts()
-  const { data, now } = live
-  const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
+  const { stashes } = useWindowPorts()
+  const { data, now } = useLive()
   return (
     <SettingsPage
       title={title}
@@ -32,17 +24,10 @@ function Open({ title, port, home, live }: { readonly title: string; readonly po
       onShown={port.onShown}
       call={port.call}
       here={data.machines.find((one) => one.kind === "here")?.machine ?? null}
-      home={home.id}
-      gardens={gardensOf(data)}
+      at={at}
       appearance={port.appearance}
       heard={homeSettingsWords(data, now)}
-      secrets={secretWords(data)}
-      machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
       daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
-      roles={roles}
-      mapRoles={mapRolesOf(data.roles)}
-      now={now}
-      viewer={viewer}
       onHealth={() => void presses.send({ kind: "open", subject: { kind: "health" } })}
       onKit={() => void presses.send({ kind: "open", subject: { kind: "kit" } })}
       updates={port.updates}
@@ -63,11 +48,7 @@ function Given({ title }: { readonly title: string }) {
         {SETTINGS_ELSEWHERE}
       </p>
     )
-  return (
-    <Reading find={homeIn} missing={NO_HOME}>
-      {(home, live) => <Open title={title} port={port} home={home} live={live} />}
-    </Reading>
-  )
+  return <FromLive>{(at) => <Open title={title} port={port} at={at} />}</FromLive>
 }
 
 export const DrawnSettings = drawn(Settings, ({ props }) => <Given title={props.title} />)

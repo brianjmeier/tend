@@ -9,7 +9,7 @@ import { groupsOf, isHere } from "../../../settings/edits"
 import { MODELS_LADDERS } from "../../../settings/fallbacks"
 import { Group, SettingsCard } from "../../../settings/group"
 import { PROGRAMS } from "../../../settings/programs"
-import { useGardenSettings } from "../../../settings/readers"
+import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import { only, type DeclaredState } from "../../../settings/use-declared"
 import { drawn } from "../drawing"
 import { FromLive, gardenNamed, Refused, useRouted, type SettingsAt } from "../settingrow/settingrow"
@@ -57,7 +57,7 @@ const unheardWords = (listed: readonly ListedSetting[], place: Place): string | 
 function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: TendyId; readonly shows: Shows }) {
   const named = at.places.atOf(garden)
   const place = at.places.placeOf(garden)
-  const settings = only(useGardenSettings(at.readers, named, at.moved), (listed) => !isSecret(listed))
+  const settings = only(useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS), (listed) => !isSecret(listed))
   const [held, setHeld] = useState<Held>(shows === "all" ? { kind: "all" } : { kind: "own", ids: new Set() })
   const listed = settings.listing.kind === "read" ? settings.listing.listed : []
   const fresh = held.kind === "own" ? listed.filter((one) => isHere(one.from, place.here) && !held.ids.has(one.setting.id)) : []
@@ -91,7 +91,7 @@ function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly gar
 
 export function GardenSettingsAt({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: string; readonly shows: Shows }) {
   const named = gardenNamed(at.places, garden)
-  return named.kind === "refused" ? <Refused why={named.why} /> : <GardenIn key={named.garden} at={at} garden={named.garden} shows={shows} />
+  return named.kind === "refused" ? <Refused why={named.why} /> : <GardenIn key={`${named.garden} ${shows}`} at={at} garden={named.garden} shows={shows} />
 }
 
 export const DrawnGardenSettings = drawn(GardenSettings, ({ props }) => <FromLive>{(at) => <GardenSettingsAt at={at} garden={props.garden} shows={props.shows} />}</FromLive>)

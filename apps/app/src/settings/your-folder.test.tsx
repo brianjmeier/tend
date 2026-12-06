@@ -12,7 +12,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPage } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 import { YOUR_FOLDER_EVERY_MS } from "./your-folder"
 
 afterEach(cleanup)
@@ -73,7 +73,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
   const clock = manualClock(0)
   const page = (now: number) => (
     <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={clock}>
-      <SettingsPage title="Settings"
+      <SettingsPageOn title="Settings"
         first="machines"
         onShown={() => {}}
         call={client.call}

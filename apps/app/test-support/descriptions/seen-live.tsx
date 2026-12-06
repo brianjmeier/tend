@@ -54,8 +54,9 @@ export const recordedPresses = (call: Call): { readonly presses: Presses; readon
 const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId, call: Call) => {
   const recorded = recordedPresses(call)
   const seen: Seen = { acts: recorded.seen, said: [] }
-  const view = render(<Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer }} />)
-  return { view, seen }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer }
+  const view = render(<Surface text={text} ports={ports} />)
+  return { view, seen, redraw: (next: string) => view.rerender(<Surface text={next} ports={ports} />) }
 }
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here, UNSCRIPTED)

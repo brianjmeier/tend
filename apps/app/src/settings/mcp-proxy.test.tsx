@@ -15,7 +15,7 @@ import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { LANDED_LABEL } from "./mcp-proxy"
-import { SettingsPage } from "../descriptions/parts/settings/settings-page"
+import { SettingsPageOn } from "../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -92,7 +92,7 @@ const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp",
 
 const settingsOf = (client: ReturnType<typeof daemon>["client"]) => (
   <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-    <SettingsPage title="Settings" first="machines" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
+    <SettingsPageOn title="Settings" first="machines" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
   </TimersContext.Provider></ScrollContext.Provider>
 )
 

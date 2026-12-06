@@ -6,7 +6,6 @@ import type { OverlaySwitch } from "../overlay/switch"
 import type { Appearances } from "../settings/appearance"
 import { settingsReaders, type SettingsReaders } from "../settings/readers"
 import type { UpdatesPort } from "../updates/updates"
-import type { Ask } from "./acts"
 import { usePresses } from "./presses"
 
 export type NamedSection = "signins" | "secrets" | "gardens" | "machines" | "phone" | "look" | "updates"
@@ -31,22 +30,14 @@ const SettingsGiven = createContext<SettingsPort | null>(null)
 
 const ReadersGiven = createContext<SettingsReaders | null>(null)
 
-export const useReadersAsking = (ask: Ask): SettingsReaders => {
+export function SettingsHere({ settings, children }: { readonly settings: SettingsPort; readonly children: ReactNode }) {
+  const { ask } = usePresses()
   const asking = useRef(ask)
   asking.current = ask
   const [readers] = useState(() => settingsReaders(() => asking.current))
-  return readers
-}
-
-function ReadersHere({ readers, children }: { readonly readers: SettingsReaders; readonly children: ReactNode }) {
-  return <ReadersGiven.Provider value={readers}>{children}</ReadersGiven.Provider>
-}
-
-export function SettingsHere({ settings, children }: { readonly settings: SettingsPort; readonly children: ReactNode }) {
-  const readers = useReadersAsking(usePresses().ask)
   return (
     <SettingsGiven.Provider value={settings}>
-      <ReadersHere readers={readers}>{children}</ReadersHere>
+      <ReadersGiven.Provider value={readers}>{children}</ReadersGiven.Provider>
     </SettingsGiven.Provider>
   )
 }
