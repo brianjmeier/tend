@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -239,7 +239,6 @@ const FYI_WAITS: SayWaits = { kind: "fyi" }
 
 const PERSON: Hand = { kind: "person" }
 
-const sameHand = (a: Hand, b: Hand): boolean => a.kind === b.kind && (a.kind !== "tendy" || (b.kind === "tendy" && a.tendy === b.tendy))
 
 const mayTakeBack = (delivery: Delivery, by: Hand): boolean => by.kind === "person" || sameHand(delivery.by, by)
 

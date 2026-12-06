@@ -1,4 +1,4 @@
-import { closest, handKey, sameHand, type Answer, type CheckId, type Hand, type Json, type PressKept, type Refusal, type TendyId } from "../../../protocol/src/index"
+import { closest, handKey, type Answer, type CheckId, type Hand, type Json, type PressKept, type Refusal, type TendyId } from "../../../protocol/src/index"
 import { within } from "../../../world/src/index"
 import { refusal, refused } from "../answers"
 import type { CallName } from "../ids"
@@ -28,8 +28,6 @@ import {
   type Words,
 } from "../ports"
 import { wordsOf, type Tend } from "../tend"
-
-export { handKey, sameHand }
 
 export type FakeRoster = {
   put(entry: RosterEntry): void
