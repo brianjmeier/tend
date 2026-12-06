@@ -84,9 +84,9 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
   const mine = onCard ? threads.filter((thread) => thread.tendy === tendy && sameCard(thread.about, of)) : []
   const drafts = onCard ? drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameCard(draft.about, of)) : []
   const open = mine.filter((thread) => thread.resolved === null)
-  const whereFor = new Map<string, Where>([...open, ...drafts].map((one) => [one.id, whereOf(one.about.on)]))
+  const whereFor = new Map<Thread | Draft, Where>([...open, ...drafts].map((one) => [one, whereOf(one.about.on)]))
   const placed = [...whereFor.values()]
-  const spotFor = (id: string): string => spotOf(whereFor.get(id)!)
+  const spotFor = (one: Thread | Draft): string => spotOf(whereFor.get(one)!)
   const spots = [...new Set(placed.map(spotOf))]
   useLayoutEffect(() => {
     const at = cardElement()
@@ -111,7 +111,7 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
   const shownOf = (threadsHere: readonly Thread[], draftsHere: readonly Draft[]) => (
     <>
       {threadsHere.map((thread) => (
-        <ThreadShown key={thread.id} thread={thread} named={null} headed={true} changed={changedOf(whereFor.get(thread.id)!)} />
+        <ThreadShown key={thread.id} thread={thread} named={null} headed={true} changed={changedOf(whereFor.get(thread)!)} />
       ))}
       {draftsHere.map((draft) => (
         <DraftShown key={draft.id} draft={draft} onEdit={() => edit(draft)} />
@@ -122,8 +122,8 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
     return (
       <div ref={holder} data-card-comments="">
         {spots.map((spot) => {
-          const threadsHere = open.filter((thread) => spotFor(thread.id) === spot)
-          const draftsHere = drafts.filter((draft) => spotFor(draft.id) === spot)
+          const threadsHere = open.filter((thread) => spotFor(thread) === spot)
+          const draftsHere = drafts.filter((draft) => spotFor(draft) === spot)
           const top = tops.get(spot)
           const first = [...threadsHere.map((one) => one.about), ...draftsHere.map((one) => one.about)][0] ?? about
           return (

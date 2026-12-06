@@ -10,7 +10,7 @@ import { FIXTURE_NOW, fixture, fixtureBodies, type FixtureBody } from "../../../
 import type { Data } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { useDrafting } from "../../../comments/book"
-import { NOWHERE } from "../../../shell/tabs"
+import { NOWHERE, type Place } from "../../../shell/tabs"
 import { namingIn } from "../../../comments/naming"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
@@ -39,9 +39,9 @@ const scriptOf = (bodies: readonly FixtureBody[]): Script => ({ "comments.send":
 
 const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
 
-const drawnIn = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>) => drawnWithBodies(here, data, boxes, fixtureBodies(), TALK)
+const drawnIn = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>) => drawnWithBodies(here, data, boxes, fixtureBodies(), TALK, NOWHERE)
 
-const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>, bodies: readonly FixtureBody[], text: string) => {
+const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>, bodies: readonly FixtureBody[], text: string, kept: Place) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: scriptOf(bodies) })
   const scroll = fakeScroll()
   scroll.wide = 1000
@@ -56,7 +56,7 @@ const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<strin
   function Drawn() {
     const [shown, setShown] = useState(data)
     given.set = setShown
-    const drafting = useDrafting(client.call, ids, shown, NOWHERE)
+    const drafting = useDrafting(client.call, ids, shown, kept)
     const window = windowOf({
       ...windowFactsOn(client.call, data.pages),
       scroll,
@@ -185,6 +185,14 @@ test("a comment on words selected in a card is on the element that holds them an
   const dot = card.querySelector<HTMLElement>("[data-comment-dot]")!
   expect([washed, washedAfter]).toEqual([true, false])
   expect([heading, on.kind, on.quote, card.querySelector(on.selector) === words, dot.getAttribute("data-comment-dot"), dot.closest("[data-comment-on]")?.getAttribute("data-comment-on")]).toEqual([true, "element", "6 slices", true, on.selector, on.selector])
+})
+
+test("a letter kept on this device with comments on two elements of one card stands a dot beside each", () => {
+  const at = (quote: string) => ({ about: { kind: "region", region: RegionId.spelled("plan"), on: { kind: "element", selector: "kept", quote } }, body: `On ${quote}.` })
+  const kept: Place = { read: () => JSON.stringify([{ id: "d-1", letter: { kind: "comments", to: MOSS_GARDEN, comments: [at("6 slices"), at("Plan")] } }]), write: () => {} }
+  const { view } = drawnWithBodies(MOSS_GARDEN, fixture(), {}, fixtureBodies(), TALK, kept)
+  const card = cardNamed(view, "plan")
+  expect([...card.querySelectorAll("[data-comment-on]")].map((one) => card.querySelector(one.getAttribute("data-comment-on")!)?.textContent)).toEqual(["2 of 6 slices shipped.", "Plan"])
 })
 
 test("a plain press on a card's words selects the card, and its bar comments on the card as a whole", () => {
@@ -330,7 +338,7 @@ test("a selected card is as wide as the card it draws: it fits what it holds and
 
 test("a link in a markdown card opens nothing while the card is not selected, and opens the app's way once it is", async () => {
   const bodies = fixtureBodies().map((one) => (one.tendy === WILLOW ? { ...one, body: { kind: "markdown" as const, markdown: "Read [the invoice rules](https://example.invalid/invoices) first." } } : one))
-  const { view, opened } = drawnWithBodies(WILLOW, fixture(), {}, bodies, TALK)
+  const { view, opened } = drawnWithBodies(WILLOW, fixture(), {}, bodies, TALK, NOWHERE)
   fireEvent.click(await view.findByRole("link", { name: "the invoice rules" }))
   const first = [...opened]
   fireEvent.click(view.getByRole("link", { name: "the invoice rules" }))
@@ -338,7 +346,7 @@ test("a link in a markdown card opens nothing while the card is not selected, an
 })
 
 test("off the canvas, comments on two of Moss's cards make one Send line for the one batch, not one per card", () => {
-  const { view } = drawnWithBodies(MOSS_GARDEN, fixture(), {}, fixtureBodies(), 'root = Stack("stack", [Tendies("Working here"), Regions()])')
+  const { view } = drawnWithBodies(MOSS_GARDEN, fixture(), {}, fixtureBodies(), 'root = Stack("stack", [Tendies("Working here"), Regions()])', NOWHERE)
   const commented = (name: string, words: string) => {
     const card = cardNamed(view, name)
     fireEvent.click(card)
@@ -474,3 +482,4 @@ test("with the comment on a proposed card as a whole open, its bar still holds C
   fireEvent.keyDown(card, { key: "m" })
   expect([within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Page (M)"]])
 })
+
