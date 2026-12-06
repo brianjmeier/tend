@@ -35,7 +35,9 @@ const ON: PressedOn = { board: { kind: "tendy", tendy: TendyId.spelled("t-otter"
 
 const SHIP: Press = { label: "Ship it", tool: "pr.merge", input: { pr: 42 }, open: [], glyph: null }
 
-const scripted = (presses: readonly Press[], tells: boolean): FramedBody => ({ kind: "scripted", html: "<h1>Pick</h1><script>document.title = 'picked'</script>", presses, tells })
+const scriptedHtml = (presses: readonly Press[], tells: boolean, html: string): FramedBody => ({ kind: "scripted", html, presses, tells })
+
+const scripted = (presses: readonly Press[], tells: boolean): FramedBody => scriptedHtml(presses, tells, "<h1>Pick</h1><script>document.title = 'picked'</script>")
 
 const windowGives = (nonce: string | null): void => {
   document.querySelectorAll(`meta[name="${NONCE_NAME}"]`).forEach((meta) => meta.remove())
@@ -620,6 +622,23 @@ describe("a page's frame", () => {
     boxes(inside, [boxAt(0, 500), { left: 0, top: 40, width: 0, height: 0 }, { left: 0, top: 0, width: 50_000, height: 50_000 }, boxAt(80, 500)])
     measure.reads({ width: 800, height: 200 })
     expect([named, within(container).getByRole("button", { name: "Alder" }).style.width]).toEqual([["Alder"], "500px"])
+  })
+
+  test("draws an svg that gives a viewBox and no width, or a width in percent, at its viewBox's width, never shrunk to its card's room; an svg's own width and an svg inside another stay as written", () => {
+    const html = "<svg viewBox='0 0 620 400'></svg><svg viewBox='0,0,300,100' width='100%'></svg><svg viewBox='0 0 900 300' width='240'></svg><svg viewBox='0 0 50 50'><svg viewBox='0 0 10 10'></svg></svg><svg viewBox='none'></svg>"
+    const widthsIn = (root: ParentNode) => [...root.querySelectorAll("svg")].map((svg) => svg.getAttribute("width"))
+    const words = measuredFrame(measuring(), { kind: "html", html })
+    words.frame().contentDocument!.body.innerHTML = html
+    fireEvent.load(words.frame())
+    const drawn = widthsIn(words.frame().contentDocument!)
+    cleanup()
+    windowGives(NONCE)
+    const ran = measuredFrame(measuring(), scriptedHtml([], false, html))
+    const scriptedWidths = widthsIn(new window.DOMParser().parseFromString(ran.frame().getAttribute("srcdoc")!, "text/html"))
+    expect([drawn, scriptedWidths]).toEqual([
+      ["620", "300", "240", "50", null, null],
+      ["620", "300", "240", "50", null, null],
+    ])
   })
 
   test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says what was not copied with the clipboard's own reason whole; an unselected card offers no copy", async () => {

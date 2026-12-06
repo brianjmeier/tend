@@ -64,11 +64,22 @@ const OBJECT = `(() => {
 
 const FIT = "html{width:fit-content}"
 
+const viewWidthOf = (box: string): number => Number(box.trim().split(/[\s,]+/)[2])
+
+export const atOwnWidth = (root: ParentNode): void =>
+  root.querySelectorAll("svg[viewBox]").forEach((svg) => {
+    const width = svg.getAttribute("width")
+    const own = viewWidthOf(svg.getAttribute("viewBox") ?? "")
+    if (svg.parentElement?.closest("svg") !== null || (width !== null && !width.trim().endsWith("%")) || !(own > 0)) return
+    svg.setAttribute("width", String(own))
+  })
+
 const policyOf = (framing: PageFraming): string => `<meta http-equiv="Content-Security-Policy" content="${framing.policy}">`
 
 const scriptedDoc = (html: string, nonce: string, parser: DOMParser, face: Face, look: string): string => {
   const doc = parser.parseFromString(html, "text/html")
   doc.querySelectorAll("script").forEach((script) => script.setAttribute("nonce", nonce))
+  atOwnWidth(doc)
   const policy = doc.createElement("meta")
   policy.setAttribute("http-equiv", "Content-Security-Policy")
   policy.setAttribute("content", PAGE_CONTRACT.scripted.policy)

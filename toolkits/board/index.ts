@@ -174,7 +174,9 @@ export const databasesOn = (row: number): Region => ({ id: "databases", title: "
 
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
 
-const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing shrinks on a phone until it cannot be read; a page is for what none of them can show.'
+const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing is wider than a phone, which sees it only zoomed out; a page is for what none of them can show.'
+
+const PAGE_WIDE = "as wide as it needs: its words wrap at 720 pixels or less, and an svg keeps its own width, or its viewBox's when it gives none, widening the card rather than shrinking"
 
 const SHOWN_TALL = "shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest"
 
@@ -185,7 +187,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, as html or as markdown, in a region of your board, ${PAGE_WIDE}, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -194,7 +196,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_WIDE}, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {

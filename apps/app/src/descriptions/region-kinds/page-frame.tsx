@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 
 import type { PageBody, Press } from "../../../../../packages/protocol/src/index"
 import { presser, type PressedOn, type PressShown } from "../../../../../packages/view/src/index"
-import { asksOf, scriptedFraming, sizeOf, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
+import { asksOf, atOwnWidth, scriptedFraming, sizeOf, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
 import { pageLook } from "./page-look"
 import type { Size } from "../../kit/measure"
 import { useScroll } from "../../transcript/scroll"
@@ -360,6 +360,7 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
   }, [offer, root])
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument
+    if (document !== null) atOwnWidth(document)
     setLoaded(document === null ? null : { html, frame, root: document.documentElement })
   }
   return (
