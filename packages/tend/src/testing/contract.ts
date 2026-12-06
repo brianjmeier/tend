@@ -2174,6 +2174,40 @@ export const gardens = (make: MakeBench): void => {
       ])
     })
   })
+
+  describe("a Tendy moves a Tendy one level down in its garden", () => {
+    const planted = async (b: Bench) => {
+      const lead = await b.wear("planner")
+      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
+      const [fern, moss] = [startedOf(await lead.start(under(tendyOf(lead), "Fern"))), startedOf(await lead.start(under(tendyOf(lead), "Moss")))]
+      const sorrel = startedOf(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
+      const fence = startedOf(await (await b.tendOf(b.home)).start(under(b.home, "Mend the fence")))
+      const parentOf = (tendy: TendyId): TendyId | null => getTendy(lead.roster(), tendy)?.parent ?? null
+      return { lead, fern, moss, sorrel, fence, parentOf }
+    }
+
+    test("garden.move gives Fern, one level down, Moss for its garden; Sorrel, two levels down, is the Tendy above it's to move", async () => {
+      const b = await make([], [plain("planner", ["garden.move"])])
+      const { lead, fern, moss, sorrel, parentOf } = await planted(b)
+      const deeper = await lead.call("garden.move", { tendy: sorrel, parent: moss })
+      const moved = await lead.call("garden.move", { tendy: fern, parent: moss })
+      expect([deeper, moved, parentOf(fern), parentOf(sorrel)]).toEqual([refused("denied", "Sorrel may be moved by the person or by Fern, the Tendy whose garden it grows in"), done("parent", moss), moss, fern])
+    })
+
+    test("Fern is not moved under Sorrel, which grows in Fern, nor under itself, nor into a garden beside the lead, and nothing moves", async () => {
+      const b = await make([], [plain("planner", ["garden.move"])])
+      const { lead, fern, sorrel, fence, parentOf } = await planted(b)
+      const inside = await lead.call("garden.move", { tendy: fern, parent: sorrel })
+      const itself = await lead.call("garden.move", { tendy: fern, parent: fern })
+      const beside = await lead.call("garden.move", { tendy: fern, parent: fence })
+      expect([inside, itself, beside, parentOf(fern)]).toEqual([
+        refused("invalid", "Sorrel grows inside Fern's garden: give Fern yourself or another Tendy in your garden"),
+        refused("invalid", "Fern cannot grow in itself: give Fern yourself or another Tendy in your garden"),
+        refused("denied", `Mend the fence grows outside your garden: the person moves Fern there with "Grows in"`),
+        tendyOf(lead),
+      ])
+    })
+  })
 }
 
 export const handing = (make: MakeBench): void => {
@@ -3389,72 +3423,6 @@ type ReadingBench = { readonly home: TendyId; wear(role: string): Tend | Promise
 export type MakeReadingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => ReadingBench | Promise<ReadingBench>
 
 export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
-  describe("a Tendy moves a Tendy one level down in its garden", () => {
-    test("garden.move gives Fern, one level down, Moss for its garden; Sorrel, two levels down, is not one it picks, in the words garden.rename gives", async () => {
-      const b = await make([garden], [plain("lead", []), plain("planner", [])])
-      const lead = await b.wear("lead")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
-      const fern = startedBy(await lead.start(under(actsFor(lead.caller), "Fern")))
-      const moss = startedBy(await lead.start(under(actsFor(lead.caller), "Moss")))
-      if (fern === null || moss === null) throw new Error("the lead started no planner")
-      const sorrel = startedBy(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
-      const outOfReach = await lead.call("garden.move", { of: "Sorrel", to: "Moss" })
-      const renaming = await lead.call("garden.rename", { of: "Sorrel", name: "Sorrel" })
-      const moved = await lead.call("garden.move", { of: "Fern", to: "Moss" })
-      expect([sorrel === null, outOfReach, moved, getTendy(lead.roster(), fern)?.parent]).toEqual([false, renaming, done("parent", moss), moss])
-    })
-
-    test("Moss is not moved under Fern, which grows in Moss, nor Fern under itself, each refused in the same words, and nothing moves", async () => {
-      const b = await make([garden], [plain("lead", []), plain("planner", [])])
-      const lead = await b.wear("lead")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
-      const moss = startedBy(await lead.start(under(actsFor(lead.caller), "Moss")))
-      if (moss === null) throw new Error("the lead started no planner")
-      const mossTend = await b.tendOf(moss)
-      const fern = startedBy(await mossTend.start(under(moss, "Fern")))
-      if (fern === null) throw new Error("Moss started no planner")
-      const inside = await lead.call("garden.move", { of: "Moss", to: "Fern" })
-      const itself = await mossTend.call("garden.move", { of: "Fern", to: "Fern" })
-      expect([inside, itself, getTendy(lead.roster(), moss)?.parent, getTendy(lead.roster(), fern)?.parent]).toEqual([
-        refused("invalid", "Fern grows inside Moss's garden: give Moss yourself or another Tendy in your garden"),
-        refused("invalid", "Fern cannot grow in itself: give Fern yourself or another Tendy in your garden"),
-        actsFor(lead.caller),
-        moss,
-      ])
-    })
-
-    test("a Tendy two levels up calling tend.move itself is refused by the roster, which names the Tendy whose garden it grows in", async () => {
-      const b = await make([garden], [plain("lead", []), plain("planner", [])])
-      const lead = await b.wear("lead")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
-      const fern = startedBy(await lead.start(under(actsFor(lead.caller), "Fern")))
-      const moss = startedBy(await lead.start(under(actsFor(lead.caller), "Moss")))
-      if (fern === null || moss === null) throw new Error("the lead started no planner")
-      const sorrel = startedBy(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
-      if (sorrel === null) throw new Error("Fern started no planner")
-      expect([await lead.move(sorrel, moss), getTendy(lead.roster(), sorrel)?.parent]).toEqual([refused("denied", "Sorrel may be moved by the person or by Fern, the Tendy whose garden it grows in"), fern])
-    })
-
-    test(`a lead moves a Tendy one level down only into its own garden: into another one level down it is done, into a garden beside the lead it is refused in words that leave that move to the person's "Grows in"`, async () => {
-      const b = await make([garden], [plain("lead", []), plain("planner", [])])
-      const lead = await b.wear("lead")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
-      const seeds = startedBy(await lead.start(under(actsFor(lead.caller), "Sort the seed packets")))
-      const beds = startedBy(await lead.start(under(actsFor(lead.caller), "Water the beds")))
-      const fence = startedBy(await (await b.tendOf(b.home)).start(under(b.home, "Mend the fence")))
-      if (seeds === null || beds === null || fence === null) throw new Error("a planner was not started")
-      const beside = await lead.call("garden.move", { of: "Sort the seed packets", to: "Mend the fence" })
-      const stayed = getTendy(lead.roster(), seeds)?.parent
-      const inside = await lead.call("garden.move", { of: "Sort the seed packets", to: "Water the beds" })
-      expect([beside, stayed, inside, getTendy(lead.roster(), seeds)?.parent]).toEqual([
-        refused("denied", `Mend the fence grows outside your garden: the person moves Sort the seed packets there with "Grows in"`),
-        actsFor(lead.caller),
-        done("parent", beds),
-        beds,
-      ])
-    })
-  })
-
   describe("a supervisor reads what every role reads, for the Tendy it covers", () => {
     test("garden.peers and garden.archived answer a supervisor what they answer the Tendy it covers, and not the whole roster or the garden that Tendy stands in", async () => {
       const read: Json[] = []

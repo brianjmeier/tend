@@ -1124,7 +1124,7 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.startOver"))
   })
 
-  test("a Grows in choice sends tendies.adopt with the garden chosen, and a refusal shows in the strip", async () => {
+  test("a Grows in choice sends tendies.move with the garden chosen, and a refusal shows in the strip", async () => {
     const { client } = mounted({})
     await waitFor(() => gardenLine(MOSS))
     await act(async () => {
@@ -1139,8 +1139,8 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(body().getByRole("menuitemradio", { name: "Fern" }))
       await frame()
     })
-    expect(callsTo(client, "tendies.adopt")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern") }])
-    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.adopt"))
+    expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern") }])
+    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.move"))
   })
 
   test("Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {

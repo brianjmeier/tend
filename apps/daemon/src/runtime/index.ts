@@ -89,7 +89,6 @@ export type RuntimeOptions = {
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
-  readonly move: (by: Hand, tendy: TendyId, parent: TendyId) => Promise<Answer>
   readonly repositories: (garden: TendyId) => Promise<Answer>
   readonly chooseRepository: (garden: TendyId, repository: string) => Promise<Answer>
   readonly proposeDeletion: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
@@ -219,7 +218,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, move, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -509,7 +508,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.toolkit} ended it: ${why}` : why),
     rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
-    move: (tend, tendy, parent) => move(tend.caller.who, tendy, parent),
     repositories: async (_tend, by) => options.repositories(by),
     chooseRepository: async (_tend, by, garden, repository) => {
       const why = chooserRefusal(lookup.now(), by, garden)

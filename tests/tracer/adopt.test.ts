@@ -75,7 +75,7 @@ const ran = async (root: string): Promise<Seen> => {
     const lead = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "lead the shelf", machine: "local", route: null, once: null })).body as Answer)
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: lead, brief: "build the shelf", machine: "local", route: null, once: null })).body as Answer)
     const before = await parentOf(first, builder)
-    const moved = await first.rpc("tendies.adopt", { tendy: builder, parent: home })
+    const moved = await first.rpc("tendies.move", { tendy: builder, parent: home })
     const after = await parentOf(first, builder)
     await first.stop()
     second = await daemonOn(under, program)

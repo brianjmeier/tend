@@ -205,7 +205,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       ["garden.peers", {}],
       ["garden.end", { of: "anyone", why: "tidy" }],
       ["garden.rename", { of: "anyone", name: "shelf" }],
-      ["garden.move", { of: "anyone", to: "Home" }],
+      ["garden.move", { tendy: "t-anyone", parent: "t-home" }],
       ["garden.order", { tendy: "t-anyone", after: "first" }],
       ["garden.changeRole", { of: "anyone", role: "builder" }],
       ["garden.archived", {}],

@@ -437,7 +437,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "rename") return setRenaming({ tendy: act.tendy, spot: act.spot, refusal: null })
     if (act.kind === "name") return nameTendy(act.tendy, act.name)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
-    if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
+    if (act.kind === "adopt") return client.call("tendies.move", { tendy: act.tendy, parent: act.parent }).then(told("tendies.move", act.tendy))
     if (act.kind === "restart") return startOver(act.tendy)
     if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
     if (act.kind === "answer")

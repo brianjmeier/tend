@@ -4330,7 +4330,7 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     const other = await startOn(pair.home, root, "devbox", "yolo")
     const far = await startOn(pair.home, garden, "devbox", "reviewing")
     await listedOn(pair.home, far)
-    const adopted = await onFar(pair, "tendies.adopt", { tendy: far, parent: other })
+    const adopted = await onFar(pair, "tendies.move", { tendy: far, parent: other })
     const poison = await callAs(pair, tendyToken(pair.far(), 1), "shelf.put", { item: "poison" })
     const atHome = await until(() => lineOn(pair.home, far), (line) => line?.parent === other)
     const parents = [(await lineOn(pair.far(), far))?.parent, atHome?.parent]
@@ -4349,7 +4349,7 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     await listedOn(pair.home, far)
     const token = tendyToken(pair.far(), 1)
     const before = await callAs(pair, token, "shelf.put", { item: "poison" })
-    const adopted = kindOfBody((await rpc(pair.home, "tendies.adopt", pair.home.app, { tendy: far, parent: lead })).body)
+    const adopted = kindOfBody((await rpc(pair.home, "tendies.move", pair.home.app, { tendy: far, parent: lead })).body)
     const moved = await until(() => callAs(pair, token, "shelf.put", { item: "poison" }), (seen) => JSON.stringify(seen).includes("safety-review refused shelf.put"))
     const taken = kindOfBody((await rpc(pair.home, "tendies.takeRole", pair.home.app, { tendy: far, role: "fixer" })).body)
     const fixer = await relaunched(pair, far)
@@ -8664,16 +8664,16 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const colour = async (): Promise<Json> => (await rpc(first, "tools.call", token, { call: "post.colour", input: {} })).body
     const judged = async (): Promise<string> => ((await rpc(first, "gate.judge", token, { tool: "Bash", input: { command: "ls" }, call: "command", subject: "ls", cwd: first.under })).body as { kind: string }).kind
     const before = { colour: await colour(), judged: await judged() }
-    const moved = await rpc(first, "tendies.adopt", first.app, { tendy, parent: garden })
+    const moved = await rpc(first, "tendies.move", first.app, { tendy, parent: garden })
     const lines = (await linesOf(first)).map((one) => [one.id, one.parent])
     const after = { colour: await colour(), judged: await judged() }
     const helper = await helperIn(first, home)
     const refusals = [
-      await rpc(first, "tendies.adopt", first.app, { tendy, parent: child }),
-      await rpc(first, "tendies.adopt", first.app, { tendy, parent: helper }),
-      await rpc(first, "tendies.adopt", first.app, { tendy: home, parent: garden }),
+      await rpc(first, "tendies.move", first.app, { tendy, parent: child }),
+      await rpc(first, "tendies.move", first.app, { tendy, parent: helper }),
+      await rpc(first, "tendies.move", first.app, { tendy: home, parent: garden }),
     ].map((one) => whyOf(one.body))
-    const byTendy = await rpc(first, "tendies.adopt", token, { tendy, parent: home })
+    const byTendy = await rpc(first, "tendies.move", token, { tendy, parent: home })
     const [own, childName, helperName] = [await nameOn(first, tendy), await nameOn(first, child), await nameOn(first, helper)]
     await first.stop()
     const again = await openedAt(code, under)
@@ -10256,12 +10256,12 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     if (shelf === null) throw new Error("the Builder started no Tendy")
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: builder, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
     const parentNow = async (): Promise<TendyId | null | undefined> => (await linesOf(daemon)).find((one) => one.id === shelf)?.parent
-    const moving = tool(daemon, builderToken, "garden.move", { of: "Check the second shelf", to: "Home" })
+    const moving = tool(daemon, builderToken, "garden.move", { tendy: shelf, parent: home })
     const asked = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => CHECK.test(text)), (seen) => seen.length > 0)
     const verdict = await tool(daemon, lastToken(daemon), "safety-review.verdict", { check: CHECK.exec(asked[0] ?? "")?.[1] ?? "", verdict: "allow", reason: "Moving it is fine." })
     const byBuilder = await moving
     const stayed = await parentNow()
-    const byPerson = await rpcAnswer(daemon, "tendies.adopt", daemon.app, { tendy: shelf, parent: home })
+    const byPerson = await rpcAnswer(daemon, "tendies.move", daemon.app, { tendy: shelf, parent: home })
     const moved = await parentNow()
     await daemon.stop()
     expect([verdict, byBuilder, byPerson]).toEqual([done("kept", CHECK.exec(asked[0] ?? "")?.[1] ?? ""), refused("denied", `Check the second shelf stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`), done("parent", home)])

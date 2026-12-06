@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Moving, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -316,7 +316,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), viewsToolkit(() => viewing)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => movedBy(tend.caller.who, input)), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), viewsToolkit(() => viewing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -378,6 +378,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy)
     return entry === null ? tendy : standsIn(entry)
+  }
+  const movedBy = async (by: Hand, { tendy, parent }: Moving): Promise<Answer> => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (by.kind !== "person" && entry !== null && gating.safety(standing(tendy)) === "reviewing" && gating.safety(parent) === "yolo") return refused("denied", `${entry.name} stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`)
+    return roster.adopt({ tendy, parent }, by)
   }
   const machineWords = (one: MachineId): string => placeWordsOf(one)
   const programsHere: ProgramsHere = { machine, words: machineWords, called: (kind) => adapters[kind].called }
@@ -674,11 +679,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     stand: async (tendy, line) => roster.stand(tendy, line),
     compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
-    move: async (by, tendy, parent) => {
-      const entry = getTendy(roster.roster(), tendy)
-      if (by.kind !== "person" && entry !== null && gating.safety(standing(tendy)) === "reviewing" && gating.safety(parent) === "yolo") return refused("denied", `${entry.name} stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`)
-      return roster.adopt({ tendy, parent }, by)
-    },
     repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
     proposeDeletion: async (by, tendy, why) => proposedBy(by, await roster.proposeDeletion(tendy, by, why)),
@@ -945,7 +945,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.bringBack", "app", (input, as) => roster.bringBack(input.tendy, handOf(as))),
     procedure("tendies.goBack", "app", (input, as) => roster.goBack(input.tendy, input.row, handOf(as))),
     procedure("tendies.takeRole", "app", (input, as) => roster.takeRole(input, handOf(as), { kind: "caller" })),
-    procedure("tendies.adopt", "app", (input, as) => roster.adopt(input, handOf(as))),
+    procedure("tendies.move", "app", (input, as) => movedBy(handOf(as), input)),
     procedure("tendies.order", "app", (input) => roster.order(input)),
     reading("tendies.hosting", "app", async (input) => {
       const read = roster.hosting(input.tendy)

@@ -179,8 +179,10 @@ export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text })
 export type Renaming = { readonly tendy: TendyId; readonly name: string }
 export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
 
-export type Adopting = { readonly tendy: TendyId; readonly parent: TendyId }
-export const adopting = struct<Adopting>({ tendy: TendyId, parent: TendyId })
+export type Moving = { readonly tendy: TendyId; readonly parent: TendyId }
+export const moving = struct<Moving>({ tendy: TendyId, parent: TendyId })
+
+const MOVE_SAYS = "Moves a Tendy, with every Tendy in its garden, to grow in another garden. tendy is its id; parent is the id of the Tendy whose garden it joins, you or a Tendy in your garden. `garden.peers` gives the ids. Its worktree stays checked out where it is, and nothing is started or ended."
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
 const after: Schemed<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
@@ -439,7 +441,7 @@ export const PROCEDURES = {
   "tendies.above": procedure(aboveRead, above, itsTendy, unkept),
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
   "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
-  "tendies.adopt": procedure(adopting, answer, itsTendy, "kept"),
+  "tendies.move": withTool(moving, answer, itsTendy, "kept", { calls: ["garden.move"], says: MOVE_SAYS, onlyReads: false }),
   "tendies.order": withTool(ordering, answer, itsTendy, "kept", { calls: ["garden.order"], says: ORDER_SAYS, onlyReads: false }),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),

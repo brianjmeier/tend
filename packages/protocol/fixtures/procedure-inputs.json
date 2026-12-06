@@ -308,7 +308,7 @@
     "tendy": "t-builder-1",
     "name": "billing fix"
   },
-  "tendies.adopt": {
+  "tendies.move": {
     "tendy": "t-builder-1",
     "parent": "t-juniper"
   },

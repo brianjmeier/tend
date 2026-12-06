@@ -15,6 +15,7 @@ import {
   moveRefusal,
   orderedAfter,
   orderRefusal,
+  type Moving,
   type Ordering,
   type Placed,
   type Refusal,
@@ -389,7 +390,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const starts = derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", async (tend, input) => orderNow(tend, input))
-  const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(derivedIn(planted.toolkits, starts), machinesRead), orders))) as Map<ToolkitId, Toolkit>
+  const moves = derivedToolkit("tendies.move", "Garden", "anyRole", async (tend, input) => moveNow(tend, input))
+  const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(derivedIn(derivedIn(planted.toolkits, starts), machinesRead), orders), moves))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
   given.forEach((role) =>
@@ -784,7 +786,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("name", name)
   }
 
-  const moveNow = (tend: Tend, tendy: TendyId, parent: TendyId): Answer => {
+  const moveNow = (tend: Tend, { tendy, parent }: Moving): Answer => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
@@ -1105,7 +1107,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
-    move: async (tend, tendy, parent) => moveNow(tend, tendy, parent),
     repositories: async (tend, by) => {
       const held = heldOn(tend.machine)
       return typeof held === "string" ? refused("unreachable", held) : doneAll(repositoriesAnswer(held, worksIn(by)))

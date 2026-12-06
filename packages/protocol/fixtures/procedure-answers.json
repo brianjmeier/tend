@@ -598,7 +598,7 @@
       "name": "billing fix"
     }
   },
-  "tendies.adopt": {
+  "tendies.move": {
     "kind": "done",
     "done": {
       "parent": "t-juniper"

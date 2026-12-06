@@ -45,7 +45,7 @@ import {
   text,
   union,
   whole,
-  type Adopting,
+  type Moving,
   type Answer,
   type Pressed,
   type PressKept,
@@ -202,7 +202,7 @@ export type Tendies = {
   opensRole(tendy: TendyId): boolean
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
-  adopt(adopting: Adopting, by: Hand): Promise<Answer>
+  adopt(moving: Moving, by: Hand): Promise<Answer>
   order(ordering: Ordering): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -2018,7 +2018,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return refusing === null ? null : refusedWith(refusing.kind, refusing.why)
   }
 
-  const adopt = async (adopting: Adopting, by: Hand): Promise<Answer> => {
+  const adopt = async (adopting: Moving, by: Hand): Promise<Answer> => {
     const entry = live(adopting.tendy)
     if (!isLive(entry)) return entry
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")

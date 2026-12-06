@@ -736,7 +736,7 @@ describe("with the link down, what each entry of the table says", () => {
 describe("every verb on a Tendy runs on the machine that hosts it, over a link to the table that machine serves", () => {
   type Heard = { readonly on: string; readonly verb: string; readonly by: Hand }
 
-  const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.whole", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "tendies.hosting"]
+  const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.whole", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.move", "tendies.hosting"]
 
   const verbsHeard = (on: string, heard: Heard[]): readonly Handler[] =>
     VERBS.map((verb) =>
@@ -823,22 +823,22 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     const fixer = RoleId.spelled("fixer")
     const answers = [
       await b.run("tendies.takeRole", { tendy: FAR, role: fixer }),
-      await b.run("tendies.adopt", { tendy: FAR, parent: NEAR }),
+      await b.run("tendies.move", { tendy: FAR, parent: NEAR }),
       await b.run("tendies.takeRole", { tendy: NEAR, role: fixer }),
-      await b.run("tendies.adopt", { tendy: NEAR, parent: FAR }),
+      await b.run("tendies.move", { tendy: NEAR, parent: FAR }),
       await b.run("tendies.takeRole", { tendy: GONE, role: fixer }),
-      await b.run("tendies.adopt", { tendy: GONE, parent: NEAR }),
+      await b.run("tendies.move", { tendy: GONE, parent: NEAR }),
     ]
     const gone = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } } as const
     expect(answers).toEqual([
       { kind: "read", answer: done("tendies.takeRole", devbox) },
-      { kind: "read", answer: done("tendies.adopt", devbox) },
+      { kind: "read", answer: done("tendies.move", devbox) },
       { kind: "read", answer: done("tendies.takeRole", home) },
-      { kind: "read", answer: done("tendies.adopt", home) },
+      { kind: "read", answer: done("tendies.move", home) },
       gone,
       gone,
     ])
-    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.takeRole", "person"], [devbox, "tendies.adopt", "person"], [home, "tendies.takeRole", "person"], [home, "tendies.adopt", "person"]])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.takeRole", "person"], [devbox, "tendies.move", "person"], [home, "tendies.takeRole", "person"], [home, "tendies.move", "person"]])
     b.life.abort()
   })
 
