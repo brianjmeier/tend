@@ -1,4 +1,4 @@
-import { at, droppedSince, filledSince, flag, isRecord, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, droppedSince, filledSince, flag, kindFilledSince, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { ProgramName, SettingId } from "./ids"
 
 export type HomeState = "signedIn" | "signedOut" | "unknown"
@@ -66,7 +66,7 @@ export const signInStarted = struct<SignInStarted>({ key: text, page: union<Sign
 
 const statusFields = union<SignInStatus>({ waiting: {}, checking: { startOver: flag }, signedIn: {}, failed: { why: text, said: list(text) } })
 
-export const signInStatus: Decoder<SignInStatus> = { decode: (value, where, refuse) => statusFields.decode(isRecord(value) && value.kind === "failed" && !Object.hasOwn(value, "said") ? { ...value, said: [] } : value, where, refuse) }
+export const signInStatus: Decoder<SignInStatus> = kindFilledSince("failed", { said: [] }, statusFields)
 
 export const signInStanding = struct<SignInStanding>({ step: whole, status: signInStatus })
 

@@ -1,4 +1,4 @@
-import { at, filledSince, isRecord, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, filledSince, isRecord, json, kindFilledSince, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { pickedCredential, type PickedCredential } from "./picks"
 import { AskId, ProgramName, RegionId, SayId, TendyId } from "./ids"
@@ -68,9 +68,7 @@ const pickedFields = { ask: AskId, context: text, question: text, options: list(
 
 const howSaidKinds = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: pickedFields })
 
-export const howSaid: Decoder<HowSaid> = {
-  decode: (value, where, refuse) => howSaidKinds.decode(isRecord(value) && value.kind === "answered" && !Object.hasOwn(value, "words") ? { ...value, words: "" } : value, where, refuse),
-}
+export const howSaid: Decoder<HowSaid> = kindFilledSince("answered", { words: "" }, howSaidKinds)
 
 export type AnswerPick = { readonly line: string; readonly how: PickedHow }
 

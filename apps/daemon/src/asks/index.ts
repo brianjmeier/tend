@@ -11,6 +11,7 @@ import {
   closest,
   decodeWith,
   filledSince,
+  kindFilledSince,
   flag,
   hand as handCodec,
   isRecord,
@@ -153,9 +154,7 @@ type RaisedBy = "itself" | "code"
 
 type Part = { readonly n: number; readonly asker: string; readonly ask: Ask; readonly raisedBy: RaisedBy; readonly programId: string | null; readonly state: State }
 
-const keptReplySince: Decoder<KeptReply> = {
-  decode: (value, where, refuse) => keptReply.decode(isRecord(value) && value.kind === "picked" && !Object.hasOwn(value, "words") ? { ...value, words: "" } : value, where, refuse),
-}
+const keptReplySince = kindFilledSince("picked", { words: "" }, keptReply)
 
 const letterCodec = filledSince({ about: ABOUT_NOTHING }, struct<Letter>({ from: handCodec, key: text, body: text, about: mailAbout, handed: flag }))
 

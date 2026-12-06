@@ -177,6 +177,11 @@ export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder
   decode: (value, where, refuse) => decoder.decode(isRecord(value) ? { ...Object.fromEntries(Object.entries(since).filter(([key]) => !Object.hasOwn(value, key))), ...value } : value, where, refuse),
 })
 
+export const kindFilledSince = <T>(kind: string, since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => {
+  const filled = filledSince(since, decoder)
+  return { decode: (value, where, refuse) => (isRecord(value) && value.kind === kind ? filled : decoder).decode(value, where, refuse) }
+}
+
 export const droppedSince = <T>(dropped: readonly string[], decoder: Decoder<T>): Decoder<T> => ({
   decode: (value, where, refuse) => decoder.decode(isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !dropped.includes(key))) : value, where, refuse),
 })
