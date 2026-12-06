@@ -299,16 +299,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, clock: world.clock, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
-  const erasing = eraser({
-    describe: describing.write,
-    boards: layouts,
-    draws: drawing,
-    roster: roster.roster,
-    note: async (tendy, words) => {
-      notes.push({ tendy, words })
-      await talks.note(tendy, words)
-    },
-  })
+  const noted = async (tendy: TendyId, words: string): Promise<void> => {
+    notes.push({ tendy, words })
+    await talks.note(tendy, words)
+  }
+  const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: noted })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
   const litFor = (tendy: TendyId): Automations => {
@@ -331,10 +326,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed),
     remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null, ABOUT_NOTHING),
     raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by),
-    note: async (tendy, words) => {
-      notes.push({ tendy, words })
-      await talks.note(tendy, words)
-    },
+    note: noted,
     report,
   })
   const owedFollowing = owed.follow(life.signal)

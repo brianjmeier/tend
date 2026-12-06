@@ -1,5 +1,6 @@
 import { at as atCodec, decodeWith, drawnFromBefore, isRecord, isToolkitCard, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
 import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
+import { nothingDrawnWords, type Erasing } from "../../../../packages/tend/src/erase"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
 import { pageRefusal } from "../../../../packages/view/src/page-check"
@@ -25,10 +26,8 @@ export type DrawsOptions = {
   readonly shownOn: (tendy: TendyId, board: GardenBoard) => BoardShown
 }
 
-export type Unfilled = { readonly kind: "erased" } | { readonly kind: "empty" } | { readonly kind: "refused"; readonly answer: Answer }
-
 export type Draws = {
-  erase(tendy: TendyId, region: RegionId): Promise<Unfilled>
+  erase(tendy: TendyId, region: RegionId): Promise<Erasing>
   draw(tendy: TendyId, region: RegionId, view: View, made: Maker): Promise<Answer>
   page(tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker): Promise<Answer>
   drawn(): readonly Drawn[]
@@ -205,21 +204,21 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
     return kept === undefined ? [] : pagePresses(kept.body)
   }
 
-  const erase = async (tendy: TendyId, region: RegionId): Promise<Unfilled> => {
-    const outcome: { unfilled: Unfilled } = { unfilled: { kind: "empty" } }
+  const erase = async (tendy: TendyId, region: RegionId): Promise<Erasing> => {
+    const outcome: { erasing: Erasing } = { erasing: { kind: "refused", answer: refused("invalid", nothingDrawnWords(region)) } }
     await writer.commit((doc) => {
       const held = heldAt(doc, tendy)
       if (held.kind === "unread") {
         const placed = place(tendy)
-        outcome.unfilled = { kind: "refused", answer: refused("invalid", unread(tendy, placed.kind === "unknown" ? tendy : placed.name)) }
+        outcome.erasing = { kind: "refused", answer: refused("invalid", unread(tendy, placed.kind === "unknown" ? tendy : placed.name)) }
         return new Map()
       }
       if (!held.part.draws.some((one) => one.region === region)) return new Map()
-      outcome.unfilled = { kind: "erased" }
+      outcome.erasing = { kind: "erased" }
       return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => one.region !== region) })]])
     })
-    if (outcome.unfilled.kind === "erased") touched()
-    return outcome.unfilled
+    if (outcome.erasing.kind === "erased") touched()
+    return outcome.erasing
   }
 
   return {

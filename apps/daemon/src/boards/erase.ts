@@ -1,7 +1,7 @@
 import type { Answer, Erased, Hand, TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Describing } from "../../../../packages/tend/src/describe"
-import { erasedWords, nothingDrawnWords, type Erasing } from "../../../../packages/tend/src/erase"
+import { erasedWords, type Erasing } from "../../../../packages/tend/src/erase"
 import type { Roster } from "../../../../packages/tend/src/ports"
 import type { Draws } from "../draws/index"
 import type { Boards } from "./index"
@@ -22,10 +22,7 @@ export const eraser = ({ describe, boards, draws, roster, note }: EraserOptions)
       const answer = await describe(tendy, { kind: "unnote", name: card.name })
       return answer.kind === "done" ? { kind: "erased" } : { kind: "refused", answer }
     }
-    if (card.kind === "drawn") {
-      const unfilled = await draws.erase(tendy, card.region)
-      return unfilled.kind === "empty" ? { kind: "refused", answer: refused("invalid", nothingDrawnWords(card.region)) } : unfilled
-    }
+    if (card.kind === "drawn") return draws.erase(tendy, card.region)
     const removed = await boards.remove(tendy, card.region)
     return removed.kind === "changed" ? { kind: "erased" } : { kind: "refused", answer: refused("invalid", removed.reasons.join(" ")) }
   }
