@@ -1,5 +1,6 @@
 ID: ASK-14
-Status: needs-info
+Status: done
+Landed: 0d9681abd2
 Type: feature
 Created: 2026-12-04
 Project: asks-and-messages
@@ -72,3 +73,9 @@ Spec: [Asks and messages](../spec.md)
 
 - A region question's yes is its own verb, as a deletion's and a settings set's are: Add / Drop, Move / Leave it, Remove / Keep. "Keep" no longer means opposite things on one card.
 - The line under a region question says where the region stands on the board as drawn with every waiting proposal: "Under “Notes”." (the regions straight above it, sharing a column) or "At the top." It replaces "The board draws it as it would stand." A move says it too, above the regions it pushes down, since a move with none displaced would otherwise say nothing of where it lands.
+
+2026-12-05, landed on main as 0d9681abd2:
+
+- Subtracted: the bespoke name and deletion cards and their wire (`DeletionCard`, `NameCard`), the region Keep and Drop on a card's bar, and the settings card's single press for the whole set.
+- Added: one proposals ask per proposer (`apps/daemon/src/proposals`), a view of the records where they already lived, with one question per deletion, name, settings set and region proposal, each with its own verb and words; it waits on `nothing`, so it holds no turn. One checked-write helper serves the person's settings set and a proposed one.
+- Proved: `apps/daemon/src/compose.test.ts` answers three deletion proposals and a settings change from one card, each with its own pick; the kit page draws that card with a region question. On the rebased head check-types, check-deps and `bun run test` are green (13732 pass, 0 fail, 888 files). native/shell and the window's policy are untouched, so test:shell and test:seal did not apply.
