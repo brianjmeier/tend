@@ -1,7 +1,8 @@
 ID: PLUG-24
-Status: ready-for-agent
+Status: done
 Type: feature
 Created: 2026-12-06
+Landed: 6686646401
 Project: toolkit-plugins
 Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
@@ -19,3 +20,4 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
 - 2026-12-06: filed from the flows spec's foundation (Brian: "Yes, judged like a turn").
 - 2026-12-06: Brian ruled shape A ("A, go with tend.run and tend.fetch"): methods on the Tend object, not toolkit tools.
+- 2026-12-06: landed as shape A (Brian: "A, go with tend.run and tend.fetch"; environment the same as a turn). A run is judged as a command and a fetch as a web call with the listener's own madeBy; review as in a turn; standing refusals hold listener and turn alike; a redirect is answered with movesTo, never followed; a stopped run takes every program its shell started with it. Left: output is buffered whole before the 64 KiB cut.

@@ -441,7 +441,7 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [PLUG-24 — A listener runs its Tendy's commands, judged like a turn](toolkit-plugins/issues/24-a-listener-runs-its-tendys-commands-judged-like-a-turn.md) | feature | ready-for-agent |
+| [PLUG-24 — A listener runs its Tendy's commands, judged like a turn](toolkit-plugins/issues/24-a-listener-runs-its-tendys-commands-judged-like-a-turn.md) | feature | done |
 | [PLUG-25 — A listener may land, give a file, erase a card and describe the garden](toolkit-plugins/issues/25-a-listener-may-land-give-erase-and-describe.md) | feature | done |
 | [PLUG-26 — A listener's call that Safety has not decided is never lost](toolkit-plugins/issues/26-a-listeners-call-safety-has-not-decided-is-never-lost.md) | bug | done |
 
