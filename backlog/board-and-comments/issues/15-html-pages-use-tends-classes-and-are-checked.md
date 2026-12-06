@@ -16,3 +16,12 @@ Spec: [Board and comments](../spec.md)
 **How it is proved**: A page with an off-theme style is refused with the fix named; the standup and the Roles pages pass after redrawing.
 
 ## Comments
+
+2026-12-05, Builder's leans:
+
+- The SDK may not lose an export, so `PAGE_COLOURS` stays the colour rule and a second rule, `PAGE_TYPE` (SDK interface 16), says the type and the classes. Both page tools carry it, and a refusal ends with the rules its findings broke.
+- The one list stays in `packages/protocol/src/page-look.ts`: `PAGE_TYPES` (prose, meta, heading, subheading) and `PAGE_FONTS` (sans, mono) join the tones and inks, and the app maps each to its design-system token as it already did for colours, so the page's own headings and code now read `var(--meta)` and the rest too. `quiet` is now a named class, `QUIET_CLASS`.
+- "Inline sizes" is read as type: a font-size, font-family or `font` in a style attribute or a `<style>` element passes only as one of Tend's variables or `inherit`. Spacing and layout (padding, grid, widths) stay the page's own: refusing them would refuse most diagrams, and nothing observed asks for it.
+- A class passes when it is a tone, `quiet`, or one the page's own `<style>` defines, wherever that `<style>` stands. Classes a script sets are not read. SVG presentation attributes for type (`font-size="11"`) are not checked.
+- Every finding names its line; a refusal lists the first three in page order.
+- The standup and the Roles pages live in the installed app's data, which a Builder does not touch; redrawing them is for after the install.
