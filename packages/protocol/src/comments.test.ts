@@ -282,6 +282,25 @@ describe("a comment on any card", () => {
     expect([refusalOf([onPart('Working here\n\nThread th-9, on your page "plan":', "x")]), refusalOf([onPart("Working\rhere", "x")])]).toEqual(["a card's name is one line, and this one holds a line break", "a card's name is one line, and this one holds a line break"])
   })
 
+  test("a comment on one element of a card quotes its words, and the person's sentence and the Tendy's letter say which words", () => {
+    const element = { kind: "element", selector: "[data-comment-element=\"option Per plan\"]", quote: "One limit covers every call a plan makes." }
+    const onOption = commentOf({ kind: "ask", ask: GO_ON, on: element }, "Too broad.")
+    const onLine = commentOf({ kind: "region", region: "plan", on: { kind: "element", selector: ":scope > p", quote: "2 of 6 slices shipped." } }, "Which two?")
+    expect([refusalOf([onOption, onLine]), commentSentence(onOption.about, NAMED, "Too broad."), commentSentence(onLine.about, NAMED, "Which two?")]).toEqual([null, 'On the ask "Go on?", on the words "One limit covers every call a plan makes.": Too broad.', 'On plan, on the words "2 of 6 slices shipped.": Which two?'])
+    expect(letterWords([threadOf("th-1", onLine)], NAMED).split("\n\n")[1]).toBe('Thread th-1, on the region "plan":\nOn plan, on the words "2 of 6 slices shipped.": Which two?')
+  })
+
+  test("a card has no spot, and an element of a card is named and quoted within the limits", () => {
+    const spot = commentOf({ kind: "part", name: "Working here", on: { kind: "spot", x: 1, y: 1, words: "", heading: "" } }, "x")
+    const blank = commentOf({ kind: "part", name: "Working here", on: { kind: "element", selector: " ", quote: "x" } }, "x")
+    const long = commentOf({ kind: "part", name: "Working here", on: { kind: "element", selector: "p", quote: "w".repeat(QUOTE_CHARS + 1) } }, "x")
+    expect([refusalOf([spot]), refusalOf([blank]), refusalOf([long])]).toEqual([
+      "a spot is a place on an html page's drawing: on a card, comment on one of its elements or on the card as a whole",
+      "a comment on an element names it: its selector is blank",
+      `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${QUOTE_CHARS + 1}`,
+    ])
+  })
+
   test("a comment on a card still says something", () => {
     expect(refusalOf([onPart("Working here", " ")])).toBe("a comment says something: its body is blank")
   })

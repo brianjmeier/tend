@@ -569,6 +569,26 @@ describe("a comment on an ask outlives the ask", () => {
     expect([letter.to, letter.comments]).toEqual([LINDEN, [{ about: { kind: "ask", ask: ASK.id, on: { kind: "page" } }, body: "Per plan, but cap the free tier lower." }]])
   })
 
+  test("in the comment mode a press on one option of an ask comments on that option and does not pick it, and the comment goes with the answer", async () => {
+    const { client } = mountedWith([], fixture())
+    await openLinden()
+    fireEvent.keyDown(document.body, { key: "n" })
+    const option = within(askCard()).getByRole("radio", { name: /Per plan/ })
+    fireEvent.click(within(option).getByText("One limit covers every call a plan makes."))
+    const box = within(board()).getByRole("textbox", { name: "Comment" })
+    const picked = option.getAttribute("aria-checked")
+    const holder = option.parentElement!
+    const heading = within(board()).queryByText('On Cap per endpoint, or per plan?, on the words "B Per plan One limit covers every call a plan makes."') !== null
+    fireEvent.change(box, { target: { value: "Which plans?" } })
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+    fireEvent.keyDown(document.body, { key: "Escape" })
+    await answerPerPlan()
+    await waitFor(() => expect(client.calls.some((call) => call.name === "comments.send")).toBe(true), { timeout: 500 })
+    const about = (client.calls.find((call) => call.name === "comments.send")!.input as { readonly letter: Letter }).letter.comments[0]!.about
+    const on = about.on.kind === "element" ? about.on : null
+    expect([picked, heading, about.kind, holder.matches(on?.selector ?? "x"), on?.quote]).toEqual(["false", true, "ask", true, "B Per plan One limit covers every call a plan makes."])
+  })
+
   test("words typed on an ask and not added go with the answer too", async () => {
     const { client } = mountedWith([], fixture())
     await openLinden()

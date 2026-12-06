@@ -160,14 +160,36 @@ const selectedByDrag = (from: Element, words: string, to: Element) => {
   fireEvent.click(to)
 }
 
-test("a press on a card's words that ends a drag selecting them leaves the card as it was; a plain press on the same words selects it", () => {
+test("a drag that selects a card's words selects the card and keeps the words selected, and its bar offers Comment on them; the canvas stays where it was", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const words = within(cardNamed(view, "plan")).getByText("2 of 6 slices shipped.")
+  selectedByDrag(words, "6 slices", words)
+  expect([selectedCards(view), document.getSelection()!.toString(), cameraOf(view), barPresses(view)[0]![0]]).toEqual([["plan"], "6 slices", { x: 24, y: 24, scale: 1 }, 'Comment on the words "6 slices" in Plan (M)'])
+})
+
+test("a comment on words selected in a card is on the element that holds them and quotes them, and its dot stands beside that element", () => {
+  const { view, sent } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const card = cardNamed(view, "plan")
+  const words = within(card).getByText("2 of 6 slices shipped.")
+  selectedByDrag(words, "6 slices", words)
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Comment on the words "6 slices" in Plan (M)' }))
+  const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
+  const heading = within(barOf(view)!).getByText('On Plan, on the words "6 slices"') !== null
+  fireEvent.change(box, { target: { value: "Which six?" } })
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+  fireEvent.click(within(view.container.querySelector<HTMLElement>("[data-canvas-send] [data-comment-bar]")!).getByRole("button", { name: "Send" }))
+  const [input] = sent("comments.send") as readonly { readonly letter: { readonly comments: readonly { readonly about: { readonly on: { readonly kind: string; readonly selector: string; readonly quote: string } } }[] } }[]
+  const on = input!.letter.comments[0]!.about.on
+  const dot = card.querySelector<HTMLElement>("[data-comment-dot]")!
+  expect([heading, on.kind, on.quote, card.querySelector(on.selector) === words, dot.getAttribute("data-comment-dot"), dot.closest("[data-comment-on]")?.getAttribute("data-comment-on")]).toEqual([true, "element", "6 slices", true, on.selector, on.selector])
+})
+
+test("a plain press on a card's words selects the card, and its bar comments on the card as a whole", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const heading = within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" })
-  selectedByDrag(heading, "Working", heading)
-  const whileSelected = selectedCards(view)
   document.getSelection()!.removeAllRanges()
   fireEvent.click(heading)
-  expect([whileSelected, selectedCards(view)]).toEqual([[], ["Working here"]])
+  expect([selectedCards(view), barPresses(view)[0]![0]]).toEqual([["Working here"], "Comment on Working here (M)"])
 })
 
 test("words left selected in a card do not keep a later press on its frame from selecting it", () => {
@@ -178,7 +200,7 @@ test("words left selected in a card do not keep a later press on its frame from 
   fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
   fireEvent.pointerUp(card, { pointerId: 1, clientX: 100, clientY: 100, pointerType: "mouse" })
   fireEvent.click(card)
-  expect([left, document.getSelection()!.isCollapsed, selectedCards(view)]).toEqual([[], false, ["Working here"]])
+  expect([left, document.getSelection()!.isCollapsed, selectedCards(view)]).toEqual([["Working here"], false, ["Working here"]])
   document.getSelection()!.removeAllRanges()
 })
 

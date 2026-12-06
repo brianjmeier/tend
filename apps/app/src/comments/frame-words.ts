@@ -9,7 +9,7 @@ const BLOCK = "p, li, tr, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pre, figca
 
 const HEADING = "h1, h2, h3, h4, h5, h6"
 
-const textsIn = (node: Node): readonly string[] => (node.nodeType === node.TEXT_NODE ? [node.nodeValue ?? ""] : [...node.childNodes].flatMap(textsIn))
+export const textsIn = (node: Node): readonly string[] => (node.nodeType === node.TEXT_NODE ? [node.nodeValue ?? ""] : [...node.childNodes].flatMap(textsIn))
 
 const textOf = (element: Element): string => spotWords(textsIn(element).join(" "))
 

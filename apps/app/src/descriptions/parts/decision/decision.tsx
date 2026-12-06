@@ -49,7 +49,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords, o
   const shown = view.questions.length > 1 || question.words !== view.title
   const own = ownWordsLabel(question)
   return (
-    <div data-question={at} className="flex min-w-0 flex-col gap-2">
+    <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 text-ui font-medium text-ink">{question.words}</p> : null}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
@@ -57,7 +57,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords, o
             const on = chosen.picked.includes(option.label)
             const sending = view.sendsOnPick && pressed === option.key
             return (
-              <div key={option.key} className="flex min-w-0 flex-col gap-1">
+              <div key={option.key} data-comment-element={`option ${option.label}`} className="flex min-w-0 flex-col gap-1">
                 <button
                   type="button"
                   data-stop=""

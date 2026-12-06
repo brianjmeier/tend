@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { RegionId, type CardAbout, type Erased, type TendyId } from "../../../../packages/protocol/src/index"
+import { RegionId, spotWords, WHOLE, type CardAbout, type Erased, type On, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
 import { Dimmed } from "../comments/dots"
+import { pressedOnElement, selectedOn } from "../comments/element"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { useOffered } from "../kit/offered"
 import { Loader } from "../kit/loader"
@@ -66,7 +67,7 @@ export const COMMENT_KEY = commentKey()
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
 
-const landsInside = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-comment-target], [data-spot-layer], [data-composer], [data-card-bar]") !== null
+const landsInside = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-comment-target], [data-spot-layer], [data-composer], [data-card-bar], [data-comment-pins]") !== null
 
 export type CardShape = {
   readonly tendy: TendyId
@@ -157,7 +158,7 @@ function Erase({ shape, card, erases, onRefused }: { readonly shape: CardShape; 
   return <BarPress glyph="trash" words={`Delete "${shape.name}"`} going={going} off={going} onPress={erased} />
 }
 
-function Bar({ shape, inner, card, seat, commentable, commenting, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
+function Bar({ shape, commentWords, card, seat, commentable, commenting, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly commentWords: string; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
   const scroll = useScroll()
@@ -178,7 +179,7 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
   }
   const toolbar = commenting ? null : (
     <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-      {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
+      {commentable ? <BarPress glyph="comment" going={false} off={false} words={`${commentWords} (${COMMENT_KEY})`} onPress={onComment} /> : null}
       {words === null ? null : <CopyWords name={shape.name} words={words} />}
       {erasing === null ? null : <Erase shape={shape} card={card} erases={erasing} onRefused={setRefused} />}
     </div>
@@ -209,6 +210,11 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
   )
 }
 
+const commentWordsOf = (name: string, inner: string | null, chosen: On | null): string => {
+  if (inner !== null) return `Comment on the block you selected in ${name}`
+  return chosen !== null && chosen.kind === "element" ? `Comment on the words "${spotWords(chosen.quote)}" in ${name}` : `Comment on ${name}`
+}
+
 function Selectable({ shape }: { readonly shape: CardShape }) {
   const { selected, select, commenting } = useSelection()
   const seat = useCanvasSeat()
@@ -221,14 +227,17 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const [claimed, setClaimed] = useState<Commenter | null>(null)
   const offered = useOffered()
   const commentable = offered.commentPages && (shape.about.kind !== "page" || claimed !== null)
-  const [writing, setWriting] = useState(false)
+  const [writing, setWriting] = useState<On | null>(null)
+  const [chosen, setChosen] = useState<On | null>(null)
   const [instead, setInstead] = useState<StandIn | null>(null)
   const [words, setWords] = useState<string | null>(null)
   const scroll = useScroll()
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
   const barSize = useSizeOf(bar, scroll.size)
   useEffect(() => {
-    if (!mine) setWriting(false)
+    if (mine) return
+    setWriting(null)
+    setChosen(null)
   }, [mine])
   const held = useRef(mine)
   held.current = mine
@@ -242,13 +251,13 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     },
     [select],
   )
-  const startComment = (how: How, at: string | null): void => {
+  const startComment = (how: How, at: string | null, on: On): void => {
     if (claimed !== null) return claimed(how, at)
-    setWriting(true)
+    setWriting(on)
   }
   const comment = (how: How): void => {
     if (element.current !== null) seat?.bring(element.current)
-    startComment(how, inner)
+    startComment(how, inner, chosen ?? WHOLE)
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
@@ -261,21 +270,33 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     const fromWords = fromWordsPress.current
     fromWordsPress.current = false
     if (commenting && seat !== null) return pressedToComment(event)
-    if (mine || pressedOn(event.target, event.currentTarget) || (fromWords && wordsSelectedIn(event.currentTarget))) return
+    if (pressedOn(event.target, event.currentTarget)) return
+    const selectedWords = fromWords && wordsSelectedIn(event.currentTarget)
+    const words = selectedWords && claimed === null ? selectedOn(event.currentTarget) : null
+    if (claimed === null) setChosen(words)
+    if (words !== null && !mine) return select({ card: key, inner: null })
+    if (mine || selectedWords) return
     selecting(event.currentTarget)
   }
   const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
     if (!commentable || landsInside(event.target) || pressedOn(event.target, event.currentTarget)) return
     if (!mine) select({ card: key, inner: null })
-    startComment("press", null)
+    startComment("press", null, pressedOnElement(event.currentTarget, event.target))
   }
   const turnedOn = useRef(commenting)
   useEffect(() => {
     const was = turnedOn.current
     turnedOn.current = commenting
     if (!commenting || was || !held.current || !commentable) return
-    startComment("keyboard", inner)
+    startComment("keyboard", inner, chosen ?? WHOLE)
   }, [commenting])
+  const pressCommented = (event: MouseEvent<HTMLElement>): void => {
+    if (!commenting || seat === null || !commentable || claimed !== null || landsInside(event.target) || !pressedOn(event.target, event.currentTarget)) return linked(event)
+    event.preventDefault()
+    event.stopPropagation()
+    if (!mine) select({ card: key, inner: null })
+    startComment("press", null, pressedOnElement(event.currentTarget, event.target))
+  }
   const linked = (event: MouseEvent<HTMLElement>): void => {
     if (mine || !(event.target instanceof Element) || event.target.closest("a[href]") === null) return
     event.preventDefault()
@@ -304,7 +325,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           if (!mine) select({ card: key, inner: null })
           seat?.bring(event.currentTarget)
         }}
-        onClickCapture={linked}
+        onClickCapture={pressCommented}
         onPointerDown={(event) => {
           fromWordsPress.current = selectsWords(event.pointerType) && onCardWords(event.target)
         }}
@@ -318,12 +339,13 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           name={shape.name}
           writing={writing}
           card={given}
+          cardElement={() => element.current}
           onClose={() => {
-            setWriting(false)
+            setWriting(null)
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
+        {mine ? <Bar shape={shape} commentWords={commentWordsOf(shape.name, inner, chosen)} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )
