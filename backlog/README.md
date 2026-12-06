@@ -437,6 +437,14 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 | [PLUG-09 — A change to the shape of the toolkit interface forces a raise of its number](toolkit-plugins/issues/09-interface-number-follows-shapes.md) | task | needs-triage |
 | [PLUG-10 — An update of a plugin checks, after the press, what its new code defines](toolkit-plugins/issues/10-an-update-checks-ids-after-the-press.md) | task | in-review |
 
+**Foundation: a listener does what its Tendy can** (first, before v0 of [flows-spec.md](toolkit-plugins/flows-spec.md))
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [PLUG-24 — A listener runs its Tendy's commands, judged like a turn](toolkit-plugins/issues/24-a-listener-runs-its-tendys-commands-judged-like-a-turn.md) | feature | ready-for-agent |
+| [PLUG-25 — A listener may land, give a file, erase a card and describe the garden](toolkit-plugins/issues/25-a-listener-may-land-give-erase-and-describe.md) | feature | ready-for-agent |
+| [PLUG-26 — A listener's call that Safety has not decided is never lost](toolkit-plugins/issues/26-a-listeners-call-safety-has-not-decided-is-never-lost.md) | bug | ready-for-agent |
+
 **Waits on you, and first**
 
 | Ticket | Type | Status |

@@ -1,0 +1,20 @@
+ID: PLUG-26
+Status: ready-for-agent
+Type: bug
+Created: 2026-12-06
+Project: toolkit-plugins
+Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
+
+# A listener's call that Safety has not decided is never lost
+
+**Why**: When Safety has not decided a listener's call within 45 s (`apps/daemon/src/gate/index.ts:8`), the listener gets `queued` (`apps/daemon/src/runtime/index.ts:307`). `queued` is not a refusal, so `watched` does not record it (`apps/daemon/src/listeners/index.ts:186`) and the run counts as worked (`:311-313`). Nothing replays the call and the Tendy is not told. Found by the check of 6 Dec.
+
+**What**: A listener's call still undecided when Safety's wait ends is a failure of that run, in words naming the call, shown where a listener's failures are shown, and the Tendy hears it as it hears any listener failure.
+
+**How**: In `watched` and `afterThen` (`apps/daemon/src/listeners/index.ts:180-190, 303-313`): record `queued` beside refusals. Replaying the call once Safety decides is not wanted here: the next look runs it again with fresh facts.
+
+**How it is proved**: On the daemon's bench with a gate that never decides: the listener's run is a failure naming the call, kept and shown by `tendy.listeners`, and its Tendy is mailed as for a refusal.
+
+## Comments
+
+- 2026-12-06: filed from the flows spec's foundation.
