@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
-import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { faceOf, shownNameOf } from "../../../../../../packages/view/src/index"
 import { GlyphPress, withKey } from "../../../composer/glyph-press"
@@ -17,12 +16,8 @@ import { useScroll } from "../../../transcript/scroll"
 import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
 import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
-import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
-import { useCanvasSeat } from "../../selection"
 import { bubbleKey, bubbleStyleOf, CLOSED, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
-
-const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -212,31 +207,3 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
     </div>
   )
 }
-
-function Measured({ tendy }: { readonly tendy: TendyId }) {
-  const scroll = useScroll()
-  const bubble = useBubble(tendy)
-  const layer = useRef<HTMLDivElement | null>(null)
-  const [pane, setPane] = useState<Size>(NOTHING_MEASURED)
-  const open = bubble.unkept || bubble.keptIn(pane).open
-  useLayoutEffect(() => {
-    const element = layer.current
-    if (element === null || !open) return
-    const read = (): void => {
-      const size = scroll.size(element)
-      setPane((was) => (was.width === size.width && was.height === size.height ? was : size))
-    }
-    read()
-    return scroll.resized(element, read)
-  }, [scroll, open])
-  return (
-    <div ref={layer} className="pointer-events-none absolute inset-0">
-      <Corner tendy={tendy} pane={pane} bubble={bubble} />
-    </div>
-  )
-}
-
-export const DrawnTendy = drawn(Tendy, () => {
-  const { here } = useLive()
-  return useCanvasSeat() === null ? <Measured key={here} tendy={here} /> : null
-})

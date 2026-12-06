@@ -2536,8 +2536,8 @@ describe("the frame round the gardens", () => {
     expect(await body().findByRole("dialog", { name: "Second" })).toBeDefined()
   })
 
-  test("a Tendy part in a Tendy's description is its corner, drawn once, a Theme there seats nothing, and S opens that one bubble", async () => {
-    const seating = 'root = Stack("stack", [Tendy(), Theme()])'
+  test("a Theme in a Tendy's description seats nothing, its Tendy stands once in its corner, and S opens that one bubble", async () => {
+    const seating = 'root = Stack("stack", [Theme()])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     const main = within(frameOf()).getByRole("main")
@@ -4364,8 +4364,8 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([named, bubble(), boardColumn()?.contains(gardens), within(main()).getByRole("button", { name: "Back to 100 %" }).textContent, within(main()).queryByRole("button", { name: "Say something to Juniper (S)" }) !== null]).toEqual([HOME_PARTS, null, true, "125 %", true])
   })
 
-  test("a board whose description names no Conversation stands in the canvas all the same: its Head above the canvas, its parts on it, and a Tendy it places drawn once, in the corner", async () => {
-    const OLD_HOME = lines('root = Stack("stack", [head, gardens, lone])', "head = Head([strips])", "strips = Strips()", 'gardens = Plots("Growing here", "cards")', "lone = Tendy()")
+  test("a board whose description names no Conversation stands in the canvas all the same: its Head above the canvas, its parts on it, and its Tendy drawn once, in the corner", async () => {
+    const OLD_HOME = lines('root = Stack("stack", [head, gardens])', "head = Head([strips])", "strips = Strips()", 'gardens = Plots("Growing here", "cards")')
     const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, OLD_HOME]])], script: NO_TRANSCRIPT })
     await wide(scroll)
     await waitFor(() => expect(within(main()).queryByRole("region", { name: "Growing here" })).not.toBeNull())
@@ -4398,8 +4398,18 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([opened, percent()]).toEqual(["100 %", "300 %"])
   })
 
-  test("a far garden heard after the window opened brings its old view along without moving its board; a view asked once it is heard moves it", async () => {
-    const far = described(fixture(), [[REED, GARDEN_TEMPLATE]])
+  test("a garden a Tendy starts and views in one push moves its board, as its machine was heard before", async () => {
+    const made = described(fixture(), [[REED, GARDEN_TEMPLATE]])
+    const before = { ...made, tendies: made.tendies.filter((one) => one.id !== REED && one.parent !== REED) }
+    const { scroll, client } = mountedIn(REED, { stream: [before], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await act(async () => client.show({ ...made, views: [{ garden: REED, view: { kind: "zoom", percent: 200 }, id: "view-1", by: { kind: "tendy", tendy: MOSS } }] }))
+    await waitFor(() => expect(within(main()).getByRole("button", { name: "Back to 100 %" }).textContent).toBe("200 %"))
+  })
+
+  test("a far machine's garden heard after the window opened brings its old view along without moving its board; a view asked once it is heard moves it", async () => {
+    const listed = described(fixture(), [[REED, GARDEN_TEMPLATE]])
+    const far = { ...listed, tendies: listed.tendies.map((one) => (one.id === REED || one.parent === REED ? { ...one, machine: "studio" } : one)) }
     const before = { ...far, tendies: far.tendies.filter((one) => one.id !== REED && one.parent !== REED) }
     const old: ViewAsked = { garden: REED, view: { kind: "zoom", percent: 200 }, id: "view-1", by: { kind: "tendy", tendy: REED } }
     const { scroll, client } = mountedIn(REED, { stream: [before], script: NO_TRANSCRIPT })

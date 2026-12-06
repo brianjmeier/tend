@@ -56,7 +56,6 @@ import { DrawnBar } from "./parts/bar/bar"
 import { DrawnGardens } from "./parts/gardens/gardens"
 import { DrawnPath } from "./parts/path/path"
 import { DrawnHead } from "./parts/head/head"
-import { DrawnTendy } from "./parts/tendy/tendy"
 import { DrawnJump } from "./parts/jump/jump"
 import { DrawnOut } from "./parts/out/out"
 import { DrawnDetails } from "./parts/details/details"
@@ -156,7 +155,6 @@ const DRAWINGS = {
   Gardens: DrawnGardens,
   Path: DrawnPath,
   Head: DrawnHead,
-  Tendy: DrawnTendy,
   Jump: DrawnJump,
   Steps: DrawnSteps,
   Theme: DrawnTheme,

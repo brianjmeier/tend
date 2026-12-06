@@ -105,8 +105,8 @@ describe("the kit page", () => {
     const named = (box: Element): string => box.getAttribute("aria-label") ?? document.getElementById(box.getAttribute("aria-labelledby") ?? "")?.textContent ?? ""
     const drawn = KIT.map((part) => [part.name, boxesOf(part).map(named), boxesOf(part).some((box) => box.contains(view.getByRole("region", { name: part.name }).querySelector("pre")))])
     expect(drawn).toEqual(KIT.map((part) => [part.name, [`${part.name}, drawn`, ...(part.sample.narrow ? [`The same ${part.name} in 360px`] : [])], false]))
-    const tendy = KIT.find((part) => part.name === "Tendy")!
-    const standing = [...view.getByRole("region", { name: "Tendy" }).querySelectorAll("[data-tendy-corner]")]
+    const tendy = KIT.find((part) => part.name === "Conversation")!
+    const standing = [...view.getByRole("region", { name: "Conversation" }).querySelectorAll("[data-tendy-corner]")]
     expect(standing.map((one) => boxesOf(tendy).findIndex((box) => box.contains(one)))).toEqual([0, 1])
   })
 

@@ -17,7 +17,7 @@ import type { Stashes } from "../../../composer/stash"
 
 afterEach(cleanup)
 
-const ALONE = 'root = Stack("stack", [Tendy()])'
+const BARE = 'root = Stack("stack", [Conversation("Talk", [])])'
 
 type Shown = { readonly asks: Asked; readonly transcript: string }
 
@@ -61,7 +61,7 @@ const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, he
     },
   }
   const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, stashes }), seats: { ...SEEN_SEATS, beside } }
-  const view = drawnWith(ALONE, ports)
+  const view = drawnWith(BARE, ports)
   return { view, scroll, talks, clock }
 }
 
@@ -258,7 +258,7 @@ test("the garden's keys reach the bubble: talk opens it, and a fold is offered o
 test("with no conversation handed in, as on a page that is not a garden, no Tendy stands in the corner", () => {
   const scroll = fakeScroll()
   const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }
-  const view = drawnWith(ALONE, { ...ports, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, talk: null, drawn: () => () => {} } } })
+  const view = drawnWith(BARE, { ...ports, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, talk: null, drawn: () => () => {} } } })
   expect(view.container.querySelector("[data-tendy-press]")).toBeNull()
 })
 

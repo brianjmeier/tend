@@ -285,13 +285,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [shows] = useState(showsOf)
   useEffect(() => shows.keepOnly(shownTendy(tabs.tabs.active, home.id)), [tabs.tabs.workspace])
   const [toldViews] = useState(() => new Set<string>())
-  const heardGardens = useRef<ReadonlySet<TendyId>>(new Set())
+  const heardMachines = useRef<ReadonlySet<string>>(new Set())
   useEffect(() => {
+    const machineOf = new Map(data.tendies.map((one) => [one.id, one.machine]))
     data.views.filter((one) => !toldViews.has(one.id)).forEach((one) => {
       toldViews.add(one.id)
-      if (one.by.kind !== "person" && heardGardens.current.has(one.garden)) shows.want({ tendy: one.garden, view: one.view })
+      if (one.by.kind !== "person" && heardMachines.current.has(machineOf.get(one.garden) ?? "")) shows.want({ tendy: one.garden, view: one.view })
     })
-    heardGardens.current = new Set(data.tendies.map((one) => one.id))
+    heardMachines.current = new Set([...heardMachines.current, ...machineOf.values()])
   }, [data])
   const [canvases] = useState(() => new Map<TendyId, { readonly text: string; readonly drawn: string }>())
   const canvasOf = (tendy: TendyId, text: string): string => {

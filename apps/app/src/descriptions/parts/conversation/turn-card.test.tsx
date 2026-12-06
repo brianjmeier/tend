@@ -21,7 +21,7 @@ afterEach(cleanup)
 
 const BOARD = 'root = Stack("stack", [Conversation("Talk", [Regions()])])'
 
-const ALONE = 'root = Stack("stack", [Tendy()])'
+const BARE = 'root = Stack("stack", [Conversation("Talk", [])])'
 
 const NOTHING_KEPT: Wholes = { read: async () => ({ kind: "refused", why: "nothing is kept" }) }
 
@@ -134,8 +134,8 @@ test("on a phone the whole-screen bubble covers the canvas, so the turn's card i
   expect([whole, within(rowsOf(view)).queryAllByRole("button").length]).toEqual([[0, "Drew on the board"], 1])
 })
 
-test("where the conversation is not beside a canvas, as Home's, the turn's card is words without a press", () => {
-  const view = drawnWithRows(ALONE, 1000, [drewIn("board.draw", "plan")], PLAN_BOX, "plan")
+test("a draw on a region the board does not hold is words without a press", () => {
+  const view = drawnWithRows(BARE, 1000, [drewIn("board.draw", "plan")], PLAN_BOX, "plan")
   expect([within(rowsOf(view)).queryAllByRole("button"), rowsOf(view).textContent]).toEqual([[], "Drew on the board"])
 })
 
