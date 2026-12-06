@@ -42,6 +42,7 @@ import {
   type Hand,
   type Json,
   type KeptReply,
+  keptReplyOf,
   type AnswerPick,
   type PickPage,
   type Question,
@@ -311,9 +312,11 @@ const tendyQuestion = (one: AskedQuestion): Question => ({
   ownWords: one.ownWords === "shown" && one.options.length > 0 && !one.several ? "each option" : one.ownWords,
 })
 
-const isHidden = (ask: Ask, reply: AskReply, at: number): boolean => reply.kind === "words" && ask.questions[at]?.ownWords === "masked"
+const keptAt = (ask: Ask, reply: AskReply, at: number): KeptReply => keptReplyOf(ask.questions[at]?.ownWords ?? "none", reply)
 
-const keptOf = (ask: Ask, replies: readonly AskReply[]): readonly KeptReply[] => replies.map((reply, at) => (isHidden(ask, reply, at) ? { kind: "withheld" } : reply))
+const isHidden = (ask: Ask, reply: AskReply, at: number): boolean => keptAt(ask, reply, at).kind === "withheld"
+
+const keptOf = (ask: Ask, replies: readonly AskReply[]): readonly KeptReply[] => replies.map((reply, at) => keptAt(ask, reply, at))
 
 export const HIDDEN_ANSWER = "a hidden answer"
 

@@ -1,4 +1,4 @@
-import { raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
+import { keptReplyOf, raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -214,9 +214,7 @@ export const replyWords = (reply: KeptReply): string => {
   return words === null ? labels : `${labels}, “${words}”`
 }
 
-const keptAs = (question: AskQuestionView, reply: AskReply): KeptReply => (question.ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
-
-export const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(keptAs(view.questions[at]!, reply))).join("; ")
+export const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(keptReplyOf(view.questions[at]!.ownWords, reply))).join("; ")
 
 const pickedIn = (reply: KeptReply | undefined, label: string): boolean => reply?.kind === "picked" && reply.labels.includes(label)
 

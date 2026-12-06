@@ -111,6 +111,8 @@ export type KeptReply = AskReply | { readonly kind: "withheld" }
 
 export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, words: { words: text }, withheld: {} })
 
+export const keptReplyOf = (ownWords: OwnWords, reply: AskReply): KeptReply => (ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
+
 export const pickedReply = (label: string, words: string): AskReply => ({ kind: "picked", labels: [label], words })
 
 export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly at: At; readonly replies: readonly KeptReply[]; readonly undoUntil: At }
