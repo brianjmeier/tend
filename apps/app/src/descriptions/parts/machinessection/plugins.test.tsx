@@ -1,19 +1,13 @@
-import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll } from "../../test-support/scroll"
-import "../../test-support/dom"
+import "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { RUNS_WITH_ALL, SettingId, TendyId, type ListedSetting, type PluginSheet } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { TimersContext } from "../kit/timers"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPageOn } from "../../test-support/settings-page"
-import { PLUGIN_LABEL } from "./plugins"
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
+import { RUNS_WITH_ALL, SettingId, TendyId, type ListedSetting, type PluginSheet } from "../../../../../../packages/protocol/src/index"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
+import { PLUGIN_LABEL } from "../../../settings/plugins"
 
 afterEach(cleanup)
 
@@ -67,34 +61,7 @@ const daemonWith = (script: Script) => {
 }
 
 const opened = async (client: ReturnType<typeof daemonWith>) => {
-  const clock = manualClock(0)
-  await act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={clock}>
-        <SettingsPageOn title="Settings"
-          first="machines"
-          onShown={() => {}}
-          call={client.call}
-          here="mac"
-          home={HOME}
-          gardens={[]}
-          appearance={RESTING_APPEARANCE}
-          heard={null}
-          secrets={{ given: "given", notGiven: "not given" }}
-          machines={[{ value: "mac", label: "This machine" }]}
-          daemons={new Map()}
-          roles={[]}
-          mapRoles={[]}
-          now={0}
-          viewer={TEST_VIEWER}
-          onHealth={() => {}}
-          onKit={() => {}}
-          updates={null}
-          overlay={null} reviewers={null}
-        />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
+  await act(async () => drawnSettings(settingsData(HOME, [], "mac", []), { call: client.call, opensOn: "machines", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
   await waitFor(() => expect(document.querySelector('[data-your-folder="mac"]')?.textContent).toContain("Loaded."))
   return document.querySelector('[data-your-folder="mac"]') as HTMLElement
 }

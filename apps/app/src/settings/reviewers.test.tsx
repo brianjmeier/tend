@@ -5,7 +5,7 @@ import { LadderName, ProgramName, RoleId, TendyId, type TendyHosting } from "../
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { fixture, FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
-import { Reviewers } from "./reviewers"
+import { hostingOf, Reviewers } from "./reviewers"
 
 afterEach(cleanup)
 
@@ -33,7 +33,7 @@ const oneReviewer = (data: Data): Data => ({ ...data, tendies: data.tendies.filt
 const drawn = (data: Data) => {
   const opened: TendyId[] = []
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.hosting": () => answered(HOSTING) } })
-  const view = render(<Reviewers data={data} now={FIXTURE_NOW} call={client.call} onOpen={(tendy) => void opened.push(tendy)} />)
+  const view = render(<Reviewers data={data} now={FIXTURE_NOW} hosting={hostingOf(client.call)} onOpen={(tendy) => void opened.push(tendy)} />)
   return { view, opened }
 }
 
@@ -95,10 +95,10 @@ test("a reviewer moved to the next card while Settings is open shows the program
   let hosting = HOSTING
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.hosting": () => answered(hosting) } })
   const first = withSedge(oneReviewer(fixture()), (sedge) => ({ ...sedge, state: { kind: "held", until: { kind: "checking" } } }))
-  const view = render(<Reviewers data={first} now={FIXTURE_NOW} call={client.call} onOpen={() => {}} />)
+  const view = render(<Reviewers data={first} now={FIXTURE_NOW} hosting={hostingOf(client.call)} onOpen={() => {}} />)
   await waitFor(() => expect(factsIn(view)).toContain("opus-mid"))
   hosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), credential: null, model: "deepseek-v4", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }] }
   const moved = withSedge(first, (sedge) => ({ ...sedge, state: { kind: "working", verb: "judging a check" } }))
-  await act(async () => void view.rerender(<Reviewers data={moved} now={FIXTURE_NOW} call={client.call} onOpen={() => {}} />))
+  await act(async () => void view.rerender(<Reviewers data={moved} now={FIXTURE_NOW} hosting={hostingOf(client.call)} onOpen={() => {}} />))
   await waitFor(() => expect(factsIn(view)).toContain("Pi\u00a0· deepseek-v4"))
 })

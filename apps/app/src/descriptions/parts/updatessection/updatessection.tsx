@@ -6,7 +6,7 @@ import { drawn } from "../drawing"
 import { InSettings } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
 
-export function Updates({ port }: { readonly port: UpdatesPort }) {
+function Updates({ port }: { readonly port: UpdatesPort }) {
   return (
     <SettingsCard>
       <UpdateSettings port={port} />

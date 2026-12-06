@@ -10,3 +10,5 @@ export const SETTINGS = lines(
   "look = LookSection()",
   "updates = UpdatesSection()",
 )
+
+export const MACHINE_SETTINGS = lines('root = Stack("stack", [machines])', "machines = MachinesSection()")

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import type { Call } from "../../../../packages/client/src/index"
+import type { Call, Called } from "../../../../packages/client/src/index"
 import { machineStartWords, type BuildId, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
 import { homeOf, isListed, type Data } from "../../../../packages/view/src/index"
 import { buildWords } from "../../../../packages/view/src/machines"
@@ -104,23 +104,33 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 
 const ASKS_NOTHING: Asking = { kind: "none" }
 
-export const useBuildOn = (call: Call, machine: string | null): BuildId | null => {
+export type DaemonCalls = {
+  readonly press: (machine: string, verb: DaemonPress) => Promise<Called<"machines.press">>
+  readonly report: (machine: string) => Promise<Called<"daemon.report">>
+}
+
+export const daemonCallsOf = (call: Call): DaemonCalls => ({
+  press: (machine, verb) => call("machines.press", { machine, verb }),
+  report: (machine) => call("daemon.report", { machine }),
+})
+
+export const useBuildOn = (daemon: DaemonCalls, machine: string | null): BuildId | null => {
   const [build, setBuild] = useState<BuildId | null>(null)
   useEffect(() => {
     if (machine === null) return
     let gone = false
-    void call("daemon.report", { machine }).then((answer) => {
+    void daemon.report(machine).then((answer) => {
       const outcome = outcomeOf(answer)
       if (!gone && outcome.kind === "answer") setBuild(outcome.answer.build)
     })
     return () => {
       gone = true
     }
-  }, [call, machine])
+  }, [daemon, machine])
   return build
 }
 
-type DaemonRowProps = { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null }
+type DaemonRowProps = { readonly daemon: DaemonCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null }
 
 const NOT_OFFERED: SignInOffer = { press: null, panel: null, said: null }
 
@@ -134,7 +144,7 @@ function SigningIn(props: DaemonRowProps & { readonly calls: MachineSignInCalls 
   return <Row {...props} offering={useMachineSignIn(props.calls, props.name)} />
 }
 
-function Row({ call, links, ours, machine, name, entry, atWork, now, viewer, offering }: DaemonRowProps & { readonly offering: SignInOffer }) {
+function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, offering }: DaemonRowProps & { readonly offering: SignInOffer }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
@@ -142,7 +152,7 @@ function Row({ call, links, ours, machine, name, entry, atWork, now, viewer, off
   const pressed = async (verb: DaemonPress): Promise<void> => {
     setAsking(ASKS_NOTHING)
     setRefusal(null)
-    const answering = call("machines.press", { machine, verb })
+    const answering = daemon.press(machine, verb)
     await links.read()
     setRefusal(noticeOf(await answering))
     await links.read()

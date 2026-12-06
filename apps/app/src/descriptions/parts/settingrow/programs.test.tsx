@@ -1,22 +1,17 @@
-import { changedChoices, changedThrough } from "../../test-support/settings-change"
-import "../../test-support/dom"
+import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
-import { frame, openMenu } from "../../test-support/dom"
+import { frame, openMenu } from "../../../../test-support/dom"
 
-import { answered, fakeClient, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { Effort, ModelId, ProgramName, RoleId, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { PROGRAMS_LIST } from "../../../../packages/programs/src/entries"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
-import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { TimersContext } from "../kit/timers"
-import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll } from "../../test-support/scroll"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import { answered, fakeClient, type FakeClient, type Frame } from "../../../../../../packages/client/src/fake"
+import { Effort, ModelId, ProgramName, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../../../packages/protocol/src/index"
+import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../../../test-support/program-marks"
+import { UNSAID } from "../../../../test-support/picker"
+import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -89,20 +84,11 @@ const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) =>
 
 const NOBODY = (): null => null
 
-const MACHINES = [
-  { value: "local", label: "the machine you sit at" },
-  { value: "devbox", label: "devbox" },
-]
-
-const ROLES = [
-  { value: RoleId.spelled("builder"), label: "Builder" },
-  { value: RoleId.spelled("fixer"), label: "Fixer" },
-]
-
 const opened = async (client: FakeClient) => {
-  const view = await act(async () =>
-    renderOnTheMac(<ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}><SettingsPageOn title="Settings" first="gardens" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} /></TimersContext.Provider></ScrollContext.Provider>),
-  )
+  const data = settingsData(HOME, [], "local", ["devbox"])
+  const drawn = await act(async () => drawnSettings(data, { call: client.call, opensOn: "gardens", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
+  await act(async () => void drawn.movedTo(data, NOW))
+  const view = drawn.view
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view
 }

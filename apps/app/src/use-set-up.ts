@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 
 import type { Call, Client } from "../../../packages/client/src/index"
 import { SettingId, type Json, type ListedSetting } from "../../../packages/protocol/src/index"
@@ -6,7 +6,7 @@ import { homeRuns, linksSettling, setUpMachinesOf, setUpOf, type HostsRead, type
 import type { Data } from "../../../packages/view/src/index"
 import type { Every } from "./conversation/transcript"
 import { outcomeOf } from "./outcome"
-import { useMachineLinks } from "./use-machine-links"
+import { linksOf, useMachineLinks } from "./use-machine-links"
 
 export const PROGRAMS = SettingId.spelled("programs")
 
@@ -41,7 +41,8 @@ export type SetUpRead = { readonly shown: SetUp; readonly ladders: LaddersRead; 
 
 export const useSetUp = (client: Client, data: Data, now: number, every: Every, chosen: string | null): SetUpRead => {
   const [hosts, setHosts] = useState<HostsRead>({ kind: "reading" })
-  const { links, read: readLinks } = useMachineLinks(client.call, every, data, (heard) => linksSettling(data, now, heard))
+  const readMachineLinks = useMemo(() => linksOf(client.call), [client])
+  const { links, read: readLinks } = useMachineLinks(readMachineLinks, every, data, (heard) => linksSettling(data, now, heard))
   const [programs, setPrograms] = useState<ReadonlyMap<string, ProgramsRead>>(new Map())
   const [listed, setListed] = useState<readonly ListedSetting[] | null>(null)
   const shown = setUpOf(data, now, listed === null ? { hosts, links, chosen, programs: NOTHING_READ, listed: [], ladders: [] } : { hosts, links, chosen, programs, listed: valueIn(listed, PROGRAMS), ladders: valueIn(listed, LADDERS) })

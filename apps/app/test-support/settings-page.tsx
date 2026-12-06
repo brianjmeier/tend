@@ -1,48 +1,49 @@
-import { useState, type ComponentProps, type ReactNode } from "react"
+import { render } from "@testing-library/react"
 
 import type { Call } from "../../../packages/client/src/index"
-import { DIALING_MACHINE, placeWordsOf, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
-import type { Choice } from "../../../packages/view/src/index"
-import type { SecretWords } from "../../../packages/view/src/machines"
-import { SettingsPage } from "../src/descriptions/parts/settings/settings-page"
-import { useSettingsAt } from "../src/descriptions/parts/settingrow/settingrow"
-import { PressesIn } from "../src/descriptions/presses"
-import { NO_SETTINGS, SettingsHere } from "../src/descriptions/settings-port"
-import type { Garden } from "../src/settings/gardens"
-import type { ViewerClock } from "../src/transcript/turn-time"
-import { pressPort } from "./descriptions/ports"
+import { RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { fixture, FIXTURE_NOW } from "../../../packages/view/src/fake"
+import type { Data } from "../../../packages/view/src/index"
+import { Surface } from "../src/descriptions/description"
+import { GARDEN_IN_VIEW } from "../src/descriptions/live"
+import { sectionCallsOf, type FirstSection, type SettingsPort } from "../src/descriptions/settings-port"
+import { windowOf } from "../src/descriptions/window"
+import type { GardenReach } from "../src/kit/offered"
+import type { Appearances } from "../src/settings/appearance"
+import { SETTINGS } from "../src/shipped/settings"
+import type { UpdatesPort } from "../src/updates/updates"
+import { portsFor, windowFactsOn } from "./descriptions/ports"
+import { drawnShippedCalling, recordedPresses } from "./descriptions/seen-live"
 
-type Facts = {
-  readonly home: TendyId
-  readonly gardens: readonly Garden[]
-  readonly secrets: SecretWords
-  readonly machines: readonly Choice<string>[]
-  readonly roles: readonly Choice<RoleId>[]
-  readonly mapRoles: readonly Choice<RoleId>[]
-  readonly now: number
-  readonly viewer: ViewerClock
+export type Planted = { readonly id: TendyId; readonly name: string; readonly parent: TendyId; readonly machine: string }
+
+export type Opened = { readonly call: Call; readonly opensOn: FirstSection; readonly appearance: Appearances; readonly updates: UpdatesPort | null; readonly onShown: (shown: FirstSection) => void }
+
+const PICKED: ReadonlySet<string> = new Set([RoleId.spelled("builder"), RoleId.spelled("fixer")])
+
+export const settingsData = (home: TendyId, gardens: readonly Planted[], here: string | null, linked: readonly string[]): Data => {
+  const data = fixture()
+  const root = data.tendies.find((one) => one.parent === null)!
+  const listed = data.tendies.find((one) => one.parent === root.id)!
+  return {
+    ...data,
+    roles: data.roles.map((role) => ({ ...role, pickable: PICKED.has(role.id) })),
+    tendies: [{ ...root, id: home, machine: here ?? "local" }, ...gardens.map((garden) => ({ ...listed, id: garden.id, name: garden.name, parent: garden.parent, machine: garden.machine, state: { kind: "idle" as const } }))],
+    asks: [],
+    answered: [],
+    drawn: [],
+    threads: [],
+    waiting: [],
+    descriptions: [],
+    machines: [...(here === null ? [] : [{ kind: "here" as const, machine: here, newHome: { kind: "offered" as const }, unreached: null }]), ...linked.map((machine) => ({ kind: "connected" as const, machine }))],
+  }
 }
 
-type PageProps = Omit<ComponentProps<typeof SettingsPage>, "at"> & Facts
+export const openedOn = (opened: Opened): SettingsPort => ({ kind: "open", sections: sectionCallsOf(opened.call), appearance: opened.appearance, updates: opened.updates, overlay: null, opensOn: opened.opensOn, onShown: opened.onShown })
 
-function PageAt({ home, gardens, secrets, machines, roles, mapRoles, now, viewer, ...page }: PageProps) {
-  const facts = { home, homeOn: placeWordsOf(page.here ?? DIALING_MACHINE), gardens, secrets, machines, roles, mapRoles, now, viewer }
-  return <SettingsPage {...page} at={useSettingsAt(page.call, page.here, facts, page.call, null)} />
-}
+export const drawnSettings = (data: Data, opened: Opened) => drawnShippedCalling(SETTINGS, data, opened.call, openedOn(opened))
 
-function AnsweredOn({ call, children }: { readonly call: Call; readonly children: ReactNode }) {
-  const [presses] = useState(() => pressPort({ sent: () => {}, answers: call }))
-  return (
-    <PressesIn presses={presses}>
-      <SettingsHere settings={NO_SETTINGS}>{children}</SettingsHere>
-    </PressesIn>
-  )
-}
-
-export function SettingsPageOn(props: PageProps) {
-  return (
-    <AnsweredOn call={props.call}>
-      <PageAt {...props} />
-    </AnsweredOn>
-  )
+export const drawnSettingsReached = (reach: GardenReach, home: TendyId, data: Data, opened: Opened) => {
+  const base = portsFor({ data, now: FIXTURE_NOW, here: home, inView: GARDEN_IN_VIEW }, recordedPresses(opened.call).presses, () => {})
+  return render(<Surface text={SETTINGS} ports={{ ...base, writer: "tend", settings: openedOn(opened), window: windowOf({ ...windowFactsOn(opened.call, []), granted: reach }) }} />)
 }

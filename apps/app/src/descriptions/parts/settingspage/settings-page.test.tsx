@@ -1,44 +1,32 @@
-import { openMenu, ringOf } from "../../test-support/dom"
+import { openMenu, ringOf } from "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
-import { changedChoices, changedThrough } from "../../test-support/settings-change"
+import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import type { ReactElement } from "react"
-
-import type { Client } from "../../../../packages/client/src/index"
-import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { BuildId, listOf, MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
-import { pressClass } from "../kit/primitives"
-import { TimersContext } from "../kit/timers"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
-import { revealedSections as revealed } from "../../test-support/scrolled-sections"
-import { everyRowOf, gardenShown, MORE_AS_HOME } from "../../test-support/garden-settings"
-import { ScrollContext } from "../transcript/scroll"
-import { keptAppearance } from "./appearance"
-import type { SecretWords } from "../../../../packages/view/src/fill"
-import { LINKS_EVERY_MS } from "../use-machine-links"
-import type { DaemonFacts } from "./daemon-row"
-import type { FirstSection } from "../descriptions/parts/settings/settings-page"
-import { SettingsPageOn } from "../../test-support/settings-page"
-import type { UpdatesPort } from "../updates/updates"
+import type { Client } from "../../../../../../packages/client/src/index"
+import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../../../packages/client/src/fake"
+import { BuildId, listOf, MCP_PROXY_SERVERS_LIST, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../../../packages/protocol/src/index"
+import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../../../test-support/appearance"
+import { pressClass } from "../../../kit/primitives"
+import type { FakeScroll } from "../../../../test-support/scroll"
+import { revealedSections as revealed } from "../../../../test-support/scrolled-sections"
+import { everyRowOf, gardenShown, MORE_AS_HOME } from "../../../../test-support/garden-settings"
+import { keptAppearance } from "../../../settings/appearance"
+import { LINKS_EVERY_MS } from "../../../use-machine-links"
+import type { FirstSection } from "../../settings-port"
+import { drawnSettings, settingsData, type Planted } from "../../../../test-support/settings-page"
+import type { Data } from "../../../../../../packages/view/src/index"
+import type { UpdatesPort } from "../../../updates/updates"
 
 afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
-const ROLES = [
-  { value: RoleId.spelled("builder"), label: "Builder" },
-  { value: RoleId.spelled("fixer"), label: "Fixer" },
-]
 const BUILDER = TendyId.spelled("t-builder")
 const INNER = TendyId.spelled("t-inner")
-const GARDENS = [
-  { id: BUILDER, name: "builder 1", machine: "the machine you sit at" },
-  { id: INNER, name: "fixer 2", machine: "devbox" },
+const GARDENS: readonly Planted[] = [
+  { id: BUILDER, name: "builder 1", parent: HOME, machine: "local" },
+  { id: INNER, name: "fixer 2", parent: BUILDER, machine: "devbox" },
 ]
 
 type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
@@ -157,31 +145,29 @@ const NOT_SERVED = (): Frame => answered({ kind: "unserved" })
 
 const atHome = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null): Daemon => daemon(declared, refuse, ALWAYS, NO_PICKS, NOT_SERVED)
 
-const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
+type Machine = { readonly value: string; readonly label: string }
 
-const pageSaying = async (client: Client, secrets: SecretWords) => {
-  const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)
-  const appearance = await keptAppearance(edge)
-  const view = await act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
-  return { view, edge }
+const dataOn = (here: string | null, machines: readonly Machine[]): Data => settingsData(HOME, GARDENS, here, machines.flatMap((one) => (one.value === here ? [] : [one.value])))
+
+const LOCAL = [{ value: "local", label: "the machine you sit at" }]
+
+const drawnIn = async (data: Data, client: Client, first: FirstSection, updates: UpdatesPort | null, onShown: (shown: FirstSection) => void) => {
+  const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
+  return act(async () => drawnSettings(data, { call: client.call, opensOn: first, appearance, updates, onShown }))
 }
 
-const page = (client: Client) => pageSaying(client, PLAIN)
+const pageIn = async (client: Client, data: Data) => {
+  const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)
+  const appearance = await keptAppearance(edge)
+  const drawn = await act(async () => drawnSettings(data, { call: client.call, opensOn: "signins", appearance, updates: null, onShown: () => {} }))
+  return { view: drawn.view, edge }
+}
 
-const pageOn = async (client: Client, machines: readonly { readonly value: string; readonly label: string }[]) =>
-  act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={machines} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
+const page = (client: Client) => pageIn(client, dataOn("local", LOCAL))
+
+const homeOn = (machine: string, data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === HOME ? { ...one, machine } : one)) })
+
+const pageOn = async (client: Client, machines: readonly Machine[]) => (await drawnIn(dataOn("local", machines), client, "signins", null, () => {})).view
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -189,23 +175,15 @@ const section = (name: string): HTMLElement => within(document.body).getByRole("
 
 const gardenId = (name: string): TendyId => (name === "Home" ? HOME : GARDENS.find((garden) => garden.name === name)!.id)
 
-const LOCAL = [{ value: "local", label: "the machine you sit at" }]
-
 const openHome = async (client: Client) => {
   const shown = await page(client)
   await waitFor(() => expect(document.querySelector("[data-setting]")).not.toBeNull())
   return shown
 }
 
-const openGardenOn = async (client: Client, name: string, machines: readonly { readonly value: string; readonly label: string }[]): Promise<void> => {
+const openGardenOn = async (client: Client, name: string, machines: readonly Machine[]): Promise<void> => {
   cleanup()
-  await act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings" first={name === "Home" ? "gardens" : gardenId(name)} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={machines} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
+  await drawnIn(dataOn("local", machines), client, name === "Home" ? "gardens" : gardenId(name), null, () => {})
   await everyRowOf(gardenId(name))
 }
 
@@ -221,17 +199,7 @@ const NEVER = new Promise<never>(() => {})
 
 const STILL_PORT: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
-const shownOn = async (first: FirstSection, client: Client, updates: UpdatesPort | null): Promise<FakeScroll> => {
-  const scroll = fakeScroll()
-  await act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} reviewers={null} />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
-  return scroll
-}
+const shownOn = async (first: FirstSection, client: Client, updates: UpdatesPort | null): Promise<FakeScroll> => (await drawnIn(dataOn("local", LOCAL), client, first, updates, () => {})).scroll
 
 const CHOICES = 'button, [role="radio"], [role="switch"], input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea'
 
@@ -276,14 +244,7 @@ describe("the one page", () => {
 
   test("a press down the side scrolls to its section and says that section is shown; the garden the page opened for is said while Gardens is shown", async () => {
     const said: FirstSection[] = []
-    const scroll = fakeScroll()
-    await act(async () =>
-      renderOnTheMac(
-        <ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first={INNER} onShown={(shown) => said.push(shown)} call={atHome([SOUND], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider></ScrollContext.Provider>,
-      ),
-    )
+    const { scroll } = await drawnIn(dataOn("local", LOCAL), atHome([SOUND], ALWAYS).client, INNER, null, (shown) => void said.push(shown))
     const rail = within(within(document.body).getByRole("navigation", { name: "Settings sections" }))
     revealed(scroll)
     await press(rail.getByRole("button", { name: "Machines" }))
@@ -310,17 +271,10 @@ describe("the one page", () => {
 
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {
     const said: FirstSection[] = []
-    const scroll = fakeScroll()
     const TOPS: Readonly<Record<string, number>> = { signins: 0, secrets: 400, gardens: 800, machines: 1600, phone: 2400, look: 2800 }
+    const { scroll } = await drawnIn(dataOn("local", LOCAL), atHome([SOUND], ALWAYS).client, "signins", null, (shown) => void said.push(shown))
     scroll.boxOf = (element) => ({ x: 0, y: TOPS[element.getAttribute("data-settings-section") ?? ""] ?? 0, width: 0, height: 0 })
     scroll.foot = 2600
-    await act(async () =>
-      renderOnTheMac(
-        <ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first="signins" onShown={(shown) => said.push(shown)} call={atHome([SOUND], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider></ScrollContext.Provider>,
-      ),
-    )
     const scrolledTo = (top: number): Promise<void> =>
       act(async () => {
         scroll.top = top
@@ -377,13 +331,7 @@ describe("the one page", () => {
 
 describe("the Phone section", () => {
   test("before this machine is known and with nothing linked, it says when the phone appears", async () => {
-    await act(async () =>
-      renderOnTheMac(
-        <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={atHome([], ALWAYS).client.call} here={null} home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider></ScrollContext.Provider>,
-      ),
-    )
+    await drawnIn(dataOn(null, []), atHome([], ALWAYS).client, "signins", null, () => {})
     expect([...section("Phone").children].slice(1).map((one) => one.textContent)).toEqual(["The phone appears when this machine answers."])
   })
 })
@@ -728,17 +676,10 @@ describe("each linked machine's daemon line", () => {
 describe("Home's row on each linked machine", () => {
   test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on names it, never here", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
-    const facts = (home: DaemonFacts["home"]): DaemonFacts => ({ entry: null, atWork: { continues: [], waits: [], judging: 0 }, home })
-    const view = await act(async () =>
-      renderOnTheMac(
-        <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "the machine you sit at" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "local" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider></ScrollContext.Provider>,
-      ),
-    )
+    await drawnIn(homeOn("studio", dataOn("local", [{ value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])), client, "signins", null, () => {})
     const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
-    expect([within(group("devbox")).getByText("Home runs on the machine you sit at.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
-      "Home runs on the machine you sit at.",
+    expect([within(group("devbox")).getByText("Home runs on studio.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
+      "Home runs on studio.",
       "Move Home here",
       "Home runs on studio.",
       null,
@@ -749,13 +690,7 @@ describe("Home's row on each linked machine", () => {
 describe("Home's row for this machine", () => {
   test("with Home on a linked machine, Machines offers to move Home here first, and the move names this machine", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]), "tendies.moveHome": () => answered({ kind: "done", done: { moved: "local" } }) } })
-    const view = await act(async () =>
-      renderOnTheMac(
-        <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "the machine you sit at" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [], judging: 0 }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider></ScrollContext.Provider>,
-      ),
-    )
+    const { view } = await drawnIn(homeOn("devbox", dataOn("local", [{ value: "devbox", label: "devbox" }])), client, "signins", null, () => {})
     const row = document.querySelector('[data-move-home="local"]') as HTMLElement
     await press(within(row).getByRole("button", { name: "Move Home here" }))
     const titled = view.queryByRole("alertdialog", { name: "Move Home to the machine you sit at?" }) !== null
@@ -1000,7 +935,7 @@ const secretField = (): HTMLInputElement => within(row(TOKEN.id)).getByLabelText
 describe("a secret", () => {
   test("with more than one machine, its row says the machine it is given on, before and after it is given", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
-    await pageSaying(shown.client, { given: "given on devbox", notGiven: "not given on devbox" })
+    await pageIn(shown.client, dataOn("devbox", LOCAL))
     await waitFor(() => expect(within(row(TOKEN.id)).getByText("not given on devbox")).toBeDefined())
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
@@ -1549,15 +1484,9 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     return { client, called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
   }
 
-  const clock = manualClock(0)
-  const timed = (page: ReactElement) => <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={clock}>{page}</TimersContext.Provider></ScrollContext.Provider>
+  const WITH_DEVBOX = dataOn("local", [{ value: "devbox", label: "devbox" }])
 
-  const openOn = async (client: Client) => {
-    const view = await act(async () =>
-      renderOnTheMac(timed(<SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />)),
-    )
-    return view
-  }
+  const openOn = async (client: Client) => drawnIn(WITH_DEVBOX, client, "signins", null, () => {})
 
   test("Machines holds This machine's own settings under its name, then each linked machine under its name with its own settings after it", async () => {
     const client = fakeClient({
@@ -1593,7 +1522,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       },
     })
     const asked = (): number => client.calls.filter((one) => one.name === "machines.links").length
-    const view = await openOn(client)
+    const { view, clock } = await openOn(client)
     await waitFor(() => expect(document.querySelector('[data-linked-machine="devbox"]')?.textContent).toContain("connected"))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
@@ -1617,7 +1546,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "machines.hosts": () => answered({ hosts: ["attic"], notes: [] }),
       },
     })
-    const view = await openOn(client)
+    const { view } = await openOn(client)
     await waitFor(() => expect(document.querySelector('[data-linked-machine="studio"]')).not.toBeNull())
     const section = document.querySelector("[data-linked-machines]") as HTMLElement
     expect([within(section).queryAllByRole("button").map((one) => one.textContent), within(section).getByText("Machines are linked from the machine you sit at, and devbox is a machine it links.").textContent !== "", client.calls.some((one) => one.name === "machines.hosts")]).toEqual([[], true, false])
@@ -1647,7 +1576,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "mcpProxy.list": () => answered([]),
       },
     })
-    const view = await openOn(client)
+    const { view } = await openOn(client)
     await waitFor(() => expect(row(SOUND.id)).not.toBeNull())
     const listed = (): readonly boolean[] => ["overlay.on", "overlay.keys"].map((id) => document.querySelector(`[data-setting="${id}"]`) !== null)
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
@@ -1656,7 +1585,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
   test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a secret there has no press and says where it is entered", async () => {
     const shown = linked("answers")
-    const view = await openOn(shown.client)
+    const { view } = await openOn(shown.client)
     await waitFor(() => expect(row(TOKEN.id)).not.toBeNull())
     expect(within(row(TOKEN.id)).queryByRole("button")).toBeNull()
     expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined()
@@ -1689,19 +1618,17 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, signedIn: false }))),
       },
     })
-    const view = await openOn(client)
+    const opened = await openOn(client)
     const asked = () => client.calls.filter((call) => call.name === "mcpProxy.list").map((call) => call.input)
     await waitFor(() => expect(asked()).toEqual([{ machine: "devbox" }]))
-    const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-    const again = (now: number) =>
-      act(async () => void view.rerender(timed(<SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />)))
+    const again = (now: number) => act(async () => void opened.movedTo(WITH_DEVBOX, now))
     await again(1_000)
     await again(2_000)
     expect(asked()).toEqual([{ machine: "devbox" }])
   })
 
   test("a linked machine that does not answer shows waiting, with the reason on hover, and that its settings appear when it answers; nothing else is drawn", async () => {
-    const view = await openOn(linked("away").client)
+    const { view } = await openOn(linked("away").client)
     const waiting = await view.findByText("waiting")
     expect([waiting.getAttribute("title"), view.getByText("Its settings appear when it answers.").textContent, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual(["the link to devbox is down, so settings.listOn got no answer", "Its settings appear when it answers.", null, null])
   })
@@ -1709,17 +1636,9 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
 describe("the kit", () => {
   test("Appearance offers every part of the kit, and pressing it asks for the kit page", async () => {
-    const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-    const asked: string[] = []
-    const view = await act(async () =>
-      renderOnTheMac(
-        <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={atHome([], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider></ScrollContext.Provider>,
-      ),
-    )
+    const { view, seen } = await drawnIn(dataOn("local", LOCAL), atHome([], ALWAYS).client, "signins", null, () => {})
     await press(view.getByRole("button", { name: "Every part of the kit" }))
-    expect(asked).toEqual(["kit"])
+    expect(seen.acts.filter((act) => act.kind === "open")).toEqual([{ kind: "open", subject: { kind: "kit" } }])
   })
 })
 

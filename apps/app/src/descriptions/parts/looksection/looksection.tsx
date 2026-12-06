@@ -12,7 +12,7 @@ import { SettingsSection } from "../settingspage/settingspage"
 
 const KIT_OPENED = { kind: "open", subject: { kind: "kit" } } as const
 
-export function Look({ appearance, overlay, onKit }: { readonly appearance: Appearances; readonly overlay: OverlaySwitch | null; readonly onKit: (() => void) | null }) {
+function Look({ appearance, overlay, onKit }: { readonly appearance: Appearances; readonly overlay: OverlaySwitch | null; readonly onKit: (() => void) | null }) {
   return (
     <>
       <SettingsCard>

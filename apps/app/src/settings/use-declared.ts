@@ -29,7 +29,7 @@ export const secretKept =
   async (id, value) =>
     noticeOf(await call("settings.secret", { id, value }))
 
-export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
+export const useDeclared = (keep: KeepSecret, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
   const [store] = useState(settingsStore)
   const source: SettingsSource = {
     key: name,
@@ -37,7 +37,7 @@ export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string
     read: async () => settingsAnswerOf(await readListing()),
     change: async ({ id, value, was }) => changeAnswerOf(await writeSetting(id, value, was)),
   }
-  return useHeld(store, source, readListing, secretKept(call))
+  return useHeld(store, source, readListing, keep)
 }
 
 export const only = (state: DeclaredState, keeps: (listed: ListedSetting) => boolean): DeclaredState =>

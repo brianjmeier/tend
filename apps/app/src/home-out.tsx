@@ -1,31 +1,24 @@
-import { useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import type { Answer, TendyId } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import { machineWords, secretWords } from "../../../packages/view/src/machines"
 import { placeWordsOf } from "../../../packages/protocol/src/index"
 import { homeOutOf, outSettling, type HomeOut, type OutGarden, type OutRow } from "../../../packages/view/src/set-up"
 import type { Every } from "./conversation/transcript"
-import { MachinesSection, SettingsFrame } from "./descriptions/drawn"
 import { cx, Icon } from "./kit/icons"
 import { useReach } from "./kit/offered"
 import { pressClass } from "./kit/primitives"
 import { machineSignInCalls, useMachineSignIn, type MachineSignInCalls } from "./reach/sign-in"
 import { noticeOf } from "./outcome"
-import { daemonFactsOf } from "./settings/daemon-row"
 import type { Notice } from "./kit/refusal"
 import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import { WordsContext, type Outside, type Words } from "./transcript/markdown"
-import { ScrollContext, type Scroll } from "./transcript/scroll"
-import type { ViewerClock } from "./transcript/turn-time"
-import { useMachineLinks } from "./use-machine-links"
+import { linksOf, useMachineLinks } from "./use-machine-links"
 
 type Pressed = { readonly kind: "ready" } | { readonly kind: "busy" } | { readonly kind: "refused"; readonly why: string }
 
 const READY: Pressed = { kind: "ready" }
-
-export type OutSettings = { readonly viewer: ViewerClock; readonly scroll: Scroll }
 
 function OutGardens({ gardens, onOpen }: { readonly gardens: readonly OutGarden[]; readonly onOpen: (tendy: TendyId) => void }) {
   return (
@@ -111,7 +104,8 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp, onOpen }:
   readonly onSetUp: () => void
   readonly onOpen: (tendy: TendyId) => void
 }) {
-  const links = useMachineLinks(client.call, every, JSON.stringify(data.machines), (heard) => outSettling(out, data, heard, now))
+  const readLinks = useMemo(() => linksOf(client.call), [client])
+  const links = useMachineLinks(readLinks, every, JSON.stringify(data.machines), (heard) => outSettling(out, data, heard, now))
   const [pressed, setPressed] = useState<Pressed>(READY)
   const shown = homeOutOf(out, data, links.seen, now)
   const pressing = async (call: () => Promise<Answer | Refused | Waits>): Promise<void> => {
@@ -184,7 +178,7 @@ type OutScreenProps = {
   readonly out: HomeOut
   readonly now: number
   readonly every: Every
-  readonly settings: OutSettings
+  readonly settings: ReactNode
   readonly outside: Outside
   readonly onSetUp: () => void
   readonly onOpen: (tendy: TendyId) => void
@@ -209,28 +203,20 @@ function OutScreen({ client, data, out, now, every, settings, onSetUp, onOpen }:
   const [shows, setShows] = useState<Shows>("rows")
   if (shows === "settings")
     return (
-      <ScrollContext.Provider value={settings.scroll}>
-        <div className="flex h-full min-h-dvh flex-col bg-paper text-ink" data-app="" data-home-out="settings">
-          <div className="px-5 pt-4">
-            <button type="button" className={pressClass("ghost")} onClick={() => setShows("rows")}>
-              <Icon name="chevron_l" size={14} />
-              Back
-            </button>
-          </div>
-          <SettingsFrame title="Settings" rail={null} watch={null}>
-            <MachinesSection
-              call={client.call}
-              here={data.machines.find((one) => one.kind === "here")?.machine ?? null}
-              machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
-              daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
-              secrets={secretWords(data)}
-              now={now}
-              viewer={settings.viewer}
-              onHealth={null}
-            />
-          </SettingsFrame>
+      <div className="flex h-full min-h-dvh flex-col bg-paper text-ink" data-app="" data-home-out="settings">
+        <div className="px-5 pt-4">
+          <button type="button" className={pressClass("ghost")} onClick={() => setShows("rows")}>
+            <Icon name="chevron_l" size={14} />
+            Back
+          </button>
         </div>
-      </ScrollContext.Provider>
+        <div className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6">
+          <div className="flex min-w-0 max-w-[780px] flex-col gap-4">
+            <h1 className="m-0 min-w-0 text-garden-title text-ink [overflow-wrap:anywhere]">Settings</h1>
+            {settings}
+          </div>
+        </div>
+      </div>
     )
   return <OutRows client={client} data={data} out={out} now={now} every={every} onSettings={() => setShows("settings")} onSetUp={onSetUp} onOpen={onOpen} />
 }

@@ -11,7 +11,7 @@ import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-
 import { keptAppearance } from "../../../settings/appearance"
 import { SETTINGS } from "../../../shipped/settings"
 import type { UpdatesPort } from "../../../updates/updates"
-import { NO_SETTINGS, type SettingsPort } from "../../settings-port"
+import { NO_SETTINGS, sectionCallsOf, type SettingsPort } from "../../settings-port"
 import { SETTINGS_ELSEWHERE } from "../settings/opened"
 
 afterEach(cleanup)
@@ -22,7 +22,7 @@ const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow
 
 const daemonOf = (script: Script) => fakeClient({ live: [], reachable: true, stream: [], script })
 
-const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", call, appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensOn: "signins", onShown: () => {} })
+const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", sections: sectionCallsOf(call), appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensOn: "signins", onShown: () => {} })
 
 const headingsIn = (page: HTMLElement): readonly string[] => [...page.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent!)
 

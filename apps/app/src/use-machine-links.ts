@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import type { Call } from "../../../packages/client/src/index"
+import type { Call, Called } from "../../../packages/client/src/index"
 import type { MachineLink } from "../../../packages/protocol/src/index"
 import type { LinksRead } from "../../../packages/view/src/set-up"
 import type { Every } from "./conversation/transcript"
@@ -18,12 +18,16 @@ export const linkOn = (links: MachineLinks, machine: string): MachineLink | null
 
 const NONE_SEEN: readonly MachineLink[] = []
 
-export const useMachineLinks = (call: Call, every: Every, fresh: unknown, beats: (links: readonly MachineLink[]) => boolean): MachineLinks => {
+export type ReadLinks = () => Promise<Called<"machines.links">>
+
+export const linksOf = (call: Call): ReadLinks => () => call("machines.links", {})
+
+export const useMachineLinks = (readLinks: ReadLinks, every: Every, fresh: unknown, beats: (links: readonly MachineLink[]) => boolean): MachineLinks => {
   const [seen, setSeen] = useState<LinksRead>({ kind: "reading" })
   const read = useCallback(async (): Promise<void> => {
-    const outcome = outcomeOf(await call("machines.links", {}))
+    const outcome = outcomeOf(await readLinks())
     if (outcome.kind === "answer") setSeen({ kind: "read", links: outcome.answer })
-  }, [call])
+  }, [readLinks])
   useEffect(() => {
     void read()
   }, [read, fresh])

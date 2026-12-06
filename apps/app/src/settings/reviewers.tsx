@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react"
 
-import type { Call } from "../../../../packages/client/src/index"
+import type { Call, Called } from "../../../../packages/client/src/index"
 import type { TendyHosting, TendyId } from "../../../../packages/protocol/src/index"
 import { whenWords } from "../../../../packages/view/src/age"
 import { faceOf, HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -23,18 +23,22 @@ const programWords = (hosting: TendyHosting): readonly string[] => {
   return on.model === null ? [shown] : [shown, on.model]
 }
 
-const useProgram = (call: Call, tendy: TendyId, moved: string): Program => {
+export type ReadHosting = (tendy: TendyId) => Promise<Called<"tendies.hosting">>
+
+export const hostingOf = (call: Call): ReadHosting => (tendy) => call("tendies.hosting", { tendy })
+
+const useProgram = (hosting: ReadHosting, tendy: TendyId, moved: string): Program => {
   const [program, setProgram] = useState<Program>(READING)
   useEffect(() => {
     let live = true
-    void call("tendies.hosting", { tendy }).then((called) => {
+    void hosting(tendy).then((called) => {
       const outcome = outcomeOf(called)
       if (live) setProgram(outcome.kind === "answer" ? { kind: "read", words: programWords(outcome.answer) } : { kind: "refused", why: `Its program could not be read: ${outcome.why}` })
     })
     return () => {
       live = false
     }
-  }, [call, tendy, moved])
+  }, [hosting, tendy, moved])
   return program
 }
 
@@ -52,8 +56,8 @@ const stateFacts = (reviewer: Tendy): readonly string[] => {
 
 const judgedWords = (reviewer: Tendy, now: number): string => (reviewer.activeAt === reviewer.startedAt ? "Has not judged yet" : `Last judged ${whenWords(reviewer.activeAt, now)}`)
 
-function Reviewer({ data, now, call, reviewer, onOpen }: { readonly data: Data; readonly now: number; readonly call: Call; readonly reviewer: Tendy; readonly onOpen: (tendy: TendyId) => void }) {
-  const program = useProgram(call, reviewer.id, `${reviewer.state.kind} ${reviewer.activeAt}`)
+function Reviewer({ data, now, hosting, reviewer, onOpen }: { readonly data: Data; readonly now: number; readonly hosting: ReadHosting; readonly reviewer: Tendy; readonly onOpen: (tendy: TendyId) => void }) {
+  const program = useProgram(hosting, reviewer.id, `${reviewer.state.kind} ${reviewer.activeAt}`)
   const facts = [...stateFacts(reviewer), `On ${machineWords(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), judgedWords(reviewer, now)]
   return (
     <li data-reviewer={reviewer.id} className={cx(ROW, "flex-wrap")}>
@@ -78,13 +82,13 @@ function Reviewer({ data, now, call, reviewer, onOpen }: { readonly data: Data; 
   )
 }
 
-export function Reviewers({ data, now, call, onOpen }: { readonly data: Data; readonly now: number; readonly call: Call; readonly onOpen: (tendy: TendyId) => void }) {
+export function Reviewers({ data, now, hosting, onOpen }: { readonly data: Data; readonly now: number; readonly hosting: ReadHosting; readonly onOpen: (tendy: TendyId) => void }) {
   const reviewers = data.tendies.filter((tendy) => !isListed(tendy))
   if (reviewers.length === 0) return <p className="m-0 py-2 text-meta text-muted">{NONE}</p>
   return (
     <ul className="m-0 flex list-none flex-col p-0">
       {reviewers.map((reviewer) => (
-        <Reviewer key={reviewer.id} data={data} now={now} call={call} reviewer={reviewer} onOpen={onOpen} />
+        <Reviewer key={reviewer.id} data={data} now={now} hosting={hosting} reviewer={reviewer} onOpen={onOpen} />
       ))}
     </ul>
   )

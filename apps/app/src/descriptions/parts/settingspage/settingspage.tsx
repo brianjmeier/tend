@@ -34,7 +34,7 @@ const SECTIONS: readonly Section[] = [
   { part: UpdatesSection, kind: "updates", words: "Updates", icon: "download" },
 ]
 
-export const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map((section) => section.kind)
+const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map((section) => section.kind)
 
 const sectionNamed = (kind: NamedSection): Section => SECTIONS.find((section) => section.kind === kind)!
 
@@ -94,7 +94,7 @@ function Rail({ sections, onGo }: { readonly sections: readonly NamedSection[]; 
 
 type Watch = { readonly page: Ref<HTMLDivElement>; readonly onScroll: () => void; readonly onTouched: () => void }
 
-export function SettingsFrame({ title, rail, watch, children }: { readonly title: string; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
+function SettingsFrame({ title, rail, watch, children }: { readonly title: string; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
   const touched = watch?.onTouched
   return (
     <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
@@ -109,7 +109,7 @@ export function SettingsFrame({ title, rail, watch, children }: { readonly title
   )
 }
 
-export function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
+function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
   const heading = useId()
   return (
     <SettingsFrame title={title} rail={null} watch={null}>
@@ -123,7 +123,7 @@ export function OwnSettings({ title, phone }: { readonly title: string; readonly
   )
 }
 
-export function SectionedPage({ title, kinds, first, home, onShown, children }: {
+function SectionedPage({ title, kinds, first, home, onShown, children }: {
   readonly title: string
   readonly kinds: readonly NamedSection[]
   readonly first: FirstSection

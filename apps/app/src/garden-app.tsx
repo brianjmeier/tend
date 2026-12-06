@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
@@ -21,14 +21,14 @@ import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
-import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
+import { NO_SETTINGS, sectionCallsOf, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
 import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
 import { GARDEN, GARDEN_WITHOUT_ASKS, HEAD_ALONE } from "./shipped/garden"
-import { SETTINGS } from "./shipped/settings"
+import { MACHINE_SETTINGS, SETTINGS } from "./shipped/settings"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
 import type { Aim, Commenting } from "./comments/context"
@@ -265,6 +265,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "signins", times: 0 })
   const [aim, setAim] = useState<Aim | null>(null)
   const frameListing = useFolds(null)
+  const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
   const remembered = usePaletteHistory(client, jumping !== null, setRefusal, offered.rememberJumps)
   const filled = new Map<string, Board | null>()
@@ -745,7 +746,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
 
   const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
-    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", call: client.call, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })) })} />
+    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })) })} />
     if (tab.kind === "archive") return shippedOf(ARCHIVE)
     if (tab.kind === "health") return shippedOf(HEALTH)
     if (tab.kind === "kit") return <KitPage />
@@ -952,6 +953,52 @@ function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   )
 }
 
+const NO_GARDEN_OUT = TendyId.spelled("t-home-out")
+
+function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app: GardenAppProps; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly onOpen: (subject: Subject) => void }) {
+  const { client, appearance } = app
+  const face = useSyncExternalStore(appearance.watch, appearance.face)
+  const [stops] = useState(stopsOf)
+  const [shows] = useState(showsOf)
+  const listing = useFolds(null)
+  const sections = useMemo(() => sectionCallsOf(client.call), [client])
+  const window = windowOf({
+    granted: useReach(),
+    timers: app.clock,
+    outside: app.outside,
+    notice: () => {},
+    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), naming: namingIn(data), now },
+    viewer: app.viewer,
+    aims: { kind: "none" },
+    downloads: null,
+    scroll: app.scroll,
+    visibility: app.visibility,
+    pages,
+    startNotes: app.starts,
+    stashes: app.stashes,
+    stored: app.stored,
+    face,
+    stops,
+    shows,
+  })
+  const ports: Ports = {
+    writer: "tend",
+    window,
+    live: { data, now, here: NO_GARDEN_OUT, inView: GARDEN_IN_VIEW },
+    presses: pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids),
+    toTendy: NOTHING_TOLD,
+    seats: INERT_SEATS,
+    place: IN_THE_WINDOW,
+    covered: NOTHING_COVERED,
+    frame: { kind: "own", screen: "window" },
+    offers: NOTHING_OFFERED,
+    listing,
+    renaming: null,
+    settings: { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensOn: "machines", onShown: () => {} },
+  }
+  return <Surface text={MACHINE_SETTINGS} ports={ports} />
+}
+
 type HomeShown = { readonly kind: "shell"; readonly home: Tendy } | { readonly kind: "out"; readonly out: HomeOut }
 
 const shownOf = (known: Exclude<HomeKnown, { readonly kind: "place" }>, data: Data, active: Subject): HomeShown => {
@@ -1046,7 +1093,7 @@ export function GardenApp(props: GardenAppProps) {
           out={shown.out}
           now={now}
           every={props.every}
-          settings={{ viewer: props.viewer, scroll: props.scroll }}
+          settings={<OutSettings app={props} data={data} now={now} drafting={drafting} pages={pages} onOpen={tabs.open} />}
           outside={props.outside}
           onSetUp={() => setUpBy("again")}
           onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}

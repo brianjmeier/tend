@@ -11,7 +11,7 @@ import { FIXTURE_NOW, fixture, settingsFixture } from "../../../../../../package
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
 import { windowOf } from "../../window"
-import type { SettingsPort } from "../../settings-port"
+import { sectionCallsOf, type SettingsPort } from "../../settings-port"
 import { keptAppearance } from "../../../settings/appearance"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../../../test-support/appearance"
 import { portsFor, windowFactsOn } from "../../../../test-support/descriptions/ports"
@@ -121,7 +121,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
   scroll.wide = room.window
   scroll.sizeOf = (element) => (element.closest("[data-setting-row]") === null ? null : { width: room.row, height: 0 })
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  const settings: SettingsPort = { kind: "open", call, appearance, updates: null, overlay: null, opensOn: "gardens", onShown: () => {} }
+  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensOn: "gardens", onShown: () => {} }
   const base = portsFor({ data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})
   return render(<Surface text={text} ports={{ ...base, settings, window: windowOf({ ...windowFactsOn(call, []), scroll }) }} />)
 }

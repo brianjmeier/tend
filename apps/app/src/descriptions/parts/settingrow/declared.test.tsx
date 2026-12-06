@@ -1,19 +1,13 @@
-import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll } from "../../test-support/scroll"
-import { changedThrough } from "../../test-support/settings-change"
-import { ringOf } from "../../test-support/dom"
+import { changedThrough } from "../../../../test-support/settings-change"
+import { ringOf } from "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { RoleId, SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { TimersContext } from "../kit/timers"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import { answered, fakeClient, type Frame } from "../../../../../../packages/client/src/fake"
+import { SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../../../packages/protocol/src/index"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -61,35 +55,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
   return { client, written }
 }
 
-const opened = async (client: ReturnType<typeof home>["client"]) =>
-  act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings"
-          first="gardens"
-          onShown={() => {}}
-          call={client.call}
-          here="mac"
-          home={HOME}
-          gardens={[]}
-          appearance={RESTING_APPEARANCE}
-          heard={null}
-          secrets={{ given: "given", notGiven: "not given" }}
-          machines={[
-            { value: "mac", label: "This machine" },
-            { value: "devbox", label: "devbox" },
-          ]}
-          daemons={new Map()}
-          roles={[{ value: RoleId.spelled("fixer"), label: "Fixer" }]}
-          mapRoles={[{ value: RoleId.spelled("fixer"), label: "Fixer" }]}
-          now={0}
-          viewer={TEST_VIEWER}
-          onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} reviewers={null}
-        />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
+const opened = async (client: ReturnType<typeof home>["client"]) => (await act(async () => drawnSettings(settingsData(HOME, [], "mac", ["devbox"]), { call: client.call, opensOn: "gardens", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))).view
 
 const rowOf = (id: string): HTMLElement => document.querySelector(`[data-setting="${id}"]`) as HTMLElement
 

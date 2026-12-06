@@ -1,5 +1,5 @@
 ID: SET-11
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-12-06
 Project: settings
@@ -31,3 +31,5 @@ Spec: [Settings](../spec.md)
 **Ref**: [RENDER-05](../../render-layer/issues/05-shipped-screens.md) (its Settings half), `tooling/check-boundaries.ts` (the host and drawings rules).
 
 ## Comments
+
+- 2026-12-06: built. The settings port has no `call`: it carries `sections`, the per-machine adapters `sectionCallsOf(call)` in `settings-port.tsx` builds, and every section takes only the calls it uses (`linksOf`, `daemonCallsOf`, `homeMovesOf`, `hostingOf`, `secretKept`, `settingsHere`/`settingsOn`, `accounts`, `phone`, `mcpProxy`, `yourFolder`, `machineSignIn`, `folders`). garden-app reaches `sectionCallsOf` through `description.tsx`, so `render-carried.json` is unchanged. The `Settings` part is gone from `OWN_PARTS`, its kit folder, `parts/settings/settings.tsx` and `settings-page.tsx` are deleted, and `Settings(...)` is now refused as an unknown part (merge.test, surface.test). The screen shown when Home is out draws `MACHINE_SETTINGS` (`MachinesSection()`) through a Surface in garden-app; drawn.tsx re-exports nothing. The SettingsPage, inventory, programs, starting, carrying, declared, folder-picker, your-folder, mcp-proxy and plugins suites draw the shipped text through `drawnShippedCalling` and sit beside their parts. Open: the out screen's Surface stands on a placeholder Tendy id `t-home-out`, since no garden is there; and that screen now shows the section's "Machines" heading under the page title.

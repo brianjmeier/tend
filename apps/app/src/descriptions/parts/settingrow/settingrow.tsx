@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from "react"
 
-import type { Call } from "../../../../../../packages/client/src/index"
 import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
 import { idRefusalWords, TendyId, type RoleId } from "../../../../../../packages/protocol/src/index"
 import { homeOf, type Choice, type Data, type Tendy } from "../../../../../../packages/view/src/index"
@@ -14,10 +13,10 @@ import type { GardenRowAt } from "../../../settings/row-at"
 import type { DeclaredState } from "../../../settings/use-declared"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { Reading, type Live } from "../../live"
-import { useSettingsPort, useSettingsReaders } from "../../settings-port"
+import { useSettingsPort, useSettingsReaders, type SectionCalls } from "../../settings-port"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
-import { gardenPlaces, placeCallsOn, PLACE_CALLS_NONE, type GardenPlaces, type PlaceFacts } from "../settings/places"
+import { gardenPlaces, PLACE_CALLS_NONE, type GardenPlaces, type PlaceFacts } from "../settings/places"
 import { ByKind, routesPicks } from "./by-kind"
 
 export type SettingsAt = { readonly readers: SettingsReaders; readonly facts: PlaceFacts; readonly places: GardenPlaces; readonly moved: unknown; readonly here: TendyId | null }
@@ -41,9 +40,9 @@ const factsOf = (data: Data, home: Tendy, now: number, viewer: ViewerClock): Pla
   }
 }
 
-export const useSettingsAt = (call: Call | null, machine: string | null, facts: PlaceFacts, moved: unknown, here: TendyId | null): SettingsAt => {
+const useSettingsAt = (sections: SectionCalls | null, machine: string | null, facts: PlaceFacts, moved: unknown, here: TendyId | null): SettingsAt => {
   const readers = useSettingsReaders()
-  const calls = useMemo(() => (call === null ? PLACE_CALLS_NONE : placeCallsOn(call, machine)), [call, machine])
+  const calls = useMemo(() => (sections === null ? PLACE_CALLS_NONE : sections.places(machine)), [sections, machine])
   return { readers, facts, places: gardenPlaces(calls, facts, readers), moved, here }
 }
 
@@ -51,7 +50,7 @@ function LiveAt({ home, live, children }: { readonly home: Tendy; readonly live:
   const port = useSettingsPort()
   const { viewer } = useWindowPorts()
   const machine = live.data.machines.find((one) => one.kind === "here")?.machine ?? null
-  return children(useSettingsAt(port.kind === "open" ? port.call : null, machine, factsOf(live.data, home, live.now, viewer), live.data, live.here))
+  return children(useSettingsAt(port.kind === "open" ? port.sections : null, machine, factsOf(live.data, home, live.now, viewer), live.data, live.here))
 }
 
 export function FromLive({ children }: { readonly children: (at: SettingsAt) => ReactNode }) {

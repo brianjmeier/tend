@@ -1,18 +1,18 @@
-import { changedChoices, changedThrough } from "../../test-support/settings-change"
-import { everyRowOf } from "../../test-support/garden-settings"
+import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import { everyRowOf } from "../../../../test-support/garden-settings"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_SERVERS_LIST, SettingId, TendyId, type Control, type From, type Json, type ListControl, type ListedSetting, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { fixture } from "../../../../packages/view/src/fake"
-import type { Data } from "../../../../packages/view/src/index"
-import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
-import { drawnShippedCalling } from "../../test-support/descriptions/seen-live"
-import { KEY_ROWS } from "../shell/keys"
-import { keptAppearance } from "./appearance"
-import type { FirstSection } from "../descriptions/settings-port"
-import { SETTINGS } from "../shipped/settings"
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
+import { MCP_PROXY_SERVERS_LIST, SettingId, TendyId, type Control, type From, type Json, type ListControl, type ListedSetting } from "../../../../../../packages/protocol/src/index"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../../../test-support/appearance"
+import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-live"
+import { KEY_ROWS } from "../../../shell/keys"
+import { keptAppearance } from "../../../settings/appearance"
+import { sectionCallsOf, type FirstSection } from "../../settings-port"
+import { SETTINGS } from "../../../shipped/settings"
 
 afterEach(cleanup)
 
@@ -94,7 +94,7 @@ const daemon = () => {
 
 const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", call: client.call, appearance, updates: null, overlay: null, opensOn: first, onShown: () => {} }).view)
+  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensOn: first, onShown: () => {} }).view)
 }
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")

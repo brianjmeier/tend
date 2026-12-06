@@ -1,20 +1,14 @@
-import { ScrollContext } from "../transcript/scroll"
-import { everyRowOf } from "../../test-support/garden-settings"
-import { fakeScroll } from "../../test-support/scroll"
-import { changedChoices, changedThrough } from "../../test-support/settings-change"
-import "../../test-support/dom"
+import { everyRowOf } from "../../../../test-support/garden-settings"
+import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { isRecord, RoleId, SettingId, TendyId, ToolkitId, type Carrying, type Json, type ListedSetting, type ListItem, type RolesCarried, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { TimersContext } from "../kit/timers"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
+import { isRecord, RoleId, SettingId, TendyId, ToolkitId, type Carrying, type Json, type ListedSetting, type ListItem, type RolesCarried } from "../../../../../../packages/protocol/src/index"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -98,31 +92,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
 }
 
 const opened = async (client: ReturnType<typeof gardenWith>["client"]): Promise<void> => {
-  await act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings"
-          first={OUTER}
-          onShown={() => {}}
-          call={client.call}
-          here="mac"
-          home={HOME}
-          gardens={[{ id: OUTER, name: "Outer", machine: "the machine you sit at" }]}
-          appearance={RESTING_APPEARANCE}
-          heard={null}
-          secrets={{ given: "given", notGiven: "not given" }}
-          machines={[{ value: "mac", label: "This machine" }]}
-          daemons={new Map()}
-          roles={ROLES}
-          mapRoles={ROLES}
-          now={0}
-          viewer={TEST_VIEWER}
-          onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} reviewers={null}
-        />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
+  await act(async () => drawnSettings(settingsData(HOME, [{ id: OUTER, name: "Outer", parent: HOME, machine: "local" }], "mac", []), { call: client.call, opensOn: OUTER, appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
   await everyRowOf(OUTER)
 }
 

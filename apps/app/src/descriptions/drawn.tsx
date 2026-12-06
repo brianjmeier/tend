@@ -107,7 +107,6 @@ import { DrawnAsks } from "./parts/asks/asks"
 import { DrawnAnswered } from "./parts/answered/answered"
 import { DrawnReports } from "./parts/reports/reports"
 import { DrawnArchived } from "./parts/archived/archived"
-import { DrawnSettings } from "./parts/settings/settings"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -217,7 +216,6 @@ const DRAWINGS = {
   UpdatesSection: DrawnUpdatesSection,
   Reports: DrawnReports,
   Archived: DrawnArchived,
-  Settings: DrawnSettings,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => {
@@ -232,8 +230,6 @@ const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => {
   })
 }
 
-export { SettingsFrame } from "./parts/settingspage/settingspage"
-export { MachinesSection } from "./parts/settings/machines"
 
 export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> = {
   garden: libraryOf(Object.values({ ...DRAWINGS, Card: DrawnNote }).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),

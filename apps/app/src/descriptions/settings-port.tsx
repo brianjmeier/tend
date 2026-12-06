@@ -2,21 +2,69 @@ import { createContext, useContext, useRef, useState, type ReactNode } from "rea
 
 import type { Call } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
+import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker"
 import type { OverlaySwitch } from "../overlay/switch"
+import { machineSignInCalls, type MachineSignInCalls } from "../reach/sign-in"
 import type { Appearances } from "../settings/appearance"
-import { settingsReaders, type SettingsReaders } from "../settings/readers"
+import { daemonCallsOf, type DaemonCalls } from "../settings/daemon-row"
+import { mcpProxyCalls, type McpProxyCalls } from "../settings/mcp-proxy"
+import { homeMovesOf, type HomeMoves } from "../settings/move-home"
+import { phoneCalls, type Copy, type PhoneCalls } from "../settings/phone-section"
+import { settingsReaders, type KeepSecret, type SettingsReaders } from "../settings/readers"
+import { hostingOf, type ReadHosting } from "../settings/reviewers"
+import { secretKept, type ReadListing, type WriteSetting } from "../settings/use-declared"
+import { yourFolderOn, type YourFolderPlace } from "../settings/your-folder"
 import type { UpdatesPort } from "../updates/updates"
+import { linksOf, type ReadLinks } from "../use-machine-links"
+import { accountCalls, type AccountCalls } from "./parts/settings/accounts"
+import { placeCallsOn, type PlaceCalls } from "./parts/settings/places"
 import { usePresses } from "./presses"
 
 export type NamedSection = "signins" | "secrets" | "gardens" | "machines" | "phone" | "look" | "updates"
 
 export type FirstSection = NamedSection | TendyId
 
+export type MachineSettingsCalls = { readonly read: ReadListing; readonly write: WriteSetting }
+
+export type SectionCalls = {
+  readonly places: (here: string | null) => PlaceCalls
+  readonly keepSecret: KeepSecret
+  readonly hosting: ReadHosting
+  readonly links: ReadLinks
+  readonly daemon: DaemonCalls
+  readonly homeMoves: HomeMoves
+  readonly settingsHere: MachineSettingsCalls
+  readonly settingsOn: (machine: string) => MachineSettingsCalls
+  readonly accounts: (machine: string) => AccountCalls
+  readonly phone: (machine: string, copy: Copy) => PhoneCalls
+  readonly mcpProxy: (machine: string) => McpProxyCalls
+  readonly yourFolder: (machine: string) => YourFolderPlace
+  readonly machineSignIn: (machine: string) => MachineSignInCalls
+  readonly folders: (machine: string, where: string) => FoldersOn
+}
+
+export const sectionCallsOf = (call: Call): SectionCalls => ({
+  places: (here) => placeCallsOn(call, here),
+  keepSecret: secretKept(call),
+  hosting: hostingOf(call),
+  links: linksOf(call),
+  daemon: daemonCallsOf(call),
+  homeMoves: homeMovesOf(call),
+  settingsHere: { read: () => call("settings.listHere", {}), write: (id, value) => call("settings.writeHere", { id, path: [], value }) },
+  settingsOn: (machine) => ({ read: () => call("settings.listOn", { machine }), write: (id, value) => call("settings.writeOn", { machine, id, path: [], value }) }),
+  accounts: (machine) => accountCalls(call, machine),
+  phone: (machine, copy) => phoneCalls(call, machine, copy),
+  mcpProxy: (machine) => mcpProxyCalls(call, machine),
+  yourFolder: (machine) => yourFolderOn(call, machine),
+  machineSignIn: (machine) => machineSignInCalls(call, machine),
+  folders: (machine, where) => foldersOnMachine(call, machine, where),
+})
+
 export type SettingsPort =
   | { readonly kind: "none" }
   | {
       readonly kind: "open"
-      readonly call: Call
+      readonly sections: SectionCalls
       readonly appearance: Appearances
       readonly updates: UpdatesPort | null
       readonly overlay: OverlaySwitch | null

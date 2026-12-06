@@ -1,20 +1,16 @@
-import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll } from "../../test-support/scroll"
-import { changedChoices, changedThrough } from "../../test-support/settings-change"
-import { everyRowOf } from "../../test-support/garden-settings"
-import "../../test-support/dom"
+import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import { everyRowOf } from "../../../../test-support/garden-settings"
+import "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within, type RenderResult } from "@testing-library/react"
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { ComponentId, isRecord, RoleId, SettingId, TendyId, ToolkitId, type Json, type ListedSetting, type ListItem, type RoleBoard, type RolesStarted, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { TimersContext } from "../kit/timers"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
+import { ComponentId, isRecord, RoleId, SettingId, TendyId, ToolkitId, type Json, type ListedSetting, type ListItem, type RoleBoard, type RolesStarted } from "../../../../../../packages/protocol/src/index"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { drawnSettings, settingsData, type Planted } from "../../../../test-support/settings-page"
+import { FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
 
 afterEach(cleanup)
 
@@ -108,42 +104,15 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
   return { client, writes }
 }
 
-type Gardens = readonly { readonly id: TendyId; readonly name: string; readonly machine: string }[]
+const ONLY_OUTER: readonly Planted[] = [{ id: OUTER, name: "Outer", parent: HOME, machine: "local" }]
 
-const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer", machine: "the machine you sit at" }]
-
-const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES, first: TendyId) => (
-  <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-    <SettingsPageOn title="Settings"
-      first={first}
-      onShown={() => {}}
-      call={client.call}
-      here="mac"
-      home={HOME}
-      gardens={gardens}
-      appearance={RESTING_APPEARANCE}
-      heard={null}
-      secrets={{ given: "given", notGiven: "not given" }}
-      machines={[{ value: "mac", label: "This machine" }]}
-      daemons={new Map()}
-      roles={roles}
-      mapRoles={roles}
-      now={0}
-      viewer={TEST_VIEWER}
-      onHealth={() => {}} onKit={() => {}}
-      updates={null} overlay={null} reviewers={null}
-    />
-  </TimersContext.Provider></ScrollContext.Provider>
-)
-
-const openedWith = async (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, first: TendyId): Promise<RenderResult> => {
-  const shown: { result: RenderResult | null } = { result: null }
-  await act(async () => {
-    shown.result = renderOnTheMac(page(client, gardens, ROLES, first))
-  })
+const openedOn = async (client: ReturnType<typeof gardenWith>["client"], data: Data, first: TendyId) => {
+  const drawn = await act(async () => drawnSettings(data, { call: client.call, opensOn: first, appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
   await everyRowOf(first)
-  return shown.result!
+  return drawn
 }
+
+const openedWith = async (client: ReturnType<typeof gardenWith>["client"], gardens: readonly Planted[], first: TendyId): Promise<RenderResult> => (await openedOn(client, settingsData(HOME, gardens, "mac", []), first)).view
 
 const opened = (client: ReturnType<typeof gardenWith>["client"]): Promise<RenderResult> => openedWith(client, ONLY_OUTER, OUTER)
 
@@ -330,9 +299,9 @@ describe("the board each role starts from is picked from what loaded toolkits de
 
   test("a role half added in one garden is not carried to another garden's page", async () => {
     const shown = gardenWith([], [], SHIPPED, KEPT)
-    const both: Gardens = [
-      { id: OUTER, name: "Outer", machine: "the machine you sit at" },
-      { id: INNER, name: "Inner", machine: "the machine you sit at" },
+    const both: readonly Planted[] = [
+      { id: OUTER, name: "Outer", parent: HOME, machine: "local" },
+      { id: INNER, name: "Inner", parent: OUTER, machine: "local" },
     ]
     await openedWith(shown.client, both, OUTER)
     await section()
@@ -347,10 +316,11 @@ describe("the board each role starts from is picked from what loaded toolkits de
 
   test("what each role starts from is read again when the roles the page knows change, as when a folder is loaded or refused", async () => {
     const shown = gardenWith([], [{ role: "builder", component: "board.home" }], SHIPPED, KEPT)
-    const result = await opened(shown.client)
+    const data = settingsData(HOME, ONLY_OUTER, "mac", [])
+    const drawn = await openedOn(shown.client, data, OUTER)
     await section()
     await waitFor(() => expect(startsAsked(shown.client)).toBe(1))
-    await act(async () => void result.rerender(page(shown.client, ONLY_OUTER, ROLES.slice(0, 1), OUTER)))
+    await act(async () => void drawn.movedTo({ ...data, roles: data.roles.map((role) => (role.id === ROLES[1]!.value ? { ...role, pickable: false } : role)) }, FIXTURE_NOW))
     await waitFor(() => expect(startsAsked(shown.client)).toBe(2))
   })
 })

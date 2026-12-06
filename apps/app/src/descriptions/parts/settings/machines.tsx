@@ -1,32 +1,29 @@
 import { useCallback, useMemo } from "react"
 
-import type { Call } from "../../../../../../packages/client/src/index"
 import { placeWordsOf, type BuildId, type ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../../../packages/view/src/machines"
-import { foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
+import { FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
 import { Icon } from "../../../kit/icons"
 import { useReach } from "../../../kit/offered"
 import { Press } from "../../../kit/primitives"
 import { useEvery } from "../../../kit/timers"
-import { recentsOf } from "../../../outcome"
-import { machineSignInCalls } from "../../../reach/sign-in"
 import { APPEARANCE_SETTING } from "../../../settings/appearance"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { SecretAway } from "../../../settings/declared"
 import { Group } from "../../../settings/group"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../settings/linked-machines"
-import { mcpProxyCalls, McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
+import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { PHONE_SETTINGS } from "../../../settings/phone-section"
 import type { MachineRowAt } from "../../../settings/row-at"
 import { MARK, ROW } from "../../../settings/row"
-import { useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
-import { HandedFolder, yourFolderOn, YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "../../../settings/your-folder"
+import { useDeclared, type DeclaredState } from "../../../settings/use-declared"
+import { HandedFolder, YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "../../../settings/your-folder"
 import type { ViewerClock } from "../../../transcript/turn-time"
-import { hostsOf, programsOn } from "../../../use-set-up"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
+import type { SectionCalls } from "../../settings-port"
 import { plainIn, SettingGroups, type RowOf } from "../gardensettings/gardensettings"
 
 const ALWAYS = (): boolean => true
@@ -65,10 +62,10 @@ const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
   )
 }
 
-function MachineSettings({ call, owned }: { readonly call: Call; readonly owned: Owned }) {
-  const read = useCallback(async () => withoutShownApart(await call("settings.listHere", {})), [call])
-  const write = useCallback<WriteSetting>((id, value) => call("settings.writeHere", { id, path: [], value }), [call])
-  const declared = useDeclared(call, write, THIS_MACHINE, read)
+function MachineSettings({ sections, owned }: { readonly sections: SectionCalls; readonly owned: Owned }) {
+  const here = sections.settingsHere
+  const read = useCallback(async () => withoutShownApart(await here.read()), [here])
+  const declared = useDeclared(sections.keepSecret, here.write, THIS_MACHINE, read)
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
@@ -78,16 +75,16 @@ function MachineSettings({ call, owned }: { readonly call: Call; readonly owned:
   )
 }
 
-function LinkedMachine({ call, links, ours, machine, owned, facts }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly owned: Owned; readonly facts: DaemonFacts }) {
-  const read = useCallback(async () => withoutShownApart(await call("settings.listOn", { machine: machine.value })), [call, machine.value])
-  const write = useCallback<WriteSetting>((id, value) => call("settings.writeOn", { machine: machine.value, id, path: [], value }), [call, machine.value])
-  const settings = useDeclared(call, write, machine.label, read)
+function LinkedMachine({ sections, links, ours, machine, owned, facts }: { readonly sections: SectionCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly owned: Owned; readonly facts: DaemonFacts }) {
+  const on = useMemo(() => sections.settingsOn(machine.value), [sections, machine.value])
+  const read = useCallback(async () => withoutShownApart(await on.read()), [on])
+  const settings = useDeclared(sections.keepSecret, on.write, machine.label, read)
   const signsIn = useReach().offered.signInMachines
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
       <Group name={machine.label}>
-        <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? machineSignInCalls(call, machine.value) : null} />
-        <MoveHome call={call} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
+        <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
+        <MoveHome moves={sections.homeMoves} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
         {settings.listing.kind === "refused" ? (
           <div aria-label={machine.label} data-machine-waiting={machine.value}>
             <div className={ROW}>
@@ -112,8 +109,8 @@ function LinkedMachine({ call, links, ours, machine, owned, facts }: { readonly 
   )
 }
 
-export function MachinesSection({ call, here, machines, daemons, secrets, now, viewer, onHealth }: {
-  readonly call: Call
+export function MachinesSection({ sections, here, machines, daemons, secrets, now, viewer, onHealth }: {
+  readonly sections: SectionCalls
   readonly here: string | null
   readonly machines: readonly Choice<string>[]
   readonly daemons: ReadonlyMap<string, DaemonFacts>
@@ -122,21 +119,19 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
   readonly viewer: ViewerClock
   readonly onHealth: (() => void) | null
 }) {
-  const recents = useMemo(() => recentsOf(call), [call])
-  const hosts = useCallback(() => hostsOf(call), [call])
-  const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
+  const places = useMemo(() => sections.places(here), [sections, here])
   const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
-  const links = useMachineLinks(call, useEvery(), JSON.stringify(entries), ALWAYS)
-  const ours = useBuildOn(call, here)
+  const links = useMachineLinks(sections.links, useEvery(), JSON.stringify(entries), ALWAYS)
+  const ours = useBuildOn(sections.daemon, here)
   const askedOn = useMemo(() => {
     const made = new Map<string, AskedOn>()
     return (machine: string | null): AskedOn => {
       if (machine === null) return ASKED_NOWHERE
-      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(call, machine) }, yourFolder: yourFolderOn(call, machine), folders: foldersOnMachine(call, machine, machine === here ? "this machine" : machine) }
+      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: sections.mcpProxy(machine) }, yourFolder: sections.yourFolder(machine), folders: sections.folders(machine, machine === here ? "this machine" : machine) }
       made.set(machine, asked)
       return asked
     }
-  }, [call, here])
+  }, [sections, here])
   const ownedOf = (name: string, asked: AskedOn, words: SecretWords, linking: LinkingPlace, away: string | null): Owned => ({
     at: {
       here: { kind: "machine" },
@@ -144,7 +139,7 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
       marks: "machine",
       nameOf: (at) => at,
       facts: { machines, roles: [], mapRoles: [], gardens: [], secrets: words, now, viewer },
-      calls: { recents, hosts, folders: asked.folders, programsOn: programsOnMachine },
+      calls: { recents: places.recents, hosts: places.hosts, folders: asked.folders, programsOn: places.programsOn },
     },
     asked,
     linking,
@@ -163,12 +158,12 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
       )}
       {here === null || !movesHere(homeHere, here) ? null : (
         <Group name={HOME_NAME}>
-          <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
+          <MoveHome moves={sections.homeMoves} machine={here} name={placeWordsOf(here)} home={homeHere} />
         </Group>
       )}
-      <MachineSettings call={call} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />
+      <MachineSettings sections={sections} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />
       {machines.filter((machine) => machine.value !== here).map((machine) => (
-        <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} owned={linkedOwned(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+        <LinkedMachine key={machine.value} sections={sections} links={links} ours={ours} machine={machine} owned={linkedOwned(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
       ))}
     </>
   )

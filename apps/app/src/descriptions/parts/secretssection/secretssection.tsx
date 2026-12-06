@@ -1,9 +1,8 @@
-import type { Call } from "../../../../../../packages/client/src/index"
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection"
 import type { ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { TENDS_OWN } from "../../../settings/declared"
-import { useGardenSettings } from "../../../settings/readers"
-import { only, secretKept } from "../../../settings/use-declared"
+import { useGardenSettings, type KeepSecret } from "../../../settings/readers"
+import { only } from "../../../settings/use-declared"
 import { drawn } from "../drawing"
 import { plainIn, SettingGroups } from "../gardensettings/gardensettings"
 import type { SettingsAt } from "../settingrow/settingrow"
@@ -12,9 +11,9 @@ import { SettingsSection } from "../settingspage/settingspage"
 
 const isSecret = (listed: ListedSetting): boolean => listed.setting.control.kind === "secret"
 
-export function Secrets({ call, at }: { readonly call: Call; readonly at: SettingsAt }) {
+function Secrets({ keep, at }: { readonly keep: KeepSecret; readonly at: SettingsAt }) {
   const { home } = at.facts
-  const settings = only(useGardenSettings(at.readers, at.places.atOf(home), at.moved, secretKept(call)), isSecret)
+  const settings = only(useGardenSettings(at.readers, at.places.atOf(home), at.moved, keep), isSecret)
   const rowAt = at.places.rowAtOf(home)
   if (settings.listing.kind === "read" && settings.listing.listed.length === 0)
     return (
@@ -29,7 +28,7 @@ export const DrawnSecretsSection = drawn(SecretsSection, () => (
   <InSettings>
     {({ port, at }) => (
       <SettingsSection kind="secrets">
-        <Secrets call={port.call} at={at} />
+        <Secrets keep={port.sections.keepSecret} at={at} />
       </SettingsSection>
     )}
   </InSettings>

@@ -24,7 +24,7 @@ import { SayingsKept } from "./region-kinds/say"
 import { SettingsHere, type SettingsPort } from "./settings-port"
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
-export { NO_SETTINGS, type FirstSection, type SettingsPort } from "./settings-port"
+export { NO_SETTINGS, sectionCallsOf, type FirstSection, type SettingsPort } from "./settings-port"
 
 function Laid({ piece }: { readonly piece: Piece }): ReactNode {
   if (piece.kind === "statement") return <code className="font-mono">{piece.text}</code>

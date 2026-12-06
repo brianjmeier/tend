@@ -1,21 +1,21 @@
-import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll } from "../../test-support/scroll"
-import "../../test-support/dom"
+import "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_REGISTERS as REGISTERS, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxySecret, type McpProxyServer } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { TimersContext } from "../kit/timers"
-import { WordsContext, type Words } from "../transcript/markdown"
-import { NO_TENDY_REFS } from "../transcript/tendy-refs"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { LANDED_LABEL } from "./mcp-proxy"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import { answered, failed, fakeClient } from "../../../../../../packages/client/src/fake"
+import { MCP_PROXY_REGISTERS as REGISTERS, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxySecret, type McpProxyServer } from "../../../../../../packages/protocol/src/index"
+import type { Outside } from "../../../transcript/markdown"
+import { FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
+import { windowOf } from "../../window"
+import { SETTINGS } from "../../../shipped/settings"
+import { recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { portsFor, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { LANDED_LABEL } from "../../../settings/mcp-proxy"
+import { drawnSettings, openedOn, settingsData, type Opened } from "../../../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -90,16 +90,11 @@ const MANY = Array.from({ length: 20 }, (_, at) => ({ name: `shelf_${String(at).
 
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }
 
-const settingsOf = (client: ReturnType<typeof daemon>["client"]) => (
-  <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-    <SettingsPageOn title="Settings" first="machines" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-  </TimersContext.Provider></ScrollContext.Provider>
-)
+const MAC = settingsData(HOME, [], "mac", [])
 
-const opened = async (client: ReturnType<typeof daemon>["client"]) => {
-  const view = await act(async () => renderOnTheMac(settingsOf(client)))
-  return view
-}
+const openedBy = (client: ReturnType<typeof daemon>["client"]): Opened => ({ call: client.call, opensOn: "machines", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} })
+
+const opened = async (client: ReturnType<typeof daemon>["client"]) => (await act(async () => drawnSettings(MAC, openedBy(client)))).view
 
 const serverRow = (name: string): HTMLElement => document.querySelector(`[data-mcp-proxy-server="${name}"]`) as HTMLElement
 
@@ -122,9 +117,10 @@ describe("MCP servers in this machine's settings", () => {
 
   test("a server's Open the sign-in page hands the page to the person's browser by the app's own way out, and the window itself follows no link", async () => {
     const handed: string[] = []
-    const words: Words = { open: (href) => void handed.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
+    const words: Outside = { open: (href) => void handed.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) }
     const shown = daemon([NOTES], "answers")
-    await act(async () => renderOnTheMac(<WordsContext.Provider value={words}>{settingsOf(shown.client)}</WordsContext.Provider>))
+    const base = portsFor({ data: MAC, now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(shown.client.call).presses, () => {})
+    await act(async () => render(<Surface text={SETTINGS} ports={{ ...base, writer: "tend", settings: openedOn(openedBy(shown.client)), window: windowOf({ ...windowFactsOn(shown.client.call, []), outside: words }) }} />))
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
     const followed = fireEvent.click(await within(serverRow("notes")).findByRole("link", { name: /Open the sign-in page/ }))

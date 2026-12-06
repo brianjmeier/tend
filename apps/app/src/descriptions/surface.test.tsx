@@ -37,11 +37,7 @@ test("a Tendy's description that already names Archived or Reports draws the ref
   ])
 })
 
-test("a Tendy's description that names Settings draws the refusal in its place, and not even the line that says where settings open", () => {
+test("a Tendy's description that names Settings draws it as a part the kit does not have, and not even the line that says where settings open", () => {
   const view = drawnFrom('root = Stack("stack", [Title("Kept"), Settings("Every setting")])')
-  expect([view.getByText("Kept").textContent, view.container.querySelector("[data-settings-elsewhere]"), problemsOf(view)]).toEqual([
-    "Kept",
-    null,
-    ["In root, Settings belongs to Tend's own screens, so a garden's description cannot name it and it is left out"],
-  ])
+  expect([view.getByText("Kept").textContent, view.container.querySelector("[data-settings-elsewhere]"), problemsOf(view).map((problem) => problem.startsWith('In root, Settings Unknown component "Settings"'))]).toEqual(["Kept", null, [true]])
 })

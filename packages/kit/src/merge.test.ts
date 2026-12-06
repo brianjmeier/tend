@@ -86,10 +86,15 @@ test("a description that draws the same region's Page twice is refused at write,
   expect(merged("", 'root = Stack("stack", [Page("canvas"), Page("plan")])').kind).toBe("described")
 })
 
-test("a garden's description that names Archived, Reports or Settings is refused at write, in words that say the part belongs to Tend's own screens", () => {
-  expect(["Archived", "Reports", "Settings"].map((part) => merged("", `root = Stack("stack", [${part}("Ours")])`))).toEqual(
-    ["Archived", "Reports", "Settings"].map((part) => ({ kind: "refused", reasons: [`In root, ${part} belongs to Tend's own screens, so a garden's description cannot name it`] })),
+test("a garden's description that names Archived or Reports is refused at write, in words that say the part belongs to Tend's own screens", () => {
+  expect(["Archived", "Reports"].map((part) => merged("", `root = Stack("stack", [${part}("Ours")])`))).toEqual(
+    ["Archived", "Reports"].map((part) => ({ kind: "refused", reasons: [`In root, ${part} belongs to Tend's own screens, so a garden's description cannot name it`] })),
   )
+})
+
+test("a garden's description that names Settings is refused at write as a part the kit does not have", () => {
+  const written = merged("", 'root = Stack("stack", [Settings("Ours")])')
+  expect(written.kind === "refused" ? written.reasons.map((reason) => reason.startsWith('In root, Settings Unknown component "Settings"')) : written).toEqual([true])
 })
 
 test("the refusal of such a description is one sentence that says nothing was kept, and a stored description drawn without the part still says the part is left out", () => {

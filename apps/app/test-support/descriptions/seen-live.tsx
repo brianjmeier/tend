@@ -3,14 +3,16 @@ import { render } from "@testing-library/react"
 import { RoleId, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Call } from "../../../../packages/client/src/index"
-import { seqIds } from "../../../../packages/world/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type AnyQuestion, type Presses } from "../../src/descriptions/acts"
 import { answersOn } from "../../src/answers"
-import { Surface, type Writer } from "../../src/descriptions/description"
+import { Surface, type Ports, type Writer } from "../../src/descriptions/description"
 import { GARDEN_IN_VIEW } from "../../src/descriptions/live"
 import { NO_SETTINGS, type SettingsPort } from "../../src/descriptions/settings-port"
-import { portsFor, UNSCRIPTED } from "./ports"
+import { windowOf } from "../../src/descriptions/window"
+import { fakeScroll } from "../scroll"
+import { portsFor, UNSCRIPTED, windowFactsOn } from "./ports"
 
 export type Pressed = Act | AnyQuestion
 
@@ -55,9 +57,13 @@ export const recordedPresses = (call: Call): { readonly presses: Presses; readon
 const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId, call: Call, settings: SettingsPort) => {
   const recorded = recordedPresses(call)
   const seen: Seen = { acts: recorded.seen, said: [] }
-  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer, settings }
+  const clock = manualClock(0)
+  const scroll = fakeScroll()
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), timers: clock, scroll })
+  const portsAt = (shown: Data, now: number): Ports => ({ ...portsFor({ data: shown, now, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), window, writer, settings })
+  const ports = portsAt(data, FIXTURE_NOW)
   const view = render(<Surface text={text} ports={ports} />)
-  return { view, seen, redraw: (next: string) => view.rerender(<Surface text={next} ports={ports} />) }
+  return { view, seen, clock, scroll, redraw: (next: string) => view.rerender(<Surface text={next} ports={ports} />), movedTo: (shown: Data, now: number) => view.rerender(<Surface text={text} ports={portsAt(shown, now)} />) }
 }
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here, UNSCRIPTED, NO_SETTINGS)

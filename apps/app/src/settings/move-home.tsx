@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import type { Call } from "../../../../packages/client/src/index"
+import type { Call, Called } from "../../../../packages/client/src/index"
 import { isRecord, placeWordsOf, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { Confirm } from "../kit/confirm"
 import { Icon } from "../kit/icons"
@@ -104,14 +104,24 @@ function Lines({ lines }: { readonly lines: readonly string[] }) {
   ))
 }
 
-export function MoveHome({ call, machine, name, home }: { readonly call: Call; readonly machine: string; readonly name: string; readonly home: HomeIs }) {
+export type HomeMoves = {
+  readonly move: (machine: string) => Promise<Called<"tendies.moveHome">>
+  readonly stop: (choice: MoveChoice) => Promise<Called<"tendies.stopMove">>
+}
+
+export const homeMovesOf = (call: Call): HomeMoves => ({
+  move: (machine) => call("tendies.moveHome", { machine }),
+  stop: (choice) => call("tendies.stopMove", { choice }),
+})
+
+export function MoveHome({ moves, machine, name, home }: { readonly moves: HomeMoves; readonly machine: string; readonly name: string; readonly home: HomeIs }) {
   const [moving, setMoving] = useState<Moving>(RESTING)
   const [told, setTold] = useState<Notice | null>(null)
 
   const moved = async (): Promise<void> => {
     setMoving({ kind: "running" })
     setTold(null)
-    const answered = await call("tendies.moveHome", { machine })
+    const answered = await moves.move(machine)
     setTold(queuedOf(answered) ? null : toldOf(answered))
     setMoving(RESTING)
   }
@@ -119,7 +129,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
   const stopped = async (choice: MoveChoice, kept: string): Promise<void> => {
     setMoving({ kind: "stopping" })
     setTold(null)
-    const answered = await call("tendies.stopMove", { choice })
+    const answered = await moves.stop(choice)
     setTold(stopToldOf(answered, name, kept))
     setMoving(stoppedTo(answered))
   }

@@ -1,4 +1,3 @@
-import { ScrollContext } from "../transcript/scroll"
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -27,11 +26,8 @@ import { heldScreens } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
 import { PhoneApp, type Links } from "./phone-app"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered"
-import { Reached, renderOnTheMac } from "../../test-support/reach"
 import { ThisPhoneSection } from "./this-phone"
-import { SettingsPageOn } from "../../test-support/settings-page"
-import { TimersContext } from "../kit/timers"
-import { TEST_VIEWER } from "../../test-support/picker"
+import { drawnSettingsReached, settingsData } from "../../test-support/settings-page"
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
@@ -746,15 +742,11 @@ describe("the page in the phone app's shell", () => {
 })
 
 describe("settings on the phone", () => {
-  const settingsPage = (client: ReturnType<typeof fakeClient>) => (
-    <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-      <SettingsPageOn title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-    </TimersContext.Provider></ScrollContext.Provider>
-  )
+  const JUNIPER = TendyId.spelled("t-juniper")
 
   const settingsAs = (reach: GardenReach) => {
     const client = fakeClient({ reachable: true, script: {}, stream: [], live: [] })
-    render(<Reached reach={reach}>{settingsPage(client)}</Reached>)
+    drawnSettingsReached(reach, JUNIPER, settingsData(JUNIPER, [], "local", []), { call: client.call, opensOn: "signins", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} })
     return client
   }
 
@@ -788,7 +780,7 @@ describe("settings on the phone", () => {
   })
 
   test("on the Mac Settings has its sections down the side, and none of them is this phone's", async () => {
-    await act(async () => void renderOnTheMac(settingsPage(fakeClient({ reachable: true, script: {}, stream: [], live: [] }))))
+    await act(async () => void settingsAs(WINDOW_REACH))
     expect([body().getByRole("navigation", { name: "Settings sections" }) !== null, body().queryByRole("region", { name: "This phone" })]).toEqual([true, null])
   })
 })

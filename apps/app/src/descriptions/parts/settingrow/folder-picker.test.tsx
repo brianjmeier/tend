@@ -1,21 +1,15 @@
-import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll } from "../../test-support/scroll"
-import { changedThrough } from "../../test-support/settings-change"
-import "../../test-support/dom"
+import { changedThrough } from "../../../../test-support/settings-change"
+import "../../../../test-support/dom"
 
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, failed, fakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { SettingId, TendyId, type Control, type FoldersAsked, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { TimersContext } from "./timers"
-import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { boxHeightPx, breakSegmentsOf, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../test-support/drawn-style"
-import { TEST_VIEWER } from "../../test-support/picker"
-import type { FirstSection } from "../descriptions/parts/settings/settings-page"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import { answered, failed, fakeClient, type Frame } from "../../../../../../packages/client/src/fake"
+import { SettingId, TendyId, type Control, type FoldersAsked, type Json, type ListedSetting } from "../../../../../../packages/protocol/src/index"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { boxHeightPx, breakSegmentsOf, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import type { FirstSection } from "../../settings-port"
+import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
 
 afterEach(cleanup)
 
@@ -71,35 +65,7 @@ const page = (machines: { readonly [machine: string]: Machine }, here: readonly 
   return { client, asked, written }
 }
 
-const opened = async (client: ReturnType<typeof page>["client"], first: FirstSection) =>
-  act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-        <SettingsPageOn title="Settings"
-          first={first}
-          onShown={() => {}}
-          call={client.call}
-          here="mac"
-          home={HOME}
-          gardens={[]}
-          appearance={RESTING_APPEARANCE}
-          heard={null}
-          secrets={{ given: "given", notGiven: "not given" }}
-          machines={[
-            { value: "mac", label: "This machine" },
-            { value: "devbox", label: "devbox" },
-          ]}
-          daemons={new Map()}
-          roles={[]}
-          mapRoles={[]}
-          now={0}
-          viewer={TEST_VIEWER}
-          onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} reviewers={null}
-        />
-      </TimersContext.Provider></ScrollContext.Provider>,
-    ),
-  )
+const opened = async (client: ReturnType<typeof page>["client"], first: FirstSection) => (await act(async () => drawnSettings(settingsData(HOME, [], "mac", ["devbox"]), { call: client.call, opensOn: first, appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))).view
 
 const rowOf = async (id: string): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(`[data-setting="${id}"]`)).not.toBeNull())

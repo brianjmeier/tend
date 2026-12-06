@@ -3,8 +3,9 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
-import type { ReactElement } from "react"
+import { useState, type ReactElement } from "react"
 
+import type { Call } from "../../../../packages/client/src/index"
 import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
 import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type MachineStart, type OwnHandOff, type WorkState } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
@@ -12,8 +13,8 @@ import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext, useEvery } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { atWorkOn, daemonFactsOf, daemonView, DaemonRow, stopLines, type AtWork } from "./daemon-row"
-import { LINKS_EVERY_MS, useMachineLinks } from "../use-machine-links"
+import { atWorkOn, daemonCallsOf, daemonFactsOf, daemonView, DaemonRow, stopLines, type AtWork } from "./daemon-row"
+import { LINKS_EVERY_MS, linksOf, useMachineLinks } from "../use-machine-links"
 import { machineSignInCalls } from "../reach/sign-in"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
@@ -145,9 +146,11 @@ const shown = (row: ReactElement) => render(<TimersContext.Provider value={clock
 
 const ALWAYS = (): boolean => true
 
-function Watched(props: Omit<Parameters<typeof DaemonRow>[0], "links">) {
-  const links = useMachineLinks(props.call, useEvery(), JSON.stringify(props.entry), ALWAYS)
-  return <DaemonRow {...props} links={links} />
+function Watched({ call, ...props }: Omit<Parameters<typeof DaemonRow>[0], "links" | "daemon"> & { readonly call: Call }) {
+  const [daemon] = useState(() => daemonCallsOf(call))
+  const [readLinks] = useState(() => linksOf(call))
+  const links = useMachineLinks(readLinks, useEvery(), JSON.stringify(props.entry), ALWAYS)
+  return <DaemonRow {...props} daemon={daemon} links={links} />
 }
 
 const pressesIn = (view: ReturnType<typeof render>): readonly string[] => [...view.container.querySelectorAll("button")].map((button) => `${button.textContent}:${button.querySelector("svg") === null ? "bare" : "glyph"}`)

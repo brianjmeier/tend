@@ -63,7 +63,7 @@ const partDrew = (name: string, text: string, boxes: readonly Element[]): boolea
 
 type Exempt = { readonly name: string; readonly reason: string }
 
-const OPENS_IN_SETTINGS = ["Settings", "SettingsPage", "SignInsSection", "SecretsSection", "GardensSection", "MachinesSection", "PhoneSection", "LookSection", "UpdatesSection"]
+const OPENS_IN_SETTINGS = ["SettingsPage", "SignInsSection", "SecretsSection", "GardensSection", "MachinesSection", "PhoneSection", "LookSection", "UpdatesSection"]
 
 const FRAME_ONLY: readonly Exempt[] = OPENS_IN_SETTINGS.map((name) => ({ name, reason: "Tend's settings draw only where they open, and the kit page is not one, so the sample says once where they open." }))
 
@@ -185,7 +185,7 @@ describe("the kit page", () => {
     expect([line.closest('[data-ground="chrome"]'), outlet.querySelectorAll("[data-ground]").length]).toEqual([null, 0])
   })
 
-  test("Out, Path, Page, Proposals and Conversation draw what the fixture holds, and Settings says once that it opens from the frame", async () => {
+  test("Out, Path, Page, Proposals and Conversation draw what the fixture holds, and SettingsPage says once in each of its two samples that it opens from the frame", async () => {
     const view = render(<KitPage />)
     const region = (name: string) => within(view.getByRole("region", { name }))
     await waitFor(() => expect(region("Page").getAllByRole("heading", { name: "Rounding handed to review" }).length).toBe(2))
@@ -195,8 +195,8 @@ describe("the kit page", () => {
       region("Path").getAllByRole("button", { name: "Moss" }).length,
       region("Proposals").getAllByText("Words to Thistle").length,
       region("Conversation").getAllByRole("heading", { name: "Rounding handed to review" }).length,
-      view.getByRole("region", { name: "Settings" }).querySelectorAll("[data-settings-elsewhere]").length,
-    ]).toEqual([1, 2, 2, 2, 2, 1])
+      view.getByRole("region", { name: "SettingsPage" }).querySelectorAll("[data-settings-elsewhere]").length,
+    ]).toEqual([1, 2, 2, 2, 2, 2])
   })
 
   test("the Garden sample draws each garden its row, its sentence and its table cell name as that garden's press, never as a raw id", () => {
@@ -236,7 +236,7 @@ describe("the kit page", () => {
     const details = within(view.getByRole("region", { name: DRAWS_NOTHING.name }))
     const below = details.getAllByText("Below")
     const between = details.getAllByText("Above").map((one, at) => one.nextElementSibling === below[at])
-    expect([empty, frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true])
+    expect([empty, frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[], [1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true])
   })
 
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {
