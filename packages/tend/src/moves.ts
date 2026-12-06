@@ -34,6 +34,8 @@ const WAITING_AT_MOST = 3
 
 const TEND: Hand = { kind: "tend" }
 
+const VOID_WORDS = "You were asked to answer this move: that ask is void now, so do not answer it; garden.answerMove refuses an answer to a settled move."
+
 const sameHand = (a: Hand, b: Hand): boolean => a.kind === b.kind && (a.kind !== "tendy" || (b.kind === "tendy" && a.tendy === b.tendy))
 
 const both = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
@@ -90,18 +92,19 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     }
   }
 
-  const told = (move: MoveWaiting, words: string): readonly Told[] => {
+  const told = (move: MoveWaiting, outcome: MoveOutcome, words: string): readonly Told[] => {
     const mover = move.by.kind === "tendy" ? move.by.tendy : null
     const others = [...new Set([move.from, move.to, move.tendy])].filter((one) => one !== mover && ports.ended(one) === null)
     const toMover: readonly Told[] = mover === null || ports.ended(mover) !== null ? [] : [{ kind: "mail", from: TEND, to: mover, words, key: `${move.id}-settled` }]
-    return [...toMover, ...others.map((to): Told => ({ kind: "fyi", to, words }))]
+    const unanswered = outcome.kind === "landed" || outcome.kind === "stale" ? [] : move.waiting.filter((head) => outcome.kind !== "refused" || head !== outcome.by)
+    return [...toMover, ...others.map((to): Told => ({ kind: "fyi", to, words: unanswered.includes(to) ? `${words}\n\n${VOID_WORDS}` : words }))]
   }
 
   const settled = async (book: MoveBook, move: MoveWaiting, outcome: MoveOutcome): Promise<readonly Told[]> => {
     const { id, by, asker, tendy, name, from, to, about, why, at } = move
     const kept: MoveKept = { id, by, asker, tendy, name, from, to, about, why, at, settled: stampOf(clock.now()), outcome }
     await ports.write({ waiting: book.waiting.filter((one) => one.id !== move.id), kept: [...book.kept, kept] })
-    return told(move, outcomeWords(move, outcome, named))
+    return told(move, outcome, outcomeWords(move, outcome, named))
   }
 
   const lapse = async (): Promise<void> => {

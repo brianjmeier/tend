@@ -2219,6 +2219,17 @@ export const gardens = (make: MakeBench): void => {
       expect([asked, leadAsked, refusing, parentOf(fern), heard, kindOf(again), ownWords(again).startsWith("Moss refused this move at "), ownWords(again).endsWith(": Moss has no room; ask again once Moss's garden changes"), changed]).toEqual([queued("waiting on Moss", "tendy"), false, done("move", "refused"), me, true, "denied", true, true, queued("waiting on Moss", "tendy")])
     })
 
+    test("a head still asked when the move settles reads that its ask is void; the head that refused and the moved Tendy do not", async () => {
+      const b = await make([], [role])
+      const { lead, me, fern, moss, sedge, answer } = await planted(b)
+      await b.press("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await answer(moss, fern, "refuse", "Moss has no room")
+      await lead.call("garden.move", { tendy: sedge, parent: moss, why: WHY })
+      await b.advance(DAY)
+      const voided = async (tendy: TendyId): Promise<readonly boolean[]> => (await b.fyis(tendy)).map((one) => one.includes("that ask is void"))
+      expect([await voided(me), await voided(moss), await voided(fern), await voided(sedge)]).toEqual([[true], [false, true], [false], [false]])
+    })
+
     test("a move nobody answers lapses after a day and nothing moves: the lead is told, and a late answer finds no move waiting", async () => {
       const b = await make([], [role])
       const { lead, me, fern, moss, parentOf, answer } = await planted(b)

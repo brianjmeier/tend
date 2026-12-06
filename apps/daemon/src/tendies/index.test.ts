@@ -3484,6 +3484,16 @@ describe("the person gives a Tendy a new parent", () => {
     await b.stop()
   })
 
+  test("two moves given at once that would make a circle land one: the second is checked against the first and refused", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const home = b.roster.root()!
+    const fern = await builderUnder(b, home)
+    const moss = await builderUnder(b, home)
+    const [first, second] = await Promise.all([b.roster.adopt({ tendy: fern, parent: moss }, PERSON), b.roster.adopt({ tendy: moss, parent: fern }, PERSON)])
+    expect([first, second.kind, recordOf(b, fern).parent, recordOf(b, moss).parent]).toEqual([{ kind: "done", done: { parent: moss } as never }, "refused", moss, home])
+    await b.stop()
+  })
+
   test("the parent it has is no change; the parent stands after a restart", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)

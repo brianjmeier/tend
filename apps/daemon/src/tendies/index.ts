@@ -2032,12 +2032,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return placeRefusal(entry, parent, by)
   }
 
-  const adopt = async (growing: Growing, by: Hand): Promise<Answer> => {
-    const refusing = movable(by, growing)
-    if (refusing !== null) return refusing
-    return inTurn(async () => {
-      const was = records.get(growing.tendy)
-      if (was === undefined || was.kind === "ended") return refused("gone", `${growing.tendy} has ended`)
+  const adopt = (growing: Growing, by: Hand): Promise<Answer> =>
+    inTurn(async () => {
+      const refusing = movable(by, growing)
+      if (refusing !== null) return refusing
+      const was = live(growing.tendy)
+      if (!isLive(was)) return was
       const moved: Live = { ...was, parent: growing.parent }
       const ids = [...order.filter((id) => id !== growing.tendy), growing.tendy]
       try {
@@ -2050,7 +2050,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       touched()
       return done("parent", growing.parent)
     })
-  }
 
   const placedHere = (id: TendyId): InOrder | Refused => {
     const far = elsewhere().find((one) => one.id === id)
