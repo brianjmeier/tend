@@ -1,7 +1,8 @@
 ID: PLUG-26
-Status: ready-for-agent
+Status: done
 Type: bug
 Created: 2026-12-06
+Landed: f09b5e01d2
 Project: toolkit-plugins
 Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
@@ -18,3 +19,4 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 ## Comments
 
 - 2026-12-06: filed from the flows spec's foundation.
+- 2026-12-06: landed. A listener call left `queued` on the gate fails the run as "waited on Safety for <call>: Safety did not decide it in time", kept on the listener's ran record and told to its Tendy; a call queued on anything else still counts as worked.
