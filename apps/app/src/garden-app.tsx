@@ -33,12 +33,12 @@ import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
 import type { Aim, Commenting } from "./comments/context"
 import type { StartNotes } from "./descriptions/starts"
-import { pressesOf, type Send } from "./descriptions/acts"
+import { pressesOf, type Presses, type Send } from "./descriptions/acts"
 import { answersOn } from "./answers"
 import { usePageBook } from "./pages/context"
 import type { PageBook } from "./pages/book"
 import { useFolds, type Listing } from "./descriptions/listing"
-import { windowOf, WindowGiven } from "./descriptions/window"
+import { windowOf, WindowGiven, type WindowFacts, type WindowPorts } from "./descriptions/window"
 import { Guard, IN_PLACE } from "./descriptions/could-not-draw"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { machineSignInCalls } from "./reach/sign-in"
@@ -49,8 +49,8 @@ import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
 import { intoBox, NOTHING_HELD, Talk, together, type Boxes, type Held } from "./conversation/conversation"
-import { escStops, stopsOf, useStop } from "./conversation/stop"
-import { askView, showsOf } from "./descriptions/shows"
+import { escStops, stopsOf, useStop, type Stops } from "./conversation/stop"
+import { askView, showsOf, type Shows } from "./descriptions/shows"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
@@ -61,7 +61,7 @@ import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./o
 import { TimersContext } from "./kit/timers"
 import type { Platform } from "./shell/keys"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
-import type { Appearances } from "./settings/appearance"
+import type { Appearances, Face } from "./settings/appearance"
 import { JumpPalette, type Opens } from "./palette/palette"
 import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOnMachine } from "./kit/folder-picker"
@@ -176,6 +176,48 @@ const ASKS_REGION = "asks"
 
 const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
 
+type Screen = { readonly reach: GardenReach; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly face: Face; readonly stops: Stops; readonly shows: Shows }
+
+const windowFactsOf = (app: GardenAppProps, screen: Screen, own: Pick<WindowFacts, "notice" | "aims" | "downloads">): WindowFacts => ({
+  granted: screen.reach,
+  timers: app.clock,
+  outside: app.outside,
+  notice: own.notice,
+  comments: { drafting: screen.drafting, threads: screen.data.threads, waiting: screen.data.waiting, whoOf: whoIn(screen.data), naming: namingIn(screen.data), now: screen.now },
+  viewer: app.viewer,
+  aims: own.aims,
+  downloads: own.downloads,
+  scroll: app.scroll,
+  visibility: app.visibility,
+  pages: screen.pages,
+  startNotes: app.starts,
+  stashes: app.stashes,
+  stored: app.stored,
+  face: screen.face,
+  stops: screen.stops,
+  shows: screen.shows,
+})
+
+type Drawing = { readonly window: WindowPorts; readonly presses: Presses; readonly renaming: Renaming | null }
+
+const portsOf = (drawing: Drawing, writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports => ({
+  writer,
+  window: drawing.window,
+  live,
+  presses: drawing.presses,
+  toTendy,
+  seats: seated,
+  place,
+  covered,
+  frame: held,
+  offers: NOTHING_OFFERED,
+  listing,
+  renaming: drawing.renaming,
+  settings,
+})
+
+const shippedPortsOf = (drawing: Drawing, live: Moment, place: Place, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports => portsOf(drawing, "tend", live, NOTHING_TOLD, INERT_SEATS, place, NOTHING_COVERED, held, listing, settings)
+
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
 const BESIDE_NARROW = "This pane is too narrow to open beside."
@@ -242,7 +284,8 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 }
 
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, behind, platform }: ShellProps) {
+function Shell(props: ShellProps) {
+  const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, behind, platform } = props
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -373,21 +416,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
 
   const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
-    ({
-    writer,
-    window: windowPorts,
-    live,
-    presses,
-    toTendy,
-    seats: seated,
-    place,
-    covered,
-    frame: held,
-    offers: NOTHING_OFFERED,
-    listing,
-    renaming,
-    settings: NO_SETTINGS,
-  })
+    portsOf({ window: windowPorts, presses, renaming }, writer, live, toTendy, seated, place, covered, held, listing, NO_SETTINGS)
 
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
@@ -411,7 +440,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
-  const shippedPorts = (settings: SettingsPort): Ports => ({ ...drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing), settings })
+  const shippedPorts = (settings: SettingsPort): Ports => shippedPortsOf({ window: windowPorts, presses, renaming }, { data, now, here: home.id, inView: GARDEN_IN_VIEW }, IN_THE_GARDEN, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing, settings)
 
   const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
 
@@ -782,25 +811,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   )
 
   const face = useSyncExternalStore(appearance.watch, appearance.face)
-  const windowPorts = windowOf({
-    granted: reach,
-    timers: clock,
-    outside,
-    notice: setNotice,
-    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), naming: namingIn(data), now },
-    viewer,
-    aims: { kind: "kept", aim, keep: setAim },
-    downloads,
-    scroll,
-    visibility,
-    pages,
-    startNotes: starts,
-    stashes,
-    stored,
-    face,
-    stops,
-    shows,
-  })
+  const windowPorts = windowOf(windowFactsOf(props, { reach, data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "kept", aim, keep: setAim }, downloads }))
 
   return (
     <WindowGiven window={windowPorts}>
@@ -955,48 +966,25 @@ function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
 
 const NO_GARDEN_OUT = TendyId.spelled("t-home-out")
 
+const SETTINGS_IN_VIEW: InView = { kind: "page", page: "settings" }
+
 function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app: GardenAppProps; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly onOpen: (subject: Subject) => void }) {
   const { client, appearance } = app
   const face = useSyncExternalStore(appearance.watch, appearance.face)
   const [stops] = useState(stopsOf)
   const [shows] = useState(showsOf)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const listing = useFolds(null)
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
-  const window = windowOf({
-    granted: useReach(),
-    timers: app.clock,
-    outside: app.outside,
-    notice: () => {},
-    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), naming: namingIn(data), now },
-    viewer: app.viewer,
-    aims: { kind: "none" },
-    downloads: null,
-    scroll: app.scroll,
-    visibility: app.visibility,
-    pages,
-    startNotes: app.starts,
-    stashes: app.stashes,
-    stored: app.stored,
-    face,
-    stops,
-    shows,
-  })
-  const ports: Ports = {
-    writer: "tend",
-    window,
-    live: { data, now, here: NO_GARDEN_OUT, inView: GARDEN_IN_VIEW },
-    presses: pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids),
-    toTendy: NOTHING_TOLD,
-    seats: INERT_SEATS,
-    place: IN_THE_WINDOW,
-    covered: NOTHING_COVERED,
-    frame: { kind: "own", screen: "window" },
-    offers: NOTHING_OFFERED,
-    listing,
-    renaming: null,
-    settings: { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensOn: "machines", onShown: () => {} },
-  }
-  return <Surface text={MACHINE_SETTINGS} ports={ports} />
+  const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }))
+  const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
+  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensOn: "machines", onShown: () => {} }
+  return (
+    <>
+      <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />
+      <RefusalStrip notice={notice} press={null} onGone={() => setNotice(null)} />
+    </>
+  )
 }
 
 type HomeShown = { readonly kind: "shell"; readonly home: Tendy } | { readonly kind: "out"; readonly out: HomeOut }

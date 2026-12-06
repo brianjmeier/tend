@@ -9,7 +9,7 @@ import { fixture, settingsFixture } from "../../../../../../packages/view/src/fa
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../../../test-support/appearance"
 import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-live"
 import { keptAppearance } from "../../../settings/appearance"
-import { SETTINGS } from "../../../shipped/settings"
+import { MACHINE_SETTINGS, SETTINGS } from "../../../shipped/settings"
 import type { UpdatesPort } from "../../../updates/updates"
 import { NO_SETTINGS, sectionCallsOf, type SettingsPort } from "../../settings-port"
 import { SETTINGS_ELSEWHERE } from "../settings/opened"
@@ -44,6 +44,12 @@ test("a SettingsPage holding Secrets, a line of text and Updates draws all three
   const text = 'root = Stack("stack", [SettingsPage([secrets, note, updates])])\nsecrets = SecretsSection()\nnote = Text("Ask Home\'s Tendy for the rest.")\nupdates = UpdatesSection()'
   const { view } = drawnShippedCalling(text, fixture(), client.call, await portOn(client.call))
   expect([headingsIn(view.container), railIn(view.container).map((press) => press.textContent), within(view.container).queryByText("Ask Home's Tendy for the rest.") !== null]).toEqual([["Secrets", "Updates"], ["Secrets", "Updates"], true])
+})
+
+test("a SettingsPage of one section draws it under the page's title with no rail", async () => {
+  const client = daemonOf({})
+  const { view } = drawnShippedCalling(MACHINE_SETTINGS, fixture(), client.call, await portOn(client.call))
+  expect([view.container.querySelector("[data-settings] h1")?.textContent, headingsIn(view.container), within(view.container).queryByRole("navigation", { name: "Settings sections" })]).toEqual(["Settings", ["Machines"], null])
 })
 
 test("drawn where Tend's settings do not open, the page says once where they do, draws no section and asks the daemon nothing", () => {

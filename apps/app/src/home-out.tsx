@@ -14,6 +14,7 @@ import { noticeOf } from "./outcome"
 import type { Notice } from "./kit/refusal"
 import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import { WordsContext, type Outside, type Words } from "./transcript/markdown"
+import { SHIPPED_FILLS } from "./shell/shell"
 import { linksOf, useMachineLinks } from "./use-machine-links"
 
 type Pressed = { readonly kind: "ready" } | { readonly kind: "busy" } | { readonly kind: "refused"; readonly why: string }
@@ -210,12 +211,7 @@ function OutScreen({ client, data, out, now, every, settings, onSetUp, onOpen }:
             Back
           </button>
         </div>
-        <div className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6">
-          <div className="flex min-w-0 max-w-[780px] flex-col gap-4">
-            <h1 className="m-0 min-w-0 text-garden-title text-ink [overflow-wrap:anywhere]">Settings</h1>
-            {settings}
-          </div>
-        </div>
+        <div className={cx("flex min-h-0 flex-1 flex-col", SHIPPED_FILLS)}>{settings}</div>
       </div>
     )
   return <OutRows client={client} data={data} out={out} now={now} every={every} onSettings={() => setShows("settings")} onSetUp={onSetUp} onOpen={onOpen} />

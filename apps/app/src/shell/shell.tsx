@@ -92,7 +92,7 @@ const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1]"
 
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
-const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
+export const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
 const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper has-[[data-settings]]:pt-0", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 

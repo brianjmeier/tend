@@ -11,4 +11,4 @@ export const SETTINGS = lines(
   "updates = UpdatesSection()",
 )
 
-export const MACHINE_SETTINGS = lines('root = Stack("stack", [machines])', "machines = MachinesSection()")
+export const MACHINE_SETTINGS = lines('root = Stack("stack", [SettingsPage([machines])])', "machines = MachinesSection()")

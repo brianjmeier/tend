@@ -175,6 +175,12 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   if (port.kind === "none") return <Elsewhere />
   if (reach.kind === "own") return <OwnSettings title={SETTINGS_TITLE} phone={reach.phone} />
   const shown = kinds.filter((kind) => kind !== "updates" || port.updates !== null)
+  if (shown.length < 2)
+    return (
+      <SettingsFrame title={SETTINGS_TITLE} rail={null} watch={null}>
+        {children}
+      </SettingsFrame>
+    )
   return (
     <FromLive>
       {(at) => (

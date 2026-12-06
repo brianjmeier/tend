@@ -1257,12 +1257,19 @@ describe("the garden shell on the daemon's data", () => {
       expect(reads).toEqual([1, 3, 3])
     })
 
-    test("Machine settings draws the Machines section with no Home, no tabs and no press to Health, and Back comes back to the screen", async () => {
+    test("Machine settings draws the Settings page holding Machines under its heading, with no rail, no Home, no tabs and no press to Health, and Back comes back to the screen", async () => {
       mounted({ stream: [awayTo(LOFT_UNHEARD, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "settings.listHere": () => answered([]), "code.yours": () => answered({ kind: "unnamed", from: "here" }) } })
       await outSeen()
       await act(async () => void fireEvent.click(outPress("Machine settings")))
-      await waitFor(() => expect(document.querySelector('[data-settings-section="machines"] [data-machine-group="the loft"]')).not.toBeNull())
-      expect([body().queryAllByRole("tab").length, body().queryByRole("alert"), body().queryByRole("button", { name: "Health of every machine" }), body().getByRole("heading", { level: 1 }).textContent]).toEqual([0, null, null, "Settings"])
+      await waitFor(() => expect(document.querySelector('[data-settings] [data-settings-section="machines"] [data-machine-group="the loft"]')).not.toBeNull())
+      expect([
+        body().queryAllByRole("tab").length,
+        body().queryByRole("alert"),
+        body().queryByRole("button", { name: "Health of every machine" }),
+        body().queryByRole("navigation", { name: "Settings sections" }),
+        body().getByRole("heading", { level: 1 }).textContent,
+        body().getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+      ]).toEqual([0, null, null, null, "Settings", ["Machines"]])
       await act(async () => void fireEvent.click(outPress("Back")))
       expect((await outSeen()).out).toBe("away")
     })
