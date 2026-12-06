@@ -133,6 +133,9 @@ flow is a description plus listeners, and core never decides who receives work.
 6. **Reach:** where something runs is the person's choice, and machines are
    theirs to arrange. A setup never reaches outside the garden it is
    switched on in: a flow that spans gardens is switched on in each.
+   **Amended the same day** by the gap answers below: enabling passes down
+   to the gardens inside, so a setup reaches its garden and the gardens
+   under it, never a garden beside or above it.
 
 ## v0 first, sharing later
 
@@ -365,6 +368,85 @@ free:
 - conversation between Tendies while they work (`messages.mail` and
   `messages.fyi` on the Builder and the Fixer), and the Gardener passing on
   the person's own words (`roles/gardener/index.ts:9,11`).
+
+## Gap answers, 6 December
+
+A check of this spec against the code (six readers, each gap tried by a
+skeptic) found 28 gaps. Brian answered the ones he named; for the rest he
+agreed the lean.
+
+**Enabling**
+
+1. **Enabling passes down.** A toolkit enabled in a garden is enabled in
+   every garden inside it, nearest wins: a garden inside can disable it for
+   itself and the gardens under it. The setup's writes pass down the same
+   way, and only while the toolkit is enabled in the reading garden.
+2. **Disabled means gone for that garden.** Its tools, listeners,
+   supervisor and board sources are off for the Tendies there; a call to its
+   tool is refused. There is no separate machine-wide off: machine-wide is
+   enabling or disabling at Home, which passes down.
+3. **A supervisor checks only where its toolkit is enabled,** and disabling
+   a toolkit with a supervisor needs the person's press, as enabling does.
+4. A running Tendy keeps everything it started with (tools, listeners,
+   supervisor, parts, skills, words) until it ends.
+5. Every enable waits on a review before anything is written, whoever
+   starts it (SET-07's waiting change).
+6. **Enabling and disabling get a new Toolkits section in Settings,**
+   coordinated with the option C Settings work on `brian/settings-option-c`.
+7. Switching off removes only what the setup wrote: Tend records each value
+   the setup wrote, and removes it only if it still holds that value and no
+   other enabled toolkit uses it.
+8. Enabling brings the needed toolkits in the same review. Disabling one
+   another enabled toolkit needs is refused, naming that toolkit.
+9. The setup asks its questions (the repository) in the same review, and
+   the person's press writes the answer.
+10. A missing secret is asked in the same review, through SET-06's handle.
+11. A missing GitHub sign-in shows on the review as a row with the command to
+    run; a sign-in panel is v1.
+12. The five toolkits move from `tests/own` into `toolkits/`; Brian's copies
+    with the same ids are retired in the same landing, his Reviewers changes
+    carried over.
+13. A core role is always active; any other role is active while an enabled
+    toolkit's setup names it. No second switch.
+14. Every garden head holds one tool listing each shipped toolkit and flow,
+    on or off there, so a disabled flow can be found and proposed.
+15. Every Tendy sees the enabled flows by name only; only the Gardener gets
+    a flow's skill with its routing.
+16. Each line of role text declares the toolkit whose tools it names, and is
+    dropped while that toolkit is off.
+
+**Results**
+
+17. A flow acts on a result inside the agent's call (as `review.post` is
+    filled today), so a refusal reaches the agent and it tries again. A
+    default action keeps a unit working with no flow enabled; other
+    listeners may react to the stored result afterwards.
+18. The Builder's result is a closed set: `handed in { pullRequest, head,
+    summary }` or `stopped { why }`.
+19. The Gardener or the person ends a Tendy, as now; a result only marks it
+    finished.
+20. **Automations: open.** Brian: "I think the concept of automations on/off
+    is weird. Do we need it?" Being looked into.
+21. **Who is asked to review: open.** Brian rejected a `reviewers` field on
+    the result as coupling the review to GitHub: "maybe something more
+    generic like 'this runs after the review' and a tool of 'ask default
+    reviewers' only for the GitHub case." A design is being proposed.
+22. **A garden head's garden (GDN-16): open,** to be explained again.
+23. Gardens that exist when v0 lands have every toolkit enabled, and values
+    set before v0 count as the person's: switching off never removes them.
+
+**Engineering, taken as leaned:** several listeners may react to one stored
+result; each unit's result is declared by a small unit toolkit
+(`build.handIn`, `fix.done`), as `review` owns `review.post`; core keeps a
+last-result slot per Tendy for display (`garden.peers`, the board, the
+archive); `owes` counts only turns that end with nothing pending; Reviewers'
+findings become a required typed list on `review.post`.
+
+**Foundation, asked 6 Dec, before the rest:** "A listener should be able to
+run any tool or sequence of tools (through codemode) the tendy can run. It
+should not be restricted." When a listener cannot do something, the
+workaround is a listener that wakes the agent to do it, which costs more.
+Being looked into: what a listener can call today against its Tendy.
 
 ## Still open
 
