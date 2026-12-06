@@ -1,13 +1,13 @@
 import { placeWordsOf, type Answer, type CheckId, type TendyId } from "../../protocol/src/index"
-import { type HttpAnswer, type MachineId, type Output, type Timers } from "../../world/src/index"
+import { type HttpAnswer, type MachineId, type Output } from "../../world/src/index"
 import { doneAll, queued, refused } from "./answers"
 import { notOnRoster } from "./holding"
 import type { Gated, MadeBy, RosterEntry } from "./ports"
 import { TOOL_DEADLINE_MS, type Tend } from "./tend"
 
-export const SHELL = "/bin/sh"
+const SHELL = "/bin/sh"
 
-export const FETCH_TOOL = "fetch"
+const FETCH_TOOL = "fetch"
 
 export const OUTPUT_AT_MOST = 64 * 1024
 
@@ -54,21 +54,7 @@ const cutOf = (kepts: readonly Kept[]): string | null => {
   return cuts.length === 0 ? null : cuts.join("; ")
 }
 
-const bounded = async <T>(timers: Timers, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>, late: () => T, ended: () => T): Promise<T> => {
-  const over = new AbortController()
-  const timer = timers.setTimeout(() => over.abort(new Error("late")), TOOL_DEADLINE_MS)
-  try {
-    return await work(AbortSignal.any([signal, over.signal]))
-  } catch (error) {
-    if (over.signal.aborted) return late()
-    if (signal.aborted) return ended()
-    throw error
-  } finally {
-    timers.clearTimeout(timer)
-  }
-}
-
-const reached = async (acts: OwnActs, tend: Tend, by: TendyId, gatedOf: (cwd: string) => Gated, act: (cwd: string, signal: AbortSignal) => Promise<Answer>): Promise<Answer> => {
+const reached = async (acts: OwnActs, tend: Tend, by: TendyId, gatedOf: (cwd: string) => Gated, pastWords: string, act: (cwd: string, signal: AbortSignal) => Promise<Answer>): Promise<Answer> => {
   const entry = acts.entry(by)
   if (entry === null) return refused("denied", notOnRoster(by))
   if (entry.machine !== tend.machine) return refused("invalid", awayActWords(entry, tend.machine))
@@ -78,7 +64,17 @@ const reached = async (acts: OwnActs, tend: Tend, by: TendyId, gatedOf: (cwd: st
   if (judged.kind === "refused") return refused("denied", judged.reason)
   if (judged.kind === "pending") return queued(`the gate to decide ${judged.check}`, "gate")
   if (judged.kind === "cancelled") return refused("gone", ENDED_UNJUDGED)
-  return act(cwd, signal)
+  const over = new AbortController()
+  const timer = tend.world.clock.setTimeout(() => over.abort(new Error("late")), TOOL_DEADLINE_MS)
+  try {
+    return await act(cwd, AbortSignal.any([signal, over.signal]))
+  } catch (error) {
+    if (over.signal.aborted) return refused("unreachable", pastWords)
+    if (signal.aborted) return refused("gone", ACT_ENDED)
+    throw error
+  } finally {
+    tend.world.clock.clearTimeout(timer)
+  }
 }
 
 const ranAnswer = (line: string, output: Output): Answer => {
@@ -98,21 +94,9 @@ const fetchedAnswer = (url: string, answer: HttpAnswer): Answer => {
 
 // shortcut: realRun and realHttp buffer all output before it is cut; switch to processes.pipe and a streamed body when a listener's output is large enough to matter.
 export const ownCommand = (acts: OwnActs, tend: Tend, by: TendyId, line: string): Promise<Answer> =>
-  reached(acts, tend, by, (cwd) => gatedRun(line, cwd), (cwd, signal) =>
-    bounded(
-      tend.world.clock,
-      signal,
-      async (within) => ranAnswer(line, await tend.world.processes.run({ program: SHELL, args: ["-c", line], cwd, env: Object.entries(tend.world.env.vars()), stdin: new Uint8Array() }, within)),
-      () => refused("unreachable", ranPastWords(line)),
-      () => refused("gone", ACT_ENDED),
-    ))
+  reached(acts, tend, by, (cwd) => gatedRun(line, cwd), ranPastWords(line), async (cwd, signal) =>
+    ranAnswer(line, await tend.world.processes.run({ program: SHELL, args: ["-c", line], cwd, env: Object.entries(tend.world.env.vars()), stdin: new Uint8Array() }, signal)))
 
 export const ownFetch = (acts: OwnActs, tend: Tend, by: TendyId, url: string): Promise<Answer> =>
-  reached(acts, tend, by, (cwd) => gatedFetch(url, cwd), (_cwd, signal) =>
-    bounded(
-      tend.world.clock,
-      signal,
-      async (within) => fetchedAnswer(url, await tend.world.http.send({ method: "GET", url, redirects: "answer", socket: null, headers: [], body: new Uint8Array() }, within)),
-      () => refused("unreachable", fetchPastWords(url)),
-      () => refused("gone", ACT_ENDED),
-    ))
+  reached(acts, tend, by, (cwd) => gatedFetch(url, cwd), fetchPastWords(url), async (_cwd, signal) =>
+    fetchedAnswer(url, await tend.world.http.send({ method: "GET", url, redirects: "answer", socket: null, headers: [], body: new Uint8Array() }, signal)))

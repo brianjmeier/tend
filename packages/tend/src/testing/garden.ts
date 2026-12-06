@@ -1024,7 +1024,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     stopped: new AbortController().signal,
     entry: (tendy) => getTendy(roster.roster(), tendy),
     folder: async (entry) => entry.worktree ?? `/machines/${entry.machine}/work/${entry.id}`,
-    judged: (entry, gated, madeBy) => ownJudged(entry, gated, madeBy),
+    judged: ownJudged,
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): ToolkitId | null => {
