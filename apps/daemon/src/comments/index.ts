@@ -6,6 +6,7 @@ import {
   letterRefusal,
   letterWords,
   inThread,
+  letterFromWords,
   toldOfReply,
   othersThreadWords,
   list,
@@ -140,10 +141,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     return placed.kind === "unknown" ? tendy : placed.name
   }
 
-  const handWords = (by: Hand): string => {
-    if (by.kind === "person") return "The person"
-    return by.kind === "tendy" ? nameOf(by.tendy) : "Tend"
-  }
+  const handWords = (by: Hand): string => letterFromWords(by, { person: "The person", tendy: nameOf })
 
   const keptOf = (doc: Doc, tendy: TendyId): readonly Thread[] => {
     const held = heldAt(doc, tendy)

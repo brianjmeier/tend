@@ -1,5 +1,5 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
-import { andJoined, sameHand, type Answer, type Hand, type MoveAnswering, type MoveBook, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
+import { andJoined, letterFromWords, sameHand, type Answer, type Hand, type MoveAnswering, type MoveBook, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { gardenCalled, getTendy, type Roster } from "./ports"
 
@@ -23,6 +23,8 @@ export type Moves = {
   answer(by: Hand, answering: MoveAnswering): Promise<Answer>
   seen(): Promise<void>
 }
+
+type Turned<T> = { readonly answer: T; readonly told: readonly Told[] }
 
 type Told = { readonly kind: "mail"; readonly from: Hand; readonly to: TendyId; readonly words: string; readonly key: string } | { readonly kind: "fyi"; readonly to: TendyId; readonly words: string }
 
@@ -79,7 +81,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     return live === null ? `${head}'s garden` : gardenCalled(live)
   }
 
-  const askerOf = (by: Hand): string => (by.kind === "tendy" ? named(by.tendy) : by.kind === "person" ? "the person" : "Tend")
+  const askerOf = (by: Hand): string => letterFromWords(by, { person: "the person", tendy: named })
 
   const inside = (head: TendyId): readonly TendyId[] => ports.roster().entries.filter((entry) => entry.parent === head).map((entry) => entry.id)
 
@@ -105,16 +107,20 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     return told(move, outcome, outcomeWords(move, outcome, named))
   }
 
-  const lapse = async (): Promise<void> => {
-    const told = await inTurn(async () => {
-      const now = stampOf(clock.now())
-      let telling: readonly Told[] = []
-      for (const move of ports.read().waiting.filter((one) => one.due <= now)) telling = [...telling, ...(await settled(ports.read(), move, { kind: "lapsed", waiting: move.waiting }))]
-      return telling
-    })
+  const turned = async <T>(work: () => Promise<Turned<T>>): Promise<T> => {
+    const finished = await inTurn(work)
     arm()
-    await tell(told)
+    await tell(finished.told)
+    return finished.answer
   }
+
+  const lapse = (): Promise<void> =>
+    turned(async () => {
+      const now = stampOf(clock.now())
+      let told: readonly Told[] = []
+      for (const move of ports.read().waiting.filter((one) => one.due <= now)) told = [...told, ...(await settled(ports.read(), move, { kind: "lapsed", waiting: move.waiting }))]
+      return { answer: undefined, told }
+    })
 
   const arm = (): void => {
     if (timer !== null) clock.clearTimeout(timer)
@@ -132,8 +138,8 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     if (timer !== null) clock.clearTimeout(timer)
   })
 
-  const ask = async (by: Hand, moving: Moving): Promise<Answer> => {
-    const answered = await inTurn(async (): Promise<{ readonly answer: Answer; readonly told: readonly Told[] }> => {
+  const ask = (by: Hand, moving: Moving): Promise<Answer> =>
+    turned(async (): Promise<Turned<Answer>> => {
       const refusing = ports.movable(by, moving)
       if (refusing !== null) return { answer: refusing, told: [] }
       const entry = getTendy(ports.roster(), moving.tendy)
@@ -168,13 +174,9 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       await ports.write({ ...book, waiting: [...book.waiting, move] })
       return { answer: queued(`${andJoined(move.waiting.map(named))} to agree`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
     })
-    arm()
-    await tell(answered.told)
-    return answered.answer
-  }
 
-  const answer = async (by: Hand, answering: MoveAnswering): Promise<Answer> => {
-    const answered = await inTurn(async (): Promise<{ readonly answer: Answer; readonly told: readonly Told[] }> => {
+  const answer = (by: Hand, answering: MoveAnswering): Promise<Answer> =>
+    turned(async (): Promise<Turned<Answer>> => {
       const book = ports.read()
       const move = book.waiting.find((one) => one.tendy === answering.tendy)
       if (move === undefined) return { answer: refused("gone", `no move of ${named(answering.tendy)} is waiting`), told: [] }
@@ -199,23 +201,16 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       if (landed.kind === "refused") return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: landed.refusal.why }) }
       return { answer: done("move", "landed"), told: await settled(book, move, { kind: "landed" }) }
     })
-    arm()
-    await tell(answered.told)
-    return answered.answer
-  }
 
-  const seen = async (): Promise<void> => {
-    const told = await inTurn(async () => {
-      let telling: readonly Told[] = []
+  const seen = (): Promise<void> =>
+    turned(async () => {
+      let told: readonly Told[] = []
       for (const move of ports.read().waiting) {
         const gone = [move.tendy, move.from, move.to].find((one) => ports.ended(one) !== null)
-        if (gone !== undefined) telling = [...telling, ...(await settled(ports.read(), move, { kind: "ended", tendy: gone }))]
+        if (gone !== undefined) told = [...told, ...(await settled(ports.read(), move, { kind: "ended", tendy: gone }))]
       }
-      return telling
+      return { answer: undefined, told }
     })
-    arm()
-    await tell(told)
-  }
 
   arm()
   return { ask, answer, seen }

@@ -28,6 +28,7 @@ import {
   letterRefusal,
   letterWords,
   inThread,
+  letterFromWords,
   toldOfReply,
   othersThreadWords,
   regionNameOf,
@@ -1286,7 +1287,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
       const owner = found.thread.tendy
-      toldOfReply(found.thread, by).forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), by.kind === "tendy" ? entryOf(by.tendy).name : "The person", tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
+      toldOfReply(found.thread, by).forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), handWords(by), tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
       return done("replied", id)
     }),
     resolve: (tend, id, resolved) => asCommenter(tend.caller, tend.madeBy, async (by) => {
@@ -1434,6 +1435,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return raised === undefined ? null : askKeptOf(raised, openAsks.has(ask))
   }
 
+  const handWords = (by: Hand): string => letterFromWords(by, { person: "The person", tendy: (tendy) => entryOf(tendy).name })
+
   const namingOf = (tendy: TendyId): CardNaming => ({ page: (page) => regionName(tendy, page), region: (region) => titleOf(shownRegions(boardOf(tendy)), region), ask: askedHere })
 
   const commentAs = async (by: Hand, letter: Letter, key: string): Promise<Answer> => {
@@ -1446,7 +1449,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by.kind === "tendy" ? entryOf(by.tendy).name : "The person") })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), handWords(by)) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer
