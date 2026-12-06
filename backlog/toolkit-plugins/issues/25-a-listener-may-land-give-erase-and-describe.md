@@ -1,7 +1,8 @@
 ID: PLUG-25
-Status: ready-for-agent
+Status: done
 Type: feature
 Created: 2026-12-06
+Landed: 8539c709c0
 Project: toolkit-plugins
 Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
@@ -18,3 +19,4 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 ## Comments
 
 - 2026-12-06: filed from the flows spec's foundation (Brian: "All but the fork ones").
+- 2026-12-06: landed. A Tendy's own listener (role, toolkit or written) lands, gives a file, writes and erases board notes and reads its description as its Tendy; forking, starting from the conversation and choosing the repository stay its own call; a part's hander is refused all of them. Proved in `tend.test.ts` and on the fake garden (each listener kind lands its own Tendy's head). Not proved through the daemon host: its listener bench stubs describing, and the host methods are keyed only by the Tendy, so nothing changed there.
