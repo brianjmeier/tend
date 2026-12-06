@@ -40,3 +40,12 @@ Spec: [Board and comments](../spec.md)
 - **A kept camera is pinned to the pane's top left, not its centre.** The kept point is still a share of the 720 px column (the 28 Nov ruling), so after a resize or a move to another screen the column starts at the top left and never floats in the middle of the canvas.
 - **For Brian: the kept zoom at another width.** The zoom is still kept as a share of the pane's width, as ruled on 28 Nov. Back to 100 % at 1440 therefore opens Home at about 65 % at 1024, too small to read. Lean: count the share against the column's 720 px only when the pane is narrower than the column (`fitsColumn` capped at 1), so 100 % stays 100 % wherever the column fits. Not built, because it changes the 28 Nov ruling.
 - **Not changed: Fit moving the page sideways at 390.** Nothing in the Fit path scrolls the page: the camera is a transform, and focus passes `preventScroll`. The evidence script clicked Fit with Playwright's `click()`, which scrolls the page to bring an off-screen button into view first. The bar sits past 390 px because `html, body, #root` keep `min-w-[720px]` (`apps/app/src/design-system.css`), which is older than this branch.
+
+2026-12-05, Brian (ruling on the kept zoom, supersedes that part of FD-R125 and the 28 Nov share-of-the-width rule):
+
+- **100 % stays 100 %.** A kept zoom counts against the 720 px column only when the pane is narrower than the column (`fitsColumn` in `camera.ts` capped at 1). Wherever the column fits, a board opens at the percent it was kept at, whatever the width; on a narrower pane, as on a phone, it still scales down so the same share of the column shows.
+
+2026-12-05, Builder (built on the ruling, leans taken, each for Brian to overrule):
+
+- **A camera kept under the old rule is read under the new one, with no migration.** The kept zoom was a multiple of the pane's share; it is now the percent itself wherever the column fits. A board kept before this lands may open once at another zoom than it showed (Back to 100 % kept at 1440 under the old rule reads as 100 %, so the common case is unchanged); the next pan or zoom rewrites it.
+- **Not changed: the desktop page never measures narrower than 720 px** (`min-w-[720px]` on `html, body, #root`), so in a 390 px browser window the pane still fits the column and the board stays at 100 %. The scale-down for a narrow pane is covered by the camera's tests; it shows in the window only where the page can be that narrow.

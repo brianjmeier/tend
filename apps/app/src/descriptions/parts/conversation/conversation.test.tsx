@@ -484,7 +484,7 @@ test("when the sidebar is kept open or folded the canvas's left edge moves in th
   expect([folded, pinnedAgain]).toEqual([pinned, pinned])
 })
 
-test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure and the zoom as a multiple of the zoom at which that measure fills the pane, never as pixels", () => {
+test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure and the zoom as its percent where the column fits, never as pixels", () => {
   const { stashes, writes } = keptIn({})
   const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   fireEvent.wheel(canvasOf(view), { deltaX: 0, deltaY: 100, deltaMode: 0 })
@@ -493,10 +493,9 @@ test("a pan is kept on this device once, 300 ms after it ends, as the content's 
   act(() => clock.advance(299))
   const early = writes.length
   act(() => clock.advance(1))
-  const pane = 1000
   expect([early, writes.map(([key]) => key), Object.keys(writes[0]![1] as object)]).toEqual([0, [keyOf(MOSS_GARDEN)], ["across", "down", "zoom"]])
   const shares = writes[0]![1] as { readonly across: number; readonly down: number; readonly zoom: number }
-  expect([shares.across, shares.down, shares.zoom].map((one) => Math.round(one * 1e4) / 1e4)).toEqual([0, 200 / COLUMN_PX, COLUMN_PX / pane].map((one) => Math.round(one * 1e4) / 1e4))
+  expect([shares.across, shares.down, shares.zoom].map((one) => Math.round(one * 1e4) / 1e4)).toEqual([0, 200 / COLUMN_PX, 1].map((one) => Math.round(one * 1e4) / 1e4))
 })
 
 test("a pan not yet kept when the garden closes is kept as it closes", () => {
@@ -511,7 +510,7 @@ test("a garden opens where this device kept it, and two gardens keep two cameras
   const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1 }) })
   const moss = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes).view
   const pane = { width: 1000, height: 600 }
-  expect([sharesOf(moss, pane), writes]).toEqual([{ across: 0.5, down: 0.25, shown: 1 }, []])
+  expect([sharesOf(moss, pane), percentOf(moss), writes]).toEqual([{ across: 0.5, down: 0.25, shown: Math.round((1000 / COLUMN_PX) * 1000) / 1000 }, "100 %", []])
   cleanup()
   const fern = drawnKept(FERN_GARDEN, { width: 1000, height: 600 }, stashes)
   expect(cameraOf(fern.view)).toEqual({ x: 24, y: 24, scale: 1 })
@@ -519,7 +518,7 @@ test("a garden opens where this device kept it, and two gardens keep two cameras
   act(() => fern.clock.advance(300))
   cleanup()
   const again = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes).view
-  expect([writes.map(([key]) => key), sharesOf(again, pane)]).toEqual([[keyOf(FERN_GARDEN)], { across: 0.5, down: 0.25, shown: 1 }])
+  expect([writes.map(([key]) => key), sharesOf(again, pane)]).toEqual([[keyOf(FERN_GARDEN)], { across: 0.5, down: 0.25, shown: Math.round((1000 / COLUMN_PX) * 1000) / 1000 }])
 })
 
 test("a kept camera that shows none of the content is not used", () => {
@@ -529,18 +528,22 @@ test("a kept camera that shows none of the content is not used", () => {
   expect([cameraOf(view), writes]).toEqual([{ x: 24, y: 24, scale: 1 }, []])
 })
 
-test("on a resize of the window or the pane the same content point stays at the top left and the same share of the column's measure stays visible, and nothing is written for it", async () => {
+test("on a resize of the window or the pane the same content point stays at the top left at the same percent, and nothing is written for it", async () => {
   const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.4, down: 0.3, zoom: 2 }) })
   const { view, scroll, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
-  const before = sharesOf(view, { width: 1000, height: 600 })
+  const pointAndPercent = () => {
+    const { across, down } = sharesOf(view, { width: 0, height: 0 })
+    return [across, down, percentOf(view)]
+  }
+  const before = pointAndPercent()
   scroll.wide = 1600
   scroll.tall = 1000
   await act(async () => scroll.resize())
   act(() => clock.advance(1000))
-  expect([before, sharesOf(view, { width: 1600, height: 1000 }), writes]).toEqual([{ across: 0.4, down: 0.3, shown: 0.5 }, { across: 0.4, down: 0.3, shown: 0.5 }, []])
+  expect([before, pointAndPercent(), writes]).toEqual([[0.4, 0.3, "200 %"], [0.4, 0.3, "200 %"], []])
 })
 
-test("restored on a screen of another size or pixel density, where the pane measures other CSS pixels, the kept shares are worked out again for it", () => {
+test("restored on a screen of another size or pixel density, where the pane measures other CSS pixels, the same point stays at the top left at the same percent, and on a pane narrower than the column the same share of the column", () => {
   const { stashes } = keptIn({})
   const first = drawnKept(MOSS_GARDEN, { width: 1440, height: 900 }, stashes)
   fireEvent.wheel(canvasOf(first.view), { deltaX: 0, deltaY: -100, deltaMode: 0, ctrlKey: true, clientX: 300, clientY: 300 })
@@ -549,7 +552,12 @@ test("restored on a screen of another size or pixel density, where the pane meas
   const there = sharesOf(first.view, { width: 1440, height: 900 })
   cleanup()
   const moved = drawnKept(MOSS_GARDEN, { width: 800, height: 500 }, stashes).view
-  expect(sharesOf(moved, { width: 800, height: 500 })).toEqual(there)
+  const { shown: _, ...point } = there
+  const atColumn = { ...point, shown: Math.round(1000 / 1.2) / 1000 }
+  const [onMoved, zoomThere] = [sharesOf(moved, { width: 800, height: 500 }), percentOf(moved)]
+  cleanup()
+  const phone = drawnKept(MOSS_GARDEN, { width: 360, height: 500 }, stashes).view
+  expect([onMoved.across, onMoved.down, zoomThere, sharesOf(phone, { width: 360, height: 500 })]).toEqual([point.across, point.down, "120 %", atColumn])
 })
 
 const steadyCanvas = () => {
@@ -628,5 +636,5 @@ test("a camera restored on a column still arriving keeps its place as the column
   scroll.extent = { width: 600, height: 2000 }
   await act(async () => scroll.resize())
   act(() => clock.advance(1000))
-  expect([sharesOf(view, { width: 1000, height: 600 }), writes]).toEqual([{ across: 0.5, down: 0.8, shown: 1 }, []])
+  expect([sharesOf(view, { width: 1000, height: 600 }), percentOf(view), writes]).toEqual([{ across: 0.5, down: 0.8, shown: Math.round((1000 / COLUMN_PX) * 1000) / 1000 }, "100 %", []])
 })

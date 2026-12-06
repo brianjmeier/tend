@@ -41,26 +41,30 @@ test("a canvas opens at 100 % at the top left, or at the content's width when it
   expect([narrow.scale, narrow.x, narrow.y]).toEqual([(380 - 48) / 600, 24, 24])
 })
 
-test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, and the zoom as a multiple of the zoom at which that measure fills the pane", () => {
+test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, and the zoom as the scale itself on a pane the column fits in", () => {
   const camera = { x: 24 - 360 * 1.5, y: 24 - 900 * 1.5, scale: 1.5 }
   const kept = keptOf(camera, PANE)
   expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10)
   expect(kept.down).toBeCloseTo(900 / COLUMN_PX, 10)
-  expect(kept.zoom).toBeCloseTo(1.5 / (800 / COLUMN_PX), 10)
+  expect(kept.zoom).toBeCloseTo(1.5, 10)
   const back = cameraOf(kept, PANE)
   expect([back.x, back.y, back.scale].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([camera.x, camera.y, camera.scale])
 })
 
-test("on a wider or narrower pane the same point stays at the top left and the same share of the column's measure stays visible", () => {
+test("on any pane the column fits in the same point stays at the top left at the same percent, and on a pane narrower than the column the same share of the column stays visible", () => {
   const kept: Kept = { across: 0.25, down: 0.6, zoom: 2 }
   const shareShown = (camera: Camera, pane: Size) => pane.width / (COLUMN_PX * camera.scale)
-  const big = { width: 1600, height: 1000 }
-  const small = { width: 380, height: 700 }
-  const [onBig, onSmall] = [cameraOf(kept, big), cameraOf(kept, small)]
+  const [big, middle, column, phone] = [{ width: 1600, height: 1000 }, { width: 1024, height: 700 }, { width: COLUMN_PX, height: 700 }, { width: 360, height: 700 }]
+  const [onBig, onMiddle, onColumn, onPhone] = [cameraOf(kept, big), cameraOf(kept, middle), cameraOf(kept, column), cameraOf(kept, phone)]
   const topLeft = (camera: Camera) => [(24 - camera.x) / camera.scale / COLUMN_PX, (24 - camera.y) / camera.scale / COLUMN_PX]
-  expect(shareShown(onBig, big)).toBeCloseTo(0.5, 10)
-  expect(shareShown(onSmall, small)).toBeCloseTo(0.5, 10)
-  expect([...topLeft(onBig), ...topLeft(onSmall)].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([0.25, 0.6, 0.25, 0.6])
+  expect([onBig.scale, onMiddle.scale, onColumn.scale, onPhone.scale]).toEqual([2, 2, 2, 1])
+  expect(shareShown(onPhone, phone)).toBeCloseTo(shareShown(onColumn, column), 10)
+  expect([onBig, onMiddle, onColumn, onPhone].flatMap(topLeft).map((one) => Math.round(one * 1e6) / 1e6)).toEqual([0.25, 0.6, 0.25, 0.6, 0.25, 0.6, 0.25, 0.6])
+})
+
+test("a camera kept at 100 % on a wide pane opens at 100 % on any pane the column fits in", () => {
+  const kept = keptOf({ x: 24, y: 24, scale: 1 }, { width: 1440, height: 900 })
+  expect([cameraOf(kept, { width: 1024, height: 700 }).scale, cameraOf(kept, { width: 720, height: 700 }).scale, cameraOf(kept, { width: 390, height: 700 }).scale]).toEqual([1, 1, 390 / 720])
 })
 
 test("a camera that shows none of the content is told apart from one that shows some", () => {

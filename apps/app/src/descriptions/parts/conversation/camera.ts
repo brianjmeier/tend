@@ -84,7 +84,7 @@ export const columnOf = (pane: Size, beside: number): number => Math.max(0, pane
 
 const whole = (length: number): number => Math.max(1, length)
 
-const fitsColumn = (pane: Size): number => whole(pane.width) / COLUMN_PX
+const fitsColumn = (pane: Size): number => Math.min(1, whole(pane.width) / COLUMN_PX)
 
 export const keptOf = (camera: Camera, pane: Size): Kept => ({ across: (MARGIN_PX - camera.x) / camera.scale / COLUMN_PX, down: (MARGIN_PX - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale / fitsColumn(pane) })
 
