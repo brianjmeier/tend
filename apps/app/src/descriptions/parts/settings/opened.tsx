@@ -1,0 +1,34 @@
+import type { ReactNode } from "react"
+
+import type { Choice } from "../../../../../../packages/view/src/index"
+import { useLive } from "../../live"
+import { useSettingsPort, type SettingsPort } from "../../settings-port"
+import { FromLive, type SettingsAt } from "../settingrow/settingrow"
+
+export const SETTINGS_ELSEWHERE = "Tend's settings open from Settings in the frame."
+
+export type OpenPort = Extract<SettingsPort, { readonly kind: "open" }>
+
+export type Opened = { readonly port: OpenPort; readonly at: SettingsAt; readonly here: string | null }
+
+export const everyMachineOf = (machines: readonly Choice<string>[], here: string | null): readonly Choice<string>[] => {
+  const thisMachine = machines.find((machine) => machine.value === here) ?? null
+  const linked = machines.filter((machine) => machine.value !== here)
+  return thisMachine === null ? linked : [thisMachine, ...linked]
+}
+
+export function Elsewhere() {
+  return (
+    <p data-settings-elsewhere="" className="m-0 text-meta text-muted">
+      {SETTINGS_ELSEWHERE}
+    </p>
+  )
+}
+
+export function InSettings({ children }: { readonly children: (opened: Opened) => ReactNode }) {
+  const port = useSettingsPort()
+  const { data } = useLive()
+  if (port.kind === "none") return <Elsewhere />
+  const here = data.machines.find((one) => one.kind === "here")?.machine ?? null
+  return <FromLive>{(at) => children({ port, at, here })}</FromLive>
+}

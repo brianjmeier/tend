@@ -87,6 +87,14 @@ import { DrawnConversation } from "./parts/conversation/conversation"
 import { DrawnMore } from "./parts/more/more"
 import { DrawnSettingRow } from "./parts/settingrow/settingrow"
 import { DrawnGardenSettings } from "./parts/gardensettings/gardensettings"
+import { DrawnSettingsPage } from "./parts/settingspage/settingspage"
+import { DrawnSignInsSection } from "./parts/signinssection/signinssection"
+import { DrawnSecretsSection } from "./parts/secretssection/secretssection"
+import { DrawnGardensSection } from "./parts/gardenssection/gardenssection"
+import { DrawnMachinesSection } from "./parts/machinessection/machinessection"
+import { DrawnPhoneSection } from "./parts/phonesection/phonesection"
+import { DrawnLookSection } from "./parts/looksection/looksection"
+import { DrawnUpdatesSection } from "./parts/updatessection/updatessection"
 import { DrawnPlots } from "./parts/plots/plots"
 import { DrawnTendies } from "./parts/tendies/tendies"
 import { DrawnPage } from "./parts/page/page"
@@ -199,6 +207,14 @@ const DRAWINGS = {
   More: DrawnMore,
   SettingRow: DrawnSettingRow,
   GardenSettings: DrawnGardenSettings,
+  SettingsPage: DrawnSettingsPage,
+  SignInsSection: DrawnSignInsSection,
+  SecretsSection: DrawnSecretsSection,
+  GardensSection: DrawnGardensSection,
+  MachinesSection: DrawnMachinesSection,
+  PhoneSection: DrawnPhoneSection,
+  LookSection: DrawnLookSection,
+  UpdatesSection: DrawnUpdatesSection,
   Reports: DrawnReports,
   Archived: DrawnArchived,
   Settings: DrawnSettings,
@@ -216,7 +232,7 @@ const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => {
   })
 }
 
-export { SettingsFrame, SettingsPage } from "./parts/settings/settings-page"
+export { SettingsFrame } from "./parts/settingspage/settingspage"
 export { MachinesSection } from "./parts/settings/machines"
 
 export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> = {

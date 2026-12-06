@@ -63,13 +63,15 @@ const partDrew = (name: string, text: string, boxes: readonly Element[]): boolea
 
 type Exempt = { readonly name: string; readonly reason: string }
 
-const FRAME_ONLY: Exempt = { name: "Settings", reason: "Tend's settings draw only in the frame, so the sample says once where they open." }
+const OPENS_IN_SETTINGS = ["Settings", "SettingsPage", "SignInsSection", "SecretsSection", "GardensSection", "MachinesSection", "PhoneSection", "LookSection", "UpdatesSection"]
+
+const FRAME_ONLY: readonly Exempt[] = OPENS_IN_SETTINGS.map((name) => ({ name, reason: "Tend's settings draw only where they open, and the kit page is not one, so the sample says once where they open." }))
 
 const DRAWS_NOTHING: Exempt = { name: "Details", reason: "Details draws nothing; it is kept so a description that names it still draws." }
 
 const IN_A_MENU: Exempt = { name: "More", reason: "Put in a Head, More is an item of the Head's menu and is seen only once that menu opens." }
 
-const EXEMPT: readonly Exempt[] = [FRAME_ONLY, DRAWS_NOTHING, IN_A_MENU]
+const EXEMPT: readonly Exempt[] = [...FRAME_ONLY, DRAWS_NOTHING, IN_A_MENU]
 
 const pressedLine = (page: HTMLElement): HTMLElement => within(page.querySelector<HTMLElement>("header")!).getByRole("status")
 
@@ -230,11 +232,11 @@ describe("the kit page", () => {
     const guarded = KIT.filter((part) => !exempt.includes(part.name))
     const helpers = helpersOf(guarded.map((part) => ({ name: part.name, text: part.sample.text })))
     const empty = guarded.filter((part) => boxesOf(part.name).some((box) => seenIn(box) === helpers.get(part.name))).map((part) => part.name)
-    const frameOnly = boxesOf(FRAME_ONLY.name).map((box) => box.querySelectorAll(FALLBACKS).length)
+    const frameOnly = FRAME_ONLY.flatMap((one) => boxesOf(one.name).map((box) => box.querySelectorAll(FALLBACKS).length))
     const details = within(view.getByRole("region", { name: DRAWS_NOTHING.name }))
     const below = details.getAllByText("Below")
     const between = details.getAllByText("Above").map((one, at) => one.nextElementSibling === below[at])
-    expect([empty, frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[], [1], [true, true], true])
+    expect([empty, frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true])
   })
 
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {

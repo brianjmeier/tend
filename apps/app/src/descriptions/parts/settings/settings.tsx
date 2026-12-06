@@ -5,15 +5,12 @@ import { Reviewers } from "../../../settings/reviewers"
 import { SettingsPage } from "./settings-page"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
-import { useSettingsPort, type SettingsPort } from "../../settings-port"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { openBubble } from "../tendy/tendy"
-import { FromLive, type SettingsAt } from "../settingrow/settingrow"
+import { InSettings, type Opened } from "./opened"
 
-export const SETTINGS_ELSEWHERE = "Tend's settings open from Settings in the frame."
-
-function Open({ title, port, at }: { readonly title: string; readonly port: Extract<SettingsPort, { readonly kind: "open" }>; readonly at: SettingsAt }) {
+function Open({ title, port, at, here }: Opened & { readonly title: string }) {
   const presses = usePresses()
   const { stashes } = useWindowPorts()
   const { data, now } = useLive()
@@ -23,7 +20,7 @@ function Open({ title, port, at }: { readonly title: string; readonly port: Extr
       first={port.opensOn}
       onShown={port.onShown}
       call={port.call}
-      here={data.machines.find((one) => one.kind === "here")?.machine ?? null}
+      here={here}
       at={at}
       appearance={port.appearance}
       heard={homeSettingsWords(data, now)}
@@ -40,15 +37,4 @@ function Open({ title, port, at }: { readonly title: string; readonly port: Extr
   )
 }
 
-function Given({ title }: { readonly title: string }) {
-  const port = useSettingsPort()
-  if (port.kind === "none")
-    return (
-      <p data-settings-elsewhere="" className="m-0 text-meta text-muted">
-        {SETTINGS_ELSEWHERE}
-      </p>
-    )
-  return <FromLive>{(at) => <Open title={title} port={port} at={at} />}</FromLive>
-}
-
-export const DrawnSettings = drawn(Settings, ({ props }) => <Given title={props.title} />)
+export const DrawnSettings = drawn(Settings, ({ props }) => <InSettings>{(opened) => <Open title={props.title} {...opened} />}</InSettings>)

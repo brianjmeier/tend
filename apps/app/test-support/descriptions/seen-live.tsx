@@ -9,6 +9,7 @@ import { pressesOf, type Answering, type AnyQuestion, type Presses } from "../..
 import { answersOn } from "../../src/answers"
 import { Surface, type Writer } from "../../src/descriptions/description"
 import { GARDEN_IN_VIEW } from "../../src/descriptions/live"
+import { NO_SETTINGS, type SettingsPort } from "../../src/descriptions/settings-port"
 import { portsFor, UNSCRIPTED } from "./ports"
 
 export type Pressed = Act | AnyQuestion
@@ -51,21 +52,23 @@ export const recordedPresses = (call: Call): { readonly presses: Presses; readon
   return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call), seen), seqIds()) }
 }
 
-const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId, call: Call) => {
+const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId, call: Call, settings: SettingsPort) => {
   const recorded = recordedPresses(call)
   const seen: Seen = { acts: recorded.seen, said: [] }
-  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer, settings }
   const view = render(<Surface text={text} ports={ports} />)
   return { view, seen, redraw: (next: string) => view.rerender(<Surface text={next} ports={ports} />) }
 }
 
-export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here, UNSCRIPTED)
+export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here, UNSCRIPTED, NO_SETTINGS)
 
-export const drawnLiveCalling = (text: string, data: Data, call: Call) => drawnBy("garden", text, data, homeIn(data), call)
+export const drawnLiveCalling = (text: string, data: Data, call: Call) => drawnBy("garden", text, data, homeIn(data), call, NO_SETTINGS)
 
 export const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, homeIn(data))
 
-export const drawnShipped = (text: string, data: Data) => drawnBy("tend", text, data, homeIn(data), UNSCRIPTED)
+export const drawnShipped = (text: string, data: Data) => drawnBy("tend", text, data, homeIn(data), UNSCRIPTED, NO_SETTINGS)
+
+export const drawnShippedCalling = (text: string, data: Data, call: Call, settings: SettingsPort) => drawnBy("tend", text, data, homeIn(data), call, settings)
 
 export const WREN = TendyId.spelled("t-tidal-wren")
 

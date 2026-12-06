@@ -1,0 +1,193 @@
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
+
+import type { Part } from "../../../../../../packages/kit/src/index"
+import { GardensSection } from "../../../../../../packages/kit/src/parts/gardenssection/gardenssection"
+import { LookSection } from "../../../../../../packages/kit/src/parts/looksection/looksection"
+import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection"
+import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection"
+import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection"
+import { SettingsPage } from "../../../../../../packages/kit/src/parts/settingspage/settingspage"
+import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection"
+import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection"
+import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import { cx, Icon, type IconName } from "../../../kit/icons"
+import { useReach, type ThisPhone } from "../../../kit/offered"
+import { pressClass } from "../../../kit/primitives"
+import { ThisPhoneSection } from "../../../phone/this-phone"
+import { GroupHeading, SettingsCard } from "../../../settings/group"
+import { useScroll, type Scroll } from "../../../transcript/scroll"
+import { useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
+import { drawn, type Given } from "../drawing"
+import { PageHead } from "../head/head"
+import { FromLive } from "../settingrow/settingrow"
+import { Elsewhere } from "../settings/opened"
+
+type Section = { readonly part: Part; readonly kind: NamedSection; readonly words: string; readonly icon: IconName }
+
+const SECTIONS: readonly Section[] = [
+  { part: SignInsSection, kind: "signins", words: "Sign-ins", icon: "person" },
+  { part: SecretsSection, kind: "secrets", words: "Secrets", icon: "key" },
+  { part: GardensSection, kind: "gardens", words: "Gardens", icon: "sprout" },
+  { part: MachinesSection, kind: "machines", words: "Machines", icon: "machine" },
+  { part: PhoneSection, kind: "phone", words: "Phone", icon: "phone" },
+  { part: LookSection, kind: "look", words: "Look and keys", icon: "keyboard" },
+  { part: UpdatesSection, kind: "updates", words: "Updates", icon: "download" },
+]
+
+export const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map((section) => section.kind)
+
+const sectionNamed = (kind: NamedSection): Section => SECTIONS.find((section) => section.kind === kind)!
+
+const SETTINGS_TITLE = "Settings"
+
+const isNamed = (first: FirstSection): first is NamedSection => SECTION_KINDS.some((kind) => kind === first)
+
+const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
+
+const heldAtOpen = (first: FirstSection): NamedSection | null => (sectionOf(first) === SECTION_KINDS[0] ? null : sectionOf(first))
+
+export const openedGarden = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
+
+const shownOf = (section: NamedSection, garden: TendyId, home: TendyId): FirstSection => (section === "gardens" && garden !== home ? garden : section)
+
+const sectionAt = (page: HTMLElement, section: NamedSection): HTMLElement | null => page.querySelector<HTMLElement>(`[data-settings-section="${section}"]`)
+
+const HEADING_BAND_PX = 48
+
+const namedOf = (section: HTMLElement | undefined): NamedSection | null => SECTION_KINDS.find((kind) => kind === section?.dataset["settingsSection"]) ?? null
+
+const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
+  const drawn = [...page.querySelectorAll<HTMLElement>("[data-settings-section]")]
+  const at = scroll.position(page)
+  if (at >= scroll.end(page)) return namedOf(drawn.at(-1))
+  return namedOf(drawn.filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX).at(-1))
+}
+
+export function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} data-settings-section={kind} className="flex min-w-0 scroll-mt-2 flex-col gap-4">
+      <h2 id={heading} className="m-0 text-eyebrow uppercase text-faint">
+        {sectionNamed(kind).words}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function Rail({ sections, onGo }: { readonly sections: readonly NamedSection[]; readonly onGo: (kind: NamedSection) => void }) {
+  return (
+    <nav aria-label="Settings sections" className="min-w-0 @min-[720px]/settings:sticky @min-[720px]/settings:top-0 @min-[720px]/settings:w-44 @min-[720px]/settings:flex-none">
+      <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @min-[720px]/settings:flex-col">
+        {sections.map((kind) => (
+          <li key={kind} className="min-w-0">
+            <button type="button" className={cx(pressClass("ghost"), "@min-[720px]/settings:w-full")} onClick={() => onGo(kind)}>
+              <Icon name={sectionNamed(kind).icon} size={14} />
+              {sectionNamed(kind).words}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+type Watch = { readonly page: Ref<HTMLDivElement>; readonly onScroll: () => void; readonly onTouched: () => void }
+
+export function SettingsFrame({ title, rail, watch, children }: { readonly title: string; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
+  const touched = watch?.onTouched
+  return (
+    <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
+      <div className="flex w-full flex-col gap-4 @min-[720px]/settings:flex-row @min-[720px]/settings:items-start @min-[720px]/settings:gap-8">
+        {rail}
+        <div data-settings-measure="" className="flex min-w-0 flex-1 flex-col gap-4 @min-[780px]/settings:max-w-[780px]">
+          <PageHead title={title} />
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
+  const heading = useId()
+  return (
+    <SettingsFrame title={title} rail={null} watch={null}>
+      <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
+        <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
+        <SettingsCard>
+          <ThisPhoneSection phone={phone} />
+        </SettingsCard>
+      </div>
+    </SettingsFrame>
+  )
+}
+
+export function SectionedPage({ title, kinds, first, home, onShown, children }: {
+  readonly title: string
+  readonly kinds: readonly NamedSection[]
+  readonly first: FirstSection
+  readonly home: TendyId
+  readonly onShown: (shown: FirstSection) => void
+  readonly children: ReactNode
+}) {
+  const [opened] = useState(() => openedGarden(first, home))
+  const reported = useRef<FirstSection>(first)
+  const scroll = useScroll()
+  const pageRef = useRef<HTMLDivElement | null>(null)
+  const report = (shown: FirstSection): void => {
+    if (reported.current === shown) return
+    reported.current = shown
+    onShown(shown)
+  }
+  const held = useRef<NamedSection | null>(heldAtOpen(first))
+  const reveal = useCallback((): void => {
+    const page = pageRef.current
+    const section = page === null || held.current === null ? null : sectionAt(page, held.current)
+    if (section !== null) scroll.reveal(section)
+  }, [scroll])
+  useLayoutEffect(() => {
+    const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
+    reveal()
+    return measure === null ? undefined : scroll.resized(measure, reveal)
+  }, [reveal, scroll])
+  const goTo = (kind: NamedSection): void => {
+    held.current = kind
+    reveal()
+    report(shownOf(kind, opened, home))
+  }
+  const scrolled = (): void => {
+    const page = pageRef.current
+    const kind = page === null ? null : inView(scroll, page)
+    if (kind !== null) report(shownOf(kind, opened, home))
+  }
+  const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
+  return (
+    <SettingsFrame title={title} rail={<Rail sections={kinds} onGo={goTo} />} watch={watch}>
+      <div className="flex min-w-0 flex-col gap-8">{children}</div>
+    </SettingsFrame>
+  )
+}
+
+function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; readonly children: ReactNode }) {
+  const port = useSettingsPort()
+  const reach = useReach().settings
+  if (port.kind === "none") return <Elsewhere />
+  if (reach.kind === "own") return <OwnSettings title={SETTINGS_TITLE} phone={reach.phone} />
+  const shown = kinds.filter((kind) => kind !== "updates" || port.updates !== null)
+  return (
+    <FromLive>
+      {(at) => (
+        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensOn} home={at.facts.home} onShown={port.onShown}>
+          {children}
+        </SectionedPage>
+      )}
+    </FromLive>
+  )
+}
+
+const kindsIn = (children: readonly unknown[], kept: Given<typeof SettingsPage.props>["kept"]): readonly NamedSection[] => [
+  ...new Set(children.flatMap((child) => SECTIONS.filter((section) => kept([child], section.part).length > 0).map((section) => section.kind))),
+]
+
+export const DrawnSettingsPage = drawn(SettingsPage, ({ props, held, kept }) => <PageOf kinds={kindsIn(props.children, kept)}>{held(props.children)}</PageOf>)
