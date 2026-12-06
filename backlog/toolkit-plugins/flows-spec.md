@@ -473,7 +473,7 @@ push, squash and moving its worktree. Listeners are code, so sequences work.
 **What changes** (ruled 6 Dec):
 
 1. **A judged command tool.** A listener can run its program's own tools
-   (shell, file edits; web as a second tool) in its Tendy's worktree. It is
+   (a shell command, which also writes files; web as a second tool) in its Tendy's worktree. It is
    a new Tend capability, not a plain toolkit tool: it holds only for roles
    whose `programTools` are `"all"` and respects a reading-only `worksIn`,
    and Safety judges each command as the Tendy's own (today `judgeOwn`,

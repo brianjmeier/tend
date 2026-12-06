@@ -11,9 +11,9 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
 **What**: A listener counts as its Tendy's own call for landing, giving a file, erasing a card and describing the garden. Forking and starting from its conversation stay the Tendy's own, since they copy its conversation. `tendy.listen`'s words (`toolkits/tendy/index.ts:46`) say "every call you hold", not "any call your role picks", and stop presenting mail to yourself as the way to act.
 
-**How**: In `packages/tend/src/tend.ts`, where `isOwnCall` and `ownGarden` are decided: a `madeBy` of `listener` or `written` counts for those four, never for fork or start-from-conversation. Handed-part listeners run under the hander, not the holder (`apps/daemon/src/listeners/index.ts:147-150`); they stay refused.
+**How**: In `packages/tend/src/tend.ts`, where `isOwnCall` and `ownGarden` are decided: `isOwnCall` and `ownGarden` keep their meaning, and a second value accepts a `madeBy` of `listener` or `written` for those four only. Fork (`:474`), start-from-conversation (`:421`) and `chooseRepository("own")` (`:484`) stay the Tendy's own call. Handed-part listeners run as the hander with `madeBy: handed` (`packages/tend/src/holding.ts:292-297,331-335`); they stay refused.
 
-**How it is proved**: On the fake garden and the contract suite: a Tendy's listener lands, gives a file, erases a card and describes the garden; its fork and start-from-conversation are refused in words; a handed part's listener is refused all six.
+**How it is proved**: In `tend.test.ts` and the contract suite (the fake garden's landing differs from the real one until PLUG-20, so only refusals are asserted on it): a Tendy's listener lands, gives a file, erases a card and describes the garden; its fork and start-from-conversation are refused in words; a handed part's listener is refused all six.
 
 ## Comments
 

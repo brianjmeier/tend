@@ -11,9 +11,9 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
 **What**: A listener's call still undecided when Safety's wait ends is a failure of that run, in words naming the call, shown where a listener's failures are shown, and the Tendy hears it as it hears any listener failure.
 
-**How**: In `watched` and `afterThen` (`apps/daemon/src/listeners/index.ts:180-190, 303-313`): record `queued` beside refusals. Replaying the call once Safety decides is not wanted here: the next look runs it again with fresh facts.
+**How**: In `watched` and `afterThen` (`apps/daemon/src/listeners/index.ts:180-190, 303-313`): record a `queued` answer whose condition waits on the gate (`condition.on.kind === "gate"`) beside refusals. Every other `queued` (an ask, a delivery, a held Tendy, a filing under way) is an ordinary answer and the run still counts as worked. Replaying the call once Safety decides is not wanted here: the next look decides afresh whether to make it again.
 
-**How it is proved**: On the daemon's bench with a gate that never decides: the listener's run is a failure naming the call, kept and shown by `tendy.listeners`, and its Tendy is mailed as for a refusal.
+**How it is proved**: On the daemon's bench with a gate that never decides: the listener's run is a failure naming the call, kept and shown by `tendy.listeners`, and its Tendy is mailed as for a refusal (a written listener after its third failure in a row); a call queued on anything but the gate still counts as worked.
 
 ## Comments
 
