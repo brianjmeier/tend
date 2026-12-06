@@ -86,6 +86,11 @@ describe("a page that sets its own type or uses a class nothing defines is refus
     expect([pageRefusal("plan", html(kept)), pageRefusal("plan", html(`<p style="font-size: var(--big)">Alder</p>`))]).toEqual([null, `page plan styles outside Tend's look: line 1: font-size:var(--big) in a style attribute. ${PAGE_TYPE}`])
   })
 
+  test("font takes only inherit: a font made of Tend's own variables is refused, with the rule that sets size and family apart", () => {
+    expect(pageRefusal("plan", html(`<p style="font: var(--meta) var(--mono)">Alder</p>`))).toBe(`page plan styles outside Tend's look: line 1: font:var(--meta) var(--mono) in a style attribute. ${PAGE_TYPE}`)
+    expect(PAGE_TYPE).toContain("font takes only inherit")
+  })
+
   test("a property that only shares a name with something every object has, such as constructor, is no type and passes", () => {
     expect(pageRefusal("plan", html([`<p style="constructor: 1">Alder</p>`, `<style>.constructor:hover { toString: 2 }</style>`].join("\n")))).toBeNull()
   })
