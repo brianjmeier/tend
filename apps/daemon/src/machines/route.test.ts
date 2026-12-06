@@ -727,7 +727,7 @@ describe("with the link down, what each entry of the table says", () => {
     for (const name of away) answers.push([name, outcomeOf(await handlers.find((one) => one.name === name)!.run(inputOf(name), APP, life.signal))])
     life.abort()
     const kept = away.filter((name) => PROCEDURES[name].silent === "kept")
-    expect(kept.length).toBe(19)
+    expect(kept.length).toBe(20)
     expect(answers).toEqual(away.map((name) => [name, PROCEDURES[name].silent === "kept" ? "waits" : REFUSED_AS[name] ?? "machine"]))
     expect(waits.listed().map((one) => [one.procedure, one.machine, one.hand])).toEqual(kept.map((name) => [name, devbox, { kind: "person" }]))
   })
@@ -823,11 +823,11 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     const fixer = RoleId.spelled("fixer")
     const answers = [
       await b.run("tendies.takeRole", { tendy: FAR, role: fixer }),
-      await b.run("tendies.move", { tendy: FAR, parent: NEAR }),
+      await b.run("tendies.move", { tendy: FAR, parent: NEAR, why: "the work moves near" }),
       await b.run("tendies.takeRole", { tendy: NEAR, role: fixer }),
-      await b.run("tendies.move", { tendy: NEAR, parent: FAR }),
+      await b.run("tendies.move", { tendy: NEAR, parent: FAR, why: "the work moves far" }),
       await b.run("tendies.takeRole", { tendy: GONE, role: fixer }),
-      await b.run("tendies.move", { tendy: GONE, parent: NEAR }),
+      await b.run("tendies.move", { tendy: GONE, parent: NEAR, why: "the work moves near" }),
     ]
     const gone = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } } as const
     expect(answers).toEqual([

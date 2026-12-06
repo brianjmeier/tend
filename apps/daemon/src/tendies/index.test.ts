@@ -3449,7 +3449,7 @@ describe("a Tendy changes its own role", () => {
 })
 
 describe("the person gives a Tendy a new parent", () => {
-  test("a Builder under another Builder is given Home: only its parent is written, before the answer; the Tendies it started come with it; nothing is launched, told or ended", async () => {
+  test("a Builder under another Builder is given Home: only its parent and its place, last among Home's Tendies, are written, in one revision before the answer; the Tendies it started come with it; nothing is launched, told or ended", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await unbriefedUnder(b, b.roster.root()!)
     const tendy = await unbriefedUnder(b, lead)
@@ -3470,7 +3470,7 @@ describe("the person gives a Tendy a new parent", () => {
       [],
     ])
     expect({ ...after, parent: before.parent } as Json).toEqual(before)
-    expect(lineView(b).map((one) => [one[0], one[3]])).toEqual([[b.roster.root()!, null], [lead, b.roster.root()!], [tendy, b.roster.root()!], [child, tendy]])
+    expect(lineView(b).map((one) => [one[0], one[3]])).toEqual([[b.roster.root()!, null], [lead, b.roster.root()!], [child, tendy], [tendy, b.roster.root()!]])
     await b.stop()
   })
 

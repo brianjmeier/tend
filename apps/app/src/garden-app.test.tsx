@@ -14,7 +14,7 @@ import { archivedFixture, CATALOGUE, FIXTURE_NOW, fixture, planted, fixtureBodie
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import type { Outside } from "./transcript/markdown"
-import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
+import { GardenApp, GROWS_IN_WHY, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
 import { openingOf, type Opening, type OpenTab } from "./shell/tabs"
 import type { Platform } from "./shell/keys"
@@ -1139,7 +1139,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(body().getByRole("menuitemradio", { name: "Fern" }))
       await frame()
     })
-    expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern") }])
+    expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern"), why: GROWS_IN_WHY }])
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.move"))
   })
 

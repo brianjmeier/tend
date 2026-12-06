@@ -75,7 +75,9 @@ const ran = async (root: string): Promise<Seen> => {
     const lead = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "lead the shelf", machine: "local", route: null, once: null })).body as Answer)
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: lead, brief: "build the shelf", machine: "local", route: null, once: null })).body as Answer)
     const before = await parentOf(first, builder)
-    const moved = await first.rpc("tendies.move", { tendy: builder, parent: home })
+    await first.rpc("tendies.move", { tendy: builder, parent: home, why: "Home takes the shelf" })
+    await first.rpc("tendies.answerMove", { tendy: builder, head: lead, answer: "agree", words: "it goes" })
+    const moved = await first.rpc("tendies.answerMove", { tendy: builder, head: home, answer: "agree", words: "Home has room" })
     const after = await parentOf(first, builder)
     await first.stop()
     second = await daemonOn(under, program)
@@ -100,8 +102,8 @@ describe("the tracer: the person gives a Builder a new parent on a real daemon",
     await rm(root, { recursive: true, force: true })
   })
 
-  test("a Builder started under another Builder is given Home as its parent, and tendies.list shows it under Home", () => {
-    expect([seen.lead !== null, seen.before, seen.moved, seen.after]).toEqual([true, seen.lead, { status: 200, body: { kind: "done", done: { parent: seen.home } } }, seen.home])
+  test("a Builder started under another Builder is given Home as its parent once its lead and Home agree, and tendies.list shows it under Home", () => {
+    expect([seen.lead !== null, seen.before, seen.moved, seen.after]).toEqual([true, seen.lead, { status: 200, body: { kind: "done", done: { move: "landed" } } }, seen.home])
   })
 
   test("after the daemon is stopped and started again, tendies.list still shows it under Home", () => {

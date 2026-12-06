@@ -25,6 +25,7 @@ const ABOUT: { readonly [N in KeptName]: Address } = {
   "tendies.takeRole": toFern,
   "tendies.rename": toFern,
   "tendies.move": toFern,
+  "tendies.answerMove": toFern,
   "tendies.order": toFern,
   "tendies.pin": toFern,
   "tendies.unpin": toFern,
@@ -41,9 +42,9 @@ const ABOUT: { readonly [N in KeptName]: Address } = {
 describe("the words for a call that waits", () => {
   const data = fixture()
 
-  test("each of the twenty kept procedures has plain words with its Tendy's name, and no procedure name", () => {
+  test("each of the twenty-one kept procedures has plain words with its Tendy's name, and no procedure name", () => {
     const worded = KEPT_NAMES.map((name) => [name, waitingWords(data, callOf(name, ABOUT[name], name === "mail.deliver" ? { kind: "tendy", tendy: MOSS } : person))])
-    expect(KEPT_NAMES).toHaveLength(20)
+    expect(KEPT_NAMES).toHaveLength(21)
     expect(Object.fromEntries(worded)).toEqual({
       "settings.write": "A setting for Fern",
       "boards.propose": "A change proposed to Fern's board",
@@ -53,7 +54,8 @@ describe("the words for a call that waits", () => {
       "tendies.say": "Words to Fern",
       "tendies.takeRole": "A new role for Fern",
       "tendies.rename": "Rename Fern",
-      "tendies.move": "Move Fern to another garden",
+      "tendies.move": "Ask to move Fern to another garden",
+      "tendies.answerMove": "Answer the move asked of Fern",
       "tendies.order": "Place Fern among the Tendies beside it",
       "tendies.pin": "Pin Fern to an Accounts map",
       "tendies.unpin": "Unpin Fern",

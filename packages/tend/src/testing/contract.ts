@@ -78,6 +78,7 @@ export type Bench = {
   carry(garden: TendyId, role: string, toolkit: string): Promise<Answer>
   letters(tendy: TendyId): Promise<readonly string[]>
   senders(tendy: TendyId): Promise<readonly Hand[]>
+  fyis(tendy: TendyId): Promise<readonly string[]>
   noted(tendy: TendyId): readonly string[]
   restart(): Promise<void>
   automations(garden: TendyId, automations: Automations): void
@@ -2175,36 +2176,162 @@ export const gardens = (make: MakeBench): void => {
     })
   })
 
-  describe("a Tendy moves a Tendy one level down in its garden", () => {
+  describe("a move is asked of the Tendy whose garden it leaves and the one whose garden it joins, and lands once both agree", () => {
+    const DAY = 24 * 60 * MINUTE
+    const WHY = "the seed beds are Moss's work now"
     const planted = async (b: Bench) => {
       const lead = await b.wear("planner")
       const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
-      const [fern, moss] = [startedOf(await lead.start(under(tendyOf(lead), "Fern"))), startedOf(await lead.start(under(tendyOf(lead), "Moss")))]
+      const [fern, moss, sedge, rush] = [startedOf(await lead.start(under(tendyOf(lead), "Fern"))), startedOf(await lead.start(under(tendyOf(lead), "Moss"))), startedOf(await lead.start(under(tendyOf(lead), "Sedge"))), startedOf(await lead.start(under(tendyOf(lead), "Rush")))]
       const sorrel = startedOf(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
       const fence = startedOf(await (await b.tendOf(b.home)).start(under(b.home, "Mend the fence")))
       const parentOf = (tendy: TendyId): TendyId | null => getTendy(lead.roster(), tendy)?.parent ?? null
-      return { lead, fern, moss, sorrel, fence, parentOf }
+      const named = (tendy: TendyId): string => getTendy(lead.roster(), tendy)?.name ?? tendy
+      const answer = async (head: TendyId, tendy: TendyId, said: "agree" | "refuse", words: string): Promise<Answer> => (await b.tendOf(head)).call("garden.answerMove", { tendy, head, answer: said, words })
+      return { lead, me: tendyOf(lead), fern, moss, sedge, rush, sorrel, fence, parentOf, named, answer, under }
     }
+    const holds = (seen: readonly string[], ...parts: readonly string[]): boolean => seen.some((one) => parts.every((part) => one.includes(part)))
+    const role = plain("planner", ["garden.move", "garden.answerMove"])
 
-    test("garden.move gives Fern, one level down, Moss for its garden; Sorrel, two levels down, is the Tendy above it's to move", async () => {
-      const b = await make([], [plain("planner", ["garden.move"])])
-      const { lead, fern, moss, sorrel, parentOf } = await planted(b)
-      const deeper = await lead.call("garden.move", { tendy: sorrel, parent: moss })
-      const moved = await lead.call("garden.move", { tendy: fern, parent: moss })
-      expect([deeper, moved, parentOf(fern), parentOf(sorrel)]).toEqual([refused("denied", "Sorrel may be moved by the person or by Fern, the Tendy whose garden it grows in"), done("parent", moss), moss, fern])
+    test("the person's move of Fern into Moss asks the lead and Moss by mail, with the reason; it lands once both agree, last among Moss's Tendies, and the lead, Moss and Fern are told", async () => {
+      const b = await make([], [role])
+      const { me, fern, moss, sorrel, parentOf, named, answer, under } = await planted(b)
+      await (await b.tendOf(moss)).start(under(moss, "Bed"))
+      const asked = await b.press("garden.move", { tendy: fern, parent: moss, why: WHY })
+      const askedOf = [holds(await b.letters(me), "Fern", `"${WHY}"`, "garden.answerMove"), holds(await b.letters(moss), "Fern", `"${WHY}"`, "garden.answerMove"), parentOf(fern)]
+      const mossAgrees = await answer(moss, fern, "agree", "Moss has room")
+      const leadAgrees = await answer(me, fern, "agree", "fine by me")
+      const told = await Promise.all([me, moss, fern].map(async (tendy) => holds(await b.fyis(tendy), "Fern moved", `"${WHY}"`)))
+      const inMoss = (await b.tendOf(moss)).roster().entries.filter((entry) => entry.parent === moss).map((entry) => entry.name)
+      expect([asked, askedOf, mossAgrees, leadAgrees, parentOf(fern), parentOf(sorrel), inMoss, told]).toEqual([queued(`waiting on ${named(me)} and Moss`, "tendy"), [true, true, me], done("move", "waiting"), done("move", "landed"), moss, fern, ["Bed", "Fern"], [true, true, true]])
     })
 
-    test("Fern is not moved under Sorrel, which grows in Fern, nor under itself, nor into a garden beside the lead, and nothing moves", async () => {
-      const b = await make([], [plain("planner", ["garden.move"])])
-      const { lead, fern, sorrel, fence, parentOf } = await planted(b)
-      const inside = await lead.call("garden.move", { tendy: fern, parent: sorrel })
-      const itself = await lead.call("garden.move", { tendy: fern, parent: fern })
-      const beside = await lead.call("garden.move", { tendy: fern, parent: fence })
-      expect([inside, itself, beside, parentOf(fern)]).toEqual([
+    test("the lead's own side is agreed by its asking, so only Moss is asked; Moss's refusal leaves Fern where it is, the lead reads Moss's words, and the same move is refused until Moss's garden changes", async () => {
+      const b = await make([], [role])
+      const { lead, me, fern, moss, parentOf, answer, under } = await planted(b)
+      const asked = await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      const leadAsked = holds(await b.letters(me), "garden.answerMove")
+      const refusing = await answer(moss, fern, "refuse", "Moss has no room")
+      const heard = holds(await b.letters(me), "Moss refused", "Moss has no room")
+      const again = await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await (await b.tendOf(moss)).start(under(moss, "Bed"))
+      const changed = await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      expect([asked, leadAsked, refusing, parentOf(fern), heard, kindOf(again), ownWords(again).startsWith("Moss refused this move at "), ownWords(again).endsWith(": Moss has no room; ask again once Moss's garden changes"), changed]).toEqual([queued("waiting on Moss", "tendy"), false, done("move", "refused"), me, true, "denied", true, true, queued("waiting on Moss", "tendy")])
+    })
+
+    test("a move nobody answers lapses after a day and nothing moves: the lead is told, and a late answer finds no move waiting", async () => {
+      const b = await make([], [role])
+      const { lead, me, fern, moss, parentOf, answer } = await planted(b)
+      await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await b.advance(DAY - MINUTE)
+      const before = parentOf(fern)
+      const waitingStill = await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await b.advance(2 * MINUTE)
+      const late = await answer(moss, fern, "agree", "sorry, late")
+      expect([before, kindOf(waitingStill), holds(await b.letters(me), "lapsed", "Moss"), late, parentOf(fern)]).toEqual([me, "invalid", true, refused("gone", "no move of Fern is waiting"), me])
+    })
+
+    test("a move asked before a restart is still waiting after it, lands on the last agreement, and still lapses on time when unanswered", async () => {
+      const b = await make([], [role])
+      const { lead, me, fern, moss, sedge, answer } = await planted(b)
+      await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await lead.call("garden.move", { tendy: sedge, parent: moss, why: WHY })
+      await b.restart()
+      const landed = await answer(moss, fern, "agree", "yes")
+      await b.advance(DAY)
+      const late = await answer(moss, sedge, "agree", "late")
+      const parentOf = async (tendy: TendyId): Promise<TendyId | null> => getTendy((await b.tendOf(b.home)).roster(), tendy)?.parent ?? null
+      expect([landed, await parentOf(fern), late, await parentOf(sedge)]).toEqual([done("move", "landed"), moss, refused("gone", "no move of Sedge is waiting"), me])
+    })
+
+    test("a move both agree to after the gardens changed under it does not land: Moss moved into Fern meanwhile, so Fern's move into Moss is stale and everyone is told", async () => {
+      const b = await make([], [role])
+      const { me, fern, moss, parentOf, answer } = await planted(b)
+      await b.press("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await b.press("garden.move", { tendy: moss, parent: fern, why: "Moss helps Fern" })
+      await answer(me, moss, "agree", "yes")
+      await answer(fern, moss, "agree", "yes")
+      await answer(me, fern, "agree", "yes")
+      const stale = await answer(moss, fern, "agree", "yes")
+      expect([parentOf(moss), stale, parentOf(fern), holds(await b.fyis(me), "Fern", "Moss grows inside Fern's garden")]).toEqual([fern, done("move", "stale"), me, true])
+    })
+
+    test("a head that ends settles the move and nothing moves; so does the moved Tendy ending, and the side left waiting is told", async () => {
+      const b = await make([], [role])
+      const { lead, me, fern, moss, sedge, parentOf, answer } = await planted(b)
+      await b.press("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await lead.end(moss, "Moss's work is done")
+      const afterHead = await answer(me, fern, "agree", "yes")
+      await b.press("garden.move", { tendy: sedge, parent: fern, why: "Fern takes the sedge" })
+      await lead.end(sedge, "the sedge is cut")
+      const afterTendy = await answer(fern, sedge, "agree", "yes")
+      expect([afterHead, parentOf(fern), holds(await b.fyis(me), "Moss", "ended"), afterTendy, holds(await b.fyis(fern), "Sedge", "ended")]).toEqual([refused("gone", "no move of Fern is waiting"), me, true, refused("gone", "no move of Sedge is waiting"), true])
+    })
+
+    test("only a waiting head answers, once; a refusal says why", async () => {
+      const b = await make([], [role])
+      const { me, fern, moss, sedge, named, answer } = await planted(b)
+      await b.press("garden.move", { tendy: fern, parent: moss, why: WHY })
+      const neither = await answer(sedge, fern, "agree", "yes")
+      const forOther = await (await b.tendOf(moss)).call("garden.answerMove", { tendy: fern, head: me, answer: "agree", words: "yes" })
+      await answer(moss, fern, "agree", "yes")
+      const twice = await answer(moss, fern, "agree", "yes")
+      const blank = await answer(me, fern, "refuse", " ")
+      expect([neither, forOther, twice, blank]).toEqual([
+        refused("denied", `${named(me)} and Moss answer this move: you are neither`),
+        refused("denied", "you answer for your own side alone: give head your own id"),
+        refused("invalid", "Moss already agreed to this move"),
+        refused("invalid", "say why you refuse: the asker reads your words"),
+      ])
+    })
+
+    test("a Tendy has one move waiting at a time, a mover at most three, and the reason is one line of at most 300 characters", async () => {
+      const b = await make([], [role])
+      const { lead, me, fern, moss, sedge, rush, named } = await planted(b)
+      const move = (tendy: TendyId, parent: TendyId, why: string): Promise<Answer> => lead.call("garden.move", { tendy, parent, why })
+      const blank = await move(fern, moss, "  ")
+      const lines = await move(fern, moss, "one\ntwo")
+      const long = await move(fern, moss, "a".repeat(301))
+      const already = await move(fern, me, WHY)
+      await move(fern, moss, WHY)
+      const twice = await move(fern, sedge, WHY)
+      await move(moss, sedge, WHY)
+      await move(sedge, rush, WHY)
+      const fourth = await move(rush, fern, WHY)
+      expect([blank, lines, long, already, twice, fourth]).toEqual([
+        refused("invalid", "say why Fern should move: the reason stays on its history"),
+        refused("invalid", "why is one line of at most 300 characters: say why Fern should move in one line"),
+        refused("invalid", "why is one line of at most 300 characters: say why Fern should move in one line"),
+        refused("invalid", `Fern already grows in ${named(me)}'s garden`),
+        refused("invalid", `Fern has a move asked by ${named(me)}, waiting on Moss: wait for it to settle`),
+        refused("invalid", "you have 3 moves waiting: wait for one to settle"),
+      ])
+    })
+
+    test("Home's Tendy is a head like any other: Moss moves into Home and out again once Home's side and the other agree", async () => {
+      const b = await make([], [role])
+      const { me, fern, moss, parentOf, answer } = await planted(b)
+      await b.press("garden.move", { tendy: moss, parent: b.home, why: "Moss works for Home" })
+      await b.press("garden.answerMove", { tendy: moss, head: b.home, answer: "agree", words: "Home has room" })
+      const intoHome = await answer(me, moss, "agree", "yes")
+      const inHome = parentOf(moss)
+      await b.press("garden.move", { tendy: moss, parent: fern, why: "Moss helps Fern" })
+      await answer(fern, moss, "agree", "yes")
+      const outOfHome = await b.press("garden.answerMove", { tendy: moss, head: b.home, answer: "agree", words: "go well" })
+      expect([intoHome, inHome, outOfHome, parentOf(moss)]).toEqual([done("move", "landed"), b.home, done("move", "landed"), fern])
+    })
+
+    test("a Tendy moves only what grows one level down in its garden, into its own garden: Sorrel, two levels down, inside Fern, Fern itself and a garden beside the lead are refused, and nothing is asked", async () => {
+      const b = await make([], [role])
+      const { lead, fern, moss, sorrel, fence, parentOf } = await planted(b)
+      const move = (tendy: TendyId, parent: TendyId): Promise<Answer> => lead.call("garden.move", { tendy, parent, why: WHY })
+      expect([await move(sorrel, moss), await move(fern, sorrel), await move(fern, fern), await move(fern, fence), parentOf(fern), await b.letters(moss)]).toEqual([
+        refused("denied", "Sorrel may be moved by the person or by Fern, the Tendy whose garden it grows in"),
         refused("invalid", "Sorrel grows inside Fern's garden: give Fern yourself or another Tendy in your garden"),
         refused("invalid", "Fern cannot grow in itself: give Fern yourself or another Tendy in your garden"),
         refused("denied", `Mend the fence grows outside your garden: the person moves Fern there with "Grows in"`),
         tendyOf(lead),
+        [],
       ])
     })
   })

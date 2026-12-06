@@ -262,6 +262,12 @@ const rpc = async (daemon: Pick<Daemon, "socket">, procedure: string, credential
 
 const ANSWERS: { readonly [N in ProcedureName]: { readonly answer: Decoder<AnswerOf<N>> } } = PROCEDURES
 
+const movedAgreed = async (daemon: Pick<Daemon, "socket" | "app">, tendy: TendyId, from: TendyId, to: TendyId): Promise<Json> => {
+  await rpc(daemon, "tendies.move", daemon.app, { tendy, parent: to, why: "the work moves" })
+  await rpc(daemon, "tendies.answerMove", daemon.app, { tendy, head: from, answer: "agree", words: "yes" })
+  return (await rpc(daemon, "tendies.answerMove", daemon.app, { tendy, head: to, answer: "agree", words: "yes" })).body
+}
+
 const rpcAnswer = async <N extends ProcedureName>(daemon: Pick<Daemon, "socket">, procedure: N, credential: string | null, input: Json): Promise<AnswerOf<N>> => {
   const answer = await rpc(daemon, procedure, credential, input)
   if (answer.status !== 200) throw new Error(`${procedure} answered ${answer.status}: ${JSON.stringify(answer.body)}`)
@@ -4330,7 +4336,7 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     const other = await startOn(pair.home, root, "devbox", "yolo")
     const far = await startOn(pair.home, garden, "devbox", "reviewing")
     await listedOn(pair.home, far)
-    const adopted = await onFar(pair, "tendies.move", { tendy: far, parent: other })
+    const adopted = kindOfBody(await movedAgreed(pair.far(), far, garden, other))
     const poison = await callAs(pair, tendyToken(pair.far(), 1), "shelf.put", { item: "poison" })
     const atHome = await until(() => lineOn(pair.home, far), (line) => line?.parent === other)
     const parents = [(await lineOn(pair.far(), far))?.parent, atHome?.parent]
@@ -4349,7 +4355,7 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     await listedOn(pair.home, far)
     const token = tendyToken(pair.far(), 1)
     const before = await callAs(pair, token, "shelf.put", { item: "poison" })
-    const adopted = kindOfBody((await rpc(pair.home, "tendies.move", pair.home.app, { tendy: far, parent: lead })).body)
+    const adopted = kindOfBody(await movedAgreed(pair.home, far, root, lead))
     const moved = await until(() => callAs(pair, token, "shelf.put", { item: "poison" }), (seen) => JSON.stringify(seen).includes("safety-review refused shelf.put"))
     const taken = kindOfBody((await rpc(pair.home, "tendies.takeRole", pair.home.app, { tendy: far, role: "fixer" })).body)
     const fixer = await relaunched(pair, far)
@@ -8664,23 +8670,23 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const colour = async (): Promise<Json> => (await rpc(first, "tools.call", token, { call: "post.colour", input: {} })).body
     const judged = async (): Promise<string> => ((await rpc(first, "gate.judge", token, { tool: "Bash", input: { command: "ls" }, call: "command", subject: "ls", cwd: first.under })).body as { kind: string }).kind
     const before = { colour: await colour(), judged: await judged() }
-    const moved = await rpc(first, "tendies.move", first.app, { tendy, parent: garden })
+    const moved = await movedAgreed(first, tendy, left, garden)
     const lines = (await linesOf(first)).map((one) => [one.id, one.parent])
     const after = { colour: await colour(), judged: await judged() }
     const helper = await helperIn(first, home)
     const refusals = [
-      await rpc(first, "tendies.move", first.app, { tendy, parent: child }),
-      await rpc(first, "tendies.move", first.app, { tendy, parent: helper }),
-      await rpc(first, "tendies.move", first.app, { tendy: home, parent: garden }),
+      await rpc(first, "tendies.move", first.app, { tendy, parent: child, why: "the work moves" }),
+      await rpc(first, "tendies.move", first.app, { tendy, parent: helper, why: "the work moves" }),
+      await rpc(first, "tendies.move", first.app, { tendy: home, parent: garden, why: "the work moves" }),
     ].map((one) => whyOf(one.body))
-    const byTendy = await rpc(first, "tendies.move", token, { tendy, parent: home })
+    const byTendy = await rpc(first, "tendies.move", token, { tendy, parent: home, why: "the work moves" })
     const [own, childName, helperName] = [await nameOn(first, tendy), await nameOn(first, child), await nameOn(first, helper)]
     await first.stop()
     const again = await openedAt(code, under)
     const kept = (await linesOf(again)).find((one) => one.id === tendy)?.parent
     await again.stop()
-    expect(moved.body).toEqual({ kind: "done", done: { parent: garden } })
-    expect(lines.filter(([id]) => id === tendy || id === child)).toEqual([[tendy, garden], [child, tendy]])
+    expect(moved).toEqual({ kind: "done", done: { move: "landed" } })
+    expect(lines.filter(([id]) => id === tendy || id === child)).toEqual([[child, tendy], [tendy, garden]])
     expect([before, after]).toEqual([{ colour: { kind: "done", done: { colour: "grey" } }, judged: "allow" }, { colour: { kind: "done", done: { colour: "blue" } }, judged: "refuse" }])
     expect(refusals).toEqual([
       ["invalid", `${childName} grows inside ${own}'s garden: give ${own} Home or a Tendy outside its own garden`],
@@ -10256,15 +10262,15 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     if (shelf === null) throw new Error("the Builder started no Tendy")
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: builder, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
     const parentNow = async (): Promise<TendyId | null | undefined> => (await linesOf(daemon)).find((one) => one.id === shelf)?.parent
-    const moving = tool(daemon, builderToken, "garden.move", { tendy: shelf, parent: home })
+    const moving = tool(daemon, builderToken, "garden.move", { tendy: shelf, parent: home, why: "Home keeps the shelf" })
     const asked = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => CHECK.test(text)), (seen) => seen.length > 0)
     const verdict = await tool(daemon, lastToken(daemon), "safety-review.verdict", { check: CHECK.exec(asked[0] ?? "")?.[1] ?? "", verdict: "allow", reason: "Moving it is fine." })
     const byBuilder = await moving
     const stayed = await parentNow()
-    const byPerson = await rpcAnswer(daemon, "tendies.move", daemon.app, { tendy: shelf, parent: home })
+    const byPerson = await movedAgreed(daemon, shelf, builder, home)
     const moved = await parentNow()
     await daemon.stop()
-    expect([verdict, byBuilder, byPerson]).toEqual([done("kept", CHECK.exec(asked[0] ?? "")?.[1] ?? ""), refused("denied", `Check the second shelf stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`), done("parent", home)])
+    expect([verdict, byBuilder, byPerson]).toEqual([done("kept", CHECK.exec(asked[0] ?? "")?.[1] ?? ""), refused("denied", `Check the second shelf stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`), done("move", "landed")])
     expect([stayed, moved]).toEqual([builder, home])
   })
 

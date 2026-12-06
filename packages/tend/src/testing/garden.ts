@@ -13,6 +13,7 @@ import {
   revised,
   closest,
   moveRefusal,
+  NO_MOVES,
   orderedAfter,
   orderRefusal,
   type Moving,
@@ -104,6 +105,7 @@ import { derivedIn, derivedToolkit } from "../derived"
 import { chooseThere, machinesHeld } from "../machines"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, heldToolFor, type ToolFound, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
+import { agreedMoves } from "../moves"
 import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
@@ -390,8 +392,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const starts = derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", async (tend, input) => orderNow(tend, input))
-  const moves = derivedToolkit("tendies.move", "Garden", "anyRole", async (tend, input) => moveNow(tend, input))
-  const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(derivedIn(derivedIn(planted.toolkits, starts), machinesRead), orders), moves))) as Map<ToolkitId, Toolkit>
+  const moves = derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => agreed.ask(tend.caller.who, input))
+  const answersMove = derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => agreed.answer(tend.caller.who, input))
+  const toolkits = unique("toolkit", withBoards([orders, moves, answersMove].reduce(derivedIn, derivedIn(derivedIn(planted.toolkits, starts), machinesRead)))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
   given.forEach((role) =>
@@ -754,6 +757,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const hearEnded = async (gone: readonly Ending[], caller: Caller, machine: MachineId): Promise<void> => {
+    await agreed.seen()
     await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
   }
 
@@ -786,18 +790,50 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("name", name)
   }
 
-  const moveNow = (tend: Tend, { tendy, parent }: Moving): Answer => {
+  const movable = (who: Hand, { tendy, parent }: Moving): Answer | null => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
-    const who = tend.caller.who
     if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", reachWords(entry, "moved"))
-    const refusing = moveRefusal({ by: who, tendy: entry, parent, here: tend.machine, seatOf: seatOf(tend.machine), live: roster.roster().entries })
-    if (refusing !== null) return refused(refusing.kind, refusing.why)
-    roster.put({ ...entry, parent })
-    return done("parent", parent)
+    const refusing = moveRefusal({ by: who, tendy: entry, parent, here: HOST, seatOf: seatOf(HOST), live: roster.roster().entries })
+    return refusing === null ? null : refused(refusing.kind, refusing.why)
   }
+
+  const adopt = async (who: Hand, moving: Moving): Promise<Answer> => {
+    const refusing = movable(who, moving)
+    if (refusing !== null) return refusing
+    roster.put({ ...entryOf(moving.tendy), parent: moving.parent })
+    roster.arrange([...roster.roster().entries.map((entry) => entry.id).filter((id) => id !== moving.tendy), moving.tendy])
+    return done("parent", moving.parent)
+  }
+
+  let moveBook = NO_MOVES
+  const agreed = agreedMoves({
+    clock: fake.clock,
+    ids: { mint: () => String(mint()) },
+    roster: () => roster.roster(),
+    ended: (tendy) => archive.get(tendy)?.entry.name ?? null,
+    movable,
+    adopt,
+    read: () => moveBook,
+    write: async (book) => {
+      moveBook = book
+    },
+    mail: async (from, to, body) => {
+      kept.mails.push({ by: from, to, body })
+      return done("mailed", to)
+    },
+    fyi: async (to, body) => {
+      const id = `fyi-${mint()}`
+      kept.fyis.push({ id, by: { kind: "tend" }, to, body })
+      return done("fyi", id)
+    },
+    report: (what, error) => {
+      throw new Error(`${what}: ${String(error)}`)
+    },
+    life: new AbortController().signal,
+  })
 
   const placedNow = (id: TendyId): Placed | Refusal => {
     const entry = getTendy(roster.roster(), id)

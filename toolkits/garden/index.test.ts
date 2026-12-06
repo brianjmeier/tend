@@ -13,7 +13,7 @@ const BARE = { listens: [], settings: [], secrets: [], board: "board.garden", he
 
 const role = (id: string, tools: readonly string[]) => defineRole({ ...BARE, id, tools, skills: [] })
 
-const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.end", "garden.rename", "garden.move", "garden.order", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
+const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.end", "garden.rename", "garden.move", "garden.answerMove", "garden.order", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
 
 const HELPER_IS_FOR = "You are a Helper: you hold the ladder for the Tendy that started you."
 
@@ -50,14 +50,14 @@ describe("a base toolkit", () => {
     expect(gardenToolkit.skills.map((skill) => [String(skill.name), skill.body.endsWith(`\n\n${SPEAKING.body}`)])).toEqual([["speaking-as-tendy", true]])
   })
 
-  test("a role that picks nothing holds all sixteen of its tools, garden.machines and the three that moved among them, and one that picks garden.start does not load", () => {
+  test("a role that picks nothing holds all seventeen of its tools, garden.machines and those Tend derives among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its own tools are about, fork, forkedFrom, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start, order from tendies.order and move from tendies.move", () => {
+  test("its own tools are about, fork, forkedFrom, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start, order from tendies.order, move from tendies.move and answerMove from tendies.answerMove", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls, PROCEDURES["tendies.order"].tool.calls, PROCEDURES["tendies.move"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "forkedFrom", "peers", "repositories"], true, ["garden.start", "garden.startOnce"], ["garden.order"], ["garden.move"]])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls, PROCEDURES["tendies.order"].tool.calls, PROCEDURES["tendies.move"].tool.calls, PROCEDURES["tendies.answerMove"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "forkedFrom", "peers", "repositories"], true, ["garden.start", "garden.startOnce"], ["garden.order"], ["garden.move"], ["garden.answerMove"]])
   })
 })
 

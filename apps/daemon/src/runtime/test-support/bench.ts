@@ -24,6 +24,8 @@ import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolat
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
 import { derivedIn, derivedToolkit } from "../../../../../packages/tend/src/derived"
+import { agreedMoves } from "../../../../../packages/tend/src/moves"
+import { movesKept } from "../../tendies/moves"
 import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { KIT_DESCRIBER } from "../../../../../packages/kit/src/index"
@@ -214,13 +216,15 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const links = new Map<string, Linked>()
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => up.roster.order(input))
-  const moves = derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => up.roster.adopt(input, tend.caller.who))
-  const registry = registryOf(derivedIn(derivedIn(derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead), orders), moves), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
+  const moves = derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => up.agreed.ask(tend.caller.who, input))
+  const answersMove = derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => up.agreed.answer(tend.caller.who, input))
+  const registry = registryOf([orders, moves, answersMove].reduce(derivedIn, derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ") || what.endsWith("so its last value is kept")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
   }
   const sent: Letter[] = []
+  const fyied: { readonly to: TendyId; readonly body: string }[] = []
   const notes: { readonly tendy: TendyId; readonly words: string }[] = []
   const ownPairs = new Map<TendyId, readonly Json[]>()
   const ownStarts = new Map<TendyId, readonly Json[]>()
@@ -294,6 +298,25 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, about)
   }
+  const agreed = agreedMoves({
+    clock: world.clock,
+    ids: world.ids,
+    roster: roster.roster,
+    ended: (tendy) => roster.archived().find((one) => one.id === tendy)?.name ?? null,
+    movable: (by, moving) => roster.movable(by, moving),
+    adopt: (by, moving) => roster.adopt(moving, by),
+    ...movesKept(writer),
+    mail: (from, to, body, key) => send(from, to, body, key, ABOUT_NOTHING),
+    fyi: (to, body) => {
+      fyied.push({ to, body })
+      return letters.fyi(TEND_HAND, to, body)
+    },
+    report,
+    life: life.signal,
+  })
+  lookup.watch(() => {
+    void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
+  }, life.signal)
   const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {}, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
@@ -467,7 +490,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, erasing, send, stop, program }
+  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, erasing, send, stop, program, agreed }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -638,6 +661,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
     senders: async (tendy) => sent.filter((one) => one.to === tendy).map((one) => one.from),
+    fyis: async (tendy) => fyied.filter((one) => one.to === tendy).map((one) => one.body),
     carry,
     startFrom,
     restart: async () => {

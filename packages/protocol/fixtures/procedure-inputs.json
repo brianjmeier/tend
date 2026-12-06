@@ -310,7 +310,14 @@
   },
   "tendies.move": {
     "tendy": "t-builder-1",
-    "parent": "t-juniper"
+    "parent": "t-juniper",
+    "why": "the billing work moves to Juniper's garden"
+  },
+  "tendies.answerMove": {
+    "tendy": "t-builder-1",
+    "head": "t-juniper",
+    "answer": "agree",
+    "words": "Juniper takes the billing work"
   },
   "tendies.order": {
     "tendy": "t-builder-1",

@@ -202,7 +202,8 @@ export type Tendies = {
   opensRole(tendy: TendyId): boolean
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
-  adopt(moving: Moving, by: Hand): Promise<Answer>
+  movable(by: Hand, growing: Growing): Answer | null
+  adopt(growing: Growing, by: Hand): Promise<Answer>
   order(ordering: Ordering): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -245,6 +246,8 @@ const PERSON_READS: Reader = { kind: "person" }
 const READ_MS = 60_000
 
 const FORK_WAIT_MS = 30_000
+
+export type Growing = Pick<Moving, "tendy" | "parent">
 
 export type Placement = { readonly kind: "live"; readonly parent: TendyId | null } | { readonly kind: "none" }
 
@@ -2018,22 +2021,35 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return refusing === null ? null : refusedWith(refusing.kind, refusing.why)
   }
 
-  const adopt = async (adopting: Moving, by: Hand): Promise<Answer> => {
-    const entry = live(adopting.tendy)
+  const movable = (by: Hand, { tendy, parent }: Growing): Answer | null => {
+    const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
     const unreached = outOfReach(entry, by, "moved")
     if (unreached !== null) return refused("denied", unreached)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
-    const refusing = placeRefusal(entry, adopting.parent, by)
+    return placeRefusal(entry, parent, by)
+  }
+
+  const adopt = async (growing: Growing, by: Hand): Promise<Answer> => {
+    const refusing = movable(by, growing)
     if (refusing !== null) return refusing
-    try {
-      await keep(entry.id, (was) => ({ ...was, parent: adopting.parent }))
-    } catch (error) {
-      return refused("unreachable", `${entry.name} was not moved: its record could not be kept (${thrownWords(error)})`)
-    }
-    return done("parent", adopting.parent)
+    return inTurn(async () => {
+      const was = records.get(growing.tendy)
+      if (was === undefined || was.kind === "ended") return refused("gone", `${growing.tendy} has ended`)
+      const moved: Live = { ...was, parent: growing.parent }
+      const ids = [...order.filter((id) => id !== growing.tendy), growing.tendy]
+      try {
+        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids }], [keyOf(growing.tendy), moved]]))
+      } catch (error) {
+        return refused("unreachable", `${was.name} was not moved: its record could not be kept (${thrownWords(error)})`)
+      }
+      order.splice(0, order.length, ...ids)
+      records.set(growing.tendy, moved)
+      touched()
+      return done("parent", growing.parent)
+    })
   }
 
   const placedHere = (id: TendyId): InOrder | Refused => {
@@ -2525,6 +2541,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     reloaded,
     leaveResult,
     resultOf,
+    movable,
     adopt,
     order: orderNow,
     told,

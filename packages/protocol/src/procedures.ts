@@ -179,10 +179,17 @@ export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text })
 export type Renaming = { readonly tendy: TendyId; readonly name: string }
 export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
 
-export type Moving = { readonly tendy: TendyId; readonly parent: TendyId }
-export const moving = struct<Moving>({ tendy: TendyId, parent: TendyId })
+export type Moving = { readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
+export const moving = struct<Moving>({ tendy: TendyId, parent: TendyId, why: text })
 
-const MOVE_SAYS = "Moves a Tendy, with every Tendy in its garden, to grow in another garden. tendy is its id; parent is the id of the Tendy whose garden it joins, you or a Tendy in your garden. `garden.peers` gives the ids. Its worktree stays checked out where it is, and nothing is started or ended."
+const MOVE_SAYS = "Asks to move a Tendy, with every Tendy in its garden, to grow in another garden, for the organisation's reason you give. tendy is its id; parent is the id of the Tendy whose garden it joins, you or a Tendy in your garden; why is one line. The Tendy whose garden it leaves and the Tendy whose garden it joins each agree or refuse, and a side you head is agreed by your asking. Nothing moves until both agree, and a move nobody answers within a day lapses. You are told how it ends. Its worktree stays checked out where it is, and nothing is started or ended."
+
+export type MoveAnswer = "agree" | "refuse"
+const moveAnswer: Schemed<MoveAnswer> = { ...words<MoveAnswer>(["agree", "refuse"]), schema: { type: "string", enum: ["agree", "refuse"] } }
+export type MoveAnswering = { readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
+export const moveAnswering = struct<MoveAnswering>({ tendy: TendyId, head: TendyId, answer: moveAnswer, words: text })
+
+const ANSWER_MOVE_SAYS = "Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason, which the asker reads, and a refusal says one."
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
 const after: Schemed<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
@@ -442,6 +449,7 @@ export const PROCEDURES = {
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
   "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
   "tendies.move": withTool(moving, answer, itsTendy, "kept", { calls: ["garden.move"], says: MOVE_SAYS, onlyReads: false }),
+  "tendies.answerMove": withTool(moveAnswering, answer, itsTendy, "kept", { calls: ["garden.answerMove"], says: ANSWER_MOVE_SAYS, onlyReads: false }),
   "tendies.order": withTool(ordering, answer, itsTendy, "kept", { calls: ["garden.order"], says: ORDER_SAYS, onlyReads: false }),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),
