@@ -162,6 +162,37 @@ system of upgrade + share later."
 
 The sections below describe the whole move; the v1 parts wait.
 
+## A Tendy knows what is enabled, and only that
+
+Ruled 6 Dec. Brian: "I want toolkits, flows and roles to be known by tendies
+when they are active. When active they provide a skill to the tendies that
+needs them, when inactive they dont. When active they are mentioned on the
+append of agents.md, when inactive they are not." It may land after v0.
+
+```
+ garden: review loop enabled, Reviewers disabled
+
+ Gardener launches with                  it does not get
+ ───────────────────────────────────     ─────────────────────────────
+ skills: review loop (flow),             Reviewers' skills
+   review, pr, github ...
+ appended words: "Enabled here: the      any word of Reviewers
+   review loop: ... Roles here: ..."
+```
+
+- **Skills.** A toolkit's, a role's and a flow's skills reach a Tendy only
+  while they are enabled in its garden. Tend already builds a Tendy's skill
+  list from what it holds (`packages/programs/src/index.ts:60-71`); holding
+  now means enabled here.
+- **The appended words.** Tend's first words, which it appends to a
+  Tendy's instructions (`tendGuidance`, `packages/programs/src/index.ts:84`),
+  name the flows, toolkits and roles enabled in the garden, one line each,
+  and nothing that is disabled. Words that depend on what a Tendy holds
+  exist already (the board and `files.give` lines, `:79-82`).
+- **Lean, waits for Brian:** a Tendy already running when something is
+  enabled or disabled is told by an fyi that wakes nobody; its skills and
+  first words change when it next starts.
+
 ## How today's pieces move
 
 Asked 6 Dec ("let's spec it"). Mapped from the code that day; each line
