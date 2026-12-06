@@ -189,7 +189,7 @@ const moveAnswer: Schemed<MoveAnswer> = { ...words<MoveAnswer>(["agree", "refuse
 export type MoveAnswering = { readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
 export const moveAnswering = struct<MoveAnswering>({ tendy: TendyId, head: TendyId, answer: moveAnswer, words: text })
 
-const ANSWER_MOVE_SAYS = "Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason, which the asker reads, and a refusal says one."
+const ANSWER_MOVE_SAYS = "Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason: a refusal gives one, in one line of at most 300 characters, and the asker reads it."
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
 const after: Schemed<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
