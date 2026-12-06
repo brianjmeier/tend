@@ -51,6 +51,7 @@ import {
   tidiedName,
   withProposal,
   withoutRegion,
+  withPlace,
   withoutProposal,
   locked,
   ResultId,
@@ -67,6 +68,7 @@ import {
   type Control,
   type GardenBoard,
   type Erased,
+  type CardPlace,
   type GardenPress,
   type GateAnswer,
   type YourFolder,
@@ -165,7 +167,7 @@ import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, star
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, pressFoundIn, type Describer, type TendyKept } from "../describe"
+import { describedBy, keptText, noNoteWords, notesIn, pressFoundIn, type Describer, type TendyKept } from "../describe"
 import { drawnStaysWords, erasedWords, nothingDrawnWords, type Erasing } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
@@ -247,6 +249,7 @@ export type Garden = RoleBook & Holding & {
   board(tendy: TendyId): GardenBoard
   filled(tendy: TendyId): readonly RegionId[]
   erase(tendy: TendyId, card: Erased): Promise<Answer>
+  place(tendy: TendyId, place: CardPlace): Promise<Answer>
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
   drop(tendy: TendyId, proposal: string): Answer
@@ -1091,6 +1094,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return { kind: "erased" }
   }
 
+  const placedOn = async (tendy: TendyId, place: CardPlace): Promise<Answer> => {
+    const { card } = place
+    const notes = card.kind === "note" ? notesIn(keptText(gardenShows(tendy))) : []
+    if (card.kind === "note" && !notes.includes(card.name)) return refused("invalid", noNoteWords(card.name, notes, "placed"))
+    const changed = withPlace(boardOf(tendy), place)
+    if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
+    boards.set(tendy, changed.board)
+    return done("placed", tendy)
+  }
+
   const erasedBy = async (tendy: TendyId, card: Erased, by: Hand): Promise<Answer> => {
     const erasing = erasedWhat(tendy, card)
     if (erasing.kind === "refused") return erasing.answer
@@ -1296,6 +1309,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     described: (tendy) => gardenShows(tendy),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
+    place: placedOn,
     propose: async (_tend, by, edit) => {
       const held = boardOf(by)
       const changed = withProposal(held, edit, { id: `proposal-${mint()}`, by: { kind: "tendy", tendy: by }, at: at() }, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
@@ -1821,6 +1835,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     board: boardOf,
     filled: (tendy) => [...fills.keys()].flatMap((key) => (key.startsWith(`${tendy}\u0000`) ? [RegionId.spelled(key.slice(tendy.length + 1))] : [])),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "person" }),
+    place: placedOn,
     folder: (yours) => {
       codeHere.now = { ...codeHere.now, yours }
     },

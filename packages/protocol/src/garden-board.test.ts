@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import { declaring, MAIN_REGIONS, SAMPLE_BOARDS, sourcesOnly } from "../test-support/garden-boards"
 import { CORE_SOURCES } from "./garden-starter-boards"
-import type { ComponentId } from "./ids"
+import { RegionId, type ComponentId } from "./ids"
 import type { BoardEdit, Catalogue, Region } from "./garden-template"
 import { readsOf } from "./readings"
-import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
+import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withoutRegion, withPlace, withProposal, PLACE_WORDS, type CardPlace, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const CORE = sourcesOnly(CORE_SOURCES)
 const PERSON: Proposer = { kind: "person" }
@@ -41,7 +41,7 @@ describe("a board kept while regions stood on a grid", () => {
   const gridded = (region: Region, column: number, row: number) => ({ ...region, area: { column, row, columns: 4, rows: 1 } })
   const [tendy, asks, tendies, conversation] = GARDEN.template.regions
 
-  test("reads its regions in the grid's reading order with no area, drops a waiting move, and keeps a waiting add without its area", () => {
+  test("reads its regions in the grid's reading order with no area, drops a waiting move, keeps a waiting add without its area, and places no card", () => {
     const kept = {
       template: { id: GARDEN.template.id, regions: [gridded(conversation!, 1, 3), gridded(tendies!, 5, 2), gridded(tendy!, 1, 1), gridded(asks!, 1, 2)] },
       proposals: [
@@ -49,14 +49,39 @@ describe("a board kept while regions stood on a grid", () => {
         { id: "p2", edit: { kind: "add", region: gridded(widget, 9, 4) }, by: LEAD, at: AT },
       ],
     }
-    expect(decodeGardenBoard(kept, "board", refuse)).toEqual({ template: { id: GARDEN.template.id, regions: [tendy, asks, tendies, conversation] }, proposals: [{ id: "p2", edit: ADD, by: LEAD, at: AT }] } as never)
+    expect(decodeGardenBoard(kept, "board", refuse)).toEqual({ template: { id: GARDEN.template.id, regions: [tendy, asks, tendies, conversation] }, proposals: [{ id: "p2", edit: ADD, by: LEAD, at: AT }], places: [] } as never)
+  })
+})
+
+describe("placing a card", () => {
+  const at = (card: CardPlace["card"], x: number, y: number): CardPlace => ({ card, x, y })
+  const asks = { kind: "region", region: RegionId.spelled("asks") } as const
+  const plan = { kind: "note", name: "plan" } as const
+
+  test("a card placed stands where it was put; placed again it moves, and the other cards keep their places", () => {
+    const placed = [at(asks, 40, 120), at(plan, 0, 0), at(asks, 300, 16)].reduce((board, place) => boardOf(withPlace(board, place)), GARDEN)
+    expect([placed.places, placed.template, placed.proposals]).toEqual([[at(plan, 0, 0), at(asks, 300, 16)], GARDEN.template, []])
+  })
+
+  test("a region the board does not show is not placed, and the refusal names the regions it shows; a place off the board's whole pixels is refused", () => {
+    expect([refusalOf(withPlace(GARDEN, at({ kind: "region", region: RegionId.spelled("attic") }, 0, 0))), refusalOf(withPlace(GARDEN, at(plan, -4, 0))), refusalOf(withPlace(GARDEN, at(plan, 0, 2.5)))]).toEqual([
+      `attic is not a region of your board: its regions are ${GARDEN.template.regions.map((one) => one.id).join(", ")}`,
+      PLACE_WORDS,
+      PLACE_WORDS,
+    ])
+  })
+
+  test("a place stays through a lock, a keep and a discard, and goes with its region when the region is taken off", () => {
+    const placed = boardOf(withPlace(boardOf(withProposal(GARDEN, ADD, { id: "p1", by: PERSON, at: AT }, CORE)), at(asks, 40, 120)))
+    const kept = boardOf(keptOne(placed, "p1", CORE))
+    expect([boardOf(locked(placed, CORE)).places, kept.places, discarded(placed).places, boardOf(withoutRegion(kept, "asks", CORE)).places]).toEqual([[at(asks, 40, 120)], [at(asks, 40, 120)], [at(asks, 40, 120)], []])
   })
 })
 
 describe("proposing", () => {
   test("a proposal waits beside the template, with who made it and when", () => {
     const board = proposedAll([["p1", ADD, LEAD]])
-    expect(board).toEqual({ template: GARDEN.template, proposals: [{ id: "p1", edit: ADD, by: LEAD, at: AT }] })
+    expect(board).toEqual({ places: [], template: GARDEN.template, proposals: [{ id: "p1", edit: ADD, by: LEAD, at: AT }] })
   })
 
   test("a proposal applies on top of the ones already waiting", () => {
@@ -279,7 +304,7 @@ describe("a board that shows components a toolkit declared", () => {
   })
 
   test("a board kept in the shape main writes today reads unchanged, in no trouble", () => {
-    const mains = { template: { id: "board.garden", regions: MAIN_REGIONS.garden }, proposals: [] }
+    const mains = { template: { id: "board.garden", regions: MAIN_REGIONS.garden }, proposals: [], places: [] }
     const read = decodeGardenBoard(JSON.parse(JSON.stringify(mains)), "board", refuse)
     expect([read, troublesOf(read, sourcesOnly(CORE_SOURCES)), componentsShown(read, LOADED)]).toEqual([mains as never, [], []])
   })
@@ -299,6 +324,7 @@ describe("a kept board whose toolkit changed the parameters under it", () => {
         ],
       },
       proposals: [],
+      places: [],
     }
     const catalogue: Catalogue = { sources: { ...CORE_SOURCES, "databases.leases": { shape: "list", params: [] } }, components: { "greeting.note": { params: [], regions: [{ id: "asks", title: null, component: "needs-you", source: { name: "garden.asks", params: {} } }] } } }
     const read = decodeGardenBoard(JSON.parse(JSON.stringify(before)), "board", (why: string): never => {

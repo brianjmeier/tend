@@ -229,6 +229,12 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => tend.erase(input.kind, input.name),
     },
+    move: {
+      says: `Places a card of your own board at once, with no proposal: a note or a region, x and y whole pixels from the board's top left at full size. kind note places the note of that name, as board.note gave it; kind region places the region of that name with what is drawn in it. Placed again, a card moves; a card nobody placed stands where Tend lays it out. ${READ_FIRST} The person moves the same cards by dragging their bar.`,
+      input: { kind: { type: "string", enum: ["note", "region"] }, name: "string", x: "number", y: "number" },
+      onlyReads: false,
+      call: async (tend, input) => tend.place(input.kind, input.name, input.x, input.y),
+    },
     description: {
       says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none.",
       input: {},

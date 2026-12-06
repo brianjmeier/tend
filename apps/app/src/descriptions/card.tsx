@@ -1,13 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { commentWhere, RegionId, WHOLE, type CardAbout, type Erased, type On, type TendyId } from "../../../../packages/protocol/src/index"
+import { commentWhere, RegionId, WHOLE, type CardAbout, type Erased, type On, type PlacedCard, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
 import { Dimmed } from "../comments/dots"
 import { onIn, selectedOn } from "../comments/element"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { useOffered } from "../kit/offered"
+import { capture } from "../kit/pointer"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
@@ -16,7 +17,7 @@ import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { CARD_WORDS_SELECT, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
+import { CARD_WORDS_SELECT, DRAGGED_PAST_PX, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
 
 export type How = "pointer" | "keyboard" | "press"
 
@@ -92,6 +93,26 @@ export const regionErased = (region: string, kind: "drawn" | "region"): Erased |
 
 const erasesNow = (shape: CardShape, arranges: boolean): Erased | null => (arranges && shape.proposals.length === 0 ? shape.erases : null)
 
+type Point = { readonly x: number; readonly y: number }
+
+const placedCardOf = (erases: Erased): PlacedCard => (erases.kind === "note" ? { kind: "note", name: erases.name } : { kind: "region", region: erases.region })
+
+const placesNow = (shape: CardShape, arranges: boolean, seat: CanvasSeat | null): PlacedCard | null => {
+  const erases = erasesNow(shape, arranges)
+  return erases === null || seat === null ? null : placedCardOf(erases)
+}
+
+const NUDGE_PX = 8
+
+const NUDGES: Readonly<Record<string, Point>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
+
+const standingStyle = (placed: Point | null, carried: { readonly from: Point; readonly at: Point } | null): CSSProperties | undefined => {
+  if (placed !== null) return carried === null ? { left: placed.x, top: placed.y } : { left: carried.at.x, top: carried.at.y }
+  return carried === null ? undefined : { transform: `translate(${carried.at.x - carried.from.x}px, ${carried.at.y - carried.from.y}px)` }
+}
+
+const wholeAt = (at: Point): Point => ({ x: Math.max(0, Math.round(at.x)), y: Math.max(0, Math.round(at.y)) })
+
 export const regionAbout = (region: string, name: string): CardAbout => {
   const parsed = RegionId.parse(region)
   return parsed.kind === "id" ? { kind: "region", region: parsed.id } : { kind: "part", name }
@@ -155,7 +176,82 @@ function Erase({ shape, card, erases, onRefused }: { readonly shape: CardShape; 
   return <BarPress glyph="trash" words={`Delete "${shape.name}"`} going={going} off={going} onPress={erased} />
 }
 
-function Bar({ shape, commentWords, card, seat, commentable, commenting, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly commentWords: string; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
+type Carried = { readonly pointer: number; readonly from: Point; readonly at: Point; readonly moved: boolean }
+
+type Placing = {
+  readonly places: PlacedCard
+  readonly standing: Point | null
+  readonly keyed: boolean
+  readonly carry: (carried: { readonly from: Point; readonly at: Point } | null) => void
+  readonly send: (at: Point | null, keyed: boolean) => void
+  readonly carried: Point
+}
+
+function Move({ shape, card, seat, placing, onRefused }: { readonly shape: CardShape; readonly card: HTMLElement | null; readonly seat: CanvasSeat; readonly placing: Placing; readonly onRefused: (words: string | null) => void }) {
+  const live = useLive()
+  const carried = useRef<Carried | null>(null)
+  const standing = (): Point | null => placing.standing ?? (card === null ? null : seat.at(card))
+  const sent = (at: Point, keyed: boolean): void => {
+    onRefused(null)
+    seat.stay()
+    placing.send(at, keyed)
+    void Promise.resolve(live.act({ kind: "place", tendy: shape.tendy, place: { card: placing.places, ...at } })).catch((why: unknown) => {
+      placing.send(null, false)
+      onRefused(why instanceof Error ? why.message : String(why))
+    })
+  }
+  const reached = (held: Carried, event: PointerEvent<HTMLButtonElement>): Point => wholeAt({ x: held.at.x + (event.clientX - held.from.x) / seat.scale, y: held.at.y + (event.clientY - held.from.y) / seat.scale })
+  const pressed = (event: PointerEvent<HTMLButtonElement>): void => {
+    const at = standing()
+    if (event.button !== 0 || at === null) return
+    capture(event.currentTarget, event.pointerId)
+    carried.current = { pointer: event.pointerId, from: { x: event.clientX, y: event.clientY }, at, moved: false }
+  }
+  const moved = (event: PointerEvent<HTMLButtonElement>): void => {
+    const held = carried.current
+    if (held === null || held.pointer !== event.pointerId) return
+    if (!held.moved && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) < DRAGGED_PAST_PX) return
+    if (!held.moved) seat.stay()
+    carried.current = { ...held, moved: true }
+    placing.carry({ from: held.at, at: reached(held, event) })
+  }
+  const released = (event: PointerEvent<HTMLButtonElement>): void => {
+    const held = carried.current
+    if (held === null || held.pointer !== event.pointerId) return
+    carried.current = null
+    placing.carry(null)
+    if (held.moved) sent(reached(held, event), false)
+  }
+  const keyed = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    const way = NUDGES[event.key]
+    const at = standing()
+    if (way === undefined || at === null) return
+    event.preventDefault()
+    event.stopPropagation()
+    const step = event.shiftKey ? 4 * NUDGE_PX : NUDGE_PX
+    sent(wholeAt({ x: at.x + way.x * step, y: at.y + way.y * step }), true)
+  }
+  const words = `Move "${shape.name}"`
+  return (
+    <Tip text={words}>
+      <button
+        type="button"
+        aria-label={words}
+        autoFocus={placing.keyed}
+        className={cx("flex size-7 cursor-grab touch-none items-center justify-center rounded-press text-ink hover:bg-hover active:cursor-grabbing touch:size-11", FOCUS_RING)}
+        onPointerDown={pressed}
+        onPointerMove={moved}
+        onPointerUp={released}
+        onPointerCancel={released}
+        onKeyDown={keyed}
+      >
+        <Icon name="grip" size={14} />
+      </button>
+    </Tip>
+  )
+}
+
+function Bar({ shape, commentWords, card, seat, commentable, commenting, words, instead, size, placing, onOwn, onComment }: { readonly shape: CardShape; readonly commentWords: string; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly placing: Placing | null; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
   const scroll = useScroll()
@@ -185,6 +281,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
     <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       {commentable ? <BarPress glyph="comment" going={false} off={false} words={`${commentWords} (${COMMENT_KEY})`} onPress={onComment} /> : null}
       {words === null ? null : <CopyWords name={shape.name} words={words} />}
+      {placing === null || seat === null ? null : <Move shape={shape} card={card} seat={seat} placing={placing} onRefused={setRefused} />}
       {erasing === null ? null : <Erase shape={shape} card={card} erases={erasing} onRefused={setRefused} />}
     </div>
   )
@@ -200,7 +297,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
     </div>
   )
   if (seat !== null && seat.strip !== null && instead !== null && instead.bar === "instead") return createPortal(instead.drawn, seat.strip)
-  if (instead === null && (commenting || (!commentable && erasing === null && words === null))) return null
+  if (instead === null && (commenting || (!commentable && erasing === null && placing === null && words === null))) return null
   if (seat === null)
     return (
       <>
@@ -218,7 +315,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   return createPortal(
     <>
       {seat.sheet !== null && instead !== null && instead.bar === "with" ? <Dimmed onTap={instead.close} /> : null}
-      <div className="pointer-events-auto absolute" style={barAt}>
+      <div className="pointer-events-auto absolute" style={placing === null ? barAt : { ...barAt, transform: `translate(${placing.carried.x * seat.scale}px, ${placing.carried.y * seat.scale}px)` }}>
         {drawn}
       </div>
     </>,
@@ -271,7 +368,14 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
-  const presses = [commentable, words !== null, erasesNow(shape, offered.arrangeBoards) !== null].filter((one) => one).length
+  const places = placesNow(shape, offered.arrangeBoards, seat)
+  const keptAt = places === null || seat === null ? null : seat.placeOf(shape.tendy, places)
+  const [carried, setCarried] = useState<{ readonly from: Point; readonly at: Point } | null>(null)
+  const [sent, setSent] = useState<{ readonly at: Point; readonly keyed: boolean } | null>(null)
+  useEffect(() => setSent(null), [keptAt?.x, keptAt?.y])
+  const standsAt = sent?.at ?? keptAt
+  const placing: Placing | null = places === null ? null : { places, standing: standsAt, keyed: sent?.keyed ?? false, carry: setCarried, send: (at, keyed) => setSent(at === null ? null : { at, keyed }), carried: carried === null || standsAt !== null ? { x: 0, y: 0 } : { x: carried.at.x - carried.from.x, y: carried.at.y - carried.from.y } }
+  const presses = [commentable, words !== null, places !== null, erasesNow(shape, offered.arrangeBoards) !== null].filter((one) => one).length
   const selecting = (card: HTMLElement): void => {
     select({ card: key, inner: null })
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))
@@ -334,7 +438,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     comment("keyboard")
   }
   const Tag = shape.as
-  return (
+  const placedOn = standsAt === null || seat === null ? null : seat.placed
+  const drawnCard = (
     <CardContext.Provider value={given}>
       <Tag
         ref={(node: HTMLElement | null) => {
@@ -342,8 +447,10 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         }}
         data-card={shape.name}
         data-selected={ringed ? "" : undefined}
+        data-placed={placedOn === null ? undefined : ""}
         tabIndex={0}
-        className={cx(shape.look, "relative rounded-card", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
+        className={cx(shape.look, "rounded-card", placedOn === null ? "relative" : "absolute w-[min(720px,100%)]! has-[[data-wide]]:w-full! has-[[data-wide]]:max-w-none!", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
+        style={standingStyle(placedOn === null ? null : standsAt, carried)}
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
@@ -370,10 +477,11 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} commentWords={commentWordsOf(shape, inner)} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
+        {mine ? <Bar shape={shape} commentWords={commentWordsOf(shape, inner)} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} placing={placing} onOwn={setBar} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )
+  return placedOn === null ? drawnCard : createPortal(drawnCard, placedOn)
 }
 
 function Held({ shape }: { readonly shape: CardShape }) {

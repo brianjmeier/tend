@@ -14,6 +14,7 @@ describe("a garden's board on the wire", () => {
   test("decodes a board's template and the proposals made to it, whoever proposed them", () => {
     const board = {
       template: { id: "garden", regions: [tendies] },
+      places: [{ card: { kind: "region", region: "tendies" }, x: 40, y: 0 }],
       proposals: [
         { id: "p-2", edit: { kind: "add", region: { ...tendies, id: "more" } }, by: { kind: "tendy", tendy: "t-a" }, at: "2026-11-11T10:01:00.000Z" },
         { id: "p-3", edit: { kind: "remove", region: "more" }, by: { kind: "person" }, at: "2026-11-11T10:02:00.000Z" },

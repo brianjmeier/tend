@@ -735,7 +735,7 @@ describe("where a row may move", () => {
 describe("proposals on a board", () => {
   const data = fixture()
   const proposal = (id: string, edit: Proposal["edit"], by: Proposal["by"]): Proposal => ({ id, edit, by, at: "2026-11-11T11:10:00Z" })
-  const proposed = (proposals: readonly Proposal[]): Board => filled(onBoard(data, REED, { template: startingBoard("garden").template, proposals }), opened(REED))
+  const proposed = (proposals: readonly Proposal[]): Board => filled(onBoard(data, REED, { places: [], template: startingBoard("garden").template, proposals }), opened(REED))
 
   test("draw in place: an added region joins the board, a removed one stays until the lock, and the board counts the changes", () => {
     const note: Region = { ...regionAt("note", "drawn", "garden.drawing"), source: { name: "garden.drawing", params: { drawing: "note" } } }

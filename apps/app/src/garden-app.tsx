@@ -451,6 +451,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "forget") return client.call("tendies.forget", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
     if (act.kind === "erase") return client.call("boards.erase", { tendy: act.tendy, card: act.card }).then(saidOrThrown)
+    if (act.kind === "place") return client.call("boards.place", { tendy: act.tendy, place: act.place }).then(saidOrThrown)
     if (act.kind === "settings") return settingsOn(act.garden === home.id ? "home" : act.garden)
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))

@@ -43,7 +43,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE, PLACE_WORDS } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, nobodyRuled, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
@@ -129,6 +129,7 @@ export type ErasingBench = {
   filled(tendy: TendyId): Promise<readonly RegionId[]>
   noted(tendy: TendyId): readonly string[]
   erase(tendy: TendyId, card: Erased): Promise<Answer>
+  place(tendy: TendyId, place: CardPlace): Promise<Answer>
 }
 
 export type MakeErasingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ErasingBench>
@@ -5185,6 +5186,47 @@ export const ownActs = (make: MakeOwnActsBench): void => {
       await b.advance(MINUTE)
       await b.acted()
       expect([seen, b.processes.ran().filter((one) => one.program === "/bin/sh")]).toEqual([[refused("denied", nobodyRuled([], nameOf(builder)))], []])
+    })
+  })
+}
+
+export const placing = (make: MakeErasingBench, board: Toolkit): void => {
+  describe("a card on a board is placed by the one tool, from the Tendy's call and from the person's drag", () => {
+    const CANVAS = RegionId.spelled("canvas")
+    const placers = () => make([board], [plain("placer", ["board.note", "board.move", "board.erase"])])
+    const PLAN = { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }
+    const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
+
+    test("a Tendy places its note and a region, and its board keeps where each stands; placed again, a card moves and the other stays", async () => {
+      const b = await placers()
+      const placer = await b.wear("placer")
+      const own = tendyOf(placer)
+      await placer.call("board.note", PLAN)
+      const answers = [await placer.call("board.move", { kind: "note", name: "plan", x: 40, y: 120 }), await placer.call("board.move", { kind: "region", name: "canvas", x: 0, y: 0 }), await placer.call("board.move", { kind: "note", name: "plan", x: 520, y: 64 })]
+      expect([answers.map((one) => one.kind), b.board(own).places, b.board(own).proposals, b.noted(own)]).toEqual([
+        ["done", "done", "done"],
+        [
+          { card: { kind: "region", region: CANVAS }, x: 0, y: 0 },
+          { card: { kind: "note", name: "plan" }, x: 520, y: 64 },
+        ],
+        [],
+        [],
+      ] as never)
+    })
+
+    test("the person's drag places a card the same way, and the board keeps it", async () => {
+      const b = await placers()
+      const own = tendyOf(await b.wear("placer"))
+      const placed = await b.place(own, { card: { kind: "region", region: CANVAS }, x: 240, y: 96 })
+      expect([placed, b.board(own).places]).toEqual([done("placed", own), [{ card: { kind: "region", region: CANVAS }, x: 240, y: 96 }]] as never)
+    })
+
+    test("a card the board does not hold, or a place off its whole pixels, is refused in words, and nothing moves", async () => {
+      const b = await placers()
+      const placer = await b.wear("placer")
+      const own = tendyOf(placer)
+      const answers = [await placer.call("board.move", { kind: "note", name: "plan", x: 0, y: 0 }), await placer.call("board.move", { kind: "region", name: "frost", x: 0, y: 0 }), await placer.call("board.move", { kind: "region", name: "canvas", x: -8, y: 0.5 })]
+      expect([answers.map(kindOf), whyOf(answers[0]!), whyOf(answers[1]!).startsWith("frost is not a region of your board: its regions are canvas"), whyOf(answers[2]!), b.board(own).places]).toEqual([["invalid", "invalid", "invalid"], 'your board holds no note, so "plan" is not placed', true, PLACE_WORDS, []] as never)
     })
   })
 }

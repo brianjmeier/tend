@@ -88,10 +88,14 @@ const noteStatements = (lines: readonly string[], describer: Describer, note: Ex
   return { kind: "statements", statements: [`${statement} = Card([${cardOf(title, markdown, parts)}])`, holder].join("\n") }
 }
 
+export const notesIn = (text: string): readonly string[] => headsIn(text.split("\n")).flatMap((head) => (head.part === "Card" ? [noteNameOf(head.name)] : []))
+
+export const noNoteWords = (name: string, notes: readonly string[], undone: string): string =>
+  notes.length === 0 ? `your board holds no note, so ${JSON.stringify(name)} is not ${undone}` : `${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`
+
 const unnoteStatements = (lines: readonly string[], name: string): Statements => {
-  const notes = headsIn(lines).flatMap((head) => (head.part === "Card" ? [noteNameOf(head.name)] : []))
-  if (notes.length === 0) return refusedWith(`your board holds no note, so ${JSON.stringify(name)} is not taken off`)
-  if (!notes.includes(name)) return refusedWith(`${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`)
+  const notes = notesIn(lines.join("\n"))
+  if (!notes.includes(name)) return refusedWith(noNoteWords(name, notes, "taken off"))
   const statement = statementOf(name)
   const holders = lines.filter((line) => headOf(line)?.name !== statement && listedIn(line, statement))
   return { kind: "statements", statements: [`${statement} = null`, ...holders.map((line) => withoutListed(line, statement))].join("\n") }

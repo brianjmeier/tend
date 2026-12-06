@@ -4,7 +4,7 @@ import { CARDS, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
-import type { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { samePlaced, type AskId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
@@ -16,7 +16,7 @@ import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
 import { isEditable, ownerOf } from "../../../shell/keys"
 import { useWindowPorts } from "../../window"
-import { askIn, boardIn, helpersOf, useLive } from "../../live"
+import { askIn, boardIn, helpersOf, tendyIn, useLive } from "../../live"
 import { Corner, useBubble } from "../tendy/tendy"
 import { aboveSmallest, besideOf, coversPane, onPhone, smallestOf } from "../tendy/sizes"
 import { NOTHING_DRAWN } from "../../region-kinds/regions"
@@ -24,7 +24,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, DRAGGED_PAST_PX, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
 import { BAR_TALL_PX, CommentBar, CommentPanel, PANEL_FLOAT_PX, PANEL_WIDE_PX, panelReserveOf, useHeldBack, type Layout } from "../../../comments/panel"
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { useCommenting } from "../../../comments/context"
@@ -50,8 +50,6 @@ const DOT_PX = 18
 
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
-
-const CAPTURED_PAST_PX = 4
 
 const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
 
@@ -179,18 +177,19 @@ function Compass({ changed, asked, askerOf, open, pane, covers, onGo }: { readon
   return aimed.map((one) => <Chip key={`${one.look} ${one.pointer.edge}`} aimed={one} open={open} pane={pane} covers={covers} onGo={onGo} />)
 }
 
-function Bare({ held }: { readonly held: ReactNode }) {
+function Bare({ held, placed }: { readonly held: ReactNode; readonly placed: HTMLElement | null }) {
   const drawnOn = useRef<HTMLDivElement | null>(null)
   const [bare, setBare] = useState(false)
   useLayoutEffect(() => {
     const element = drawnOn.current
     if (element === null) return
-    const read = (): void => setBare(element.childElementCount === 0)
+    const read = (): void => setBare(element.childElementCount === 0 && (placed === null || placed.childElementCount === 0))
     read()
     const watching = new MutationObserver(read)
     watching.observe(element, { childList: true })
+    if (placed !== null) watching.observe(placed, { childList: true })
     return () => watching.disconnect()
-  }, [])
+  }, [placed])
   return (
     <>
       <div ref={drawnOn} className="contents">
@@ -301,7 +300,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const stood = { at: scroll.box(element, element.ownerDocument.documentElement) }
     const read = (): void => {
       const size = scroll.size(element)
-      const measured = reachOf(scroll.place(content), [...content.querySelectorAll<HTMLElement>("[data-wide]")].map((wide) => scroll.box(wide, content)))
+      const measured = reachOf(scroll.place(content), [...content.querySelectorAll<HTMLElement>("[data-wide], [data-placed]")].map((wide) => scroll.box(wide, content)))
       const at = scroll.box(element, element.ownerDocument.documentElement)
       const shift = { x: at.x - stood.at.x, y: at.y - stood.at.y }
       stood.at = at
@@ -309,7 +308,10 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     }
     read()
     const around = element.parentElement
-    const stops = [scroll.resized(element, read), scroll.resized(content, read), around === null ? () => {} : scroll.resized(around, read), scroll.under(element, setRoom)]
+    const moves = new MutationObserver(read)
+    const placedOn = content.querySelector("[data-placed-layer]")
+    if (placedOn !== null) moves.observe(placedOn, { subtree: true, childList: true, attributeFilter: ["style"] })
+    const stops = [scroll.resized(element, read), scroll.resized(content, read), around === null ? () => {} : scroll.resized(around, read), scroll.under(element, setRoom), () => moves.disconnect()]
     return () => stops.forEach((stop) => stop())
   }, [scroll])
   useLayoutEffect(() => {
@@ -366,7 +368,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const held = moving.current
     const [a, b] = [...pointers.current.values()]
     if (held.kind === "pinch" && a !== undefined && b !== undefined) return moveTo(pinchCamera(held, a, b))
-    if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= CAPTURED_PAST_PX) {
+    if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= DRAGGED_PAST_PX) {
       capture(event.currentTarget, event.pointerId)
       panned.current = true
       moving.current = { ...held, kind: "drag" }
@@ -409,23 +411,29 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const shown = useShown(visibility)
   const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
   const lastCards = useRef<readonly Card[]>([])
+  const lastPlaced = useRef("")
   const latest = useRef<Measured>(NOTHING_MEASURED_YET)
   const lastStrip = useRef<number | null>(null)
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
     if (element === null || content === null) return
-    const cards = cardsOn(content).map((card) => ({ region: card.region, box: scroll.box(card.element, content) }))
+    const onCards = cardsOn(content)
+    const cards = onCards.map((card) => ({ region: card.region, box: scroll.box(card.element, content) }))
+    const flowing = cards.filter((_card, index) => onCards[index]!.element.closest("[data-placed]") === null)
     const asks = [...content.querySelectorAll<HTMLElement>("[data-ask]")].flatMap((ask) => {
       const card = ask.closest<HTMLElement>("[data-card]")
       return ask.dataset.ask === undefined || card === null ? [] : [{ region: ask.dataset.ask, box: scroll.box(card, content) }]
     })
     const before = lastCards.current
-    lastCards.current = cards
+    lastCards.current = flowing
+    const placedNow = cards.filter((card) => !flowing.includes(card)).map((card) => card.region).join("\u0000")
+    const placedBefore = lastPlaced.current
+    lastPlaced.current = placedNow
     setViewed((was) => {
-      if (was.pane.width === 0) return was
+      if (was.pane.width === 0 || placedNow !== placedBefore) return was
       const shown = shownBy(was, talk)
-      const still = keptStill(before, cards, shown, was.pane)
+      const still = keptStill(before, flowing, shown, was.pane)
       if (still.x === shown.x && still.y === shown.y) return was
       return movedTo(was, still)
     })
@@ -501,6 +509,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const { ask } = usePresses()
   const view = (asked: BoardView): void => askView(shows, ask, { tendy, view: asked })
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
+  const [placedLayer, setPlacedLayer] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
   const commentsSeen = useMemo(() => stashes(COMMENTS_SEEN_KEY), [stashes])
@@ -542,6 +551,15 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const seat: CanvasSeat = {
     layer,
+    placed: placedLayer,
+    placeOf: (owner, card) => {
+      const kept = tendyIn(live.data, owner)?.board.places.find((one) => samePlaced(one.card, card))
+      return kept === undefined ? null : { x: kept.x, y: kept.y }
+    },
+    at: (card) => {
+      const box = world.current === null ? NO_BOX : scroll.box(card, world.current)
+      return { x: box.x, y: box.y }
+    },
     strip: phone && !covering ? strip : null,
     sheet: phone ? sheet : null,
     scale: camera.scale,
@@ -614,6 +632,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       return () => setAsked(null)
     },
     land: () => ground.current?.focus({ preventScroll: true }),
+    stay: () => setViewed((was) => movedTo(was, shownBy(was, now.current.talk))),
   }
   const { drafting, threads } = useCommenting()
   const mine = [tendy, ...helpersOf(live.data, tendy)]
@@ -667,13 +686,14 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
               <BoardCommentsContext.Provider value={commentsShown}>
                 <ResolvedShownContext.Provider value={showResolved}>
                   <NumbersContext.Provider value={numbersOf(boardDrafts, boardThreads)}>
-                    <Bare held={held} />
+                    <Bare held={held} placed={placedLayer} />
                   </NumbersContext.Provider>
                 </ResolvedShownContext.Provider>
               </BoardCommentsContext.Provider>
             </CanvasSeatContext.Provider>
           </OutlinedContext.Provider>
         </HoldsContext.Provider>
+        <div ref={setPlacedLayer} data-placed-layer="" className="absolute inset-x-0 top-0" />
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || (!barred && !phone) ? null : (

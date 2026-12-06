@@ -1,4 +1,4 @@
-import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -123,6 +123,7 @@ export type RuntimeOptions = {
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly describe: (tendy: TendyId, describing: Describing) => Promise<Answer>
   readonly erase: (tendy: TendyId, card: Erased, by: Hand) => Promise<Answer>
+  readonly place: (tendy: TendyId, place: CardPlace) => Promise<Answer>
   readonly described: (tendy: TendyId) => Described
   readonly board: (tendy: TendyId) => BoardRead
   readonly sources: () => readonly PublishedSource[]
@@ -220,7 +221,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -554,6 +555,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     propose: async (_tend, by, edit) => propose(by, edit),
     describe,
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
+    place,
     described,
     comment: (tend, letter) => commentWithin(lookup.now(), tend, letter, (by) => comments.deliver(by, letter, `tool-${world.ids.mint()}`)),
     reply: (tend, thread, body) => asItsTendy(tend, COMMENTING, (by) => comments.reply(by, thread, body)),

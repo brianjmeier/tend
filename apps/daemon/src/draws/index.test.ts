@@ -318,7 +318,7 @@ describe("only a region left to its Tendy is filled", () => {
 
   test("a region only proposed is not yet the board's, and the refusal names the press the person has left to make", async () => {
     const bench = await opened()
-    const board: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: region("canvas", 1, "garden.canvas") } }] }
+    const board: GardenBoard = { places: [], template: { id: "drawn", regions: [] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: region("canvas", 1, "garden.canvas") } }] }
     await keepBoard(bench, FERN, board)
     expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`"canvas" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`)
   })
@@ -327,7 +327,7 @@ describe("only a region left to its Tendy is filled", () => {
     const bench = await opened()
     const pantry = RegionId.spelled("pantry")
     const proposedBy = (by: Proposer, id: string): GardenBoard["proposals"][number] => ({ id, by, at: START, edit: { kind: "add", region: { ...region(id, 2, "garden.canvas"), title: "Pantry" } } })
-    await keepBoard(bench, FERN, { template: { id: "drawn", regions: [] }, proposals: [proposedBy({ kind: "tendy", tendy: FERN }, "pantry"), proposedBy({ kind: "tendy", tendy: MOSS }, "attic"), proposedBy({ kind: "person" }, "cellar")] })
+    await keepBoard(bench, FERN, { places: [], template: { id: "drawn", regions: [] }, proposals: [proposedBy({ kind: "tendy", tendy: FERN }, "pantry"), proposedBy({ kind: "tendy", tendy: MOSS }, "attic"), proposedBy({ kind: "person" }, "cellar")] })
     const paged = await bench.draws.page(FERN, pantry, NOTES, md("Flour and oats."), byTendy(FERN))
     const others = [await bench.draws.draw(FERN, RegionId.spelled("attic"), prose("x"), byTendy(FERN)), await bench.draws.draw(FERN, RegionId.spelled("cellar"), prose("x"), byTendy(FERN))]
     expect([paged, bench.draws.drawn().map((one) => [one.by, one.region, one.view]), bench.draws.pages().map((one) => one.page), others.map(why)]).toEqual([
@@ -344,7 +344,7 @@ describe("only a region left to its Tendy is filled", () => {
     const PANTRY = RegionId.spelled("pantry")
     const ATTIC = RegionId.spelled("attic")
     const adding = (id: string, row: number): GardenBoard["proposals"][number] => ({ id, by: { kind: "tendy", tendy: FERN }, at: START, edit: { kind: "add", region: region(id, row, "garden.canvas") } })
-    const empty: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [] }
+    const empty: GardenBoard = { places: [], template: { id: "drawn", regions: [] }, proposals: [] }
     await keepBoard(bench, FERN, { ...empty, proposals: [adding("pantry", 1), adding("attic", 2)] })
     await bench.draws.page(FERN, PANTRY, NOTES, md("Flour and oats."), byTendy(FERN))
     await bench.draws.page(FERN, ATTIC, LATER, md("Old lamps."), byTendy(FERN))
@@ -352,7 +352,7 @@ describe("only a region left to its Tendy is filled", () => {
     const kept = await layouts.keep(fern, "pantry")
     const dropped = await layouts.drop(fern, "attic")
     const left = partOf(bench, FERN)
-    await keepBoard(bench, FERN, { template: { id: "drawn", regions: [region("pantry", 1, "garden.canvas")] }, proposals: [adding("attic", 2)] })
+    await keepBoard(bench, FERN, { places: [], template: { id: "drawn", regions: [region("pantry", 1, "garden.canvas")] }, proposals: [adding("attic", 2)] })
     expect([kept.kind, dropped.kind, bench.draws.drawn().map((one) => one.region), bench.draws.pages().map((one) => one.page), JSON.stringify(left).includes("Old lamps."), JSON.stringify(left).includes(ATTIC)]).toEqual(["changed", "changed", [PANTRY], [NOTES], false, false])
   })
 
@@ -365,7 +365,7 @@ describe("only a region left to its Tendy is filled", () => {
     bench.fake.clock.advance(60_000)
     await keepBoard(bench, FERN, boardOf([]))
     bench.fake.clock.advance(60_000)
-    await keepBoard(bench, FERN, { template: { id: "drawn", regions: [] }, proposals: [{ id: "again", by: { kind: "tendy", tendy: FERN }, at: new Date(bench.fake.clock.now()).toISOString(), edit: { kind: "add", region: pantry } }] })
+    await keepBoard(bench, FERN, { places: [], template: { id: "drawn", regions: [] }, proposals: [{ id: "again", by: { kind: "tendy", tendy: FERN }, at: new Date(bench.fake.clock.now()).toISOString(), edit: { kind: "add", region: pantry } }] })
     bench.fake.clock.advance(60_000)
     if (drawnSince) await bench.draws.page(FERN, RegionId.spelled("pantry"), LATER, md("New jars."), byTendy(FERN))
     const dropped = await layouts.drop({ kind: "tendy", tendy: FERN }, "again")
@@ -400,7 +400,7 @@ describe("only a region left to its Tendy is filled", () => {
 
   test("the regions a comment may be on are the ones the board shows, a proposed one with its title included, and a dropped one is gone", async () => {
     const bench = await opened()
-    const proposed: GardenBoard = { template: { id: "drawn", regions: [region("plan", 1, "garden.drawing")] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: { ...region("pantry", 2, "garden.canvas"), title: "Pantry" } } }] }
+    const proposed: GardenBoard = { places: [], template: { id: "drawn", regions: [region("plan", 1, "garden.drawing")] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: { ...region("pantry", 2, "garden.canvas"), title: "Pantry" } } }] }
     await keepBoard(bench, FERN, proposed)
     const waiting = bench.draws.regions(FERN)
     await keepBoard(bench, FERN, { ...proposed, proposals: [] })

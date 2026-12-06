@@ -112,6 +112,7 @@ const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = 
   archive: "tendTendies",
   spawn: "startTendies",
   erase: "arrangeBoards",
+  place: "arrangeBoards",
   discard: "arrangeBoards",
   lock: "arrangeBoards",
   dropWaiting: "dropWaiting",

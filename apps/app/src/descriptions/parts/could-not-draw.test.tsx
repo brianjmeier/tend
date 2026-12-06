@@ -170,7 +170,7 @@ test("a screen reader hears a failure once: the line is an alert on its first sh
 
 test("Try again is at least 40 px tall on touch wherever the line is drawn: the kit's touch height off the canvas, and on a canvas at half zoom its presses are drawn twice as tall so they show the same", () => {
   const { drawnAt } = brokenBadge()
-  const seat: CanvasSeat = { layer: null, sheet: null, strip: null, scale: 0.5, barOf: () => null, besideOf: () => null, composerOf: () => null, bring: () => {}, bringAbove: () => {}, bringBeside: () => {}, makeRoom: () => {}, roomFor: () => {}, ask: () => () => {}, land: () => {} }
+  const seat: CanvasSeat = { layer: null, placed: null, at: () => ({ x: 0, y: 0 }), placeOf: () => null, sheet: null, strip: null, scale: 0.5, barOf: () => null, besideOf: () => null, composerOf: () => null, bring: () => {}, bringAbove: () => {}, bringBeside: () => {}, makeRoom: () => {}, roomFor: () => {}, ask: () => () => {}, land: () => {}, stay: () => {} }
   const off = render(drawnAt(ONE, {}))
   const offPress = off.getByRole("button", { name: "Try again" })
   const offScale = offPress.closest<HTMLElement>("[data-could-not-draw-presses]")?.style.getPropertyValue("--unscale")

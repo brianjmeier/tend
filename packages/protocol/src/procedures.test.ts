@@ -386,6 +386,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.drop": ROOT,
   "boards.keep": ROOT,
   "boards.erase": tendy("t-quiet-heron"),
+  "boards.place": tendy("t-quiet-heron"),
   "boards.discard": ROOT,
   "boards.lock": ROOT,
   "roles.list": DAEMON,

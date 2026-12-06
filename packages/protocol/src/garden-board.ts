@@ -1,6 +1,6 @@
 import { bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, type Edited, givenIn, goneWords, isComponent, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type Refused, type Region, type Template } from "./garden-template"
-import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
-import { ComponentId } from "./ids"
+import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, union, whole, type Decoder, type Refuse } from "./decode"
+import { ComponentId, RegionId } from "./ids"
 
 export type Proposer =
   | { readonly kind: "person" }
@@ -9,9 +9,31 @@ export type Proposer =
 
 export type Proposal = { readonly id: string; readonly edit: BoardEdit; readonly by: Proposer; readonly at: string }
 
-export type GardenBoard = { readonly template: Template; readonly proposals: readonly Proposal[] }
+export type PlacedCard = { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "note"; readonly name: string }
 
-export const lockedBoard = (template: Template): GardenBoard => ({ template, proposals: [] })
+export type CardPlace = { readonly card: PlacedCard; readonly x: number; readonly y: number }
+
+export const placedCard = union<PlacedCard>({ region: { region: RegionId }, note: { name: text } })
+
+export const cardPlace = struct<CardPlace>({ card: placedCard, x: whole, y: whole })
+
+export type GardenBoard = { readonly template: Template; readonly proposals: readonly Proposal[]; readonly places: readonly CardPlace[] }
+
+export const lockedBoard = (template: Template): GardenBoard => ({ template, proposals: [], places: [] })
+
+const settled = (board: GardenBoard, template: Template): GardenBoard => ({ template, proposals: [], places: board.places })
+
+export const samePlaced = (one: PlacedCard, other: PlacedCard): boolean => (one.kind === "note" ? other.kind === "note" && one.name === other.name : other.kind === "region" && one.region === other.region)
+
+export const PLACE_WORDS = "x and y are whole pixels from the board's top left, each 0 or more"
+
+export const withPlace = (board: GardenBoard, place: CardPlace): Changed => {
+  const { card } = place
+  if (![place.x, place.y].every((one) => Number.isInteger(one) && one >= 0)) return refused(PLACE_WORDS)
+  const shown = shownRegions(board)
+  if (card.kind === "region" && !shown.some((one) => one.id === card.region)) return refused(`${card.region} is not a region of your board: its regions are ${shown.map((one) => one.id).join(", ")}`)
+  return { kind: "board", board: { ...board, places: [...board.places.filter((one) => !samePlaced(one.card, card)), place] } }
+}
 
 export type Changed = { readonly kind: "board"; readonly board: GardenBoard } | Refused
 
@@ -137,16 +159,16 @@ export const withoutRegion = (board: GardenBoard, region: string, catalogue: Cat
   if (!board.template.regions.some((one) => one.id === region)) return { kind: "board", board: { ...board, proposals: onShownRegions(board, board.proposals.filter((one) => regionOf(one.edit) !== region)) } }
   const outcome = editTemplate(board.template, { kind: "remove", region }, catalogue)
   if (outcome.kind === "refused") return refused(outcome.reasons.join(" "))
-  const next = lockedBoard(outcome.template)
+  const next = { ...settled(board, outcome.template), places: board.places.filter((one) => !samePlaced(one.card, { kind: "region", region: RegionId.spelled(region) })) }
   return { kind: "board", board: { ...next, proposals: onShownRegions(next, board.proposals) } }
 }
 
-export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
+export const discarded = (board: GardenBoard): GardenBoard => settled(board, board.template)
 
 export const locked = (board: GardenBoard, catalogue: Catalogue): Changed => {
   const pending = pendingOf(board, catalogue)
   if (pending.stale.length > 0) return refused(`${pending.stale.join(" ")} Drop it, then lock.`)
-  return { kind: "board", board: lockedBoard(pending.template) }
+  return { kind: "board", board: settled(board, pending.template) }
 }
 
 export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): Changed => {
@@ -158,7 +180,7 @@ export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): C
     if (editTemplate(before, proposal.edit, catalogue).kind === "edited") return refused(`${proposalWords(before, proposal.edit)} applies only after the proposals waiting before it: keep those first, or press "Lock layout".`)
     return refused(`${staleWords(board.template, proposal.edit)} Drop it.`)
   }
-  const next = { template: outcome.template, proposals: [] }
+  const next = settled(board, outcome.template)
   return { kind: "board", board: { ...next, proposals: onShownRegions(next, board.proposals.filter((candidate) => candidate.id !== id)) } }
 }
 
@@ -250,20 +272,20 @@ const inGridOrder = (regions: unknown): unknown =>
 
 const ungriddedEdit = (edit: unknown): unknown => (isRecord(edit) && edit.kind === "add" ? { ...edit, region: ungridded(edit.region) } : edit)
 
-// A board kept before regions lost their grid area still reads: its regions in the grid's reading order, its waiting moves dropped.
+// A board kept before regions lost their grid area still reads: its regions in the grid's reading order, its waiting moves dropped, and no card placed.
 const gridLeft = (value: unknown): unknown => {
   if (!isRecord(value)) return value
   const template = isRecord(value.template) ? { ...value.template, regions: inGridOrder(value.template.regions) } : value.template
   const proposals = Array.isArray(value.proposals) ? value.proposals.filter((one) => !isRecord(one) || !isRecord(one.edit) || one.edit.kind !== "move").map((one) => (isRecord(one) ? { ...one, edit: ungriddedEdit(one.edit) } : one)) : value.proposals
-  return { ...value, template, proposals }
+  return { places: [], ...value, template, proposals }
 }
 
 export const decodeGardenBoard = (kept: unknown, where: string, refuse: Refuse): GardenBoard => {
   const value = gridLeft(kept)
-  const record = expectExactRecord(value, ["template", "proposals"], where, refuse)
+  const record = expectExactRecord(value, ["template", "proposals", "places"], where, refuse)
   const proposals = expectList(record.proposals, `${where}.proposals`, refuse, decodeProposal)
   const ids = proposals.map((proposal) => proposal.id)
   const repeated = ids.find((id, index) => ids.indexOf(id) !== index)
   if (repeated !== undefined) refuse(`${where}.proposals repeats "${repeated}"`)
-  return { template: decodeTemplate(record.template, `${where}.template`, refuse), proposals }
+  return { template: decodeTemplate(record.template, `${where}.template`, refuse), proposals, places: expectList(record.places, `${where}.places`, refuse, cardPlace.decode) }
 }

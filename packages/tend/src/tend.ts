@@ -37,6 +37,8 @@ import {
   type YourFolder,
   type Erased,
   type Hand,
+  type CardPlace,
+  type PlacedCard,
 } from "../../protocol/src/index"
 import { inReach, reaches, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
@@ -189,6 +191,7 @@ export type Tend = {
   describe(statements: string): Promise<Answer>
   note(name: string, title: string, markdown: string, parts: string): Promise<Answer>
   erase(kind: Erased["kind"], name: string): Promise<Answer>
+  place(kind: PlacedCard["kind"], name: string, x: number, y: number): Promise<Answer>
   description(): Answer
   comment(to: TendyId, about: Json, body: string): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
@@ -258,6 +261,7 @@ export type Host = {
   propose(tend: Tend, by: TendyId, edit: BoardEdit): Promise<Answer>
   describe(tendy: TendyId, describing: Describing): Promise<Answer>
   erase(tendy: TendyId, card: Erased): Promise<Answer>
+  place(tendy: TendyId, place: CardPlace): Promise<Answer>
   described(tendy: TendyId): Described
   comment(tend: Tend, letter: Letter): Promise<Answer>
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
@@ -392,6 +396,8 @@ export const fetchAddressWords = (url: string): string => `a fetch takes a web a
 const isWebAddress = (url: string): boolean => URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol)
 
 export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board, in its own call or its own listener; the person erases with Delete on the card's bar"
+
+export const PLACED_BY_ITS_TENDY = "a Tendy places a card of its own board, in its own call or its own listener; the person drags the card by its bar"
 
 export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call or its own listener: the person, a supervisor, a toolkit's own hand and a part's hander neither write nor read it"
 
@@ -561,6 +567,8 @@ export const openTend = (opening: Opening): Opened => {
     note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
     erase: (kind, name) =>
       byItsOwn(ERASED_BY_ITS_TENDY, (by) => (kind === "note" ? act(() => host.erase(by, { kind, name })) : spelled(RegionId, name, (region) => host.erase(by, { kind, region })))),
+    place: (kind, name, x, y) =>
+      byItsOwn(PLACED_BY_ITS_TENDY, (by) => (kind === "note" ? act(() => host.place(by, { card: { kind, name }, x, y })) : spelled(RegionId, name, (region) => host.place(by, { card: { kind, region }, x, y })))),
     description: () => (byItsTendy === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(byItsTendy))),
     comment: (to, about, body) => {
       const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })

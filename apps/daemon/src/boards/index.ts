@@ -9,9 +9,11 @@ import {
   readsOf,
   withoutRegion,
   withoutProposal,
+  withPlace,
   withProposal,
   type Answer,
   type BoardChanged,
+  type CardPlace,
   type BoardShown,
   type BoardEdit,
   type Changed,
@@ -64,6 +66,7 @@ export type Boards = {
   drop(board: Subject, proposal: string): Promise<BoardChanged>
   keep(board: Subject, proposal: string): Promise<BoardChanged>
   remove(tendy: TendyId, region: string): Promise<BoardChanged>
+  place(tendy: TendyId, place: CardPlace): Promise<BoardChanged>
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
   read(tendy: TendyId): BoardRead
@@ -202,6 +205,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget,
       answered(
         await changing({ kind: "tendy", tendy }, (held, doc) => (drawnIn(doc, tendy, region) ? { kind: "refused", reasons: [drawnStaysWords(region)] } : withoutRegion(held, region, catalogue()))),
       ),
+    place: async (tendy, place) => answered(await changing({ kind: "tendy", tendy }, (held) => withPlace(held, place))),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),
     read: (tendy) => {

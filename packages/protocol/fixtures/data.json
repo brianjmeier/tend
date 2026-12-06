@@ -66,6 +66,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "home",
             "regions": [
@@ -160,6 +161,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -235,6 +237,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -298,6 +301,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -362,6 +366,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -424,6 +429,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -487,6 +493,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -562,6 +569,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -705,6 +713,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -790,6 +799,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [
@@ -852,6 +862,7 @@
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
         "board": {
+          "places": [],
           "template": {
             "id": "garden",
             "regions": [

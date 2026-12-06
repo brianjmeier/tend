@@ -5,7 +5,7 @@ import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
 import { letterFromCodec, type LetterFrom } from "./letter-from"
 import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
-import { decodeEdit } from "./garden-board"
+import { cardPlace, decodeEdit, type CardPlace } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { gardenPress } from "./described"
@@ -281,6 +281,9 @@ export const erased = union<Erased>({ note: { name: text }, drawn: { region: Reg
 export type Erasing = { readonly tendy: TendyId; readonly card: Erased }
 export const erasing = struct<Erasing>({ tendy: TendyId, card: erased })
 
+export type Placing = { readonly tendy: TendyId; readonly place: CardPlace }
+export const placing = struct<Placing>({ tendy: TendyId, place: cardPlace })
+
 export type BoardChanged = { readonly kind: "changed" } | { readonly kind: "refused"; readonly reasons: readonly string[] }
 export const boardChanged = union<BoardChanged>({ changed: {}, refused: { reasons: list(text) } })
 
@@ -425,6 +428,7 @@ export const PROCEDURES = {
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.keep": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.erase": procedure(erasing, answer, itsTendy, unkept),
+  "boards.place": procedure(placing, answer, itsTendy, unkept),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
   "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
   "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),

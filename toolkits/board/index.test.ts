@@ -89,7 +89,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "comment", "component", "describe", "description", "draw", "erase", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "comment", "component", "describe", "description", "draw", "erase", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
   })
 })
 
@@ -766,10 +766,12 @@ const erasingFake: MakeErasingBench = async (toolkits, roles) => {
     filled: async (tendy) => g.filled(tendy),
     noted: (tendy) => g.record().notes.filter((one) => one.tendy === tendy).map((one) => one.words),
     erase: g.erase,
+    place: g.place,
   }
 }
 
 contract.erasing(erasingFake, board)
+contract.placing(erasingFake, board)
 
 describe("board.note", () => {
   const noting = () => {

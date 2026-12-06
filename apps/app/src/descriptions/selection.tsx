@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
-import type { On } from "../../../../packages/protocol/src/index"
+import type { On, PlacedCard, TendyId } from "../../../../packages/protocol/src/index"
 import type { Size } from "../kit/measure"
 import type { Box } from "../transcript/scroll"
 import { isEditable, ownerOf } from "../shell/keys"
@@ -8,6 +8,8 @@ import { isEditable, ownerOf } from "../shell/keys"
 export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-selected:outline-ink"
 
 export const RING_OUT_PX = 7
+
+export const DRAGGED_PAST_PX = 4
 
 const CARD_WORDS = "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, figcaption, span, strong, em, code, small, time"
 
@@ -72,6 +74,9 @@ export const useSelection = (): Selection => {
 
 export type CanvasSeat = {
   readonly layer: HTMLElement | null
+  readonly placed: HTMLElement | null
+  readonly at: (card: HTMLElement) => { readonly x: number; readonly y: number }
+  readonly placeOf: (tendy: TendyId, card: PlacedCard) => { readonly x: number; readonly y: number } | null
   readonly strip: HTMLElement | null
   readonly sheet: HTMLElement | null
   readonly scale: number
@@ -85,6 +90,7 @@ export type CanvasSeat = {
   readonly makeRoom: (needed: Size) => void
   readonly ask: (drawing: HTMLElement) => () => void
   readonly land: () => void
+  readonly stay: () => void
 }
 
 export const CanvasSeatContext = createContext<CanvasSeat | null>(null)

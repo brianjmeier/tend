@@ -483,3 +483,42 @@ test("with the comment on a proposed card as a whole open, its bar still holds C
   expect([within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Page (M)"]])
 })
 
+const PLAN = { kind: "region", region: RegionId.spelled("plan") } as const
+
+const placedOn = (data: Data, tendy: TendyId, x: number, y: number): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === tendy ? { ...one, board: { ...one.board, places: [{ card: PLAN, x, y }] } } : one)) })
+
+const standing = (card: HTMLElement) => [card.closest("[data-placed-layer]") !== null, card.style.left, card.style.top]
+
+test("a region on the canvas is moved by Move on its bar: dragged by it, the card follows the pointer, the canvas stays still, and the drop sends its place, the same place an agent's board.move makes", () => {
+  const { view, acts } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 300, width: 600, height: 200 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const move = within(barOf(view)!).getByRole("button", { name: 'Move "Plan"' })
+  const camera = cameraOf(view)
+  fireEvent.pointerDown(move, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
+  fireEvent.pointerMove(move, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  const following = cardNamed(view, "plan").style.transform
+  fireEvent.pointerUp(move, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  expect([following, standing(cardNamed(view, "plan")), acts, cameraOf(view)]).toEqual(["translate(60px, 40px)", [true, "60px", "340px"], [{ kind: "place", tendy: MOSS_GARDEN, place: { card: PLAN, x: 60, y: 340 } }], camera])
+})
+
+test("Move on a card's bar moves it by the arrow keys, 8 px a press and 32 px with Shift, sending each place", () => {
+  const { view, acts } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 300, width: 600, height: 200 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const move = () => within(barOf(view)!).getByRole("button", { name: 'Move "Plan"' })
+  fireEvent.keyDown(move(), { key: "ArrowRight" })
+  const focused = document.activeElement === move()
+  fireEvent.keyDown(move(), { key: "ArrowDown", shiftKey: true })
+  expect(focused).toBe(true)
+  expect(acts).toEqual([
+    { kind: "place", tendy: MOSS_GARDEN, place: { card: PLAN, x: 8, y: 300 } },
+    { kind: "place", tendy: MOSS_GARDEN, place: { card: PLAN, x: 8, y: 332 } },
+  ])
+})
+
+test("a card its board placed stands at that place on the canvas when the board is drawn, and a card nobody placed is laid out as before", () => {
+  const { view } = drawnIn(MOSS_GARDEN, placedOn(fixture(), MOSS_GARDEN, 240, 96), {})
+  expect([standing(cardNamed(view, "plan")), standing(cardNamed(view, "Working here"))]).toEqual([
+    [true, "240px", "96px"],
+    [false, "", ""],
+  ])
+})

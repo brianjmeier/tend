@@ -28,7 +28,7 @@ const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
 }
 
-const BOARD: GardenBoard = { template: { id: "garden", regions: [] }, proposals: [] }
+const BOARD: GardenBoard = { places: [], template: { id: "garden", regions: [] }, proposals: [] }
 
 const tendy = (id: string, machine: string = devbox): FarTendy => ({
   id: TendyId.spelled(id),
@@ -268,7 +268,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     const b = await bench()
     const release = { label: "Release", tool: "databases.releaseFor", input: { tendy: "t-a" }, open: [], glyph: "trash" }
     const oldReading: Json = { from: "Databases", items: [{ id: "t-a", title: "Alder", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-a", asks: null, press: release, also: null }] }
-    const board: GardenBoard = { template: { id: "garden", regions: [{ id: RegionId.spelled("databases"), title: "Databases", component: "bound-list", source: { name: "databases.leases", params: {} } }] }, proposals: [] }
+    const board: GardenBoard = { places: [], template: { id: "garden", regions: [{ id: RegionId.spelled("databases"), title: "Databases", component: "bound-list", source: { name: "databases.leases", params: {} } }] }, proposals: [] }
     const far = { ...tendy("t-a"), board, readings: [{ source: { name: "databases.leases", params: {} }, read: { kind: "read", value: oldReading } }] } as unknown as FarTendy
     b.far.listed = liveLines([far as unknown as Json])
     b.listings.follow(devbox, b.link, b.life.signal)

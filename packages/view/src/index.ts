@@ -51,6 +51,7 @@ import {
   placeWordsOf,
   type SourceBinding,
   type Erased,
+  type CardPlace,
 } from "../../protocol/src/index"
 import type { Piece, PressedOn, PressShown } from "./press"
 import type { RepositoryLine } from "./repository"
@@ -377,6 +378,7 @@ export type Act =
   | { readonly kind: "jump"; readonly tendy: TendyId }
   | { readonly kind: "next"; readonly tendy: TendyId }
   | { readonly kind: "erase"; readonly tendy: TendyId; readonly card: Erased }
+  | { readonly kind: "place"; readonly tendy: TendyId; readonly place: CardPlace }
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }
   | { readonly kind: "dropWaiting"; readonly waiting: string }

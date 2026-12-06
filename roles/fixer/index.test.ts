@@ -99,6 +99,7 @@ const NOT_PICKED = [
   "pr.release",
   "board.add",
   "board.show",
+  "board.move",
 ]
 
 const registry = async (): Promise<Registry> => {
