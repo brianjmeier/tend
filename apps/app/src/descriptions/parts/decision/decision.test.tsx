@@ -362,3 +362,11 @@ test("a Decision keeps the lines and indents of why it is asked, and a long word
   const title = decision.getByRole("heading", { name: "Cap per endpoint, or per plan?" })
   expect([why.className.includes("whitespace-pre-wrap"), why.className.includes("[overflow-wrap:anywhere]"), title.className.includes("[overflow-wrap:anywhere]")]).toEqual([true, true, true])
 })
+
+test("each option of a Decision is named within its question, so two questions offering the same option are two elements a comment can stand on", () => {
+  const twice = asking((ask) => ({ ...ask, questions: [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }] }))
+  const { view } = drawnLive(DECIDES, twice)
+  const marks = [...view.container.querySelectorAll("[data-comment-element]")].map((one) => one.getAttribute("data-comment-element"))
+  const options = capQuestion(twice.asks.find((one) => one.id === CAP)!).options.map((option) => option.label)
+  expect(marks).toEqual(["question 1", ...options.map((label) => `option ${label} of question 1`), "question 2", ...options.map((label) => `option ${label} of question 2`)])
+})

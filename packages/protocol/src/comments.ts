@@ -43,6 +43,7 @@ export const sameCard = (one: CardAbout, other: CardAbout): boolean => JSON.stri
 export type Thread = {
   readonly id: ThreadId
   readonly tendy: TendyId
+  readonly from: Hand
   readonly about: CommentAbout
   readonly body: string
   readonly at: At
@@ -61,15 +62,20 @@ const keptBefore = <T>(codec: Decoder<T>): Decoder<T> => ({
   decode: (value, where, refuse) => codec.decode(isRecord(value) ? shapedNow(value) : value, where, refuse),
 })
 
-export const thread: Decoder<Thread> = keptBefore(struct<Thread>({
+const PERSON: Hand = { kind: "person" }
+
+const threadNow = keptBefore(struct<Thread>({
   id: ThreadId,
   tendy: TendyId,
+  from: hand,
   about: commentAbout,
   body: text,
   at,
   replies: list(reply),
   resolved: nullable(resolved),
 }))
+
+export const thread: Decoder<Thread> = { decode: (value, where, refuse) => threadNow.decode(isRecord(value) && !("from" in value) ? { ...value, from: PERSON } : value, where, refuse) }
 
 export type ThreadAbout = { readonly id: ThreadId; readonly about: CommentAbout; readonly body: string }
 
@@ -129,7 +135,7 @@ const bodyRefusal = (what: string, body: string): string | null => {
 }
 
 const elementRefusal = ({ selector, quote }: Extract<On, { readonly kind: "element" }>): string | null => {
-  if (selector.trim() === "") return "a comment on an element names it: its selector is blank"
+  if (selector.trim() === "" && quote.trim() === "") return "a comment on an element names it or quotes its words: its selector and its quote are blank"
   if (selector.length > SELECTOR_CHARS) return `an element's selector holds at most ${SELECTOR_CHARS} characters, and this one holds ${selector.length}`
   return quote.length > QUOTE_CHARS ? `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${quote.length}` : null
 }
@@ -206,23 +212,37 @@ export const spotWords = (text: string): string => {
   return words.length > SPOT_WORDS ? `${words.slice(0, SPOT_WORDS).join(" ")}…` : words.join(" ")
 }
 
+const MARK = /^\[data-comment-element="((?:[^"\\]|\\.)*)"\]$/
+
+export const markSelector = (name: string): string => `[data-comment-element="${name.replace(/["\\]/g, "\\$&")}"]`
+
+export const markNameOf = (selector: string): string | null => {
+  const named = MARK.exec(selector)
+  return named === null ? null : named[1]!.replace(/\\(.)/g, "$1")
+}
+
+export const quotedWords = (words: string): string => `“${words.replace(/“/g, "‘").replace(/”/g, "’")}”`
+
 const spotOnWords = (one: Extract<On, { readonly kind: "spot" }>): string => {
   if (one.words === "") return "a spot on the page"
-  return one.heading === "" ? `the words "${one.words}"` : `the words "${one.words}" under "${one.heading}"`
+  return one.heading === "" ? `the words ${quotedWords(one.words)}` : `the words ${quotedWords(one.words)} under ${quotedWords(one.heading)}`
 }
 
 export const onWords = (one: On): string => {
   if (one.kind === "page") return "the page as a whole"
   if (one.kind === "spot") return spotOnWords(one)
-  return one.quote.trim() === "" ? `the element ${one.selector}` : `the words "${spotWords(one.quote)}"`
+  const mark = markNameOf(one.selector)
+  if (mark !== null) return mark
+  return one.quote.trim() === "" ? `the element ${one.selector}` : `the words ${quotedWords(spotWords(one.quote))}`
 }
 
 export const aboutOnWords = (about: CommentAbout): string => (about.kind !== "page" && about.on.kind === "page" ? "the card as a whole" : onWords(about.on))
 
-const whereOn = (about: CommentAbout): string => {
+export const commentWhere = (about: CommentAbout, card: string): string => {
   const one = about.on
-  if (one.kind === "spot" && one.words === "") return ""
-  return about.kind !== "page" && one.kind === "page" ? "" : `, on ${aboutOnWords(about)}`
+  if (one.kind === "spot" && one.words === "") return card
+  if (one.kind === "page") return about.kind === "page" ? `${card}, on the page as a whole` : card
+  return `${onWords(one)} in ${card}`
 }
 
 const counted = (n: number): string => (n === 1 ? "a comment" : `${n} comments`)
@@ -248,18 +268,19 @@ export const askKeptOf = (ask: Ask, waiting: boolean): AskKept => ({ from: ask.f
 export type CardNaming = { readonly page: (page: PageId) => string; readonly region: (region: RegionId) => string; readonly ask: (ask: AskId) => AskKept | null }
 
 
-const askPlace = (kept: AskKept | null): string => {
-  if (kept === null) return "On an ask that is no longer kept"
-  if (kept.waiting) return `On the ask "${kept.question}"`
-  return `On the ask "${kept.question}", which no longer waits on the person`
+const askCard = (kept: AskKept | null): string => {
+  if (kept === null) return "an ask that is no longer kept"
+  if (kept.waiting) return `the ask ${quotedWords(kept.question)}`
+  return `the ask ${quotedWords(kept.question)}, which no longer waits on the person`
 }
 
-export const commentPlace = (about: CommentAbout, naming: CardNaming): string => {
-  if (about.kind === "page") return `On ${naming.page(about.page)}${whereOn(about)}`
-  if (about.kind === "region") return `On ${naming.region(about.region)}${whereOn(about)}`
-  if (about.kind === "ask") return `${askPlace(naming.ask(about.ask))}${whereOn(about)}`
-  return `On ${about.name}${whereOn(about)}`
+const cardWords = (about: CommentAbout, naming: CardNaming): string => {
+  if (about.kind === "page") return naming.page(about.page)
+  if (about.kind === "region") return naming.region(about.region)
+  return about.kind === "ask" ? askCard(naming.ask(about.ask)) : about.name
 }
+
+export const commentPlace = (about: CommentAbout, naming: CardNaming): string => `On ${commentWhere(about, cardWords(about, naming))}`
 
 export const commentSentence = (about: CommentAbout, naming: CardNaming, body: string): string => `${commentPlace(about, naming)}: ${body}`
 
@@ -273,22 +294,22 @@ export const commentAboutWords = (about: CommentAbout): string => aboutWords(abo
 
 export const othersThreadWords = (thread: Thread, name: string): string => `thread ${thread.id} is on ${aboutWords(thread.about, `${name}'s`)}: only the person and ${name} answer or close it`
 
-export const letterWords = (threads: readonly Thread[], naming: CardNaming): string => {
+export const letterWords = (threads: readonly Thread[], naming: CardNaming, by: string): string => {
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]
   const head =
     places.length > 1
-      ? `The person left ${threads.length} comments: ${listed(places.map((place) => `${threads.filter((one) => commentAboutWords(one.about) === place).length} on ${place}`))}.`
-      : `The person left ${counted(threads.length)} on ${places[0]}.`
+      ? `${by} left ${threads.length} comments: ${listed(places.map((place) => `${threads.filter((one) => commentAboutWords(one.about) === place).length} on ${place}`))}.`
+      : `${by} left ${counted(threads.length)} on ${places[0]}.`
   const entries = threads.map((one) => `Thread ${one.id}, on ${commentAboutWords(one.about)}:\n${commentSentence(one.about, naming, one.body)}`)
   return [head, ...entries, ANSWERING].join("\n\n")
 }
 
 const recall = (body: string): string => (body.length > RECALL_CHARS ? `${body.slice(0, RECALL_CHARS)}…` : body)
 
-const noLongerWaits = (about: CommentAbout, naming: CardNaming): readonly string[] => {
+const noLongerWaits = (about: CommentAbout, naming: CardNaming, whose: string): readonly string[] => {
   if (about.kind !== "ask" || naming.ask(about.ask)?.waiting === true) return []
-  return [`Your ask ${about.ask} no longer waits on the person.`]
+  return [`${whose === "your" ? "Your" : whose} ask ${about.ask} no longer waits on the person.`]
 }
 
-export const replyWords = (on: Thread, body: string, naming: CardNaming): string =>
-  [`The person replied on thread ${on.id} of ${commentAboutWords(on.about)}, which began: "${recall(on.body)}"`, ...noLongerWaits(on.about, naming), body, "Answer with board.reply, or close it with board.resolve, by its thread id."].join("\n\n")
+export const replyWords = (on: Thread, body: string, naming: CardNaming, by: string, whose: string): string =>
+  [`${by} replied on thread ${on.id} of ${aboutWords(on.about, whose)}, which began: "${recall(on.body)}"`, ...noLongerWaits(on.about, naming, whose), body, "Answer with board.reply, or close it with board.resolve, by its thread id."].join("\n\n")

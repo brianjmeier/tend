@@ -123,6 +123,7 @@ const threadsAfter = (data: Data, threads: readonly Thread[]): Data => ({ ...dat
 const sentThread = (id: string, resolved: Thread["resolved"], replies: Thread["replies"]): Thread => ({
   id: ThreadId.spelled(id),
   tendy: OTTER,
+  from: { kind: "person" },
   about: { kind: "page", page: HANDOFF, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." } },
   body: "Who asked?",
   at: "2026-11-11T11:28:00.000Z",
@@ -267,7 +268,7 @@ describe("unsent comments are kept on this device through a reload", () => {
 
   test("a draft placed after a resolved thread, reloaded and sent, has its thread come back with the number its pin showed", async () => {
     const stashes = kept()
-    const resolved: Thread = { id: ThreadId.spelled("th-done"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 75, y: 25, words: "", heading: "" } }, body: "Done with.", at: "2026-11-11T11:20:00.000Z", replies: [], resolved: { by: { kind: "person" }, at: "2026-11-11T11:21:00.000Z" } }
+    const resolved: Thread = { id: ThreadId.spelled("th-done"), tendy: REED, from: { kind: "person" }, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 75, y: 25, words: "", heading: "" } }, body: "Done with.", at: "2026-11-11T11:20:00.000Z", replies: [], resolved: { by: { kind: "person" }, at: "2026-11-11T11:21:00.000Z" } }
     const before = threadsAfter(fixture(), [resolved])
     const shown = mountedWith([], before, stashes, drawn())
     await openReed()
@@ -279,7 +280,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     const reloaded = pins()
     fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
-    const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
+    const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, from: { kind: "person" }, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
     cleanup()
     mountedWith([], threadsAfter(fixture(), [resolved, made]), stashes, drawn())
     await openReed()
@@ -301,7 +302,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
     const letter = (shown.sent("comments.send")[0] as { readonly letter: Letter }).letter
-    const made = letter.comments.map((comment, at): Thread => ({ id: ThreadId.spelled(`th-${9 - at}`), tendy: REED, about: comment.about, body: comment.body, at: new Date(Date.parse("2026-11-11T11:31:00.000Z") + at).toISOString(), replies: [], resolved: null }))
+    const made = letter.comments.map((comment, at): Thread => ({ id: ThreadId.spelled(`th-${9 - at}`), tendy: REED, from: { kind: "person" }, about: comment.about, body: comment.body, at: new Date(Date.parse("2026-11-11T11:31:00.000Z") + at).toISOString(), replies: [], resolved: null }))
     cleanup()
     mountedWith([], threadsAfter(fixture(), made), stashes, drawn())
     await openReed()
@@ -578,7 +579,7 @@ describe("a comment on an ask outlives the ask", () => {
     const box = within(board()).getByRole("textbox", { name: "Comment" })
     const picked = option.getAttribute("aria-checked")
     const holder = option.parentElement!
-    const heading = within(board()).queryByText('On Cap per endpoint, or per plan?, on the words "B Per plan One limit covers every call a plan makes."') !== null
+    const heading = within(board()).queryByText("On option Per plan of question 1 in Cap per endpoint, or per plan?") !== null
     fireEvent.change(box, { target: { value: "Which plans?" } })
     fireEvent.keyDown(box, { key: "Enter", metaKey: true })
     fireEvent.keyDown(document.body, { key: "Escape" })
@@ -615,16 +616,16 @@ describe("a comment on an ask outlives the ask", () => {
     added("Per endpoint reads better.")
     await act(async () => client.show(answeredData(fixture())))
     const list = listed()
-    expect(rowsOf(list)).toEqual([`On the ask "${QUESTION}", answeredPer endpoint reads better.`])
+    expect(rowsOf(list)).toEqual([`On the ask “${QUESTION}”, answeredPer endpoint reads better.`])
     fireEvent.click(within(list).getByRole("button", { name: "Send 1" }))
     await waitFor(() => expect(sent("comments.send").length).toBe(1), { timeout: 500 })
   })
 
   test("a sent comment on an ask since answered reaches the list and names the ask as answered", async () => {
-    const thread: Thread = { id: ThreadId.spelled("th-ask"), tendy: LINDEN, about: { kind: "ask", ask: ASK.id, on: { kind: "page" } }, body: "Why per plan?", at: "2026-11-11T11:28:00.000Z", replies: [], resolved: null }
+    const thread: Thread = { id: ThreadId.spelled("th-ask"), tendy: LINDEN, from: { kind: "person" }, about: { kind: "ask", ask: ASK.id, on: { kind: "page" } }, body: "Why per plan?", at: "2026-11-11T11:28:00.000Z", replies: [], resolved: null }
     mountedWith([], threadsAfter(answeredData(fixture()), [thread]))
     fireEvent.click(await waitFor(() => within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Linden/ })).find((one) => one !== null)!))
     await waitFor(() => expect(document.querySelector("[data-zoom]")).not.toBeNull(), { timeout: 500 })
-    expect(rowsOf(listed())).toEqual([`On the ask "${QUESTION}", answeredWhy per plan?`])
+    expect(rowsOf(listed())).toEqual([`On the ask “${QUESTION}”, answeredWhy per plan?`])
   })
 })

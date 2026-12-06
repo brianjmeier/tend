@@ -74,12 +74,13 @@ export const freeBeside = (anchor: Place, pin: number, size: Room, room: Room, k
   return tried.find(isClear) ?? nearest
 }
 
-export const placeClear = (card: Box, bar: Box, size: Room, room: Room): Place => {
+export const placeClear = (card: Box, bar: Box, size: Room, room: Room, from: number): Place => {
   const across = within(card.x, size.width, room.width)
+  const top = Math.max(bar.y + bar.height + GAP_PX, from)
   const tried: readonly Place[] = [
-    { left: bar.x + bar.width - size.width, top: bar.y + bar.height + GAP_PX },
-    { left: card.x + card.width + GAP_PX, top: bar.y + bar.height + GAP_PX },
-    { left: card.x - GAP_PX - size.width, top: bar.y + bar.height + GAP_PX },
+    { left: bar.x + bar.width - size.width, top },
+    { left: card.x + card.width + GAP_PX, top },
+    { left: card.x - GAP_PX - size.width, top },
     { left: across, top: card.y + card.height + GAP_PX },
     { left: across, top: card.y - GAP_PX - size.height },
   ]

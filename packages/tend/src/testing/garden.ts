@@ -1239,6 +1239,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       boards.set(by, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)
     },
+    comment: (tend, letter) => commentAs(tend.caller.who, letter, `tool-${mint()}`),
     reply: async (tend, id, body) => {
       const found = threadFor(tend.caller.who, id)
       if (found.kind === "refused") return found.answer
@@ -1246,7 +1247,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       const by = tend.caller.who
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
-      if (by.kind === "person") kept.mails.push({ by: { kind: "tend" }, to: found.thread.tendy, body: replyWords(found.thread, body, namingOf(found.thread.tendy)) })
+      const owner = found.thread.tendy
+      const told = [owner, ...(found.thread.from.kind === "tendy" ? [found.thread.from.tendy] : [])].filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
+      told.forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), by.kind === "tendy" ? entryOf(by.tendy).name : "The person", tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
       return done("replied", id)
     },
     resolve: async (tend, id, resolved) => {
@@ -1380,7 +1383,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const threadFor = (by: Hand, id: ThreadId): Found => {
     const thread = kept.threads.find((one) => one.id === id)
     if (thread === undefined) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(id, kept.threads.map((one) => one.id)) }, `no comment thread ${id} is kept`) }
-    const own = by.kind === "person" || (by.kind === "tendy" && by.tendy === thread.tendy)
+    const own = by.kind === "person" || (by.kind === "tendy" && (by.tendy === thread.tendy || (thread.from.kind === "tendy" && thread.from.tendy === by.tendy)))
     return own ? { kind: "thread", thread } : { kind: "refused", answer: refused("denied", othersThreadWords(thread, entryOf(thread.tendy).name)) }
   }
 
@@ -1396,7 +1399,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const namingOf = (tendy: TendyId): CardNaming => ({ page: (page) => regionName(tendy, page), region: (region) => titleOf(shownRegions(boardOf(tendy)), region), ask: askedHere })
 
-  const comment = async (letter: Letter, key: string): Promise<Answer> => {
+  const commentAs = async (by: Hand, letter: Letter, key: string): Promise<Answer> => {
     const sent = `${letter.to}\u0000${key}`
     const first = sends.get(sent)
     if (first !== undefined) return first
@@ -1404,9 +1407,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const wrong = letterRefusal(letter, { pages: heldPages(letter.to), regions: shownRegions(boardOf(letter.to)).map((one) => RegionId.spelled(one.id)), asks: letter.comments.flatMap((one) => (one.about.kind === "ask" && askedHere(one.about.ask)?.from === letter.to ? [one.about.ask] : [])) }, entryOf(letter.to).name, kept.threads.filter((one) => one.tendy === letter.to).length)
     if (wrong !== null) return refused("invalid", wrong)
-    const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
+    const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to)) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by.kind === "tendy" ? entryOf(by.tendy).name : "The person") })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer
@@ -1773,7 +1776,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     settle,
     acted,
     answer,
-    comment,
+    comment: (letter: Letter, key: string) => commentAs({ kind: "person" }, letter, key),
     published: (name) => {
       const held = everyone.get(name)?.read ?? null
       return held === null || held.kind === "failed" ? null : held.value

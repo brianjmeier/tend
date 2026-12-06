@@ -108,7 +108,7 @@ function Going({ going, icon, children, onClick }: { readonly going: boolean; re
 }
 
 export const onLine = (thread: Thread): string => {
-  if (thread.about.kind === "page") return `On ${onWords(thread.about.on)}`
+  if (thread.about.kind === "page" || thread.about.on.kind !== "page") return `On ${onWords(thread.about.on)}`
   return thread.about.kind === "part" ? `On ${thread.about.name}` : "On the card as a whole"
 }
 
@@ -144,7 +144,7 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
     <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className={`flex flex-col gap-3 ${frame}`}>
       {headed ? <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p> : null}
       {changed === null ? null : <p className="m-0 text-meta text-amber">{changed}</p>}
-      <Said hand={{ kind: "person" }} at={thread.at} body={thread.body} />
+      <Said hand={thread.from} at={thread.at} body={thread.body} />
       {thread.replies.map((one, index) => (
         <Said key={index} hand={one.from} at={one.at} body={one.body} />
       ))}

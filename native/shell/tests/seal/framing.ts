@@ -787,6 +787,81 @@ const measureWordsScheme = async (): Promise<readonly string[]> => {
   return found
 }
 
+const DRAGGED = 'root = Stack("stack", [Conversation("Talk", [Region("plan")])])'
+
+const DRAG_PX = 60
+
+const GROUND_MS = 2_000
+
+const GROUND_STEP_MS = 20
+
+const DRAGGED_ON: Moment = { data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-moss"), inView: GARDEN_IN_VIEW }
+
+type Dragged = { readonly words: string; readonly selected: string; readonly offered: string; readonly copied: string; readonly before: string; readonly after: string }
+
+const pointed = (target: Element, type: string, x: number, y: number, buttons: number): boolean => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons, clientX: x, clientY: y, view: window }))
+
+const moused = (target: Element, type: string, x: number, y: number, buttons: number): boolean => target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons, clientX: x, clientY: y, detail: 1, view: window }))
+
+const firstWordsIn = (element: Element): Text | null => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, { acceptNode: (node) => ((node.nodeValue ?? "").trim().split(/\s+/).length >= 2 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) })
+  const node = walker.nextNode()
+  return node instanceof Text ? node : null
+}
+
+const placeOf = (element: Element | null): string => (element === null ? "nowhere" : roundedBox(element.getBoundingClientRect()))
+
+const saidAt = (x: number, y: number): string => document.elementsFromPoint(x, y).slice(0, 6).map((one) => `${one.tagName.toLowerCase()}${[...one.attributes].filter((each) => each.name.startsWith("data-")).map((each) => `[${each.name}]`).join("")}`).join(" > ")
+
+const measureWordsDrag = async (): Promise<Dragged | { readonly failed: string }> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: fixed; inset: 0; overflow-y: auto; z-index: 30; background: white"
+  document.body.append(holder)
+  const root = drawnInto(holder, createElement(Surface, { text: DRAGGED, ports: { ...portsIn(IN_THE_WINDOW, () => {}), live: DRAGGED_ON } }))
+  await fontsSettled("a drag across a region card's words")
+  const grounded = (): boolean => holder.querySelector('[data-card="plan"] p') !== null && (holder.querySelector<HTMLElement>("[data-conversation]")?.style.height ?? "") !== ""
+  for (const ends = timers.monotonic() + GROUND_MS; !grounded() && timers.monotonic() < ends; ) await new Promise<void>((resolve) => timers.setTimeout(() => resolve(), GROUND_STEP_MS))
+  const card = holder.querySelector<HTMLElement>('[data-card="plan"]')
+  const camera = (): string => holder.querySelector<HTMLElement>("[data-board-column]")?.style.transform ?? "no camera"
+  const text = card === null ? null : firstWordsIn(card.querySelector("p") ?? card)
+  const finish = <T,>(result: T): T => {
+    document.getSelection()?.removeAllRanges()
+    root.unmount()
+    holder.remove()
+    return result
+  }
+  if (card === null || text === null) return finish({ failed: `the board drew ${card === null ? "no Plan card" : "a Plan card with no run of two words"}: ${saidBy(holder).slice(0, 200)}` })
+  const words = (text.nodeValue ?? "").trim().split(/\s+/).slice(0, 2).join(" ")
+  const start = (text.nodeValue ?? "").indexOf(words)
+  const span = document.createRange()
+  span.setStart(text, start)
+  span.setEnd(text, start + words.length)
+  const box = span.getBoundingClientRect()
+  const [x, y] = [box.left + 1, box.top + box.height / 2]
+  const before = camera()
+  const under = document.elementFromPoint(x, y) ?? text.parentElement!
+  pointed(under, "pointerdown", x, y, 1)
+  moused(under, "mousedown", x, y, 1)
+  document.getSelection()?.removeAllRanges()
+  document.getSelection()?.addRange(span)
+  pointed(under, "pointermove", x + DRAG_PX, y, 1)
+  moused(under, "mousemove", x + DRAG_PX, y, 1)
+  pointed(under, "pointerup", x + DRAG_PX, y, 0)
+  moused(under, "mouseup", x + DRAG_PX, y, 0)
+  moused(under, "click", x + DRAG_PX, y, 0)
+  await settled(ROUNDS, () => holder.querySelector("[data-card-bar] button") !== null)
+  await nextTask()
+  const selected = document.getSelection()?.toString() ?? ""
+  const offered = holder.querySelector("[data-card-bar] button")?.getAttribute("aria-label") ?? `no press on the bar: the drag began at ${Math.round(x)},${Math.round(y)} on ${saidAt(x, y)}; the ground lies at ${placeOf(holder.querySelector("[data-conversation]"))}, the card at ${placeOf(card)}, the words at ${placeOf(text.parentElement)}; ${card.contains(under) ? "inside" : "outside"} the card in a ${innerWidth}x${innerHeight} window, the card is ${card.hasAttribute("data-selected") ? "selected" : "not selected"}, and ${holder.querySelectorAll("[data-card-bar]").length} bars stand`
+  const heard: string[] = []
+  const listen = (event: ClipboardEvent): void => void heard.push(event.defaultPrevented ? (event.clipboardData?.getData("text/plain") ?? "") : (document.getSelection()?.toString() ?? ""))
+  window.addEventListener("copy", listen)
+  under.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, composed: true, clipboardData: new DataTransfer() }))
+  window.removeEventListener("copy", listen)
+  const copied = heard[0] ?? "nothing: the copy never reached the window"
+  return finish({ words, selected, offered, copied, before, after: camera() })
+}
+
 const measureCardsAligned = async (): Promise<readonly string[]> => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10; display: flex; flex-direction: column; gap: 12px"
@@ -804,4 +879,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureCardsInLine, measureHeadNarrow, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned, measureWordsDrag, scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureCardsInLine, measureHeadNarrow, measureHomeTendy, measureGardenEdges, measureLaidOut }) })

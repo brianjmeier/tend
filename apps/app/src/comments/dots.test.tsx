@@ -32,6 +32,7 @@ const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
 const thread = (id: string, on: On, more: Partial<Thread>): Thread => ({
   id: ThreadId.spelled(id),
   tendy: MOSS_GARDEN,
+  from: { kind: "person" },
   about: { kind: "page", page: NOTES, on },
   body: `Words of ${id}.\nA second line.`,
   at: "2026-11-11T11:20:00.000Z",
@@ -299,7 +300,7 @@ test("the panel quotes the page as written, wraps every line, and names what a r
   fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
   const resolved = rowsIn(list).find((one) => one.textContent!.includes("Words of th-done"))!
   const placeOf = (row: HTMLElement): string => row.querySelector("[data-panel-words]")!.previousElementSibling!.textContent!
-  expect([head.getAttribute("aria-label")!.includes('"Rounding"'), list.querySelectorAll(".truncate").length, placeOf(resolved) === placeOf(whole)]).toEqual([true, 0, true])
+  expect([head.getAttribute("aria-label")!.includes("“Rounding”"), list.querySelectorAll(".truncate").length, placeOf(resolved) === placeOf(whole)]).toEqual([true, 0, true])
 })
 
 const pinsAt = (view: View, spot: string): readonly (readonly [string, string, string])[] =>

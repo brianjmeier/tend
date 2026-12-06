@@ -5,6 +5,7 @@ import {
   decodeEdit,
   decodeWith,
   idRefusalWords,
+  letter as letterCodec,
   placeWordsOf,
   PageId,
   RegionId,
@@ -21,6 +22,7 @@ import {
   type Described,
   type IdKind,
   type Json,
+  type Letter,
   type ListItem,
   type PageBody,
   type Refusal,
@@ -167,6 +169,7 @@ export type Tend = {
   note(name: string, title: string, markdown: string, parts: string): Promise<Answer>
   erase(kind: Erased["kind"], name: string): Promise<Answer>
   description(): Answer
+  comment(to: TendyId, about: Json, body: string): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(): readonly Thread[]
@@ -234,6 +237,7 @@ export type Host = {
   describe(tendy: TendyId, describing: Describing): Promise<Answer>
   erase(tendy: TendyId, card: Erased): Promise<Answer>
   described(tendy: TendyId): Described
+  comment(tend: Tend, letter: Letter): Promise<Answer>
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(tend: Tend): readonly Thread[]
@@ -525,6 +529,10 @@ export const openTend = (opening: Opening): Opened => {
       return kind === "note" ? act(() => host.erase(byItsTendy, { kind, name })) : spelled(RegionId, name, (region) => host.erase(byItsTendy, { kind, region }))
     },
     description: () => (byItsTendy === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(byItsTendy))),
+    comment: (to, about, body) => {
+      const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })
+      return read.kind === "decoded" ? act(() => host.comment(tend, read.value)) : Promise.resolve(refused("invalid", `a comment is not made of this: ${read.why}`))
+    },
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
     threads: () => host.threads(tend),

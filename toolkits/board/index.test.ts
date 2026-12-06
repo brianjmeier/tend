@@ -36,7 +36,7 @@ const refusedListed = defineToolkit({
 const roleOn = (id: string, tools: readonly string[], board: string) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.component"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("commenter", ["board.comment", "board.reply"]), role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.component"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -88,7 +88,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "erase", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "comment", "component", "describe", "description", "draw", "erase", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
   })
 })
 
@@ -454,6 +454,34 @@ describe("a region the person has not locked yet", () => {
   })
 })
 
+describe("board.comment", () => {
+  test("a Tendy's comment is the person's Comment: the same thread is kept, on the same words, and the same sentence is mailed, naming who left it", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const commenter = g.wear("commenter")
+    const me = tendyOf(drawer.caller.who)
+    await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    const pressed = { kind: "comments", to: me, comments: [{ about: { kind: "page", page: "plan", on: { kind: "element", selector: "", quote: "Ship on Friday." } }, body: "Which Friday?" }] }
+    expect(await g.comment(pressed as never, "draft-1")).toEqual(done("sent", 1))
+    expect(await commenter.call("board.comment", { tendy: me, card: "page", name: "plan", quote: "Ship on Friday.", body: "Which Friday?" })).toEqual(done("sent", 1))
+    const [byPerson, byTendy] = g.record().threads.map(({ about, body, tendy, from }) => ({ about, body, tendy, from }))
+    const [toldOfPerson, toldOfTendy] = g.record().mails.map((one) => one.body.split("\n\n"))
+    const sentence = (told: readonly string[]): string => told[1]!.split("\n")[1]!
+    expect([{ ...byTendy!, from: byPerson!.from }, byTendy!.from, sentence(toldOfTendy!), toldOfPerson![0], toldOfTendy![0]!.startsWith("The person")]).toEqual([byPerson, commenter.caller.who, sentence(toldOfPerson!), 'The person left a comment on your page "plan".', false])
+    expect(toldOfTendy![0]).toEndWith(' left a comment on your page "plan".')
+  })
+
+  test("with no words quoted the comment is on the card as a whole, and a card it cannot name is refused in words", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const commenter = g.wear("commenter")
+    const me = tendyOf(drawer.caller.who)
+    expect(await commenter.call("board.comment", { tendy: me, card: "region", name: "canvas", quote: "", body: "Wider." })).toEqual(done("sent", 1))
+    const refused = await commenter.call("board.comment", { tendy: me, card: "region", name: "attic", quote: "", body: "Old?" })
+    expect<unknown>([g.record().threads.map((one) => one.about), whyOf(refused).startsWith('"attic" is not a region of ')]).toEqual([[{ kind: "region", region: "canvas", on: { kind: "page" } }], true])
+  })
+})
+
 describe("board.threads, board.reply, board.resolve and board.reopen", () => {
   const commented = async () => {
     const g = planted()
@@ -485,7 +513,7 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
         {
           thread: first,
           about: 'your page "plan"',
-          on: 'the words "Ship on Friday."',
+          on: "the words “Ship on Friday.”",
           body: "Which Friday?",
           at,
           replies: [
@@ -504,7 +532,7 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
     const letter = { kind: "comments", to: tendyOf(drawer.caller.who), comments: [{ about: { kind: "page", page: "house", on: { kind: "spot", x: 38.4, y: 51.6, words: "A house with a door.", heading: "" } }, body: "Make the door blue." }] }
     expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 1))
     const thread = g.record().threads[0]!.id
-    expect(await drawer.call("board.threads", {})).toEqual(done("threads", [{ thread, about: 'your page "house"', on: 'the words "A house with a door."', body: "Make the door blue.", at: new Date(g.clock.now()).toISOString(), replies: [] }]))
+    expect(await drawer.call("board.threads", {})).toEqual(done("threads", [{ thread, about: 'your page "house"', on: "the words “A house with a door.”", body: "Make the door blue.", at: new Date(g.clock.now()).toISOString(), replies: [] }]))
   })
 
   test("the letter names a comment's region by its title, then the words the spot is on and the person's words, in the sentence the person read", async () => {
@@ -526,7 +554,7 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
     expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
     const [door, plan] = g.record().threads.map((one) => one.id)
     const body = g.record().mails.at(-1)!.body
-    expect(body.split("\n\n").slice(1, 3)).toEqual([`Thread ${door}, on your page "house":\nOn Sketch, on the words "A house with a door.": Make the door blue.`, `Thread ${plan}, on your page "plan":\nOn plan, on the page as a whole: Shorter, please.`])
+    expect(body.split("\n\n").slice(1, 3)).toEqual([`Thread ${door}, on your page "house":\nOn the words “A house with a door.” in Sketch: Make the door blue.`, `Thread ${plan}, on your page "plan":\nOn plan, on the page as a whole: Shorter, please.`])
   })
 
   test("a page shown in two regions is named by the first of them in board order, and one whose region now shows another page by its own name", async () => {

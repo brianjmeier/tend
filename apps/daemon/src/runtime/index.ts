@@ -126,7 +126,7 @@ export type RuntimeOptions = {
   readonly board: (tendy: TendyId) => BoardRead
   readonly sources: () => readonly PublishedSource[]
   readonly code: () => Promise<CodeHere>
-  readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
+  readonly comments: Pick<Comments, "deliver" | "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
   readonly listened: () => void
   readonly automations: (tendy: TendyId) => Automations
@@ -555,6 +555,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     describe,
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     described,
+    comment: (tend, letter) => comments.deliver(tend.caller.who, letter, `tool-${world.ids.mint()}`),
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
     threads: (tend) => asTendy(tend.caller, [], (tendy) => comments.threads(tendy)),

@@ -164,23 +164,26 @@ test("a drag that selects a card's words selects the card and keeps the words se
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const words = within(cardNamed(view, "plan")).getByText("2 of 6 slices shipped.")
   selectedByDrag(words, "6 slices", words)
-  expect([selectedCards(view), document.getSelection()!.toString(), cameraOf(view), barPresses(view)[0]![0]]).toEqual([["plan"], "6 slices", { x: 24, y: 24, scale: 1 }, 'Comment on the words "6 slices" in Plan (M)'])
+  expect([selectedCards(view), document.getSelection()!.toString(), cameraOf(view), barPresses(view)[0]![0]]).toEqual([["plan"], "6 slices", { x: 24, y: 24, scale: 1 }, 'Comment on the words “6 slices” in Plan (M)'])
 })
 
-test("a comment on words selected in a card is on the element that holds them and quotes them, and its dot stands beside that element", () => {
+test("a comment on words selected in a card is on the element that holds them and quotes them, the element is washed while its composer is open, and its dot stands beside that element", () => {
   const { view, sent } = drawnIn(MOSS_GARDEN, fixture(), {})
   const card = cardNamed(view, "plan")
   const words = within(card).getByText("2 of 6 slices shipped.")
   selectedByDrag(words, "6 slices", words)
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Comment on the words "6 slices" in Plan (M)' }))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Comment on the words “6 slices” in Plan (M)' }))
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
-  const heading = within(barOf(view)!).getByText('On Plan, on the words "6 slices"') !== null
+  const heading = within(barOf(view)!).getByText("On the words “6 slices” in Plan") !== null
+  const washed = words.hasAttribute("data-comment-wash")
   fireEvent.change(box, { target: { value: "Which six?" } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+  const washedAfter = words.hasAttribute("data-comment-wash")
   fireEvent.click(within(view.container.querySelector<HTMLElement>("[data-canvas-send] [data-comment-bar]")!).getByRole("button", { name: "Send" }))
   const [input] = sent("comments.send") as readonly { readonly letter: { readonly comments: readonly { readonly about: { readonly on: { readonly kind: string; readonly selector: string; readonly quote: string } } }[] } }[]
   const on = input!.letter.comments[0]!.about.on
   const dot = card.querySelector<HTMLElement>("[data-comment-dot]")!
+  expect([washed, washedAfter]).toEqual([true, false])
   expect([heading, on.kind, on.quote, card.querySelector(on.selector) === words, dot.getAttribute("data-comment-dot"), dot.closest("[data-comment-on]")?.getAttribute("data-comment-on")]).toEqual([true, "element", "6 slices", true, on.selector, on.selector])
 })
 

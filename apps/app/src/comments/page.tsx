@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { useOffered } from "../kit/offered"
 import { commentPlace, onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
@@ -8,9 +8,11 @@ import { FOCUS_RING, pressClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { printedFor } from "../shell/keys"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
+import { useScroll } from "../transcript/scroll"
 import { useCard, useCommentClaim, type StandIn } from "../descriptions/card"
 import { useCanvasSeat, useSelection } from "../descriptions/selection"
-import { blocksOf, headOf, placeOn, quoteOf, type PageBlock } from "./blocks"
+import { blocksOf, headOf, type PageBlock } from "./blocks"
+import { elementsIn, onAt, placeOn, quoteOf, WORDS_CHANGED, type Candidate } from "./element"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { NumbersContext, ResolvedShownContext } from "./numbered"
@@ -24,8 +26,6 @@ const WHOLE_PAGE_ON: On = { kind: "page" }
 
 const WHOLE = "page"
 
-
-const WORDS_CHANGED = "The words it was on have changed."
 
 const DRAWING_CHANGED = "The drawing changed after this comment."
 
@@ -49,7 +49,9 @@ type Composing = { readonly spot: string; readonly on: On; readonly editing: Dra
 
 type Placed<T> = { readonly item: T; readonly spot: string; readonly changed: string | null }
 
-type Picked = { readonly selector: string; readonly quote: string }
+type Picked = { readonly block: string; readonly on: On }
+
+type Item = Candidate & { readonly block: string; readonly top: number }
 
 
 const selectedIn = (element: HTMLElement): string => {
@@ -62,17 +64,30 @@ const onOf = (draft: Draft): On => (draft.about.kind === "page" ? draft.about.on
 
 const threadOn = (thread: Thread): On => (thread.about.kind === "page" ? thread.about.on : WHOLE_PAGE_ON)
 
-const spotOf = (on: On, blocks: readonly PageBlock[]): { readonly spot: string; readonly changed: string | null } => {
+type Elements = { readonly blocks: readonly PageBlock[]; readonly items: readonly Item[]; readonly floats: boolean }
+
+const spotOf = (on: On, elements: Elements): { readonly spot: string; readonly changed: string | null } => {
   if (on.kind === "spot") return { spot: spotKeyOf(on), changed: null }
-  const spot = placeOn(on, blocks)
-  if (spot.kind === "block") return { spot: blocks[spot.index]!.selector, changed: null }
-  return { spot: WHOLE, changed: spot.changed ? WORDS_CHANGED : null }
+  const { blocks, items, floats } = elements
+  const spot = placeOn(on, [...blocks, ...items])
+  if (spot.kind === "whole") return { spot: WHOLE, changed: spot.changed ? WORDS_CHANGED : null }
+  const item = items[spot.index - blocks.length]
+  return { spot: item === undefined ? blocks[spot.index]!.selector : floats ? item.selector : item.block, changed: null }
 }
 
-const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: readonly PageBlock[]): readonly Placed<T>[] =>
+const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, elements: Elements): readonly Placed<T>[] =>
   items.map((item) => {
-    const where = spotOf(onOfItem(item), blocks)
+    const where = spotOf(onOfItem(item), elements)
     return { item, spot: where.spot, changed: where.changed }
+  })
+
+const itemsIn = (region: HTMLElement, box: (element: HTMLElement, within: HTMLElement) => { readonly y: number }): readonly Item[] =>
+  [...region.querySelectorAll<HTMLElement>("[data-block-shown]")].flatMap((shown) => {
+    const block = shown.getAttribute("data-block-shown") ?? ""
+    const root = shown.firstElementChild
+    const holder = shown.closest<HTMLElement>("[data-block]")
+    if (root === null || holder === null) return []
+    return elementsIn(root, block).flatMap((found) => (found.element instanceof HTMLElement ? [{ selector: found.selector, words: found.words, block, top: box(found.element, holder).y }] : []))
   })
 
 const spotsIn = (ons: readonly On[]): readonly SpotOn[] => [...new Map(ons.flatMap((on) => (on.kind === "spot" ? [[spotKeyOf(on), on] as const] : []))).values()]
@@ -120,6 +135,7 @@ function BlockShown({
   picked,
   pin,
   dotted,
+  inner,
   open,
   spots,
   onPin,
@@ -131,12 +147,17 @@ function BlockShown({
   readonly picked: boolean
   readonly pin: number | null
   readonly dotted: ReactNode
+  readonly inner: ReactNode
   readonly open: boolean
   readonly spots: Spots
   readonly onPin: () => void
-  readonly onPick: (selected: string) => void
+  readonly onPick: (selected: string, pressed: EventTarget | null) => void
 }) {
-  const shown = <MarkdownBlockShown block={block.block} index={index} drawnIn="page" />
+  const shown = (
+    <div data-block-shown={block.selector}>
+      <MarkdownBlockShown block={block.block} index={index} drawnIn="page" />
+    </div>
+  )
   return (
     <div data-block={block.selector} className="relative pr-8">
       {targets ? (
@@ -147,11 +168,11 @@ function BlockShown({
           aria-pressed={picked}
           aria-label={`Select ${onWords({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "") })}`}
           className={cx(TARGET, picked && "bg-selected")}
-          onClick={(event) => onPick(selectedIn(event.currentTarget))}
+          onClick={(event) => onPick(selectedIn(event.currentTarget), event.target)}
           onKeyDown={(event) => {
             if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
             event.preventDefault()
-            onPick(selectedIn(event.currentTarget))
+            onPick(selectedIn(event.currentTarget), null)
           }}
         >
           {shown}
@@ -160,6 +181,7 @@ function BlockShown({
         shown
       )}
       {dotted}
+      {inner}
       {pin === null || dotted !== null ? null : (
         <button
           type="button"
@@ -222,22 +244,31 @@ export function CommentablePage({
   const [aiming, setAiming] = useState(false)
   const [beside, setBeside] = useState<string | null>(null)
   const region = useRef<HTMLDivElement>(null)
+  const scroll = useScroll()
+  const [items, setItems] = useState<readonly Item[]>([])
   const blocks = useMemo(() => (body.kind === "markdown" ? blocksOf(body.markdown) : []), [body])
   const head = headOf(blocks)
   const heads = head !== null && head.words.trim() === name ? head : null
   const resolvedShown = useContext(ResolvedShownContext)
   const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.about.kind === "page" && thread.about.page === page)
+  const floats = seat !== null
+  const elements: Elements = { blocks, items, floats }
+  useLayoutEffect(() => {
+    if (region.current === null) return
+    const next = itemsIn(region.current, scroll.box)
+    if (JSON.stringify(next) !== JSON.stringify(items)) setItems(next)
+  })
   const drawnAt = naming(tendy).drawnAt(page)
   const olderThan = (at: At): boolean => drawnAt !== null && Date.parse(at) < Date.parse(drawnAt)
   const open = placed(
     mine.filter((thread) => thread.resolved === null || resolvedShown),
     threadOn,
-    blocks,
+    elements,
   ).map((one) => (threadOn(one.item).kind === "spot" && olderThan(one.item.at) ? { ...one, changed: DRAWING_CHANGED } : one))
   const drafts = placed(
     drafting.book.drafts.filter((draft) => comments && draft.tendy === tendy && draft.about.kind === "page" && draft.about.page === page),
     onOf,
-    blocks,
+    elements,
   )
   const board = useContext(NumbersContext)
   const numbers = [...mine.map((thread) => [threadOn(thread), thread.id] as const), ...drafts.map((one) => [onOf(one.item), one.item.id] as const)]
@@ -250,7 +281,6 @@ export function CommentablePage({
   const numberOf = (spot: string): number => numbers.get(spot) ?? next
   const named = (spot: string): string | null => (numbers.has(spot) || (composing !== null && composing.on.kind === "spot" && composing.spot === spot) ? pinName(numberOf(spot)) : null)
   const [seek, setSeek] = useState<ThreadId | null>(null)
-  const floats = seat !== null
   const openThread = (thread: ThreadId): void => {
     const aimed = open.find((each) => each.item.id === thread)
     if (aimed === undefined) return
@@ -295,6 +325,7 @@ export function CommentablePage({
   useEffect(() => {
     if (!besideHere) setBeside(null)
   }, [besideHere])
+  const blockOn = (block: PageBlock): On => ({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "") })
   const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector) || (floats && composing?.spot === block.selector)).map((block) => block.selector)
 
   const backTo = (spot: string): void => focusKept(region.current?.querySelector<HTMLElement>(`[data-comment-target="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]"))
@@ -309,6 +340,7 @@ export function CommentablePage({
     setBeside((was) => (was === spot ? null : was))
     backTo(spot)
   }
+  const composeOn = (on: On): void => compose({ spot: spotOf(on, elements).spot, on, editing: null })
   useCommentClaim(card, (how, inner) => {
     if (!comments) return
     if (body.kind !== "markdown" && how === "pointer") {
@@ -318,8 +350,7 @@ export function CommentablePage({
     }
     const block = blocks.find((one) => one.selector === inner)
     if (block === undefined) return compose({ spot: WHOLE, on: WHOLE_PAGE_ON, editing: null })
-    const quote = picked !== null && picked.selector === block.selector ? picked.quote : quoteOf(block.words, "")
-    compose({ spot: block.selector, on: { kind: "element", selector: block.selector, quote }, editing: null })
+    composeOn(picked !== null && picked.block === block.selector ? picked.on : blockOn(block))
   })
 
   const spots: Spots = {
@@ -399,7 +430,7 @@ export function CommentablePage({
   useEffect(() => {
     const instead = (): StandIn | null => {
       if (aiming) return { drawn: <Asking onWhole={() => whole.current()} />, bar: "instead" }
-      return floating === null ? null : { drawn: composerOf.current(floating), bar: "with", close: () => closing.current(WHOLE) }
+      return floating === null ? null : { drawn: composerOf.current(floating), bar: "with", beside: null, close: () => closing.current(WHOLE) }
     }
     standIn(instead())
     return () => standIn(null)
@@ -431,7 +462,15 @@ export function CommentablePage({
     )
   }
   const wholeDotted = floats && (open.some((each) => each.spot === WHOLE) || drafts.some((each) => each.spot === WHOLE)) ? dotFor(WHOLE, WHOLE_PAGE_ON, DOT_IN_HEAD) : null
-  const blockOn = (block: PageBlock): On => ({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "") })
+  const itemDots = (block: PageBlock): ReactNode => {
+    const ons = [...open.map((each) => [each.spot, threadOn(each.item)] as const), ...drafts.map((each) => [each.spot, onOf(each.item)] as const), ...(composing === null ? [] : [[composing.spot, composing.on] as const])]
+    const here = [...new Map(ons.flatMap(([spot, on]) => items.filter((item) => item.block === block.selector && item.selector === spot).map((item) => [spot, { item, on }] as const))).entries()]
+    return here.map(([spot, { item, on }]) => (
+      <div key={spot} data-item-dot={spot} className="absolute inset-x-0" style={{ top: item.top }}>
+        {dotFor(spot, on, DOT_ON_BLOCK)}
+      </div>
+    ))
+  }
   const headDotted = floats && heads !== null && pinned.includes(heads.selector) ? dotFor(heads.selector, blockOn(heads), DOT_IN_HEAD) : null
 
   return (
@@ -466,14 +505,17 @@ export function CommentablePage({
                   picked={card.inner === block.selector}
                   pin={pin === -1 ? null : pin + 1}
                   dotted={pin === -1 || !floats ? null : dotFor(block.selector, blockOn(block), DOT_ON_BLOCK)}
+                  inner={floats ? itemDots(block) : null}
                   open={!floats && opened.has(block.selector)}
                   spots={spots}
                   onPin={() => setOpened((was) => new Set(was.has(block.selector) ? [...was].filter((spot) => spot !== block.selector) : [...was, block.selector]))}
-                  onPick={(selected) => {
-                    const quote = quoteOf(block.words, selected)
-                    setPicked({ selector: block.selector, quote })
+                  onPick={(selected, pressed) => {
+                    const root = region.current?.querySelector(`[data-block-shown="${CSS.escape(block.selector)}"]`)?.firstElementChild ?? null
+                    const item = root === null || !(pressed instanceof Node) ? WHOLE_PAGE_ON : onAt(root, pressed, selected, block.selector)
+                    const on: On = item.kind === "element" ? item : { kind: "element", selector: block.selector, quote: quoteOf(block.words, selected) }
+                    setPicked({ block: block.selector, on })
                     card.pick(block.selector)
-                    if (commenting) compose({ spot: block.selector, on: { kind: "element", selector: block.selector, quote }, editing: null })
+                    if (commenting) composeOn(on)
                   }}
                 />
               )

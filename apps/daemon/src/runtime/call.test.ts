@@ -451,6 +451,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: {
+      deliver: async () => refused("unreachable", "no comment is left in this test"),
       reply: async (by, thread, body) => {
         c.events.push(`reply ${handWords(by)} ${thread} ${body}`)
         return done("replied", thread)
@@ -459,7 +460,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
         c.events.push(`resolve ${handWords(by)} ${thread} ${resolved}`)
         return done(resolved ? "resolved" : "reopened", thread)
       },
-      threads: (tendy) => [{ id: ThreadId.spelled(`th-of-${tendy}`), tendy, about: { kind: "page", page: PageId.spelled("notes"), on: { kind: "page" } }, body: "Why?", at: "2026-01-05T09:00:00.000Z", replies: [], resolved: null }],
+      threads: (tendy) => [{ id: ThreadId.spelled(`th-of-${tendy}`), tendy, from: { kind: "person" }, about: { kind: "page", page: PageId.spelled("notes"), on: { kind: "page" } }, body: "Why?", at: "2026-01-05T09:00:00.000Z", replies: [], resolved: null }],
     },
     held: (_name, work) => work(),
     listened: () => {},

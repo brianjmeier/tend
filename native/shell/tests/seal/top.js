@@ -266,6 +266,7 @@ const run = async () => {
   if (MEASURES_KIT) await stepped("a garden's edges", gardenEdges)
   if (MEASURES_KIT) await stepped("two cards' edges", cardsAligned)
   if (MEASURES_KIT) await stepped("a words page's colours", wordsScheme)
+  if (MEASURES_KIT) rows.push(await stepped("a drag across a card's words", wordsDragged))
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   rows.push(stepsRow())

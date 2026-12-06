@@ -57,7 +57,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords, o
             const on = chosen.picked.includes(option.label)
             const sending = view.sendsOnPick && pressed === option.key
             return (
-              <div key={option.key} data-comment-element={`option ${option.label}`} className="flex min-w-0 flex-col gap-1">
+              <div key={option.key} data-comment-element={`option ${option.label} of question ${at + 1}`} className="flex min-w-0 flex-col gap-1">
                 <button
                   type="button"
                   data-stop=""

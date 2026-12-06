@@ -63,6 +63,10 @@ export const browserScroll: Scroll = {
   place: (element) => ({ width: element.offsetWidth, height: element.offsetHeight }),
   pointed: (document, at) => document.elementFromPoint(at.x, at.y),
   box: (element, within) => ({ ...offsetIn(element, within), width: element.offsetWidth, height: element.offsetHeight }),
+  roomAbove: (element) => {
+    const scroller = scrollerOf(element)
+    return scroller === null ? null : element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  },
   under: (element, changed) => {
     const scroller = scrollerOf(element)
     const told = (): void => {

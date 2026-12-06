@@ -613,6 +613,9 @@
       --sheet-from: 0px;
     }
   }
+  [data-comment-wash] {
+    @apply rounded-press bg-selection;
+  }
   [data-ground="chrome"] {
     --color-ink: var(--color-chrome-ink);
     --color-muted: var(--color-chrome-muted);

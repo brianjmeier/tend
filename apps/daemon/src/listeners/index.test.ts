@@ -248,7 +248,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
-    comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
+    comments: { deliver: async () => refused("unreachable", "no comments in this test"), reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (_name, work) => work(),
     listened: () => schedule.changed(),
     automations: setup.automations,

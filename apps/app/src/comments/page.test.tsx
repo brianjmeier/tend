@@ -44,6 +44,7 @@ afterEach(() => {
 const threadOf = (id: string, on: On, more: Partial<Thread>): Thread => ({
   id: ThreadId.spelled(id),
   tendy: OTTER,
+  from: { kind: "person" },
   about: { kind: "page", page: HANDOFF, on },
   body: `words of ${id}`,
   at: "2026-11-11T11:20:00.000Z",
@@ -189,7 +190,7 @@ describe("selecting the page", () => {
     fireEvent.click(target(region(), "p:nth-of-type(1)"))
     const before = composer(region())
     fireEvent.click(commentPress(region()))
-    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words "half to even"') !== null]).toEqual([null, "Comment on the block you selected in Handoff (M)", true])
+    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words “half to even”') !== null]).toEqual([null, "Comment on the block you selected in Handoff (M)", true])
   })
 
   test("Esc with nothing selected is left to the page", async () => {
@@ -235,11 +236,11 @@ describe("a comment on a markdown block", () => {
     opened(region(), "p:nth-of-type(1)")
     const box = composer(region())!
     expect(box.closest('[data-block="p:nth-of-type(1)"]')).not.toBeNull()
-    expect(within(region()).getByText('On the words "The invoice lines now round half to even."')).toBeDefined()
+    expect(within(region()).getByText('On the words “The invoice lines now round half to even.”')).toBeDefined()
     type(box, "Who asked for this?")
     commit(box)
     const draft = region().querySelector('[data-block="p:nth-of-type(1)"] [data-draft]') as HTMLElement
-    expect([composer(region()), `${draft.querySelector("[data-draft-place]")?.textContent}: ${draft.querySelector("[data-draft-words]")?.textContent}`, draft.querySelector("[data-draft-state]")?.textContent?.startsWith("Not sent · to Willow")]).toEqual([null, 'On Rounding handed to review, on the words "The invoice lines now round half to even.": Who asked for this?', true])
+    expect([composer(region()), `${draft.querySelector("[data-draft-place]")?.textContent}: ${draft.querySelector("[data-draft-words]")?.textContent}`, draft.querySelector("[data-draft-state]")?.textContent?.startsWith("Not sent · to Willow")]).toEqual([null, 'On the words “The invoice lines now round half to even.” in Rounding handed to review: Who asked for this?', true])
   })
 
   test("quotes the words selected inside the block when Enter selects it", async () => {
@@ -249,7 +250,7 @@ describe("a comment on a markdown block", () => {
     selectIn(block, "half to even")
     fireEvent.keyDown(block, { key: "Enter" })
     fireEvent.click(commentPress(region()))
-    expect(within(region()).getByText('On the words "half to even"')).toBeDefined()
+    expect(within(region()).getByText('On the words “half to even”')).toBeDefined()
     type(composer(region())!, "Banker's rounding?")
     commit(composer(region())!)
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
@@ -258,12 +259,28 @@ describe("a comment on a markdown block", () => {
     ])
   })
 
+  test("a press on one item of a list comments on that item, named under its list and quoting its words, and its thread stands with its list", async () => {
+    const { region, sent } = await mounted(markdown, [], DONE)
+    fireEvent.click(cardOf(region()))
+    fireEvent.click(within(target(region(), "ul:nth-of-type(1)")).getByText("Credits use the same rule."))
+    fireEvent.click(commentPress(region()))
+    expect(within(region()).getByText("On the words “Credits use the same rule.”")).toBeDefined()
+    type(composer(region())!, "Credit notes too?")
+    commit(composer(region())!)
+    const draft = region().querySelector('[data-block="ul:nth-of-type(1)"] [data-draft]')
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    expect([draft !== null, sent("comments.send")]).toEqual([
+      true,
+      [{ letter: { kind: "comments", to: OTTER, comments: [{ about: { kind: "page", page: HANDOFF, on: on("ul:nth-of-type(1) > li:nth-of-type(2)", "Credits use the same rule.") }, body: "Credit notes too?" }] }, key: "id-2" }],
+    ])
+  })
+
   test("a selection in another block is not this block's quote", async () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(cardOf(region()))
     selectIn(target(region(), "p:nth-of-type(2)"), "finance")
     opened(region(), "h1:nth-of-type(1)")
-    expect(within(region()).getByText('On the words "Rounding handed to review"')).toBeDefined()
+    expect(within(region()).getByText('On the words “Rounding handed to review”')).toBeDefined()
   })
 
   test("blank words commit nothing and keep the composer open", async () => {
@@ -285,7 +302,7 @@ describe("a comment on a markdown block", () => {
     const before = target(region(), "pre:nth-of-type(1)").getAttribute("aria-pressed")
     fireEvent.keyDown(target(region(), "pre:nth-of-type(1)"), { key: " " })
     fireEvent.click(commentPress(region()))
-    expect([before, within(region()).getByText('On the words "const rounded = 1"') !== null]).toEqual(["false", true])
+    expect([before, within(region()).getByText('On the words “const rounded = 1”') !== null]).toEqual(["false", true])
   })
 
   test("Esc closes the composer, keeps the card and the block selected, and keeps what was typed as a draft, as the old app did", async () => {
@@ -577,7 +594,7 @@ describe("threads from the data", () => {
     expect(region().querySelector("[data-thread]")).toBeNull()
     fireEvent.click(pin)
     const thread = region().querySelector('[data-block="p:nth-of-type(1)"] [data-thread="th-even"]') as HTMLElement
-    expect(within(thread).getByText('On the words "half to even"')).toBeDefined()
+    expect(within(thread).getByText('On the words “half to even”')).toBeDefined()
     expect([...thread.querySelectorAll("[data-said-by]")].map((said) => said.textContent)).toEqual(["You11:20 AMwords of th-even", "Willow11:24 AMFinance asked for it."])
   })
 

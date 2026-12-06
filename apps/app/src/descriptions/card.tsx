@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { RegionId, spotWords, WHOLE, type CardAbout, type Erased, type On, type TendyId } from "../../../../packages/protocol/src/index"
+import { commentWhere, RegionId, WHOLE, type CardAbout, type Erased, type On, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
 import { Dimmed } from "../comments/dots"
-import { pressedOnElement, selectedOn } from "../comments/element"
+import { CARD, onAt, selectedOn } from "../comments/element"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { useOffered } from "../kit/offered"
 import { Loader } from "../kit/loader"
@@ -22,7 +22,7 @@ export type How = "pointer" | "keyboard" | "press"
 
 export type Commenter = (how: How, inner: string | null) => void
 
-export type StandIn = { readonly drawn: ReactNode; readonly bar: "instead" } | { readonly drawn: ReactNode; readonly bar: "with"; readonly close: () => void }
+export type StandIn = { readonly drawn: ReactNode; readonly bar: "instead" } | { readonly drawn: ReactNode; readonly bar: "with"; readonly beside: HTMLElement | null; readonly close: () => void }
 
 export type CardSeat = {
   readonly selected: boolean
@@ -117,6 +117,10 @@ const BAR_STEP_PX = 2
 
 const BAR_FRAME_PX = 6
 
+const BAR_LIFT_PX = 16
+
+const BAR_INSIDE_PX = 6
+
 const barSizeOf = (presses: number): Size => ({ width: presses * BAR_PRESS_PX + (presses - 1) * BAR_STEP_PX + BAR_FRAME_PX, height: BAR_PRESS_PX + BAR_FRAME_PX })
 
 function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly going: boolean; readonly off: boolean; readonly onPress: (how: How) => void }) {
@@ -166,9 +170,15 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   const composed = useSizeOf(composing, scroll.size)
   const erasing = erasesNow(shape, arranges)
   const barAt = seat === null || card === null ? null : seat.barOf(card, size)
-  const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed)
+  const beside = instead !== null && instead.bar === "with" ? instead.beside : null
+  const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed, beside)
   const floating = instead !== null && instead.bar === "with" ? instead.drawn : null
+  const roomAbove = seat === null && card !== null ? scroll.roomAbove(card) : null
+  const flipped = roomAbove !== null && roomAbove < BAR_LIFT_PX
+  const barTop = flipped ? BAR_INSIDE_PX : -BAR_LIFT_PX
+  const besideTop = seat === null && card !== null && beside !== null ? Math.max(scroll.box(beside, card).y, barTop + size.height + BAR_STEP_PX) : null
   const placedFloating = (): ReactNode => {
+    if (besideTop !== null) return null
     if (floating === null || seat === null) return floating
     if (barAt === null || composerAt === null) return null
     return (
@@ -197,7 +207,19 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   )
   if (seat !== null && seat.strip !== null && instead !== null && instead.bar === "instead") return createPortal(instead.drawn, seat.strip)
   if (instead === null && (commenting || (!commentable && erasing === null && words === null))) return null
-  if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
+  if (seat === null)
+    return (
+      <>
+        <div data-bar-inside={flipped ? "" : undefined} className="absolute right-2 z-[2]" style={{ top: barTop }}>
+          {drawn}
+        </div>
+        {besideTop === null ? null : (
+          <div data-composer-at="" className="absolute right-2 z-[2] w-80 max-w-[calc(100%-16px)]" style={{ top: besideTop }}>
+            {floating}
+          </div>
+        )}
+      </>
+    )
   if (barAt === null || seat.layer === null) return null
   return createPortal(
     <>
@@ -210,9 +232,9 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   )
 }
 
-const commentWordsOf = (name: string, inner: string | null, chosen: On | null): string => {
-  if (inner !== null) return `Comment on the block you selected in ${name}`
-  return chosen !== null && chosen.kind === "element" ? `Comment on the words "${spotWords(chosen.quote)}" in ${name}` : `Comment on ${name}`
+const commentWordsOf = (shape: CardShape, inner: string | null, chosen: On | null): string => {
+  if (inner !== null) return `Comment on the block you selected in ${shape.name}`
+  return chosen === null ? `Comment on ${shape.name}` : `Comment on ${commentWhere({ ...shape.about, on: chosen }, shape.name)}`
 }
 
 function Selectable({ shape }: { readonly shape: CardShape }) {
@@ -278,10 +300,11 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     if (mine || selectedWords) return
     selecting(event.currentTarget)
   }
+  const pressedTo = (event: MouseEvent<HTMLElement>): On => (event.target instanceof Node ? onAt(event.currentTarget, event.target, "", CARD) : WHOLE)
   const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
     if (!commentable || landsInside(event.target) || pressedOn(event.target, event.currentTarget)) return
     if (!mine) select({ card: key, inner: null })
-    startComment("press", null, pressedOnElement(event.currentTarget, event.target))
+    startComment("press", null, pressedTo(event))
   }
   const turnedOn = useRef(commenting)
   useEffect(() => {
@@ -295,7 +318,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     event.preventDefault()
     event.stopPropagation()
     if (!mine) select({ card: key, inner: null })
-    startComment("press", null, pressedOnElement(event.currentTarget, event.target))
+    startComment("press", null, pressedTo(event))
   }
   const linked = (event: MouseEvent<HTMLElement>): void => {
     if (mine || !(event.target instanceof Element) || event.target.closest("a[href]") === null) return
@@ -345,7 +368,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} commentWords={commentWordsOf(shape.name, inner, chosen)} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
+        {mine ? <Bar shape={shape} commentWords={commentWordsOf(shape, inner, chosen)} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )

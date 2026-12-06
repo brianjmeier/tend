@@ -45,6 +45,7 @@ const drawnAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.
 const threadAt = (id: string, x: number, y: number, at: string): Thread => ({
   id: ThreadId.spelled(id),
   tendy: REED,
+  from: { kind: "person" },
   about: { kind: "page", page: PREVIEW, on: { kind: "spot", x, y, words: "", heading: "" } },
   body: `words of ${id}`,
   at,
@@ -929,7 +930,7 @@ test("a press on a page's words names those words and the heading above them, re
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
   expect([pressed.at, readsOf(draft), shown.sent()]).toEqual([
     { x: 150, y: 450 },
-    'On Invoice preview, on the words "Credits -12.25" under "Invoice 1042, as it will print": Per account, not per seat.',
+    'On the words “Credits -12.25” under “Invoice 1042, as it will print” in Invoice preview: Per account, not per seat.',
     [{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "Credits -12.25", heading: "Invoice 1042, as it will print" } }, body: "Per account, not per seat." }] }, key: "id-2" }],
   ])
 })
@@ -958,7 +959,7 @@ test("the comment opened by a press on a page's words heads itself with what the
   shown.scroll.pointedAt = () => null
   commentOn(shown)
   pressAt(shown, 300, 90)
-  expect([worded, boxOf(shown)!.querySelector("[data-composer-head]")?.textContent]).toEqual(['1On Invoice preview, on the words "Credits -12.25" under "Invoice 1042, as it will print"', "1On Invoice preview"])
+  expect([worded, boxOf(shown)!.querySelector("[data-composer-head]")?.textContent]).toEqual(['1On the words “Credits -12.25” under “Invoice 1042, as it will print” in Invoice preview', "1On Invoice preview"])
 })
 
 test("a comment closed by Esc keeps its words as a draft and closes to its pin, as the old app did: nothing of it stays open over the page", async () => {

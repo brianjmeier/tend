@@ -1,15 +1,14 @@
 import { spotWords } from "../../../../packages/protocol/src/index"
 import type { Box, Scroll, Spot } from "../transcript/scroll"
+import { BLOCKS, textsIn } from "./element"
 
 export type Worded = { readonly words: string; readonly heading: string }
 
 export const NO_WORDS: Worded = { words: "", heading: "" }
 
-const BLOCK = "p, li, tr, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pre, figcaption, caption, summary, label, button"
+const BLOCK = `${BLOCKS}, summary, label, button`
 
 const HEADING = "h1, h2, h3, h4, h5, h6"
-
-export const textsIn = (node: Node): readonly string[] => (node.nodeType === node.TEXT_NODE ? [node.nodeValue ?? ""] : [...node.childNodes].flatMap(textsIn))
 
 const textOf = (element: Element): string => spotWords(textsIn(element).join(" "))
 

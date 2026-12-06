@@ -16,6 +16,7 @@ const HANDOFF = PageId.spelled("handoff")
 const threadOn = (id: string, quote: string, body: string, replies: Thread["replies"], resolved: Thread["resolved"]): Thread => ({
   id: ThreadId.spelled(id),
   tendy: WILLOW,
+  from: { kind: "person" },
   about: { kind: "page", page: HANDOFF, on: { kind: "element", selector: "p:nth-of-type(1)", quote } },
   body,
   at: "2026-11-11T11:20:00.000Z",

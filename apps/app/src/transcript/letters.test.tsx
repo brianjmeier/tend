@@ -157,7 +157,7 @@ describe("a letter about comments", () => {
     cleanup()
     const plain = held(<Entry above={null} n={0} row={comments([bare])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     fireEvent.click(plain.getByRole("button", { name: /1 comment on/ }))
-    expect([named, plain.container.querySelector("[data-comment-place]")?.textContent]).toEqual(['The words "Endpoint name" under "Limits"', "A spot on the page"])
+    expect([named, plain.container.querySelector("[data-comment-place]")?.textContent]).toEqual(["The words “Endpoint name” under “Limits”", "A spot on the page"])
   })
 
   test("a place on a page drawn beside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {

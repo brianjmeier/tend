@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
-import { onWords, sameCard, WHOLE, type CardAbout, type CommentAbout, type On, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { commentWhere, sameCard, WHOLE, type CardAbout, type CommentAbout, type On, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import { useOffered } from "../kit/offered"
 import type { CardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
@@ -9,14 +9,14 @@ import type { Draft } from "./book"
 import { useCommenting } from "./context"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
-import { elementAt } from "./element"
+import { placeIn, WORDS_CHANGED, type Where } from "./element"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
 const CARD_SPOT = "card"
 
-const headingOf = (name: string, on: On): string => (on.kind === "element" ? `On ${name}, on ${onWords(on)}` : `On ${name}`)
+const spotOf = (where: Where): string => (where.kind === "element" ? where.selector : CARD_SPOT)
 
-const spotOf = (card: HTMLElement | null, on: On): string => (on.kind === "element" && card !== null && elementAt(card, on) !== null ? on.selector : CARD_SPOT)
+const changedOf = (where: Where): string | null => (where.kind === "whole" && where.changed ? WORDS_CHANGED : null)
 
 export function CardComments({ tendy, of, name, writing, card, cardElement, onClose }: { readonly tendy: TendyId; readonly of: CardAbout; readonly name: string; readonly writing: On | null; readonly card: CardSeat; readonly cardElement: () => HTMLElement | null; readonly onClose: () => void }) {
   const { drafting, threads } = useCommenting()
@@ -29,6 +29,8 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
   const holder = useRef<HTMLDivElement>(null)
   const on = editing?.about.on ?? writing ?? WHOLE
   const about: CommentAbout = { ...of, on }
+  const whereOf = (one: On): Where => placeIn(cardElement(), one)
+  const beside = whereOf(on)
   const composing = comments && about.kind !== "page" && (writing !== null || editing !== null)
   const unsentKey = JSON.stringify([tendy, about])
   const close = (): void => {
@@ -39,7 +41,7 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
   composer.current = composing ? (
     <Composer
       key={editing?.id ?? unsentKey}
-      heading={headingOf(name, on)}
+      heading={`On ${commentWhere(about, name)}`}
       spot={unsentKey}
       editing={editing}
       unsent={{ key: unsentKey, tendy, about, number: null }}
@@ -59,38 +61,41 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
     if (!card.selected && leftOpen.current) drafting.keepAsDraft(leftKey.current)
   }, [card.selected])
   const standIn = card.standIn
+  const washed = composing && beside.kind === "element" ? beside.element : null
   useEffect(() => {
     if (!composing) return
     standIn({
       drawn: composer.current,
       bar: "with",
+      beside: washed instanceof HTMLElement ? washed : null,
       close: () => {
         if (editing === null) drafting.keepAsDraft(unsentKey)
         close()
       },
     })
     return () => standIn(null)
-  }, [composing, editing, standIn, unsentKey])
+  }, [composing, editing, standIn, unsentKey, washed])
+  useLayoutEffect(() => {
+    if (washed === null) return
+    washed.setAttribute("data-comment-wash", "")
+    return () => washed.removeAttribute("data-comment-wash")
+  }, [washed])
   const onCard = comments && about.kind !== "page"
   const mine = onCard ? threads.filter((thread) => thread.tendy === tendy && sameCard(thread.about, of)) : []
   const drafts = onCard ? drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameCard(draft.about, of)) : []
   const open = mine.filter((thread) => thread.resolved === null)
-  const spots = [...new Set([...open.map((thread) => spotOf(cardElement(), thread.about.on)), ...drafts.map((draft) => spotOf(cardElement(), draft.about.on))])]
+  const placed = [...open.map((thread) => thread.about.on), ...drafts.map((draft) => draft.about.on)].map(whereOf)
+  const spots = [...new Set(placed.map(spotOf))]
   useLayoutEffect(() => {
     const at = cardElement()
-    const next = new Map(
-      spots.flatMap((spot) => {
-        const element = spot === CARD_SPOT || at === null ? null : at.querySelector<HTMLElement>(spot)
-        return element === null || at === null ? [] : [[spot, scroll.box(element, at).y] as const]
-      }),
-    )
+    const next = new Map(placed.flatMap((where) => (where.kind === "element" && where.element instanceof HTMLElement && at !== null ? [[where.selector, scroll.box(where.element, at).y] as const] : [])))
     if (JSON.stringify([...next]) !== JSON.stringify([...tops])) setTops(next)
   })
   useEffect(() => {
     if (boxed !== null && !spots.includes(boxed)) setBoxed(null)
   }, [boxed, spots.join("\n")])
   useCommented(JSON.stringify([tendy, of]), name, mine, (thread) => {
-    const spot = spotOf(cardElement(), mine.find((one) => one.id === thread)?.about.on ?? WHOLE)
+    const spot = spotOf(whereOf(mine.find((one) => one.id === thread)?.about.on ?? WHOLE))
     const dot = holder.current?.querySelector<HTMLElement>(`[data-comment-dot="${CSS.escape(spot)}"]`)
     if (dot !== null && dot !== undefined) seat?.bringBeside(dot, THREAD_ROOM_PX)
     setBoxed(spot)
@@ -104,7 +109,7 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
   const shownOf = (threadsHere: readonly Thread[], draftsHere: readonly Draft[]) => (
     <>
       {threadsHere.map((thread) => (
-        <ThreadShown key={thread.id} thread={thread} named={null} headed={true} changed={null} />
+        <ThreadShown key={thread.id} thread={thread} named={null} headed={true} changed={changedOf(whereOf(thread.about.on))} />
       ))}
       {draftsHere.map((draft) => (
         <DraftShown key={draft.id} draft={draft} onEdit={() => edit(draft)} />
@@ -115,12 +120,13 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
     return (
       <div ref={holder} data-card-comments="">
         {spots.map((spot) => {
-          const threadsHere = open.filter((thread) => spotOf(cardElement(), thread.about.on) === spot)
-          const draftsHere = drafts.filter((draft) => spotOf(cardElement(), draft.about.on) === spot)
+          const threadsHere = open.filter((thread) => spotOf(whereOf(thread.about.on)) === spot)
+          const draftsHere = drafts.filter((draft) => spotOf(whereOf(draft.about.on)) === spot)
           const top = tops.get(spot)
+          const first = [...threadsHere.map((one) => one.about), ...draftsHere.map((one) => one.about)][0] ?? about
           return (
             <div key={spot} data-comment-on={spot} className="absolute right-1.5 top-1.5 z-[1]" style={top === undefined ? undefined : { top }}>
-              <Dotted spot={spot} place="relative" bar={card.bar} on={`on ${name}`} marks={marksOf(threadsHere, draftsHere)} threads={threadsHere} open={boxed === spot} onToggle={() => setBoxed(boxed === spot ? null : spot)} onClose={() => setBoxed(null)}>
+              <Dotted spot={spot} place="relative" bar={card.bar} on={`on ${commentWhere(spot === CARD_SPOT ? { ...of, on: WHOLE } : first, name)}`} marks={marksOf(threadsHere, draftsHere)} threads={threadsHere} open={boxed === spot} onToggle={() => setBoxed(boxed === spot ? null : spot)} onClose={() => setBoxed(null)}>
                 {shownOf(threadsHere, draftsHere)}
               </Dotted>
             </div>

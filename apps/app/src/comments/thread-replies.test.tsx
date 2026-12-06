@@ -36,6 +36,7 @@ const SCRIPT: Script = {
 const kept = (resolved: Thread["resolved"]): Thread => ({
   id: ThreadId.spelled("th-kept"),
   tendy: OTTER,
+  from: { kind: "person" },
   about: { kind: "page", page: PageId.spelled("handoff"), on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." } },
   body: "Who asked?",
   at: "2026-11-11T11:28:00.000Z",

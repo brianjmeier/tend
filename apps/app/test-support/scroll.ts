@@ -22,6 +22,7 @@ export type FakeScroll = Scroll & {
   placeOf: (element: HTMLElement) => Size | null
   extent: Size
   boxOf: (element: HTMLElement) => Box
+  aboveOf: (element: HTMLElement) => number | null
   pointedAt: (document: Document, at: Spot) => Element | null
 }
 
@@ -46,6 +47,8 @@ export const fakeScroll = (): FakeScroll => {
     size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: fake.tall },
     place: (element) => fake.placeOf(element) ?? fake.extent,
     boxOf: () => ({ x: 0, y: 0, width: 0, height: 0 }),
+    aboveOf: () => null,
+    roomAbove: (element) => fake.aboveOf(element),
     pointedAt: () => null,
     pointed: (document, at) => fake.pointedAt(document, at),
     box: (element) => fake.boxOf(element),

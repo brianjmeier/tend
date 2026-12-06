@@ -390,3 +390,11 @@ const wordsSealed = async () => {
   frameWindow.webkit?.messageHandlers?.ipc?.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.words-bridge", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: KEY }))
   return rows
 }
+
+const wordsDragged = async () => {
+  const drag = await tendFraming.measureWordsDrag().catch((error) => ({ failed: String(error) }))
+  const quoted = drag.failed === undefined ? `“${drag.words}”` : ""
+  const held = drag.failed === undefined && drag.selected === drag.words && drag.offered.startsWith(`Comment on the words ${quoted} in `) && drag.copied === drag.words && drag.before === drag.after
+  const detail = drag.failed ?? `the drag chose ${quoted}; the selection reads "${drag.selected}"; the bar's first press is "${drag.offered}"; Copy took ${drag.copied === drag.words ? quoted : drag.copied}; the camera was ${drag.before} and is ${drag.after}`
+  return { line: 0, attack: "a drag with real pointer events across a region card's words keeps the words selected, its bar offers Comment on the words, Copy takes the words, and the camera does not move", outcome: held ? "tried" : "reached", detail: detail.slice(0, 600) }
+}

@@ -1,11 +1,7 @@
-import { QUOTE_CHARS, type On } from "../../../../packages/protocol/src/index"
 import { parseMarkdownBlocks, type MarkdownBlock } from "../../../../packages/view/src/markdown-blocks"
+import { single } from "./element"
 
 export type PageBlock = { readonly block: MarkdownBlock; readonly selector: string; readonly words: string }
-
-export type Spot = { readonly kind: "block"; readonly index: number } | { readonly kind: "page"; readonly changed: boolean }
-
-const single = (words: string): string => words.replace(/\s+/g, " ").trim()
 
 const unmarked = (text: string): string =>
   text
@@ -62,17 +58,3 @@ export const blocksOf = (markdown: string): readonly PageBlock[] => {
 }
 
 export const headOf = (blocks: readonly PageBlock[]): PageBlock | null => blocks.find((one) => one.block.kind === "heading") ?? null
-
-export const quoteOf = (blockWords: string, selected: string): string => {
-  const chosen = single(selected)
-  return (chosen === "" ? single(blockWords) : chosen).slice(0, QUOTE_CHARS)
-}
-
-const holds = (block: PageBlock, quote: string): boolean => single(block.words).includes(single(quote))
-
-export const placeOn = (on: On, blocks: readonly PageBlock[]): Spot => {
-  if (on.kind !== "element") return { kind: "page", changed: false }
-  const named = blocks.findIndex((block) => block.selector === on.selector && holds(block, on.quote))
-  const index = named === -1 ? blocks.findIndex((block) => holds(block, on.quote)) : named
-  return index === -1 ? { kind: "page", changed: true } : { kind: "block", index }
-}

@@ -163,7 +163,7 @@ describe("delivering the person's comments", () => {
       [
         'The person left 2 comments: 1 on your page "notes" and 1 on your page "plan".',
         `Thread ${door!.id}, on your page "notes":\nOn Sketch: Make the door blue.`,
-        `Thread ${friday!.id}, on your page "plan":\nOn plan, on the words "Friday": Which Friday?`,
+        `Thread ${friday!.id}, on your page "plan":\nOn the words “Friday” in plan: Which Friday?`,
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n\n"),
     ])
@@ -205,12 +205,6 @@ describe("delivering the person's comments", () => {
       expect([b.comments.threads(letter.to), b.mailed, b.touches()]).toEqual([[], [], 0])
       return whyOf(answer)
     }
-
-    test("when anyone but the person sends it", async () => {
-      const b = await bench()
-      expect(await refusedWith(b, asFinch, letterTo(WREN, [onPage(PLAN, "x")]))).toBe("denied: a comment is the person's: a Tendy answers one with board.reply")
-      expect(await refusedWith(b, TEND, letterTo(WREN, [onPage(PLAN, "x")]))).toBe("denied: a comment is the person's: a Tendy answers one with board.reply")
-    })
 
     test("when the letter holds no comment", async () => {
       expect(await refusedWith(await bench(), PERSON, letterTo(WREN, []))).toBe("invalid: a letter of comments holds at least one comment")
@@ -337,7 +331,7 @@ describe("a comment on one ask", () => {
     b.asks.set(GO_ON, asked(WREN, true))
     expect(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(GO_ON, "Not before the tests pass.")]), "draft-1")).toEqual(done("sent", 1))
     const [thread] = b.comments.threads(WREN)
-    expect([thread!.about, b.mailed[0]!.body.split("\n\n").slice(0, 2)]).toEqual([{ kind: "ask", ask: GO_ON, on: { kind: "page" } }, ["The person left a comment on your ask ask-7.", `Thread ${thread!.id}, on your ask ask-7:\nOn the ask "Go on?": Not before the tests pass.`]])
+    expect([thread!.about, b.mailed[0]!.body.split("\n\n").slice(0, 2)]).toEqual([{ kind: "ask", ask: GO_ON, on: { kind: "page" } }, ["The person left a comment on your ask ask-7.", `Thread ${thread!.id}, on your ask ask-7:\nOn the ask “Go on?”: Not before the tests pass.`]])
   })
 
   test("an ask another Tendy asked, or one not kept, is refused in words, and nothing is kept or mailed", async () => {
@@ -380,6 +374,26 @@ describe("a letter carries what it is about to its row", () => {
     const id = await sentOne(b, "Which Friday?")
     await b.comments.reply(PERSON, id, "The 20th.")
     expect(b.mailed[1]!.about).toEqual({ kind: "reply", thread: { id, about: onWords(PLAN, "Friday", "").about, body: "Which Friday?" }, reply: "The 20th." })
+  })
+})
+
+describe("a comment a Tendy leaves", () => {
+  test("is kept with the Tendy as its author and mailed to the card's Tendy naming who left it, the same as the person's", async () => {
+    const b = await bench()
+    expect(await b.comments.deliver(asFinch, letterTo(WREN, [onPage(PLAN, "Which Friday?")]), "tool-1")).toEqual(done("sent", 1))
+    const [thread] = b.comments.threads(WREN)
+    expect([thread!.from, b.mailed.map((one) => [one.from, one.to, one.body.split("\n")[0]])]).toEqual([asFinch, [[TEND, WREN, 'Finch left a comment on your page "plan".']]])
+  })
+
+  test("a reply by the card's Tendy reaches the Tendy that left it, and the author's reply reaches the card's Tendy", async () => {
+    const b = await bench()
+    await b.comments.deliver(asFinch, letterTo(WREN, [onPage(PLAN, "Which Friday?")]), "tool-1")
+    const id = b.comments.threads(WREN)[0]!.id
+    expect([await b.comments.reply(asWren, id, "The 20th."), await b.comments.reply(asFinch, id, "Thanks.")]).toEqual([done("replied", id), done("replied", id)])
+    expect(b.mailed.slice(1).map((one) => [one.to, one.body.split("\n")[0]])).toEqual([
+      [FINCH, `Wren replied on thread ${id} of Wren's page "plan", which began: "Which Friday?"`],
+      [WREN, `Finch replied on thread ${id} of your page "plan", which began: "Which Friday?"`],
+    ])
   })
 })
 
@@ -568,7 +582,7 @@ describe("the threads the data shows", () => {
     const kept = (id: string, mark: Json): Json => ({ id, tendy: WREN, page: PLAN, on: { kind: "page" }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null, mark })
     await b.writer.commit(() => new Map<PartKey, Json>([[commentsKey(WREN), { threads: [kept("th-1", null), kept("th-2", { kind: "ring", rect: { x: 120, y: 40, w: 300, h: 90 } })], sends: [] }]]))
     const again = await b.reopen()
-    const now = (id: string) => ({ id, tendy: WREN, about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null })
+    const now = (id: string) => ({ id, tendy: WREN, from: PERSON, about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null })
     const answered = await again.comments.reply(asWren, ThreadId.spelled("th-2"), "The 20th.")
     expect<unknown>([again.comments.threads(WREN)[0], answered.kind, again.reports]).toEqual([now("th-1"), "done", []])
     expect(again.writer.doc().part(commentsKey(WREN))).toEqual({ threads: [now("th-1"), { ...now("th-2"), replies: [{ from: asWren, body: "The 20th.", at: new Date(FAKE_START).toISOString() }] }], sends: [] })

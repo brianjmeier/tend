@@ -111,7 +111,7 @@ const RULES = {
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
   clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
   selectedRing: "a selected card's ring sits on the card it draws, and its bar stands clear of the ring",
-  wordsSelect: "in a window a mouse drag that starts on a card's words leaves the canvas where it was, the words can be selected, a press on them with words selected keeps the selection and leaves the card unselected, and the words of a press in a card cannot be selected",
+  wordsSelect: "in a window a mouse drag that starts on a card's words leaves the canvas where it was, the words can be selected, a press on them with words selected keeps the selection and selects the card, and the words of a press in a card cannot be selected",
   groundPans: "in a window a mouse drag that starts on the canvas's ground moves the canvas by the drag",
 } as const
 
@@ -180,7 +180,7 @@ const SHOWING: Scene = {
 
 const POND_MAP = `<h1>Pond map</h1><p>${Array.from({ length: 12 }, (_, n) => `Stone ${n} sits by the reeds on the east bank.`).join(" ")}</p>`
 
-const spotThread = (id: string, page: Thread["about"]): Thread => ({ id: ThreadId.spelled(id), tendy: MOSS, about: page, body: `Is stone ${id} the one to move?`, at: "2026-11-11T11:20:00.000Z", replies: [], resolved: null })
+const spotThread = (id: string, page: Thread["about"]): Thread => ({ id: ThreadId.spelled(id), tendy: MOSS, from: { kind: "person" }, about: page, body: `Is stone ${id} the one to move?`, at: "2026-11-11T11:20:00.000Z", replies: [], resolved: null })
 
 const mossWithAWordsPage = (): Data => {
   const given = mossWithCards()
@@ -1221,7 +1221,7 @@ const wordsFound = async (holder: HTMLElement, where: string): Promise<readonly 
     ...(before === after ? [] : [{ rule: "wordsSelect" as const, said: `${where}: a drag on the words of ${card.dataset.card} moved the canvas from ${before} to ${after}` }]),
     ...(selects === "none" ? [{ rule: "wordsSelect" as const, said: `${where}: the words of ${card.dataset.card} take user-select ${selects}` }] : []),
     ...(chosen === "" || kept !== chosen ? [{ rule: "wordsSelect" as const, said: `${where}: the words selected in ${card.dataset.card} read ${JSON.stringify(chosen.slice(0, 40))}, and after a press on them ${JSON.stringify(kept.slice(0, 40))}` }] : []),
-    ...(card.hasAttribute("data-selected") ? [{ rule: "wordsSelect" as const, said: `${where}: a press on words selected in ${card.dataset.card} selected the card` }] : []),
+    ...(card.hasAttribute("data-selected") ? [] : [{ rule: "wordsSelect" as const, said: `${where}: a press on words selected in ${card.dataset.card} left the card unselected` }]),
     ...(labelSelects === "text" ? [{ rule: "wordsSelect" as const, said: `${where}: the label "${(label?.textContent ?? "").trim().slice(0, 30)}" of a press in a card takes user-select text` }] : []),
   ]
 }
@@ -1350,7 +1350,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
     clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow, the arrows on the line of the head's name and as far left as where they lead a strip`,
     selectedRing: `${bars} times a selected card was measured with the card it draws inside its ring and its bar clear of the ring`,
-    wordsSelect: `${drags} mouse drags on a card's words left the canvas where it was, and the words selected there stayed selected through a press, the card unselected`,
+    wordsSelect: `${drags} mouse drags on a card's words left the canvas where it was, and the words selected there stayed selected through a press that selected the card`,
     groundPans: `${drags} mouse drags on the canvas's ground moved it by the drag`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))

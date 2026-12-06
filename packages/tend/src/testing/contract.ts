@@ -1989,7 +1989,7 @@ export const comments = (make: MakeCommentingBench): void => {
       const raised = await planner.ask(raising)
       const ask = raised.kind === "queued" && raised.condition.on.kind === "asks" ? raised.condition.on.asks[0]! : ("ask-none" as AskId)
       expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask, on: { kind: "page" } }, body: "Next week." }] }, "send-1")).toEqual(done("sent", 1))
-      expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads()[0]!.id}, on your ask ${ask}:\nOn the ask "This week?": Next week.`)
+      expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads()[0]!.id}, on your ask ${ask}:\nOn the ask “This week?”: Next week.`)
       const refused = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask: "ask-none" as AskId, on: { kind: "page" } }, body: "Old?" }] }, "send-2")
       expect(refused.kind === "refused" ? refused.refusal.why : refused.kind).toMatch(/^no ask ask-none of .+'s is kept here: a comment on an ask goes to the Tendy that asked it$/)
     })

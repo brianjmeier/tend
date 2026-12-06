@@ -578,12 +578,13 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       const placed = placeBeside({ left: anchor.left, top: anchor.top - band.top }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, { width: open.width, height: Math.max(0, band.height) }, [], null)
       return { left: open.x + placed.left, top: open.y + band.top + placed.top, maxWidth, maxHeight: lower }
     },
-    composerOf: (card, bar, composer) => {
+    composerOf: (card, bar, composer, beside) => {
       const barred = barAt(card, bar)
       if (barred === null || world.current === null) return null
       const shown = onScreen(scroll.box(card, world.current), camera)
+      const from = beside === null ? shown.y : onScreen(scroll.box(beside, world.current), camera).y
       const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
-      const placed = placeClear({ ...shown, x: shown.x - open.x, y: shown.y - open.y }, { ...barred, x: barred.x - open.x, y: barred.y - open.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, open)
+      const placed = placeClear({ ...shown, x: shown.x - open.x, y: shown.y - open.y }, { ...barred, x: barred.x - open.x, y: barred.y - open.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, open, from - open.y)
       return { left: open.x + placed.left, top: open.y + placed.top, maxWidth }
     },
     bring: (card) => {

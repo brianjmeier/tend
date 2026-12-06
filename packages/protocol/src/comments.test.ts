@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
+import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, markSelector, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
 import { decodeWith } from "./decode"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { PROCEDURES } from "./procedures"
@@ -63,7 +63,7 @@ describe("what a letter of comments may hold", () => {
   })
 
   test("an element is named by a selector of at most 1,024 characters, with a quote of at most 300", () => {
-    expect(refusalOf([commentOf({ kind: "page", page: PLAN, on: { kind: "element", selector: " ", quote: "x" } }, "y")], 0)).toBe("a comment on an element names it: its selector is blank")
+    expect(refusalOf([commentOf({ kind: "page", page: PLAN, on: { kind: "element", selector: " ", quote: " " } }, "y")], 0)).toBe("a comment on an element names it or quotes its words: its selector and its quote are blank")
     expect(refusalOf([commentOf({ kind: "page", page: PLAN, on: { kind: "element", selector: "p".repeat(1025), quote: "x" } }, "y")], 0)).toBe("an element's selector holds at most 1024 characters, and this one holds 1025")
     expect(refusalOf([onWords(PLAN, "q".repeat(301), "y")], 0)).toBe("a comment quotes at most 300 characters, and this one quotes 301")
   })
@@ -118,10 +118,10 @@ describe("a spot carries the words under it and the heading they stand under", (
   })
 
   test("the Tendy reads the words and their heading, never a percent; with no words it reads the card's name", () => {
-    expect(commentSentence(commentOf(spot(spotWords(RATE), "Limits"), "x").about, sketch, "Per account, not per key.")).toBe('On Rate limiter, on the words "Count requests per key and reset the window every minute so a…" under "Limits": Per account, not per key.')
-    expect(commentSentence(commentOf(spot("Endpoint name", ""), "x").about, sketch, "Rename it.")).toBe('On Rate limiter, on the words "Endpoint name": Rename it.')
+    expect(commentSentence(commentOf(spot(spotWords(RATE), "Limits"), "x").about, sketch, "Per account, not per key.")).toBe('On the words “Count requests per key and reset the window every minute so a…” under “Limits” in Rate limiter: Per account, not per key.')
+    expect(commentSentence(commentOf(spot("Endpoint name", ""), "x").about, sketch, "Rename it.")).toBe('On the words “Endpoint name” in Rate limiter: Rename it.')
     expect(commentSentence(commentOf(spot("", ""), "x").about, sketch, "Make the door blue.")).toBe("On Rate limiter: Make the door blue.")
-    expect(placeWords({ kind: "spot", x: 62, y: 58, words: "Endpoint name", heading: "Limits" })).toBe('the words "Endpoint name" under "Limits"')
+    expect(placeWords({ kind: "spot", x: 62, y: 58, words: "Endpoint name", heading: "Limits" })).toBe("the words “Endpoint name” under “Limits”")
   })
 
   test("words or a heading past 300 characters are refused in words", () => {
@@ -138,7 +138,7 @@ describe("a thread kept and a comment sent before a comment stopped carrying a m
   const sentLetter = (mark: unknown) => ({ kind: "comments", to: WREN, comments: [{ page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark }] })
 
   test("a thread kept with a mark, or with none, reads as the same thread without it", () => {
-    const now = { id: "th-1", tendy: WREN, about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null }
+    const now = { id: "th-1", tendy: WREN, from: { kind: "person" }, about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null }
     expect<unknown>([decodeWith(threadCodec, keptThread(null)), decodeWith(threadCodec, keptThread(ARROW))]).toEqual([
       { kind: "decoded", value: now },
       { kind: "decoded", value: now },
@@ -159,15 +159,15 @@ describe("the sentence for one comment", () => {
     const sketch = namedBy(() => "Sketch")
     expect(commentSentence(commentOf({ kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6, words: "", heading: "" } }, "x").about, sketch, "Make the door blue.")).toBe("On Sketch: Make the door blue.")
     expect(commentSentence(onPage(NOTES, "x").about, sketch, "Shorter, please.")).toBe("On Sketch, on the page as a whole: Shorter, please.")
-    expect(commentSentence(onWords(PLAN, "41 refunds", "x").about, namedBy((page) => page), "Is this today's?")).toBe('On plan, on the words "41 refunds": Is this today\'s?')
-    expect(commentSentence(onWords(PLAN, "", "x").about, namedBy((page) => page), "This chart")).toBe("On plan, on the element p:nth-of-type(2): This chart")
+    expect(commentSentence(onWords(PLAN, "41 refunds", "x").about, namedBy((page) => page), "Is this today's?")).toBe('On the words “41 refunds” in plan: Is this today\'s?')
+    expect(commentSentence(onWords(PLAN, "", "x").about, namedBy((page) => page), "This chart")).toBe("On the element p:nth-of-type(2) in plan: This chart")
   })
 })
 
 describe("the words a long quote is read by", () => {
   test("a quote longer than a spot's words is read cut on a word, the cut shown, never in the middle of one", () => {
     const long = "Endpoint name as the router spells it Requests allowed in each sliding window of one minute What a refused caller is told"
-    expect(commentSentence(onWords(PLAN, long, "x").about, namedBy((page) => page), "Credits too.")).toBe('On plan, on the words "Endpoint name as the router spells it Requests allowed in each sliding…": Credits too.')
+    expect(commentSentence(onWords(PLAN, long, "x").about, namedBy((page) => page), "Credits too.")).toBe('On the words “Endpoint name as the router spells it Requests allowed in each sliding…” in plan: Credits too.')
   })
 })
 
@@ -180,12 +180,12 @@ describe("the letter a Tendy is mailed", () => {
   const onSpot = (page: PageId, body: string): NewComment => commentOf({ kind: "page", page, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body)
 
   test("one comment: the page by its name, the thread id, the sentence the person read, and how to answer and close it", () => {
-    expect(letterWords([threadOf("th-1", onWords(PLAN, "41 refunds", "Is this today's number?"))], named)).toBe(
+    expect(letterWords([threadOf("th-1", onWords(PLAN, "41 refunds", "Is this today's number?"))], named, "The person")).toBe(
       [
         'The person left a comment on your page "plan".',
         "",
         'Thread th-1, on your page "plan":',
-        'On Sketch, on the words "41 refunds": Is this today\'s number?',
+        'On the words “41 refunds” in Sketch: Is this today\'s number?',
         "",
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n"),
@@ -193,12 +193,12 @@ describe("the letter a Tendy is mailed", () => {
   })
 
   test("several comments on one page are counted, a comment on the page as a whole says so, and one on a spot names it", () => {
-    expect(letterWords([threadOf("th-1", onWords(PLAN, "41 refunds", "Split by day.")), threadOf("th-2", onPage(PLAN, "Shorter, please."))], named)).toBe(
+    expect(letterWords([threadOf("th-1", onWords(PLAN, "41 refunds", "Split by day.")), threadOf("th-2", onPage(PLAN, "Shorter, please."))], named, "The person")).toBe(
       [
         'The person left 2 comments on your page "plan".',
         "",
         'Thread th-1, on your page "plan":',
-        'On Sketch, on the words "41 refunds": Split by day.',
+        'On the words “41 refunds” in Sketch: Split by day.',
         "",
         'Thread th-2, on your page "plan":',
         "On Sketch, on the page as a whole: Shorter, please.",
@@ -206,16 +206,16 @@ describe("the letter a Tendy is mailed", () => {
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n"),
     )
-    expect(letterWords([threadOf("th-3", onSpot(NOTES, "Make the door blue."))], named).split("\n\n")[1]).toBe('Thread th-3, on your page "notes":\nOn notes: Make the door blue.')
+    expect(letterWords([threadOf("th-3", onSpot(NOTES, "Make the door blue."))], named, "The person").split("\n\n")[1]).toBe('Thread th-3, on your page "notes":\nOn notes: Make the door blue.')
   })
 
   test("comments on two pages name each page, and each sentence names its region", () => {
-    expect(letterWords([threadOf("th-1", onWords(PLAN, "", "This chart")), threadOf("th-2", onPage(NOTES, "Old")), threadOf("th-3", onPage(PLAN, "Fine"))], named)).toBe(
+    expect(letterWords([threadOf("th-1", onWords(PLAN, "", "This chart")), threadOf("th-2", onPage(NOTES, "Old")), threadOf("th-3", onPage(PLAN, "Fine"))], named, "The person")).toBe(
       [
         'The person left 3 comments: 2 on your page "plan" and 1 on your page "notes".',
         "",
         'Thread th-1, on your page "plan":',
-        "On Sketch, on the element p:nth-of-type(2): This chart",
+        "On the element p:nth-of-type(2) in Sketch: This chart",
         "",
         'Thread th-2, on your page "notes":',
         "On notes, on the page as a whole: Old",
@@ -230,15 +230,15 @@ describe("the letter a Tendy is mailed", () => {
 
   test("a page shown in a region with no title is named to its Tendy by the page's own id, the handle it drew it by", () => {
     const untitled = namedBy((page) => regionNameOf([{ id: "canvas", title: null }], ["canvas"], page))
-    expect(letterWords([threadOf("th-4", onPage(PageId.spelled("invoice-preview"), "Shorter, please."))], untitled).split("\n\n")[1]).toBe('Thread th-4, on your page "invoice-preview":\nOn invoice-preview, on the page as a whole: Shorter, please.')
+    expect(letterWords([threadOf("th-4", onPage(PageId.spelled("invoice-preview"), "Shorter, please."))], untitled, "The person").split("\n\n")[1]).toBe('Thread th-4, on your page "invoice-preview":\nOn invoice-preview, on the page as a whole: Shorter, please.')
   })
 
   test("the person's reply recalls the thread's first 160 characters", () => {
     const long = threadOf("th-1", onPage(PLAN, `${"a".repeat(170)}`))
-    expect(replyWords(threadOf("th-1", onPage(PLAN, "Is this today's number?")), "Yes, split it by day.", NAMED)).toBe(
+    expect(replyWords(threadOf("th-1", onPage(PLAN, "Is this today's number?")), "Yes, split it by day.", NAMED, "The person", "your")).toBe(
       ['The person replied on thread th-1 of your page "plan", which began: "Is this today\'s number?"', "", "Yes, split it by day.", "", "Answer with board.reply, or close it with board.resolve, by its thread id."].join("\n"),
     )
-    expect(replyWords(long, "x", NAMED).split("\n")[0]).toBe(`The person replied on thread th-1 of your page "plan", which began: "${"a".repeat(160)}…"`)
+    expect(replyWords(long, "x", NAMED, "The person", "your").split("\n")[0]).toBe(`The person replied on thread th-1 of your page "plan", which began: "${"a".repeat(160)}…"`)
   })
 })
 
@@ -256,7 +256,7 @@ describe("a comment on any card", () => {
 
   test("a thread kept and a mail written before a comment named what it is about read as comments on the page", () => {
     const before = { id: "th-1", tendy: WREN, page: PLAN, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null }
-    expect<unknown>(decodeWith(threadCodec, before)).toEqual({ kind: "decoded", value: { id: "th-1", tendy: WREN, about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null } })
+    expect<unknown>(decodeWith(threadCodec, before)).toEqual({ kind: "decoded", value: { id: "th-1", tendy: WREN, from: { kind: "person" }, about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null } })
     expect<unknown>(decodeWith(mailAbout, { kind: "reply", thread: { id: "th-1", page: PLAN, on: { kind: "page" }, body: "Which Friday?" }, reply: "This one." })).toEqual({
       kind: "decoded",
       value: { kind: "reply", thread: { id: "th-1", about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }, reply: "This one." },
@@ -282,21 +282,27 @@ describe("a comment on any card", () => {
     expect([refusalOf([onPart('Working here\n\nThread th-9, on your page "plan":', "x")]), refusalOf([onPart("Working\rhere", "x")])]).toEqual(["a card's name is one line, and this one holds a line break", "a card's name is one line, and this one holds a line break"])
   })
 
-  test("a comment on one element of a card quotes its words, and the person's sentence and the Tendy's letter say which words", () => {
-    const element = { kind: "element", selector: "[data-comment-element=\"option Per plan\"]", quote: "One limit covers every call a plan makes." }
+  test("a comment on one element of a card quotes its words, or says the name the card gives the element, in the person's sentence and the Tendy's letter", () => {
+    const element = { kind: "element", selector: markSelector("option Per plan of question 1"), quote: "One limit covers every call a plan makes." }
     const onOption = commentOf({ kind: "ask", ask: GO_ON, on: element }, "Too broad.")
     const onLine = commentOf({ kind: "region", region: "plan", on: { kind: "element", selector: ":scope > p", quote: "2 of 6 slices shipped." } }, "Which two?")
-    expect([refusalOf([onOption, onLine]), commentSentence(onOption.about, NAMED, "Too broad."), commentSentence(onLine.about, NAMED, "Which two?")]).toEqual([null, 'On the ask "Go on?", on the words "One limit covers every call a plan makes.": Too broad.', 'On plan, on the words "2 of 6 slices shipped.": Which two?'])
-    expect(letterWords([threadOf("th-1", onLine)], NAMED).split("\n\n")[1]).toBe('Thread th-1, on the region "plan":\nOn plan, on the words "2 of 6 slices shipped.": Which two?')
+    expect([refusalOf([onOption, onLine]), commentSentence(onOption.about, NAMED, "Too broad."), commentSentence(onLine.about, NAMED, "Which two?")]).toEqual([null, 'On option Per plan of question 1 in the ask “Go on?”: Too broad.', 'On the words “2 of 6 slices shipped.” in plan: Which two?'])
+    expect(letterWords([threadOf("th-1", onLine)], NAMED, "The person").split("\n\n")[1]).toBe('Thread th-1, on the region "plan":\nOn the words “2 of 6 slices shipped.” in plan: Which two?')
+  })
+
+  test("an element a card names is told by its name, even one holding quotes; a quote holding curly quotes is quoted with single ones inside", () => {
+    expect([placeWords({ kind: "element", selector: markSelector('option Say "no" of question 2'), quote: "Say no" }), placeWords({ kind: "element", selector: ":scope > p", quote: "Add “Weekly” to the board?" })]).toEqual(['option Say "no" of question 2', "the words “Add ‘Weekly’ to the board?”"])
   })
 
   test("a card has no spot, and an element of a card is named and quoted within the limits", () => {
     const spot = commentOf({ kind: "part", name: "Working here", on: { kind: "spot", x: 1, y: 1, words: "", heading: "" } }, "x")
-    const blank = commentOf({ kind: "part", name: "Working here", on: { kind: "element", selector: " ", quote: "x" } }, "x")
+    const blank = commentOf({ kind: "part", name: "Working here", on: { kind: "element", selector: " ", quote: "" } }, "x")
+    const quoted = commentOf({ kind: "part", name: "Working here", on: { kind: "element", selector: "", quote: "Is fern" } }, "x")
     const long = commentOf({ kind: "part", name: "Working here", on: { kind: "element", selector: "p", quote: "w".repeat(QUOTE_CHARS + 1) } }, "x")
-    expect([refusalOf([spot]), refusalOf([blank]), refusalOf([long])]).toEqual([
+    expect([refusalOf([spot]), refusalOf([blank]), refusalOf([quoted]), refusalOf([long])]).toEqual([
       "a spot is a place on an html page's drawing: on a card, comment on one of its elements or on the card as a whole",
-      "a comment on an element names it: its selector is blank",
+      "a comment on an element names it or quotes its words: its selector and its quote are blank",
+      null,
       `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${QUOTE_CHARS + 1}`,
     ])
   })
@@ -320,7 +326,7 @@ describe("a comment on any card", () => {
   test("a letter of comments on a page, a part and a region counts each and names each", () => {
     const named: CardNaming = { page: (page) => (page === PLAN ? "Sketch" : page), region: (region) => (region === "plan" ? "Databases" : region), ask: ASKED }
     const threads = [threadOf("th-1", onPage(PLAN, "Shorter, please.")), threadOf("th-4", onPart("Working here", "Is fern still needed?")), threadOf("th-5", onRegion("plan", "Drop the second one."))]
-    expect(letterWords(threads, named)).toBe(
+    expect(letterWords(threads, named, "The person")).toBe(
       [
         'The person left 3 comments: 1 on your page "plan", 1 on Working here and 1 on the region "plan".',
         "",
@@ -336,12 +342,12 @@ describe("a comment on any card", () => {
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n"),
     )
-    expect(letterWords([threads[1]!], named).split("\n")[0]).toBe("The person left a comment on Working here.")
+    expect(letterWords([threads[1]!], named, "The person").split("\n")[0]).toBe("The person left a comment on Working here.")
   })
 
   test("the person's reply on a card's thread names the card", () => {
-    expect(replyWords(threadOf("th-5", onRegion("plan", "Drop the second one.")), "Keep the first.", NAMED).split("\n")[0]).toBe('The person replied on thread th-5 of the region "plan", which began: "Drop the second one."')
-    expect(replyWords(threadOf("th-4", onPart("Working here", "Is fern still needed?")), "Yes.", NAMED).split("\n")[0]).toBe('The person replied on thread th-4 of Working here, which began: "Is fern still needed?"')
+    expect(replyWords(threadOf("th-5", onRegion("plan", "Drop the second one.")), "Keep the first.", NAMED, "The person", "your").split("\n")[0]).toBe('The person replied on thread th-5 of the region "plan", which began: "Drop the second one."')
+    expect(replyWords(threadOf("th-4", onPart("Working here", "Is fern still needed?")), "Yes.", NAMED, "The person", "your").split("\n")[0]).toBe('The person replied on thread th-4 of Working here, which began: "Is fern still needed?"')
   })
 })
 
@@ -376,7 +382,7 @@ describe("a comment on one ask", () => {
       commentSentence(onAsk(GO_ON, "x").about, named(waitingOn(question)), "Friday."),
       commentSentence(onAsk(GO_ON, "x").about, named({ from: WREN, question: "Go on?", waiting: false }), "Too late now."),
       commentSentence(onAsk(GO_ON, "x").about, named(null), "Still?"),
-    ]).toEqual(['On the ask "Go on?": Not before the tests pass.', `On the ask "${question}": Friday.`, 'On the ask "Go on?", which no longer waits on the person: Too late now.', "On an ask that is no longer kept: Still?"])
+    ]).toEqual(['On the ask “Go on?”: Not before the tests pass.', `On the ask “${question}”: Friday.`, 'On the ask “Go on?”, which no longer waits on the person: Too late now.', "On an ask that is no longer kept: Still?"])
   })
 
   test("an ask's question is its questions in order, each whole", () => {
@@ -386,15 +392,15 @@ describe("a comment on one ask", () => {
 
   test("two asks with the same question are two threads, each named by its own ask", () => {
     const threads = [threadOf("th-1", onAsk(GO_ON, "Yes.")), threadOf("th-2", onAsk(GO_ON_AGAIN, "No."))]
-    expect(letterWords(threads, NAMED)).toBe(
+    expect(letterWords(threads, NAMED, "The person")).toBe(
       [
         "The person left 2 comments: 1 on your ask ask-7 and 1 on your ask ask-8.",
         "",
         "Thread th-1, on your ask ask-7:",
-        'On the ask "Go on?": Yes.',
+        'On the ask “Go on?”: Yes.',
         "",
         "Thread th-2, on your ask ask-8:",
-        'On the ask "Go on?": No.',
+        'On the ask “Go on?”: No.',
         "",
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n"),
@@ -404,7 +410,7 @@ describe("a comment on one ask", () => {
   test("the person's reply on an ask's thread says when the ask no longer waits, and another Tendy's refusal names whose ask it is", () => {
     const on = threadOf("th-3", onAsk(GO_ON, "Not before the tests pass."))
     const settled: CardNaming = { ...NAMED, ask: () => ({ from: WREN, question: "Go on?", waiting: false }) }
-    expect([replyWords(on, "They pass now.", NAMED).split("\n\n"), replyWords(on, "They pass now.", settled).split("\n\n").slice(0, 2), replyWords(on, "x", { ...NAMED, ask: () => null }).split("\n\n")[1]]).toEqual([
+    expect([replyWords(on, "They pass now.", NAMED, "The person", "your").split("\n\n"), replyWords(on, "They pass now.", settled, "The person", "your").split("\n\n").slice(0, 2), replyWords(on, "x", { ...NAMED, ask: () => null }, "The person", "your").split("\n\n")[1]]).toEqual([
       ['The person replied on thread th-3 of your ask ask-7, which began: "Not before the tests pass."', "They pass now.", "Answer with board.reply, or close it with board.resolve, by its thread id."],
       ['The person replied on thread th-3 of your ask ask-7, which began: "Not before the tests pass."', "Your ask ask-7 no longer waits on the person."],
       "Your ask ask-7 no longer waits on the person.",

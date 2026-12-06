@@ -1334,6 +1334,7 @@
       {
         "id": "th-rounding-1",
         "tendy": "t-moss",
+        "from": { "kind": "person" },
         "about": {
           "kind": "page",
           "page": "rounding-notes",
