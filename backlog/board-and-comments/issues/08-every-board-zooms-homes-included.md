@@ -1,5 +1,6 @@
 ID: BOARD-08
-Status: needs-triage
+Status: done
+Landed: 6760802709
 Type: feature
 Created: 2026-12-04
 Project: board-and-comments
@@ -62,3 +63,10 @@ Spec: [Board and comments](../spec.md)
 - **The `Tendy` part is gone from the kit.** Every board is now drawn on a canvas, and the canvas draws the garden's Tendy, so the part could only draw nothing or draw the Tendy twice. `DrawnTendy` and its `Measured` layer go with it; `Corner` and `useBubble` stay for `Conversation`. What the part's description said about the bubble now sits in `Conversation`'s. A saved description that still names `Tendy()` is refused by the kit as an unknown part, as when Legend and Lanes left: no shim strips it, since no shipped template ever placed it.
 - **A Tendy's view moves a board when the garden's machine was heard before, not the garden.** A garden a Tendy starts and views in the same push now moves its board. The window still counts as shown the views in its first data and those that arrive with a machine it hears for the first time, such as a far machine's first listing.
 - **For Brian, not built: the kept 100 % reopened at 390.** Back to 100 % kept at 1024 opens at about 65 % on a 390 pane, while Fit there lands at 100 %, because the column is drawn at the pane's width (`columnOf`) and the scale-down counts against the fixed 720 px column. Lean: measure the scale-down against the column as drawn on that pane, so a kept 100 % opens at 100 % wherever the column fits, which agrees with Fit. That drops the 5 Dec ruling's "on a narrower pane it still scales down", so it waits for your word.
+
+2026-12-05, landed:
+
+- Subtracted: `apps/app/src/tendy-alone.tsx` and `TENDY_ALONE`, the lone Tendy laid over Home; the kit's `Tendy` part with `DrawnTendy` and its `Measured` layer, since every board's canvas now draws its Tendy; the seal's check that Home's bubble stands below Plots' row of presses, which now sit on the canvas, not in the head.
+- Added: Home's template puts its body in `Conversation`, and the kit's `onCanvas` puts any description that names none on a canvas, its `Head` above; one `board.view` tool (procedure `boards.view`) that zooms, fits or brings a region into view, called by the − % + Fit bar and by a Tendy alike, kept per board by the daemon (`apps/daemon/src/boards/views.ts`) and sent as `views` on the data stream; a kept camera carries the pane width it was kept at, so 100 % stays 100 % wherever the 720 px column fits (the 5 Dec ruling).
+- Proved: the camera, conversation and board toolkit tests (the tool moves the view, a reload replays no old view, a same-push garden's view moves its board), and on the rebased head check-types, check-deps, `bun run test` (13755 pass, 0 fail), `bun run test:seal` and `bun run test:shell` green. The seal's kit sample named no tone for its Column since BOARD-14, so the kit drawing waited out its limit and the top document missed its watchdog; it names `"plain"` now.
+- Still for Brian, not built: the kept 100 % reopened on a 390 pane (round four's last lean).
