@@ -34,8 +34,6 @@ export const handKey = (hand: Hand): string => (hand.kind === "tendy" ? `tendy:$
 
 export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)
 
-export const andJoined = (each: readonly string[]): string => (each.length < 2 ? each.join("") : `${each.slice(0, -1).join(", ")} and ${each.at(-1)}`)
-
 export type Waits =
   | { readonly kind: "asks"; readonly asks: readonly AskId[] }
   | { readonly kind: "role" }

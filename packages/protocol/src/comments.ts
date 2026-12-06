@@ -1,5 +1,6 @@
 import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
-import { andJoined, hand, type Hand } from "./answer"
+import { hand, type Hand } from "./answer"
+import { andJoined } from "./prose"
 import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import type { PageBody } from "./view"
