@@ -19,7 +19,7 @@ export const quoteOf = (words: string, selected: string): string => {
 
 export type Candidate = { readonly selector: string; readonly words: string }
 
-export type Placed = { readonly kind: "element"; readonly index: number } | { readonly kind: "whole"; readonly changed: boolean }
+type Placed = { readonly kind: "element"; readonly index: number } | { readonly kind: "whole"; readonly changed: boolean }
 
 const holds = (one: Candidate, quote: string): boolean => bare(one.words).includes(bare(quote))
 
@@ -37,7 +37,7 @@ export const textsIn = (node: Node): readonly string[] => (node.nodeType === nod
 
 const wordsIn = (element: Element): string => single(textsIn(element).join(" "))
 
-export const pathOf = (root: Element, element: Element): string => {
+const pathOf = (root: Element, element: Element): string => {
   const steps: string[] = []
   for (let at = element; at !== root && at.parentElement !== null; at = at.parentElement) {
     const tag = at.tagName
@@ -47,7 +47,7 @@ export const pathOf = (root: Element, element: Element): string => {
   return steps.join(" > ")
 }
 
-export const CARD = ":scope"
+const CARD = ":scope"
 
 const selectorIn = (root: Element, element: Element, under: string): string => {
   const named = element.getAttribute("data-comment-element")
@@ -60,7 +60,7 @@ const elementOf = (root: Element, node: Node): Element | null => {
   return found !== null && found !== root && root.contains(found) && found.closest(APART) === null ? found : null
 }
 
-export type Found = Candidate & { readonly element: Element }
+type Found = Candidate & { readonly element: Element }
 
 export const elementsIn = (root: Element, under: string): readonly Found[] => [...root.querySelectorAll(ELEMENT)].filter((element) => element.closest(APART) === null).map((element) => ({ element, selector: selectorIn(root, element, under), words: wordsIn(element) }))
 

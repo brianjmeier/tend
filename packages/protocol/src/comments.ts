@@ -214,7 +214,7 @@ const MARK = /^\[data-comment-element="((?:[^"\\]|\\.)*)"\]$/
 
 export const markSelector = (name: string): string => `[data-comment-element="${name.replace(/["\\]/g, "\\$&")}"]`
 
-export const markNameOf = (selector: string): string | null => {
+const markNameOf = (selector: string): string | null => {
   const named = MARK.exec(selector)
   return named === null ? null : named[1]!.replace(/\\(.)/g, "$1")
 }
