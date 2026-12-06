@@ -82,5 +82,5 @@ export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string
   }
 }
 
-export const only = (state: DeclaredState, keeps: (id: SettingId) => boolean): DeclaredState =>
-  state.listing.kind === "read" ? { ...state, listing: { kind: "read", listed: state.listing.listed.filter((listed) => keeps(listed.setting.id)) } } : state
+export const only = (state: DeclaredState, keeps: (listed: ListedSetting) => boolean): DeclaredState =>
+  state.listing.kind === "read" ? { ...state, listing: { kind: "read", listed: state.listing.listed.filter(keeps) } } : state

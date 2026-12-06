@@ -18,6 +18,6 @@ export const reviewerLadders = (ladders: Json, picked: Picked): Json => [
 
 export const SAFETY_QUESTION = "Should Safety check each call?"
 export const SAFETY_SAYS = "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it."
-export const SKIPPED_WORDS = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Home and gardens."
+export const SKIPPED_WORDS = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Gardens."
 export const NOTHING_PICKED = "Nothing is chosen yet."
 export const PICK_FIRST = "Choose what the reviewer runs on first."

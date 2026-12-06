@@ -1,3 +1,5 @@
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import { changedThrough } from "../../test-support/settings-change"
 import { ringOf } from "../../test-support/dom"
 
@@ -61,9 +63,9 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
 const opened = async (client: ReturnType<typeof home>["client"]) =>
   act(async () =>
     renderOnTheMac(
-      <TimersContext.Provider value={manualClock(0)}>
+      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
         <SettingsPage title="Settings"
-          first="home"
+          first="gardens"
           onShown={() => {}}
           call={client.call}
           here="mac"
@@ -84,7 +86,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
           onHealth={() => {}} onKit={() => {}}
           updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
         />
-      </TimersContext.Provider>,
+      </TimersContext.Provider></ScrollContext.Provider>,
     ),
   )
 

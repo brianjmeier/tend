@@ -1,3 +1,5 @@
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import "../../test-support/dom"
 
@@ -96,7 +98,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
 const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
   act(async () =>
     renderOnTheMac(
-      <TimersContext.Provider value={manualClock(0)}>
+      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
         <SettingsPage title="Settings"
           first={OUTER}
           onShown={() => {}}
@@ -116,7 +118,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
           onHealth={() => {}} onKit={() => {}}
           updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
         />
-      </TimersContext.Provider>,
+      </TimersContext.Provider></ScrollContext.Provider>,
     ),
   )
 
@@ -169,7 +171,7 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     await pick("Add a toolkit to a role", "Builder")
     await pick("Add a toolkit to Builder", "Greeting, from your folder")
     await waitFor(() => expect(shown.writes()).toEqual([[{ role: "builder", toolkit: "greeting" }]]))
-    await waitFor(() => expect(within(document.body).getByRole("alert").textContent).toContain("the garden's machine is away"))
+    await waitFor(() => expect(within(document.querySelector(`[data-garden-settings="${OUTER}"]`) as HTMLElement).getByRole("alert").textContent).toContain("the garden's machine is away"))
     expect([document.querySelector('[data-carries="builder"]') !== null, within(document.body).queryByRole("button", { name: "Add a toolkit to Builder" }) !== null]).toEqual([true, true])
   })
 

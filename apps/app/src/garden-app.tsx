@@ -262,7 +262,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const sendingName = useRef(false)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING)
-  const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
+  const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "signins", times: 0 })
   const [aim, setAim] = useState<Aim | null>(null)
   const frameListing = useFolds(null)
   const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
@@ -453,7 +453,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
     if (act.kind === "erase") return client.call("boards.erase", { tendy: act.tendy, card: act.card }).then(saidOrThrown)
     if (act.kind === "place") return client.call("boards.place", { tendy: act.tendy, place: act.place }).then(saidOrThrown)
-    if (act.kind === "settings") return settingsOn(act.garden === home.id ? "home" : act.garden)
+    if (act.kind === "settings") return settingsOn(act.garden === home.id ? "gardens" : act.garden)
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
     act.kind satisfies "lock"
@@ -471,7 +471,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const programsOf = (garden: TendyId): void => {
     if (!actOffered({ kind: "settings", garden }, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
-    settingsOn(garden === home.id ? "programs" : garden)
+    settingsOn(garden === home.id ? "gardens" : garden)
   }
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {

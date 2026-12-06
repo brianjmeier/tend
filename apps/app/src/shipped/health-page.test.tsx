@@ -123,11 +123,10 @@ describe("the health page", () => {
     await waitFor(() => expect(reportsAsked(client)).toHaveLength(4))
   })
 
-  test("the settings page's This machine section opens Health in its tab", async () => {
+  test("the settings page's Machines section opens Health in its tab", async () => {
     mountedOn(fixture(), scriptOf(bothAnswer, []), HOME_OPENING)
     await ready()
     await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
-    await act(async () => void fireEvent.click(body().getByRole("tab", { name: "Machines" })))
     await act(async () => void fireEvent.click(body().getByRole("button", { name: "Health of every machine" })))
     expect(selected()).toBe("Health")
     expect(await body().findByRole("tabpanel", { name: "Health" })).toBeDefined()

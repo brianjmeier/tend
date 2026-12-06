@@ -1,3 +1,5 @@
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -69,9 +71,9 @@ const daemon = (named: string | null, answers: Answers) => daemonWith({ kind: "t
 const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: string) => {
   const clock = manualClock(0)
   const page = (now: number) => (
-    <TimersContext.Provider value={clock}>
+    <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={clock}>
       <SettingsPage title="Settings"
-        first="machine"
+        first="machines"
         onShown={() => {}}
         call={client.call}
         here={here}
@@ -92,7 +94,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
         onHealth={() => {}} onKit={() => {}}
         updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
       />
-    </TimersContext.Provider>
+    </TimersContext.Provider></ScrollContext.Provider>
   )
   const view = await act(async () => renderOnTheMac(page(0)))
   const ticked = (now: number) => act(async () => void view.rerender(page(now)))

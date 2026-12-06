@@ -1,3 +1,4 @@
+import { ScrollContext } from "../transcript/scroll"
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -26,7 +27,7 @@ import { heldScreens } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
 import { PhoneApp, type Links } from "./phone-app"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered"
-import { Reached } from "../../test-support/reach"
+import { Reached, renderOnTheMac } from "../../test-support/reach"
 import { ThisPhoneSection } from "./this-phone"
 import { SettingsPage } from "../descriptions/parts/settings/settings-page"
 import { TimersContext } from "../kit/timers"
@@ -745,17 +746,15 @@ describe("the page in the phone app's shell", () => {
 })
 
 describe("settings on the phone", () => {
+  const settingsPage = (client: ReturnType<typeof fakeClient>) => (
+    <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
+      <SettingsPage title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+    </TimersContext.Provider></ScrollContext.Provider>
+  )
+
   const settingsAs = (reach: GardenReach) => {
     const client = fakeClient({ reachable: true, script: {}, stream: [], live: [] })
-    render(
-      <Reached reach={reach}>
-        <TimersContext.Provider value={manualClock(0)}>
-          <>
-            <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
-          </>
-        </TimersContext.Provider>
-      </Reached>,
-    )
+    render(<Reached reach={reach}>{settingsPage(client)}</Reached>)
     return client
   }
 
@@ -772,7 +771,7 @@ describe("settings on the phone", () => {
       }),
     )
     expect([body().queryByRole("navigation", { name: "Settings sections" }), body().queryByText("Appearance"), body().getByRole("region", { name: "This phone" }).textContent?.includes("iPhone")]).toEqual([null, null, true])
-    expect([body().queryByRole("tab", { name: "Programs and accounts" }), body().queryByRole("region", { name: "Fallbacks" }), document.querySelector("[data-fallback-map]")]).toEqual([null, null, null])
+    expect([body().queryByRole("region", { name: "Sign-ins" }), body().queryByRole("region", { name: "Fallbacks" }), document.querySelector("[data-fallback-map]")]).toEqual([null, null, null])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     expect([forgot, client.calls]).toEqual([["forgot"], []])
   })
@@ -788,8 +787,8 @@ describe("settings on the phone", () => {
     expect([headings.filter((said) => said === "Settings").length, headings.includes("This phone"), sized.length]).toEqual([1, true, 0])
   })
 
-  test("on the Mac there is no section for this phone", () => {
-    settingsAs(WINDOW_REACH)
-    expect([body().getAllByRole("tab").length > 0, body().queryByRole("tab", { name: "This phone" })]).toEqual([true, null])
+  test("on the Mac Settings has its sections down the side, and none of them is this phone's", async () => {
+    await act(async () => void renderOnTheMac(settingsPage(fakeClient({ reachable: true, script: {}, stream: [], live: [] }))))
+    expect([body().getByRole("navigation", { name: "Settings sections" }) !== null, body().queryByRole("region", { name: "This phone" })]).toEqual([true, null])
   })
 })

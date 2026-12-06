@@ -1,3 +1,5 @@
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -67,9 +69,9 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
   const clock = manualClock(0)
   await act(async () =>
     renderOnTheMac(
-      <TimersContext.Provider value={clock}>
+      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={clock}>
         <SettingsPage title="Settings"
-          first="machine"
+          first="machines"
           onShown={() => {}}
           call={client.call}
           here="mac"
@@ -89,7 +91,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
           updates={null}
           overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
         />
-      </TimersContext.Provider>,
+      </TimersContext.Provider></ScrollContext.Provider>,
     ),
   )
   await waitFor(() => expect(document.querySelector('[data-your-folder="mac"]')?.textContent).toContain("Loaded."))

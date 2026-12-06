@@ -565,7 +565,7 @@ Rows run in build order.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [SET-01 — Settings is one page, with its sections down the side and no tabs](settings/issues/01-settings-is-one-page-with-its-sections-down-the-side.md) | feature | ready-for-agent |
+| [SET-01 — Settings is one page, with its sections down the side and no tabs](settings/issues/01-settings-is-one-page-with-its-sections-down-the-side.md) | feature | in-review |
 | [SET-02 — A garden lists only what it sets itself, the rest reads "as Home", and it opens from a gear in its header](settings/issues/02-a-garden-lists-what-it-sets-itself-and-opens-from-its-gear.md) | feature | ready-for-agent |
 | [SET-03 — A setting's row and a garden's settings are kit parts, and the Gardens section is drawn from them](settings/issues/03-a-setting-row-and-a-gardens-settings-are-kit-parts.md) | task | ready-for-agent |
 | [SET-10 — A setting's control is chosen by its declared kind, never by its id, and the bag of 24 props is gone](settings/issues/10-a-settings-control-is-chosen-by-its-declared-kind.md) | task | ready-for-agent |

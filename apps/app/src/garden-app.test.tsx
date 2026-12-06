@@ -18,6 +18,7 @@ import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { markBeside, markOf, THREE_KINDS } from "../test-support/program-marks"
 import { DESK_SCREENS } from "../test-support/screens"
 import { fakeScroll } from "../test-support/scroll"
+import { scrolledSections } from "../test-support/scrolled-sections"
 import { pickingNothing } from "../test-support/files"
 import { revealInBrowser } from "./files/downloads"
 import { NO_ALERTS, type Alerts, type AskNote } from "./asks/alerts"
@@ -66,15 +67,14 @@ describe("the Settings tab", () => {
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Theme" })).toBeDefined()
-    const tabs = within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").map((tab) => tab.textContent)
-    fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
+    const sections = [...panel.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent)
     await act(async () => openMenu(panel.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
     const gardens = await waitFor(() => {
       const found = [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)
       expect(found.length).toBeGreaterThan(1)
       return found
     })
-    expect([tabs, gardens]).toEqual([["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], ["Home", "Moss", "Linden", "Rowan", "Maple", "Willow", "Thistle", "Fern", "Poppy"]])
+    expect([sections, gardens]).toEqual([["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"], ["Home", "Moss", "Linden", "Rowan", "Maple", "Willow", "Thistle", "Fern", "Poppy"]])
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "agents.sound", value: false, was: null }] }]))
@@ -82,7 +82,8 @@ describe("the Settings tab", () => {
 })
 
 describe("settings opened for the programs", () => {
-  test("with no program on, the start's press to the garden's settings opens Home's on Programs and accounts, where the programs are", async () => {
+  test("with no program on, the start's press to the garden's settings opens Settings at Gardens with Home shown, where the programs are", async () => {
+    const scrolls = scrolledSections()
     mounted({ stream: [fixture()] })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
@@ -91,27 +92,29 @@ describe("settings opened for the programs", () => {
     await act(async () => fireEvent.click(runs))
     const press = await body().findByRole("button", { name: "Open the garden's settings" })
     await act(async () => fireEvent.click(press))
-    expect(document.querySelector('[role="tablist"][aria-label="Settings"] [role="tab"][aria-selected="true"]')?.textContent).toBe("Programs and accounts")
+    scrolls.done()
+    expect([scrolls.to, document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent]).toEqual([["gardens"], "Home"])
   })
 })
 
 describe("settings reopened in the same run", () => {
-  test("closed on Machines and opened again from the sidebar, Settings shows Machines", async () => {
+  test("closed at Machines and opened again from the sidebar, Settings scrolls to Machines", async () => {
     mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
-    const shownTab = (panel: HTMLElement): string | null => within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
     const first = await body().findByRole("tabpanel", { name: "Settings" })
-    fireEvent.click(within(first).getByRole("tab", { name: "Machines" }))
+    fireEvent.click(within(within(first).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Machines" }))
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
     await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
+    const scrolls = scrolledSections()
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
-    expect(shownTab(await body().findByRole("tabpanel", { name: "Settings" }))).toBe("Machines")
+    await body().findByRole("tabpanel", { name: "Settings" })
+    scrolls.done()
+    expect(scrolls.to).toEqual(["machines"])
   })
 
   test("closed on Willow's settings and opened again from the sidebar, Settings shows Willow's", async () => {
     mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const pickerOf = (panel: HTMLElement): HTMLElement => panel.querySelector<HTMLElement>('[data-garden-picker] button[aria-label="Garden"]')!
     const first = await body().findByRole("tabpanel", { name: "Settings" })
-    fireEvent.click(within(first).getByRole("tab", { name: "Home and gardens" }))
     await act(async () => openMenu(pickerOf(first)))
     await act(async () => fireEvent.click(await body().findByRole("menuitem", { name: "Willow" })))
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
@@ -122,7 +125,7 @@ describe("settings reopened in the same run", () => {
 })
 
 describe("a garden whose automations are off", () => {
-  const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
+  const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? null
   const openSettingsFromBand = async (): Promise<HTMLElement> => {
     fireEvent.click(await waitFor(() => within(body().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
     return body().findByRole("tabpanel", { name: "Settings" })
@@ -135,13 +138,20 @@ describe("a garden whose automations are off", () => {
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
-  test("on Home's board it opens Home's section, and a second press after choosing another section opens Home's again", async () => {
+  test("on Home's board it opens Gardens with Home shown, and a second press after going to another section opens Gardens again", async () => {
     mounted({})
-    const panel = await openSettingsFromBand()
-    expect(sectionShown(panel)).toBe("Home")
-    fireEvent.click(within(panel).getByRole("tab", { name: "Appearance" }))
-    fireEvent.click(document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement)
-    expect(sectionShown(await openSettingsFromBand())).toBe("Home")
+    const scrolls = scrolledSections()
+    try {
+      const panel = await openSettingsFromBand()
+      const first = [sectionShown(panel), scrolls.to.splice(0)]
+      fireEvent.click(within(within(panel).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Look and keys" }))
+      fireEvent.click(document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement)
+      scrolls.to.splice(0)
+      const again = sectionShown(await openSettingsFromBand())
+      expect([first, [again, scrolls.to]]).toEqual([["Home", ["gardens"]], ["Home", ["gardens"]]])
+    } finally {
+      scrolls.done()
+    }
   })
 })
 
@@ -1380,7 +1390,7 @@ describe("the garden shell on the daemon's data", () => {
       const SAFETY_QUESTION = "Should Safety check each call?"
       const GO_ON = "Go on to Safety"
       const SAYS = "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it."
-      const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Home and gardens."
+      const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Gardens."
       const safetyQuestion = () => body().findByRole("heading", { name: SAFETY_QUESTION })
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", opencode: "OpenCode", pi: "Pi" }
@@ -1815,7 +1825,6 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("the settings page read from devbox says above Home's settings that they are as last heard, and when, until the link is back", async () => {
     const { client } = mountedOn({ stream: [fromDevboxFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
     const line = () => panel.querySelector("[data-heard]")
     expect([line()?.textContent, line()?.querySelector("svg") !== null]).toEqual(["Home's settings as last heard 5m ago.", true])
     act(() => client.show(connectedFromDevbox()))
@@ -1825,7 +1834,6 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("the settings page at Home says nothing new while a link to another machine is down", async () => {
     mountedOn({ stream: [linkDownFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
     expect(panel.querySelector("[data-heard]")).toBeNull()
   })
 })

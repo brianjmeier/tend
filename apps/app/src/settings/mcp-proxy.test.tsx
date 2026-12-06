@@ -1,3 +1,5 @@
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -88,9 +90,9 @@ const MANY = Array.from({ length: 20 }, (_, at) => ({ name: `shelf_${String(at).
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }
 
 const settingsOf = (client: ReturnType<typeof daemon>["client"]) => (
-  <TimersContext.Provider value={manualClock(0)}>
-    <SettingsPage title="Settings" first="machine" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
-  </TimersContext.Provider>
+  <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
+    <SettingsPage title="Settings" first="machines" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+  </TimersContext.Provider></ScrollContext.Provider>
 )
 
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
@@ -155,7 +157,7 @@ describe("MCP servers in this machine's settings", () => {
     const landing = await within(serverRow("notes")).findByLabelText(LANDED_LABEL)
     await act(async () => void fireEvent.change(landing, { target: { value: STRANGER } }))
     await press(within(serverRow("notes")).getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBe("That address belongs to another sign-in: press Sign in again."))
+    await waitFor(() => expect([...document.querySelectorAll("[role=\"alert\"]")].map((one) => one.textContent)).toContain("That address belongs to another sign-in: press Sign in again."))
     expect([serverRow("notes").dataset.mcpProxySignedIn, within(serverRow("notes")).queryByLabelText(LANDED_LABEL) !== null]).toEqual(["no", true])
   })
 

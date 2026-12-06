@@ -2248,7 +2248,6 @@ describe("an ask that names a page", () => {
   const openedFromReviewers = async (reviewed: string) => {
     await clicked(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ }))
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    await clicked(within(panel).getByRole("tab", { name: "Home and gardens" }))
     const row = await waitFor(() => [...panel.querySelectorAll<HTMLElement>("[data-reviewer]")].find((one) => one.querySelector("span")?.textContent === reviewed)!)
     await clicked(within(row).getByRole("button", { name: "Open its conversation" }))
     await act(async () => {})

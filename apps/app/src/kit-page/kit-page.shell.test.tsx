@@ -83,11 +83,10 @@ describe("the kit page in the shell", () => {
     await showsTheKit()
   })
 
-  test("Every part of the kit, in the settings page's Appearance section, opens the kit page in its tab", async () => {
+  test("Every part of the kit, in the settings page's Look and keys section, opens the kit page in its tab", async () => {
     mountedOn(HOME_OPENING)
     await ready()
     await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
-    await act(async () => void fireEvent.click(body().getByRole("tab", { name: "Appearance" })))
     await act(async () => void fireEvent.click(body().getByRole("button", { name: "Every part of the kit" })))
     expect(selected()).toBe("The kit")
     await showsTheKit()

@@ -1,7 +1,7 @@
-import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { DIALING_MACHINE, placeWordsOf, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { DIALING_MACHINE, placeWordsOf, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import type { Picks } from "../../../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
@@ -10,14 +10,12 @@ import { backWords } from "../../../../../../packages/view/src/repository"
 import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { LastHeard } from "../../../kit/heard"
-import { Icon } from "../../../kit/icons"
-import { Press } from "../../../kit/primitives"
+import { cx, Icon, type IconName } from "../../../kit/icons"
+import { Press, pressClass } from "../../../kit/primitives"
 import { PressMenu, type MenuItem } from "../../../kit/menu"
-import { TabsFace } from "../tabs/tabs"
 import { PageHead } from "../head/head"
 import { FieldRow } from "../fields"
 import { Group, GroupHeading, SettingsCard } from "../../../settings/group"
-import { PROGRAMS } from "../../../settings/programs"
 import { MODELS_LADDERS } from "../../../settings/fallbacks"
 import { accountCalls, AccountsSection, type AccountsWhere } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearance"
@@ -27,7 +25,7 @@ import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemo
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
 import type { StartsRead } from "../../../settings/safety-row"
-import { only, useDeclared, type WriteSetting } from "../../../settings/use-declared"
+import { only, useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
 import type { Garden } from "../../../settings/gardens"
 import { KeyboardSection } from "../../../settings/keyboard-section"
 import { UpdateSettings } from "../../../updates/update-settings"
@@ -45,31 +43,30 @@ import type { LinkingPlace } from "../../../settings/linked-machines"
 import { useEvery } from "../../../kit/timers"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
 import { ThisPhoneSection } from "../../../phone/this-phone"
+import { useScroll, type Scroll } from "../../../transcript/scroll"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { machineSignInCalls } from "../../../reach/sign-in"
 import type { FirstSection, NamedSection } from "../../settings-port"
 
 export type { FirstSection } from "../../settings-port"
 
-type TabKind = "appearance" | "keyboard" | "programs" | "machines" | "phone" | "updates" | "gardens"
+type Section = { readonly words: string; readonly icon: IconName }
 
-const TAB_WORDS: Readonly<Record<TabKind, string>> = {
-  appearance: "Appearance",
-  keyboard: "Keyboard",
-  programs: "Programs and accounts",
-  machines: "Machines",
-  phone: "Phone",
-  updates: "Updates",
-  gardens: "Home and gardens",
+const SECTIONS: Readonly<Record<NamedSection, Section>> = {
+  signins: { words: "Sign-ins", icon: "person" },
+  secrets: { words: "Secrets", icon: "key" },
+  gardens: { words: "Gardens", icon: "sprout" },
+  machines: { words: "Machines", icon: "machine" },
+  phone: { words: "Phone", icon: "phone" },
+  look: { words: "Look and keys", icon: "keyboard" },
+  updates: { words: "Updates", icon: "download" },
 }
 
-const TAB_OF: Readonly<Record<NamedSection, TabKind>> = { appearance: "appearance", keyboard: "keyboard", machine: "machines", programs: "programs", phone: "phone", updates: "updates", home: "gardens" }
+const ORDER: readonly NamedSection[] = ["signins", "secrets", "gardens", "machines", "phone", "look", "updates"]
 
-const SECTION_OF: Readonly<Record<Exclude<TabKind, "gardens">, NamedSection>> = { appearance: "appearance", keyboard: "keyboard", machines: "machine", programs: "programs", phone: "phone", updates: "updates" }
+const isNamed = (first: FirstSection): first is NamedSection => Object.hasOwn(SECTIONS, first)
 
-const isNamed = (first: FirstSection): first is NamedSection => Object.hasOwn(TAB_OF, first)
-
-const tabOf = (first: FirstSection): TabKind => (isNamed(first) ? TAB_OF[first] : "gardens")
+const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
 
 const homeMachineOf = (home: HomeIs, here: string): string => {
   if (home.kind === "elsewhere") return home.on
@@ -78,19 +75,28 @@ const homeMachineOf = (home: HomeIs, here: string): string => {
 
 const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
 
-const gardenSection = (garden: TendyId, home: TendyId): FirstSection => (garden === home ? "home" : garden)
+const shownOf = (section: NamedSection, picked: TendyId, home: TendyId): FirstSection => (section === "gardens" && picked !== home ? picked : section)
 
-const sectionOf = (tab: TabKind, picked: TendyId, home: TendyId): FirstSection => (tab === "gardens" ? gardenSection(picked, home) : SECTION_OF[tab])
+const sectionAt = (page: HTMLElement, section: NamedSection): HTMLElement | null => page.querySelector<HTMLElement>(`[data-settings-section="${section}"]`)
+
+const HEADING_BAND_PX = 48
+
+const namedOf = (section: HTMLElement | undefined): NamedSection | null => ORDER.find((kind) => kind === section?.dataset["settingsSection"]) ?? null
+
+const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
+  const drawn = [...page.querySelectorAll<HTMLElement>("[data-settings-section]")]
+  const at = scroll.position(page)
+  if (at >= scroll.end(page)) return namedOf(drawn.at(-1))
+  return namedOf(drawn.filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX).at(-1))
+}
 
 const SETTINGS_MEASURE_PX = 780
 
 const ALWAYS = (): boolean => true
 
-const RELEASE = SettingId.spelled("models.release")
-
 const NOT_HERE: Picks = { kind: "refused", why: "Whether a reviewer can start is read on the machine you sit at, and this window is not on one." }
 
-const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, RELEASE])
+const isSecret = (listed: ListedSetting): boolean => listed.setting.control.kind === "secret"
 
 const THIS_MACHINE = "This machine"
 
@@ -121,7 +127,11 @@ const writtenAt =
 function GardenSettings({ call, garden, place }: { readonly call: Call; readonly garden: Garden; readonly place: Place }) {
   const read = useCallback(() => call("tendies.settings", { tendy: garden.id }), [call, garden.id])
   const write = useMemo(() => writtenAt(call, garden.id), [call, garden.id])
-  return <DeclaredSettings settings={useDeclared(call, write, garden.name, read)} place={place} tendIs={TENDS_OWN} />
+  return (
+    <div data-garden-settings={garden.id} className="flex min-w-0 flex-col gap-4">
+      <DeclaredSettings settings={only(useDeclared(call, write, garden.name, read), (listed) => !isSecret(listed))} place={place} tendIs={garden.name} />
+    </div>
+  )
 }
 
 const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
@@ -248,7 +258,7 @@ function HomesOwn({ heard, settings, place }: { readonly heard: string | null; r
           <LastHeard words={heard} className="" />
         </p>
       )}
-      <DeclaredSettings settings={settings} place={place} tendIs={TENDS_OWN} />
+      <DeclaredSettings settings={settings} place={place} tendIs={HOME_NAME} />
     </>
   )
 }
@@ -324,13 +334,21 @@ function EverySetting({
   readonly repositoryBack: (garden: TendyId) => string
   readonly reviewers: ReactNode
 }) {
-  const [tab, setTab] = useState<TabKind>(tabOf(first))
   const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
+  const [opened] = useState<NamedSection>(sectionOf(first))
+  const reported = useRef<FirstSection>(first)
+  const scroll = useScroll()
+  const pageRef = useRef<HTMLDivElement | null>(null)
+  const report = (shown: FirstSection): void => {
+    if (reported.current === shown) return
+    reported.current = shown
+    onShown(shown)
+  }
   const readHome = useCallback(() => call("settings.list", {}), [call])
   const writeHome = useMemo(() => writtenAt(call, home), [call, home])
   const homeSettings = useDeclared(call, writeHome, HOME_NAME, readHome)
   const linked = machines.filter((machine) => machine.value !== here)
-  const tabs: readonly TabKind[] = ["appearance", "keyboard", "programs", "machines", "phone", ...(updates === null ? [] : ["updates" as const]), "gardens"]
+  const sections = ORDER.filter((kind) => kind !== "updates" || updates !== null)
   const garden = gardens.find((one) => one.id === picked) ?? null
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const gardenChoices = [{ value: home, label: HOME_NAME }, ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
@@ -360,21 +378,15 @@ function EverySetting({
   const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
-  const drawnOf = (kind: TabKind): ReactNode => {
-    if (kind === "appearance")
-      return (
-        <SettingsCard>
-          <AppearanceSection appearance={appearance} />
-          {onKit === null ? null : (
-            <div className={ROW}>
-              <Press kind="quiet" icon="shapes" onClick={onKit}>
-                Every part of the kit
-              </Press>
-            </div>
-          )}
-        </SettingsCard>
-      )
-    if (kind === "keyboard") return <KeyboardSection overlay={overlay} />
+  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
+  const drawnOf = (kind: NamedSection): ReactNode => {
+    if (kind === "signins")
+      return everyMachine.map((machine) => (
+        <Group key={machine.value} name={`Accounts on ${machine.label}`}>
+          <Accounts call={call} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={now} viewer={viewer} />
+        </Group>
+      ))
+    if (kind === "secrets") return <Secrets settings={only(homeSettings, isSecret)} place={homePlace} />
     if (kind === "machines") return <MachinesSection call={call} here={here} machines={machines} daemons={daemons} secrets={secrets} now={now} viewer={viewer} onHealth={onHealth} />
     if (kind === "phone" && everyMachine.length === 0)
       return (
@@ -388,59 +400,117 @@ function EverySetting({
           <Phone call={call} machine={machine.value} now={now} />
         </Group>
       ))
-    if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
-    const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
-    if (kind === "programs")
+    if (kind === "look")
       return (
         <>
-          <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} tendIs="Programs and models" />
-          {everyMachine.map((machine) => (
-            <Group key={machine.value} name={`Accounts on ${machine.label}`}>
-              <Accounts call={call} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={now} viewer={viewer} />
-            </Group>
-          ))}
+          <SettingsCard>
+            <AppearanceSection appearance={appearance} />
+          </SettingsCard>
+          <KeyboardSection overlay={overlay} />
+          {onKit === null ? null : (
+            <p className="m-0">
+              <Press kind="quiet" icon="shapes" onClick={onKit}>
+                Every part of the kit
+              </Press>
+            </p>
+          )}
         </>
       )
+    if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
     return (
       <>
+        <div data-garden-settings={home} className="flex min-w-0 flex-col gap-4">
+          <HomesOwn heard={heard} settings={only(homeSettings, (listed) => !isSecret(listed))} place={homePlace} />
+          <Group name="Safety's reviewers">{reviewers}</Group>
+        </div>
         <GardenPicker
           home={home}
           gardens={gardens}
           picked={picked}
           onPick={(garden) => {
             setPicked(garden)
-            onShown(gardenSection(garden, home))
+            report(shownOf("gardens", garden, home))
           }}
         />
-        {garden === null ? (
-          <>
-            <HomesOwn heard={heard} settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
-            <Group name="Safety's reviewers">{reviewers}</Group>
-          </>
-        ) : (
-          <GardenSettings key={garden.id} call={call} garden={garden} place={gardenPlace(garden)} />
-        )}
+        {garden === null ? null : <GardenSettings key={garden.id} call={call} garden={garden} place={gardenPlace(garden)} />}
       </>
     )
   }
-  const sectioned = (kind: TabKind): ReactNode => (
-    <div key={kind} data-settings-section={kind} className="flex min-w-0 flex-col gap-4">
-      {drawnOf(kind)}
-    </div>
-  )
+  useLayoutEffect(() => {
+    const page = pageRef.current
+    if (page !== null && opened !== ORDER[0]) sectionAt(page, opened)?.scrollIntoView?.({ block: "start" })
+  }, [opened])
+  const goTo = (kind: NamedSection): void => {
+    const page = pageRef.current
+    if (page !== null) sectionAt(page, kind)?.scrollIntoView?.({ block: "start" })
+    report(shownOf(kind, picked, home))
+  }
+  const scrolled = (): void => {
+    const page = pageRef.current
+    const kind = page === null ? null : inView(scroll, page)
+    if (kind !== null) report(shownOf(kind, picked, home))
+  }
   return (
-    <SettingsFrame title={title}>
-      <TabsFace
-        name="Settings"
-        panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: sectioned(kind) }))}
-        open={Math.max(0, tabs.indexOf(tab))}
-        onOpen={(at) => {
-          const opened = tabs[at] ?? "appearance"
-          setTab(opened)
-          onShown(sectionOf(opened, picked, home))
-        }}
-      />
-    </SettingsFrame>
+    <RailedFrame title={title} sections={sections} onGo={goTo} onScroll={scrolled} pageRef={pageRef}>
+      {sections.map((kind) => (
+        <SettingsSection key={kind} kind={kind}>
+          {drawnOf(kind)}
+        </SettingsSection>
+      ))}
+    </RailedFrame>
+  )
+}
+
+function Secrets({ settings, place }: { readonly settings: DeclaredState; readonly place: Place }) {
+  if (settings.listing.kind === "read" && settings.listing.listed.length === 0)
+    return (
+      <p role="status" className="m-0 break-words text-meta text-muted">
+        Nothing declares a secret.
+      </p>
+    )
+  return <DeclaredSettings settings={settings} place={place} tendIs={TENDS_OWN} />
+}
+
+function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} data-settings-section={kind} className="flex min-w-0 scroll-mt-2 flex-col gap-4">
+      <h2 id={heading} className="m-0 text-page-heading font-semibold text-ink">
+        {SECTIONS[kind].words}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function Rail({ sections, onGo }: { readonly sections: readonly NamedSection[]; readonly onGo: (kind: NamedSection) => void }) {
+  return (
+    <nav aria-label="Settings sections" className="min-w-0 @min-[720px]/settings:sticky @min-[720px]/settings:top-0 @min-[720px]/settings:w-44 @min-[720px]/settings:flex-none">
+      <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @min-[720px]/settings:flex-col">
+        {sections.map((kind) => (
+          <li key={kind} className="min-w-0">
+            <button type="button" className={cx(pressClass("ghost"), "@min-[720px]/settings:w-full")} onClick={() => onGo(kind)}>
+              <Icon name={SECTIONS[kind].icon} size={14} />
+              {SECTIONS[kind].words}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+function RailedFrame({ title, sections, onGo, onScroll, pageRef, children }: { readonly title: string; readonly sections: readonly NamedSection[]; readonly onGo: (kind: NamedSection) => void; readonly onScroll: () => void; readonly pageRef: Ref<HTMLDivElement>; readonly children: ReactNode }) {
+  return (
+    <div ref={pageRef} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={onScroll}>
+      <div className="flex w-full flex-col gap-4 @min-[720px]/settings:flex-row @min-[720px]/settings:items-start @min-[720px]/settings:gap-8">
+        <Rail sections={sections} onGo={onGo} />
+        <div data-settings-measure="" className="flex min-w-0 flex-1 flex-col gap-8" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
+          <PageHead title={title} />
+          {children}
+        </div>
+      </div>
+    </div>
   )
 }
 

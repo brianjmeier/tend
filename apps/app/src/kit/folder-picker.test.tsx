@@ -1,3 +1,5 @@
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import { changedThrough } from "../../test-support/settings-change"
 import "../../test-support/dom"
 
@@ -71,7 +73,7 @@ const page = (machines: { readonly [machine: string]: Machine }, here: readonly 
 const opened = async (client: ReturnType<typeof page>["client"], first: FirstSection) =>
   act(async () =>
     renderOnTheMac(
-      <TimersContext.Provider value={manualClock(0)}>
+      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
         <SettingsPage title="Settings"
           first={first}
           onShown={() => {}}
@@ -94,7 +96,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
           onHealth={() => {}} onKit={() => {}}
           updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
         />
-      </TimersContext.Provider>,
+      </TimersContext.Provider></ScrollContext.Provider>,
     ),
   )
 
@@ -122,7 +124,7 @@ const key = (dialog: HTMLElement, key: string, meta: boolean) => act(async () =>
 describe("a folder is browsed, on the machine it is on", () => {
   test("your folder is named by clicks alone: the picker opens at home, opens a folder, and the folder shown is chosen", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     expect(options(dialog)).toEqual(["Up to Users", "code", "Music"])
@@ -145,7 +147,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("on a linked machine the list is that machine's, and the picker opens at the folder now set", async () => {
     const shown = page({ mac: TREE, devbox: { "/home/you/work": ["tend-code"] } }, [{ ...OWN, value: "/home/you/work" }], [], [])
-    const view = await opened(shown.client, "machine")
+    const view = await opened(shown.client, "machines")
     await waitFor(() => expect(document.querySelector('[data-machine-group="devbox"] [data-setting]')).not.toBeNull())
     await act(async () => void fireEvent.click(within(document.querySelector('[data-machine-group="devbox"]') as HTMLElement).getByRole("button", { name: "Browse" })))
     const dialog = within(document.body).getByRole("dialog")
@@ -155,7 +157,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("on top it lists the folders Tend knows on that machine, and typing filters them with the rest", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [`${ME}/code/shelf`, "/Volumes/work"])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     expect(options(within(dialog).getByRole("group", { name: "Known on this machine" }))).toEqual([`${ME}/code/shelf`, "/Volumes/work"])
@@ -166,7 +168,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("the keyboard works throughout: a path typed from the root goes there, arrows move, Enter opens, and the marked key takes the folder shown", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     await typeIn(dialog, `${ME}/code/`)
@@ -181,7 +183,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("ArrowUp from no row marks the last one, and Escape gives focus back to Browse", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const row = await rowOf(OWN.id)
     within(row).getByRole("button", { name: "Browse" }).focus()
     const dialog = await browse(OWN.id)
@@ -194,7 +196,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("a folder whose name starts with a dot is listed once the typed text starts with one, and a path can still be typed whole and taken", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     await typeIn(dialog, ".")
@@ -206,7 +208,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("a folder that cannot be read says so in the daemon's words, and the way up is still offered", async () => {
     const shown = page({ mac: { ...TREE, [`${ME}/code`]: `the folders in ${ME}/code could not be read (EACCES: permission denied)` } }, [{ ...OWN, value: `${ME}/code` }], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe(`the folders in ${ME}/code could not be read (EACCES: permission denied)`))
     expect(options(dialog)).toEqual(["Up to you"])
@@ -214,7 +216,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("a repository kept per garden is browsed on the machine the garden is kept on, and an address git fetches from can be typed whole and taken", async () => {
     const shown = page({ mac: TREE }, [], [REPOSITORY], [])
-    await opened(shown.client, "home")
+    await opened(shown.client, "gardens")
     expect(document.querySelector(`[data-setting="${REPOSITORY.id}"] [data-folder-shown]`)?.textContent).toBe("No repository")
     const dialog = await browse(REPOSITORY.id)
     expect(within(dialog).getByRole("searchbox").getAttribute("placeholder")).toBe("Filter, type a path, or paste a git address")
@@ -228,7 +230,7 @@ describe("a folder is browsed, on the machine it is on", () => {
   test("a known folder's path is said once and whole: the folder shown is not listed again among the known ones, and a known row is never cut", async () => {
     const LONG = `${ME}/code/shelf/a-folder-whose-name-runs-well-past-the-width-of-the-picker`
     const shown = page({ mac: TREE }, [OWN], [], [ME, LONG])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     const saying = (text: string) => [...dialog.querySelectorAll<HTMLElement>("*")].filter((one) => [...one.children].every((child) => child.tagName === "WBR") && one.textContent === text)
@@ -238,7 +240,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("Escape closes the picker and nothing is written", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     await key(dialog, "Escape", false)
@@ -247,7 +249,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("the folder picker search field and rows grow to at least 40px on touch while keeping desktop sizes", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
     const search = within(dialog).getByRole("searchbox")
@@ -258,7 +260,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("the folder field's path and the picker's heading break after slashes rather than mid-word, and the heading still reads as one whole path", async () => {
     const shown = page({ mac: TREE }, [{ ...OWN, value: `${ME}/code/tend-code` }], [], [])
-    await opened(shown.client, "machine")
+    await opened(shown.client, "machines")
     const shownPath = (await rowOf(OWN.id)).querySelector("[data-folder-shown]")!
     const shownStyle = computedStyleOf(shownPath, DESKTOP_LIGHT)
     expect([shownStyle.get("word-break") === "break-all", shownStyle.get("overflow-wrap")]).toEqual([false, "break-word"])

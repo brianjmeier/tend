@@ -6,7 +6,7 @@ import type { OverlaySwitch } from "../overlay/switch"
 import type { Appearances } from "../settings/appearance"
 import type { UpdatesPort } from "../updates/updates"
 
-export type NamedSection = "appearance" | "keyboard" | "machine" | "programs" | "phone" | "updates" | "home"
+export type NamedSection = "signins" | "secrets" | "gardens" | "machines" | "phone" | "look" | "updates"
 
 export type FirstSection = NamedSection | TendyId
 

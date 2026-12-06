@@ -97,7 +97,7 @@ const open = async (client: ReturnType<typeof daemon>["client"]) =>
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}>
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+          <SettingsPage title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
         </TimersContext.Provider>
       </ScrollContext.Provider>,
     ),
@@ -107,76 +107,72 @@ const press = (element: Element): Promise<void> => act(async () => void fireEven
 
 const shownIds = (): readonly string[] => [...document.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting") ?? "")
 
-const tab = async (view: Awaited<ReturnType<typeof open>>, name: string, waitsFor: string): Promise<readonly string[]> => {
-  await press(view.getByRole("tab", { name }))
-  await waitFor(() => expect(document.querySelector(waitsFor)).not.toBeNull())
-  return shownIds()
-}
+const inSection = (name: string): readonly string[] => [...document.querySelectorAll(`[data-settings-section="${name}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
 
 const choose = async (id: string, words: string): Promise<void> => {
-  await press(within(document.querySelector(`[data-setting="${id}"]`) as HTMLElement).getByRole("radio", { name: words }))
+  const rows = document.querySelectorAll(`[data-setting="${id}"]`)
+  await press(within(rows[rows.length - 1] as HTMLElement).getByRole("radio", { name: words }))
 }
 
-describe("every row of the inventory can be read and set through the tabs", () => {
-  test("each tab holds its rows of backlog/kit-frame/settings-inventory.md, each setting on one tab only, and none of the rows kept apart", async () => {
+describe("every row of the inventory can be read and set on the one page", () => {
+  test("each section holds its rows of backlog/kit-frame/settings-inventory.md, each setting once, none of the rows kept apart, and no tab to press", async () => {
     const shown = daemon()
     const view = await open(shown.client)
-    const appearance = [view.getByRole("radiogroup", { name: "Theme" }) !== null, view.getByRole("button", { name: "Every part of the kit" }) !== null]
-    await press(view.getByRole("tab", { name: "Keyboard" }))
-    const keys = document.querySelectorAll("[data-key-row]").length
-    const programs = await tab(view, "Programs and accounts", '[data-accounts="local"]')
-    const machines = await tab(view, "Machines", '[data-setting="code.own"]')
-    const health = view.getByRole("button", { name: "Health of every machine" }) !== null
-    await press(view.getByRole("tab", { name: "Phone" }))
-    const phone = await waitFor(() => {
-      const found = document.querySelector('[data-phone="local"]')
-      expect(found).not.toBeNull()
-      return found !== null
-    })
-    const home = await tab(view, "Home and gardens", '[data-setting="gate.safety"]')
-    expect({ appearance, keys, programs, machines, health, phone, home }).toEqual({
-      appearance: [true, true],
-      keys: KEY_ROWS.length,
-      programs: ["programs", "models.release", "models.ladders"],
+    await waitFor(() => expect(inSection("gardens")).toContain("gate.safety"))
+    await waitFor(() => expect(inSection("machines")).toContain("code.own"))
+    await waitFor(() => expect(document.querySelector('[data-phone="local"]')).not.toBeNull())
+    expect({
+      tabs: view.queryAllByRole("tab").length,
+      signins: document.querySelector('[data-settings-section="signins"] [data-accounts="local"]') !== null,
+      secrets: inSection("secrets"),
+      gardens: inSection("gardens"),
+      machines: inSection("machines"),
+      health: within(document.querySelector('[data-settings-section="machines"]') as HTMLElement).getByRole("button", { name: "Health of every machine" }) !== null,
+      phone: document.querySelector('[data-settings-section="phone"] [data-phone="local"]') !== null,
+      look: [within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("radiogroup", { name: "Theme" }) !== null, document.querySelectorAll('[data-settings-section="look"] [data-key-row]').length, within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("button", { name: "Every part of the kit" }) !== null],
+    }).toEqual({
+      tabs: 0,
+      signins: true,
+      secrets: ["github.token"],
+      gardens: ["gate.safety", "automations", "repository", "programs", "models.release", "roles.carry", "roles.board", "models.ladders", "safety-rules.rules", "safety-rules.decisions", "pr.followUps"],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
       health: true,
       phone: true,
-      home: ["gate.safety", "automations", "repository", "roles.carry", "roles.board", "github.token", "safety-rules.rules", "safety-rules.decisions", "pr.followUps"],
+      look: [true, KEY_ROWS.length, true],
     })
   })
 
-  test("Programs and accounts seats the fallback maps in a section headed by the tab, Accounts and Models each with its add, said once, and no ladder or rung anywhere", async () => {
+  test("Gardens seats the fallback maps in a section of their own, Accounts and Models each with its add, said once, and no ladder or rung anywhere", async () => {
     const shown = daemon()
     const view = await open(shown.client)
-    await tab(view, "Programs and accounts", '[data-setting="models.ladders"]')
+    await waitFor(() => expect(document.querySelector('[data-setting="models.ladders"]')).not.toBeNull())
     const seat = view.getByRole("region", { name: "Fallbacks" })
-    const words = document.querySelector('[data-settings-section="programs"]')?.textContent ?? ""
+    const words = document.querySelector('[data-settings-section="gardens"]')?.textContent ?? ""
     expect({
-      inSeat: seat.querySelector('[data-setting="models.ladders"]') !== null,
+      inGardens: seat.closest('[data-settings-section="gardens"]') !== null,
       inCard: seat.querySelector("[data-settings-card] [data-setting=\"models.ladders\"]") !== null,
       headings: within(seat).getAllByRole("heading").map((one) => one.textContent),
       kinds: within(seat).getAllByRole("group").map((one) => one.getAttribute("aria-label")),
       adds: [within(seat).getAllByRole("button", { name: "Add an Accounts map" }).length, within(seat).getAllByRole("button", { name: "Add a Models map" }).length],
       saidOnce: words.split("Fallbacks").length - 1,
       ladder: /ladder|rung/i.test(words),
-    }).toEqual({ inSeat: true, inCard: true, headings: ["Fallbacks"], kinds: ["Accounts", "Models"], adds: [1, 1], saidOnce: 1, ladder: false })
+    }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], kinds: ["Accounts", "Models"], adds: [1, 1], saidOnce: 1, ladder: false })
   })
 
-  test("a garden picked shows every inherited row, its own programs and models among them, and writes to that garden; Home's writes go to Home", async () => {
+  test("a garden picked shows every inherited row under Home's, its own programs and models among them, and writes to that garden; Home's writes go to Home", async () => {
     const shown = daemon()
-    const view = await open(shown.client)
-    await tab(view, "Home and gardens", '[data-setting="gate.safety"]')
+    await open(shown.client)
+    await waitFor(() => expect(inSection("gardens")).toContain("gate.safety"))
     await choose("gate.safety", "Lets every call through")
     await act(async () => openMenu(document.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
     await press(await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "builder 1") as HTMLElement))
-    await waitFor(() => expect(shownIds()).toContain("programs"))
-    const inGarden = shownIds()
+    const inGarden = (): readonly string[] => [...document.querySelectorAll(`[data-garden-settings="${BUILDER}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
+    await waitFor(() => expect(inGarden()).toContain("programs"))
+    const shownInGarden = inGarden()
     await choose("automations", "On")
     await waitFor(() => expect(shown.writes().length).toBe(2))
-    await press(view.getByRole("tab", { name: "Programs and accounts" }))
-    await waitFor(() => expect(document.querySelector('[data-setting="models.release"]')).not.toBeNull())
-    expect([inGarden, shown.writes().map((write) => [write.tendy, write.id, write.value])]).toEqual([
-      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), INHERITED.find((row) => row.id === "models.ladders")!, ...INHERITED.filter((row) => row.heading !== "Tend")].map((row) => row.id),
+    expect([shownInGarden, shown.writes().map((write) => [write.tendy, write.id, write.value])]).toEqual([
+      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), INHERITED.find((row) => row.id === "models.ladders")!, ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret")].map((row) => row.id),
       [
         [HOME, "gate.safety", "yolo"],
         [BUILDER, "automations", "on"],

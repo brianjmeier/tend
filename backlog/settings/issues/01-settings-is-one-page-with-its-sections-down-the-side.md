@@ -1,5 +1,5 @@
 ID: SET-01
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-05
 Project: settings
@@ -42,3 +42,5 @@ Settings reopens at the section it was left on.
 **Ref**: [FRAME-07](../../kit-frame/issues/07-settings-rebuilt.md) (superseded; its every-setting rule moves here), [settings-inventory.md](../../kit-frame/settings-inventory.md), [AFTER-16](../../after-first-install/issues/16-settings-reopens-on-the-tab-you-left.md).
 
 ## Comments
+
+- 2026-12-06: built. `settings-page.tsx` draws one page: seven sections (Sign-ins, Secrets, Gardens, Machines, Phone, Look and keys, Updates only with an update port), each an `h2` region, and a rail of glyph presses named "Settings sections", beside the page at 720 px of room and wrapping above it when narrower (`@container/settings`). The tab router, `TAB_WORDS`, `TAB_OF`, `SECTION_OF`, `tabOf` and the `HOMES_PROGRAMS` split are gone; `TabsFace` is no longer used here. `NamedSection` is the seven names; `programsOf` and the settings act open `gardens` for Home and the garden's id for a garden. A rail press scrolls to the section; scrolling by hand reports the section whose heading reached the top (read through the `Scroll` port, so tests pass `fakeScroll`), and Settings reopens scrolled there. Gardens shows Home's settings (Programs, Fallbacks and Stop a rested Tendy's program among them), Safety's reviewers, then the dropdown and the garden picked, each listing in `[data-garden-settings]`; secrets are drawn only under Secrets, also left out of a garden's listing. Home's group of Tend's own settings is headed "Home", a garden's by its name. `person`, `key` and `phone` (lucide `Smartphone`, for the rail) join `ICONS`. `only` filters by the listed setting. Tests: `shipped/settings.test.tsx` (seven headings in order, no tablist, the rail scrolls, a garden's Open settings scrolls to Gardens with it shown, left at Machines reopens at Machines), `settings/inventory.test.tsx` (every row on the one page, no tab), `settings/settings-page.test.tsx` (`section(name)`, `showGarden`, `openGarden` replace `TABS`, `MACHINES_TAB`, `tabNames`, `go`, `openSection`; scrolled-by-hand reports), `phone/phone-app.test.tsx` (the Mac has the rail and no phone section). The look was taken on a scratch harness at 1280, 600 and 390 px, light and dark; the desktop's `min-width: 720px` on `html` means a narrow page only happens in a narrow pane.
