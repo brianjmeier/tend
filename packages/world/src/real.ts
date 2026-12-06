@@ -217,9 +217,8 @@ export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
         return
       }
       signalled(pid, "SIGTERM")
-      const late = timers.setTimeout(() => signalled(pid, "SIGKILL"), RUN_STOP_GRACE_MS)
-      void exit.then(() => {
-        if (groupGone(pid)) timers.clearTimeout(late)
+      void goneWithin(pid, exit, timers, RUN_STOP_GRACE_MS).then((gone) => {
+        if (!gone) signalled(pid, "SIGKILL")
       })
       reject(signal.reason)
     }
