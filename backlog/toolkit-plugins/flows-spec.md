@@ -127,16 +127,15 @@ flow is a description plus hooks, and core never decides who receives work.
    the Gardener that lists what is available. Later, beside the Settings work
    on `brian/settings-option-c` (SET-02 a garden lists what it sets itself,
    SET-06 secrets by handle, SET-07 a Tendy's change reviewed before Save).
-5. **Versions between toolkits:** open. The lean is that `needs` names
-   toolkits only, never versions, and the Tendy that updates a toolkit checks
-   what depends on it and resolves a break with the person, as in 1.
+5. **Versions between toolkits:** `needs` names toolkits only, never
+   versions. When a toolkit is updated, Tend checks what depends on it, and
+   the agent and the person decide what to do about a break.
 6. **Reach:** where something runs is the person's choice, and machines are
    theirs to arrange. A setup never reaches outside the garden it is
    switched on in: a flow that spans gardens is switched on in each.
 
 ## Still open
 
-- Answer 5 above.
 - How the existing pieces move: `plugin.json` (`toolkits[]`, `roles[]`) and
   the lock file become the toolkit's own manifest; the shipped toolkits
   (`pr`, `github`, `tickets` and the rest) become toolkits that can be
