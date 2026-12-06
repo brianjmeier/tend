@@ -86,6 +86,10 @@ describe("a page that sets its own type or uses a class nothing defines is refus
     expect([pageRefusal("plan", html(kept)), pageRefusal("plan", html(`<p style="font-size: var(--big)">Alder</p>`))]).toEqual([null, `page plan styles outside Tend's look: line 1: font-size:var(--big) in a style attribute. ${PAGE_TYPE}`])
   })
 
+  test("a property that only shares a name with something every object has, such as constructor, is no type and passes", () => {
+    expect(pageRefusal("plan", html([`<p style="constructor: 1">Alder</p>`, `<style>.constructor:hover { toString: 2 }</style>`].join("\n")))).toBeNull()
+  })
+
   test("a class that is not a tone, not quiet and not defined by the page's own <style>, wherever that <style> stands, is refused at its line", () => {
     const page = [`<div class="lane tone-good">Alder</div>`, `<p class="quiet">Birch</p>`, `<span class="text-sm  bg-gray-100">Cedar</span>`, `<svg><rect class="node"/></svg>`, `<style>.lane { display: grid } svg .node { stroke: var(--line) }</style>`].join("\n")
     expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 3: class "text-sm"; line 3: class "bg-gray-100". ${PAGE_TYPE}`)

@@ -42,10 +42,10 @@ const RULES: Readonly<Record<Rule, string>> = { colours: PAGE_COLOURS, type: PAG
 
 const variables = (named: readonly (PageType | PageFont)[]): readonly string[] => named.map((name) => `var(${typeProperty(name)})`)
 
-const TYPE_VALUES: Readonly<Record<string, readonly string[]>> = { "font-size": variables(PAGE_TYPES), "font-family": variables(PAGE_FONTS), font: [] }
+const TYPE_VALUES: ReadonlyMap<string, readonly string[]> = new Map([["font-size", variables(PAGE_TYPES)], ["font-family", variables(PAGE_FONTS)], ["font", []]])
 
 const typeOutside = (property: string, value: string): string | null => {
-  const allowed = TYPE_VALUES[property.toLowerCase()]
+  const allowed = TYPE_VALUES.get(property.toLowerCase())
   const written = value.replace(/!important/i, "").trim()
   const plain = written.replace(/\s+/g, "").toLowerCase()
   return allowed === undefined || plain === "inherit" || allowed.includes(plain) ? null : `${property}:${written}`
