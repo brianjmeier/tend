@@ -15,11 +15,11 @@ const SHELF = "ledger.shelf" as ComponentId
 const rows = (shelf: string): Json => ({ from: shelf, groups: [{ name: "Rows", waits: false }], items: ["a", "b"].map((item) => ({ id: `${shelf}/${item}`, title: item, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: { label: `Open ${shelf}/${item}`, tool: "ledger.open", input: { item: `${shelf}/${item}` }, open: [], glyph: null } })) })
 
 const shownWith = (troubles: readonly RegionTrouble[], inside: readonly RegionTrouble[]): BoardShown => ({
-  board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: BOTH } as Region] }),
+  board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, component: BOTH } as Region] }),
   troubles,
   components: [
-    { id: BOTH, params: [], regions: [{ id: "low", title: null, area: at(2), component: SHELF, params: { shelf: "low" } } as Region, { id: "top", title: null, area: at(1), component: SHELF, params: { shelf: "top" } } as Region], troubles: inside },
-    { id: SHELF, params: ["shelf"], regions: [{ id: "items", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }], troubles: [] },
+    { id: BOTH, params: [], regions: [{ id: "top", title: null, component: SHELF, params: { shelf: "top" } } as Region, { id: "low", title: null, component: SHELF, params: { shelf: "low" } } as Region], troubles: inside },
+    { id: SHELF, params: ["shelf"], regions: [{ id: "items", title: null, component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }], troubles: [] },
   ],
   readings: ["low", "top"].map((shelf) => ({ source: { name: "ledger.items", params: { shelf } }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: rows(shelf) } })),
 })
@@ -39,7 +39,7 @@ describe("the presses a board's region holds", () => {
   })
 
   test("only a region bound to a drawing or a canvas holds the presses drawn on it; a region bound to another of Tend's own sources holds none", () => {
-    const bound = (id: string, source: string): Region => ({ id, title: null, area: at(1), component: "drawn", source: { name: source, params: {} } }) as Region
+    const bound = (id: string, source: string): Region => ({ id, title: null, component: "drawn", source: { name: source, params: {} } }) as Region
     const shown: BoardShown = { board: lockedBoard({ id: "garden", regions: [bound("drawing", "garden.drawing"), bound("canvas", "garden.canvas"), bound("tendies", "garden.tendies")] }), troubles: [], components: [], readings: [] }
     expect(["drawing", "canvas", "tendies"].map((region) => pressesIn(shown, region).kind)).toEqual(["drawn", "drawn", "none"])
   })
@@ -52,7 +52,7 @@ describe("the presses a board's region holds", () => {
       { id: "c", title: "c", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: press("Release c") },
     ]
     const shown: BoardShown = {
-      board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: {} } } as Region] }),
+      board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, component: "bound-list", source: { name: "ledger.items", params: {} } } as Region] }),
       troubles: [],
       components: [],
       readings: [{ source: { name: "ledger.items", params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: { from: "ledger", groups: [{ name: "Rows", waits: false }], items } } }],

@@ -11,7 +11,6 @@ import pulls, { MADE_UP, OPENED_BY_THE_PERSON } from "./index"
 
 const MINUTE = 60_000
 
-const AREA = { column: 1, row: 9, columns: 12, rows: 1 }
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
@@ -69,7 +68,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
 
   test("a region that gives the list a parameter it does not take, or leaves out the one it needs, is refused where it is written", async () => {
     const { reviewing } = planted()
-    const proposing = (params: Record<string, string>) => reviewing.propose({ kind: "add", region: { id: "more", title: null, area: AREA, component: "pulls.list" as never, params } })
+    const proposing = (params: Record<string, string>) => reviewing.propose({ kind: "add", region: { id: "more", title: null, component: "pulls.list" as never, params } })
     expect([await proposing({ which: "review", sort: "oldest" }), await proposing({})]).toEqual([
       refused("invalid", 'The proposal does not apply: Region "more": pulls.list needs which. Not taken: sort.'),
       refused("invalid", 'The proposal does not apply: Region "more": pulls.list needs which. Missing: which.'),
@@ -89,7 +88,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
       supervises: null,
       parts: {},
       skills: [],
-      components: { merged: [{ id: "merged", title: null, area: AREA, component: "pulls.list", params: { which: "merged" } }] },
+      components: { merged: [{ id: "merged", title: null, component: "pulls.list", params: { which: "merged" } }] },
       ended: async () => {},
     })
     const keeper = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.merged", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })

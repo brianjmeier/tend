@@ -57,7 +57,7 @@ test("a garden lists only the refusals of the Tendies in its own tree and none w
   await g.own(idOf(lead), { kind: "command", line: "make deploy", cwd: "/repo" })
   await g.own(idOf(apart), { kind: "command", line: "make deploy now", cwd: "/repo" })
   for (const tend of [lead, apart, quiet]) {
-    await tend.propose({ kind: "add", region: { id: "safety", title: "Safety", area: { column: 1, row: 9, columns: 12, rows: 1 }, component: "bound-list", source: { name: "safety-rules.refused", params: {} } } })
+    await tend.propose({ kind: "add", region: { id: "safety", title: "Safety", component: "bound-list", source: { name: "safety-rules.refused", params: {} } } })
     g.lock(idOf(tend))
   }
   await g.advance(MINUTE)

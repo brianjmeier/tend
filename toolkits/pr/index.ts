@@ -59,15 +59,15 @@ export default defineToolkit({
     "pull-request": {
       params: [],
       regions: [
-        { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-        { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
-        { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own(`pr.${LANDABLE}`) },
+        { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
+        { id: "landable", title: "Pull requests", component: "bound-list", source: own(`pr.${LANDABLE}`) },
         // shortcut: the board and pr toolkits bind databases.leases themselves, so they load only beside the databases toolkit and a board locked before this keeps no Databases region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
-        { id: "databases", title: "Databases", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") },
+        { id: "databases", title: "Databases", component: "bound-list", source: own("databases.leases") },
       ],
     },
-    [TRAIN]: { params: [], regions: [{ id: TRAIN, title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph", source: own(TRAIN_SOURCE) }] },
+    [TRAIN]: { params: [], regions: [{ id: TRAIN, title: null, component: "bound-graph", source: own(TRAIN_SOURCE) }] },
   },
   ended: async (tend, ending) => {
     const tendy = ending.tendy

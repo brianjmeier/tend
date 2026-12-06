@@ -22,31 +22,31 @@ const drawing = (name: string): SourceBinding => ({ name: "garden.drawing", para
 export type BoardComponentName = "home" | "garden" | "blank" | "agent" | "code-tendy" | "lead"
 
 const HOME_REGIONS: readonly Region[] = [
-  { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
-  { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+  { id: "gardens", title: "Gardens", component: "gardens", source: own("garden.tendies") },
+  { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
 ]
 
 export const BOARD_COMPONENTS: Readonly<Record<BoardComponentName, readonly Region[]>> = {
   home: HOME_REGIONS,
   garden: [
-    { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+    { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
   ],
   blank: [],
   agent: [
-    { id: "header", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 6, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "chat", title: null, area: { column: 7, row: 2, columns: 6, rows: 3 }, component: "conversation", source: own("garden.conversation") },
-    { id: "card", title: null, area: { column: 1, row: 3, columns: 6, rows: 1 }, component: "drawn", source: drawing("card") },
-    { id: "helpers", title: "Helpers", area: { column: 1, row: 4, columns: 6, rows: 1 }, component: "tendies-started", source: own("garden.tendies") },
+    { id: "header", title: null, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "chat", title: null, component: "conversation", source: own("garden.conversation") },
+    { id: "card", title: null, component: "drawn", source: drawing("card") },
+    { id: "helpers", title: "Helpers", component: "tendies-started", source: own("garden.tendies") },
   ],
   "code-tendy": [
-    { id: "state", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
-    { id: "decisions", title: "Decisions", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: drawing("decisions") },
+    { id: "state", title: null, component: "tendy-header", source: own("garden.tendy") },
+    { id: "running", title: "Always running", component: "always-running", source: own("garden.running") },
+    { id: "decisions", title: "Decisions", component: "drawn", source: drawing("decisions") },
   ],
-  lead: [...HOME_REGIONS, { id: "canvas", title: null, area: { column: 1, row: 4, columns: 12, rows: 2 }, component: "canvas", source: own("garden.canvas") }],
+  lead: [...HOME_REGIONS, { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") }],
 }
 
 export const shippedBoard = (name: BoardComponentName): GardenBoard => lockedBoard(structuredClone({ id: `board.${name}`, regions: [...BOARD_COMPONENTS[name]] }))

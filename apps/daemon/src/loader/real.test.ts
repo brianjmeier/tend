@@ -289,9 +289,8 @@ describe("the real build", () => {
     await mkdir(join(root, "code/roles"), { recursive: true })
     await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     await mkdir(join(root, "mine/toolkits"), { recursive: true })
-    const area = "{ column: 1, row: 1, columns: 12, rows: 1 }"
-    const inner = `{ params: ["kind"], regions: [{ id: null, title: null, area: ${area}, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] }`
-    const desk = `[{ id: "middle", title: null, area: ${area}, component: "notes.inner", params: { kind: "todo" } }]`
+    const inner = `{ params: ["kind"], regions: [{ id: null, title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] }`
+    const desk = `[{ id: "middle", title: null, component: "notes.inner", params: { kind: "todo" } }]`
     await writeFile(join(root, "mine/toolkits/notes.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }, base: false, supervises: null, parts: {}, skills: [], components: { inner: ${inner}, desk: ${desk} }, ended: async () => {} })\n`)
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()

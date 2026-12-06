@@ -9,7 +9,6 @@ import { PERSON } from "../steps"
 const RUNNING: Region = {
   id: "running",
   title: "Always running",
-  area: { column: 1, row: 2, columns: 12, rows: 1 },
   component: "always-running",
   source: { name: "garden.running", params: {} },
 }

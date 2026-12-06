@@ -420,7 +420,7 @@ export default defineToolkit({
   parts: {},
   skills: [],
   components: {
-    near: [{ id: "memory", title: "Memory, nearest first", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "memory.near", params: {} } }],
+    near: [{ id: "memory", title: "Memory, nearest first", component: "bound-list", source: { name: "memory.near", params: {} } }],
   },
   ended: async (tend, { tendy }) => rise(tend, tendy),
 })

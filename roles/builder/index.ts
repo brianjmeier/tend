@@ -96,7 +96,6 @@ export default defineRole({
     "board.add",
     "board.sources",
     "board.show",
-    "board.move",
     "board.note",
     "board.erase",
     "board.view",

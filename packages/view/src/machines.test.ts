@@ -20,7 +20,7 @@ const withHeader = (data: Data, tendy: TendyId): Data => ({
   ...data,
   tendies: data.tendies.map((each) => {
     if (each.id !== tendy) return each
-    const added = addRegion(each.board.template, { id: "tendy", title: null, area: { column: 1, row: 9, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") }, CATALOGUE)
+    const added = addRegion(each.board.template, { id: "tendy", title: null, component: "tendy-header", source: own("garden.tendy") }, CATALOGUE)
     if (added.kind === "refused") throw new Error(added.reasons.join("\n"))
     return { ...each, board: lockedBoard(added.template) }
   }),

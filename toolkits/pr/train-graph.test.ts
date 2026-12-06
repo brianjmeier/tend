@@ -137,14 +137,13 @@ describe("the train on the head's board", () => {
     expect([kept.kind, graphed?.kind, (value as { readonly nodes: readonly Json[] } | null)?.nodes.length, g.board(g.home).template.regions.filter((region) => region.id === "train").length]).toEqual(["done", "graph", 2, 1])
   })
 
-  test("a head whose board does not show the train gets it proposed by its first add, once, below what the board holds", async () => {
+  test("a head whose board does not show the train gets it proposed by its first add, once, after what the board holds", async () => {
     const g = planted("board.garden")
     const home = g.tendOf(g.home)
-    const below = Math.max(...g.board(g.home).template.regions.map((region) => region.area.row + region.area.rows))
     await add(g, home, 1)
     const first = g.board(g.home).proposals.map((proposal) => proposal.edit)
     await add(g, home, 2)
-    expect([first, g.board(g.home).proposals.length]).toEqual([[{ kind: "add", region: { id: "train", title: "The merge train: each pull request, what it waits on and where it stands", area: { column: 1, row: below, columns: 12, rows: 1 }, component: "pr.train" } }], 1] as never)
+    expect([first, g.board(g.home).proposals.length]).toEqual([[{ kind: "add", region: { id: "train", title: "The merge train: each pull request, what it waits on and where it stands", component: "pr.train" } }], 1] as never)
   })
 
   test("a Tendy that is not the head adds to the train and proposes nothing", async () => {

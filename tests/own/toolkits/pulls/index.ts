@@ -34,8 +34,8 @@ const rowOf = (pull: (typeof PULLS)[number]) => ({
 })
 
 const startingWith = (which: Which, title: string) => [
-  { id: "waiting", title, area: { column: 1, row: 1, columns: 5, rows: 1 }, component: "pulls.list", params: { which } },
-  { id: "conversation", title: null, area: { column: 6, row: 1, columns: 7, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+  { id: "waiting", title, component: "pulls.list", params: { which } },
+  { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
 ]
 
 export default defineToolkit({
@@ -60,7 +60,7 @@ export default defineToolkit({
   parts: {},
   skills: [],
   components: {
-    list: { params: ["which"], regions: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pulls.waiting", params: { which: "{which}" } } }] },
+    list: { params: ["which"], regions: [{ id: "list", title: null, component: "bound-list", source: { name: "pulls.waiting", params: { which: "{which}" } } }] },
     reviews: startingWith("review", "Waiting on a review"),
     fixes: startingWith("fix", "Owe a fix"),
   },

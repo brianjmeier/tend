@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
-import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
+import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type ViewAsked, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
@@ -2940,7 +2940,7 @@ describe("the design's keys", () => {
   })
 
   test("a kept proposal that adds Pantry reads as that card: its name in its head and once that nothing is drawn on it yet, never the canvas's own empty words", async () => {
-    const pantry = { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+    const pantry = { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: pantry }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const mossIn = (data: Data, change: (tendy: Tendy) => Tendy): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? change(tendy) : tendy)) })
     const proposed = mossIn(fixture(), (tendy) => ({ ...tendy, board: { ...tendy.board, proposals: [proposal] } }))
@@ -2960,7 +2960,7 @@ describe("the design's keys", () => {
   })
 
   test("a card Moss proposed and drew on is drawn as that card while it waits, its head saying who proposed it, with no proposal line beside it; once kept it is the same card", async () => {
-    const pantry = { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+    const pantry = { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: pantry }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const base = fixture()
     const drawn: Data["drawn"] = [...base.drawn, { by: MOSS, region: RegionId.spelled("pantry"), view: { kind: "prose", markdown: "Flour and oats on the top shelf." }, made: { kind: "tendy", tendy: MOSS }, at: null }]
@@ -2983,7 +2983,7 @@ describe("the design's keys", () => {
   })
 
   test("a card Moss proposed with nothing drawn on it yet has the same shape: its head saying who proposed it, that nothing is drawn on it under the head, no Keep or Drop on its bar, and no proposal line beside it", async () => {
-    const attic = { id: "attic", title: "Attic", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+    const attic = { id: "attic", title: "Attic", component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: attic }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const base = fixture()
     mounted({ stream: [{ ...base, tendies: base.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals: [proposal] } } : tendy)) }], script: NO_TRANSCRIPT })
@@ -2996,7 +2996,7 @@ describe("the design's keys", () => {
   })
 
   test("a selected card that goes takes its selection with it: after Moss's proposed Pantry is dropped the next Esc stops Moss's run", async () => {
-    const proposal = { id: "p-moss-1", edit: { kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
+    const proposal = { id: "p-moss-1", edit: { kind: "add", region: { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const proposing = (data: Data, proposals: readonly (typeof proposal)[]): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals } } : tendy)) })
     const { client } = mounted({ stream: [proposing(fixture(), [proposal])], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) } })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
@@ -3962,7 +3962,7 @@ describe("the Databases region", () => {
     progress: null,
   }
   const holding = (tendy: TendyId, value: unknown) => (one: Tendy): Tendy =>
-    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: value as never } }] } : one
+    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, DATABASES] }), readings: [{ source: leases, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: value as never } }] } : one
   const data = (): Data => {
     const base = fixture()
     return { ...base, tendies: base.tendies.map(holding(MOSS, { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [wrenRow] })).map(holding(FERN, { from: "Databases", kind: "not here" })), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
@@ -4130,7 +4130,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("a Fixer's garden is a canvas with its Tendy in the corner: with no pull-request list yet nothing names a region, and with one its list stands on the canvas as a card", async () => {
-    const LANDABLE = { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pr.landable", params: {} } } as const
+    const LANDABLE = { id: "landable", title: "Pull requests", component: "bound-list", source: { name: "pr.landable", params: {} } } as const
     const fixerWith = (listed: boolean): Data => {
       const base = fixture()
       return { ...base, drawn: base.drawn.filter((one) => one.by !== DUSK_OTTER), tendies: base.tendies.map((one) => (one.id === DUSK_OTTER && listed ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, LANDABLE] }), readings: [{ source: LANDABLE.source, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value: { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] } } }] } : one)) }
@@ -4363,7 +4363,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
         if (one.id === WREN) return { ...one, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: MOSS }] }], listeners: [], looking: { kind: "looks" } } }
         if (one.id !== MOSS) return one
         const readings = [{ source: leases, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [wrenRow] } as never } }, { source: refused, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: { from: "Safety", groups: [{ name: "Safety", waits: false }], items: [refusedRow] } as never } }] as const
-        return { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4), { ...SAFETY_ON, area: { ...SAFETY_ON.area, row: 5 } }] }), readings }
+        return { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, DATABASES, SAFETY_ON] }), readings }
       }),
       descriptions: [{ tendy: MOSS, text: LEAD_TEMPLATE, kit: 1 }],
     }

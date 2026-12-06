@@ -21,10 +21,10 @@ export const CATALOGUE: Catalogue = sourcesOnly(SOURCES)
 export const HOME_TEMPLATE: Template = {
   id: "home",
   regions: [
-    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "tendy-header", source: { name: "garden.tendy", params: { garden: "home" } } },
-    { id: "tendies", title: "Tendies", area: { column: 5, row: 1, columns: 8, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: { garden: "home" } } },
-    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: { name: "garden.asks", params: { garden: "home" } } },
-    { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "always-running", source: { name: "garden.running", params: { garden: "home" } } },
+    { id: "tendy", title: null, component: "tendy-header", source: { name: "garden.tendy", params: { garden: "home" } } },
+    { id: "tendies", title: "Tendies", component: "tendies", source: { name: "garden.tendies", params: { garden: "home" } } },
+    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.asks", params: { garden: "home" } } },
+    { id: "running", title: "Always running", component: "always-running", source: { name: "garden.running", params: { garden: "home" } } },
   ],
 }
 
@@ -32,19 +32,19 @@ export const SAMPLE_BOARDS: { readonly home: Template; readonly garden: Template
   home: {
     id: "home",
     regions: [
-      { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-      { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-      { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
+      { id: "tendy", title: null, component: "tendy-header", source: own("garden.tendy") },
+      { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+      { id: "tendies", title: "Tendies", component: "tendies", source: own("garden.tendies") },
+      { id: "running", title: "Always running", component: "always-running", source: own("garden.running") },
     ],
   },
   garden: {
     id: "garden",
     regions: [
-      { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-      { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-      { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+      { id: "tendy", title: null, component: "tendy-header", source: own("garden.tendy") },
+      { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+      { id: "tendies", title: "Tendies", component: "tendies", source: own("garden.tendies") },
+      { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
     ],
   },
 }
@@ -63,32 +63,32 @@ export const addedOneByOne = (template: { readonly id: string; readonly regions:
 
 export const MAIN_REGIONS = {
   home: [
-    { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
-    { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "gardens", title: "Gardens", component: "gardens", source: own("garden.tendies") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
   ],
   garden: [
-    { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+    { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
   ],
   "pull-request": [
-    { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
-    { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("pr.landable") },
+    { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
+    { id: "landable", title: "Pull requests", component: "bound-list", source: own("pr.landable") },
   ],
   blank: [],
   agent: [
-    { id: "header", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 6, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "chat", title: null, area: { column: 7, row: 2, columns: 6, rows: 3 }, component: "conversation", source: own("garden.conversation") },
-    { id: "card", title: null, area: { column: 1, row: 3, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "card" } } },
-    { id: "helpers", title: "Helpers", area: { column: 1, row: 4, columns: 6, rows: 1 }, component: "tendies-started", source: own("garden.tendies") },
+    { id: "header", title: null, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "chat", title: null, component: "conversation", source: own("garden.conversation") },
+    { id: "card", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "card" } } },
+    { id: "helpers", title: "Helpers", component: "tendies-started", source: own("garden.tendies") },
   ],
   "code-tendy": [
-    { id: "state", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
-    { id: "decisions", title: "Decisions", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "decisions" } } },
+    { id: "state", title: null, component: "tendy-header", source: own("garden.tendy") },
+    { id: "running", title: "Always running", component: "always-running", source: own("garden.running") },
+    { id: "decisions", title: "Decisions", component: "drawn", source: { name: "garden.drawing", params: { drawing: "decisions" } } },
   ],
 } as const satisfies Readonly<Record<string, readonly Region[]>>
 

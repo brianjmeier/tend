@@ -103,10 +103,10 @@ describe("tests/own's components that show one another", () => {
     const catalogue = loadedCatalogue(registry.toolkits())
     const note = ComponentId.spelled("greeting.note")
     const boardOf = (name: string) => lockedBoard({ id: name, regions: [...componentOf(registry, ComponentId.spelled(name))!] })
-    const placeOfNote = (name: string) => boardOf(name).template.regions.find((region) => region.component === note)?.area
+    const placeOfNote = (name: string) => boardOf(name).template.regions.findIndex((region) => region.component === note)
     expect(["greeting.wide", "greeting.tall"].map((name) => [placeOfNote(name), componentsShown(boardOf(name), catalogue), troublesOf(boardOf(name), catalogue)])).toEqual([
-      [{ column: 1, row: 1, columns: 4, rows: 1 }, [{ id: note, params: [], regions: componentOf(registry, note)!, troubles: [] }], []],
-      [{ column: 1, row: 2, columns: 12, rows: 1 }, [{ id: note, params: [], regions: componentOf(registry, note)!, troubles: [] }], []],
+      [0, [{ id: note, params: [], regions: componentOf(registry, note)!, troubles: [] }], []],
+      [1, [{ id: note, params: [], regions: componentOf(registry, note)!, troubles: [] }], []],
     ])
   }, 30_000)
 })

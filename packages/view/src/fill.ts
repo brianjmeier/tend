@@ -2,7 +2,6 @@ import {
   bindsSource,
   coreSourceOf,
   expandedBoard,
-  inReadingOrder,
   listed,
   pressesIn,
   type RowSlot,
@@ -518,9 +517,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return roleNameIn(rolesOn(data, owner.machine), by.role)
   }
 
-  const pushedOf = (edit: Proposal["edit"], named: (id: string) => string): readonly string[] => (edit.kind === "move" ? edit.displaced.map((one) => named(one.region)) : [])
-
-  const proposalOf = (named: (id: string) => string) => (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by), pushed: pushedOf(proposal.edit, named) })
+  const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })
 
   const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
 
@@ -536,7 +533,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const shownIn = (id: ComponentId, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const component = listing.get(id)
     if (component === undefined) return null
-    return { shape: "component", view: { id, regions: inReadingOrder(component.regions).map(innerOf(component.troubles, given, place, within)) } }
+    return { shape: "component", view: { id, regions: component.regions.map(innerOf(component.troubles, given, place, within)) } }
   }
 
   const viewIn = (region: Region, given: Params, place: Place, within: readonly string[]): SourceView | null => {
@@ -559,14 +556,9 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const shown = shownRegions(board)
 
-  const named = (id: string): string => {
-    const found = shown.find((region) => region.id === id)
-    return found === undefined ? id : regionWords(found)
-  }
-
   const regions: readonly BoardRegion[] = expandedBoard(shown, shownComponents).regions.map(({ region, why }) => {
     const trouble = boardTrouble(region, why)
-    return { region, view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf(named)) }
+    return { region, view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
 
   return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), repository: repositoryLineOf(data, owner.id) }

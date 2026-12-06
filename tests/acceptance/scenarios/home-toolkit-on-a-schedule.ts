@@ -12,7 +12,6 @@ const STOCKED = "pantry.stocked"
 const pantryRegion: Region = {
   id: "pantry",
   title: "Pantry",
-  area: { column: 1, row: 2, columns: 12, rows: 1 },
   component: "bound-list",
   source: { name: STOCKED, params: {} },
 }

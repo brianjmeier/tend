@@ -2,8 +2,6 @@ import { byCloseness, closest } from "./answer"
 import { declaredIn, isRecord } from "./decode"
 import { ComponentId } from "./ids"
 
-export const GRID_COLUMNS = 12
-export const GRID_ROWS = 100
 export const PROPOSALS_PER_BOARD = 24
 const REGIONS_PER_TEMPLATE = 48
 const REGION_ID_LENGTH = 64
@@ -69,8 +67,6 @@ export const regionWords = (region: Region): string => {
 
 export const shapeOfComponent = (name: string): Shape | null => (isComponent(name) ? COMPONENTS[name] : null)
 
-export type GridArea = { readonly column: number; readonly row: number; readonly columns: number; readonly rows: number }
-
 export type Params = Readonly<Record<string, string>>
 
 export type SourceBinding = { readonly name: string; readonly params: Params }
@@ -78,12 +74,11 @@ export type SourceBinding = { readonly name: string; readonly params: Params }
 export type BoundRegion = {
   readonly id: string
   readonly title: string | null
-  readonly area: GridArea
   readonly component: string
   readonly source: SourceBinding
 }
 
-type ShowsDeclared = { readonly id: string; readonly title: string | null; readonly area: GridArea; readonly component: ComponentId }
+type ShowsDeclared = { readonly id: string; readonly title: string | null; readonly component: ComponentId }
 
 export type DeclaredRegion = ShowsDeclared | (ShowsDeclared & { readonly params: Params })
 
@@ -159,11 +154,6 @@ const writtenParams = (field: string, params: unknown): string | null => {
   return odd === undefined ? null : writtenAs(`the value of "${odd}" in ${field}`, "words", params[odd])
 }
 
-const writtenArea = (area: unknown): readonly string[] => {
-  if (!isRecord(area)) return [writtenAs("its area", "a record of column, row, columns and rows", area)]
-  return AREA_KEYS.filter((key) => typeof area[key] !== "number").map((key) => writtenAs(`its area's ${key}`, "a number", area[key]))
-}
-
 const writtenSource = (source: unknown): string | null => {
   if (!isRecord(source)) return writtenAs("its source", 'a record of name and params, as { name: "toolkit.source", params: {} }', source)
   if (!isWords(source.name)) return writtenAs("its source's name", "the name of a source", source.name)
@@ -178,12 +168,11 @@ const writtenBinding = (region: Record<string, unknown>): string | null => {
 }
 
 export const writtenRegionFaults = (region: unknown): readonly string[] => {
-  if (!isRecord(region)) return [writtenAs("it", "a record of id, title, area, component, and a source or params", region)]
+  if (!isRecord(region)) return [writtenAs("it", "a record of id, title, component, and a source or params", region)]
   return kept([
     isWords(region.id) ? null : writtenAs("its id", "words", region.id),
     typeof region.title === "string" || region.title === null ? null : writtenAs("its title", "words or null", region.title),
     isWords(region.component) ? null : writtenAs("its component", "the name of a component", region.component),
-    ...writtenArea(region.area),
     writtenBinding(region),
   ])
 }
@@ -265,8 +254,6 @@ export type PlacedRegion = { readonly region: Region; readonly why: string | nul
 
 export type ExpandedBoard = { readonly count: number; readonly regions: readonly PlacedRegion[] }
 
-export const inReadingOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
-
 const costOf = (expansion: Expansion): number => (expansion.kind === "expands" ? 1 + expansion.regions : 1)
 
 const expansionIn = (region: Region, components: ComponentCatalogue, walked: Walked): Expansion =>
@@ -289,7 +276,7 @@ const placedIn = (budget: Budget, region: Region, expansion: Expansion): Budget 
 
 export const expandedBoard = (regions: readonly Region[], components: ComponentCatalogue): ExpandedBoard => {
   const walked: Walked = new Map()
-  const budget = inReadingOrder(regions).reduce<Budget>((sum, region) => placedIn(sum, region, expansionIn(region, components, walked)), { count: 0, drawn: 0, regions: [] })
+  const budget = regions.reduce<Budget>((sum, region) => placedIn(sum, region, expansionIn(region, components, walked)), { count: 0, drawn: 0, regions: [] })
   return { count: budget.count, regions: budget.regions }
 }
 
@@ -299,39 +286,17 @@ export type Refused = { readonly kind: "refused"; readonly reasons: readonly str
 export type Parsed = { readonly kind: "template"; readonly template: Template } | Refused
 
 export const TEMPLATE_KEYS = ["id", "regions"]
-export const REGION_KEYS = ["id", "title", "area", "component", "source"]
-export const DECLARED_REGION_KEYS = ["id", "title", "area", "component", "params"]
-export const AREA_KEYS = ["column", "row", "columns", "rows"]
+export const REGION_KEYS = ["id", "title", "component", "source"]
+export const DECLARED_REGION_KEYS = ["id", "title", "component", "params"]
 export const SOURCE_KEYS = ["name", "params"]
 
 const names = (record: object): string => Object.keys(record).sort().join(", ")
-const isWhole = (value: unknown, least: number, most: number): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= least && value <= most
 const kept = (reasons: readonly (string | null)[]): string[] => reasons.filter((reason): reason is string => reason !== null)
 const strangers = (record: Record<string, unknown>, allowed: readonly string[], say: (key: string) => string): string[] =>
   Object.keys(record).filter((key) => !allowed.includes(key)).map(say)
 
 export const sourceKey = (source: SourceBinding): string =>
   JSON.stringify([source.name, Object.keys(source.params).sort().map((param) => [param, source.params[param]])])
-
-const areaReasons = (where: string, area: unknown): string[] => {
-  if (!isRecord(area)) return [`${where}: area must say column, row, columns and rows.`]
-  const column = isWhole(area.column, 1, GRID_COLUMNS)
-  const columns = isWhole(area.columns, 1, GRID_COLUMNS)
-  const room = column ? GRID_COLUMNS - (area.column as number) + 1 : GRID_COLUMNS
-  const row = isWhole(area.row, 1, GRID_ROWS)
-  const rows = isWhole(area.rows, 1, GRID_ROWS)
-  const below = row ? GRID_ROWS - (area.row as number) + 1 : GRID_ROWS
-  return kept([
-    ...strangers(area, AREA_KEYS, (key) => `${where}: the area has "${key}", which it does not take. It takes: ${AREA_KEYS.join(", ")}.`),
-    column ? null : `${where}: column must be a whole number from 1 to ${GRID_COLUMNS}.`,
-    row ? null : `${where}: row must be a whole number from 1 to ${GRID_ROWS}.`,
-    columns ? null : `${where}: columns must be a whole number from 1 to ${GRID_COLUMNS}.`,
-    rows ? null : `${where}: rows must be a whole number from 1 to ${GRID_ROWS}.`,
-    column && columns && (area.columns as number) > room ? `${where}: from column ${area.column} it may take 1 to ${room} columns, not ${area.columns}.` : null,
-    row && rows && (area.rows as number) > below ? `${where}: from row ${area.row} it may take 1 to ${below} rows, not ${area.rows}.` : null,
-  ])
-}
 
 const fitReasons = (where: string, component: string, name: string, catalogue: SourceCatalogue): string[] => {
   if (!isComponent(component)) return []
@@ -400,7 +365,6 @@ const declaredReasons = (where: string, input: Record<string, unknown>, id: Comp
     ...strangers(input, DECLARED_REGION_KEYS, (key) => `${where} has "${key}", which a region showing a declared component does not take. It takes: ${DECLARED_REGION_KEYS.join(", ")}.`),
     declaredComponentOf(catalogue, id) === null ? `${where}: ${unknownComponentWords(id, Object.keys(catalogue.components))}.` : null,
     ...givenReasons(where, input, id, declaredComponentOf(catalogue, id), of),
-    ...areaReasons(where, input.area),
     ...innerSourceReasons(where, id, catalogue, [id]),
   ])
 
@@ -427,69 +391,41 @@ const regionReasons = (written: unknown, index: number, catalogue: Catalogue, of
   return kept([
     ...strangers(input, REGION_KEYS, (key) => `${where} has "${key}", which a region does not take. It takes: ${REGION_KEYS.join(", ")}.`),
     isComponent(component) ? null : `${where}: "${component}" is not a component. The components are: ${names(COMPONENTS)}.`,
-    ...areaReasons(where, input.area),
     ...sourceReasons(where, component, input.source as SourceBinding, catalogue.sources, of),
   ])
 }
-
-export const covers = (a: GridArea, b: GridArea): boolean =>
-  a.column < b.column + b.columns && b.column < a.column + a.columns && a.row < b.row + b.rows && b.row < a.row + a.rows
-
-const overlapReasons = (regions: readonly Region[]): string[] =>
-  regions.flatMap((first, index) =>
-    regions.slice(index + 1).filter((second) => covers(first.area, second.area)).map((second) => `Regions "${first.id}" and "${second.id}" overlap.`),
-  )
 
 const shown = (placed: Omit<ShowsDeclared, "component">, component: ComponentId, takes: readonly string[], given: Record<string, unknown>): DeclaredRegion =>
   takes.length === 0 ? { ...placed, component } : { ...placed, component, params: Object.fromEntries(takes.map((param) => [param, given[param] as string])) }
 
 const regionOf = (input: Record<string, unknown>, catalogue: Catalogue): Region => {
-  const area = input.area as GridArea
-  const placed = { id: input.id as string, title: input.title as string | null, area: { column: area.column, row: area.row, columns: area.columns, rows: area.rows } }
+  const placed = { id: input.id as string, title: input.title as string | null }
   const declared = declaredIdOf(input.component)
   if (declared !== null) return shown(placed, declared, declaredComponentOf(catalogue, declared)!.params, isRecord(input.params) ? input.params : {})
   const source = input.source as SourceBinding
   return { ...placed, component: input.component as string, source: { name: source.name, params: Object.fromEntries(catalogue.sources[source.name]!.params.map((param) => [param, source.params[param]!])) } }
 }
 
-const placedWords = (region: Region): string => `"${region.id}" (column ${region.area.column}, row ${region.area.row}, columns ${region.area.columns}, rows ${region.area.rows})`
-
-const layoutWords = (regions: readonly Region[]): string => `The regions are: ${regions.map(placedWords).join(", ")}.`
+const layoutWords = (regions: readonly Region[]): string => `The regions are: ${regions.map((region) => `"${region.id}"`).join(", ")}.`
 
 const missingRegion = (template: Template, id: string): Refused => ({
   kind: "refused",
   reasons: [`There is no region "${id}". ${layoutWords(template.regions)}`],
 })
 
-const laidOut = (template: Template): Parsed => {
-  const reasons = kept([
-    regionsReason(template.regions.length),
-    ...template.regions.flatMap((region) => areaReasons(`Region "${region.id}"`, region.area)),
-  ])
-  if (reasons.length > 0) return { kind: "refused", reasons }
-  const overlaps = overlapReasons(template.regions)
-  if (overlaps.length > 0) return { kind: "refused", reasons: overlaps }
-  return { kind: "template", template }
-}
-
-const placedReasons = (template: Template, region: Region): string[] => {
-  const twice = template.regions.some((each) => each.id === region.id) ? [`Two regions are called "${region.id}".`] : []
-  if (areaReasons(`Region "${region.id}"`, region.area).length > 0) return twice
-  const overlaps = template.regions.filter((each) => each.id !== region.id && covers(each.area, region.area)).map((each) => `Regions "${each.id}" and "${region.id}" overlap.`)
-  return overlaps.length === 0 ? twice : [...twice, ...overlaps, layoutWords(template.regions)]
-}
+const twiceIn = (template: Template, region: Region): string[] => (template.regions.some((each) => each.id === region.id) ? [`Two regions are called "${region.id}".`] : [])
 
 export const addRegion = (template: Template, region: Region, catalogue: Catalogue): Parsed => {
   const index = template.regions.length
   const crowded = regionsReason(index + 1)
   if (crowded !== null) return { kind: "refused", reasons: [crowded] }
-  const reasons = [...regionReasons(region, index, catalogue, "board"), ...placedReasons(template, region)]
+  const reasons = [...regionReasons(region, index, catalogue, "board"), ...twiceIn(template, region)]
   if (reasons.length > 0) return { kind: "refused", reasons }
   const added = regionOf(region as unknown as Record<string, unknown>, catalogue)
   const regions = [...template.regions, added]
   const count = expandedBoard(regions, catalogue.components).count
   if (count > REGIONS_PER_BOARD) return { kind: "refused", reasons: [`A board draws at most ${REGIONS_PER_BOARD} regions, counting those inside the components it shows, not ${count}. Remove one first.`] }
-  return laidOut({ ...template, regions })
+  return { kind: "template", template: { ...template, regions } }
 }
 
 const twiceNamed = (regions: readonly Region[]): string[] => {
@@ -511,60 +447,25 @@ export const parseTemplate = (template: Template, catalogue: Catalogue, of: Temp
   const read = regions.map((region) => regionOf(region as Record<string, unknown>, catalogue))
   const twice = twiceNamed(read)
   if (twice.length > 0) return { kind: "refused", reasons: twice }
-  return laidOut({ id: template.id, regions: read })
+  return { kind: "template", template: { id: template.id, regions: read } }
 }
-
-const lowered = (area: GridArea, settled: readonly GridArea[]): GridArea => {
-  const hit = settled.filter((one) => covers(one, area))
-  return hit.length === 0 ? area : lowered({ ...area, row: Math.max(...hit.map((one) => one.row + one.rows)) }, settled)
-}
-
-const fromTheTop = (left: Region, right: Region): number => left.area.row - right.area.row || left.area.column - right.area.column
-
-const pushedDown = (regions: readonly Region[], id: string, area: GridArea): readonly Region[] => {
-  const settled = regions
-    .filter((region) => region.id !== id)
-    .sort(fromTheTop)
-    .reduce<ReadonlyMap<string, GridArea>>((placed, region) => new Map([...placed, [region.id, lowered(region.area, [...placed.values()])]]), new Map([[id, area]]))
-  return regions.map((region) => ({ ...region, area: settled.get(region.id)! }))
-}
-
-export const moveRegion = (template: Template, id: string, area: GridArea): Parsed => {
-  if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
-  const reasons = areaReasons(`Region "${id}"`, area)
-  if (reasons.length > 0) return { kind: "refused", reasons }
-  const placed: GridArea = { column: area.column, row: area.row, columns: area.columns, rows: area.rows }
-  return laidOut({ ...template, regions: pushedDown(template.regions, id, placed) })
-}
-
-const displacedIn = (before: Template, after: Template, id: string): readonly Displaced[] =>
-  after.regions.filter((region) => region.id !== id && JSON.stringify(region.area) !== JSON.stringify(regionNamed(before, region.id).area)).map((region) => ({ region: region.id, area: region.area }))
 
 const removeRegion = (template: Template, id: string): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
   return { kind: "template", template: { ...template, regions: template.regions.filter((region) => region.id !== id) } }
 }
 
-export type BoardEdit =
-  | { readonly kind: "add"; readonly region: Region }
-  | { readonly kind: "move"; readonly region: string; readonly area: GridArea }
-  | { readonly kind: "remove"; readonly region: string }
+export type BoardEdit = { readonly kind: "add"; readonly region: Region } | { readonly kind: "remove"; readonly region: string }
 
-export type Displaced = { readonly region: string; readonly area: GridArea }
+export type Edited = { readonly kind: "edited"; readonly edit: BoardEdit; readonly template: Template } | Refused
 
-export type KeptEdit = Exclude<BoardEdit, { readonly kind: "move" }> | { readonly kind: "move"; readonly region: string; readonly area: GridArea; readonly displaced: readonly Displaced[] }
-
-export type Edited = { readonly kind: "edited"; readonly edit: KeptEdit; readonly template: Template } | Refused
-
-export const EDIT_KEYS = { add: ["kind", "region"], move: ["kind", "region", "area"], remove: ["kind", "region"] } as const
+export const EDIT_KEYS = { add: ["kind", "region"], remove: ["kind", "region"] } as const
 
 type EditKind = keyof typeof EDIT_KEYS
 
 const refusedFor = (reasons: readonly string[]): Refused => ({ kind: "refused", reasons })
 
-const regionNamed = (template: Template, id: string): Region => template.regions.find((region) => region.id === id)!
-
-const editedAs = (outcome: Parsed, edit: (template: Template) => KeptEdit): Edited =>
+const editedAs = (outcome: Parsed, edit: (template: Template) => BoardEdit): Edited =>
   outcome.kind === "refused" ? outcome : { kind: "edited", edit: edit(outcome.template), template: outcome.template }
 
 const editOf = (template: Template, kind: EditKind, input: Record<string, unknown>, catalogue: Catalogue): Edited => {
@@ -574,7 +475,6 @@ const editOf = (template: Template, kind: EditKind, input: Record<string, unknow
   }
   if (typeof input.region !== "string" || input.region === "") return refusedFor([`The ${kind} edit must name a region.`])
   const id = input.region
-  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea), (after) => ({ kind, region: id, area: regionNamed(after, id).area, displaced: displacedIn(template, after, id) }))
   return editedAs(removeRegion(template, id), () => ({ kind, region: id }))
 }
 

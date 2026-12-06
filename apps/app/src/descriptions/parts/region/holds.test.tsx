@@ -30,7 +30,7 @@ const EMBER_HOLDS: TendyHolds = {
   looking: { kind: "stopped", garden: FERN },
 }
 
-const HELD = { id: RegionId.spelled("held"), title: "What runs here", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "holds", source: own("garden.holds") } as const
+const HELD = { id: RegionId.spelled("held"), title: "What runs here", component: "holds", source: own("garden.holds") } as const
 
 const holding = (holds: TendyHolds): Data => ({
   ...fixture(),

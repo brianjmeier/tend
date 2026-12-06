@@ -11,7 +11,6 @@ const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind ==
 const region = {
   id: "running",
   title: null,
-  area: { column: 1, row: 2, columns: 12, rows: 1 },
   component: "always-running",
   source: { name: "garden.running", params: {} },
 }

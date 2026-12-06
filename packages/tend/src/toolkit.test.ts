@@ -235,18 +235,18 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   })
 
   test("a toolkit declares components, each a list of regions; a toolkit of one component alone loads; a name that is no word, a component that is no list, or a toolkit written before components is told what to write", () => {
-    const canvas = { id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    const canvas = { id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
     const loaded = defineToolkit(toolkit({ tools: {}, settings: [], components: { desk: [canvas], empty: [] } }))
     expect([Object.keys(loaded.components), loaded.components.desk, loaded.components.empty]).toEqual([["desk", "empty"], { params: [], regions: [canvas] }, { params: [], regions: [] }] as never)
     expect(() => defineToolkit(toolkit({ components: { "two.words": [canvas] } }))).toThrow("toolkit \"hours\": components.two.words names no component: a component's name is one word, with no '.'")
-    expect(() => defineToolkit(toolkit({ components: { desk: canvas as never } }))).toThrow('toolkit "hours": components.desk must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>')
+    expect(() => defineToolkit(toolkit({ components: { desk: canvas as never } }))).toThrow('toolkit "hours": components.desk must be a list of regions, each { id, title, component, source }, or { id, title, component } where component names a declared one as <toolkit>.<name>')
     const { components: _components, ...before } = toolkit({})
     // @ts-expect-error
     expect(() => defineToolkit(before)).toThrow('toolkit "hours": components must be a record of components, each a list of regions: {} when the toolkit declares none')
   })
 
   test("a component that takes parameters names them beside its regions, and one that takes none is still a list of regions; parameters past the bounds, twice or with braces are refused", () => {
-    const listed = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "hours.kept", params: { kind: "{kind}" } } }
+    const listed = { id: "list", title: null, component: "bound-list", source: { name: "hours.kept", params: { kind: "{kind}" } } }
     const loaded = defineToolkit(toolkit({ components: { kind: { params: ["kind"], regions: [listed] } } }))
     expect(loaded.components.kind).toEqual({ params: ["kind"], regions: [listed] } as never)
     expect(() => defineToolkit(toolkit({ components: { kind: { params: Array.from({ length: 9 }, (_, index) => `p${index}`), regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params takes at most 8 parameters, not 9: remove some')
@@ -255,7 +255,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   })
 
   test("a component may ship a template beside its regions, the description a garden started from it shows until its Tendy writes one; a component without one ships none, and a template that is no words is refused", () => {
-    const canvas = { id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    const canvas = { id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
     const template = 'root = Stack("stack", [Head([])])'
     const loaded = defineToolkit(toolkit({ components: { desk: { params: [], regions: [canvas], template }, plain: [canvas] } }))
     expect([loaded.components.desk, loaded.components.plain, loaded.templates]).toEqual([{ params: [], regions: [canvas] }, { params: [], regions: [canvas] }, { desk: template }] as never)
@@ -263,7 +263,6 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   })
 
   test("a region whose parameters are written as anything but a record of words is refused where the component is written, naming the component and the region, for a component it shows and a source it binds", () => {
-    const area = { column: 1, row: 1, columns: 12, rows: 1 }
     const odd: readonly (readonly [unknown, (params: string) => string])[] = [
       [null, (params) => `${params} is written as a record of words, as { name: "value" }, not null`],
       ["kind", (params) => `${params} is written as a record of words, as { name: "value" }, not a string`],
@@ -278,8 +277,8 @@ describe("defineToolkit checks the declaration when the file loads", () => {
         return error instanceof TypeError ? `a TypeError: ${error.message}` : (error as Error).message
       }
     }
-    const shows = (params: unknown) => thrown({ desk: [{ id: "todo", title: null, area, component: "hours.kind", params }] })
-    const binds = (params: unknown) => thrown({ kind: [{ id: "list", title: null, area, component: "bound-list", source: { name: "hours.kept", params } }] })
+    const shows = (params: unknown) => thrown({ desk: [{ id: "todo", title: null, component: "hours.kind", params }] })
+    const binds = (params: unknown) => thrown({ kind: [{ id: "list", title: null, component: "bound-list", source: { name: "hours.kept", params } }] })
     expect(odd.map(([params]) => [shows(params), binds(params)])).toEqual(
       odd.map(([, words]) => [
         `toolkit "hours": components.desk holds the region "todo", where ${words("its params")}`,
@@ -289,7 +288,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   })
 
   test("a region is checked whole where the component is written, every field the board reads named at once, the region named by its id or else its place", () => {
-    const listed = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "hours.kept", params: {} } }
+    const listed = { id: "list", title: null, component: "bound-list", source: { name: "hours.kept", params: {} } }
     const defined = (regions: readonly unknown[]): string => {
       try {
         defineToolkit(toolkit({ components: { desk: regions as never } }))
@@ -301,13 +300,13 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect([
       defined([listed, null]),
       defined([{ ...listed, source: null }]),
-      defined([{ id: 3, title: 5, area: { column: 1, row: "1", columns: 12 }, component: "", source: {} }]),
+      defined([{ id: 3, title: 5, component: "", source: {} }]),
       defined([{ ...listed, component: "hours.kind", params: {} }]),
       defined([{ ...listed, title: "Hours" }]),
     ]).toEqual([
-      'toolkit "hours": components.desk holds region 2, where it is written as a record of id, title, area, component, and a source or params, not null',
+      'toolkit "hours": components.desk holds region 2, where it is written as a record of id, title, component, and a source or params, not null',
       'toolkit "hours": components.desk holds the region "list", where its source is written as a record of name and params, as { name: "toolkit.source", params: {} }, not null',
-      'toolkit "hours": components.desk holds region 1, where its id is written as words, not 3, and its title is written as words or null, not 5, and its component is written as the name of a component, not empty words, and its area\'s row is written as a number, not a string, and its area\'s rows is written as a number, not nothing, and its source\'s name is written as the name of a source, not nothing',
+      'toolkit "hours": components.desk holds region 1, where its id is written as words, not 3, and its title is written as words or null, not 5, and its component is written as the name of a component, not empty words, and its source\'s name is written as the name of a source, not nothing',
       'toolkit "hours": components.desk holds the region "list", where hours.kind is a component a toolkit declares, and its regions bind their own sources: give it no source',
       "defined",
     ])

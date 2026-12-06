@@ -160,15 +160,15 @@ export default defineToolkit({
   },
   skills: [],
   components: {
-    reports: [{ id: "reports", title: REPORTS_FROM, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],
+    reports: [{ id: "reports", title: REPORTS_FROM, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],
     desk: {
       params: [],
       regions: [
-        { id: "backlog", title: "Backlog", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("upkeep.backlog") },
-        { id: "reports", title: REPORTS_FROM, area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-columns", source: own("upkeep.reports") },
-        { id: "canvas", title: null, area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-        { id: "conversation", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+        { id: "backlog", title: "Backlog", component: "bound-list", source: own("upkeep.backlog") },
+        { id: "reports", title: REPORTS_FROM, component: "bound-columns", source: own("upkeep.reports") },
+        { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       ],
       template: DESK,
     },

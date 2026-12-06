@@ -1,7 +1,7 @@
 import { decodeWith } from "./decode"
 import { componentsShown, shownRegions, troublesOf, type GardenBoard, type ListedComponent, type RegionTrouble } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
-import { bindsSource, givenIn, givenTo, inReadingOrder, shapeOfComponent, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
+import { bindsSource, givenIn, givenTo, shapeOfComponent, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 import type { ComponentId } from "./ids"
 import { listed, readingOf, readsOf, rowsOf, type Reading } from "./readings"
 import type { Press } from "./view"
@@ -39,7 +39,7 @@ const rowsWithin = (region: Region, given: Params, shown: BoardShown, within: re
   if (component === undefined || through.includes(region.component)) return []
   const passed = givenTo(givenIn(region), given)
   const troubled = new Set(component.troubles.map((one) => one.region))
-  return inReadingOrder(component.regions)
+  return component.regions
     .filter((inner) => !troubled.has(inner.id))
     .flatMap((inner) => rowsWithin(inner, passed, shown, [...within, inner.id], [...through, region.component]))
 }

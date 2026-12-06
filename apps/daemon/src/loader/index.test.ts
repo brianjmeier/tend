@@ -614,7 +614,6 @@ describe("your folder's .tend, which is this machine's alone", () => {
 
 describe("the loader over what a toolkit writes in a component's region", () => {
   test("whatever a toolkit writes in a component's region, at the top, one deep, or one deep taking parameters, it loads or is refused in words naming the file, the toolkit, the component and the region, and never a thrown error's", async () => {
-    const area = { column: 1, row: 1, columns: 12, rows: 1 }
     const MISSING = Symbol("missing")
     const ODDS = ["null", "a string", "a number", "a list", "{}", "a record with a wrong-typed member", "missing"] as const
     type Odd = (typeof ODDS)[number]
@@ -625,16 +624,12 @@ describe("the loader over what a toolkit writes in a component's region", () => 
       { kind: "binds", path: ["id"], member: { words: 3 }, loads: ["a string"] },
       { kind: "binds", path: ["title"], member: { words: 3 }, loads: ["null", "a string"] },
       { kind: "binds", path: ["component"], member: { words: 3 }, loads: [] },
-      { kind: "binds", path: ["area"], member: { ...area, row: "1" }, loads: [] },
-      { kind: "binds", path: ["area", "row"], member: { words: 3 }, loads: ["a number"] },
       { kind: "binds", path: ["source"], member: { name: 3, params: { kind: "todo" } }, loads: [] },
       { kind: "binds", path: ["source", "name"], member: { words: 3 }, loads: [] },
       { kind: "binds", path: ["source", "params"], member: { kind: 3 }, loads: [] },
       { kind: "shows", path: ["id"], member: { words: 3 }, loads: ["a string"] },
       { kind: "shows", path: ["title"], member: { words: 3 }, loads: ["null", "a string"] },
       { kind: "shows", path: ["component"], member: { words: 3 }, loads: [] },
-      { kind: "shows", path: ["area"], member: { ...area, row: "1" }, loads: [] },
-      { kind: "shows", path: ["area", "row"], member: { words: 3 }, loads: ["a number"] },
       { kind: "shows", path: ["params"], member: { kind: 3 }, loads: [] },
     ]
     const WHERE = ["at the top", "one deep", "one deep, taking parameters"] as const
@@ -647,12 +642,12 @@ describe("the loader over what a toolkit writes in a component's region", () => 
     }
     const baseOf = (id: string, field: Field, where: Where): Record<string, unknown> => {
       const given = where === "one deep, taking parameters" ? "{kind}" : "todo"
-      if (field.kind === "binds") return { id: "list", title: null, area, component: "bound-list", source: { name: `${id}.kept`, params: { kind: given } } }
-      return { id: "todo", title: null, area, component: `${id}.plain`, params: { kind: given } }
+      if (field.kind === "binds") return { id: "list", title: null, component: "bound-list", source: { name: `${id}.kept`, params: { kind: given } } }
+      return { id: "todo", title: null, component: `${id}.plain`, params: { kind: given } }
     }
     const componentsWith = (id: string, where: Where, region: unknown): Record<string, unknown> => {
-      const plain = { params: ["kind"], regions: [{ id: "list", title: null, area, component: "bound-list", source: { name: `${id}.kept`, params: { kind: "{kind}" } } }] }
-      const middle = { id: "middle", title: null, area, component: `${id}.inner` }
+      const plain = { params: ["kind"], regions: [{ id: "list", title: null, component: "bound-list", source: { name: `${id}.kept`, params: { kind: "{kind}" } } }] }
+      const middle = { id: "middle", title: null, component: `${id}.inner` }
       if (where === "at the top") return { plain, desk: [region] }
       if (where === "one deep") return { plain, inner: [region], desk: [middle] }
       return { plain, inner: { params: ["kind"], regions: [region] }, desk: [{ ...middle, params: { kind: "todo" } }] }
@@ -699,6 +694,6 @@ describe("the loader over what a toolkit writes in a component's region", () => 
       ]
       return named.every(Boolean) ? [] : [`${label}: "${why}"`]
     })
-    expect([loaded.code.state().folders.map((folder) => folder.kind), cases.length, cases.filter((one) => one.loads).length, untrue]).toEqual([["current", "current"], 294, 24, []])
+    expect([loaded.code.state().folders.map((folder) => folder.kind), cases.length, cases.filter((one) => one.loads).length, untrue]).toEqual([["current", "current"], 210, 18, []])
   })
 })

@@ -27,7 +27,7 @@ const describedAs = (data: Data, tendy: TendyId, text: string): Data => ({ ...da
 
 const withoutMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.filter((one) => one.id !== MOSS), descriptions: data.descriptions.filter((one) => one.tendy !== MOSS) })
 
-const TENDIES_REGION = { id: RegionId.spelled("tendies"), title: "Tendies", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
+const TENDIES_REGION = { id: RegionId.spelled("tendies"), title: "Tendies", component: "tendies", source: { name: "garden.tendies", params: {} } }
 
 const withTendies = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === MOSS ? { ...one, board: { ...one.board, template: { ...one.board.template, regions: [...one.board.template.regions, TENDIES_REGION] } } } : one)) })
 

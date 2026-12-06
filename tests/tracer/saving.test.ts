@@ -78,7 +78,7 @@ const KEEPER = `import { defineRole } from "tend"
 export default defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "kept.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 `
 
-const NOTES = { id: "notes", title: "Kept notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
+const NOTES = { id: "notes", title: "Kept notes", component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
 
 const DRAWING = (component: string): string => component.replace('component: "drawn"', 'component: "drawing"')
 
@@ -328,7 +328,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
 
   test("board.component answers the locked board as text that, written into a toolkit as a component, type-checks, loads, and gives a Tendy started from it the same board", () => {
     expect(seen.locked).toEqual({ kind: "changed" })
-    expect(seen.component).toContain('{ id: "notes", title: "Kept notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: {"drawing":"notes"} } },')
+    expect(seen.component).toContain('{ id: "notes", title: "Kept notes", component: "drawn", source: { name: "garden.drawing", params: {"drawing":"notes"} } },')
     expect(seen.keptTyped).toEqual({ code: 0, said: "" })
     expect(seen.keptLoaded.state).toEqual({ kind: "loaded", notes: [], refused: [], toolkits: ["Kept", "Lamp"], roles: ["keeper"], plugins: [] })
     expect(seen.keeperBoard).toBe(seen.component)

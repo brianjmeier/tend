@@ -7,7 +7,7 @@ import { startedBy } from "../../packages/protocol/src/index"
 
 import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
 
-const drawing = (id: string, row: number) => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
+const drawing = (id: string, row: number) => ({ id, title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
 
 const deck = defineToolkit({
   id: "deck",
@@ -21,7 +21,7 @@ const deck = defineToolkit({
   supervises: null,
   parts: {},
   skills: [],
-  components: { values: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }, drawing("holds", 2), drawing("notes", 3)] },
+  components: { values: [{ id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }, drawing("holds", 2), drawing("notes", 3)] },
   ended: async () => {},
 })
 

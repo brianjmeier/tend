@@ -50,15 +50,6 @@ test("Region lists each change waiting on one region on its card", () => {
   expect([...view.container.querySelectorAll("[data-proposal]")].map((one) => one.getAttribute("data-proposal"))).toEqual(["p-pairing-1", "p-pairing-2"])
 })
 
-test("Region of a move that pushes others down says on the card every region it moves and where, each as the person reads it and none by its id", () => {
-  const given = fixture()
-  const toTop = { kind: "move" as const, region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 }, displaced: [{ region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } }, { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } }] }
-  const moved: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [{ ...one.board.proposals[0]!, edit: toTop }] } } : one)) }
-  const { view } = drawnLiveAt('root = Stack("stack", [Region("conversation")])', moved, FERN)
-  const said = 'moves "Talk" here, and moves "Page" and "Needs you" down'
-  expect(view.container.querySelector("[data-proposal]")!.textContent).toBe(`Proposed by Fern · ${said}`)
-})
-
 test("Region of a region the garden lacks draws nothing", () => {
   const { view } = drawnLive('root = Stack("stack", [Region("canvas")])', fixture())
   expect(view.container.textContent).toBe("")

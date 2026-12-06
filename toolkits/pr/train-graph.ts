@@ -140,8 +140,7 @@ export const placeTrain = async (tend: Tend): Promise<void> => {
   if (me === null || !headsAlone(tend) || (await tend.store.get(key)) !== null) return
   const board = tend.board(me)
   if (board.kind === "refused") return
-  const row = Math.max(1, ...board.regions.map((region) => region.area.row + region.area.rows))
-  const proposed = await tend.propose({ kind: "add", region: { id: TRAIN, title: TRAIN_PROPOSED, area: { column: 1, row, columns: 12, rows: 1 }, component: TRAIN_COMPONENT } })
+  const proposed = await tend.propose({ kind: "add", region: { id: TRAIN, title: TRAIN_PROPOSED, component: TRAIN_COMPONENT } })
   if (proposed.kind === "done") await tend.store.update(key, () => true)
 }
 

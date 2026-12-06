@@ -164,7 +164,7 @@ export default defineToolkit({
   parts: {},
   skills: [],
   components: {
-    queue: [{ id: "open", title: "Follow-ups waiting for a Builder", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("follow-ups.open") }],
+    queue: [{ id: "open", title: "Follow-ups waiting for a Builder", component: "bound-list", source: own("follow-ups.open") }],
   },
   ended,
 })

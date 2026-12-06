@@ -87,7 +87,7 @@ export type Published = {
 
 export type Components = { readonly [name: string]: DeclaredComponent }
 
-export type WrittenRegion = BoundRegion | { readonly id: string; readonly title: string | null; readonly area: DeclaredRegion["area"]; readonly component: string } | { readonly id: string; readonly title: string | null; readonly area: DeclaredRegion["area"]; readonly component: string; readonly params: Params }
+export type WrittenRegion = BoundRegion | { readonly id: string; readonly title: string | null; readonly component: string } | { readonly id: string; readonly title: string | null; readonly component: string; readonly params: Params }
 
 export type ComponentDeclaration =
   | readonly WrittenRegion[]
@@ -185,7 +185,7 @@ const SKILLS_WORDS = "must be a list of the skills every Tendy that carries this
 
 const COMPONENTS_WORDS = "must be a record of components, each a list of regions: {} when the toolkit declares none"
 
-const REGIONS_WORDS = "must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>"
+const REGIONS_WORDS = "must be a list of regions, each { id, title, component, source }, or { id, title, component } where component names a declared one as <toolkit>.<name>"
 
 const PARAMS_WORDS = "must be a list of the parameters the component takes, each a word"
 

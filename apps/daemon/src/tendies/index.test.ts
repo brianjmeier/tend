@@ -684,9 +684,9 @@ describe("the roster", () => {
   })
 
   test("a component a toolkit declared is shown by name: two Tendies' kept boards show it, and when its toolkit changes both list its new regions with nothing written to either board", async () => {
-    const asksAt = (row: number): Region => ({ id: `asks-${row}`, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "needs-you", source: { name: "garden.asks", params: {} } })
+    const asksAt = (row: number): Region => ({ id: `asks-${row}`, title: null, component: "needs-you", source: { name: "garden.asks", params: {} } })
     const shelfWith = (small: readonly Region[]) =>
-      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { small, desk: [{ id: "small", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "shelf.small" }] }, ended: async () => {} })
+      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { small, desk: [{ id: "small", title: null, component: "shelf.small" }] }, ended: async () => {} })
     const withShelf = (small: readonly Region[]): Registry => {
       const shelf = shelfWith(small)
       return { ...REGISTRY, toolkit: (id) => (id === shelf.id ? shelf : REGISTRY.toolkit(id)), toolkits: () => [...REGISTRY.toolkits(), shelf] }
@@ -697,7 +697,7 @@ describe("the roster", () => {
     } })
     const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => catalogueOf(live.registry, []), touched: () => {}, forget: forgotten, drawnIn, proposed: () => {} })
     const shelved = [await builderUnder(b, b.roster.root()!), await builderUnder(b, b.roster.root()!)]
-    const shows: Region = { id: "shelf", title: "Shelf", area: { column: 1, row: 9, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.desk") }
+    const shows: Region = { id: "shelf", title: "Shelf", component: ComponentId.spelled("shelf.desk") }
     for (const tendy of shelved) {
       expect((await laid.propose({ kind: "tendy", tendy }, { kind: "add", region: shows }, PERSON)).kind).toBe("proposed")
       expect(await laid.lock({ kind: "tendy", tendy })).toEqual({ kind: "changed" })
@@ -718,7 +718,7 @@ describe("the roster", () => {
   })
 
   test("a Tendy whose board cannot be read is listed with its board in trouble, saying why, and every other Tendy is listed as it is", async () => {
-    const desk = { id: "desk", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    const desk = { id: "desk", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
     const defined = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: [desk] }, ended: async () => {} })
     const broken = { ...defined, components: { desk: { params: [], regions: [{ ...desk, source: { name: "garden.canvas", params: { read: (() => "not a value") as never } } }] } } }
     const registry: Registry = { ...REGISTRY, toolkit: (id) => (id === broken.id ? broken : REGISTRY.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(BUILDER)!, board: ComponentId.spelled("broken.desk") } : REGISTRY.role(id)) }

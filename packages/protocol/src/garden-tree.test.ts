@@ -8,14 +8,13 @@ const refuse = (detail: string): never => {
   throw new Error(detail)
 }
 
-const tendies = { id: "tendies", title: "Tendies", area: { column: 1, row: 1, columns: 6, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
+const tendies = { id: "tendies", title: "Tendies", component: "tendies", source: { name: "garden.tendies", params: {} } }
 
 describe("a garden's board on the wire", () => {
   test("decodes a board's template and the proposals made to it, whoever proposed them", () => {
     const board = {
       template: { id: "garden", regions: [tendies] },
       proposals: [
-        { id: "p-1", edit: { kind: "move", region: "tendies", area: { column: 1, row: 3, columns: 6, rows: 2 }, displaced: [] }, by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" },
         { id: "p-2", edit: { kind: "add", region: { ...tendies, id: "more" } }, by: { kind: "tendy", tendy: "t-a" }, at: "2026-11-11T10:01:00.000Z" },
         { id: "p-3", edit: { kind: "remove", region: "more" }, by: { kind: "person" }, at: "2026-11-11T10:02:00.000Z" },
         { id: "p-4", edit: { kind: "remove", region: "tendies" }, by: { kind: "role", role: "builder" }, at: "2026-11-11T10:03:00.000Z" },

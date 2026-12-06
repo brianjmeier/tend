@@ -14,9 +14,9 @@ const REED = TendyId.spelled("t-reed")
 const HOME_BOARD = { kind: "tendy", tendy: HOME } as const
 const STARTER = startingBoard("home")
 
-const running: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
-const queue: Region = { id: "queue", title: "Queue", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
-const notes: Region = { id: "notes", title: "Notes", area: { column: 1, row: 6, columns: 4, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
+const running: Region = { id: "running", title: "Always running", component: "always-running", source: { name: "garden.running", params: {} } }
+const queue: Region = { id: "queue", title: "Queue", component: "tendies", source: { name: "garden.tendies", params: {} } }
+const notes: Region = { id: "notes", title: "Notes", component: "tendies", source: { name: "garden.tendies", params: {} } }
 
 const opened = async (): Promise<{ readonly layouts: Boards; readonly writer: Writer }> => {
   const fake = fakeWorld(FAKE_START)
@@ -43,36 +43,36 @@ const proposed = async (layouts: Boards, edit: unknown, by: TendyId): Promise<vo
 
 const sourceOf = (layouts: Boards) => regionsProposed(layouts, () => [{ id: HOME, name: "Home" }])
 
-test("each region a Tendy proposed is one question in its own verb, naming the region, the board and where it stands, its moves named under it, and another Tendy's proposals are not its", async () => {
+test("each region a Tendy proposed is one question in its own verb, naming the region and the board, and another Tendy's proposals are not its", async () => {
   const { layouts } = await opened()
   await proposed(layouts, { kind: "add", region: running }, FERN)
   await proposed(layouts, { kind: "add", region: queue }, REED)
-  await proposed(layouts, { kind: "move", region: "running", area: { column: 1, row: 3, columns: 12, rows: 1 } }, FERN)
+  await proposed(layouts, { kind: "remove", region: "running" }, FERN)
   await proposed(layouts, { kind: "add", region: notes }, FERN)
   const choices = await sourceOf(layouts)(FERN)
   expect(choices.map((one) => [one.question, one.yes.label, one.no.label])).toEqual([
-    ["Add “Always running” to Home's board?\nUnder “Gardens” and “Needs you”.", "Add", "Drop"],
-    ["Move “Always running” on Home's board?\nUnder “Gardens” and “Needs you”.\nIt moves “Queue” down.", "Move", "Leave it"],
-    ["Add “Notes” to Home's board?\nUnder “Queue”.", "Add", "Drop"],
+    ["Add “Always running” to Home's board?", "Add", "Drop"],
+    ["Remove “Always running” from Home's board?", "Remove", "Keep"],
+    ["Add “Notes” to Home's board?", "Add", "Drop"],
   ])
 })
 
 test("a Keep after a Drop of the proposal it builds on is refused in words that say it applied only after it, and a Drop of it is done, since it went already", async () => {
   const { layouts, writer } = await opened()
   await proposed(layouts, { kind: "add", region: running }, FERN)
-  await proposed(layouts, { kind: "move", region: "running", area: { column: 1, row: 3, columns: 12, rows: 1 } }, FERN)
-  const [add, move] = await sourceOf(layouts)(FERN)
+  await proposed(layouts, { kind: "remove", region: "running" }, FERN)
+  const [add, remove] = await sourceOf(layouts)(FERN)
   const dropped = await add!.decide(false)
-  const kept = await move!.decide(true)
-  const droppedToo = await move!.decide(false)
+  const kept = await remove!.decide(true)
+  const droppedToo = await remove!.decide(false)
   expect([dropped.kind, kept, droppedToo.kind, shownBoard(writer.doc(), HOME, STARTER).proposals]).toEqual(["done", { kind: "refused", refusal: { kind: { kind: "invalid" }, why: WENT_WITH_EARLIER("Always running") } }, "done", []] as never)
 })
 
 test("a Keep of a proposal while one before it still waits is refused in the board's words that it applies only after those", async () => {
   const { layouts } = await opened()
   await proposed(layouts, { kind: "add", region: running }, REED)
-  await proposed(layouts, { kind: "move", region: "running", area: { column: 1, row: 3, columns: 12, rows: 1 } }, FERN)
-  const [move] = await sourceOf(layouts)(FERN)
-  const kept = await move!.decide(true)
+  await proposed(layouts, { kind: "remove", region: "running" }, FERN)
+  const [remove] = await sourceOf(layouts)(FERN)
+  const kept = await remove!.decide(true)
   expect(kept.kind === "refused" ? kept.refusal.why : kept.kind).toContain("applies only after the proposals waiting before it")
 })

@@ -76,8 +76,7 @@ const proposedKey = (head: TendyId): string => `flow/${head}`
 const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
   const board = tend.board(head)
   if (board.kind !== "board" || showsFlow(board.regions) || (await tend.store.get(proposedKey(head))) !== null) return
-  const below = Math.max(1, ...board.regions.map((region) => region.area.row + region.area.rows))
-  const proposed = await tend.propose({ kind: "add", region: { id: "flow", title: FLOW_PROPOSED, area: { column: 1, row: below, columns: 12, rows: 1 }, component: ComponentId.spelled(FLOW) } })
+  const proposed = await tend.propose({ kind: "add", region: { id: "flow", title: FLOW_PROPOSED, component: ComponentId.spelled(FLOW) } })
   if (proposed.kind === "done") await tend.store.put(proposedKey(head), "proposed")
 }
 
@@ -503,14 +502,14 @@ export default defineToolkit({
     },
   },
   components: {
-    flow: [{ id: "flow", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph", source: own(FLOW) }],
+    flow: [{ id: "flow", title: null, component: "bound-graph", source: own(FLOW) }],
     head: {
       params: [],
       regions: [
-        { id: "flow", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph", source: own("review-loop.flow") },
-        { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-        { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+        { id: "flow", title: null, component: "bound-graph", source: own("review-loop.flow") },
+        { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       ],
       template: HEAD,
     },

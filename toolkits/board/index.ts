@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 
 const CARD_KINDS = ["page", "region", "part", "ask"] as const
 
@@ -18,12 +18,6 @@ const bodyOf = (html: string | undefined, markdown: string | undefined): PageBod
 
 const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 
-const AREA = { column: "number", row: "number", columns: "number", rows: "number" } as const
-
-const GRID = `column and row count from 1: column is 1 to ${GRID_COLUMNS}, columns how many it spans, at most ${GRID_COLUMNS + 1} minus column; row is 1 to ${GRID_ROWS}, rows how many it spans, at most ${GRID_ROWS + 1} minus row`
-
-const PLACED = `${GRID}; and a region must overlap none already there`
-
 const coreShown = (component: ComponentName): readonly string[] => Object.keys(CORE_SOURCES).filter((source) => CORE_SOURCES[source]!.shape === COMPONENTS[component])
 
 const ownNamed = (component: ComponentName): boolean => coreShown(component).join() === `garden.${component}`
@@ -32,7 +26,7 @@ const SHOWS = `A component shows the source of its own name, as canvas shows gar
 
 const NEEDS = Object.keys(CORE_SOURCES).flatMap((source) => CORE_SOURCES[source]!.params.map((param) => `${source} needs ${param}=<a name of yours>`)).join("; ")
 
-const READ_FIRST = "Read your board's regions and their areas first with board.component, naming yourself: never guess a region's name."
+const READ_FIRST = "Read your board's regions first with board.component, naming yourself: never guess a region's name."
 
 const ROWS_ARE_A_SOURCE = "A page is words; rows that change are a source: for anything that is rows of data, read board.sources and add a region that shows one with board.add."
 
@@ -153,8 +147,7 @@ const viewOf = (written: string): Read => {
 const said = (value: Json): string => JSON.stringify(value)
 
 const regionText = (region: Region): string => {
-  const { column, row, columns, rows } = region.area
-  const head = `{ id: ${said(region.id)}, title: ${said(region.title)}, area: { column: ${column}, row: ${row}, columns: ${columns}, rows: ${rows} }, component: ${said(region.component)}`
+  const head = `{ id: ${said(region.id)}, title: ${said(region.title)}, component: ${said(region.component)}`
   if ("source" in region) return `${head}, source: { name: ${said(region.source.name)}, params: ${said(region.source.params)} } }`
   if ("params" in region) return `${head}, params: ${said(region.params)} }`
   return `${head} }`
@@ -174,9 +167,9 @@ const pressesWritten = (written: string): Presses => {
 }
 
 // shortcut: the board and pr toolkits bind databases.leases and safety-rules.refused themselves, so they load only beside the databases and safety-rules toolkits and a board locked before this keeps no Databases or Safety region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
-export const databasesOn = (row: number): Region => ({ id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") })
+export const DATABASES: Region = { id: "databases", title: "Databases", component: "bound-list", source: own("databases.leases") }
 
-export const SAFETY_ON: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
+export const SAFETY_ON: Region = { id: "safety", title: "Safety", component: "bound-list", source: own("safety-rules.refused") }
 
 const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing is wider than a phone, which sees it only zoomed out; a page is for what none of them can show.'
 
@@ -243,35 +236,27 @@ export default defineToolkit({
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${READ_FIRST} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
-      input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), and the source it shows. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. ${READ_FIRST} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
+      input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
         const read = paramsOf(input.params ?? "")
         if (read.kind === "twice") return givenTwice(read.name)
-        const area = { column: input.column, row: input.row, columns: input.columns, rows: input.rows }
-        return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, area, component: input.component, source: { name: input.source, params: read.params } } })
+        return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, component: input.component, source: { name: input.source, params: read.params } } })
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. On the grid, ${PLACED}. ${READ_FIRST} A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
-      input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true }, ...AREA },
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component and the parameters it takes, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. ${READ_FIRST} A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
+      input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
         const named = ComponentId.parse(input.component)
         if (named.kind === "refused") return refused("invalid", `component ${JSON.stringify(input.component)} names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden`)
         const read = paramsOf(input.params ?? "")
         if (read.kind === "twice") return givenTwice(read.name)
-        const area = { column: input.column, row: input.row, columns: input.columns, rows: input.rows }
-        const shown = { id: input.region, title: input.title ?? null, area, component: named.id }
+        const shown = { id: input.region, title: input.title ?? null, component: named.id }
         return tend.propose({ kind: "add", region: Object.keys(read.params).length === 0 ? shown : { ...shown, params: read.params } })
       },
-    },
-    move: {
-      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${GRID}. An area other regions stand in pushes them down, each in its own order below what stands above it, in this one proposal: never propose one move per region. ${READ_FIRST} The person keeps or drops it. ${LASTING} ${RULE}`,
-      input: { region: "string", ...AREA },
-      onlyReads: false,
-      call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
     },
     sources: {
       says: "Answers every source a board can show that a toolkit publishes: its name, its toolkit's name, the parameters a region gives it, written as board.add's params, what its rows carry, and the components that draw it. Call it before board.add whenever you want to show data on your board: a region that shows a source is kept true by Tend, read again on the source's own clock with no turn of yours.",
@@ -280,7 +265,7 @@ export default defineToolkit({
       call: async (tend) => done("sources", tend.sources().map(sourceShown)),
     },
     component: {
-      says: "Answers the regions of a board, each with its area, as it shows now: call it naming yourself before you propose a change to your own board. It answers the board of any Tendy you can see as the text of a component: a list of regions, each with its id, title, area (column, row, columns, rows) and what it shows, which can also be written under a name of your choosing in a toolkit's components, so a board is kept without retyping it. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",
+      says: "Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board. It answers the board of any Tendy you can see as the text of a component: a list of regions, each with its id, title and what it shows, which can also be written under a name of your choosing in a toolkit's components, so a board is kept without retyping it. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",
       input: { tendy: "string" },
       onlyReads: true,
       call: async (tend, input) => {
@@ -351,9 +336,9 @@ export default defineToolkit({
   skills: [],
   components: {
     ...BOARD_COMPONENTS,
-    home: { params: [], regions: [...BOARD_COMPONENTS.home, databasesOn(2), SAFETY_ON], template: HOME_TEMPLATE },
-    garden: { params: [], regions: [...BOARD_COMPONENTS.garden, databasesOn(4)], template: GARDEN_TEMPLATE },
-    lead: { params: [], regions: [...BOARD_COMPONENTS.lead, databasesOn(2), SAFETY_ON], template: LEAD_TEMPLATE },
+    home: { params: [], regions: [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON], template: HOME_TEMPLATE },
+    garden: { params: [], regions: [...BOARD_COMPONENTS.garden, DATABASES], template: GARDEN_TEMPLATE },
+    lead: { params: [], regions: [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON, ...BOARD_COMPONENTS.lead.slice(BOARD_COMPONENTS.home.length)], template: LEAD_TEMPLATE },
   },
   ended: async () => {},
 })

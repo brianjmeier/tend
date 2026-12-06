@@ -672,7 +672,7 @@ export const published = (make: MakeBench): void => {
     })
 
     test("a source that takes parameters is read as each garden whose board shows it, with what each region there gave, and not for a binding no board shows", async () => {
-      const row = (id: string, row: number) => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 } })
+      const row = (id: string) => ({ id, title: null })
       const notes = defineToolkit({
         id: "notes",
         name: "Notes",
@@ -686,10 +686,10 @@ export const published = (make: MakeBench): void => {
         parts: {},
         skills: [],
         components: {
-          kind: { params: ["kind"], regions: [{ ...row("list", 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
+          kind: { params: ["kind"], regions: [{ ...row("list"), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
           desk: [
-            { ...row("todo", 1), component: "notes.kind", params: { kind: "todo" } },
-            { ...row("done", 2), component: "notes.kind", params: { kind: "done" } },
+            { ...row("todo"), component: "notes.kind", params: { kind: "todo" } },
+            { ...row("done"), component: "notes.kind", params: { kind: "done" } },
           ],
         },
         ended: async () => {},
@@ -712,7 +712,7 @@ export const published = (make: MakeBench): void => {
     })
 
     const hanging = (read: () => Promise<Json>) => {
-      const row = (id: string, line: number) => ({ id, title: null, area: { column: 1, row: line, columns: 12, rows: 1 } })
+      const row = (id: string) => ({ id, title: null })
       const notes = defineToolkit({
         id: "notes",
         name: "Notes",
@@ -726,8 +726,8 @@ export const published = (make: MakeBench): void => {
         parts: {},
         skills: [],
         components: {
-          kind: { params: ["kind"], regions: [{ ...row("list", 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
-          desk: [{ ...row("todo", 1), component: "notes.kind", params: { kind: "todo" } }],
+          kind: { params: ["kind"], regions: [{ ...row("list"), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
+          desk: [{ ...row("todo"), component: "notes.kind", params: { kind: "todo" } }],
         },
         ended: async () => {},
       })
@@ -789,7 +789,7 @@ export const published = (make: MakeBench): void => {
     type Shelf = { failing: string | null; rests: number; read: { readonly from: string; readonly at: number }[] }
 
     const shelfOf = (shelf: Shelf) => {
-      const row = (id: string, line: number) => ({ id, title: null, area: { column: 1, row: line, columns: 12, rows: 1 } })
+      const row = (id: string) => ({ id, title: null })
       const readOnce = async (tend: Tend, from: string): Promise<Json> => {
         const now = tend.world.clock.now()
         shelf.read.push({ from, at: now })
@@ -811,8 +811,8 @@ export const published = (make: MakeBench): void => {
         skills: [],
         components: {
           desk: [
-            { ...row("todo", 1), component: "bound-list", source: { name: "shelf.kept", params: { kind: "todo" } } },
-            { ...row("all", 2), component: "bound-list", source: { name: "shelf.all", params: {} } },
+            { ...row("todo"), component: "bound-list", source: { name: "shelf.kept", params: { kind: "todo" } } },
+            { ...row("all"), component: "bound-list", source: { name: "shelf.all", params: {} } },
           ],
         },
         ended: async () => {},
@@ -1769,17 +1769,16 @@ export const asks = (make: MakeBench): void => {
 
 export const proposals = (make: MakeProposingBench): void => {
   describe("a Tendy proposes a change to its own board", () => {
-    const RUNNING: BoardEdit = { kind: "add", region: { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } } }
+    const RUNNING: BoardEdit = { kind: "add", region: { id: "running", title: "Always running", component: "always-running", source: { name: "garden.running", params: {} } } }
     const plan = toolkit(
       "plan",
       {
         add: { says: "Proposes an always-running region.", input: {}, onlyReads: false, call: async (tend) => tend.propose(RUNNING) },
-        still: { says: "Proposes moving the always-running region to where it is.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "move", region: "running", area: RUNNING.region.area }) },
         torn: { says: "Proposes an edit no board takes.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "grow", region: "running" } as unknown as BoardEdit) },
       },
       [],
     )
-    const planned = () => make([plan], [plain("planner", ["plan.add", "plan.still", "plan.torn"])])
+    const planned = () => make([plan], [plain("planner", ["plan.add", "plan.torn"])])
 
     test("the proposal waits on the Tendy's own board, stamped as the Tendy's own, and its id is the answer", async () => {
       const b = await planned()
@@ -1788,14 +1787,6 @@ export const proposals = (make: MakeProposingBench): void => {
       const waiting = b.board(tendyOf(planner)).proposals
       expect(waiting.map((one) => [one.id, one.by, one.edit])).toEqual([[field(answer, "proposed") as string, { kind: "tendy", tendy: tendyOf(planner) }, RUNNING]])
       expect(b.board(b.home).proposals).toEqual([])
-    })
-
-    test("a proposal that would leave the board as it is with what waits is refused naming the region, and nothing more waits", async () => {
-      const b = await planned()
-      const planner = await b.wear("planner")
-      await planner.call("plan.add", {})
-      expect(await planner.call("plan.still", {})).toEqual(refused("invalid", 'The proposal changes nothing: the board already shows "running" that way.'))
-      expect(b.board(tendyOf(planner)).proposals).toHaveLength(1)
     })
 
     test("the person's hand is refused in words, and nothing waits on any board", async () => {
@@ -1830,9 +1821,9 @@ export const boardStarts = (make: MakeProposingBench): void => {
       parts: {},
       skills: [],
       components: {
-        plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
-        wide: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
-        drawn: { params: ["drawing"], regions: [{ id: "drawn", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "{drawing}" } } }] },
+        plain: [{ id: "chat", title: null, component: "conversation", source: { name: "garden.conversation", params: {} } }],
+        wide: [{ id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }],
+        drawn: { params: ["drawing"], regions: [{ id: "drawn", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "{drawing}" } } }] },
       },
       ended: async () => {},
     })
@@ -1886,8 +1877,8 @@ export const boardReads = (make: MakeProposingBench): void => {
       parts: {},
       skills: [],
       components: {
-        plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
-        wide: [{ id: "canvas", title: "Canvas", area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
+        plain: [{ id: "chat", title: null, component: "conversation", source: { name: "garden.conversation", params: {} } }],
+        wide: [{ id: "canvas", title: "Canvas", component: "canvas", source: { name: "garden.canvas", params: {} } }],
       },
       ended: async () => {},
     })
@@ -1987,7 +1978,7 @@ export const comments = (make: MakeCommentingBench): void => {
     })
 
     test("a comment on a region the Tendy proposed reaches it while the proposal waits, named by the proposal's title", async () => {
-      const proposer = toolkit("proposer", { pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }) } }, [])
+      const proposer = toolkit("proposer", { pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } }) } }, [])
       const b = await make([pager, proposer], [plain("planner", ["pager.plan", "proposer.pantry"])])
       const planner = await paged(b)
       const proposed = await planner.call("proposer.pantry", {})
@@ -4140,18 +4131,18 @@ export const listedPresses = (make: MakeListingBench): void => {
       parts: {},
       skills: [],
       components: {
-        desk: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } }],
-        shelf: { params: ["shelf"], regions: [{ id: "items", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }] },
+        desk: [{ id: "list", title: null, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } }],
+        shelf: { params: ["shelf"], regions: [{ id: "items", title: null, component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }] },
         both: {
           params: [],
           regions: [
-            { id: "low", title: null, area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "ledger.shelf", params: { shelf: "low" } },
-            { id: "top", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "ledger.shelf", params: { shelf: "top" } },
+            { id: "top", title: null, component: "ledger.shelf", params: { shelf: "top" } },
+            { id: "low", title: null, component: "ledger.shelf", params: { shelf: "low" } },
           ],
         },
-        stacked: [{ id: "shelves", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "ledger.both" }],
-        mine: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.mine", params: { shelf: "top" } } }],
-        whole: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.all", params: {} } }],
+        stacked: [{ id: "shelves", title: null, component: "ledger.both" }],
+        mine: [{ id: "list", title: null, component: "bound-list", source: { name: "ledger.mine", params: { shelf: "top" } } }],
+        whole: [{ id: "list", title: null, component: "bound-list", source: { name: "ledger.all", params: {} } }],
       },
       ended: async () => {},
     })
@@ -4257,7 +4248,7 @@ export const listedPresses = (make: MakeListingBench): void => {
     test("a region the Tendy proposed holds no press while the change waits on the person, and nothing runs; once the layout is locked its rows run", async () => {
       const { b, tend, own } = await kept()
       const more = RegionId.spelled("more")
-      const proposed = await tend.propose({ kind: "add", region: { id: "more", title: null, area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } } })
+      const proposed = await tend.propose({ kind: "add", region: { id: "more", title: null, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } } })
       await b.advance(MINUTE)
       const waiting = await b.pressOn(own, { ...pressing(0, "top/a"), region: more })
       const locking = await b.lock(own)
@@ -5091,7 +5082,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const eraser = await b.wear("eraser")
       const own = tendyOf(eraser)
       const template = b.board(own).template
-      const proposed = await eraser.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=garden%20plan", column: 1, row: 3, columns: 12, rows: 1 })
+      const proposed = await eraser.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=garden%20plan" })
       const waiting = b.board(own).proposals.length
       const erased = await b.erase(own, { kind: "region", region: RegionId.spelled("sketch") })
       expect([proposed.kind, waiting, erased.kind, b.board(own).proposals, b.board(own).template, b.noted(own)]).toEqual(["done", 1, "done", [], template, ["The person took the region sketch off the board."]])

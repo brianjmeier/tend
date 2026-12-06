@@ -85,7 +85,7 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
 test("the shipped garden board does not say nothing is drawn while a proposal to add another region waits on it, and a window that cannot arrange boards, where no proposal line is drawn, still says it", () => {
   const FERN = TendyId.spelled("t-fern")
   const given = fixture()
-  const notes = { id: RegionId.spelled("notes"), title: "Notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
+  const notes = { id: RegionId.spelled("notes"), title: "Notes", component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
   const proposed = withProposal(shippedBoard("garden"), { kind: "add", region: notes }, { id: "p-notes-1", by: { kind: "tendy", tendy: FERN }, at: "2026-11-11T11:10:00Z" }, CATALOGUE)
   if (proposed.kind === "refused") throw new Error(proposed.reasons.join("\n"))
   const adding: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: proposed.board } : one)) }

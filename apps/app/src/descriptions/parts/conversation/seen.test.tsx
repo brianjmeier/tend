@@ -325,7 +325,7 @@ test("the outline is the card's own, so it is the card's size whatever the card 
 const withDrawings = (regions: readonly string[]): Data => {
   const data = withNotes(1)
   const added = (board: Data["tendies"][number]["board"], region: string, n: number) => {
-    const parsed = addRegion(board.template, { id: RegionId.spelled(region), title: `Drawing ${n + 1}`, area: { column: 1, row: 4 + n, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: region } } }, CATALOGUE)
+    const parsed = addRegion(board.template, { id: RegionId.spelled(region), title: `Drawing ${n + 1}`, component: "drawn", source: { name: "garden.drawing", params: { drawing: region } } }, CATALOGUE)
     if (parsed.kind === "refused") throw new Error(parsed.reasons.join("\n"))
     return lockedBoard(parsed.template)
   }

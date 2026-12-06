@@ -19,18 +19,18 @@ const WIDE = ComponentId.spelled("greeting.wide")
 const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
 
 const NOTE_REGIONS: readonly Region[] = [
-  { id: "asks", title: "Needs you", area: at(1, 1, 6), component: "needs-you", source: own("garden.asks") },
-  { id: "leases", title: "Leases", area: at(7, 1, 6), component: "bound-list", source: own(LEASES) },
-  { id: "plan", title: null, area: at(1, 2, 12), component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } },
+  { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+  { id: "leases", title: "Leases", component: "bound-list", source: own(LEASES) },
+  { id: "plan", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } },
 ]
 
 const COMPONENTS = [
   { id: NOTE, params: [], regions: NOTE_REGIONS, troubles: [] },
   { id: LONE, params: [], regions: [NOTE_REGIONS[1]!], troubles: [] },
-  { id: WIDE, params: [], regions: [{ id: "inner", title: null, area: at(1, 1, 12), component: NOTE }], troubles: [] },
+  { id: WIDE, params: [], regions: [{ id: "inner", title: null, component: NOTE }], troubles: [] },
 ]
 
-const shows = (id: string, title: string | null, component: ComponentId, row: number): Region => ({ id, title, area: at(1, row, 12), component })
+const shows = (id: string, title: string | null, component: ComponentId): Region => ({ id, title, component })
 
 const LEASE_ITEMS = { from: "databases", groups: [{ name: "databases", waits: false }], items: [{ id: "l1", title: "billing-db", end: "2 h", word: null, tone: "plain", press: null, group: "databases", tags: [], progress: null }] }
 
@@ -53,42 +53,33 @@ const innerOf = (outer: HTMLElement): readonly HTMLElement[] => [...outer.queryS
 const NOTE_TEXT = 'root = Stack("stack", [Region("note")])'
 
 describe("Region of a region that shows a component a toolkit declared", () => {
-  test("draws the component's regions inside it, under its title, each where the component's own grid puts it", () => {
-    const note = partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE, 1)], [])), "note")
+  test("draws the component's regions inside it, under its title, in the order the component names them", () => {
+    const note = partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE)], [])), "note")
     const inner = innerOf(note)
     expect([note.getAttribute("data-component"), within(note).getAllByRole("heading")[0]!.textContent]).toEqual(["greeting.note", "Asked of you"])
-    expect(inner.map((one) => [one.getAttribute("data-region"), one.style.getPropertyValue("--column"), one.style.getPropertyValue("--row")])).toEqual([
-      ["asks", "1 / span 6", "1 / span 1"],
-      ["leases", "7 / span 6", "1 / span 1"],
-      ["plan", "1 / span 12", "2 / span 1"],
-    ])
+    expect(inner.map((one) => one.getAttribute("data-region"))).toEqual(["asks", "leases", "plan"])
     expect(within(inner[1]!).getByText("billing-db")).toBeTruthy()
   })
 
   test("a drawing inside it is never drawn: it says a drawing shows on the board's own regions, and there is nothing to press", () => {
-    const plan = innerOf(partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE, 1)], [])), "note")).find((one) => one.getAttribute("data-region") === "plan")!
+    const plan = innerOf(partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE)], [])), "note")).find((one) => one.getAttribute("data-region") === "plan")!
     expect([plan.textContent, plan.querySelectorAll("button").length]).toEqual(["plan cannot be drawn: A drawing shows on a board's own regions, not inside a component.", 0])
   })
 
   test("its own regions are drawn without a border of their own; with more than one region each is titled under its title, and with one only its own title shows", () => {
-    const shown = drawn('root = Stack("stack", [Region("note"), Region("lone")])', showing([shows("note", "Asked of you", NOTE, 1), shows("lone", "Asked of you", LONE, 2)], []))
+    const shown = drawn('root = Stack("stack", [Region("note"), Region("lone")])', showing([shows("note", "Asked of you", NOTE), shows("lone", "Asked of you", LONE)], []))
     const headings = (outer: string) => within(partOf(shown, outer)).queryAllByRole("heading").map((one) => one.textContent)
     expect(innerOf(partOf(shown, "note")).map((one) => one.className.includes("border"))).toEqual([false, false, false])
     expect([headings("note"), headings("lone")]).toEqual([["Asked of you", "Needs you", "Leases"], ["Asked of you"]])
   })
 
   test("shown by a region with no title, a component of one region keeps that region's own title, so it is never left unnamed", () => {
-    const lone = partOf(drawn('root = Stack("stack", [Region("lone")])', showing([shows("lone", null, LONE, 1)], [])), "lone")
+    const lone = partOf(drawn('root = Stack("stack", [Region("lone")])', showing([shows("lone", null, LONE)], [])), "lone")
     expect(within(lone).queryAllByRole("heading").map((one) => one.textContent)).toEqual(["Leases"])
   })
 
-  test("its regions are laid out by its container: a column while it is narrow, the component's grid once it is wide", () => {
-    const inner = partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE, 1)], [])), "note").querySelector<HTMLElement>("[data-component-regions]")!
-    expect(inner.className.split(" ").filter((name) => name.startsWith("flex-col") || name.startsWith("@min-[50rem]:grid"))).toEqual(["flex-col", "@min-[50rem]:grid", "@min-[50rem]:grid-cols-12"])
-  })
-
   test("the same small component shown in two places, one inside another, draws its regions in both", () => {
-    const shown = drawn('root = Stack("stack", [Region("note"), Region("wide")])', showing([shows("note", "Asked of you", NOTE, 1), shows("wide", "Asked of you", WIDE, 2)], []))
+    const shown = drawn('root = Stack("stack", [Region("note"), Region("wide")])', showing([shows("note", "Asked of you", NOTE), shows("wide", "Asked of you", WIDE)], []))
     const nested = innerOf(partOf(shown, "wide"))[0]!
     expect([innerOf(partOf(shown, "note")).map((one) => one.getAttribute("data-region")), [...nested.querySelectorAll("[data-component-regions] > [data-region]")].map((one) => one.getAttribute("data-region"))]).toEqual([
       ["asks", "leases", "plan"],
@@ -98,7 +89,7 @@ describe("Region of a region that shows a component a toolkit declared", () => {
 
   test("one in trouble says why in words in that one region", () => {
     const why = "greeting.note is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
-    const note = partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE, 1)], [{ region: "note", why }])), "note")
+    const note = partOf(drawn(NOTE_TEXT, showing([shows("note", "Asked of you", NOTE)], [{ region: "note", why }])), "note")
     expect([within(note).getByRole("alert").textContent, note.querySelector("[data-component-regions]")]).toEqual([`Asked of you cannot be drawn: ${why}`, null])
   })
 })

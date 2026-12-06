@@ -1009,8 +1009,8 @@ export default defineToolkit({
   skills: [],
   components: {
     desk: [
-      { id: "list", title: null, area: { column: 1, row: 1, columns: 5, rows: 1 }, component: "bound-list", source: { name: "ledger.rows", params: {} } },
-      { id: "conversation", title: null, area: { column: 6, row: 1, columns: 7, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } },
+      { id: "list", title: null, component: "bound-list", source: { name: "ledger.rows", params: {} } },
+      { id: "conversation", title: null, component: "conversation", source: { name: "garden.conversation", params: {} } },
     ],
   },
   ended: async () => {},
@@ -8903,9 +8903,8 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
   }
   const HOME_BOARD = { kind: "home" } as const
-  const alwaysRunning: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
-  const lower: Region = { ...alwaysRunning, area: { column: 1, row: 3, columns: 12, rows: 1 } }
-  const pantry: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }
+  const alwaysRunning: Region = { id: "running", title: "Always running", component: "always-running", source: { name: "garden.running", params: {} } }
+  const pantry: Region = { id: "pantry", title: "Pantry", component: "bound-list", source: { name: "pantry.stocked", params: {} } }
   const boardOn = (data: Data, tendy: TendyId): GardenBoard => data.tendies.find((one) => one.id === tendy)!.board
   const proposed = async (daemon: Daemon, board: Json, region: Region): Promise<string> => {
     const answer = await rpcAnswer(daemon, "boards.propose", daemon.app, { board, edit: { kind: "add", region: region } })
@@ -8995,7 +8994,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
     const builder = await startBuilder(daemon)
-    await proposed(daemon, { kind: "tendy", tendy: builder }, lower)
+    await proposed(daemon, { kind: "tendy", tendy: builder }, alwaysRunning)
     await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
     await proposed(daemon, { kind: "tendy", tendy: home }, alwaysRunning)
     await rpc(daemon, "boards.lock", daemon.app, { board: HOME_BOARD })
@@ -9025,7 +9024,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
   test("an ended Tendy's board is refused by name, comes back with its restore, and is gone once it is forgotten", async () => {
     const daemon = await openedOn(await scratch())
     const builder = await startBuilder(daemon)
-    await proposed(daemon, { kind: "tendy", tendy: builder }, lower)
+    await proposed(daemon, { kind: "tendy", tendy: builder }, alwaysRunning)
     await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
     const name = (await firstData(daemon)).data.tendies.find((one) => one.id === builder)!.name
     await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done" })
@@ -9068,7 +9067,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     return automationsOn(await yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }))
   }
 
-  const PANTRY: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: { name: STOCKED, params: {} } }
+  const PANTRY: Region = { id: "pantry", title: "Pantry", component: "bound-list", source: { name: STOCKED, params: {} } }
 
   const shownOnHome = async (daemon: Daemon): Promise<void> => {
     const board = { kind: "home" }
@@ -9280,7 +9279,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 
-  const RUNNING_INPUT = { region: "running", title: "Always running", component: "always-running", source: "garden.running", column: 1, row: 3, columns: 12, rows: 1 }
+  const RUNNING_INPUT = { region: "running", title: "Always running", component: "always-running", source: "garden.running" }
 
   test("a Builder's board.add proposes a region on its own board: a data frame follows with the proposal by the Builder, and the person's lock puts it on the template", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
@@ -9309,7 +9308,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
-    const sketch = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", column: 1, row: 20, columns: 12, rows: 2 } })
+    const sketch = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas" } })
     const running = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
     const proposalOf = (answer: Answer): string => (answer.kind === "done" ? String(answer.done.proposed) : JSON.stringify(answer))
     const byTendy = await rpc(daemon, "boards.keep", token, { board: { kind: "tendy", tendy }, proposal: proposalOf(sketch) })
@@ -9327,7 +9326,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
-    await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", column: 1, row: 20, columns: 12, rows: 2 } })
+    await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas" } })
     await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
     const ask = (await until(() => proposalsOf(daemon, tendy), (one) => one?.questions.length === 2))!
     const seen = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!

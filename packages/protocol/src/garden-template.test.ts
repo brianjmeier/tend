@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { addedOneByOne, CATALOGUE, declaring, HOME_TEMPLATE, SOURCES, sourcesOnly, taken } from "../test-support/garden-boards"
 import type { ComponentId } from "./ids"
-import { addRegion, regionWords, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, givenTo, moveRegion, paramsRefusal, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
+import { addRegion, regionWords, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, givenTo, paramsRefusal, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
@@ -19,12 +19,11 @@ const refusalsIn = (input: Built, catalogue: Catalogue): readonly string[] => {
 const sidebar: Region = {
   id: "sidebar",
   title: "Gardens",
-  area: { column: 1, row: 1, columns: 3, rows: 4 },
   component: "tendies-started",
   source: { name: "garden.tendies", params: { garden: "home" } },
 }
 
-const HOME_LAYOUT = '"tendy" (column 1, row 1, columns 4, rows 1), "tendies" (column 5, row 1, columns 8, rows 2), "asks" (column 1, row 2, columns 4, rows 1), "running" (column 1, row 3, columns 8, rows 1)'
+const HOME_LAYOUT = '"tendy", "tendies", "asks", "running"'
 
 const lone = (region: unknown) => ({ id: "lone", regions: [region] })
 
@@ -61,34 +60,15 @@ describe("a template built one added region at a time", () => {
     ])
   })
 
-  test("every problem is named in one pass: the area and the source are still read when the component is unknown", () => {
-    expect(refusals(lone({ ...sidebar, component: "gardens-lst", area: { column: 0, row: 1, columns: 3, rows: 1 }, source: { name: "nowhere", params: {} } }))).toEqual([
+  test("every problem is named in one pass: the source is still read when the component is unknown", () => {
+    expect(refusals(lone({ ...sidebar, component: "gardens-lst", source: { name: "nowhere", params: {} } }))).toEqual([
       `Region "sidebar": "gardens-lst" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`,
-      'Region "sidebar": column must be a whole number from 1 to 12.',
       `Region "sidebar": "nowhere" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`,
     ])
   })
 
-  test("each place on the grid out of range is refused with the range it may take", () => {
-    const at = (area: object) => refusals(lone({ ...sidebar, area: { column: 1, row: 1, columns: 3, rows: 1, ...area } }))
-    expect(at({ column: 13 })).toEqual(['Region "sidebar": column must be a whole number from 1 to 12.'])
-    expect(at({ columns: 0 })).toEqual(['Region "sidebar": columns must be a whole number from 1 to 12.'])
-    expect(at({ row: 0 })).toEqual(['Region "sidebar": row must be a whole number from 1 to 100.'])
-    expect(at({ rows: 1.5 })).toEqual(['Region "sidebar": rows must be a whole number from 1 to 100.'])
-    expect(at({ column: 10, columns: 4 })).toEqual(['Region "sidebar": from column 10 it may take 1 to 3 columns, not 4.'])
-  })
-
-  test("a region takes any rows below its own, up to the grid's last row", () => {
-    expect(parsed(lone({ ...sidebar, area: { column: 1, row: 40, columns: 12, rows: 30 } })).regions[0]!.area).toEqual({ column: 1, row: 40, columns: 12, rows: 30 })
-  })
-
-  test("two regions that cover one cell are refused, naming both, and every region is given with its area", () => {
-    expect(addRegion(HOME_TEMPLATE, sidebar, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.', 'Regions "asks" and "sidebar" overlap.', 'Regions "running" and "sidebar" overlap.', `The regions are: ${HOME_LAYOUT}.`] })
-  })
-
-  test("a field nobody reads is refused by name, on a region, its area and its source", () => {
-    expect(refusals(lone({ ...sidebar, colour: "red" }))).toEqual(['Region "sidebar" has "colour", which a region does not take. It takes: id, title, area, component, source.'])
-    expect(refusals(lone({ ...sidebar, area: { ...sidebar.area, order: 2 } }))).toEqual(['Region "sidebar": the area has "order", which it does not take. It takes: column, row, columns, rows.'])
+  test("a field nobody reads is refused by name, on a region and its source", () => {
+    expect(refusals(lone({ ...sidebar, colour: "red" }))).toEqual(['Region "sidebar" has "colour", which a region does not take. It takes: id, title, component, source.'])
     expect(refusals(lone({ ...sidebar, source: { ...sidebar.source, cache: true } }))).toEqual(['Region "sidebar": the source has "cache", which it does not take. It takes: name, params.'])
   })
 
@@ -99,14 +79,14 @@ describe("a template built one added region at a time", () => {
 
   test("two regions with one id are refused", () => {
     const [first] = HOME_TEMPLATE.regions
-    expect(refusals({ id: "twice", regions: [first, { ...first, area: { column: 1, row: 9, columns: 1, rows: 1 } }] })).toEqual([`Two regions are called "${first!.id}".`])
+    expect(refusals({ id: "twice", regions: [first, first] })).toEqual([`Two regions are called "${first!.id}".`])
   })
 })
 
 describe("what the person reads a region as", () => {
   test("its title, or with none the plain name of its component, or of a component a toolkit declares by the words of its name, and never its id", () => {
-    const untitled = (component: string): Region => ({ id: "r-7", title: null, area: { column: 1, row: 1, columns: 1, rows: 1 }, component, source: { name: "garden.tendy", params: {} } }) as Region
-    expect([regionWords({ ...untitled("conversation"), title: "Standup" }), regionWords({ ...untitled("conversation"), title: "  " }), ...["tendy-header", "needs-you", "tendies", "tendies-started", "gardens", "bound-list", "always-running", "drawn", "conversation", "canvas", "holds", "bound-graph"].map((component) => regionWords(untitled(component))), regionWords({ id: "d", title: null, area: { column: 1, row: 1, columns: 1, rows: 1 }, component: "shelf.seed-rows" as never })]).toEqual([
+    const untitled = (component: string): Region => ({ id: "r-7", title: null, component, source: { name: "garden.tendy", params: {} } }) as Region
+    expect([regionWords({ ...untitled("conversation"), title: "Standup" }), regionWords({ ...untitled("conversation"), title: "  " }), ...["tendy-header", "needs-you", "tendies", "tendies-started", "gardens", "bound-list", "always-running", "drawn", "conversation", "canvas", "holds", "bound-graph"].map((component) => regionWords(untitled(component))), regionWords({ id: "d", title: null, component: "shelf.seed-rows" as never })]).toEqual([
       "Standup", "Talk", "Header", "Needs you", "Tendies", "Tendies started here", "Gardens", "List", "Always running", "Drawing", "Talk", "Page", "Held here", "Graph", "Seed rows",
     ])
   })
@@ -123,53 +103,15 @@ describe("a source's key", () => {
 })
 
 describe("editing a template", () => {
-  const roomy = (template: Template): Template => taken(editTemplate(template, { kind: "remove", region: "asks" }, CATALOGUE))
-
   test("adding a region returns a new template holding it, and leaves the old one as it was", () => {
-    const added = taken(addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }, CATALOGUE))
+    const added = taken(addRegion(HOME_TEMPLATE, sidebar, CATALOGUE))
     expect(added.regions.map((region) => region.id)).toEqual([...HOME_TEMPLATE.regions.map((region) => region.id), "sidebar"])
     expect(HOME_TEMPLATE.regions.some((region) => region.id === "sidebar")).toBe(false)
   })
 
-  test("adding a region the catalogue does not know, or where another stands, is refused", () => {
+  test("adding a region the catalogue does not know, or one already there, is refused", () => {
     expect(addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" } as unknown as Region, CATALOGUE).kind).toBe("refused")
-    expect(addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 1, row: 1, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.', `The regions are: ${HOME_LAYOUT}.`] })
-  })
-
-  test("moving a region changes its area and nothing else", () => {
-    const moved = taken(moveRegion(roomy(HOME_TEMPLATE), "tendy", { column: 1, row: 2, columns: 4, rows: 1 }))
-    const before = HOME_TEMPLATE.regions.find((region) => region.id === "tendy")!
-    expect(moved.regions.find((region) => region.id === "tendy")).toEqual({ ...before, area: { column: 1, row: 2, columns: 4, rows: 1 } })
-    expect(moved.regions.filter((region) => region.id !== "tendy")).toEqual(roomy(HOME_TEMPLATE).regions.filter((region) => region.id !== "tendy"))
-  })
-
-  test("moving a region off the grid, or one that is not there, is refused, and a region not there is answered with every region and its area", () => {
-    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1, columns: 9, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from column 5 it may take 1 to 8 columns, not 9.'] })
-    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": row must be a whole number from 1 to 100.'] })
-    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 99, columns: 8, rows: 5 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from row 99 it may take 1 to 2 rows, not 5.'] })
-    expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 })).toEqual({
-      kind: "refused",
-      reasons: [`There is no region "nowhere". The regions are: ${HOME_LAYOUT}.`],
-    })
-  })
-
-  test("moving a region onto others pushes each down, in their own order from the top, below what already stands there, and leaves the rest where they are", () => {
-    const moved = editTemplate(HOME_TEMPLATE, { kind: "move", region: "running", area: { column: 1, row: 1, columns: 12, rows: 1 } }, CATALOGUE)
-    expect(moved.kind === "edited" && moved.edit).toEqual({
-      kind: "move",
-      region: "running",
-      area: { column: 1, row: 1, columns: 12, rows: 1 },
-      displaced: [
-        { region: "tendy", area: { column: 1, row: 2, columns: 4, rows: 1 } },
-        { region: "tendies", area: { column: 5, row: 2, columns: 8, rows: 2 } },
-        { region: "asks", area: { column: 1, row: 3, columns: 4, rows: 1 } },
-      ],
-    })
-    expect(taken(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 })).regions.map((region) => [region.id, region.area.row])).toEqual([["tendy", 2], ["tendies", 1], ["asks", 3], ["running", 4]])
-  })
-
-  test("a push that would take a region past the grid's last row is refused naming it", () => {
-    expect(moveRegion(HOME_TEMPLATE, "running", { column: 1, row: 1, columns: 12, rows: 100 })).toEqual({ kind: "refused", reasons: ['Region "tendy": row must be a whole number from 1 to 100.', 'Region "tendies": row must be a whole number from 1 to 100.', 'Region "asks": row must be a whole number from 1 to 100.'] })
+    expect(addRegion(HOME_TEMPLATE, { ...sidebar, id: "tendy" }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Two regions are called "tendy".'] })
   })
 
   test("removing a region drops it; removing one that is not there is refused", () => {
@@ -180,32 +122,30 @@ describe("editing a template", () => {
 })
 
 describe("one edit, as a proposal carries it", () => {
-  const placed = { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }
+  const placed = sidebar
 
-  test("an add, a move and a remove each answer the edit as stored and the template after it", () => {
+  test("an add and a remove each answer the edit as stored and the template after it", () => {
     const added = editTemplate(HOME_TEMPLATE, { kind: "add", region: placed }, CATALOGUE)
     expect(added).toEqual({ kind: "edited", edit: { kind: "add", region: placed }, template: { ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions, placed] } })
-    const moved = editTemplate(HOME_TEMPLATE, { kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } }, CATALOGUE)
-    expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 }, displaced: [] })
     const removed = editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE)
     expect(removed.kind === "edited" && removed.template.regions.map((region) => region.id)).toEqual(["tendy", "tendies", "asks"])
   })
 
-  test("an edit that is none of add, move or remove, or carries a field it does not take, is refused by name", () => {
-    expect(editTemplate(HOME_TEMPLATE, { kind: "paint", region: "tendy" }, CATALOGUE)).toEqual({ kind: "refused", reasons: ["An edit is one of: add, move, remove."] })
+  test("an edit that is none of add or remove, or carries a field it does not take, is refused by name", () => {
+    expect(editTemplate(HOME_TEMPLATE, { kind: "paint", region: "tendy" }, CATALOGUE)).toEqual({ kind: "refused", reasons: ["An edit is one of: add, remove."] })
     expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "tendy", why: "tidy" }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: ['The remove edit has "why", which it does not take. It takes: kind, region.'],
     })
-    expect(editTemplate(HOME_TEMPLATE, { kind: "move", region: 3, area: placed.area }, CATALOGUE)).toEqual({ kind: "refused", reasons: ["The move edit must name a region."] })
+    expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: 3 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ["The remove edit must name a region."] })
   })
 
-  test("an edit is refused for what the template refuses: a region that is gone, an overlap, an unknown component", () => {
+  test("an edit is refused for what the template refuses: a region that is gone, one already there, an unknown component", () => {
     expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "sidebar" }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`There is no region "sidebar". The regions are: ${HOME_LAYOUT}.`],
     })
-    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: sidebar }, CATALOGUE).kind).toBe("refused")
+    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...sidebar, id: "asks" } }, CATALOGUE).kind).toBe("refused")
     expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...placed, component: "sidebar" } }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`Region "sidebar": "sidebar" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`],
@@ -217,7 +157,6 @@ describe("how much a template takes", () => {
   const cell = (index: number) => ({
     id: `cell-${index}`,
     title: null,
-    area: { column: (index % 12) + 1, row: Math.floor(index / 12) + 1, columns: 1, rows: 1 },
     component: "tendies",
     source: { name: "garden.tendies", params: { garden: "home" } },
   })
@@ -230,7 +169,7 @@ describe("how much a template takes", () => {
   test("a template holds 48 regions, and one more is refused", () => {
     expect(parsed(cells(48)).regions).toHaveLength(48)
     expect(refusals(cells(49))).toEqual(["A template holds at most 48 regions, not 49. Remove one first."])
-    expect(addRegion(parsed(cells(48)), { ...sidebar, area: { column: 1, row: 9, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({
+    expect(addRegion(parsed(cells(48)), sidebar, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: ["A template holds at most 48 regions, not 49. Remove one first."],
     })
@@ -275,7 +214,7 @@ describe("how much a template takes", () => {
   })
 
   test("an added region is held to the same limits", () => {
-    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 }, title: "t".repeat(121) } }, CATALOGUE)).toEqual({
+    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...sidebar, title: "t".repeat(121) } }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: ['Region "sidebar": a title is at most 120 characters, not 121. Use a shorter one.'],
     })
@@ -283,21 +222,17 @@ describe("how much a template takes", () => {
 })
 
 describe("an edit to a template holding a region whose source is gone", () => {
-  const stale: Region = { id: "pulls", title: null, area: { column: 1, row: 6, columns: 12, rows: 1 }, component: "bound-list", source: { name: "gone.list", params: {} } }
+  const stale: Region = { id: "pulls", title: null, component: "bound-list", source: { name: "gone.list", params: {} } }
   const holding: Template = { ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions, stale] }
-  const placed = { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }
+  const placed = sidebar
 
-  test("adds and moves another region, and removes any", () => {
+  test("adds another region, and removes any", () => {
     expect(editTemplate(holding, { kind: "add", region: placed }, CATALOGUE)).toEqual({ kind: "edited", edit: { kind: "add", region: placed }, template: { ...holding, regions: [...holding.regions, placed] } })
-    expect(editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } }, CATALOGUE).kind).toBe("edited")
-    expect(editTemplate(holding, { kind: "move", region: "pulls", area: { column: 1, row: 7, columns: 12, rows: 1 } }, CATALOGUE).kind).toBe("edited")
     expect(editTemplate(holding, { kind: "remove", region: "pulls" }, CATALOGUE).kind).toBe("edited")
   })
 
-  test("pushes it down like any region when a move lands on it, and still refuses a new region bound to the gone source", () => {
-    const moved = editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 } }, CATALOGUE)
-    expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 }, displaced: [{ region: "pulls", area: { column: 1, row: 7, columns: 12, rows: 1 } }] })
-    expect(editTemplate(holding, { kind: "add", region: { ...stale, id: "again", area: { column: 1, row: 8, columns: 12, rows: 1 } } }, CATALOGUE)).toEqual({
+  test("still refuses a new region bound to the gone source", () => {
+    expect(editTemplate(holding, { kind: "add", region: { ...stale, id: "again" } }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`Region "again": "gone.list" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`],
     })
@@ -306,7 +241,7 @@ describe("an edit to a template holding a region whose source is gone", () => {
 
 describe("a source that takes no parameters", () => {
   const bare = sourcesOnly({ ...SOURCES, "garden.tendies": { shape: "tendies" as const, params: [] } })
-  const tendies = { id: "tendies", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
+  const tendies = { id: "tendies", title: null, component: "tendies", source: { name: "garden.tendies", params: {} } }
 
   test("is bound with no parameters, and one given a parameter is told it takes none", () => {
     expect(addedOneByOne(lone(tendies), bare).kind).toBe("template")
@@ -319,7 +254,7 @@ describe("a source that takes no parameters", () => {
 
 describe("a whole template parsed at once", () => {
   const whole = (input: Built) => parseTemplate(input as unknown as Template, CATALOGUE, "board")
-  const spot = (id: string, row: number): Region => ({ ...sidebar, id, area: { column: 1, row, columns: 3, rows: 1 } })
+  const spot = (id: string): Region => ({ ...sidebar, id })
 
   test("takes what adding its regions one at a time takes, and answers the same template", () => {
     expect(whole(JSON.parse(JSON.stringify(HOME_TEMPLATE)))).toEqual(addedOneByOne(HOME_TEMPLATE, CATALOGUE))
@@ -327,7 +262,7 @@ describe("a whole template parsed at once", () => {
   })
 
   test("names the problems of every region in one pass, where adding them one at a time stops at the first", () => {
-    const input = { id: "two", regions: [{ ...spot("first", 1), component: "chart" }, { ...spot("second", 5), source: { name: "nowhere", params: {} } }] }
+    const input = { id: "two", regions: [{ ...spot("first"), component: "chart" }, { ...spot("second"), source: { name: "nowhere", params: {} } }] }
     expect(whole(input)).toEqual({
       kind: "refused",
       reasons: [
@@ -338,10 +273,9 @@ describe("a whole template parsed at once", () => {
     expect(refusals(input)).toHaveLength(1)
   })
 
-  test("refuses two regions with one id, two that overlap, more than 48, and a field a template does not take", () => {
-    expect(whole({ id: "twice", regions: [spot("same", 1), spot("same", 5)] })).toEqual({ kind: "refused", reasons: ['Two regions are called "same".'] })
-    expect(whole({ id: "over", regions: [spot("one", 1), spot("two", 1)] })).toEqual({ kind: "refused", reasons: ['Regions "one" and "two" overlap.'] })
-    expect(whole({ id: "many", regions: Array.from({ length: 49 }, (_, index) => spot(`r${index}`, index + 1)) })).toEqual({
+  test("refuses two regions with one id, more than 48, and a field a template does not take", () => {
+    expect(whole({ id: "twice", regions: [spot("same"), spot("same")] })).toEqual({ kind: "refused", reasons: ['Two regions are called "same".'] })
+    expect(whole({ id: "many", regions: Array.from({ length: 49 }, (_, index) => spot(`r${index}`)) })).toEqual({
       kind: "refused",
       reasons: ["A template holds at most 48 regions, not 49. Remove one first."],
     })
@@ -362,42 +296,38 @@ describe("a whole template parsed at once", () => {
 })
 
 describe("a region that shows a component a toolkit declared", () => {
-  const small: readonly Region[] = [{ id: "pulls", title: "Pulls", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }]
-  const shows = (id: string, component: string, column: number): Region => ({ id, title: null, area: { column, row: 1, columns: 6, rows: 1 }, component: component as ComponentId })
-  const DECLARED: Catalogue = { sources: SOURCES, components: declaring({ "pr.small": small, "pr.desk": [shows("left", "pr.small", 1)], "review.wall": [shows("right", "pr.small", 7)] }) }
+  const small: readonly Region[] = [{ id: "pulls", title: "Pulls", component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }]
+  const shows = (id: string, component: string): Region => ({ id, title: null, component: component as ComponentId })
+  const DECLARED: Catalogue = { sources: SOURCES, components: declaring({ "pr.small": small, "pr.desk": [shows("left", "pr.small")], "review.wall": [shows("right", "pr.small")] }) }
 
   test("is named <toolkit>.<name>, carries no source, and is kept as that name and nothing more", () => {
-    const template = taken(addedOneByOne(lone(shows("pulls", "pr.small", 1)), DECLARED))
-    expect(template.regions).toEqual([shows("pulls", "pr.small", 1)])
+    const template = taken(addedOneByOne(lone(shows("pulls", "pr.small")), DECLARED))
+    expect(template.regions).toEqual([shows("pulls", "pr.small")])
     expect(parseTemplate(JSON.parse(JSON.stringify(template)), DECLARED, "board")).toEqual({ kind: "template", template })
   })
 
   test("a name no loaded toolkit declares is refused, naming the declared ones, closest first", () => {
-    expect(refusalsIn(lone(shows("pulls", "pr.smal", 1)), DECLARED)).toEqual(['Region "pulls": no loaded toolkit declares the component "pr.smal": the components declared are pr.small, pr.desk, review.wall.'])
+    expect(refusalsIn(lone(shows("pulls", "pr.smal")), DECLARED)).toEqual(['Region "pulls": no loaded toolkit declares the component "pr.smal": the components declared are pr.small, pr.desk, review.wall.'])
   })
 
   test("a source given to it is refused, since its regions bind their own", () => {
-    expect(refusalsIn(lone({ ...shows("pulls", "pr.small", 1), source: { name: "github.pulls", params: { repo: "r", which: "w" } } }), DECLARED)).toEqual([
+    expect(refusalsIn(lone({ ...shows("pulls", "pr.small"), source: { name: "github.pulls", params: { repo: "r", which: "w" } } }), DECLARED)).toEqual([
       'Region "pulls": pr.small is a component a toolkit declares, and its regions bind their own sources: give it no source.',
     ])
   })
 
-  test("is held to the grid like any region", () => {
-    expect(refusalsIn({ id: "two", regions: [shows("a", "pr.small", 1), shows("b", "pr.desk", 4)] }, DECLARED)).toEqual(['Regions "a" and "b" overlap.', 'The regions are: "a" (column 1, row 1, columns 6, rows 1).'])
-  })
-
-  test("its title and its place on the grid are held as any region's, both named in one pass", () => {
-    const off = { ...shows("pulls", "pr.small", 1), title: 5, area: { column: "1", row: 1, columns: 6, rows: 1 } }
+  test("its title is held as any region's", () => {
+    const off = { ...shows("pulls", "pr.small"), title: 5 }
     expect(parseTemplate(lone(off) as unknown as Template, DECLARED, "board")).toEqual({
       kind: "refused",
-      reasons: ['Region "pulls": its title is written as words or null, not 5.', 'Region "pulls": its area\'s column is written as a number, not a string.'],
+      reasons: ['Region "pulls": its title is written as words or null, not 5.'],
     })
   })
 
   test("a source bound inside it, or inside a component it shows, that the board's toolkits do not publish is refused in the words a region of the board gets", () => {
     const carried: Catalogue = { ...DECLARED, sources: { "garden.tendies": SOURCES["garden.tendies"]! } }
-    expect(refusalsIn(lone(shows("pulls", "pr.small", 1)), carried)).toEqual(['Region "pulls": pr.small\'s region "pulls": "github.pulls" is not a source. The sources are: garden.tendies.'])
-    expect(refusalsIn(lone(shows("desk", "pr.desk", 1)), carried)).toEqual(['Region "desk": pr.desk\'s region "left": pr.small\'s region "pulls": "github.pulls" is not a source. The sources are: garden.tendies.'])
+    expect(refusalsIn(lone(shows("pulls", "pr.small")), carried)).toEqual(['Region "pulls": pr.small\'s region "pulls": "github.pulls" is not a source. The sources are: garden.tendies.'])
+    expect(refusalsIn(lone(shows("desk", "pr.desk")), carried)).toEqual(['Region "desk": pr.desk\'s region "left": pr.small\'s region "pulls": "github.pulls" is not a source. The sources are: garden.tendies.'])
   })
 
   test("a component Tend draws reads and is refused exactly as before", () => {
@@ -407,9 +337,8 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 })
 
-const at = (column: number) => ({ column, row: 1, columns: 1, rows: 1 })
-const bound = (count: number): readonly Region[] => Array.from({ length: count }, (_, index) => ({ ...sidebar, id: `b${index}`, area: at(index + 1) }))
-const showing = (...ids: string[]): readonly Region[] => ids.map((id, index) => ({ id: `r${index}`, title: null, area: at(index + 1), component: id as ComponentId }))
+const bound = (count: number): readonly Region[] => Array.from({ length: count }, (_, index) => ({ ...sidebar, id: `b${index}` }))
+const showing = (...ids: string[]): readonly Region[] => ids.map((id, index) => ({ id: `r${index}`, title: null, component: id as ComponentId }))
 const named = (id: string): ComponentId => id as ComponentId
 
 describe("how deep components show one another", () => {
@@ -431,14 +360,14 @@ describe("how deep components show one another", () => {
   })
 
   test("the walk reads every region a component shows, not only its first", () => {
-    const components = declaring({ "a.one": [...bound(1), ...showing("a.fine", "a.loop").map((region, index) => ({ ...region, id: `s${index}`, area: at(index + 2) }))], "a.fine": [], "a.loop": showing("a.loop") })
+    const components = declaring({ "a.one": [...bound(1), ...showing("a.fine", "a.loop").map((region, index) => ({ ...region, id: `s${index}` }))], "a.fine": [], "a.loop": showing("a.loop") })
     expect(componentRefusal(components, named("a.one"))).toBe("the component a.one shows itself: a.one shows a.loop shows a.loop")
   })
 })
 
 describe("how many regions a component and a board draw", () => {
   const seven: ComponentCatalogue = declaring({ "a.seven": bound(7) })
-  const wide = (extra: number): ComponentCatalogue => ({ ...seven, ...declaring({ "a.wide": [...showing(...Array.from({ length: 6 }, () => "a.seven")), ...bound(extra).map((region, index) => ({ ...region, area: at(index + 7) }))] }) })
+  const wide = (extra: number): ComponentCatalogue => ({ ...seven, ...declaring({ "a.wide": [...showing(...Array.from({ length: 6 }, () => "a.seven")), ...bound(extra)] }) })
 
   test("a component counts each of its regions and every region inside the components they show, at every depth", () => {
     expect(expansionOf(wide(1), named("a.wide"))).toEqual({ kind: "expands", regions: 49, deepest: [named("a.wide"), named("a.seven")] })
@@ -453,18 +382,18 @@ describe("how many regions a component and a board draw", () => {
 
   test("a board draws at most 96 regions in all: an add past that is refused with the count it would reach", () => {
     const catalogue: Catalogue = { sources: SOURCES, components: declaring({ "a.big": bound(47) }) }
-    const big = (id: string, row: number): Region => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: named("a.big") })
-    const full = taken(addedOneByOne({ id: "full", regions: [big("one", 1), big("two", 2)] }, catalogue))
-    expect(addRegion(full, { ...sidebar, area: { column: 1, row: 3, columns: 3, rows: 1 } }, catalogue)).toEqual({
+    const big = (id: string): Region => ({ id, title: null, component: named("a.big") })
+    const full = taken(addedOneByOne({ id: "full", regions: [big("one"), big("two")] }, catalogue))
+    expect(addRegion(full, sidebar, catalogue)).toEqual({
       kind: "refused",
       reasons: ["A board draws at most 96 regions, counting those inside the components it shows, not 97. Remove one first."],
     })
   })
 
-  test("on a board drawn in reading order, the region that passes 96 is in trouble in words, and the ones after it that still fit are drawn", () => {
+  test("on a board drawn in its order, the region that passes 96 is in trouble in words, and the ones after it that still fit are drawn", () => {
     const components: ComponentCatalogue = declaring({ "a.big": bound(40), "a.loop": showing("a.loop") })
-    const row = (id: string, at: number, component: string): Region => ({ id, title: null, area: { column: 1, row: at, columns: 12, rows: 1 }, component: named(component) })
-    const regions = [row("three", 3, "a.big"), { ...sidebar, area: { column: 1, row: 4, columns: 3, rows: 1 } }, row("one", 1, "a.big"), row("two", 2, "a.big"), row("loop", 5, "a.loop")]
+    const shows = (id: string, component: string): Region => ({ id, title: null, component: named(component) })
+    const regions = [shows("one", "a.big"), shows("two", "a.big"), shows("three", "a.big"), sidebar, shows("loop", "a.loop")]
     const drawn = expandedBoard(regions, components)
     expect([drawn.count, drawn.regions.map(({ region, why }) => [region.id, why])]).toEqual([
       125,
@@ -480,9 +409,9 @@ describe("how many regions a component and a board draw", () => {
 })
 
 describe("the parameters a component takes", () => {
-  const listed: Region = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "{which}" } } }
-  const giving = (id: string, component: string, column: number, params: Record<string, string> | null): Region => {
-    const placed = { id, title: null, area: { column, row: 1, columns: 6, rows: 1 }, component: component as ComponentId }
+  const listed: Region = { id: "list", title: null, component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "{which}" } } }
+  const giving = (id: string, component: string, params: Record<string, string> | null): Region => {
+    const placed = { id, title: null, component: component as ComponentId }
     return (params === null ? placed : { ...placed, params }) as Region
   }
   const TAKING: Catalogue = {
@@ -490,21 +419,21 @@ describe("the parameters a component takes", () => {
     components: {
       "pr.pulls": { params: ["which"], regions: [listed] },
       "pr.plain": { params: [], regions: [{ ...listed, source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }] },
-      "pr.pair": { params: ["which"], regions: [giving("left", "pr.pulls", 1, { which: "{which}" }), giving("right", "pr.pulls", 7, { which: "closed" })] },
+      "pr.pair": { params: ["which"], regions: [giving("left", "pr.pulls", { which: "{which}" }), giving("right", "pr.pulls", { which: "closed" })] },
     },
   }
 
   test("a region that shows one gives each parameter, kept in the order the component names them; one that takes none is written as today", () => {
-    const template = taken(addedOneByOne({ id: "two", regions: [giving("open", "pr.pulls", 1, { which: "open" }), giving("plain", "pr.plain", 7, null)] }, TAKING))
-    expect(template.regions).toEqual([giving("open", "pr.pulls", 1, { which: "open" }), giving("plain", "pr.plain", 7, null)])
+    const template = taken(addedOneByOne({ id: "two", regions: [giving("open", "pr.pulls", { which: "open" }), giving("plain", "pr.plain", null)] }, TAKING))
+    expect(template.regions).toEqual([giving("open", "pr.pulls", { which: "open" }), giving("plain", "pr.plain", null)])
     expect(parseTemplate(JSON.parse(JSON.stringify(template)), TAKING, "board")).toEqual({ kind: "template", template })
   })
 
   test("a parameter not given, or one the component does not take, is refused in the words a source's parameters get", () => {
-    expect(refusalsIn(lone(giving("open", "pr.pulls", 1, null)), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
-    expect(refusalsIn(lone(giving("open", "pr.pulls", 1, { which: "open", colour: "red" })), TAKING)).toEqual(['Region "open": pr.pulls needs which. Not taken: colour.'])
-    expect(refusalsIn(lone(giving("plain", "pr.plain", 1, { which: "open" })), TAKING)).toEqual(['Region "plain": pr.plain takes no parameters. Not taken: which.'])
-    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", 1, null), params: "open" }), TAKING)).toEqual(['Region "open": its params is written as a record of words, as { name: "value" }, not a string.'])
+    expect(refusalsIn(lone(giving("open", "pr.pulls", null)), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
+    expect(refusalsIn(lone(giving("open", "pr.pulls", { which: "open", colour: "red" })), TAKING)).toEqual(['Region "open": pr.pulls needs which. Not taken: colour.'])
+    expect(refusalsIn(lone(giving("plain", "pr.plain", { which: "open" })), TAKING)).toEqual(['Region "plain": pr.plain takes no parameters. Not taken: which.'])
+    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", null), params: "open" }), TAKING)).toEqual(['Region "open": its params is written as a record of words, as { name: "value" }, not a string.'])
   })
 
   test("parameters written as anything but a record of words are refused, in one set of words for a component's and a source's, and never read as none", () => {
@@ -514,7 +443,7 @@ describe("the parameters a component takes", () => {
       [["open"], (params) => `${params} is written as a record of words, as { name: "value" }, not a list`],
       [{ which: 3 }, (params) => `the value of "which" in ${params} is written as words, not 3`],
     ]
-    const plainOdd = (params: unknown) => refusalsIn(lone({ ...giving("plain", "pr.plain", 1, null), params }), TAKING)
+    const plainOdd = (params: unknown) => refusalsIn(lone({ ...giving("plain", "pr.plain", null), params }), TAKING)
     const sourceOdd = (params: unknown) => refusalsIn(lone({ ...listed, source: { name: "github.pulls", params } }), TAKING)
     expect(odd.map(([params]) => [plainOdd(params), sourceOdd(params)])).toEqual(
       odd.map(([, words]) => [[`Region "plain": ${words("its params")}.`], [`Region "list": ${words("its source's params")}.`]]),
@@ -522,7 +451,7 @@ describe("the parameters a component takes", () => {
   })
 
   test("on a board, a value written {name} is refused for a source it binds and a component it shows, since only a component passes a parameter on", () => {
-    const onBoard = [lone({ ...listed, source: { name: "github.pulls", params: { repo: "acme/billing", which: "{which}" } } }), lone(giving("open", "pr.pulls", 1, { which: "{which}" }))]
+    const onBoard = [lone({ ...listed, source: { name: "github.pulls", params: { repo: "acme/billing", which: "{which}" } } }), lone(giving("open", "pr.pulls", { which: "{which}" }))]
     const words = [
       'Region "list": github.pulls is given "{which}" for which, and only a component passes a parameter on: give it the value itself.',
       'Region "open": pr.pulls is given "{which}" for which, and only a component passes a parameter on: give it the value itself.',
@@ -535,13 +464,13 @@ describe("the parameters a component takes", () => {
   test("a component is given 8 parameters and no more, each name and value 256 characters at most, from the same bounds a source's take", () => {
     const names = Array.from({ length: 9 }, (_, index) => `p${index}`)
     const wide: Catalogue = { ...TAKING, components: { "pr.wide": { params: names, regions: [] } } }
-    expect(refusalsIn(lone(giving("wide", "pr.wide", 1, Object.fromEntries(names.map((name) => [name, "x"])))), wide)).toEqual(['Region "wide": a component takes at most 8 parameters, not 9. Remove some.'])
-    expect(refusalsIn(lone(giving("open", "pr.pulls", 1, { which: "v".repeat(257) })), TAKING)).toEqual(['Region "open": the value of "which" is at most 256 characters, not 257. Use a shorter one.'])
+    expect(refusalsIn(lone(giving("wide", "pr.wide", Object.fromEntries(names.map((name) => [name, "x"])))), wide)).toEqual(['Region "wide": a component takes at most 8 parameters, not 9. Remove some.'])
+    expect(refusalsIn(lone(giving("open", "pr.pulls", { which: "v".repeat(257) })), TAKING)).toEqual(['Region "open": the value of "which" is at most 256 characters, not 257. Use a shorter one.'])
   })
 
   test("inside a component, a value written {name} takes the component's parameter, and one naming a parameter it does not declare is refused, naming the component and the region", () => {
     expect(["pr.pulls", "pr.plain", "pr.pair"].map((id) => componentRefusal(TAKING.components, id as ComponentId))).toEqual([null, null, null])
-    const strays = { ...TAKING.components, "pr.stray": { params: ["state"], regions: [listed] }, "pr.bare": { params: [], regions: [giving("inner", "pr.pulls", 1, { which: "{which}" })] } }
+    const strays = { ...TAKING.components, "pr.stray": { params: ["state"], regions: [listed] }, "pr.bare": { params: [], regions: [giving("inner", "pr.pulls", { which: "{which}" })] } }
     expect([componentRefusal(strays, "pr.stray" as ComponentId), componentRefusal(strays, "pr.bare" as ComponentId)]).toEqual([
       'the component pr.stray\'s region "list" takes the parameter which with "{which}", and pr.stray declares only state',
       'the component pr.bare\'s region "inner" takes the parameter which with "{which}", and pr.bare declares none',

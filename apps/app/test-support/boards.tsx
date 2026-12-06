@@ -87,20 +87,20 @@ export const rowsOf = (scene: Scene, parent: TendyId): readonly TendyRowView[] =
 export const SAMPLE_HOME: Template = {
   id: "home",
   regions: [
-    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-    { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
+    { id: "tendy", title: null, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "tendies", title: "Tendies", component: "tendies", source: own("garden.tendies") },
+    { id: "running", title: "Always running", component: "always-running", source: own("garden.running") },
   ],
 }
 
 export const SAMPLE_GARDEN: Template = {
   id: "garden",
   regions: [
-    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-    { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+    { id: "tendy", title: null, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "tendies", title: "Tendies", component: "tendies", source: own("garden.tendies") },
+    { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
   ],
 }
 
@@ -118,10 +118,8 @@ const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): 
   return null
 }
 
-const ordered = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
-
 const regionsOf = (scene: Scene, of: TendyId, template: Template, header: SourceView): readonly BoardRegion[] =>
-  ordered(template.regions).map((region) => ({ region, view: viewOf(scene, of, region, header), trouble: null, proposals: [] }))
+  template.regions.map((region) => ({ region, view: viewOf(scene, of, region, header), trouble: null, proposals: [] }))
 
 export const homeBoard = (scene: Scene, template: Template): Board => {
   const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: null } })

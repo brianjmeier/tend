@@ -72,12 +72,6 @@
               {
                 "id": "gardens",
                 "title": "Gardens",
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 3,
-                  "rows": 1
-                },
                 "component": "gardens",
                 "source": {
                   "name": "garden.tendies",
@@ -87,12 +81,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 4,
-                  "row": 1,
-                  "columns": 9,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -102,12 +90,6 @@
               {
                 "id": "databases",
                 "title": "Databases",
-                "area": {
-                  "column": 1,
-                  "row": 2,
-                  "columns": 12,
-                  "rows": 1
-                },
                 "component": "bound-list",
                 "source": {
                   "name": "databases.leases",
@@ -184,12 +166,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -199,12 +175,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -214,12 +184,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -229,12 +193,6 @@
               {
                 "id": "plan",
                 "title": "Plan",
-                "area": {
-                  "column": 1,
-                  "row": 3,
-                  "columns": 12,
-                  "rows": 1
-                },
                 "component": "drawn",
                 "source": {
                   "name": "garden.drawing",
@@ -283,12 +241,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -298,12 +250,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -313,12 +259,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -364,12 +304,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -379,12 +313,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -394,12 +322,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -446,12 +368,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -461,12 +377,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -476,12 +386,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -526,12 +430,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -541,12 +439,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -556,12 +448,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -607,12 +493,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -622,12 +502,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -637,12 +511,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -700,12 +568,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -715,12 +577,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -730,12 +586,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -861,12 +711,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -876,12 +720,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -891,12 +729,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -906,12 +738,6 @@
               {
                 "id": "note",
                 "title": "Asked of you",
-                "area": {
-                  "column": 1,
-                  "row": 3,
-                  "columns": 12,
-                  "rows": 1
-                },
                 "component": "greeting.note"
               }
             ]
@@ -929,12 +755,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 12,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -976,12 +796,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -991,12 +805,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -1006,12 +814,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",
@@ -1056,12 +858,6 @@
               {
                 "id": "canvas",
                 "title": null,
-                "area": {
-                  "column": 1,
-                  "row": 1,
-                  "columns": 8,
-                  "rows": 2
-                },
                 "component": "canvas",
                 "source": {
                   "name": "garden.canvas",
@@ -1071,12 +867,6 @@
               {
                 "id": "asks",
                 "title": "Needs you",
-                "area": {
-                  "column": 9,
-                  "row": 1,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "needs-you",
                 "source": {
                   "name": "garden.asks",
@@ -1086,12 +876,6 @@
               {
                 "id": "conversation",
                 "title": null,
-                "area": {
-                  "column": 9,
-                  "row": 2,
-                  "columns": 4,
-                  "rows": 1
-                },
                 "component": "conversation",
                 "source": {
                   "name": "garden.conversation",

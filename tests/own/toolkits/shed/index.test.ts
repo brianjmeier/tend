@@ -47,7 +47,7 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     const person = g.press(tendyOf(tendy))
     await person.call("shed.file", { tickets: filed(FIRST) })
     const listed = sourcesIn(await tendy.call("board.sources", {})) as readonly { readonly source: string }[]
-    const added = await tendy.call("board.add", { region: "standup", title: "Shed tickets", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone", column: 1, row: 5, columns: 12, rows: 1 })
+    const added = await tendy.call("board.add", { region: "standup", title: "Shed tickets", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone" })
     const kept = g.lock(tendyOf(tendy))
     await g.advance(MINUTE)
     const before = keysByGroup(g.reading(tendyOf(tendy), "shed.tickets", PARAMS))
@@ -92,8 +92,8 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     const g = garden({ toolkits: [board, shed], roles: [keeper] })
     const tendy = g.wear("keeper")
     await g.press(tendyOf(tendy)).call("shed.file", { tickets: filed(FIRST) })
-    await tendy.call("board.add", { region: "everyone", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone", column: 1, row: 5, columns: 12, rows: 1 })
-    await tendy.call("board.add", { region: "fern", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=Fern", column: 1, row: 6, columns: 12, rows: 1 })
+    await tendy.call("board.add", { region: "everyone", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone" })
+    await tendy.call("board.add", { region: "fern", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=Fern" })
     g.lock(tendyOf(tendy))
     await g.advance(MINUTE)
     const fromOf = (who: string) => (g.reading(tendyOf(tendy), "shed.tickets", { team: "Shed", who }) as unknown as { readonly value: { readonly from: string } }).value.from
@@ -105,7 +105,7 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     const tendy = g.wear("keeper")
     const many = Array.from({ length: MOST_ROWS + 1 }, (_, at): Filed => ({ key: `SHD-${at + 1}`, title: `Ticket ${at + 1}`, team: "Shed", who: "Fern", status: "Todo", tags: [] }))
     await g.press(tendyOf(tendy)).call("shed.file", { tickets: filed(many) })
-    await tendy.call("board.add", { region: "standup", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone", column: 1, row: 5, columns: 12, rows: 1 })
+    await tendy.call("board.add", { region: "standup", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone" })
     g.lock(tendyOf(tendy))
     await g.advance(MINUTE)
     const read = g.reading(tendyOf(tendy), "shed.tickets", PARAMS)

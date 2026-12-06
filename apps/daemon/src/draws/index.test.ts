@@ -28,7 +28,6 @@ const prose = (markdown: string): View => ({ kind: "prose", markdown })
 const region = (id: string, row: number, source: string): Region => ({
   id,
   title: null,
-  area: { column: 1, row, columns: 12, rows: 1 },
   component: source === "garden.canvas" ? "canvas" : "drawn",
   source: { name: source, params: source === "garden.drawing" ? { drawing: id } : {} },
 })

@@ -11,9 +11,9 @@ const named = (component: string): ComponentId => component as ComponentId
 
 const at = (column: number, row: number) => ({ column, row, columns: 6, rows: 1 })
 
-const listed: Region = { id: "list", title: null, area: at(1, 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }
+const listed: Region = { id: "list", title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }
 
-const showing = (id: string, component: string, column: number, row: number, params: Record<string, string>): Region => ({ id, title: null, area: at(column, row), component: named(component), params }) as Region
+const showing = (id: string, component: string, column: number, row: number, params: Record<string, string>): Region => ({ id, title: null, component: named(component), params }) as Region
 
 const CATALOGUE: Catalogue = {
   sources: { ...CORE_SOURCES, "notes.kept": { shape: "list", params: ["kind"] }, "notes.count": { shape: "list", params: [] } },
@@ -31,8 +31,8 @@ describe("what a board reads of the sources toolkits publish", () => {
         showing("todo", "notes.kind", 1, 1, { kind: "todo" }),
         showing("again", "notes.kind", 7, 1, { kind: "todo" }),
         showing("desk", "notes.desk", 1, 2, { first: "later" }),
-        { id: "count", title: null, area: at(1, 3), component: "bound-list", source: own("notes.count") },
-        { id: "asks", title: null, area: at(7, 3), component: "needs-you", source: own("garden.asks") },
+        { id: "count", title: null, component: "bound-list", source: own("notes.count") },
+        { id: "asks", title: null, component: "needs-you", source: own("garden.asks") },
       ],
     })
     expect(readsOf(board, CATALOGUE)).toEqual([

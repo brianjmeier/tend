@@ -170,7 +170,7 @@ const REED = TendyId.spelled("t-reed")
 
 const flowOn = (value: Json): Data => {
   const data = fixture()
-  const region = { id: "flow", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph" as const, source: own(FLOW) }
+  const region = { id: "flow", title: null, component: "bound-graph" as const, source: own(FLOW) }
   return { ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, region] }), readings: [{ source: own(FLOW), every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value } }] } : each)) }
 }
 
@@ -191,7 +191,7 @@ test("a published graph with no nodes says its one line in place of a drawing", 
 
 const flowRead = (read: SourceRead): Data => {
   const data = fixture()
-  const region = { id: "flow", title: "The flow", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph" as const, source: own(FLOW) }
+  const region = { id: "flow", title: "The flow", component: "bound-graph" as const, source: own(FLOW) }
   return { ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, region] }), readings: [{ source: own(FLOW), every: 60_000, read }] } : each)) }
 }
 

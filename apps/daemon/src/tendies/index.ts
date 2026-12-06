@@ -275,7 +275,7 @@ export const CONTINUE_PERSON = "Only the person carries a Tendy's interrupted tu
 
 export const CONTINUE_ASKED = "Answer what is asked of you before carrying the interrupted turn on."
 
-const UNREAD_BOARD = { id: "board", title: "Board", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+const UNREAD_BOARD = { id: "board", title: "Board", component: "canvas", source: { name: "garden.canvas", params: {} } } as const
 
 export const nothingInterrupted = (name: string): string => `No turn of ${name} was interrupted, so there is nothing to continue.`
 

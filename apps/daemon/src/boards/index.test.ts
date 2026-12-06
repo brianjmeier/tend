@@ -33,10 +33,10 @@ const FERN_BOARD: Subject = { kind: "tendy", tendy: FERN }
 const STOCKED: Catalogue = { sources: { ...CORE_SOURCES, "pantry.stocked": { shape: "list", params: [] } }, components: {} }
 const CORE: Catalogue = { sources: CORE_SOURCES, components: {} }
 
-const running: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
-const pantry: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }
-const queue: Region = { id: "queue", title: "Queue", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "pr-queue", source: { name: "garden.tendies", params: {} } }
-const overlapping: Region = { ...running, id: "over", area: { column: 1, row: 1, columns: 2, rows: 1 } }
+const running: Region = { id: "running", title: "Always running", component: "always-running", source: { name: "garden.running", params: {} } }
+const pantry: Region = { id: "pantry", title: "Pantry", component: "bound-list", source: { name: "pantry.stocked", params: {} } }
+const queue: Region = { id: "queue", title: "Queue", component: "pr-queue", source: { name: "garden.tendies", params: {} } }
+const twice: Region = { ...running, id: "asks" }
 
 type Bench = {
   readonly fake: FakeWorld
@@ -185,8 +185,8 @@ describe("a kept board", () => {
 
   test("a proposal that does not apply is refused in the helper's words and nothing is written", async () => {
     const on = await bench()
-    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: overlapping }, PERSON)
-    expect(answer).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Regions "gardens" and "over" overlap. The regions are: "gardens" (column 1, row 1, columns 3, rows 1), "asks" (column 4, row 1, columns 9, rows 1).'] })
+    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: twice }, PERSON)
+    expect(answer).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Two regions are called "asks".'] })
     expect(boardParts(on.writer)).toEqual([])
     expect(on.touches()).toBe(0)
   })
@@ -252,7 +252,7 @@ describe("a kept board", () => {
 
   test("a Tendy's own board changes the same way, apart from Home's", async () => {
     const on = await bench()
-    await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }, PERSON)
+    await proposalOf(on, FERN_BOARD, running, PERSON)
     await on.boards.lock(FERN_BOARD)
     expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "running"])
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
@@ -303,7 +303,7 @@ describe("a kept board", () => {
 
   test("a board whose proposals are all discarded or dropped, left as it started, keeps nothing, so it follows whatever its start becomes", async () => {
     const on = await bench()
-    await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }, PERSON)
+    await proposalOf(on, FERN_BOARD, running, PERSON)
     await on.boards.discard(FERN_BOARD)
     const dropped = await proposalOf(on, HOME_BOARD, running, PERSON)
     await on.boards.drop(HOME_BOARD, dropped)
@@ -363,7 +363,7 @@ describe("a kept board", () => {
   test("the person adds a component a toolkit declared to a live board as one region, kept by its name alone; a name nothing declares is refused naming the loaded ones", async () => {
     const on = await bench()
     on.catalogue = { ...STOCKED, components: { "shelf.small": { params: [], regions: [pantry] }, "shelf.wide": { params: [], regions: [] } } }
-    const shows: Region = { id: "small", title: "Small", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.small") }
+    const shows: Region = { id: "small", title: "Small", component: ComponentId.spelled("shelf.small") }
     expect(await on.boards.propose(FERN_BOARD, { kind: "add", region: { ...shows, component: ComponentId.spelled("shelf.smal") } }, PERSON)).toEqual({
       kind: "refused",
       reasons: ['The proposal does not apply: Region "small": no loaded toolkit declares the component "shelf.smal": the components declared are shelf.small, shelf.wide.'],
@@ -426,20 +426,19 @@ describe("what the boards kept here show", () => {
 })
 
 describe("a Tendy's proposal", () => {
-  const lowRunning: Region = { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }
-  const ownRegion = (index: number): Region => ({ ...running, id: `r${index}`, area: { column: 1, row: 4 + index, columns: 12, rows: 1 } })
+  const ownRegion = (index: number): Region => ({ ...running, id: `r${index}` })
 
   test("waits on its board stamped by the Tendy who made it, not the person", async () => {
     const on = await bench()
-    const id = await proposalOf(on, FERN_BOARD, lowRunning, BY_FERN)
-    expect(on.board(FERN).proposals).toEqual([{ id, edit: { kind: "add", region: lowRunning }, by: BY_FERN, at: new Date(FAKE_START).toISOString() }])
+    const id = await proposalOf(on, FERN_BOARD, running, BY_FERN)
+    expect(on.board(FERN).proposals).toEqual([{ id, edit: { kind: "add", region: running }, by: BY_FERN, at: new Date(FAKE_START).toISOString() }])
     expect(on.touches()).toBe(1)
   })
 
   test("the person drops one Tendy's proposal and locks another into the template, as their own", async () => {
     const on = await bench()
-    const dropped = await proposalOf(on, FERN_BOARD, lowRunning, BY_FERN)
-    await proposalOf(on, FERN_BOARD, { ...pantry, area: { column: 1, row: 4, columns: 12, rows: 1 } }, BY_FERN)
+    const dropped = await proposalOf(on, FERN_BOARD, running, BY_FERN)
+    await proposalOf(on, FERN_BOARD, pantry, BY_FERN)
     expect(await on.boards.drop(FERN_BOARD, dropped)).toEqual({ kind: "changed" })
     expect(await on.boards.lock(FERN_BOARD)).toEqual({ kind: "changed" })
     expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "pantry"])
@@ -449,7 +448,7 @@ describe("a Tendy's proposal", () => {
   test("is held to the same cap on waiting proposals, in the rule's words, and nothing is written", async () => {
     const on = await bench()
     for (const index of Array.from({ length: PROPOSALS_PER_BOARD }, (_, at) => at)) await proposalOf(on, FERN_BOARD, ownRegion(index), BY_FERN)
-    const answer = await on.boards.propose(FERN_BOARD, { kind: "add", region: lowRunning }, BY_FERN)
+    const answer = await on.boards.propose(FERN_BOARD, { kind: "add", region: running }, BY_FERN)
     expect(answer).toEqual({ kind: "refused", reasons: [`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`] })
     expect(on.board(FERN).proposals.length).toBe(PROPOSALS_PER_BOARD)
   })
@@ -461,16 +460,6 @@ describe("a Tendy's proposal", () => {
     expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "conversation"])
   })
 
-  test("a proposal that changes nothing on the board is refused, for the Tendy as for the person, and nothing is written", async () => {
-    const on = await bench()
-    const canvas = on.board(FERN).template.regions.find((region) => region.id === "canvas")!
-    const still = { kind: "move", region: "canvas", area: canvas.area } as const
-    const why = { kind: "refused", reasons: ['The proposal changes nothing: the board already shows "canvas" that way.'] } as const
-    expect(await on.boards.propose(FERN_BOARD, still, BY_FERN)).toEqual(why)
-    expect(await on.boards.propose(FERN_BOARD, still, PERSON)).toEqual(why)
-    expect(boardParts(on.writer)).toEqual([])
-    expect(on.touches()).toBe(0)
-  })
 })
 
 const noop = async () => ({ kind: "refused" as const, refusal: { kind: { kind: "invalid" as const }, why: "unused" } })
@@ -522,14 +511,14 @@ describe("the catalogue a region may bind to", () => {
   })
 
   test("a component a toolkit declared whose regions bind a toolkit no role carries is refused at propose, in the words a region of the board gets; one whose toolkit is carried is proposed", async () => {
-    const shelfOf = (id: string, source: string): Region => ({ id, title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: source, params: {} } })
+    const shelfOf = (id: string, source: string): Region => ({ id, title: null, component: "bound-list", source: { name: source, params: {} } })
     const registry = await registryOf({
       "/code/toolkits/pantry.ts": { default: { ...toolkitWith("pantry", { stocked: "list" }), components: { shelf: { params: [], regions: [shelfOf("stocked", "pantry.stocked")] } } } },
       "/code/toolkits/attic.ts": { default: { ...toolkitWith("attic", { boxes: "list" }), components: { shelf: { params: [], regions: [shelfOf("boxes", "attic.boxes")] } } } },
       "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look"]) },
     })
     const catalogue = catalogueOf(registry, toolkitsPicked(registry))
-    const showing = (component: string): Json => ({ kind: "add", region: { id: "shelf", title: null, area: { column: 1, row: 9, columns: 12, rows: 1 }, component } })
+    const showing = (component: string): Json => ({ kind: "add", region: { id: "shelf", title: null, component } })
     const proposed = (component: string) => withProposal(startingBoard("garden"), showing(component), { id: "p1", by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" }, catalogue)
     const attic = proposed("attic.shelf")
     expect([proposed("pantry.shelf").kind, attic.kind === "refused" ? attic.reasons : []]).toEqual([
@@ -552,10 +541,9 @@ describe("a region of a source or a component that takes parameters", () => {
     supervises: null,
     parts: {},
     skills: [],
-    components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] } },
+    components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] } },
     ended: async () => {},
   })
-  const at = { column: 1, row: 9, columns: 12, rows: 1 }
   const proposing = async (region: Json) => {
     const registry = await registryOf({ "/code/toolkits/notes.ts": { default: notes }, "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["notes.look"]) } })
     return withProposal(startingBoard("garden"), { kind: "add", region }, { id: "p1", by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" }, catalogueOf(registry, toolkitsPicked(registry)))
@@ -564,13 +552,13 @@ describe("a region of a source or a component that takes parameters", () => {
   test("is the source's parameters in the catalogue, and a proposal that gives each is taken", async () => {
     const registry = await registryOf({ "/code/toolkits/notes.ts": { default: notes }, "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["notes.look"]) } })
     expect(catalogueOf(registry, toolkitsPicked(registry)).sources["notes.kept"]).toEqual({ shape: "list", params: ["kind"] })
-    expect((await proposing({ id: "todo", title: null, area: at, component: "notes.kind", params: { kind: "todo" } })).kind).toBe("board")
-    expect((await proposing({ id: "todo", title: null, area: at, component: "bound-list", source: { name: "notes.kept", params: { kind: "todo" } } })).kind).toBe("board")
+    expect((await proposing({ id: "todo", title: null, component: "notes.kind", params: { kind: "todo" } })).kind).toBe("board")
+    expect((await proposing({ id: "todo", title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "todo" } } })).kind).toBe("board")
   })
 
   test("a proposal that does not give one, or gives one not taken, is refused in words naming what is needed", async () => {
-    expect(await proposing({ id: "todo", title: null, area: at, component: "notes.kind" })).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Region "todo": notes.kind needs kind. Missing: kind.'] })
-    expect(await proposing({ id: "todo", title: null, area: at, component: "bound-list", source: { name: "notes.kept", params: { shelf: "top" } } })).toEqual({
+    expect(await proposing({ id: "todo", title: null, component: "notes.kind" })).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Region "todo": notes.kind needs kind. Missing: kind.'] })
+    expect(await proposing({ id: "todo", title: null, component: "bound-list", source: { name: "notes.kept", params: { shelf: "top" } } })).toEqual({
       kind: "refused",
       reasons: ['The proposal does not apply: Region "todo": notes.kept needs kind. Missing: kind. Region "todo": notes.kept needs kind. Not taken: shelf.'],
     })

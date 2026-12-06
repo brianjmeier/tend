@@ -373,7 +373,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("a region whose source has sent nothing says so in words, inside the region, never naming the source by its id", () => {
-    const pulls: Region = { id: "pulls", title: "Pull requests", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: { name: "prs.open", params: {} } }
+    const pulls: Region = { id: "pulls", title: "Pull requests", component: "bound-list", source: { name: "prs.open", params: {} } }
     drawn(homeOn({ ...SAMPLE_HOME, regions: [...SAMPLE_HOME.regions, pulls] }))
 
     expect(region("pulls").textContent).toBe("Pull requestsNothing has arrived here yet.")
@@ -386,7 +386,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("a region in trouble says why inside that region alone, and the rest of the board still draws", () => {
-    const queue: Region = { id: "queue", title: "Queue", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "pr-queue", source: { name: "garden.tendies", params: {} } }
+    const queue: Region = { id: "queue", title: "Queue", component: "pr-queue", source: { name: "garden.tendies", params: {} } }
     const why = "pr-queue is a component this version of Tend does not draw."
     drawn({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: queue, view: null, trouble: why, proposals: [] }] })
 
@@ -395,7 +395,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("a region naming what every object answers to, as constructor, is padded as any region is", () => {
-    const odd: Region = { id: "odd", title: "Odd", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "constructor", source: { name: "garden.tendies", params: {} } }
+    const odd: Region = { id: "odd", title: "Odd", component: "constructor", source: { name: "garden.tendies", params: {} } }
     drawn(withView(HOME_BOARD, "running", { shape: "component", view: { id: ComponentId.spelled("greeting.odd"), regions: [{ region: odd, view: null, trouble: "constructor is a component this version of Tend does not draw.", proposals: [] }] } }))
 
     expect([region("odd").querySelector(".px-4.py-3") !== null, region("odd").innerHTML.includes("native code")]).toEqual([true, false])
@@ -547,7 +547,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("what a Tendy drew is shown in its region in its own words, saying who drew it", () => {
-    const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
+    const note: Region = { id: "note", title: "Note", component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
       regions: [{ region: note, view: { shape: "drawing", view: { by: "Linden", maker: "Linden", line: "Linden drew this · just now", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "word", words: "Retries back off.", tone: "calm" }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],

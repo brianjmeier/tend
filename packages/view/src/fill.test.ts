@@ -39,10 +39,9 @@ const withRegions = (board: GardenBoard, regions: readonly Region[]): GardenBoar
     }, board.template),
   )
 
-const regionAt = (id: string, row: number, component: Region["component"], source: string): Region => ({
+const regionAt = (id: string, component: Region["component"], source: string): Region => ({
   id,
   title: null,
-  area: { column: 1, row, columns: 12, rows: 1 },
   component,
   source: own(source),
 })
@@ -60,7 +59,7 @@ const viewOf = <S extends Shape>(board: Board, region: string, shape: S): ShapeV
 }
 
 const startedRows = (data: Data, tendy: TendyId, now: number): readonly TendyRowView[] => {
-  const listing = onBoard(data, tendy, withRegions(boardOf(data, opened(tendy))!, [regionAt("started", 9, "tendies-started", "garden.tendies")]))
+  const listing = onBoard(data, tendy, withRegions(boardOf(data, opened(tendy))!, [regionAt("started", "tendies-started", "garden.tendies")]))
   return viewOf(fillBoard(opened(tendy), boardOf(listing, opened(tendy))!, listing, now), "started", "tendies").tendies
 }
 
@@ -70,7 +69,7 @@ describe("the board filled for Home", () => {
   const data = fixture()
   const home = filled(data, HOME)
 
-  test("is Home's Tendy's board, its regions in reading order, every core source bound", () => {
+  test("is Home's Tendy's board, its regions in their order, every core source bound", () => {
     expect(home.of).toBe(JUNIPER)
     expect(home.id).toBe("board.home")
     expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "databases"])
@@ -148,12 +147,12 @@ describe("the board filled for Home", () => {
   })
 
   test("its Tendy is named Home on the board and counts every Tendy", () => {
-    const header = withRegions(boardOf(data, HOME)!, [regionAt("tendy", 3, "tendy-header", "garden.tendy")])
+    const header = withRegions(boardOf(data, HOME)!, [regionAt("tendy", "tendy-header", "garden.tendy")])
     expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], heard: null })
   })
 
   test("what runs here counts only the Tendies growing in this garden, by the roles they wear, and leaves out roles none of them wear", () => {
-    const running = withRegions(boardOf(data, HOME)!, [regionAt("running", 3, "always-running", "garden.running")])
+    const running = withRegions(boardOf(data, HOME)!, [regionAt("running", "always-running", "garden.running")])
     expect(viewOf(filled(onBoard(data, JUNIPER, running), HOME), "running", "running").items).toEqual([{ name: "Builder", line: "2 Tendies", tone: "plain" }])
     expect(gardenFactsOf(opened(MOSS), data, FIXTURE_NOW).running.items).toEqual([
       { name: "Builder", line: "1 Tendy", tone: "plain" },
@@ -200,7 +199,7 @@ describe("the board filled for a Tendy", () => {
     const standing = (at: string): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS || tendy.id === TIDAL_WREN ? { ...tendy, standing: { kind: "set", line: "Slice 4 is in review.", at } } as const : tendy)) })
     const three = standing("2026-11-11T11:27:00.000Z")
     const shown = "Slice 4 is in review. · 3m ago"
-    const header = withRegions(boardOf(three, opened(MOSS))!, [regionAt("tendy", 4, "tendy-header", "garden.tendy")])
+    const header = withRegions(boardOf(three, opened(MOSS))!, [regionAt("tendy", "tendy-header", "garden.tendy")])
     expect([
       viewOf(filled(three, HOME), "gardens", "tendies").tendies[0]!.line,
       gardenTreeOf(three, FIXTURE_NOW)!.gardens[0]!.line,
@@ -233,7 +232,7 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("its header carries its role, its state, where it grows and how many it started", () => {
-    const header = withRegions(boardOf(data, opened(MOSS))!, [regionAt("tendy", 4, "tendy-header", "garden.tendy")])
+    const header = withRegions(boardOf(data, opened(MOSS))!, [regionAt("tendy", "tendy-header", "garden.tendy")])
     expect(viewOf(filled(onBoard(data, MOSS, header), opened(MOSS)), "tendy", "tendy")).toEqual({
       tendy: MOSS,
       name: "Moss",
@@ -267,8 +266,8 @@ describe("the board filled for a Tendy", () => {
 
   test("a drawn region its Tendy has not drawn into, and a source nothing publishes, stay empty", () => {
     const unfed = withRegions(boardOf(data, opened(REED))!, [
-      { ...regionAt("sketch", 3, "drawn", "garden.drawing"), source: { name: "garden.drawing", params: { drawing: "sketch" } } },
-      regionAt("unpublished", 4, "bound-list", LEASES),
+      { ...regionAt("sketch", "drawn", "garden.drawing"), source: { name: "garden.drawing", params: { drawing: "sketch" } } },
+      regionAt("unpublished", "bound-list", LEASES),
     ])
     const reed = filled(onBoard(data, REED, unfed), opened(REED))
     expect(pairedOf(reed, "sketch").view).toBeNull()
@@ -284,7 +283,7 @@ describe("the board filled for a Tendy", () => {
 
   test("a published graph fills a graph region with its name, its nodes and edges as the kit reads them, and the line it says when it holds none", () => {
     const value = { name: "Who does what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"], ["tendy", FERN, ""]], edges: [[MOSS, FERN, "started", "started by"]] }
-    const graphed = (read: Json): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [regionAt("flow", 3, "bound-graph", FLOW)]), readings: [{ source: own(FLOW), every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value: read } }] } : each)) })
+    const graphed = (read: Json): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [regionAt("flow", "bound-graph", FLOW)]), readings: [{ source: own(FLOW), every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value: read } }] } : each)) })
     const fed = { on: { board: { kind: "tendy" as const, tendy: REED }, region: RegionId.spelled("flow") }, read: { source: own(FLOW), at: "2026-11-11T11:30:00.000Z", failed: null, quiet: null } }
     expect(viewOf(filled(graphed(value), opened(REED)), "flow", "graph")).toEqual({ name: "Who does what", none: "Nothing is building yet.", drawn: { nodes: [{ kind: "tendy", id: MOSS, lane: null, line: "building" }, { kind: "tendy", id: FERN, lane: null, line: null }], edges: [{ from: MOSS, to: FERN, words: "started", reached: "started by" }] }, ...fed })
     expect(viewOf(filled(graphed({ ...value, nodes: [], edges: [] }), opened(REED)), "flow", "graph")).toEqual({ name: "Who does what", none: "Nothing is building yet.", drawn: null, ...fed })
@@ -296,7 +295,7 @@ describe("the board filled for a Tendy", () => {
     const value = { name: "Who does what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"]], edges: [] }
     const at = "2026-11-11T11:02:00.000Z"
     const since = "2026-11-11T11:20:00.000Z"
-    const graphed = (read: SourceRead): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [{ ...regionAt("flow", 3, "bound-graph", FLOW), title: "The flow" }]), readings: [{ source: own(FLOW), every: 60_000, read }] } : each)) })
+    const graphed = (read: SourceRead): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [{ ...regionAt("flow", "bound-graph", FLOW), title: "The flow" }]), readings: [{ source: own(FLOW), every: 60_000, read }] } : each)) })
     const kept = pairedOf(filled(graphed({ kind: "kept", value, at, why: "the flow is locked", since, rests: null }), opened(REED)), "flow")
     const failed = pairedOf(filled(graphed({ kind: "failed", why: "the flow is locked", since, rests: null }), opened(REED)), "flow")
     const read = (view: unknown) => (view as { readonly view: { readonly name: string; readonly drawn: unknown; readonly read: unknown } } | null)?.view
@@ -492,14 +491,13 @@ describe("a region that shows a component a toolkit declared", () => {
   const data = fixture()
   const NOTE = ComponentId.spelled("greeting.note")
   const WIDE = ComponentId.spelled("greeting.wide")
-  const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
   const note: readonly Region[] = [
-    { id: "asks", title: "Needs you", area: at(1, 1, 6), component: "needs-you", source: own("garden.asks") },
-    { id: "leases", title: "Leases", area: at(7, 1, 6), component: "bound-list", source: own(LEASES) },
-    { id: "plan", title: null, area: at(1, 2, 12), component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } },
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "leases", title: "Leases", component: "bound-list", source: own(LEASES) },
+    { id: "plan", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } },
   ]
-  const wide: readonly Region[] = [{ id: "inner", title: null, area: at(1, 1, 12), component: NOTE }]
-  const shows = (id: string, component: ComponentId, row: number): Region => ({ id, title: "Shown", area: at(1, row, 12), component })
+  const wide: readonly Region[] = [{ id: "inner", title: null, component: NOTE }]
+  const shows = (id: string, component: ComponentId, row: number): Region => ({ id, title: "Shown", component })
   const listed = [{ id: NOTE, params: [], regions: note, troubles: [] }, { id: WIDE, params: [], regions: wide, troubles: [] }]
   const showing = (tendy: TendyId, regions: readonly Region[]): Data => ({
     ...data,
@@ -523,9 +521,9 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 
   test("a drawing or a canvas inside it is in trouble in words and never read, even where its Tendy drew on a region of the same id, so nothing drawn there can be pressed", () => {
-    const plan: Region = { id: "plan", title: null, area: at(1, 5, 12), component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } }
+    const plan: Region = { id: "plan", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } }
     const easel = ComponentId.spelled("greeting.easel")
-    const canvas: Region = { id: "plan", title: null, area: at(1, 1, 12), component: "canvas", source: own("garden.canvas") }
+    const canvas: Region = { id: "plan", title: null, component: "canvas", source: own("garden.canvas") }
     const drew = { ...showing(MOSS, [plan, shows("note", NOTE, 1), shows("easel", easel, 6)]), drawn: [{ by: MOSS, region: RegionId.spelled("plan"), view: { kind: "prose", markdown: "Ship it" } as View, made: { kind: "tendy", tendy: MOSS } as const, at: null }] }
     const moss = filled(withTendy(drew, MOSS, { components: [...listed, { id: easel, params: [], regions: [canvas], troubles: [] }] }), opened(MOSS))
     const insideOf = (region: string) => componentOf(moss, region).regions.find((one) => one.region.id === "plan")!
@@ -545,7 +543,7 @@ describe("a region that shows a component a toolkit declared", () => {
 
   test("one the daemon lists in trouble carries why and no view, and the rest of the board fills", () => {
     const why = "greeting.note is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
-    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("asks", 2, "needs-you", "garden.asks")])
+    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("asks", "needs-you", "garden.asks")])
     const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "note", why }], components: [] }), opened(MOSS))
     expect([pairedOf(moss, "note").trouble, pairedOf(moss, "note").view, pairedOf(moss, "asks").view?.shape]).toEqual([why, null, "asks"])
   })
@@ -561,7 +559,7 @@ describe("a region that shows a component a toolkit declared", () => {
 
   test("a region inside in trouble says so alone: the component is drawn, and the board's own region of the same id is not touched", () => {
     const why = "pr.landable is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
-    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("leases", 3, "bound-list", LEASES)])
+    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("leases", "bound-list", LEASES)])
     const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "note", why: `greeting.note's region "leases": ${why}` }], components: [{ id: NOTE, params: [], regions: note, troubles: [{ region: "leases", why }] }, listed[1]!] }), opened(MOSS))
     const inner = componentOf(moss, "note").regions
     expect([pairedOf(moss, "note").trouble, inner.map(({ region, trouble }) => [region.id, trouble]), pairedOf(moss, "leases").trouble]).toEqual([
@@ -573,21 +571,21 @@ describe("a region that shows a component a toolkit declared", () => {
 
   test("a region inside is never given the trouble of the board's own region of the same id", () => {
     const why = "garden.asks is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
-    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("asks", 3, "needs-you", "garden.asks")])
+    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("asks", "needs-you", "garden.asks")])
     const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "asks", why }] }), opened(MOSS))
     const inner = componentOf(moss, "note").regions[0]!
     expect([pairedOf(moss, "asks").trouble, inner.region.id, inner.trouble, inner.view?.shape]).toEqual([why, "asks", null, "asks"])
   })
 
   test("a listing that shows a component inside itself, as no daemon lists, is that region in trouble, naming the chain", () => {
-    const loop = [{ id: NOTE, params: [], regions: [{ id: "again", title: null, area: at(1, 1, 12), component: NOTE }] as readonly Region[], troubles: [] }]
+    const loop = [{ id: NOTE, params: [], regions: [{ id: "again", title: null, component: NOTE }] as readonly Region[], troubles: [] }]
     const moss = filled(withTendy(showing(MOSS, [shows("note", NOTE, 1)]), MOSS, { components: loop }), opened(MOSS))
     expect([pairedOf(moss, "note").trouble, pairedOf(moss, "note").view]).toEqual(["the component greeting.note shows itself: greeting.note shows greeting.note.", null])
   })
 
   test("a listing too wide for one board draws up to 96 regions, and the region that passes them is in trouble in words", () => {
     const BIG = ComponentId.spelled("greeting.big")
-    const big = { id: BIG, params: [], regions: Array.from({ length: 47 }, (_, index) => regionAt(`a${index}`, index + 1, "needs-you", "garden.asks")), troubles: [] }
+    const big = { id: BIG, params: [], regions: Array.from({ length: 47 }, (_, index) => regionAt(`a${index}`, "needs-you", "garden.asks")), troubles: [] }
     const moss = filled(withTendy(showing(MOSS, [shows("one", BIG, 1), shows("two", BIG, 2), shows("three", BIG, 3)]), MOSS, { components: [big] }), opened(MOSS))
     expect(["one", "two", "three"].map((id) => [pairedOf(moss, id).trouble, pairedOf(moss, id).view?.shape ?? null])).toEqual([
       [null, "component"],
@@ -739,33 +737,23 @@ describe("proposals on a board", () => {
   const proposal = (id: string, edit: Proposal["edit"], by: Proposal["by"]): Proposal => ({ id, edit, by, at: "2026-11-11T11:10:00Z" })
   const proposed = (proposals: readonly Proposal[]): Board => filled(onBoard(data, REED, { template: startingBoard("garden").template, proposals }), opened(REED))
 
-  test("draw in place: an added region joins the board, a moved one stands where it would go, a removed one stays until the lock, and the board counts the changes", () => {
-    const note: Region = { ...regionAt("note", 3, "drawn", "garden.drawing"), area: { column: 1, row: 3, columns: 6, rows: 1 }, source: { name: "garden.drawing", params: { drawing: "note" } } }
+  test("draw in place: an added region joins the board, a removed one stays until the lock, and the board counts the changes", () => {
+    const note: Region = { ...regionAt("note", "drawn", "garden.drawing"), source: { name: "garden.drawing", params: { drawing: "note" } } }
     const board = proposed([
-      proposal("p-1", { kind: "move", region: "asks", area: { column: 7, row: 3, columns: 6, rows: 1 }, displaced: [] }, { kind: "tendy", tendy: TIDAL_WREN }),
-      proposal("p-2", { kind: "remove", region: "conversation" }, { kind: "person" }),
-      proposal("p-3", { kind: "add", region: note }, { kind: "role", role: "fixer" }),
+      proposal("p-1", { kind: "remove", region: "conversation" }, { kind: "tendy", tendy: TIDAL_WREN }),
+      proposal("p-2", { kind: "add", region: note }, { kind: "role", role: "fixer" }),
     ])
-    expect(board.regions.map(({ region, proposals }) => [region.id, region.area.row, proposals])).toEqual([
-      ["canvas", 1, []],
-      ["conversation", 2, [{ id: "p-2", change: "remove", by: "you", pushed: [] }]],
-      ["note", 3, [{ id: "p-3", change: "add", by: "Fixer", pushed: [] }]],
-      ["asks", 3, [{ id: "p-1", change: "move", by: "Linden", pushed: [] }]],
+    expect(board.regions.map(({ region, proposals }) => [region.id, proposals])).toEqual([
+      ["canvas", []],
+      ["asks", []],
+      ["conversation", [{ id: "p-1", change: "remove", by: "Linden" }]],
+      ["note", [{ id: "p-2", change: "add", by: "Fixer" }]],
     ])
-    expect(board.layout).toEqual({ kind: "changes", count: 3 })
-  })
-
-  test("a move that pushes others down draws them where they would go, and names each as the person reads it, never by its id, on the moved region's proposal", () => {
-    const board = proposed([proposal("p-1", { kind: "move", region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 }, displaced: [{ region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } }, { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } }] }, { kind: "tendy", tendy: TIDAL_WREN })])
-    expect(board.regions.map(({ region, proposals }) => [region.id, region.area.row, proposals])).toEqual([
-      ["conversation", 1, [{ id: "p-1", change: "move", by: "Linden", pushed: ["Page", "Needs you"] }]],
-      ["canvas", 2, []],
-      ["asks", 2, []],
-    ])
+    expect(board.layout).toEqual({ kind: "changes", count: 2 })
   })
 
   test("a region removed and added again under the same id draws once, where the add puts it, with both proposals on it", () => {
-    const readded: Region = { ...startingBoard("garden").template.regions.find((each) => each.id === "asks")!, area: { column: 1, row: 3, columns: 12, rows: 1 } }
+    const readded: Region = { ...startingBoard("garden").template.regions.find((each) => each.id === "asks")!, title: "Asked" }
     const board = proposed([proposal("p-1", { kind: "remove", region: "asks" }, { kind: "person" }), proposal("p-2", { kind: "add", region: readded }, { kind: "tendy", tendy: MOSS })])
     const asks = board.regions.filter(({ region }) => region.id === "asks")
     expect(asks.map(({ region }) => region)).toEqual([readded])
@@ -777,8 +765,8 @@ describe("proposals on a board", () => {
 
   test("a proposal by a Tendy the data does not hold reads as the id it was made by, and by a role not listed as the role's name made from its id", () => {
     const board = proposed([proposal("p-1", { kind: "remove", region: "asks" }, { kind: "tendy", tendy: "t-long-gone" }), proposal("p-2", { kind: "remove", region: "canvas" }, { kind: "role", role: "pantry" })])
-    expect(pairedOf(board, "asks").proposals).toEqual([{ id: "p-1", change: "remove", by: "t-long-gone", pushed: [] }])
-    expect(pairedOf(board, "canvas").proposals).toEqual([{ id: "p-2", change: "remove", by: "Pantry", pushed: [] }])
+    expect(pairedOf(board, "asks").proposals).toEqual([{ id: "p-1", change: "remove", by: "t-long-gone" }])
+    expect(pairedOf(board, "canvas").proposals).toEqual([{ id: "p-2", change: "remove", by: "Pantry" }])
   })
 })
 
@@ -1050,7 +1038,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
 })
 
 describe("what a garden's Tendies hold, as its board shows it", () => {
-  const HOLDS = regionAt("holds", 4, "holds", "garden.holds")
+  const HOLDS = regionAt("holds", "holds", "garden.holds")
   const minutesBefore = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
   const kit = (toolkit: string, name: string, from: TendyHolds["toolkits"][number]["from"]): TendyHolds["toolkits"][number] => ({ toolkit: ToolkitId.spelled(toolkit), name, from })
   const ember: TendyHolds = {
@@ -1131,12 +1119,11 @@ describe("a region of a source or a component that takes parameters", () => {
   const data = fixture()
   const KIND = ComponentId.spelled("notes.kind")
   const DESK = ComponentId.spelled("notes.desk")
-  const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
-  const kindRegions: readonly Region[] = [{ id: "list", title: null, area: at(1, 1, 12), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }]
-  const deskRegions: readonly Region[] = [{ id: "later", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "{first}" } } as Region]
+  const kindRegions: readonly Region[] = [{ id: "list", title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }]
+  const deskRegions: readonly Region[] = [{ id: "later", title: null, component: KIND, params: { kind: "{first}" } } as Region]
   const PAIR = ComponentId.spelled("notes.pair")
-  const pairRegions: readonly Region[] = [{ id: "low", title: null, area: at(1, 2, 12), component: KIND, params: { kind: "low" } } as Region, { id: "top", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "top" } } as Region]
-  const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
+  const pairRegions: readonly Region[] = [{ id: "top", title: null, component: KIND, params: { kind: "top" } } as Region, { id: "low", title: null, component: KIND, params: { kind: "low" } } as Region]
+  const shows = (id: string, component: ComponentId, params: Readonly<Record<string, string>>): Region => ({ id, title: null, component, params }) as Region
   const rows = (from: string): Json => ({ from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null }] })
   const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, reference: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: null, also: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind: from } }, at: READ_AT, failed: null, quiet: null } } })
   const READ_AT = "2026-11-11T11:30:00.000Z"
@@ -1164,7 +1151,7 @@ describe("a region of a source or a component that takes parameters", () => {
   }
 
   test("one component shown by two regions with different parameters shows each its own rows, and a component inside another reads what the outer region gave", () => {
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" }), shows("desk", DESK, 5, { first: "later" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "read", value: rows("later") })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" }), shows("done", KIND, { kind: "done" }), shows("desk", DESK, { first: "later" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "read", value: rows("later") })], "local"), opened(MOSS))
     expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"]), listIn(moss, "desk", ["later", "list"])]).toEqual([
       listedOn("todo", "todo"),
       listedOn("done", "done"),
@@ -1175,7 +1162,7 @@ describe("a region of a source or a component that takes parameters", () => {
   test("a row a reading holds with a press shows it numbered among the list's presses, in Tend's words; a row kept with no press shows none", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }, { id: "b", title: "b", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null }, { id: "c", title: "c", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(14) }] }
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "read", value: read })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" })], [readOf("todo", { kind: "read", value: read })], "local"), opened(MOSS))
     const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: { readonly at: number; readonly label: string; readonly runs: { readonly line: string } } | null }[] } }
     expect(shown.view.items.map((item) => [item.id, item.press === null ? null : [item.press.at, item.press.label, item.press.runs.line]])).toEqual([
       ["a", [0, "Open #12", 'Runs pulls.open with {"pr":12}']],
@@ -1184,10 +1171,10 @@ describe("a region of a source or a component that takes parameters", () => {
     ])
   })
 
-  test("rows inside a component are numbered among every press the board's region shows, through the components it shows, in reading order, and pressed on that region", () => {
+  test("rows inside a component are numbered among every press the board's region shows, through the components it shows, in their order, and pressed on that region", () => {
     const opening = (item: string) => ({ label: `Open ${item}`, tool: "notes.open", input: { item }, open: [], glyph: null })
     const two = (kind: string): Json => ({ from: kind, groups: [{ name: "Rows", waits: false }], items: ["a", "b"].map((one) => ({ id: `${kind}/${one}`, title: one, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(`${kind}/${one}`) })) })
-    const moss = filled(mossWith([{ id: "shelves", title: null, area: at(1, 3, 12), component: PAIR } as Region], [readOf("low", { kind: "read", value: two("low") }), readOf("top", { kind: "read", value: two("top") })], "local"), opened(MOSS))
+    const moss = filled(mossWith([{ id: "shelves", title: null, component: PAIR } as Region], [readOf("low", { kind: "read", value: two("low") }), readOf("top", { kind: "read", value: two("top") })], "local"), opened(MOSS))
     type Listed = { readonly view: { readonly on: { readonly region: string }; readonly items: readonly { readonly id: string; readonly press: { readonly at: number } | null }[] } }
     const placesIn = (inner: string): readonly unknown[] => {
       const shown = listIn(moss, "shelves", [inner, "list"]) as Listed
@@ -1209,17 +1196,17 @@ describe("a region of a source or a component that takes parameters", () => {
 
   test("a source that failed before it ever read draws an empty list that says why and since when, not a trouble, and the region beside it draws", () => {
     const why = "the shelf is locked"
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("todo", { kind: "failed", why }), readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" }), shows("done", KIND, { kind: "done" })], [readOf("todo", { kind: "failed", why }), readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
     expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", { why, since: READ_AT, pressesWait: false }), listedOn("done", "done")])
   })
 
   test("a source not read yet draws no list and no trouble, so the region says nothing has arrived yet", () => {
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" }), shows("done", KIND, { kind: "done" })], [readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
     expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([null, listedOn("done", "done")])
   })
 
   test("a garden whose daemon runs an older Tend, which lists no readings, says so in each region of a toolkit's source, and the rest of the board draws", () => {
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), regionAt("leases", 4, "bound-list", LEASES), regionAt("asks", 5, "needs-you", "garden.asks")], null, "devbox"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" }), regionAt("leases", "bound-list", LEASES), regionAt("asks", "needs-you", "garden.asks")], null, "devbox"), opened(MOSS))
     expect([listIn(moss, "todo", ["list"]), pairedOf(moss, "leases").trouble, pairedOf(moss, "asks").view?.shape]).toEqual([
       "devbox runs an older Tend, so it does not read notes.kept for this board: update Tend there.",
       `devbox runs an older Tend, so it does not read ${LEASES} for this board: update Tend there.`,
@@ -1234,7 +1221,7 @@ describe("a region of a source or a component that takes parameters", () => {
       from: "Databases",
       items: [{ id: "t-moss", title: "Moss", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-moss", asks: null, press: release, also: keep }],
     }
-    const far = mossWith([regionAt("leases", 4, "bound-list", LEASES)], [{ source: { name: LEASES, params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: beforeShape } }], "devbox")
+    const far = mossWith([regionAt("leases", "bound-list", LEASES)], [{ source: { name: LEASES, params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: beforeShape } }], "devbox")
     const moss = filled(far, opened(MOSS))
     const region = pairedOf(moss, "leases")
     const view = region.view?.shape === "list" ? region.view.view : null
@@ -1256,12 +1243,12 @@ describe("a region of a source or a component that takes parameters", () => {
   test("a reading that does not read as a list is that region in trouble, in the words of what it could not read", () => {
     const value: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: 3, title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null }] }
     const unread = decodeWith(listed, value)
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "read", value })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" })], [readOf("todo", { kind: "read", value })], "local"), opened(MOSS))
     expect([unread.kind, listIn(moss, "todo", ["list"])]).toEqual(["refused", `notes.kept sent rows this board cannot read: ${unread.kind === "refused" ? unread.why : ""}`])
   })
 
   test("a reading that says its list is not here draws no rows and says the list is not here", () => {
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "read", value: { from: "todo", kind: "not here" } })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" })], [readOf("todo", { kind: "read", value: { from: "todo", kind: "not here" } })], "local"), opened(MOSS))
     const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly unknown[]; readonly here: boolean } }
     expect([shown.view.items, shown.view.here]).toEqual([[], false])
   })
@@ -1270,7 +1257,7 @@ describe("a region of a source or a component that takes parameters", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }] }
     const why = "the shelf is locked"
-    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "kept", value: read, why })], "local"), opened(MOSS))
+    const moss = filled(mossWith([shows("todo", KIND, { kind: "todo" })], [readOf("todo", { kind: "kept", value: read, why })], "local"), opened(MOSS))
     const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: unknown }[]; readonly unpressed: string | null; readonly read: unknown } }
     expect([shown.view.items.map((item) => [item.id, item.press]), shown.view.unpressed, shown.view.read]).toEqual([[["a", null]], null, { source: { name: "notes.kept", params: { kind: "todo" } }, at: READ_AT, failed: { why, since: READ_AT, pressesWait: true }, quiet: null }])
   })
@@ -1283,8 +1270,8 @@ describe("a region of a source or a component that takes parameters", () => {
       const shown = listIn(filled({ ...far, machines }, opened(MOSS)), "todo", ["list"]) as { readonly view: { readonly read: { readonly quiet: unknown } } }
       return shown.view.read.quiet
     }
-    const todo = shows("todo", KIND, 3, { kind: "todo" })
-    const header: Region = { id: "header", title: null, area: at(1, 5, 12), component: "tendy-header", source: own("garden.tendy") }
+    const todo = shows("todo", KIND, { kind: "todo" })
+    const header: Region = { id: "header", title: null, component: "tendy-header", source: own("garden.tendy") }
     const local = { kind: "here" as const, machine: "local", newHome: { kind: "offered" as const }, unreached: null }
     expect([
       on([local, { kind: "connected", machine: "devbox" }], [todo]),
@@ -1295,9 +1282,9 @@ describe("a region of a source or a component that takes parameters", () => {
     ]).toEqual([null, null, { machine: "devbox", since: heardAt(2 * 60_000 + 1) }, { machine: "devbox", since: null }, null])
   })
 
-  test("a machine gone quiet is said once on the board, by the first list in reading order that read, not by a list whose read failed nor by the lists after it", () => {
+  test("a machine gone quiet is said once on the board, by the first list in the board's order that read, not by a list whose read failed nor by the lists after it", () => {
     const since = new Date(FIXTURE_NOW - 10 * 60_000).toISOString()
-    const far = mossWith([shows("done", KIND, 5, { kind: "done" }), shows("todo", KIND, 4, { kind: "todo" }), shows("later", KIND, 3, { kind: "later" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "failed", why: "the shelf is locked" })], "devbox")
+    const far = mossWith([shows("later", KIND, { kind: "later" }), shows("todo", KIND, { kind: "todo" }), shows("done", KIND, { kind: "done" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "failed", why: "the shelf is locked" })], "devbox")
     const moss = filled({ ...far, machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "notConnected", machine: "devbox", lastConnected: since, reach: { kind: "trying" }, redials: true }] }, opened(MOSS))
     const quietIn = (region: string): unknown => (listIn(moss, region, ["list"]) as { readonly view: { readonly read: { readonly quiet: unknown } } }).view.read.quiet
     expect([quietIn("later"), quietIn("todo"), quietIn("done")]).toEqual([null, { machine: "devbox", since }, null])
@@ -1307,7 +1294,7 @@ describe("a region of a source or a component that takes parameters", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }] }
     const data = mossWith([], [readOf("todo", { kind: "read", value: read })], "local")
-    const proposing = (each: Data["tendies"][number]) => ({ ...each, board: { ...each.board, proposals: [{ id: "p-1", by: { kind: "tendy" as const, tendy: MOSS }, at: "2026-11-25T10:00:00.000Z", edit: { kind: "add" as const, region: shows("todo", KIND, 3, { kind: "todo" }) } }] } })
+    const proposing = (each: Data["tendies"][number]) => ({ ...each, board: { ...each.board, proposals: [{ id: "p-1", by: { kind: "tendy" as const, tendy: MOSS }, at: "2026-11-25T10:00:00.000Z", edit: { kind: "add" as const, region: shows("todo", KIND, { kind: "todo" }) } }] } })
     const moss = filled({ ...data, tendies: data.tendies.map((each) => (each.id === MOSS ? proposing(each) : each)) }, opened(MOSS))
     const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly press: unknown }[]; readonly unpressed: string | null } }
     expect([shown.view.items.map((item) => item.press), shown.view.unpressed]).toEqual([[null], "These rows can be pressed once you lock the layout."])
@@ -1316,7 +1303,7 @@ describe("a region of a source or a component that takes parameters", () => {
   test("the page and the daemon number a region's presses alike, from the same board, troubles, components and readings", () => {
     const opening = (item: string) => ({ label: `Open ${item}`, tool: "notes.open", input: { item }, open: [], glyph: null })
     const two = (kind: string): Json => ({ from: kind, groups: [{ name: "Rows", waits: false }], items: ["a", "b", "c"].map((one) => ({ id: `${kind}/${one}`, title: one, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: one === "b" ? null : opening(`${kind}/${one}`) })) })
-    const data = mossWith([{ id: "shelves", title: null, area: at(1, 3, 12), component: PAIR } as Region, shows("todo", KIND, 4, { kind: "todo" })], [readOf("low", { kind: "read", value: two("low") }), readOf("top", { kind: "read", value: two("top") }), readOf("todo", { kind: "read", value: two("todo") })], "local")
+    const data = mossWith([{ id: "shelves", title: null, component: PAIR } as Region, shows("todo", KIND, { kind: "todo" })], [readOf("low", { kind: "read", value: two("low") }), readOf("top", { kind: "read", value: two("top") }), readOf("todo", { kind: "read", value: two("todo") })], "local")
     const moss = data.tendies.find((each) => each.id === MOSS)!
     const shown = { board: moss.board, troubles: moss.troubles, components: moss.components, readings: moss.readings ?? [] }
     type Viewed = { readonly shape: string; readonly view: { readonly regions?: readonly { readonly view: Viewed | null }[]; readonly items?: readonly { readonly press: { readonly at: number; readonly label: string } | null }[] } } | null
