@@ -1,20 +1,17 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { DIALING_MACHINE, placeWordsOf, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { DIALING_MACHINE, placeWordsOf, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type SettingId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import type { Picks } from "../../../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../../../packages/view/src/machines"
-import { backWords } from "../../../../../../packages/view/src/repository"
 import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { LastHeard } from "../../../kit/heard"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { Press, pressClass } from "../../../kit/primitives"
-import { PressMenu, type MenuItem } from "../../../kit/menu"
 import { PageHead } from "../head/head"
-import { FieldRow } from "../fields"
 import { Group, GroupHeading, SettingsCard } from "../../../settings/group"
 import { MODELS_LADDERS } from "../../../settings/fallbacks"
 import { accountCalls, AccountsSection, type AccountsWhere } from "./accounts"
@@ -23,7 +20,8 @@ import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../pack
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
-import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
+import { asWords, DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Marks, type Place, type SecretsOn } from "../../../settings/declared"
+import { isHere } from "../../../settings/edits"
 import type { StartsRead } from "../../../settings/safety-row"
 import { only, useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
 import type { Garden } from "../../../settings/gardens"
@@ -77,7 +75,7 @@ const homeMachineOf = (home: HomeIs, here: string): string => {
 
 const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
 
-const shownOf = (section: NamedSection, picked: TendyId, home: TendyId): FirstSection => (section === "gardens" && picked !== home ? picked : section)
+const shownOf = (section: NamedSection, garden: TendyId, home: TendyId): FirstSection => (section === "gardens" && garden !== home ? garden : section)
 
 const sectionAt = (page: HTMLElement, section: NamedSection): HTMLElement | null => page.querySelector<HTMLElement>(`[data-settings-section="${section}"]`)
 
@@ -124,12 +122,41 @@ const writtenAt =
   (id, value, was) =>
     call("settings.change", { garden: tendy, changes: [{ id, value, was }] })
 
+type Held = { readonly kind: "own"; readonly ids: ReadonlySet<SettingId> } | { readonly kind: "all" }
+
+const unheardWords = (listed: readonly ListedSetting[], place: Place): string | null => {
+  const far = listed.find((one) => one.from.kind === "unheard")?.from
+  return far === undefined || far.kind !== "unheard" ? null : `${place.nameOf(far.at)} is on a machine not heard from, so these are the defaults until it answers.`
+}
+
 function GardenSettings({ call, garden, place }: { readonly call: Call; readonly garden: Garden; readonly place: Place }) {
   const read = useCallback(() => call("tendies.settings", { tendy: garden.id }), [call, garden.id])
   const write = useMemo(() => writtenAt(call, garden.id), [call, garden.id])
+  const settings = only(useDeclared(call, write, garden.name, read), (listed) => !isSecret(listed))
+  const [held, setHeld] = useState<Held>({ kind: "own", ids: new Set() })
+  const listed = settings.listing.kind === "read" ? settings.listing.listed : []
+  const fresh = held.kind === "own" ? listed.filter((one) => isHere(one.from, place.here) && !held.ids.has(one.setting.id)) : []
+  if (held.kind === "own" && fresh.length > 0) setHeld({ kind: "own", ids: new Set([...held.ids, ...fresh.map((one) => one.setting.id)]) })
+  const shown = held.kind === "all" ? settings : only(settings, (one) => held.ids.has(one.setting.id) || isHere(one.from, place.here))
+  const count = shown.listing.kind === "read" ? shown.listing.listed.length : 0
+  const rest = listed.length - count
+  const unheard = unheardWords(listed, place)
   return (
     <div data-garden-settings={garden.id} className="flex min-w-0 flex-col gap-4">
-      <DeclaredSettings settings={only(useDeclared(call, write, garden.name, read), (listed) => !isSecret(listed))} place={place} tendIs={garden.name} />
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 min-w-0 break-words text-row-title font-semibold text-ink">{garden.name}</h3>
+        {rest === 0 ? null : (
+          <Press kind="quiet" icon="chevron_d" onClick={() => setHeld({ kind: "all" })}>
+            {`${rest} more ${asWords(HOME_NAME)}`}
+          </Press>
+        )}
+      </header>
+      {unheard === null ? null : (
+        <p role="status" className="m-0 break-words text-meta text-muted">
+          {unheard}
+        </p>
+      )}
+      {settings.listing.kind === "read" && count === 0 ? null : <DeclaredSettings settings={shown} place={place} tendIs={TENDS_OWN} />}
     </div>
   )
 }
@@ -225,7 +252,7 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
       return asked
     }
   }, [call, here])
-  const placeOf = (name: string, asked: AskedOn, words: SecretWords, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: MACHINE, name, importsRules: false, repositoryBack: backWords(MACHINE), nameOf: (at) => at, secrets: words, secretsOn, machines, roles: [], mapRoles: [], gardens: [], now, viewer, recents, readPicks: MACHINES_PICK_NONE, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer: MACHINES_REVIEW_NONE, ...asked })
+  const placeOf = (name: string, asked: AskedOn, words: SecretWords, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: MACHINE, name, marks: "machine", importsRules: false, nameOf: (at) => at, secrets: words, secretsOn, machines, roles: [], mapRoles: [], gardens: [], now, viewer, recents, readPicks: MACHINES_PICK_NONE, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer: MACHINES_REVIEW_NONE, ...asked })
   const linkedPlace = (machine: Choice<string>): Place => placeOf(machine.label, askedOn(machine.value), { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` }, { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label })
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   return (
@@ -305,7 +332,6 @@ function EverySetting({
   viewer,
   updates,
   overlay,
-  repositoryBack,
   reviewers,
 }: {
   readonly title: string
@@ -328,10 +354,9 @@ function EverySetting({
   readonly viewer: ViewerClock
   readonly updates: UpdatesPort | null
   readonly overlay: OverlaySwitch | null
-  readonly repositoryBack: (garden: TendyId) => string
   readonly reviewers: ReactNode
 }) {
-  const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
+  const opened = gardenOf(first, home)
   const reported = useRef<FirstSection>(first)
   const scroll = useScroll()
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -345,7 +370,7 @@ function EverySetting({
   const homeSettings = useDeclared(call, writeHome, HOME_NAME, readHome)
   const linked = machines.filter((machine) => machine.value !== here)
   const sections = ORDER.filter((kind) => kind !== "updates" || updates !== null)
-  const garden = gardens.find((one) => one.id === picked) ?? null
+  const garden = gardens.find((one) => one.id === opened) ?? null
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const gardenChoices = [{ value: home, label: HOME_NAME }, ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
   const recents = useMemo(() => recentsOf(call), [call])
@@ -368,13 +393,13 @@ function EverySetting({
     return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
   }, [call])
   const reviewer = { served, keep: keepReviewer, startsOn }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace, importsRules: boolean): Place => ({ here: from, name, importsRules, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE, false)
+  const placeOf = (from: From, name: string, marks: Marks, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace, importsRules: boolean): Place => ({ here: from, name, marks, importsRules, nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, "garden", gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE, false)
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
-  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
+  const homePlace = placeOf(chosenAt(home), HOME_NAME, "home", homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
   const drawnOf = (kind: NamedSection): ReactNode => {
     if (kind === "signins")
       return everyMachine.map((machine) => (
@@ -419,15 +444,6 @@ function EverySetting({
           <HomesOwn heard={heard} settings={only(homeSettings, (listed) => !isSecret(listed))} place={homePlace} />
           <Group name="Safety's reviewers">{reviewers}</Group>
         </div>
-        <GardenPicker
-          home={home}
-          gardens={gardens}
-          picked={picked}
-          onPick={(garden) => {
-            setPicked(garden)
-            report(shownOf("gardens", garden, home))
-          }}
-        />
         {garden === null ? null : <GardenSettings key={garden.id} call={call} garden={garden} place={gardenPlace(garden)} />}
       </>
     )
@@ -446,12 +462,12 @@ function EverySetting({
   const goTo = (kind: NamedSection): void => {
     held.current = kind
     reveal()
-    report(shownOf(kind, picked, home))
+    report(shownOf(kind, opened, home))
   }
   const scrolled = (): void => {
     const page = pageRef.current
     const kind = page === null ? null : inView(scroll, page)
-    if (kind !== null) report(shownOf(kind, picked, home))
+    if (kind !== null) report(shownOf(kind, opened, home))
   }
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   return (
@@ -519,21 +535,6 @@ export function SettingsFrame({ title, rail, watch, children }: { readonly title
           {children}
         </div>
       </div>
-    </div>
-  )
-}
-
-function GardenPicker({ home, gardens, picked, onPick }: { readonly home: TendyId; readonly gardens: readonly Garden[]; readonly picked: TendyId; readonly onPick: (garden: TendyId) => void }) {
-  const every = [{ id: home, name: HOME_NAME }, ...gardens]
-  const shown = every.find((one) => one.id === picked)?.name ?? HOME_NAME
-  const items = every.map((one): MenuItem => (one.id === picked ? { kind: "glyph", label: one.name, icon: "check", onSelect: () => onPick(one.id) } : { kind: "item", label: one.name, onSelect: () => onPick(one.id) }))
-  return (
-    <div data-garden-picker="">
-      <SettingsCard>
-        <FieldRow name="Garden">
-          <PressMenu kind="quiet" label="Garden" menuLabel="Garden" word={shown} glyph={<Icon name="chevron_d" size={14} />} width={240} items={items} />
-        </FieldRow>
-      </SettingsCard>
     </div>
   )
 }

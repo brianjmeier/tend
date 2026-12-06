@@ -122,12 +122,12 @@ describe("the garden through the phone's door", () => {
     expect([place?.previousElementSibling?.hasAttribute("data-shell-body"), document.querySelector("[data-shell-foot]"), strip.closest("[data-app]")?.className.includes("pb-[var(--safe-bottom)]")]).toEqual([true, null, true])
   })
 
-  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, Use the default, Open settings, Split right, Open in its own window, Stop or the theme, while the talk field, Settings and the kit stay", async () => {
+  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field, Settings and the kit stay", async () => {
     mountedOnPhone({ ...fixture(), descriptions: [] })
     await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
     await settled()
     const pressed = (name: RegExp) => body().queryAllByRole("button", { name }).length > 0
-    expect([/^Start a Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /^Open settings/, /^Split right/, /^Open in its own window/, /^Stop/, /^Light/, /^Dark/].filter(pressed).map(String)).toEqual([])
+    expect([/^Start a Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /'s settings$/, /^Split right/, /^Open in its own window/, /^Stop/, /^Light/, /^Dark/].filter(pressed).map(String)).toEqual([])
     expect([/^Say something to/, /^Settings/, /^The kit/].filter(pressed).map(String)).toEqual(["/^Say something to/", "/^Settings/", "/^The kit/"])
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true })
@@ -234,7 +234,7 @@ describe("the garden through the phone's door", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     const presses = [...document.querySelectorAll("button")].map((one) => one.getAttribute("aria-label") ?? one.textContent ?? "")
-    expect(presses.filter((name) => ["More", "Open terminal", "Keep", "Drop", "Delete", "Open settings"].includes(name) || name.startsWith("Drop "))).toEqual([])
+    expect(presses.filter((name) => ["More", "Open terminal", "Keep", "Drop", "Delete"].includes(name) || name.startsWith("Drop ") || name.endsWith("'s settings"))).toEqual([])
   })
 
   test("a refusal that happens anyway is one plain sentence", async () => {

@@ -8,7 +8,6 @@ import { ProgramName, REPOSITORY, SettingId, TendyId, type Control, type Json, t
 import { fixture } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { HOME_RUNS } from "../../test-support/home-runs"
-import { openMenu } from "../../test-support/dom"
 import { frameShown, glyphed, jumpedTo, pageAs, pageOn } from "../../test-support/page"
 import { revealedSections } from "../../test-support/scrolled-sections"
 import { relayReach, WINDOW_REACH } from "../kit/offered"
@@ -18,9 +17,10 @@ afterEach(cleanup)
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
+const WILLOW = TendyId.spelled("t-dusk-otter")
 const WORDS = "made-up-secret-words-7c2"
 
-const declared = (id: string, heading: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: value, items: null })
+const declared = (id: string, heading: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading, chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: value, default: value, items: null })
 
 const SAFETY = declared("gate.safety", "Tend", "Safety", { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, "reviewing")
 const DECISIONS: ListedSetting = { ...declared("safety-rules.decisions", "Safety rules", "What Safety allows or refuses", { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, [{ says: "dawn" }]), chosen: true, from: { kind: "chosen", at: JUNIPER }, items: [{ value: { says: "dawn" }, from: { kind: "chosen", at: JUNIPER } }] }
@@ -46,10 +46,16 @@ const panel = (): HTMLElement => page().getByRole("tabpanel", { name: "Settings"
 const headings = (): readonly string[] => [...panel().querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent!)
 const railWords = (): readonly string[] => within(within(panel()).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((one) => one.textContent!)
 const section = (name: string): HTMLElement => within(panel()).getByRole("region", { name })
-const picked = (): string => panel().querySelector('[data-garden-picker] button[aria-label="Garden"]')!.textContent!
+const gardenShown = (garden: TendyId): HTMLElement | null => panel().querySelector<HTMLElement>(`[data-garden-settings="${garden}"]`)
 const row = (id: string): HTMLElement => [...panel().querySelectorAll<HTMLElement>(`[data-setting="${id}"]`)].at(-1)!
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 const rail = (name: string): Promise<void> => press(within(within(panel()).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name }))
+
+const settingsFromTheGear = async (garden: string): Promise<HTMLElement> => {
+  await jumpedTo(garden)
+  await press(await waitFor(() => within(page().getByRole("tabpanel")).getByRole("button", { name: `${garden}'s settings` })))
+  return page().findByRole("tabpanel", { name: "Settings" })
+}
 
 const settingsFromTheFoot = async (): Promise<HTMLElement> => {
   await press(within((await frameShown()).querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ }))
@@ -140,24 +146,21 @@ describe("Settings opened from the frame", () => {
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "Health" })).not.toBeNull())
   })
 
-  test("a garden's Open settings opens the page scrolled to Gardens with that garden shown under Home, and reads that garden's settings", async () => {
+  test("the gear in a garden's header opens the page scrolled to Gardens with that garden shown under Home, reads that garden's settings, and draws no menu of gardens", async () => {
     const { callsTo, scroll } = pageOn(fixture(), SETTINGS)
-    await jumpedTo("Moss")
-    await press(await waitFor(() => within(page().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
-    await page().findByRole("tabpanel", { name: "Settings" })
-    expect([revealedSections(scroll), picked()]).toEqual([["gardens"], "Moss"])
+    await settingsFromTheGear("Moss")
     await waitFor(() => expect(callsTo("tendies.settings")).toContainEqual({ tendy: MOSS }))
+    expect([revealedSections(scroll), gardenShown(MOSS) !== null, within(section("Gardens")).queryByRole("button", { name: "Garden" }), panel().querySelector('[data-garden-picker], [role="menu"]')]).toEqual([["gardens"], true, null, null])
   })
 
-  test("a garden's repository chosen there offers the way back in the words its chip's picker uses, naming Home's repository", async () => {
+  test("a garden's repository chosen there reads set here and offers no way back of its own", async () => {
     const own = "/Users/you/code/moss-beds"
     const data = { ...fixture(), repositories: fixture().repositories.map((one) => (one.garden === MOSS ? { ...one, repository: own, from: { kind: "chosen" as const, at: MOSS } } : one)) }
-    const repository: ListedSetting = { setting: { id: REPOSITORY, path: [], label: "Repository", value: own, control: { kind: "repository" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: MOSS }, above: { kind: "chosen", at: JUNIPER }, default: "", items: null }
+    const repository: ListedSetting = { setting: { id: REPOSITORY, path: [], label: "Repository", value: own, control: { kind: "repository" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: MOSS }, above: { kind: "chosen", at: JUNIPER }, aboveValue: "git@github.com:you/shelf.git", default: "", items: null }
     pageOn(data, { ...SETTINGS, "tendies.settings": () => answered([repository]) })
-    await jumpedTo("Moss")
-    await press(await waitFor(() => within(page().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
-    const back = await waitFor(() => within(row(REPOSITORY)).getByRole("button", { name: /^Use / }))
-    expect(back.textContent!.trim()).toBe("Use Home's repository: shelf")
+    await settingsFromTheGear("Moss")
+    const shown = await waitFor(() => within(gardenShown(MOSS)!).getByText("set here").closest<HTMLElement>("[data-setting]")!)
+    expect([shown.dataset["setting"], within(shown).queryByRole("button", { name: /^Use / })]).toEqual([REPOSITORY, null])
   })
 })
 
@@ -173,13 +176,12 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     expect(revealedSections(scroll)).toEqual(["machines"])
   })
 
-  test("a name being typed and the garden picked stay as they are while new live data arrives", async () => {
+  test("a name being typed and the garden shown stay as they are while new live data arrives", async () => {
     const { client } = pageOn(fixture(), SETTINGS)
-    await settingsFromTheFoot()
-    await act(async () => openMenu(panel().querySelector<HTMLElement>('[data-garden-picker] button[aria-label="Garden"]')!))
-    await press(await page().findByRole("menuitem", { name: "Willow" }))
+    await settingsFromTheGear("Willow")
+    await waitFor(() => expect(gardenShown(WILLOW)).not.toBeNull())
     await act(async () => void client.show({ ...fixture(), automations: [] }))
-    expect(picked()).toBe("Willow")
+    expect(gardenShown(WILLOW)).not.toBeNull()
     const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
     await press(within(program).getAllByRole("button", { name: "Add key tag" })[0]!)
     fireEvent.change(within(program).getByRole("textbox", { name: "New Pi key tag name" }), { target: { value: "night-shift" } })
@@ -195,17 +197,6 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     expect(document.activeElement).toBe(within(list).getByRole("textbox", { name: "Says" }))
     await press(within(list).getByRole("button", { name: "Cancel" }))
     expect([within(list).queryByRole("textbox", { name: "Says" }), document.activeElement === within(list).getByRole("button", { name: "dawn" }), callsTo("settings.change")]).toEqual([null, true, []])
-  })
-
-  test("Escape in the garden menu closes it and puts focus back on the Garden press", async () => {
-    pageOn(fixture(), SETTINGS)
-    await settingsFromTheFoot()
-    const garden = panel().querySelector<HTMLElement>('[data-garden-picker] button[aria-label="Garden"]')!
-    await act(async () => openMenu(garden))
-    const menu = await waitFor(() => document.querySelector<HTMLElement>('[aria-label="Garden"][role="menu"]')!)
-    await act(async () => void fireEvent.keyDown(within(menu).getAllByRole("menuitem")[0]!, { key: "Escape" }))
-    await waitFor(() => expect(document.querySelector('[aria-label="Garden"][role="menu"]')).toBeNull())
-    expect(document.activeElement).toBe(garden)
   })
 })
 

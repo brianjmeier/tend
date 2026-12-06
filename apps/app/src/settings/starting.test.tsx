@@ -1,7 +1,7 @@
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { changedChoices, changedThrough } from "../../test-support/settings-change"
-import { openMenu } from "../../test-support/dom"
+import { everyRowOf } from "../../test-support/garden-settings"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -65,6 +65,7 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },
       above: { kind: "chosen", at: HOME },
+      aboveValue: kept.get(HOME)!,
       default: [],
       items: items(),
     },
@@ -111,10 +112,10 @@ type Gardens = readonly { readonly id: TendyId; readonly name: string; readonly 
 
 const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer", machine: "the machine you sit at" }]
 
-const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES) => (
+const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES, first: TendyId) => (
   <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
     <SettingsPage title="Settings"
-      first={OUTER}
+      first={first}
       onShown={() => {}}
       call={client.call}
       here="mac"
@@ -130,20 +131,21 @@ const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens,
       now={0}
       viewer={TEST_VIEWER}
       onHealth={() => {}} onKit={() => {}}
-      updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
+      updates={null} overlay={null} reviewers={null}
     />
   </TimersContext.Provider></ScrollContext.Provider>
 )
 
-const openedWith = async (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens): Promise<RenderResult> => {
+const openedWith = async (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, first: TendyId): Promise<RenderResult> => {
   const shown: { result: RenderResult | null } = { result: null }
   await act(async () => {
-    shown.result = renderOnTheMac(page(client, gardens, ROLES))
+    shown.result = renderOnTheMac(page(client, gardens, ROLES, first))
   })
+  await everyRowOf(first)
   return shown.result!
 }
 
-const opened = (client: ReturnType<typeof gardenWith>["client"]): Promise<RenderResult> => openedWith(client, ONLY_OUTER)
+const opened = (client: ReturnType<typeof gardenWith>["client"]): Promise<RenderResult> => openedWith(client, ONLY_OUTER, OUTER)
 
 const section = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(`[data-setting="${BOARD}"][data-starting-read]`)).not.toBeNull())
@@ -328,16 +330,16 @@ describe("the board each role starts from is picked from what loaded toolkits de
 
   test("a role half added in one garden is not carried to another garden's page", async () => {
     const shown = gardenWith([], [], SHIPPED, KEPT)
-    await openedWith(shown.client, [
+    const both: Gardens = [
       { id: OUTER, name: "Outer", machine: "the machine you sit at" },
       { id: INNER, name: "Inner", machine: "the machine you sit at" },
-    ])
+    ]
+    await openedWith(shown.client, both, OUTER)
     await section()
     await pick("Choose a board for a role", "Builder")
     await waitFor(() => expect(document.querySelector('[data-starts="builder"]')).not.toBeNull())
-    await act(async () => openMenu(document.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
-    const inner = await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "Inner") as HTMLElement)
-    await act(async () => void fireEvent.click(inner))
+    cleanup()
+    await openedWith(shown.client, both, INNER)
     await waitFor(() => expect(shown.client.calls.filter((call) => call.name === "tendies.starts").map((call) => (call.input as { readonly tendy: TendyId }).tendy)).toContain(INNER))
     await waitFor(() => expect(document.querySelector(`[data-setting="${BOARD}"][data-starting-read]`)).not.toBeNull())
     expect(document.querySelector('[data-starts="builder"]')).toBeNull()
@@ -348,7 +350,7 @@ describe("the board each role starts from is picked from what loaded toolkits de
     const result = await opened(shown.client)
     await section()
     await waitFor(() => expect(startsAsked(shown.client)).toBe(1))
-    await act(async () => void result.rerender(page(shown.client, ONLY_OUTER, ROLES.slice(0, 1))))
+    await act(async () => void result.rerender(page(shown.client, ONLY_OUTER, ROLES.slice(0, 1), OUTER)))
     await waitFor(() => expect(startsAsked(shown.client)).toBe(2))
   })
 })

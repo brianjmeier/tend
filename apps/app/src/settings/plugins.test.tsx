@@ -45,6 +45,7 @@ const daemonWith = (script: Script) => {
       chosen: true,
       from: { kind: "machine" },
       above: { kind: "default" },
+      aboveValue: null,
       default: "",
       items: null,
     },
@@ -89,7 +90,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
           onHealth={() => {}}
           onKit={() => {}}
           updates={null}
-          overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
+          overlay={null} reviewers={null}
         />
       </TimersContext.Provider></ScrollContext.Provider>,
     ),

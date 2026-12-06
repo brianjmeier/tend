@@ -63,8 +63,8 @@ type Held = { programs: Json; ladders: Json }
 
 const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
   const listed = (): ListedSetting[] => [
-    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: PROGRAMS_LIST, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
-    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "list", titledBy: "name", shows: [], starts: NEW_MAP, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
+    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: PROGRAMS_LIST, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, aboveValue: [], default: [], items: own(held.programs) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "list", titledBy: "name", shows: [], starts: NEW_MAP, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, aboveValue: [], default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
     live: [],
@@ -101,7 +101,7 @@ const ROLES = [
 
 const opened = async (client: FakeClient) => {
   const view = await act(async () =>
-    renderOnTheMac(<ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}><SettingsPage title="Settings" first="gardens" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} /></TimersContext.Provider></ScrollContext.Provider>),
+    renderOnTheMac(<ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}><SettingsPage title="Settings" first="gardens" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} /></TimersContext.Provider></ScrollContext.Provider>),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view

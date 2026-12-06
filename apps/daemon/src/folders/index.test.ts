@@ -65,7 +65,7 @@ describe("the folders directly under a path, read by the daemon of the machine a
 })
 
 describe("the folders Tend knows on a machine", () => {
-  const listed = (id: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label: id, control, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "", items: null })
+  const listed = (id: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label: id, control, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: "", default: "", items: null })
   const mac = "mac" as MachineId
   const devbox = "devbox" as MachineId
   const worktrees = "/daemon/worktrees"

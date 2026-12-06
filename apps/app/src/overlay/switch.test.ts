@@ -117,7 +117,7 @@ describe("the main window turns Home's Tendy over other windows on and off as th
 
 describe("the daemon keeps the switch and the keys as two settings of this machine", () => {
   test("they are read from settings.listHere and only the one that changed is written", async () => {
-    const listedOf = (id: string, label: string, value: string, control: unknown) => ({ setting: { id, path: [], label, control, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: value, items: null })
+    const listedOf = (id: string, label: string, value: string, control: unknown) => ({ setting: { id, path: [], label, control, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: value, default: value, items: null })
     const listed = [
       listedOf("overlay.on", "Home's Tendy over your other windows", "on", { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }),
       listedOf("overlay.keys", "The keys that open Home's Tendy", "Shift+Command+KeyK", { kind: "text", trims: true }),

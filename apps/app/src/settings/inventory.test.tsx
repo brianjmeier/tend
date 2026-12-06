@@ -1,5 +1,5 @@
 import { changedChoices, changedThrough } from "../../test-support/settings-change"
-import { openMenu } from "../../test-support/dom"
+import { everyRowOf } from "../../test-support/garden-settings"
 import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
@@ -14,7 +14,7 @@ import { TimersContext } from "../kit/timers"
 import { KEY_ROWS } from "../shell/keys"
 import { ScrollContext } from "../transcript/scroll"
 import { keptAppearance } from "./appearance"
-import { SettingsPage } from "../descriptions/parts/settings/settings-page"
+import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
 
 afterEach(cleanup)
 
@@ -59,6 +59,7 @@ const listedOf = (rows: readonly Row[], from: From, kept: ReadonlyMap<string, Js
     chosen: kept.has(row.id),
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },
+    aboveValue: row.default,
     default: row.default,
     items: row.control.kind === "list" ? [] : null,
   }))
@@ -92,16 +93,18 @@ const daemon = () => {
   return { client, writes: () => changedChoices(client.calls) }
 }
 
-const open = async (client: ReturnType<typeof daemon>["client"]) =>
+const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) =>
   act(async () =>
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}>
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+          <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
         </TimersContext.Provider>
       </ScrollContext.Provider>,
     ),
   )
+
+const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")
 
 const press = (element: Element): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -159,13 +162,15 @@ describe("every row of the inventory can be read and set on the one page", () =>
     }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], kinds: ["Accounts", "Models"], adds: [1, 1], saidOnce: 1, ladder: false })
   })
 
-  test("a garden picked shows every inherited row under Home's, its own programs and models among them, and writes to that garden; Home's writes go to Home", async () => {
+  test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them, and write to that garden; Home's writes go to Home", async () => {
     const shown = daemon()
     await open(shown.client)
     await waitFor(() => expect(inSection("gardens")).toContain("gate.safety"))
     await choose("gate.safety", "Lets every call through")
-    await act(async () => openMenu(document.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
-    await press(await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "builder 1") as HTMLElement))
+    await waitFor(() => expect(shown.writes().length).toBe(1))
+    cleanup()
+    await openAt(shown.client, BUILDER)
+    await everyRowOf(BUILDER)
     const inGarden = (): readonly string[] => [...document.querySelectorAll(`[data-garden-settings="${BUILDER}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
     await waitFor(() => expect(inGarden()).toContain("programs"))
     const shownInGarden = inGarden()

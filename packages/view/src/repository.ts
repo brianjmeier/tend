@@ -3,8 +3,6 @@ import { rolesOn, type Data, type RoleOn } from "./index"
 import { machineWords } from "./machines"
 import { nameIn } from "./waiting"
 
-export const backWords = (above: From): string => (above.kind === "chosen" ? "Use what is above" : "Use the default")
-
 export type RepositoryLine = {
   readonly garden: TendyId
   readonly value: string
@@ -13,8 +11,6 @@ export type RepositoryLine = {
   readonly title: string
   readonly where: string
 }
-
-const NONE_ABOVE: From = { kind: "default" }
 
 const isAbove = (from: From, garden: TendyId): from is Extract<From, { readonly kind: "chosen" }> => from.kind === "chosen" && from.at !== garden
 
@@ -38,8 +34,6 @@ const backFrom = (data: Data, garden: TendyId, above: From): string => {
   const parent = data.tendies.find((one) => one.id === garden)?.parent ?? null
   return parent === null ? "Use no repository" : `Use ${nameIn(data, parent)}'s choice: no repository`
 }
-
-export const repositoryBackOf = (data: Data, garden: TendyId): string => backFrom(data, garden, repositoryOfGarden(data, garden)?.above ?? NONE_ABOVE)
 
 export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | null => {
   const kept = repositoryOfGarden(data, garden)

@@ -18,6 +18,7 @@
       "above": {
         "kind": "default"
       },
+      "aboveValue": true,
       "default": true,
       "items": null
     }
@@ -61,6 +62,7 @@
       "above": {
         "kind": "default"
       },
+      "aboveValue": {},
       "default": {},
       "items": null
     }
@@ -976,6 +978,7 @@
         "kind": "chosen",
         "at": "t-home"
       },
+      "aboveValue": false,
       "default": true,
       "items": null
     }
@@ -1499,6 +1502,7 @@
       "above": {
         "kind": "default"
       },
+      "aboveValue": {},
       "default": {},
       "items": null
     }

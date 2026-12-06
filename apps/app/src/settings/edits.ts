@@ -26,8 +26,12 @@ export type Shown = { readonly value: Json; readonly from: From }
 export const shown = (listed: ListedSetting, edit: Edit | undefined, here: From): Shown => {
   if (edit === undefined) return { value: listed.setting.value, from: listed.from }
   if (edit.kind === "value") return { value: edit.value, from: here }
-  return { value: listed.setting.value, from: listed.above }
+  return { value: listed.aboveValue, from: listed.above }
 }
+
+export const editOf = (listed: ListedSetting, value: Json, here: From): Edit => (here.kind === "chosen" && same(value, listed.aboveValue) ? { kind: "default" } : { kind: "value", value })
+
+export const ownEdit = (own: readonly Json[]): Edit => (own.length === 0 ? { kind: "default" } : { kind: "value", value: [...own] })
 
 export const shownItems = (listed: ListedSetting, edit: Edit | undefined, here: From): readonly ListItem[] => {
   const above = (listed.items ?? []).filter((item) => !isHere(item.from, here))

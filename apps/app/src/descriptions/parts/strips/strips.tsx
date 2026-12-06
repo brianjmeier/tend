@@ -31,11 +31,6 @@ function Lines({ board, live }: { readonly board: Board; readonly live: Live }) 
       {said === null ? null : (
         <span data-automations={said} className="flex flex-wrap items-center gap-2">
           <span className="text-meta text-muted">{AUTOMATIONS_WORDS[said]}</span>
-          {offers.readSettings ? (
-            <Press kind="ghost" icon="settings" onClick={() => void live.act({ kind: "settings", garden: board.of })}>
-              Open settings
-            </Press>
-          ) : null}
         </span>
       )}
     </div>

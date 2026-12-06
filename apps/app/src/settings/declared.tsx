@@ -1,10 +1,9 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react"
 
-import { REPOSITORY, replacedWords, type Control, type From, type Json, type ListControl, type ListedSetting, type ListItem, type RoleId, type Setting, type TendyId } from "../../../../packages/protocol/src/index"
+import { replacedWords, type Control, type From, type Json, type ListControl, type ListedSetting, type ListItem, type RoleId, type Setting, type TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
-import { backWords } from "../../../../packages/view/src/repository"
-import type { Choice } from "../../../../packages/view/src/index"
+import { HOME_NAME, type Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { EmptyState, FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
@@ -12,7 +11,7 @@ import type { Recents } from "../kit/route-picker"
 import type { Measure } from "../kit/measure"
 import { useScroll } from "../transcript/scroll"
 import type { ViewerClock } from "../transcript/turn-time"
-import { groupsOf, isHere, same, shown, shownItems, type Shown } from "./edits"
+import { editOf, groupsOf, isHere, ownEdit, same, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
 import { ListRows } from "./list-items"
 import { fieldPlaceOf, offersOf } from "./item-entry"
@@ -42,11 +41,13 @@ export const SECRETS_HERE: SecretsOn = { kind: "here" }
 
 export const enteredOnWords = (machine: string): string => `Entered on ${machine} itself; only whether each is entered reaches here.`
 
+export type Marks = "home" | "garden" | "machine"
+
 export type Place = {
   readonly here: From
   readonly name: string
+  readonly marks: Marks
   readonly importsRules: boolean
-  readonly repositoryBack: string
   readonly nameOf: (at: TendyId) => string
   readonly secrets: SecretWords
   readonly secretsOn: SecretsOn
@@ -96,21 +97,27 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
   )
 }
 
-function Field({ setting, now, state, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly place: Place }): ReactNode {
-  const choose = (value: Json): void => state.write(setting, { kind: "value", value })
+function Field({ listed, now, state, place }: { readonly listed: ListedSetting; readonly now: Shown; readonly state: DeclaredState; readonly place: Place }): ReactNode {
+  const { setting } = listed
+  const choose = (value: Json): void => state.write(setting, editOf(listed, value, place.here))
   const control = setting.control
   if (control.kind === "secret" || control.kind === "list") return null
   if (control.kind === "json") return <LongText label={setting.label} value={JSON.stringify(now.value, null, 2)} json={true} onSave={(text) => choose(JSON.parse(text) as Json)} onCancel={() => {}} />
   return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 
-const fromWords = (from: From, place: Place): string | null => {
-  if (from.kind === "default") return null
-  if (isHere(from, place.here)) return "Set here"
-  if (from.kind === "machine") return "Set on this machine"
-  if (from.kind === "unheard") return `${place.nameOf(from.at)} cannot be heard from this machine, so this is the default`
-  return `From ${place.nameOf(from.at)}`
+export const SET_HERE = "set here"
+
+export const asWords = (name: string): string => `as ${name}`
+
+export const markOf = (from: From, place: Place): string | null => {
+  if (place.marks === "machine" || from.kind === "machine" || from.kind === "unheard") return null
+  if (isHere(from, place.here)) return SET_HERE
+  if (from.kind === "chosen") return asWords(place.nameOf(from.at))
+  return place.marks === "garden" ? asWords(HOME_NAME) : null
 }
+
+const NOT_HEARD = "not heard from"
 
 function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
@@ -123,7 +130,7 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
     <div data-setting={setting.id}>
       <div className={ROW}>
         <span className={LABEL}>{setting.label}</span>
-        <SourceMark from={given ? place.secrets.given : place.secrets.notGiven} back={null} />
+        <SourceMark from={given ? place.secrets.given : place.secrets.notGiven} />
         {place.secretsOn.kind === "away" ? null : (
           <SecretPresses given={given} entering={entering} onClear={() => void give(null)} onEnter={() => setEntering(true)} />
         )}
@@ -159,8 +166,8 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
     <div data-setting={setting.id}>
       <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
         <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
-        <SourceMarkOrNone from={fromWords(now.from, place)} back={isHere(now.from, place.here) ? { word: setting.id === REPOSITORY ? place.repositoryBack : backWords(listed.above), glyph: "undo", onPress: () => state.write(setting, { kind: "default" }) } : null} />
-        <Field setting={setting} now={now} state={state} place={place} />
+        <SourceMarkOrNone from={markOf(now.from, place)} />
+        <Field listed={listed} now={now} state={state} place={place} />
       </div>
       {below}
       <Note notice={state.notes.get(setting.id) ?? null} />
@@ -193,7 +200,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
       <div data-setting={setting.id}>
         <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
           <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
-          <SourceMarkOrNone from={fromWords(listed.from, place)} back={null} />
+          <SourceMarkOrNone from={markOf(listed.from, place)} />
           {own ? (
             <Press kind="ghost" icon="trash" onClick={() => state.write(setting, { kind: "default" })}>
               Remove these rules
@@ -216,8 +223,8 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
         offers={offersOf(place)}
         items={shownItems(listed, state.edits.get(setting.id), place.here)}
         isOwn={(from) => isHere(from, place.here)}
-        words={(from) => fromWords(from, place)}
-        write={(own) => state.write(setting, { kind: "value", value: [...own] })}
+        words={(from) => markOf(from, place)}
+        write={(own) => state.write(setting, ownEdit(own))}
         save={(own) => state.save(setting, own)}
       />
       {setting.id === SAFETY_RULES && place.importsRules ? <ImportRules own={(listed.items ?? []).filter((item) => isHere(item.from, place.here)).length} onImport={(value) => state.save(setting, value)} /> : null}
@@ -230,7 +237,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
 
 function FallbackSetting({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const { setting } = listed
-  const maps = shownItems(listed, state.edits.get(setting.id), place.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, place.here) ? null : fromWords(item.from, place) }))
+  const maps = shownItems(listed, state.edits.get(setting.id), place.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, place.here) || item.from.kind === "default" ? null : (markOf(item.from, place) ?? NOT_HEARD) }))
   const scroll = useScroll()
   const measure = useMemo((): Measure => ({ size: scroll.size, resized: scroll.resized }), [scroll])
   return (
@@ -243,7 +250,7 @@ function FallbackSetting({ listed, state, place, picks }: { readonly listed: Lis
 
 function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const control = listed.setting.control
-  if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
+  if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => markOf(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} place={place} />
   if (listed.setting.id === MACHINES_LINKED && place.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} place={place} linking={place.linking} />
   if (listed.setting.id === ROLES_CARRY && place.here.kind === "chosen") return <CarryRows listed={listed} state={state} place={place} garden={place.here.at} />

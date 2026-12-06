@@ -37,6 +37,7 @@ const daemonWith = (control: Control, named: string | null, answers: Answers) =>
       chosen: own !== "",
       from: own === "" ? { kind: "default" } : { kind: "machine" },
       above: { kind: "default" },
+      aboveValue: null,
       default: "",
       items: null,
     },
@@ -92,7 +93,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
         now={now}
         viewer={TEST_VIEWER}
         onHealth={() => {}} onKit={() => {}}
-        updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
+        updates={null} overlay={null} reviewers={null}
       />
     </TimersContext.Provider></ScrollContext.Provider>
   )

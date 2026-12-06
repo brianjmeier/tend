@@ -14,7 +14,7 @@ test("records are a named list: the name with what stands beside it, then a row 
       mark={null}
       head={<button type="button">Add a server</button>}
       rows={[
-        <RecordLine busy={false} key="notes" marks={{ "data-server": "notes" }} title="notes" from="Set here" ends={<button type="button">Remove</button>} under={<p>https://notes.example</p>} />,
+        <RecordLine busy={false} key="notes" marks={{ "data-server": "notes" }} title="notes" from="set here" ends={<button type="button">Remove</button>} under={<p>https://notes.example</p>} />,
         <RecordOpen key="mail" marks={{ "data-server": "mail" }}>
           <p>editing mail</p>
         </RecordOpen>,
@@ -28,7 +28,7 @@ test("records are a named list: the name with what stands beside it, then a row 
     "MCP servers",
     true,
     [
-      ["notes", "notesSet hereRemovehttps://notes.example"],
+      ["notes", "notesset hereRemovehttps://notes.example"],
       ["mail", "editing mail"],
     ],
     null,

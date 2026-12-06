@@ -259,10 +259,10 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return reach === "thisMachine" ? seenHere(part, id, declared) : walked(part, wayUp(garden, reach), id, declared)
   }
 
-  const aboveOf = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): From => walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
+  const aboveOf = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared)
 
   const replacedAbove = (doc: Doc, garden: TendyId, id: SettingId, declared: Declared): Answer | null => {
-    const above = aboveOf((key) => doc.part(key), garden, id, declared)
+    const above = aboveOf((key) => doc.part(key), garden, id, declared).from
     return above.kind === "chosen" ? doneAll({ written: id, replaced: replacedWords(above.at === root() ? "Home" : "the garden above").saved }) : null
   }
 
@@ -272,11 +272,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const setting = { id, path: [], label: declared.label, control: declared.control }
     if (declared.control.kind === "secret") {
       const from: From = given().includes(id) ? { kind: "chosen", at: garden } : { kind: "default" }
-      return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null, items: null }
+      return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, aboveValue: null, default: null, items: null }
     }
     const read = seen(part, garden, id, declared)
     const above = aboveOf(part, garden, id, declared)
-    return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default, items: read.items }
+    return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above: above.from, aboveValue: above.value, default: declared.default, items: read.items }
   }
 
   const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {
@@ -288,7 +288,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc()
     const read = seenHere((key) => doc.part(key), id, declared)
-    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, heading: declared.heading, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, default: declared.default, items: read.items }
+    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, heading: declared.heading, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, aboveValue: null, default: declared.default, items: read.items }
   }
 
   const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {

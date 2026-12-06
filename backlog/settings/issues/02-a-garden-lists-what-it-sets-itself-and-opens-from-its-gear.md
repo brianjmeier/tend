@@ -1,5 +1,5 @@
 ID: SET-02
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-05
 Project: settings
@@ -40,3 +40,5 @@ Spec: [Settings](../spec.md)
 **Ref**: Step 1 of [the flow](../prototype/settings-flow.html). Open with Brian: [GDN-16](../../gardens/issues/16-a-tendy-that-heads-a-garden-reads-the-settings-of-the-garden-above.md), which garden's settings hold for the Tendy heading it.
 
 ## Comments
+
+- 2026-12-06: built. `ListedSetting` carries `aboveValue`, the value a garden takes without its own: `listedOne` fills it from the same walk as `above` (`aboveOf` now gives the whole read), a secret and `listedHere` give `null`; the protocol fixtures carry it. In `declared.tsx`, `fromWords` and the back press go; `markOf` marks a row `set here` when chosen at its garden, `as <garden>` when a garden above holds it, `as Home` at the default in a garden, and nothing at Home's default, on a machine's own rows, or on a garden not heard from. `Place` loses `repositoryBack` and gains `marks: "home" | "garden" | "machine"`. A pick equal to `aboveValue` writes `null` (`editOf` in `edits.ts`), and removing a list's last own item writes `null` (`ownEdit`), so the row reads as Home again; the repository works the same, and `backWords`/`repositoryBackOf` are gone from `packages/view/src/repository.ts`. `SourceMark` lost its press. In `settings-page.tsx`, `GardenPicker` and the picked state go: the garden shown is the one `opensOn` names; it lists the rows it holds, headed by its name with "N more as Home" that lists the rest, keeps a row it held listed after it is cleared, and says once at the top when its machine is not heard from. The gear (`settings` glyph, named "<garden>'s settings") sits in every garden's header cluster before More, folding into More when narrow; Strips loses Open settings. Tests: daemon `aboveValue` from the garden above; protocol codec; `settings-page.test.tsx` (one own row and "2 more as Home", `as builder 1`, picking Home's value writes `{id, value: null}` and reads as Home, no Use press, unheard said once, last list item clears); `head.test.tsx` (gear order, glyph, act, absent without settings); `shipped/settings.test.tsx` and `garden-app.test.tsx` (the gear opens Gardens with that garden, no menu of gardens). The look was taken on a scratch harness at 1280, 720 and 390 px. Under the garden's own heading the Tend group still reads "Tend"; SET-03 makes the garden's rows one part.

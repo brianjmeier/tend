@@ -236,6 +236,15 @@ describe("what clearing a garden's own choice gives", () => {
     expect(listing(settings, INNER, SAFETY)).toMatchObject({ from: { kind: "chosen", at: INNER }, above: { kind: "default" } })
     expect(listing(settings, INNER, LIMITS)).toMatchObject({ from: { kind: "default" }, above: { kind: "default" } })
   })
+
+  test("aboveValue is the value a garden would take without its own: a garden above it that holds it gives its value, not the declared default; Home's is the default; a machine's own and a secret carry null", async () => {
+    const { settings } = await bench()
+    await settings.write(garden(OUTER), MODEL, [], "outer-model")
+    await settings.write(garden(INNER), MODEL, [], "inner-model")
+    await settings.write(HOME_SCOPE, MODEL, [], "home-model")
+    await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board")
+    expect([listing(settings, INNER, MODEL)?.aboveValue, listing(settings, OUTER, MODEL)?.aboveValue, listing(settings, HOME, MODEL)?.aboveValue, listing(settings, INNER, ZONE)?.aboveValue, listing(settings, HOME, TOKEN)?.aboveValue, settings.listedHere()[0]?.aboveValue]).toEqual(["outer-model", "home-model", "small", "utc", null, null])
+  })
 })
 
 describe("one write path", () => {
@@ -311,7 +320,7 @@ describe("this machine's own and garden alone", () => {
     expect([inGardens.map(kindOf), writer.doc().revision]).toEqual([["refused invalid", "refused invalid"], before])
     expect(kindOf(await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
     expect([settings.here(DEFAULTS), chosen(settings, INNER, DEFAULTS)]).toEqual([{ chosen: "pr-board", default: "blank" }, "pr-board"])
-    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, heading: "The builder", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "blank", items: null }])
+    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, heading: "The builder", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: null, default: "blank", items: null }])
     expect([listing(settings, HOME, DEFAULTS), listing(settings, INNER, DEFAULTS), listing(settings, OUTER, TOKEN)]).toEqual([undefined, undefined, undefined])
     expect(listing(settings, INNER, ZONE)).toBeDefined()
   })

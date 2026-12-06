@@ -31,7 +31,7 @@ type Machine = { readonly [at: string]: readonly string[] | string }
 const TREE: Machine = { [ME]: [".config", "code", "Music"], [`${ME}/code`]: ["shelf", "tend-code"], [`${ME}/code/tend-code`]: [], [`${ME}/code/shelf`]: [], "/Users": ["you"] }
 
 const listedOf = (kept: readonly Kept[], values: Map<string, Json>, from: ListedSetting["from"]): ListedSetting[] =>
-  kept.map((one) => ({ setting: { id: SettingId.spelled(one.id), path: [], label: one.label, control: one.control, value: values.get(one.id) ?? one.value }, heading: "Tend", chosen: values.has(one.id), from, above: { kind: "default" }, default: one.value, items: null }))
+  kept.map((one) => ({ setting: { id: SettingId.spelled(one.id), path: [], label: one.label, control: one.control, value: values.get(one.id) ?? one.value }, heading: "Tend", chosen: values.has(one.id), from, above: { kind: "default" }, aboveValue: one.value, default: one.value, items: null }))
 
 const page = (machines: { readonly [machine: string]: Machine }, here: readonly Kept[], home: readonly Kept[], known: readonly string[]) => {
   const values = new Map<string, Json>()
@@ -94,7 +94,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
+          updates={null} overlay={null} reviewers={null}
         />
       </TimersContext.Provider></ScrollContext.Provider>,
     ),

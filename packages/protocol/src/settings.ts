@@ -278,9 +278,9 @@ export type ListItem = { readonly value: Json; readonly from: From }
 
 export const listItem = struct<ListItem>({ value: json, from })
 
-export type ListedSetting = { readonly setting: Setting; readonly heading: string; readonly chosen: boolean; readonly from: From; readonly above: From; readonly default: Json; readonly items: readonly ListItem[] | null }
+export type ListedSetting = { readonly setting: Setting; readonly heading: string; readonly chosen: boolean; readonly from: From; readonly above: From; readonly aboveValue: Json; readonly default: Json; readonly items: readonly ListItem[] | null }
 
-export const listedSetting = struct<ListedSetting>({ setting, heading: text, chosen: flag, from, above: from, default: json, items: nullable(list(listItem)) })
+export const listedSetting = struct<ListedSetting>({ setting, heading: text, chosen: flag, from, above: from, aboveValue: json, default: json, items: nullable(list(listItem)) })
 
 export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 

@@ -1,24 +1,13 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, render } from "@testing-library/react"
 
 import { SourceMark } from "./source-mark"
 
 afterEach(cleanup)
 
-test("a source mark says where the value comes from, and its one press sends the value back", () => {
-  const pressed: string[] = []
-  const view = render(<SourceMark from="Set here" back={{ word: "Use the default", glyph: "undo", onPress: () => pressed.push("back") }} />)
-  expect(view.getByText("Set here")).toBeTruthy()
-  const back = view.getByRole("button", { name: "Use the default" })
-  expect(back.querySelector("svg")).not.toBeNull()
-  fireEvent.click(back)
-  expect(pressed).toEqual(["back"])
-})
-
-test("a value already from where it would go back to has no press", () => {
-  const view = render(<SourceMark from="From Home" back={null} />)
-  expect(view.getByText("From Home")).toBeTruthy()
-  expect(view.queryByRole("button")).toBeNull()
+test("a source mark says where the value comes from, and offers no press of its own", () => {
+  const view = render(<SourceMark from="as Home" />)
+  expect([view.getByText("as Home") !== null, view.queryByRole("button")]).toEqual([true, null])
 })

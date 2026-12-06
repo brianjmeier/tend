@@ -97,7 +97,7 @@ const chosen = (name: RegExp) =>
 
 const itemsOf = (): readonly (readonly [string, boolean])[] => within(document.body).getAllByRole("menuitem").map((item) => [item.textContent!.trim(), item.querySelector("svg") !== null])
 
-test("the strip ends in one cluster, in order: the repository chip, Open terminal and More", () => {
+test("the strip ends in one cluster, in order: the repository chip, Open terminal, the garden's settings and More", () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   const cluster = clusterIn(view.container)
   const presses = [...cluster.querySelectorAll("button")]
@@ -105,15 +105,16 @@ test("the strip ends in one cluster, in order: the repository chip, Open termina
     order: presses.map((press) => press.getAttribute("aria-label") ?? press.textContent!.trim()),
     last: stripIn(view.container).lastElementChild === cluster || stripIn(view.container).lastElementChild!.contains(cluster),
     whole: !cluster.className.split(" ").includes("flex-wrap"),
-  }).toEqual({ order: ["Repository: shelf at /Users/you/code/shelf, from Home. Choose another.", "Open terminal", "More for Fern"], last: true, whole: true })
+  }).toEqual({ order: ["Repository: shelf at /Users/you/code/shelf, from Home. Choose another.", "Open terminal", "Fern's settings", "More for Fern"], last: true, whole: true })
 })
 
-test("Open terminal and More are glyphs alone, each with its whole words as its name and its hover title", () => {
+test("Open terminal, the settings gear and More are glyphs alone, each with its whole words as its name and its hover title", () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   const cluster = within(clusterIn(view.container))
   const glyphOnly = (press: HTMLElement) => [press.getAttribute("aria-label"), press.closest("[title]")?.getAttribute("title"), press.textContent!.trim(), press.querySelector("svg") !== null]
-  expect([glyphOnly(cluster.getByRole("button", { name: "Open terminal" })), glyphOnly(moreIn(view.container))]).toEqual([
+  expect([glyphOnly(cluster.getByRole("button", { name: "Open terminal" })), glyphOnly(cluster.getByRole("button", { name: "Fern's settings" })), glyphOnly(moreIn(view.container))]).toEqual([
     ["Open terminal", "Open terminal", "", true],
+    ["Fern's settings", "Fern's settings", "", true],
     ["More for Fern", "More for Fern", "", true],
   ])
 })
@@ -122,6 +123,26 @@ test("Open terminal in the cluster opens the Tendy's terminal", () => {
   const { view, seen } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   fireEvent.click(within(clusterIn(view.container)).getByRole("button", { name: "Open terminal" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "terminal", tendy: FERN } }])
+})
+
+test("the gear in the strip opens Settings for the garden in view, Home's own at Home", () => {
+  const inGarden = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
+  fireEvent.click(within(clusterIn(inGarden.view.container)).getByRole("button", { name: "Fern's settings" }))
+  cleanup()
+  const atHome = drawnLive('root = Stack("stack", [Head([])])', fixture())
+  fireEvent.click(within(stripIn(atHome.view.container)).getByRole("button", { name: "Home's settings" }))
+  expect([...inGarden.seen.acts, ...atHome.seen.acts]).toEqual([
+    { kind: "settings", garden: FERN },
+    { kind: "settings", garden: at("t-juniper") },
+  ])
+})
+
+test("where settings are not offered the strip draws no gear", () => {
+  const { presses } = recordedPresses(UNSCRIPTED)
+  const offered = offeredBy((name) => EVERY_CALL(name) && !name.startsWith("settings."))
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), granted: { ...WINDOW_REACH, offered } })
+  const view = render(<Surface text={GARDEN_HEAD} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, presses, () => {}), window }} />)
+  expect(within(stripIn(view.container)).queryByRole("button", { name: "Fern's settings" })).toBeNull()
 })
 
 const withFern = (change: (one: Data["repositories"][number]) => Data["repositories"][number]): Data => ({ ...fixture(), repositories: fixture().repositories.map((one) => (one.garden === FERN ? change(one) : one)) })
@@ -228,15 +249,15 @@ test("at Home More holds no Archive, since Home is never archived", async () => 
   expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "Start over"])
 })
 
-test("a head narrower than its presses keeps the repository behind its More, before what More holds, and Open terminal among the Tendy's items", async () => {
+test("a head narrower than its presses keeps the repository and the gear behind its More, before what More holds, and Open terminal among the Tendy's items", async () => {
   const { presses } = recordedPresses(UNSCRIPTED)
   const scroll = fakeScroll()
   scroll.wide = 360
   const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll })
   const view = render(<Surface text={GARDEN_HEAD} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, presses, () => {}), window }} />)
-  expect([within(stripIn(view.container)).queryByRole("button", { name: "Open terminal" }), within(stripIn(view.container)).queryByRole("button", { name: /^Repository/ })]).toEqual([null, null])
+  expect([within(stripIn(view.container)).queryByRole("button", { name: "Open terminal" }), within(stripIn(view.container)).queryByRole("button", { name: /^Repository/ }), within(stripIn(view.container)).queryByRole("button", { name: "Fern's settings" })]).toEqual([null, null, null])
   await opened(moreIn(view.container))
-  expect(itemsOf().slice(0, 4).map(([words]) => words)).toEqual([expect.stringMatching(/^Repository/), expect.stringMatching(/^Details/), "Answered", "Open terminal"])
+  expect(itemsOf().slice(0, 5).map(([words]) => words)).toEqual([expect.stringMatching(/^Repository/), "Fern's settings", expect.stringMatching(/^Details/), "Answered", "Open terminal"])
   await chosen(/^Repository/)
   expect(within(document.body).getByRole("dialog")).toBeTruthy()
 })
@@ -325,7 +346,7 @@ test("the cluster never breaks apart, sits at the row's end and is never wider t
   const chipName = classesOf(cluster.querySelector("[data-repository-name]")!)
   const others = [...cluster.children].filter((one) => !one.hasAttribute("data-repository-line"))
   expect([classes.includes("flex-none"), classes.includes("max-w-full"), classes.includes("flex-wrap"), classesOf(cluster.parentElement!).includes("ml-auto"), name.includes("[overflow-wrap:anywhere]")]).toEqual([false, true, false, true, true])
-  expect([["min-w-[6ch]", "max-w-[24ch]", "truncate"].filter((one) => chipName.includes(one)), others.length, others.filter((one) => !classesOf(one).includes("flex-none"))]).toEqual([["min-w-[6ch]", "max-w-[24ch]", "truncate"], 2, []])
+  expect([["min-w-[6ch]", "max-w-[24ch]", "truncate"].filter((one) => chipName.includes(one)), others.length, others.filter((one) => !classesOf(one).includes("flex-none"))]).toEqual([["min-w-[6ch]", "max-w-[24ch]", "truncate"], 3, []])
 })
 
 test("the name in the strip is a press reached by Tab, named for what it does; one pointer click, a key or a screen reader starts the rename", () => {

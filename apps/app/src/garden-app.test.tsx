@@ -28,13 +28,17 @@ import { memoryNotes } from "../test-support/starts"
 import { bubblesFolded } from "../test-support/descriptions/ports"
 import { fakeStored } from "./stored/fake"
 import type { UpdateSnapshot, UpdatesPort } from "./updates/updates"
-import { HOME_PROPOSAL, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, ageOn, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, heardOn, homeProposing, lostLine, manualEvery, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startPress, startedWhenActive, strip, talk, talkedTo, tendPress, waited, type KeptRuns } from "../test-support/garden-app-harness"
+import { DUSK_OTTER, HOME_PROPOSAL, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, ageOn, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, heardOn, homeProposing, lostLine, manualEvery, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startPress, startedWhenActive, strip, talk, talkedTo, tendPress, waited, type KeptRuns } from "../test-support/garden-app-harness"
 
 afterEach(cleanup)
 
+const gardensShown = (panel: HTMLElement): readonly string[] => [...panel.querySelectorAll<HTMLElement>("[data-garden-settings]")].map((one) => one.dataset["gardenSettings"] ?? "")
+
+const gearOf = (name: string): Promise<HTMLElement> => waitFor(() => within(body().getByRole("tabpanel")).getByRole("button", { name: `${name}'s settings` }))
+
 describe("the Settings tab", () => {
-  test("holds the settings page, with a section for every Tendy under Home in the order the gardens list draws them, which reads Home's settings and writes them to Home's Tendy", async () => {
-    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true, items: null }
+  test("holds the settings page, its sections in order and no menu of gardens, which reads Home's settings and writes them to Home's Tendy", async () => {
+    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: true, default: true, items: null }
     const client = fakeClient({
       live: [],
       reachable: true,
@@ -68,14 +72,7 @@ describe("the Settings tab", () => {
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Theme" })).toBeDefined()
     const sections = [...panel.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent)
-    await act(async () => openMenu(panel.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
-    const gardens = await waitFor(() => {
-      const found = [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)
-      expect(found.length).toBeGreaterThan(1)
-      return found
-    })
-    expect([sections, gardens]).toEqual([["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"], ["Home", "Moss", "Linden", "Rowan", "Maple", "Willow", "Thistle", "Fern", "Poppy"]])
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+    expect([sections, gardensShown(panel), within(panel).queryByRole("button", { name: "Garden" })]).toEqual([["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"], [JUNIPER], null])
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "agents.sound", value: false, was: null }] }]))
   })
@@ -91,7 +88,7 @@ describe("settings opened for the programs", () => {
     await act(async () => fireEvent.click(runs))
     const press = await body().findByRole("button", { name: "Open the garden's settings" })
     await act(async () => fireEvent.click(press))
-    expect([revealed(scroll), document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent]).toEqual([["gardens"], "Home"])
+    expect([revealed(scroll), gardensShown(body().getByRole("tabpanel", { name: "Settings" }))]).toEqual([["gardens"], [JUNIPER]])
   })
 })
 
@@ -109,41 +106,38 @@ describe("settings reopened in the same run", () => {
   })
 
   test("closed on Willow's settings and opened again from the sidebar, Settings shows Willow's", async () => {
-    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
-    const pickerOf = (panel: HTMLElement): HTMLElement => panel.querySelector<HTMLElement>('[data-garden-picker] button[aria-label="Garden"]')!
-    const first = await body().findByRole("tabpanel", { name: "Settings" })
-    await act(async () => openMenu(pickerOf(first)))
-    await act(async () => fireEvent.click(await body().findByRole("menuitem", { name: "Willow" })))
+    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "tendy", tendy: DUSK_OTTER }], { kind: "tendy", tendy: DUSK_OTTER }), { runs: [] })
+    await act(async () => fireEvent.click(await gearOf("Willow")))
+    await body().findByRole("tabpanel", { name: "Settings" })
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
     await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
-    expect(pickerOf(await body().findByRole("tabpanel", { name: "Settings" })).textContent).toBe("Willow")
+    expect(gardensShown(await body().findByRole("tabpanel", { name: "Settings" }))).toEqual([JUNIPER, DUSK_OTTER])
   })
 })
 
-describe("a garden whose automations are off", () => {
-  const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? null
-  const openSettingsFromBand = async (): Promise<HTMLElement> => {
-    fireEvent.click(await waitFor(() => within(body().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
+describe("the gear in a garden's header", () => {
+  const openSettingsFromGear = async (name: string): Promise<HTMLElement> => {
+    fireEvent.click(await gearOf(name))
     return body().findByRole("tabpanel", { name: "Settings" })
   }
 
-  test("the band's Open settings over its board opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
+  test("opens the Settings tab at Gardens with that garden shown, which reads that garden's settings", async () => {
     const { client } = mountedOn({ stream: [fixture()] }, openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), { runs: [] })
-    const panel = await openSettingsFromBand()
-    expect([selected(), sectionShown(panel)]).toEqual(["Settings", "Moss"])
+    const panel = await openSettingsFromGear("Moss")
+    expect([selected(), gardensShown(panel)]).toEqual(["Settings", [JUNIPER, MOSS]])
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
-  test("on Home's board it opens Gardens with Home shown, and a second press after going to another section opens Gardens again", async () => {
+  test("on Home's board it opens Gardens with Home alone shown, and a second press after going to another section opens Gardens again", async () => {
     const { scroll } = mounted({})
-    const panel = await openSettingsFromBand()
-    const first = [sectionShown(panel), revealed(scroll)]
+    const panel = await openSettingsFromGear("Home")
+    const first = [gardensShown(panel), revealed(scroll)]
     fireEvent.click(within(within(panel).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Look and keys" }))
     fireEvent.click(document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement)
     revealed(scroll)
-    const again = sectionShown(await openSettingsFromBand())
-    expect([first, [again, revealed(scroll)]]).toEqual([["Home", ["gardens"]], ["Home", ["gardens"]]])
+    const again = gardensShown(await openSettingsFromGear("Home"))
+    expect([first, [again, revealed(scroll)]]).toEqual([[[JUNIPER], ["gardens"]], [[JUNIPER], ["gardens"]]])
   })
 })
 
@@ -1127,7 +1121,7 @@ describe("the garden shell on the daemon's data", () => {
     const rowOf = (machine: string): HTMLElement => body().getByRole("radio", { name: machine }).closest("[data-place]") as HTMLElement
     const hostsAre = (hosts: readonly string[], notes: readonly string[] = []): Script => ({ "machines.hosts": () => answered({ hosts, notes }) })
     const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
-    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
+    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: {}, default: {}, items: null }]) })
     const DONE = () => answered({ kind: "done", done: {} })
 
     const FERN_AWAY = TendyId.spelled("t-fern")
@@ -1370,7 +1364,7 @@ describe("the garden shell on the daemon's data", () => {
 
     describe("once Home is started, the programs found", () => {
       const homeOn = (machine: string): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
-      const keptAs = (id: string, value: unknown) => ({ setting: { id, path: [], label: id, value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null })
+      const keptAs = (id: string, value: unknown) => ({ setting: { id, path: [], label: id, value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, aboveValue: [], default: [], items: null })
       const listedAre = (programs: unknown, ladders: unknown): Script => ({ "settings.list": () => answered([keptAs("programs", programs), keptAs("models.ladders", ladders)]) })
       const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }
       const LADDER = { name: "agents", rungs: [{ program: "claude-code", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }

@@ -1,4 +1,5 @@
 import { ScrollContext } from "../transcript/scroll"
+import { everyRowOf } from "../../test-support/garden-settings"
 import { fakeScroll } from "../../test-support/scroll"
 import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import "../../test-support/dom"
@@ -58,6 +59,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },
       above: { kind: "chosen", at: HOME },
+      aboveValue: kept.get(HOME)!,
       default: [],
       items: items(),
     },
@@ -95,8 +97,8 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
   return { client, writes }
 }
 
-const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
-  act(async () =>
+const opened = async (client: ReturnType<typeof gardenWith>["client"]): Promise<void> => {
+  await act(async () =>
     renderOnTheMac(
       <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
         <SettingsPage title="Settings"
@@ -116,11 +118,13 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
+          updates={null} overlay={null} reviewers={null}
         />
       </TimersContext.Provider></ScrollContext.Provider>,
     ),
   )
+  await everyRowOf(OUTER)
+}
 
 const carrying = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(`[data-setting="${CARRY}"] [data-carries]`)).not.toBeNull())

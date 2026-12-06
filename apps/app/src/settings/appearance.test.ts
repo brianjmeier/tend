@@ -139,7 +139,7 @@ describe("the appearance the daemon keeps for this machine (from packages/render
 
 describe("the appearance read and written through the daemon's machine settings", () => {
   const listedWith = (value: unknown): Frame =>
-    answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "system", items: null }])
+    answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: "system", default: "system", items: null }])
 
   const kept = (listHere: () => Frame) => {
     const client = fakeClient({ reachable: true, script: { "settings.listHere": listHere, "settings.writeHere": () => answered({ kind: "done", done: { written: "appearance" } }) }, stream: [], live: [] })

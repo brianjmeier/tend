@@ -748,7 +748,7 @@ describe("the page in the phone app's shell", () => {
 describe("settings on the phone", () => {
   const settingsPage = (client: ReturnType<typeof fakeClient>) => (
     <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-      <SettingsPage title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+      <SettingsPage title="Settings" first="signins" onShown={() => {}} call={client.call} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[]} mapRoles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
     </TimersContext.Provider></ScrollContext.Provider>
   )
 

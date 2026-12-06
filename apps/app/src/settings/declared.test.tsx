@@ -38,6 +38,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },
+      aboveValue: one.value,
       default: one.value,
       items: null,
     }))
@@ -84,7 +85,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
+          updates={null} overlay={null} reviewers={null}
         />
       </TimersContext.Provider></ScrollContext.Provider>,
     ),

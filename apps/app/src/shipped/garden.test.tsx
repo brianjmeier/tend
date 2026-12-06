@@ -28,7 +28,7 @@ afterEach(cleanup)
 
 const MOSS = TendyId.spelled("t-moss")
 const EMBER = TendyId.spelled("t-ember")
-const MOSS_STRIPS = ["Open settings", "shelf"]
+const MOSS_STRIPS = ["shelf"]
 
 const undescribed = (data: Data, gone: (tendy: TendyId) => boolean): Data => ({ ...data, descriptions: data.descriptions.filter((one) => !gone(one.tendy)) })
 

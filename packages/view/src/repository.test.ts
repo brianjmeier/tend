@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { RoleId, TendyId, type From, type GardenRepository } from "../../protocol/src/index"
 import { fixture } from "./fake"
 import type { Data } from "./index"
-import { backWords, repositoryLineOf, repositoryName, repositoryNeeded, spawnRepositoryOf } from "./repository"
+import { repositoryLineOf, repositoryName, repositoryNeeded, spawnRepositoryOf } from "./repository"
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
@@ -60,10 +60,6 @@ describe("the repository line on a garden's board", () => {
   test("under a garden on another machine whose choice is not heard yet, the way back waits on that machine named as the strip names it, not on the garden", () => {
     const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(MOSS), { kind: "unheard", at: EMBER }))
     expect(repositoryLineOf(data, MOSS)?.back).toBe("Use Poppy's repository, once devbox is heard from")
-  })
-
-  test("the way back reads as the settings rows read it", () => {
-    expect([backWords(at(JUNIPER)), backWords(NONE)]).toEqual(["Use what is above", "Use the default"])
   })
 })
 

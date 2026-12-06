@@ -75,6 +75,8 @@ const OPEN_TERMINAL = "Open terminal"
 
 const NARROW_PX = 560
 
+type Shown = { readonly press: ReactNode; readonly item: MenuItem }
+
 type StripProps = { readonly live: Live; readonly tendy: Planted["id"]; readonly row: TendyRowHead | null; readonly name: string; readonly home: boolean; readonly opens: readonly Opened[]; readonly answered: Opened; readonly beside: ReactNode; readonly children: ReactNode }
 
 function Strip({ live, tendy, row, name, home, opens, answered, beside, children }: StripProps) {
@@ -85,7 +87,13 @@ function Strip({ live, tendy, row, name, home, opens, answered, beside, children
   const repository = useRepositoryPress(offered.readSettings ? repositoryLineOf(live.data, tendy) : null, usePresses())
   const opensTerminal = () => void live.act(terminalOf(tendy))
   const terminal = offered.openTerminals ? <IconButton name="terminal" label={OPEN_TERMINAL} size={14} box={24} className="" onClick={opensTerminal} /> : null
-  const more = <MoreFor row={row} name={name} home={home} opens={opens} answered={answered} overflow={narrow && repository !== null ? [repository.item] : []} />
+  const opensSettings = () => void live.act({ kind: "settings", garden: tendy })
+  const gear = `${name}'s settings`
+  const settings: Shown | null = offered.readSettings
+    ? { press: <IconButton name="settings" label={gear} size={14} box={24} className="" onClick={opensSettings} />, item: { kind: "glyph", label: gear, icon: "settings", onSelect: opensSettings } }
+    : null
+  const overflow = [repository, settings].flatMap((one) => (one === null ? [] : [one.item]))
+  const more = <MoreFor row={row} name={name} home={home} opens={opens} answered={answered} overflow={narrow ? overflow : []} />
   const chip = repository === null ? null : (
     <span data-repository-line={tendy} className="contents">
       {narrow ? null : repository.press}
@@ -107,6 +115,7 @@ function Strip({ live, tendy, row, name, home, opens, answered, beside, children
         <span data-head-cluster="" className={cx("flex max-w-full items-center gap-1", narrow && "flex-wrap")}>
           {chip}
           {narrow ? null : terminal}
+          {narrow || settings === null ? null : settings.press}
           {more}
         </span>
       </div>

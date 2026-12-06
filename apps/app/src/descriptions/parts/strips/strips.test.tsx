@@ -28,23 +28,19 @@ test("Strips counts two changes to the garden's layout in the plural", () => {
   expect(drawnLiveAt('root = Stack("stack", [Strips()])', twice, FERN).view.getByText("2 changes to this layout")).toBeTruthy()
 })
 
-test("Strips says quietly that automations are off, with Open settings for that garden, and nothing of the layout when it is locked", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
-  expect([view.getByText("Automations off") !== null, view.queryByText(/to this layout/), view.container.querySelector(".bg-accent-wash")]).toEqual([true, null, null])
-  fireEvent.click(view.getByRole("button", { name: "Open settings" }))
-  expect(seen.acts).toEqual([{ kind: "settings", garden: TendyId.spelled("t-juniper") }])
+test("Strips says quietly that automations are off, with no press to open settings, and nothing of the layout when it is locked", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
+  expect([view.getByText("Automations off") !== null, view.queryByText(/to this layout/), view.container.querySelector(".bg-accent-wash"), view.queryByRole("button")]).toEqual([true, null, null, null])
 })
 
-test("Strips says automations are on, with Open settings, in a garden whose setting differs from the one above", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-moss"))
+test("Strips says automations are on in a garden whose setting differs from the one above", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-moss"))
   expect([view.queryByText("Automations off"), view.getByText("Automations on") !== null]).toEqual([null, true])
-  fireEvent.click(view.getByRole("button", { name: "Open settings" }))
-  expect(seen.acts).toEqual([{ kind: "settings", garden: TendyId.spelled("t-moss") }])
 })
 
 test("Strips says nothing of automations in a garden that only inherits them", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), FERN)
-  expect([view.queryByText(/^Automations/), view.queryByRole("button", { name: "Open settings" })]).toEqual([null, null])
+  expect(view.queryByText(/^Automations/)).toBeNull()
 })
 
 test("Strips no longer offers the repository: its chip ends the head's strip", () => {
