@@ -67,3 +67,8 @@ Spec: [Asks and messages](../spec.md)
 - One option column for the whole card, so every "Your words" field starts at the same x. A question's first line is ink and medium; the lines under it are muted meta; questions are parted by a solid hairline; the card's title is semibold.
 - A settings change reads from old to new: "Automations: Off → On". A role's order of accounts reads "would try X, instead of Y" (or "where it cannot start now").
 - The card was checked on `bun run dev:kit` at 1440 and 390: the words fields line up, and no "Went ahead on" line stands over it.
+
+2026-12-05, after the look:
+
+- A region question's yes is its own verb, as a deletion's and a settings set's are: Add / Drop, Move / Leave it, Remove / Keep. "Keep" no longer means opposite things on one card.
+- The line under a region question says where the region stands on the board as drawn with every waiting proposal: "Under “Notes”." (the regions straight above it, sharing a column) or "At the top." It replaces "The board draws it as it would stand." A move says it too, above the regions it pushes down, since a move with none displaced would otherwise say nothing of where it lands.

@@ -1,4 +1,4 @@
-import { regionOf, regionWords, shownRegions, type Answer, type BoardChanged, type Proposal, type Region, type TendyId } from "../../../../packages/protocol/src/index"
+import { regionOf, regionWords, shownRegions, type Answer, type BoardChanged, type GridArea, type Proposal, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Boards } from "../boards/index"
 import type { Choice, Source } from "./index"
@@ -14,24 +14,36 @@ const quoted = (names: readonly string[]): string => {
 
 const answerOf = (changed: BoardChanged, proposal: string): Answer => (changed.kind === "changed" ? done("proposal", proposal) : refused("invalid", changed.reasons.join(" ")))
 
-const said = (proposal: Proposal, garden: string, name: string, named: (id: string) => string): Pick<Choice, "question" | "yes" | "no"> => {
+const overlaps = (one: GridArea, other: GridArea): boolean => one.column < other.column + other.columns && other.column < one.column + one.columns
+
+const placeOf = (region: string, regions: readonly Region[]): string => {
+  const area = regions.find((one) => one.id === region)?.area
+  if (area === undefined) return "At the top."
+  const above = regions.filter((one) => one.id !== region && one.area.row + one.area.rows <= area.row && overlaps(one.area, area))
+  const nearest = Math.max(...above.map((one) => one.area.row + one.area.rows))
+  const under = above.filter((one) => one.area.row + one.area.rows === nearest)
+  return under.length === 0 ? "At the top." : `Under ${quoted(under.map(regionWords))}.`
+}
+
+const said = (proposal: Proposal, garden: string, name: string, regions: readonly Region[], named: (id: string) => string): Pick<Choice, "question" | "yes" | "no"> => {
   const edit = proposal.edit
+  const place = placeOf(regionOf(edit), regions)
   if (edit.kind === "add")
     return {
-      question: `Add “${name}” to ${garden}'s board?\nThe board draws it as it would stand.`,
-      yes: { label: "Keep", consequence: `“${name}” stays on the board.` },
+      question: `Add “${name}” to ${garden}'s board?\n${place}`,
+      yes: { label: "Add", consequence: `“${name}” stays on the board.` },
       no: { label: "Drop", consequence: `“${name}” goes from the board.` },
     }
   if (edit.kind === "move")
     return {
-      question: [`Move “${name}” on ${garden}'s board?`, "The board draws it where it would stand.", ...(edit.displaced.length === 0 ? [] : [`It moves ${quoted(edit.displaced.map((one) => named(one.region)))} down.`])].join("\n"),
-      yes: { label: "Keep", consequence: `“${name}” stays where it is drawn.` },
-      no: { label: "Drop", consequence: `“${name}” goes back where it was.` },
+      question: [`Move “${name}” on ${garden}'s board?`, place, ...(edit.displaced.length === 0 ? [] : [`It moves ${quoted(edit.displaced.map((one) => named(one.region)))} down.`])].join("\n"),
+      yes: { label: "Move", consequence: `“${name}” stays where it is drawn.` },
+      no: { label: "Leave it", consequence: `“${name}” goes back where it was.` },
     }
   return {
     question: `Remove “${name}” from ${garden}'s board?`,
-    yes: { label: "Keep", consequence: `“${name}” goes from the board.` },
-    no: { label: "Drop", consequence: `“${name}” stays.` },
+    yes: { label: "Remove", consequence: `“${name}” goes from the board.` },
+    no: { label: "Keep", consequence: `“${name}” stays.` },
   }
 }
 
@@ -53,7 +65,7 @@ export const regionsProposed =
         .map((proposal): Choice => {
           const name = proposal.edit.kind === "add" ? regionWords(proposal.edit.region) : named(regionOf(proposal.edit))
           return {
-            ...said(proposal, garden.name, name, named),
+            ...said(proposal, garden.name, name, regions, named),
             decide: async (yes) => {
               if (waits(proposal.id)) return answerOf(yes ? await layouts.keep(subject, proposal.id) : await layouts.drop(subject, proposal.id), proposal.id)
               return yes ? refused("invalid", WENT_WITH_EARLIER(name)) : done("proposal", proposal.id)

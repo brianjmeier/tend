@@ -9294,13 +9294,13 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const ask = (await until(() => proposalsOf(daemon, tendy), (one) => one?.questions.length === 2))!
     const seen = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!
     const waiting = seen.board
-    const answered = await answerCard(daemon, tendy, ["Drop", "Keep"])
+    const answered = await answerCard(daemon, tendy, ["Drop", "Add"])
     const board = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!.board
     const left = await until(() => proposalsOf(daemon, tendy), (one) => one === null)
     await daemon.stop()
     expect(ask.questions.map((one) => [one.question.split("\n")[0], one.options.map((option) => option.label)])).toEqual([
-      [`Add “Sketch” to ${seen.name}'s board?`, ["Keep", "Drop"]],
-      [`Add “Always running” to ${seen.name}'s board?`, ["Keep", "Drop"]],
+      [`Add “Sketch” to ${seen.name}'s board?`, ["Add", "Drop"]],
+      [`Add “Always running” to ${seen.name}'s board?`, ["Add", "Drop"]],
     ] as never)
     expect(shownRegions(waiting).map((one) => one.id)).toEqual(expect.arrayContaining(["sketch", "running"]))
     expect([answered.kind, board.template.regions.map((one) => one.id).includes("running"), board.template.regions.map((one) => one.id).includes("sketch"), board.proposals, left]).toEqual(["done", true, false, [], null] as never)
