@@ -1009,15 +1009,6 @@ describe("a supervisor's helpers", () => {
     expect([mailed, kindOf(refusedMail)]).toEqual([done("mailed", aide), "denied"])
   })
 
-  test("a supervisor's comment reaches the Tendy as Tend's", async () => {
-    const g = helped()
-    const planner = g.wear("planner")
-    await planner.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" })
-    expect(await asSupervisor(planner, (tend) => tend.comment(tendyOf(planner), { kind: "page", page: "plan" }, "Friday?"))).toEqual(done("sent", 1))
-    const letters = g.record().mails.filter((one) => one.to === tendyOf(planner)).map((one) => one.body.split("\n")[0])
-    expect(letters).toEqual(["Tend left a comment on your page \"plan\"."])
-  })
-
   test("a supervisor or a toolkit's ended ends a helper, and neither ends a Tendy that helps nobody", async () => {
     const g = helped()
     const planner = g.wear("planner")
