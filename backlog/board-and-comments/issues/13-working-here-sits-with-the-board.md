@@ -1,5 +1,6 @@
 ID: BOARD-13
-Status: needs-triage
+Status: done
+Landed: 4b518cf240
 Type: bug
 Created: 2026-12-04
 Project: board-and-comments
@@ -23,3 +24,8 @@ Spec: [Board and comments](../spec.md)
 - AFTER-160's order stays: the Needs you band is the list's own card at its place in the description, and the Working and Idle bands go to the foot of the column, so what waits on the person is still on the first screen.
 - board.note's sentence said "beside the Tendies working here". It now says "under the Tendies that need the person and above the others working here".
 - The seal bed's "cards beside the Tendies" measure became "cards in line with the Tendies": at 1440 and 900 px every card starts at the column's left edge and stands below the one before. It was red on main (Working here 744 px in, beside the asks card) and is green on this branch. Screenshots are in `.cache/evidence/board-13/` (not committed).
+
+2026-12-05, lander: landed on main.
+- Subtracted: the float of `[data-tendies]` beside the notes, and the "both"/"one" split it needed (`Side`, `BOTH_PX`, `data-room`).
+- Added: nothing in the app; the seal bed measures that at 1440 and 900 px Working here and every card after it stand one below the other on the column's left edge (09d55f1cac).
+- Proved on the rebased head: check-types, check-deps, `bun run test` (13727 pass, 0 fail), `test:shell` and `test:seal` green, the new measure among them.
