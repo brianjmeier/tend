@@ -10,7 +10,7 @@ import { type Ask, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoic
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/answers"
+import { done, doneAll, pagedAnswer, queued, refused } from "../../../packages/tend/src/answers"
 import { landedAnswer } from "../../../packages/tend/src/land"
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
@@ -10253,25 +10253,26 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     expect([answer.kind === "refused" && answer.refusal.kind.kind, answer.kind === "refused" && answer.refusal.why.split("\n\n")[0], role, toldWords]).toEqual(["denied", "safety-review refused tendy.takeRole: A Builder stays a Builder today.", "builder", []])
   })
 
-  test("a Builder whose garden has Safety review each call, its garden.move allowed by Safety, does not move the Tendy it started from that garden to Home, which lets every call through; the person still does", async () => {
+  test("a Builder whose garden has Safety review each call moves the Tendy it started into its other Tendy's garden, which lets every call through, once that garden agrees; Safety's change is named, and the Builder reads it when the move lands", async () => {
     const daemon = await opened()
     const home = await homeOf(daemon)
     const builder = await startUnder(daemon, "builder", home)
     const builderToken = tendyToken(daemon, 0)
-    const shelf = startedBy(await tool(daemon, builderToken, "garden.start", { role: "builder", parent: builder, name: "Check the second shelf", brief: "Check the second shelf.", machine: null, route: null, once: null }))
-    if (shelf === null) throw new Error("the Builder started no Tendy")
+    const under = (name: string) => ({ role: "builder", parent: builder, name, brief: `${name}.`, machine: null, route: null, once: null })
+    const shelf = startedBy(await tool(daemon, builderToken, "garden.start", under("Check the second shelf")))
+    const bench = startedBy(await tool(daemon, builderToken, "garden.start", under("Sand the bench")))
+    if (shelf === null || bench === null) throw new Error("the Builder started no Tendy")
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: builder, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
-    const parentNow = async (): Promise<TendyId | null | undefined> => (await linesOf(daemon)).find((one) => one.id === shelf)?.parent
-    const moving = tool(daemon, builderToken, "garden.move", { tendy: shelf, parent: home, why: "Home keeps the shelf" })
+    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: bench, id: "gate.safety", path: [], value: "yolo" })).body)).toBe("done")
+    const moving = tool(daemon, builderToken, "garden.move", { tendy: shelf, parent: bench, why: "the bench keeps the shelf" })
     const asked = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => CHECK.test(text)), (seen) => seen.length > 0)
-    const verdict = await tool(daemon, lastToken(daemon), "safety-review.verdict", { check: CHECK.exec(asked[0] ?? "")?.[1] ?? "", verdict: "allow", reason: "Moving it is fine." })
+    await tool(daemon, lastToken(daemon), "safety-review.verdict", { check: CHECK.exec(asked[0] ?? "")?.[1] ?? "", verdict: "allow", reason: "Moving it is fine." })
     const byBuilder = await moving
-    const stayed = await parentNow()
-    const byPerson = await movedAgreed(daemon, shelf, builder, home)
-    const moved = await parentNow()
+    const benchAgrees = kindOfBody((await rpc(daemon, "tendies.answerMove", daemon.app, { tendy: shelf, head: bench, answer: "agree", words: "the bench has room" })).body)
+    const moved = (await linesOf(daemon)).find((one) => one.id === shelf)?.parent
+    const heard = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("Check the second shelf moved")), (seen) => seen.length > 0)
     await daemon.stop()
-    expect([verdict, byBuilder, byPerson]).toEqual([done("kept", CHECK.exec(asked[0] ?? "")?.[1] ?? ""), refused("denied", `Check the second shelf stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`), done("move", "landed")])
-    expect([stayed, moved]).toEqual([builder, home])
+    expect([byBuilder, benchAgrees, moved, heard[0]?.includes("Safety (critical): reviews each call, then lets every call through")]).toEqual([queued("Sand the bench to agree", "tendy"), "done", bench, true])
   })
 
   test("a Builder on devbox asking for the Fixer's role by its own call takes it on devbox: Home shows the new role, and its next turn there calls what a Fixer picks", async () => {

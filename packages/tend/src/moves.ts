@@ -1,8 +1,9 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
-import { andJoined, letterFromWords, sameHand, type Answer, type Hand, type MoveAnswering, type MoveBook, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
+import { andJoined, letterFromWords, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
-import { gardenCalled, getTendy, type Roster } from "./ports"
+import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
+import type { Tend } from "./tend"
 import type { Toolkit } from "./toolkit"
 
 export type MovePorts = {
@@ -11,6 +12,7 @@ export type MovePorts = {
   readonly roster: () => Roster
   readonly ended: (tendy: TendyId) => string | null
   readonly movable: (by: Hand, moving: Moving) => Answer | null
+  readonly changes: (from: TendyId, to: TendyId) => readonly MovedSetting[]
   readonly adopt: (by: Hand, moving: Moving) => Promise<Answer>
   readonly read: () => MoveBook
   readonly write: (book: MoveBook) => Promise<void>
@@ -44,9 +46,18 @@ const VOID_WORDS = "You were asked to answer this move: that ask is void now, so
 
 const sameIds = (a: readonly TendyId[], b: readonly TendyId[]): boolean => a.length === b.length && a.every((one) => b.includes(one))
 
+const sameChanges = (a: readonly MovedSetting[], b: readonly MovedSetting[]): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+const sameAbove = (a: HeadsAbove, b: HeadsAbove): boolean => a.from.join() === b.from.join() && a.to.join() === b.to.join()
+
+const changeLine = (one: MovedSetting): string => `${one.label}${one.critical ? " (critical)" : ""}: ${one.was}, then ${one.becomes}`
+
+const changesWords = (name: string, changes: readonly MovedSetting[]): string =>
+  changes.length === 0 ? `What ${name} and every Tendy in its garden run under stays as it is: Safety and every setting they take.` : [`What ${name} and every Tendy in its garden run under changes:`, ...changes.map((one) => `- ${changeLine(one)}`)].join("\n")
+
 const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: TendyId) => string): string => {
   const asked = `asked by ${move.asker} because "${move.why}"`
-  if (outcome.kind === "landed") return `${move.name} moved ${move.about}, ${asked}; agreed by ${andJoined([named(move.from), named(move.to)])}.`
+  if (outcome.kind === "landed") return [`${move.name} moved ${move.about}, ${asked}; agreed by ${andJoined([named(move.from), named(move.to)])}.`, ...(move.changes.length === 0 ? [] : [changesWords(move.name, move.changes)])].join("\n\n")
   if (outcome.kind === "refused") return `${named(outcome.by)} refused moving ${move.name} ${move.about}, ${asked}: "${outcome.words}". Nothing moved.`
   if (outcome.kind === "lapsed") return `The move of ${move.name} ${move.about}, ${asked}, lapsed: ${andJoined(outcome.waiting.map(named))} did not answer within a day. Nothing moved.`
   if (outcome.kind === "ended") return `The move of ${move.name} ${move.about}, ${asked}, is over: ${named(outcome.tendy)} has ended. Nothing moved.`
@@ -55,8 +66,10 @@ const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: Te
 
 const askWords = (move: MoveWaiting, head: TendyId, named: (tendy: TendyId) => string): string =>
   [
-    `${move.asker} asks to move ${move.name}, with every Tendy in its garden, ${move.about}. ${move.asker} wrote: "${move.why}"`,
+    `${move.asker} asks to move ${move.name}, with every Tendy in its garden, ${move.about}.`,
+    changesWords(move.name, move.changes),
     head === move.to ? `It joins your garden: you could then end, rename, change the role of and move ${move.name} and the Tendies under it.` : `It leaves your garden.`,
+    `${move.asker} wrote: "${move.why}"`,
     `Answer with garden.answerMove: tendy ${move.tendy}, head ${head}, answer agree or refuse, and words the asker reads. ${andJoined([named(move.from), named(move.to)])} each answer, and nothing moves until both agree; unanswered by ${move.due}, it lapses.`,
   ].join("\n\n")
 
@@ -85,6 +98,13 @@ export const agreedMoves = (ports: MovePorts): Moves => {
 
   const askerOf = (by: Hand): string => letterFromWords(by, { person: "the person", tendy: named })
 
+  const aboveOf = (from: TendyId, to: TendyId): HeadsAbove => ({ from: gardensAbove(ports.roster(), from), to: gardensAbove(ports.roster(), to) })
+
+  const changedSince = (move: MoveWaiting): string | null => {
+    if (!sameChanges(move.changes, ports.changes(move.from, move.to))) return `what ${move.name} would run under changed since the move was asked`
+    return sameAbove(move.above, aboveOf(move.from, move.to)) ? null : `the gardens above ${named(move.from)} or ${named(move.to)} changed since the move was asked`
+  }
+
   const inside = (head: TendyId): readonly TendyId[] => ports.roster().entries.filter((entry) => entry.parent === head).map((entry) => entry.id)
 
   const tell = async (told: readonly Told[]): Promise<void> => {
@@ -96,15 +116,16 @@ export const agreedMoves = (ports: MovePorts): Moves => {
 
   const told = (move: MoveWaiting, outcome: MoveOutcome, words: string): readonly Told[] => {
     const mover = move.by.kind === "tendy" ? move.by.tendy : null
-    const others = [...new Set([move.from, move.to, move.tendy])].filter((one) => one !== mover && ports.ended(one) === null)
+    const home = outcome.kind === "landed" && move.changes.some((one) => one.critical) ? ports.roster().entries.filter((entry) => entry.parent === null).map((entry) => entry.id) : []
+    const others = [...new Set([move.from, move.to, move.tendy, ...home])].filter((one) => one !== mover && ports.ended(one) === null)
     const toMover: readonly Told[] = mover === null || ports.ended(mover) !== null ? [] : [{ kind: "mail", from: TEND, to: mover, words, key: `${move.id}-settled` }]
     const unanswered = outcome.kind === "landed" || outcome.kind === "stale" ? [] : move.waiting.filter((head) => outcome.kind !== "refused" || head !== outcome.by)
     return [...toMover, ...others.map((to): Told => ({ kind: "fyi", to, words: unanswered.includes(to) ? `${words}\n\n${VOID_WORDS}` : words }))]
   }
 
   const settled = async (book: MoveBook, move: MoveWaiting, outcome: MoveOutcome): Promise<readonly Told[]> => {
-    const { id, by, asker, tendy, name, from, to, about, why, at } = move
-    const kept: MoveKept = { id, by, asker, tendy, name, from, to, about, why, at, settled: stampOf(clock.now()), outcome }
+    const { id, by, asker, tendy, name, from, to, about, why, at, changes } = move
+    const kept: MoveKept = { id, by, asker, tendy, name, from, to, about, why, at, changes, settled: stampOf(clock.now()), outcome }
     await ports.write({ waiting: book.waiting.filter((one) => one.id !== move.id), kept: [...book.kept, kept] })
     return told(move, outcome, outcomeWords(move, outcome, named))
   }
@@ -170,6 +191,8 @@ export const agreedMoves = (ports: MovePorts): Moves => {
         about: `from ${gardenOf(from)} into ${gardenOf(moving.parent)}`,
         why,
         at: stampOf(now),
+        changes: ports.changes(from, moving.parent),
+        above: aboveOf(from, moving.parent),
         due: stampOf(now + DAY_MS),
         waiting: [from, moving.parent].filter((head) => by.kind !== "tendy" || by.tendy !== head),
       }
@@ -199,7 +222,11 @@ export const agreedMoves = (ports: MovePorts): Moves => {
         await ports.write({ ...book, waiting: book.waiting.map((one) => (one.id === move.id ? { ...one, waiting } : one)) })
         return { answer: done("move", "waiting"), told: [] }
       }
-      const landed = await ports.adopt(move.by, { tendy: move.tendy, parent: move.to, why: move.why })
+      const moving = { tendy: move.tendy, parent: move.to, why: move.why }
+      const refusing = ports.movable(move.by, moving)
+      const changed = refusing !== null && refusing.kind === "refused" ? refusing.refusal.why : changedSince(move)
+      if (changed !== null) return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: changed }) }
+      const landed = await ports.adopt(move.by, moving)
       if (landed.kind === "refused") return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: landed.refusal.why }) }
       return { answer: done("move", "landed"), told: await settled(book, move, { kind: "landed" }) }
     })
@@ -218,7 +245,15 @@ export const agreedMoves = (ports: MovePorts): Moves => {
   return { ask, answer, seen }
 }
 
+export const ONLY_A_TENDYS_PRESS = "a press asks or answers a move only as the Tendy that drew it, and no Tendy drew this one, so nothing was asked or answered: the person moves a garden with \"Grows in\" on its row"
+
+const movedAs = (tend: Tend, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
+  if (tend.madeBy.kind !== "pressed") return act(tend.caller.who)
+  const drawnBy = tend.madeBy.pressed.drawnBy
+  return drawnBy.kind === "tendy" ? act({ kind: "tendy", tendy: drawnBy.tendy }) : Promise.resolve(refused("denied", ONLY_A_TENDYS_PRESS))
+}
+
 export const moveToolkits = (moves: () => Moves): readonly Toolkit[] => [
-  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => moves().ask(tend.caller.who, input)),
-  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => moves().answer(tend.caller.who, input)),
+  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => movedAs(tend, (by) => moves().ask(by, input))),
+  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => movedAs(tend, (by) => moves().answer(by, input))),
 ]

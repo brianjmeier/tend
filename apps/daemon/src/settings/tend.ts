@@ -1,4 +1,4 @@
-import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
@@ -17,7 +17,29 @@ import type { Scope, Settings } from "./index"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
+const SAFETY_WORDS: { readonly [S in Safety]: string } = { reviewing: "Reviews each call", yolo: "Lets every call through" }
+
+export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
+
+const fromWords = (from: From, garden: (id: TendyId) => string): string => {
+  if (from.kind === "chosen") return `from ${garden(from.at)}`
+  if (from.kind === "unheard") return `from ${garden(from.at)}, not heard from`
+  return from.kind === "machine" ? "from this machine" : "its default"
+}
+
+const sameFrom = (a: From, b: From): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+export const movedSettings = (settings: Pick<Settings, "listed" | "declared">, garden: (id: TendyId) => string, from: TendyId, to: TendyId): readonly MovedSetting[] => {
+  const after = new Map(settings.listed(to).map((one) => [one.setting.id, one.from]))
+  return settings.listed(from).flatMap((one) => {
+    const becomes = after.get(one.setting.id)
+    if (becomes === undefined || sameFrom(one.from, becomes)) return []
+    return [{ id: one.setting.id, label: one.setting.label, critical: (settings.declared(one.setting.id)?.critical ?? null) !== null, was: fromWords(one.from, garden), becomes: fromWords(becomes, garden) }]
+  })
+}
+
+export const withSafetyMoved = (moved: readonly MovedSetting[], was: Safety, becomes: Safety): readonly MovedSetting[] =>
+  was === becomes ? moved : [{ id: GATE_SAFETY, label: GATE_SAFETY_SETTING.label, critical: GATE_SAFETY_SETTING.critical !== null, was: SAFETY_WORDS[was].toLowerCase(), becomes: SAFETY_WORDS[becomes].toLowerCase() }, ...moved.filter((one) => one.id !== GATE_SAFETY)]
 
 export const FIRST_RUN = SettingId.spelled("first-run")
 

@@ -110,7 +110,7 @@ import { chooseThere, machinesHeld } from "../machines"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, heldToolFor, type ToolFound, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { agreedMoves, moveToolkits } from "../moves"
-import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
+import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING, gardenCalled } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
@@ -818,6 +818,14 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     roster: () => roster.roster(),
     ended: (tendy) => archive.get(tendy)?.entry.name ?? null,
     movable,
+    changes: (from, to) => {
+      const source = (garden: TendyId): string => {
+        const at = [garden, ...gardensAbove(roster.roster(), garden)].find((one) => (carried.get(one) ?? []).length > 0)
+        return at === undefined ? "its default" : `from ${gardenCalled(entryOf(at))}`
+      }
+      const [was, becomes] = [source(from), source(to)]
+      return was === becomes ? [] : [{ id: "roles.carry", label: ROLES_CARRY_TITLE, critical: true, was, becomes }]
+    },
     adopt,
     read: () => moveBook,
     write: async (book) => {

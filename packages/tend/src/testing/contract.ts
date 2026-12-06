@@ -48,6 +48,7 @@ import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } 
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, nobodyRuled, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
+import { ROLES_CARRY_TITLE } from "../holding"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Branch, Push, RefName } from "../../../world/src/index"
 import type { Taught } from "./fakes"
@@ -2277,6 +2278,31 @@ export const gardens = (make: MakeBench): void => {
       await answer(me, fern, "agree", "yes")
       const stale = await answer(moss, fern, "agree", "yes")
       expect([parentOf(moss), stale, parentOf(fern), holds(await b.fyis(me), "Fern", "Moss grows inside Fern's garden")]).toEqual([fern, done("move", "stale"), me, true])
+    })
+
+    const LAMP = toolkit("lamp", { light: { says: "Lights the lamp.", input: {}, onlyReads: true, call: async () => done("lit", true) } }, [])
+    const CARRIED = `${ROLES_CARRY_TITLE} (critical): its default, then from Moss's garden`
+
+    test("a move that changes a critical setting names the change in Moss's ask before the lead's reason, lands once Moss agrees, and Home's Tendy is told for the person; a move that changes nothing tells Home nothing", async () => {
+      const b = await make([LAMP], [role])
+      const { lead, me, fern, moss, sedge, rush, answer } = await planted(b)
+      await b.carry(moss, "planner", "lamp")
+      await lead.call("garden.move", { tendy: sedge, parent: rush, why: "Rush plants the sedge" })
+      await answer(rush, sedge, "agree", "yes")
+      const quiet = holds(await b.fyis(b.home), "Sedge moved")
+      await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      const ask = (await b.letters(moss)).find((one) => one.includes(`"${WHY}"`)) ?? ""
+      const landed = await answer(moss, fern, "agree", "Moss has room")
+      expect([quiet, ask.includes(CARRIED) && ask.indexOf(CARRIED) < ask.indexOf(`"${WHY}"`), landed, holds(await b.fyis(b.home), "Fern moved", `"${WHY}"`, CARRIED), holds(await b.letters(me), "Fern moved", CARRIED)]).toEqual([false, true, done("move", "landed"), true, true])
+    })
+
+    test("a critical setting that changes after the ask makes the agreed move stale: nothing moves, and the lead reads why", async () => {
+      const b = await make([LAMP], [role])
+      const { lead, me, fern, moss, parentOf, answer } = await planted(b)
+      await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await b.carry(moss, "planner", "lamp")
+      const stale = await answer(moss, fern, "agree", "Moss has room")
+      expect([stale, parentOf(fern), holds(await b.letters(me), "Fern", "what Fern would run under changed since the move was asked")]).toEqual([done("move", "stale"), me, true])
     })
 
     test("a head that ends settles the move and nothing moves; so does the moved Tendy ending, and the side left waiting is told", async () => {

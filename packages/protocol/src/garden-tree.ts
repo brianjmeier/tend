@@ -1,5 +1,5 @@
 import { closest, hand, type Hand } from "./answer"
-import { at, list, struct, text, union, type At, type Decoder } from "./decode"
+import { at, flag, list, struct, text, union, type At, type Decoder } from "./decode"
 import { TendyId } from "./ids"
 
 export type Tree = {
@@ -88,6 +88,10 @@ export type MoveOutcome =
   | { readonly kind: "ended"; readonly tendy: TendyId }
   | { readonly kind: "stale"; readonly why: string }
 
+export type MovedSetting = { readonly id: string; readonly label: string; readonly critical: boolean; readonly was: string; readonly becomes: string }
+
+export type HeadsAbove = { readonly from: readonly TendyId[]; readonly to: readonly TendyId[] }
+
 export type MoveWaiting = {
   readonly id: string
   readonly by: Hand
@@ -99,21 +103,25 @@ export type MoveWaiting = {
   readonly about: string
   readonly why: string
   readonly at: At
+  readonly changes: readonly MovedSetting[]
+  readonly above: HeadsAbove
   readonly due: At
   readonly waiting: readonly TendyId[]
 }
 
-export type MoveKept = Omit<MoveWaiting, "due" | "waiting"> & { readonly settled: At; readonly outcome: MoveOutcome }
+export type MoveKept = Omit<MoveWaiting, "above" | "due" | "waiting"> & { readonly settled: At; readonly outcome: MoveOutcome }
 
 export type MoveBook = { readonly waiting: readonly MoveWaiting[]; readonly kept: readonly MoveKept[] }
 
 export const NO_MOVES: MoveBook = { waiting: [], kept: [] }
 
-const asked = { id: text, by: hand, asker: text, tendy: TendyId, name: text, from: TendyId, to: TendyId, about: text, why: text, at }
+const movedSetting = struct<MovedSetting>({ id: text, label: text, critical: flag, was: text, becomes: text })
+
+const asked = { id: text, by: hand, asker: text, tendy: TendyId, name: text, from: TendyId, to: TendyId, about: text, why: text, at, changes: list(movedSetting) }
 
 const moveOutcome = union<MoveOutcome>({ landed: {}, refused: { by: TendyId, words: text, garden: list(TendyId) }, lapsed: { waiting: list(TendyId) }, ended: { tendy: TendyId }, stale: { why: text } })
 
 export const moveBook: Decoder<MoveBook> = struct<MoveBook>({
-  waiting: list(struct<MoveWaiting>({ ...asked, due: at, waiting: list(TendyId) })),
+  waiting: list(struct<MoveWaiting>({ ...asked, above: struct<HeadsAbove>({ from: list(TendyId), to: list(TendyId) }), due: at, waiting: list(TendyId) })),
   kept: list(struct<MoveKept>({ ...asked, settled: at, outcome: moveOutcome })),
 })
