@@ -1,26 +1,24 @@
 import { changedChoices, changedThrough } from "../../test-support/settings-change"
 import { everyRowOf } from "../../test-support/garden-settings"
-import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type From, type Json, type ListControl, type ListedSetting, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
+import { MCP_PROXY_SERVERS_LIST, SettingId, TendyId, type Control, type From, type Json, type ListControl, type ListedSetting, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
-import { TEST_VIEWER } from "../../test-support/picker"
-import { fakeScroll } from "../../test-support/scroll"
-import { TimersContext } from "../kit/timers"
+import { drawnShippedCalling } from "../../test-support/descriptions/seen-live"
 import { KEY_ROWS } from "../shell/keys"
-import { ScrollContext } from "../transcript/scroll"
 import { keptAppearance } from "./appearance"
-import type { FirstSection } from "../descriptions/parts/settings/settings-page"
-import { SettingsPageOn } from "../../test-support/settings-page"
+import type { FirstSection } from "../descriptions/settings-port"
+import { SETTINGS } from "../shipped/settings"
 
 afterEach(cleanup)
 
-const HOME = TendyId.spelled("t-home")
-const BUILDER = TendyId.spelled("t-builder")
+const HOME = TendyId.spelled("t-juniper")
+const BUILDER = TendyId.spelled("t-moss")
+const ONE_MACHINE: Data = { ...fixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }] }
 const SELECT_OPTIONS = [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }]
 const ON_OFF: Control = { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }
 const LIST = (titledBy: string): ListControl => ({ kind: "list", titledBy, shows: [], starts: {}, fields: [] })
@@ -94,16 +92,10 @@ const daemon = () => {
   return { client, writes: () => changedChoices(client.calls) }
 }
 
-const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) =>
-  act(async () =>
-    renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}>
-        <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPageOn title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1", machine: "the machine you sit at" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} mapRoles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} reviewers={null} />
-        </TimersContext.Provider>
-      </ScrollContext.Provider>,
-    ),
-  )
+const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
+  const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
+  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", call: client.call, appearance, updates: null, overlay: null, opensOn: first, onShown: () => {} }).view)
+}
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")
 
