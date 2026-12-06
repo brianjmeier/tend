@@ -212,7 +212,7 @@ export function Marked({ children }: { readonly children: ReactNode }) {
   const [drawing, setDrawing] = useState<HTMLDivElement | null>(null)
   if (marks === null) return children
   return (
-    <div ref={setDrawing} data-drawing="" className="relative w-fit max-w-full flex-none">
+    <div ref={setDrawing} data-drawing="" className="relative w-full flex-none">
       {children}
       {drawing === null ? null : <SpotMarks marks={marks} drawing={drawing} />}
     </div>

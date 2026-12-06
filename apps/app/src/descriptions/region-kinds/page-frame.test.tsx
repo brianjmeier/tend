@@ -372,15 +372,15 @@ describe("a scripted page that may stop the app", () => {
   })
 })
 
-type Measuring = { readonly scroll: Scroll; readonly roots: HTMLElement[]; readonly reads: (size: Size) => void; readonly room: (width: number) => void }
+type Measuring = { readonly scroll: Scroll; readonly roots: HTMLElement[]; readonly reads: (size: Size) => void }
 
 const measuring = (): Measuring => {
-  const read = { size: { width: 0, height: 0 }, room: 0 }
+  const read = { size: { width: 0, height: 0 } }
   const watchers = new Set<() => void>()
   const roots: HTMLElement[] = []
   const scroll: Scroll = {
     ...fakeScroll(),
-    size: (element) => (element.hasAttribute("data-page-room") ? { width: read.room, height: read.size.height } : read.size),
+    size: () => read.size,
     resized: (element, changed) => {
       roots.push(element)
       watchers.add(changed)
@@ -393,11 +393,6 @@ const measuring = (): Measuring => {
     reads: (size) =>
       act(() => {
         read.size = size
-        watchers.forEach((changed) => changed())
-      }),
-    room: (width) =>
-      act(() => {
-        read.room = width
         watchers.forEach((changed) => changed())
       }),
   }
@@ -424,6 +419,9 @@ const measuredFrame = (measure: Measuring, body: FramedBody) => {
 
 const boxOf = (frame: HTMLIFrameElement): readonly string[] => [frame.style.width, frame.style.height]
 
+const runsTo = (frame: HTMLIFrameElement, width: number, room: number): void =>
+  void Object.defineProperties(frame.contentDocument!.documentElement, { scrollWidth: { value: width, configurable: true }, clientWidth: { value: room, configurable: true } })
+
 const boxAt = (top: number, width: number) => ({ left: 0, top, width, height: 32 })
 
 const boxes = (inside: Document, sizes: readonly { readonly left: number; readonly top: number; readonly width: number; readonly height: number }[]): void =>
@@ -438,17 +436,19 @@ const sizes = (from: Window, width: number, height: number): void =>
   })
 
 describe("a page's frame", () => {
-  test("without scripts is as big as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels, as wide and as tall as its page", () => {
+  test("without scripts fills its card's room and is as tall as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels; past the room it is as wide as its root scrolls, and narrows back no more while it shows that page", () => {
     const measure = measuring()
-    const { frame } = measuredFrame(measure, { kind: "html", html: "<svg width='300' height='250'></svg>" })
+    const { frame } = measuredFrame(measure, { kind: "html", html: "<svg width='1400' height='250'></svg>" })
     const before = boxOf(frame())
     fireEvent.load(frame())
-    measure.reads({ width: 300.4, height: 250.2 })
+    measure.reads({ width: 694, height: 250.2 })
     const loaded = boxOf(frame())
-    measure.reads({ width: 300, height: 900 })
-    const grown = boxOf(frame())
-    measure.reads({ width: 2000, height: 9000 })
-    expect([before, measure.roots.includes(frame().contentDocument!.documentElement), loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["2000px", "9000px"]])
+    runsTo(frame(), 1408.4, 694)
+    measure.reads({ width: 694, height: 900 })
+    const wide = boxOf(frame())
+    runsTo(frame(), 1408, 1408)
+    measure.reads({ width: 1408, height: 900 })
+    expect([before, frame().className.split(" ").includes("min-w-full"), measure.roots.includes(frame().contentDocument!.documentElement), loaded, wide, boxOf(frame())]).toEqual([["0px", "160px"], true, true, ["0px", "251px"], ["1409px", "900px"], ["1409px", "900px"]])
   })
 
   test("without scripts a page of empty blocks, which Tend's look leaves no width, is measured by its height, and a read with no height is not a measure", () => {
@@ -458,7 +458,7 @@ describe("a page's frame", () => {
     measure.reads({ width: 300, height: 0 })
     const unread = boxOf(frame())
     measure.reads({ width: 0, height: 176 })
-    expect([unread, boxOf(frame())]).toEqual([["720px", "160px"], ["0px", "176px"]])
+    expect([unread, boxOf(frame())]).toEqual([["0px", "160px"], ["0px", "176px"]])
   })
 
   test("without scripts a page taller than 4,000 px is drawn to its last line, so its card is as tall as its page and the canvas pans to its end, and no press says there is more", () => {
@@ -466,7 +466,7 @@ describe("a page's frame", () => {
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Long</p>" })
     fireEvent.load(frame())
     measure.reads({ width: 600, height: 12000.4 })
-    expect([boxOf(frame()), within(container).queryAllByRole("button").length]).toEqual([["600px", "12001px"], 0])
+    expect([boxOf(frame()), within(container).queryAllByRole("button").length]).toEqual([["0px", "12001px"], 0])
   })
 
   test("without scripts a page that grows with its own frame, as one 100vh tall in a margin does, is held where it was once it grows past its frame by the same height twice, and the rest is reached one part a press", () => {
@@ -482,7 +482,7 @@ describe("a page's frame", () => {
     fireEvent.click(within(container).getByRole("button", { name: "Show the rest of Pick" }))
     const shown = boxOf(frame())
     measure.reads({ width: 300, height: 208 })
-    expect([still, shown, boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([[["300px", "176px"], 0], ["300px", "192px"], ["300px", "192px"], 1])
+    expect([still, shown, boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([[["0px", "176px"], 0], ["0px", "192px"], ["0px", "192px"], 1])
   })
 
   test("without scripts a page whose reads double each time, as one 200vh tall does, is held at the ceiling of 40,000 px after the read that passes it, with a press under it for the rest", () => {
@@ -503,7 +503,7 @@ describe("a page's frame", () => {
     fireEvent.load(frame())
     measure.reads({ width: 300, height: 320 })
     measure.reads({ width: 300, height: 480 })
-    expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["300px", "320px"], 1])
+    expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["0px", "320px"], 1])
   })
 
   test("without scripts a page 100,000 px tall is drawn a ceiling of 40,000 px at a time, each press shows at most one ceiling more, and the last press brings its last line into the card", () => {
@@ -537,7 +537,7 @@ describe("a page's frame", () => {
     fireEvent.load(frame())
     const rewritten = boxOf(frame())
     measure.reads({ width: 150, height: 50 })
-    expect([settled, redrawn, rewritten, boxOf(frame())]).toEqual([["300px", "900px"], ["300px", "900px"], ["200px", "100px"], ["200px", "100px"]])
+    expect([settled, redrawn, rewritten, boxOf(frame())]).toEqual([["0px", "900px"], ["0px", "900px"], ["0px", "100px"], ["0px", "100px"]])
   })
 
   test("without scripts takes neither the pointer nor a place in the Tab order, so neither a click nor the keys reach a link in it until its card can be selected", () => {
@@ -605,7 +605,7 @@ describe("a page's frame", () => {
     measure.reads({ width: 300, height: 120 })
     const closed = boxOf(frame())
     measure.reads({ width: 300, height: 80 })
-    expect([held, closed, boxOf(frame())]).toEqual([["300px", "500px"], ["300px", "120px"], ["300px", "120px"]])
+    expect([held, closed, boxOf(frame())]).toEqual([["0px", "500px"], ["0px", "120px"], ["0px", "120px"]])
   })
 
   test("without scripts gives no press to a summary that is hidden, has no size or is larger than its frame, and moves its presses when the page's width changes with its height the same", () => {
@@ -620,12 +620,6 @@ describe("a page's frame", () => {
     boxes(inside, [boxAt(0, 500), { left: 0, top: 40, width: 0, height: 0 }, { left: 0, top: 0, width: 50_000, height: 50_000 }, boxAt(80, 500)])
     measure.reads({ width: 800, height: 200 })
     expect([named, within(container).getByRole("button", { name: "Alder" }).style.width]).toEqual([["Alder"], "500px"])
-  })
-
-  test("without scripts lays its drawing in a layer as wide as the page inside the holder, so a press past the holder's first 720 px still lands on the drawing", () => {
-    const { frame } = measuredFrame(measuring(), { kind: "html", html: "<svg width='1400' height='300'></svg>" })
-    const layer = frame().parentElement!
-    expect([layer.className.split(" ").includes("w-max"), layer.parentElement!.hasAttribute("data-page-room")]).toEqual([true, true])
   })
 
   test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says what was not copied with the clipboard's own reason whole; an unselected card offers no copy", async () => {
@@ -667,7 +661,7 @@ describe("a page's frame", () => {
     sizes(frame().contentWindow!, 801, 9840)
     const held = commits()
     Array.from({ length: 10 }, () => sizes(frame().contentWindow!, 801, 9840))
-    expect([boxOf(frame()), commits() - held, within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["720px", "5000px"], 0, 1])
+    expect([boxOf(frame()), commits() - held, within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["800px", "5000px"], 0, 1])
   })
 
   test("with scripts a height its page posts of itself is only a wish: 1e9 is held at the ceiling of 40,000 px, with a press under it for the rest", () => {
@@ -684,62 +678,21 @@ describe("a page's frame", () => {
     expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
   })
 
-  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, at most 720 wide and as tall as its page", () => {
+  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window: as wide as its page where the page runs past its frame, filling its card's room otherwise, and as tall as its page", () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
     sizes(window as never, 500, 1200)
     const elsewhere = boxOf(frame())
-    sizes(frame().contentWindow!, 500.5, 1200)
+    sizes(frame().contentWindow!, 0, 1200)
     const own = boxOf(frame())
-    sizes(frame().contentWindow!, 9000, 9000)
+    sizes(frame().contentWindow!, 9000.5, 9000)
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
+    expect([elsewhere, own, boxOf(frame()), script.includes("width: root.scrollWidth > root.clientWidth ? root.scrollWidth : 0"), frame().className.split(" ").includes("min-w-full"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["0px", "160px"], ["0px", "1200px"], ["9001px", "9000px"], true, true, false])
   })
 
-  test("wider than its frame, as far as its root scrolls, scrolls sideways in a holder as wide as its card's room, with its words held to that room: without scripts the room is set on its root", () => {
-    const measure = measuring()
-    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<svg width='1400' height='300'></svg>" })
-    fireEvent.load(frame())
-    const doc = frame().contentDocument!
-    Object.defineProperties(doc.documentElement, { scrollWidth: { value: 1400 }, clientWidth: { value: 720 } })
-    measure.room(640)
-    measure.reads({ width: 640, height: 300 })
-    const holder = container.querySelector<HTMLElement>("[data-page-room]")!
-    expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "", true, "640px"])
-  })
-
-  test("with scripts is held, as a page without scripts is, in a holder as wide as its card's room, scrolls sideways in its own frame past that, takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports only when the page is wider than its frame", () => {
-    windowGives(NONCE)
-    const { frame, container } = measuredFrame(measuring(), scripted([], false))
-    const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    const holder = container.querySelector<HTMLElement>("[data-page-room]")
-    expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none"), holder?.contains(frame()), holder?.style.maxWidth, frame().className.split(" ").includes("max-w-full")]).toEqual([true, true, false, true, "", false])
-  })
-
-  test("without scripts takes the room its card gives, never a width of its own: the holder is as wide as the card, the page's words are held to the room before it is first measured, and the frame takes the room again each time the room narrows or widens", () => {
-    const measure = measuring()
-    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Birch waits on Cedar</p>" })
-    measure.room(342)
-    fireEvent.load(frame())
-    measure.reads({ width: 342, height: 400 })
-    const phone = boxOf(frame())
-    const holder = container.querySelector<HTMLElement>("[data-page-room]")!
-    const said = frame().contentDocument!.documentElement.style.getPropertyValue("--room")
-    measure.room(600)
-    const wider = boxOf(frame())
-    measure.room(300)
-    expect([phone, said, holder.style.maxWidth, holder.className.split(" ").includes("w-full"), wider, boxOf(frame())]).toEqual([["342px", "400px"], "342px", "", true, ["600px", "400px"], ["300px", "400px"]])
-  })
-
-  test("with scripts takes the room its card gives: it is never wider than the room, scrolling inside its own frame past it, and takes the room again when the room widens", () => {
-    windowGives(NONCE)
-    const measure = measuring()
-    const { frame, container } = measuredFrame(measure, scripted([], false))
-    measure.room(342)
-    sizes(frame().contentWindow!, 500, 1200)
-    const phone = boxOf(frame())
-    measure.room(600)
-    const holder = container.querySelector<HTMLElement>("[data-page-room]")!
-    expect([phone, boxOf(frame()), holder.style.maxWidth]).toEqual([["342px", "1200px"], ["600px", "1200px"], ""])
+  test("without scripts keeps its words to the reading width of 720 px when a drawing in it makes the frame wider, and nothing in it scrolls sideways", () => {
+    const { frame } = measuredFrame(measuring(), { kind: "html", html: "<p>Birch waits on Cedar</p>" })
+    const srcdoc = frame().getAttribute("srcdoc")!
+    expect([srcdoc.includes("max-width:720px}"), srcdoc.includes("webkit-scrollbar"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([true, false, ""])
   })
 })

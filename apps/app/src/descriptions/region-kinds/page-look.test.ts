@@ -88,13 +88,13 @@ describe("the look Tend gives every page", () => {
     expect([PAGE_TONES.filter((tone) => !look.includes(`.${toneClass(tone)}{`)), look.includes("color-scheme:dark")]).toEqual([[], true])
   })
 
-  test("sets the page's own words: font, size, ink on paper, links, code, tables and folds, lets nothing run past its box, holds the root to the page's room and leaves the body the browser's own inset, and draws an svg given only a viewBox as wide as the page's room", () => {
+  test("sets the page's own words: font, size, ink on paper, links, code, tables and folds, lets nothing run past its box, holds the root's words to the reading width of 720 px and leaves the body the browser's own inset, and never shrinks an svg to fit", () => {
     const look = pageLook("light", readIn(LIGHT))
-    const rules = ["line-height:1.55;overflow-wrap:break-word;max-width:var(--room,100vw)}", "box-sizing:border-box", "font-family:", "summary{", "details[open]>summary::before", "@media (pointer:coarse){summary{min-height:40px}}", "a{color:", "code{", "th,td{", "svg[viewBox]{max-width:100%;height:auto}", "svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}"]
-    expect([rules.filter((rule) => !look.includes(rule)), look.includes("body{")]).toEqual([[], false])
+    const rules = ["line-height:1.55;overflow-wrap:break-word;max-width:720px}", "box-sizing:border-box", "font-family:", "summary{", "details[open]>summary::before", "@media (pointer:coarse){summary{min-height:40px}}", "a{color:", "code{", "th,td{", "svg[viewBox]{height:auto}"]
+    expect([rules.filter((rule) => !look.includes(rule)), look.includes("body{"), look.includes("svg[viewBox]{max-width"), look.includes("--room")]).toEqual([[], false, false, false])
   })
 
-  test("breaks a word only where it would run past its box, never to squeeze a table's column, so a table too wide for a phone keeps whole words and scrolls in its holder", () => {
+  test("breaks a word only where it would run past its box, never to squeeze a table's column, so a table too wide for a phone keeps whole words and widens its card", () => {
     const look = pageLook("light", readIn(LIGHT))
     expect([look.includes("overflow-wrap:break-word"), look.includes("overflow-wrap:anywhere"), look.includes("word-break")]).toEqual([true, false, false])
   })

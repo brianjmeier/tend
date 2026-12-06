@@ -63,11 +63,12 @@ describe("Page of a garden's canvas", () => {
     expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: REED } }])
   })
 
-  test("with an html page shows it in a frame that runs nothing and reaches nothing, at the widest a drawing may be until it is measured", async () => {
+  test("with an html page shows it in a frame that runs nothing and reaches nothing, filling its card's room until it is measured, in a card at least as wide as the room gives up to 720 px and as wide as the page past that, which Fit reaches", async () => {
     const frame = (await canvasOf(REED, fixture(), fixtureBodies(), [])).querySelector("iframe")!
     expect(frame.getAttribute("sandbox")).toBe("allow-same-origin")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
-    expect([frame.style.width, frame.style.height]).toEqual(["720px", "160px"])
+    const card = frame.closest<HTMLElement>("[data-drawing-card]")!
+    expect([frame.style.width, frame.style.height, frame.className.split(" ").includes("min-w-full"), card.hasAttribute("data-wide"), card.className.split(" ").filter((one) => /^(min-|max-)?w-/.test(one))]).toEqual(["0px", "160px", true, true, ["w-min", "min-w-[min(720px,calc(100%-26px))]"]])
   })
 
   test("with a page whose body is not here says so in words", async () => {

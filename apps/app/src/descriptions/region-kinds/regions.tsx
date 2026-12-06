@@ -801,6 +801,8 @@ export const CARD = cx(CARD_FACE, "w-auto min-w-0 max-w-[min(720px,calc(100%-26p
 
 export const WIDE_CARD = cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]")
 
+const PAGE_CARD = cx(CARD_FACE, "w-min min-w-[min(720px,calc(100%-26px))]")
+
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout; readonly erases: Erased | null } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } }, erases: null }
   if (drawing.kind === "unheld" || drawing.on.board.kind !== "tendy") return null
@@ -830,6 +832,8 @@ export function DrawingCard({ title, view }: { readonly title: string | null; re
     </>
   )
   const commented = commentedOn(drawing, name)
+  const look = drawing.kind === "page" ? PAGE_CARD : CARD
+  const marks: Readonly<Record<`data-${string}`, string>> = drawing.kind === "page" ? { "data-drawing-card": "", "data-wide": "" } : { "data-drawing-card": "" }
   const shown =
     drawing.kind === "page" ? (
       <PageShown maker={view.maker} drawing={drawing} name={name} bar={bar} />
@@ -841,12 +845,12 @@ export function DrawingCard({ title, view }: { readonly title: string | null; re
     )
   if (commented === null)
     return (
-      <article data-drawing-card="" className={CARD}>
+      <article {...marks} className={look}>
         {shown}
       </article>
     )
   return (
-    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} erases={commented.erases} as="article" look={CARD} marks={{ "data-drawing-card": "" }}>
+    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} erases={commented.erases} as="article" look={look} marks={marks}>
       {shown}
     </Card>
   )

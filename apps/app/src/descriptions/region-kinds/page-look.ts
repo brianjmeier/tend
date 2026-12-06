@@ -1,5 +1,6 @@
 import { inkProperty, PAGE_FONTS, PAGE_INKS, PAGE_TONES, PAGE_TYPES, QUIET_CLASS, toneClass, toneProperty, TONE_PARTS, typeProperty, type PageFont, type PageInk, type PageTone, type PageType, type TonePart } from "../../../../../packages/protocol/src/index"
 import type { Face } from "../../settings/appearance"
+import { COLUMN_PX } from "../parts/conversation/camera"
 
 export type TokenOf = (token: string) => string
 
@@ -39,8 +40,7 @@ export const pageLook = (face: Face, read: TokenOf): string => {
   return [
     `:root{color-scheme:${face};${properties(read)}}`,
     "*,*::before,*::after{box-sizing:border-box}",
-    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${type("sans")};font-size:${type("prose")};line-height:1.55;overflow-wrap:break-word;max-width:var(--room,100vw)}`,
-    `html::-webkit-scrollbar{height:8px}html::-webkit-scrollbar-thumb{background:var(${toneProperty("plain", "edge")});border-radius:4px}`,
+    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${type("sans")};font-size:${type("prose")};line-height:1.55;overflow-wrap:break-word;max-width:${COLUMN_PX}px}`,
     `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${type("heading")}}h2,h3{font-size:${type("subheading")}}h4,h5,h6{font-size:${type("prose")}}`,
     "p,ul,ol,dl,table,pre,blockquote,details{margin:.5em 0}ul,ol{padding-left:22px}",
     `small,figcaption,.${QUIET_CLASS}{color:${quiet}}`,
@@ -48,7 +48,7 @@ export const pageLook = (face: Face, read: TokenOf): string => {
     `code,kbd,pre{font-family:${type("mono")};font-size:${type("meta")}}code{background:${read(OWN.raised)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.raised)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
     `table{border-collapse:collapse;max-width:100%}th,td{border:1px solid ${line};padding:4px 8px;text-align:left;vertical-align:top}th{background:${read(OWN.raised)}}`,
     `blockquote{margin-left:0;padding-left:10px;color:${quiet}}hr{border:0;border-top:1px solid ${line}}`,
-    `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{max-width:100%;height:auto}svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}svg{color:${ink}}svg text{fill:currentColor}`,
+    `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{height:auto}svg{color:${ink}}svg text{fill:currentColor}`,
     `details{border:1px solid ${line};border-radius:8px;padding:0 10px}`,
     "summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;font-weight:600}summary::-webkit-details-marker{display:none}",
     `summary::before{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform ${read(OWN.turn)} ${read(OWN.curve)}}details[open]>summary::before{transform:rotate(45deg)}`,
