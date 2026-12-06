@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 
-import { replacedWords, whyAlone, type DrawnControl, type From, type Json, type ListControl, type ListedSetting, type ListItem, type Setting } from "../../../../packages/protocol/src/index"
+import { replacedWords, type DrawnControl, type From, type Json, type ListControl, type ListedSetting, type ListItem, type Setting } from "../../../../packages/protocol/src/index"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { HOME_NAME } from "../../../../packages/view/src/index"
 import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
@@ -20,7 +20,7 @@ import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
 import { addsToWords, SAFETY_RULES } from "./safety-row"
 import { ImportRules } from "./import-rules"
-import { fieldPlaceOf, offersOf, type RowAt } from "./row-at"
+import { fieldPlaceOf, offersOf, type GardenRowAt, type RowAt } from "./row-at"
 
 const FIELD = cx("h-7 touch:min-h-11 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink", FOCUS_RING)
 
@@ -31,7 +31,7 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
     const typed = draft === null ? null : typedOf(control, draft)
     if (typed === null || typed === value) return setDraft(null)
     const told = await onCommit(typed)
-    if (told?.tone === "error") return setRefused(typed)
+    if (told?.tone === "error") return setRefused(draft)
     setDraft(null)
   }
   const left = (): void => {
@@ -77,8 +77,7 @@ export const markOf = (from: From, at: RowAt): string | null => {
 const NOT_HEARD = "not heard from"
 
 function RowNote({ setting, state }: { readonly setting: Setting; readonly state: DeclaredState }) {
-  const notice = state.notes.get(setting.id) ?? null
-  return <Note notice={notice === null ? null : { ...notice, words: whyAlone(setting.label, notice.words) }} />
+  return <Note notice={state.notes.get(setting.id) ?? null} />
 }
 
 export function SecretRow({ listed, state, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt }) {
@@ -201,7 +200,7 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
   )
 }
 
-export function FallbackSetting({ listed, state, at, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly picks: MachinePicks }) {
+export function FallbackSetting({ listed, state, at, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt; readonly picks: MachinePicks }) {
   const { setting } = listed
   const maps = shownItems(listed, state.edits.get(setting.id), at.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (markOf(item.from, at) ?? NOT_HEARD) }))
   return (

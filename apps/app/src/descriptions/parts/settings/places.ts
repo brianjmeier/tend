@@ -8,8 +8,7 @@ import type { Picks, Recents } from "../../../kit/route-picker"
 import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
 import type { ReadCarried } from "../../../settings/carrying"
 import type { Garden } from "../../../settings/gardens"
-import { NO_SERVERS } from "../../../settings/item-entry"
-import type { RowAt } from "../../../settings/row-at"
+import type { GardenRowAt } from "../../../settings/row-at"
 import type { ReadMachinePicks } from "../../../settings/machine-picks"
 import type { GardenAt, SettingsReaders } from "../../../settings/readers"
 import type { StartsRead } from "../../../settings/safety-row"
@@ -86,7 +85,7 @@ export type PlaceFacts = {
   readonly viewer: ViewerClock
 }
 
-export type GardenPlaces = { readonly home: TendyId; readonly atOf: (garden: TendyId) => GardenAt; readonly rowAtOf: (garden: TendyId) => RowAt }
+export type GardenPlaces = { readonly home: TendyId; readonly atOf: (garden: TendyId) => GardenAt; readonly rowAtOf: (garden: TendyId) => GardenRowAt }
 
 export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: SettingsReaders): GardenPlaces => {
   const nameOf = (at: TendyId): string => (at === facts.home ? HOME_NAME : (facts.gardens.find((garden) => garden.id === at)?.name ?? at))
@@ -97,7 +96,7 @@ export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: Sett
     if (ladders !== undefined) await readers.store.save(readers.sourceOf(atOf(facts.home)), ladders.setting, reviewerLadders(ladders.setting.value, picked))
   }
   const choices = [{ value: facts.home, label: HOME_NAME }, ...facts.gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
-  const rowAtOf = (garden: TendyId): RowAt => {
+  const rowAtOf = (garden: TendyId): GardenRowAt => {
     const home = garden === facts.home
     const machine = home ? facts.homeOn : (facts.gardens.find((one) => one.id === garden)?.machine ?? facts.homeOn)
     return {
@@ -106,17 +105,8 @@ export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: Sett
       marks: home ? "home" : "garden",
       nameOf,
       facts: { machines: facts.machines, roles: facts.roles, mapRoles: facts.mapRoles, gardens: choices, secrets: facts.secrets, now: facts.now, viewer: facts.viewer },
-      calls: {
-        recents: calls.recents,
-        hosts: calls.hosts,
-        folders: calls.folders(garden, machine),
-        programsOn: calls.programsOn,
-        toolsOf: async () => NO_SERVERS,
-        readPicks: calls.readPicks(garden),
-        readCarried: calls.readCarried,
-        readStarts: calls.readStarts,
-        reviewer: { served: calls.served, keep, startsOn: calls.startsOn },
-      },
+      calls: { recents: calls.recents, hosts: calls.hosts, folders: calls.folders(garden, machine), programsOn: calls.programsOn },
+      garden: { readPicks: calls.readPicks(garden), readCarried: calls.readCarried, readStarts: calls.readStarts, reviewer: { served: calls.served, keep, startsOn: calls.startsOn } },
     }
   }
   return { home: facts.home, atOf, rowAtOf }

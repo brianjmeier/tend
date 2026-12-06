@@ -1,32 +1,30 @@
 import { Fragment, useState, type ReactNode } from "react"
 
 import { GardenSettings, type GARDEN_SHOWS } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings"
-import type { ListedSetting, SettingId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { plainOf, type ListedSetting, type SettingId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../../../packages/view/src/index"
 import { EmptyState, Press } from "../../../kit/primitives"
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
 import { groupsOf, isHere } from "../../../settings/edits"
 import { Group, SettingsCard } from "../../../settings/group"
-import type { MachinePicks } from "../../../settings/machine-picks"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
-import type { RowAt } from "../../../settings/row-at"
+import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
 import { drawn } from "../drawing"
-import { ByKind, routesPicks } from "../settingrow/by-kind"
+import { ByKind, PlainRow, routesPicks } from "../settingrow/by-kind"
 import { FromLive, gardenNamed, Refused, useRouted, type SettingsAt } from "../settingrow/settingrow"
 
 export type Shows = (typeof GARDEN_SHOWS)[number]
 
-export type RowOf = (listed: ListedSetting, picks: MachinePicks) => ReactNode
+export type RowOf = (listed: ListedSetting) => ReactNode
 
 const apart = (listed: ListedSetting): boolean => listed.setting.control.kind === "fallbacks"
 
-export function SettingGroups({ settings, at, tendIs, row }: { readonly settings: DeclaredState; readonly at: RowAt; readonly tendIs: string; readonly row: RowOf }) {
+export function SettingGroups({ settings, name, tendIs, row }: { readonly settings: DeclaredState; readonly name: string; readonly tendIs: string; readonly row: RowOf }) {
   const { listing } = settings
-  const picks = useRouted(settings, at, listing.kind === "read" && listing.listed.some(routesPicks))
-  if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${at.name}'s settings.`}</EmptyState>
+  if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
   if (listing.kind === "refused") return <Refused why={listing.why} />
-  if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${at.name}.`}</EmptyState>
+  if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>
   return (
     <>
       {tendFirst(groupsOf(listing.listed)).map((group) => (
@@ -35,13 +33,13 @@ export function SettingGroups({ settings, at, tendIs, row }: { readonly settings
             <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
             <SettingsCard>
               {group.listed.filter((listed) => !apart(listed)).map((listed) => (
-                <Fragment key={listed.setting.id}>{row(listed, picks)}</Fragment>
+                <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
               ))}
             </SettingsCard>
           </section>
           {group.listed.filter(apart).map((listed) => (
             <Group key={listed.setting.id} name={listed.setting.label}>
-              {row(listed, picks)}
+              {row(listed)}
             </Group>
           ))}
         </Fragment>
@@ -50,7 +48,12 @@ export function SettingGroups({ settings, at, tendIs, row }: { readonly settings
   )
 }
 
-export const byKindIn = (settings: DeclaredState, at: RowAt): RowOf => (listed, picks) => <ByKind listed={listed} state={settings} at={at} picks={picks} />
+export const plainIn = (settings: DeclaredState, at: RowAt): RowOf => (listed) => <PlainRow listed={listed} control={plainOf(listed.setting.control)} state={settings} at={at} />
+
+function GardenGroups({ settings, at, tendIs }: { readonly settings: DeclaredState; readonly at: GardenRowAt; readonly tendIs: string }) {
+  const picks = useRouted(settings, at, settings.listing.kind === "read" && settings.listing.listed.some(routesPicks))
+  return <SettingGroups settings={settings} name={at.name} tendIs={tendIs} row={(listed) => <ByKind listed={listed} state={settings} at={at} picks={picks} />} />
+}
 
 type Held = { readonly kind: "own"; readonly ids: ReadonlySet<SettingId> } | { readonly kind: "all" }
 
@@ -91,7 +94,7 @@ function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly gar
           {unheard}
         </p>
       )}
-      {held.kind === "own" && settings.listing.kind === "read" && count === 0 ? null : <SettingGroups settings={shown} at={rowAt} tendIs={headed ? TENDS_OWN : HOME_NAME} row={byKindIn(shown, rowAt)} />}
+      {held.kind === "own" && settings.listing.kind === "read" && count === 0 ? null : <GardenGroups settings={shown} at={rowAt} tendIs={headed ? TENDS_OWN : HOME_NAME} />}
     </div>
   )
 }

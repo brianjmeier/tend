@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react"
 
-import { type ListedSetting, type RoleId, type RolesStarted, type TendyId } from "../../../../packages/protocol/src/index"
+import { type ListedSetting, type RoleId, type RolesStarted } from "../../../../packages/protocol/src/index"
 import { startPicked, startRemoved, startsOf, type OwnPair, type StartLine, type StartNote, type StartRow, type StartsReading, type StartsView } from "../../../../packages/view/src/starting"
 import { cx, Icon } from "../kit/icons"
 import { menuGroups, PressMenu, type MenuItem } from "../kit/menu"
 import { pressClass } from "../kit/primitives"
-import type { RowAt } from "./row-at"
+import type { GardenRowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
@@ -111,11 +111,12 @@ function Row({ row, onPick, onRemove }: { readonly row: StartRow; readonly onPic
   )
 }
 
-export function StartRows({ listed, state, at, garden }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly garden: TendyId }) {
+export function StartRows({ listed, state, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt }) {
+  const garden = at.here.at
   const { setting } = listed
   const [adding, setAdding] = useState<RoleId | null>(null)
   const note = state.notes.get(setting.id) ?? null
-  const reading = startedOf(useGardenReading(at.calls.readStarts, garden, readingKey(setting.value, at.facts.roles)))
+  const reading = startedOf(useGardenReading(at.garden.readStarts, garden, readingKey(setting.value, at.facts.roles)))
   const view = startsOf(reading, garden, at.nameOf, adding)
   const { box, mark } = usePendingFocus<Removing>(note, (removing) => view.kind === "read" && ownIn(rowIn(view, removing.role)) < removing.before, focusAfter)
   const own = shownItems(listed, state.edits.get(setting.id), at.here)

@@ -114,9 +114,12 @@ const holding = (change: (input: unknown) => Frame) =>
     },
   })
 
-const drawnOpen = async (text: string, call: Call, wide: number) => {
+type Room = { readonly window: number; readonly row: number }
+
+const drawnOpen = async (text: string, call: Call, room: Room) => {
   const scroll = fakeScroll()
-  scroll.wide = wide
+  scroll.wide = room.window
+  scroll.sizeOf = (element) => (element.closest("[data-setting-row]") === null ? null : { width: room.row, height: 0 })
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
   const settings: SettingsPort = { kind: "open", call, appearance, updates: null, overlay: null, opensOn: "gardens", onShown: () => {} }
   const base = portsFor({ data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})
@@ -124,7 +127,7 @@ const drawnOpen = async (text: string, call: Call, wide: number) => {
 }
 
 test("a SettingRow of the programs list draws each program and its add, and one of Safety's gate draws the gate with what the reviewer runs on each machine, chosen by their declared kinds", async () => {
-  const view = await drawnOpen('root = Stack("stack", [SettingRow("home", "programs"), SettingRow("home", "gate.safety")])', holding(() => answered({ kind: "done", done: {} })).call, 900)
+  const view = await drawnOpen('root = Stack("stack", [SettingRow("home", "programs"), SettingRow("home", "gate.safety")])', holding(() => answered({ kind: "done", done: {} })).call, { window: 900, row: 900 })
   await waitFor(() => expect(view.container.querySelector('[data-setting="programs"] [data-program="lamp"]')).not.toBeNull())
   const gate = view.container.querySelector('[data-setting-row="gate.safety"]') as HTMLElement
   await waitFor(() => expect(gate.querySelector("[data-reviewer-on]")).not.toBeNull())
@@ -135,17 +138,43 @@ test("a SettingRow of the programs list draws each program and its add, and one 
   ]).toEqual(["Add a program", ["Reviews each call", "Lets every call through"], [true, true]])
 })
 
-test("a refused write says why once under the field, without the label again, and the field keeps what was typed until it is left", async () => {
-  const refused = () => failed(400, "invalid", "Name cannot take that value: a name is one word, like juniper.")
-  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "agents.name")])', fixture(), holding(refused).call)
+test("a refused write says why once under the field, without the label again, and the field keeps what was typed, trailing space and all, until it is left, which writes nothing again", async () => {
+  const client = holding(() => failed(400, "invalid", "Name cannot take that value: a name is one word, like juniper."))
+  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "agents.name")])', fixture(), client.call)
   const field = await waitFor(() => view.getByRole("textbox", { name: "Name" }))
-  await act(async () => void fireEvent.change(field, { target: { value: "Juniper tree" } }))
+  await act(async () => void fireEvent.change(field, { target: { value: "Juniper tree " } }))
   await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
   const said = await waitFor(() => view.getByRole("alert"))
   const row = view.container.querySelector('[data-setting="agents.name"]') as HTMLElement
-  expect([said.textContent, row.textContent?.split("Name").length, (field as HTMLInputElement).value]).toEqual(["A name is one word, like juniper.", 2, "Juniper tree"])
+  expect([said.textContent, row.textContent?.split("Name").length, (field as HTMLInputElement).value]).toEqual(["A name is one word, like juniper.", 2, "Juniper tree "])
   await act(async () => void fireEvent.blur(field))
-  expect((field as HTMLInputElement).value).toBe("Juniper")
+  expect([(field as HTMLInputElement).value, asked(client, "settings.change")]).toEqual(["Juniper", [{ garden: HOME, changes: [{ id: "agents.name", value: "Juniper tree", was: "Juniper" }] }]])
+})
+
+test("a refused write to the programs list says why once, without the list's label", async () => {
+  const client = holding(() => failed(400, "invalid", "Programs cannot take that value: fern is still on a Fallbacks card: take it off first."))
+  const view = await drawnOpen('root = Stack("stack", [SettingRow("home", "programs")])', client.call, { window: 900, row: 900 })
+  const fern = await waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>('[data-setting="programs"] [data-program="fern"]')
+    if (found === null) throw new Error("fern is not drawn yet")
+    return found
+  })
+  await act(async () => void fireEvent.click(within(fern).getByRole("switch")))
+  const said = await waitFor(() => within(view.container.querySelector('[data-setting="programs"]') as HTMLElement).getAllByRole("alert"))
+  expect(said.map((one) => one.textContent)).toEqual(["Fern is still on a Fallbacks card: take it off first."])
+})
+
+test("leaving a text field while its Enter is still being written writes it once", async () => {
+  const client = holding(() => answered({ kind: "done", done: {} }))
+  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "agents.name")])', fixture(), client.call)
+  const field = await waitFor(() => view.getByRole("textbox", { name: "Name" }))
+  const release = client.holds()
+  await act(async () => void fireEvent.change(field, { target: { value: "Moss" } }))
+  await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+  await act(async () => void fireEvent.blur(field))
+  await act(async () => release())
+  await waitFor(() => expect(client.calls.filter((call) => call.name === "settings.list").length).toBe(2))
+  expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: "agents.name", value: "Moss", was: "Juniper" }] }])
 })
 
 test("on touch, the name of an item in a list setting is a press a finger can hit, 44 px high", async () => {
@@ -154,12 +183,12 @@ test("on touch, the name of an item in a list setting is a press a finger can hi
   expect(name.className.split(" ")).toContain("touch:min-h-11")
 })
 
-test("the Fallbacks canvas in a SettingRow on a board is drawn to the room its region gives it: a canvas when wide, sentences when narrow", async () => {
-  const wide = await drawnOpen('root = Stack("stack", [SettingRow("home", "models.ladders")])', holding(() => answered({ kind: "done", done: {} })).call, 900)
+test("the Fallbacks canvas in a SettingRow on a board is drawn to the room its row is given, not the window's: a canvas when the row is wide in a narrow window, sentences when it is narrow in a wide one", async () => {
+  const wide = await drawnOpen('root = Stack("stack", [SettingRow("home", "models.ladders")])', holding(() => answered({ kind: "done", done: {} })).call, { window: 300, row: 900 })
   await waitFor(() => expect(wide.container.querySelector('[data-fallback-map="room"]')).not.toBeNull())
   const drawnWideIs = wide.container.querySelector("[data-canvas]") !== null
   cleanup()
-  const narrow = await drawnOpen('root = Stack("stack", [SettingRow("home", "models.ladders")])', holding(() => answered({ kind: "done", done: {} })).call, 300)
+  const narrow = await drawnOpen('root = Stack("stack", [SettingRow("home", "models.ladders")])', holding(() => answered({ kind: "done", done: {} })).call, { window: 900, row: 300 })
   await waitFor(() => expect(narrow.container.querySelector('[data-fallback-map="room"]')).not.toBeNull())
   expect([drawnWideIs, narrow.container.querySelector("[data-canvas]") !== null, narrow.container.querySelectorAll("[data-line-sentence]").length > 0]).toEqual([true, false, true])
 })

@@ -10,7 +10,7 @@ import { mapRolesOf } from "../../../settings/fallbacks"
 import { gardensOf } from "../../../settings/gardens"
 import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
 import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
-import type { RowAt } from "../../../settings/row-at"
+import type { GardenRowAt } from "../../../settings/row-at"
 import type { DeclaredState } from "../../../settings/use-declared"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { Reading, type Live } from "../../live"
@@ -76,7 +76,7 @@ export function Refused({ why }: { readonly why: string }) {
   )
 }
 
-export const useRouted = (state: DeclaredState, at: RowAt, routes: boolean) => useMachineReads(at.calls.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
+export const useRouted = (state: DeclaredState, at: GardenRowAt, routes: boolean) => useMachineReads(at.garden.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
 
 function RowIn({ at, garden, id }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string }) {
   const named = at.places.atOf(garden)

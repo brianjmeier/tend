@@ -26,7 +26,7 @@ import { ThisPhoneSection } from "../../../phone/this-phone"
 import { useScroll, type Scroll } from "../../../transcript/scroll"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import type { FirstSection, NamedSection } from "../../settings-port"
-import { byKindIn, GardenSettingsAt, SettingGroups } from "../gardensettings/gardensettings"
+import { GardenSettingsAt, plainIn, SettingGroups } from "../gardensettings/gardensettings"
 import { MachinesSection } from "./machines"
 import type { SettingsAt } from "../settingrow/settingrow"
 
@@ -245,7 +245,7 @@ function Secrets({ settings, at }: { readonly settings: DeclaredState; readonly 
         Nothing declares a secret.
       </p>
     )
-  return <SettingGroups settings={settings} at={at} tendIs={TENDS_OWN} row={byKindIn(settings, at)} />
+  return <SettingGroups settings={settings} name={at.name} tendIs={TENDS_OWN} row={plainIn(settings, at)} />
 }
 
 function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react"
 
-import type { Json, Setting, SettingChange, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import { whyAlone, type Json, type Setting, type SettingChange, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { settingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Ask, ChangeAnswer, SettingsAnswer } from "../descriptions/acts"
 import type { Notice } from "../kit/refusal"
@@ -42,10 +42,10 @@ const wasIn = (listing: Listing, id: SettingId): Json => {
   return listed === undefined ? null : ownOf(listed)
 }
 
-const toldOf = (answer: ChangeAnswer, name: string): Notice | null => {
+const toldOf = (answer: ChangeAnswer, name: string, setting: Setting): Notice | null => {
   if (answer.kind === "done") return null
   if (answer.kind === "waits") return { words: `${waitsWords(settingWords(name), answer.machine)}.`, tone: "info" }
-  return { words: answer.why, tone: "error" }
+  return { words: whyAlone(setting.label, answer.why), tone: "error" }
 }
 
 export const settingsStore = (): SettingsStore => {
@@ -78,7 +78,7 @@ export const settingsStore = (): SettingsStore => {
     note(source.key, setting.id, null)
     change(source.key, (held) => ({ ...held, edits: new Map(held.edits).set(setting.id, edit) }))
     const was = wasIn(readerOf(source.key).held.listing, setting.id)
-    const told = toldOf(await source.change({ id: setting.id, value: edit.kind === "default" ? null : edit.value, was }), source.name)
+    const told = toldOf(await source.change({ id: setting.id, value: edit.kind === "default" ? null : edit.value, was }), source.name, setting)
     if (told !== null) change(source.key, (held) => ({ ...held, edits: held.edits.get(setting.id) === edit ? without(held.edits, setting.id) : held.edits }))
     await read(source)
     return told

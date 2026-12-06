@@ -10,7 +10,7 @@ import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
 import { Switch } from "../kit/switch"
-import { offersOf, type RowAt } from "./row-at"
+import { offersOf, type GardenRowAt, type RowAt } from "./row-at"
 import type { DeclaredState } from "./use-declared"
 import { shownItems } from "./edits"
 import { AddableRows, type Adding } from "./list-items"
@@ -152,7 +152,7 @@ function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt;
   )
 }
 
-export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: RowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => string | null }) {
+export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: GardenRowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => string | null }) {
   const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), rowAt.calls.programsOn)
   const kept = shownItems(listed, state.edits.get(listed.setting.id), rowAt.here).map((item) => item.value)
   return (

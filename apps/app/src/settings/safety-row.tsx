@@ -4,7 +4,7 @@ import { SettingId, type ListedSetting, type Picked, type StartsOn, type TendyId
 import type { Choice } from "../../../../packages/view/src/index"
 import { ReviewerPick } from "../kit/reviewer-pick"
 import type { Picks } from "../kit/route-picker"
-import { gardenOf, type RowAt } from "./row-at"
+import type { GardenRowAt } from "./row-at"
 import { shown } from "./edits"
 import { allPicks, useMachineReads } from "./machine-picks"
 import type { DeclaredState } from "./use-declared"
@@ -45,14 +45,14 @@ const READING: Picks = { kind: "reading" }
 
 const offWords = (name: string): string => `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`
 
-export function SafetyRow({ listed, state, at, row }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly row: (below: ReactNode) => ReactNode }) {
-  const garden = gardenOf(at)
+export function SafetyRow({ listed, state, at, row }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt; readonly row: (below: ReactNode) => ReactNode }) {
+  const garden = at.here.at
   const reviewing = shown(listed, state.edits.get(listed.setting.id), at.here).value === "reviewing"
   const [served, setServed] = useState<Picks>(READING)
   const [asked, setAsked] = useState(0)
-  const read = at.calls.reviewer.served
+  const read = at.garden.reviewer.served
   useEffect(() => {
-    if (garden === null || !reviewing) return
+    if (!reviewing) return
     let live = true
     void read(garden).then((read) => {
       if (live) setServed(read)
@@ -62,10 +62,10 @@ export function SafetyRow({ listed, state, at, row }: { readonly listed: ListedS
     }
   }, [garden, reviewing, read, asked])
   const none = reviewing && served.kind === "read" && served.pickable.ladders.length === 0
-  const picks = allPicks(useMachineReads(at.calls.readPicks, none ? at.facts.machines.map((one) => one.value) : [], asked))
-  const lines = useMachineLines(at.calls.reviewer.startsOn, reviewing ? garden : null, at.facts.machines, asked)
+  const picks = allPicks(useMachineReads(at.garden.readPicks, none ? at.facts.machines.map((one) => one.value) : [], asked))
+  const lines = useMachineLines(at.garden.reviewer.startsOn, reviewing ? garden : null, at.facts.machines, asked)
   const keep = async (picked: Picked): Promise<void> => {
-    await at.calls.reviewer.keep(picked)
+    await at.garden.reviewer.keep(picked)
     setAsked((was) => was + 1)
   }
   const perMachine = reviewing && lines.length > 0 ? (

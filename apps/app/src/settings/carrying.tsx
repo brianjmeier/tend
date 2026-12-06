@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react"
 
-import { type ListedSetting, type RoleId, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
+import { type ListedSetting, type RoleId, type RolesCarried } from "../../../../packages/protocol/src/index"
 import { carryAdded, carryOf, carryRemoved, type CarriedReading, type CarryAdds, type CarryLine, type CarryRow, type CarryView, type Pair } from "../../../../packages/view/src/carrying"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
 import { pressClass } from "../kit/primitives"
-import type { RowAt } from "./row-at"
+import type { GardenRowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
@@ -75,11 +75,12 @@ const focusAfter = (box: HTMLElement, pending: Pending): void => {
   if (target instanceof HTMLElement) target.focus()
 }
 
-export function CarryRows({ listed, state, at, garden }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt; readonly garden: TendyId }) {
+export function CarryRows({ listed, state, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt }) {
+  const garden = at.here.at
   const { setting } = listed
   const [adding, setAdding] = useState<RoleId | null>(null)
   const note = state.notes.get(setting.id) ?? null
-  const reading = carriedOf(useGardenReading(at.calls.readCarried, garden, readingKey(setting.value, at.facts.roles)))
+  const reading = carriedOf(useGardenReading(at.garden.readCarried, garden, readingKey(setting.value, at.facts.roles)))
   const view = carryOf(reading, garden, at.nameOf, adding)
   const { box, mark } = usePendingFocus<Pending>(note, (pending) => view.kind === "read" && holds(view, pending.pair) === (pending.kind === "added"), focusAfter)
   const own = shownItems(listed, state.edits.get(setting.id), at.here)

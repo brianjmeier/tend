@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { placeWordsOf, type BuildId, type From, type ListedSetting, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { placeWordsOf, type BuildId, type ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../../../packages/view/src/machines"
@@ -16,22 +16,18 @@ import { APPEARANCE_SETTING } from "../../../settings/appearance"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { SecretAway } from "../../../settings/declared"
 import { Group } from "../../../settings/group"
-import { NO_SERVERS, toolsRead } from "../../../settings/item-entry"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../settings/linked-machines"
-import type { ReadMachinePicks } from "../../../settings/machine-picks"
 import { mcpProxyCalls, McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { PHONE_SETTINGS } from "../../../settings/phone-section"
-import type { RowAt } from "../../../settings/row-at"
+import type { MachineRowAt } from "../../../settings/row-at"
 import { MARK, ROW } from "../../../settings/row"
-import type { ReviewerPlace } from "../../../settings/safety-row"
 import { useDeclared, type DeclaredState, type WriteSetting } from "../../../settings/use-declared"
 import { HandedFolder, yourFolderOn, YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "../../../settings/your-folder"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { hostsOf, programsOn } from "../../../use-set-up"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
-import { SettingGroups, type RowOf } from "../gardensettings/gardensettings"
-import { ByKind } from "../settingrow/by-kind"
+import { plainIn, SettingGroups, type RowOf } from "../gardensettings/gardensettings"
 
 const ALWAYS = (): boolean => true
 
@@ -41,15 +37,9 @@ const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewh
 
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [], judging: 0 }, home: { kind: "unheard" } }
 
-const MACHINE: From = { kind: "machine" }
-
 type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFolderPlace; readonly folders: FolderPlace }
 
 const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" }, folders: FOLDERS_NOWHERE }
-
-const MACHINES_PICK_NONE: ReadMachinePicks = async () => ({ kind: "refused", why: "a machine's own settings pick no model" })
-
-const MACHINES_REVIEW_NONE: ReviewerPlace = { served: async () => ({ kind: "refused", why: "a machine's own settings start no reviewer" }), keep: async () => {}, startsOn: async () => ({ kind: "unheard" }) }
 
 const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
 
@@ -57,15 +47,15 @@ const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANC
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
-type Owned = { readonly at: RowAt; readonly asked: AskedOn; readonly linking: LinkingPlace; readonly away: string | null }
+type Owned = { readonly at: MachineRowAt; readonly asked: AskedOn; readonly linking: LinkingPlace; readonly away: string | null }
 
-const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed, picks) => {
+const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
   const { at, asked } = owned
   const id = listed.setting.id
   if (id === MCP_PROXY_SERVERS && asked.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={asked.mcpProxy.calls} at={at} />
   if (id === MACHINES_LINKED && owned.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} at={at} linking={owned.linking} />
   if (listed.setting.control.kind === "secret" && owned.away !== null) return <SecretAway listed={listed} at={at} machine={owned.away} />
-  const row = <ByKind listed={listed} state={state} at={at} picks={picks} />
+  const row = plainIn(state, at)(listed)
   return id === YOUR_FOLDER && asked.yourFolder.kind === "here" ? (
     <YourFolderRows place={asked.yourFolder} value={listed.setting.value}>
       {row}
@@ -82,7 +72,7 @@ function MachineSettings({ call, owned }: { readonly call: Call; readonly owned:
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
-      {none ? null : <SettingGroups settings={declared} at={owned.at} tendIs={THIS_MACHINE} row={machineRow(declared, owned)} />}
+      {none ? null : <SettingGroups settings={declared} name={owned.at.name} tendIs={THIS_MACHINE} row={machineRow(declared, owned)} />}
       <HandedFolder place={owned.asked.yourFolder} />
     </>
   )
@@ -114,7 +104,7 @@ function LinkedMachine({ call, links, ours, machine, owned, facts }: { readonly 
       </Group>
       {settings.listing.kind === "refused" ? null : (
         <>
-          <SettingGroups settings={settings} at={owned.at} tendIs={`Settings on ${machine.label}`} row={machineRow(settings, owned)} />
+          <SettingGroups settings={settings} name={owned.at.name} tendIs={`Settings on ${machine.label}`} row={machineRow(settings, owned)} />
           <HandedFolder place={owned.asked.yourFolder} />
         </>
       )}
@@ -135,8 +125,6 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
   const recents = useMemo(() => recentsOf(call), [call])
   const hosts = useCallback(() => hostsOf(call), [call])
   const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
-  const readCarried = useCallback((garden: TendyId) => call("tendies.carried", { tendy: garden }), [call])
-  const readStarts = useCallback((garden: TendyId) => call("tendies.starts", { tendy: garden }), [call])
   const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
   const links = useMachineLinks(call, useEvery(), JSON.stringify(entries), ALWAYS)
   const ours = useBuildOn(call, here)
@@ -151,22 +139,12 @@ export function MachinesSection({ call, here, machines, daemons, secrets, now, v
   }, [call, here])
   const ownedOf = (name: string, asked: AskedOn, words: SecretWords, linking: LinkingPlace, away: string | null): Owned => ({
     at: {
-      here: MACHINE,
+      here: { kind: "machine" },
       name,
       marks: "machine",
       nameOf: (at) => at,
       facts: { machines, roles: [], mapRoles: [], gardens: [], secrets: words, now, viewer },
-      calls: {
-        recents,
-        hosts,
-        folders: asked.folders,
-        programsOn: programsOnMachine,
-        toolsOf: async (server) => (asked.mcpProxy.kind === "here" ? toolsRead(await asked.mcpProxy.calls.tools(server)) : NO_SERVERS),
-        readPicks: MACHINES_PICK_NONE,
-        readCarried,
-        readStarts,
-        reviewer: MACHINES_REVIEW_NONE,
-      },
+      calls: { recents, hosts, folders: asked.folders, programsOn: programsOnMachine },
     },
     asked,
     linking,
