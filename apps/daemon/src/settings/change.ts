@@ -297,7 +297,7 @@ export const NOT_BY_A_TOOLKIT = "a toolkit's own code changes no settings with s
 
 type ChangerOf = { readonly kind: "changer"; readonly changer: Changer } | { readonly kind: "refused"; readonly answer: Answer }
 
-export const ONLY_ON_THE_PAGE = "a press changes settings only when a Tendy drew it, and then as that Tendy: the person changes them on the settings page, so nothing was changed"
+export const ONLY_ON_THE_PAGE = "a press reads or changes settings only as the Tendy that drew it, and no Tendy drew this one, so nothing was read or changed: the person reads and changes settings on the settings page"
 
 const changerOf = (tend: Tend): ChangerOf => {
   if (tend.caller.kind === "tendy") return { kind: "changer", changer: { kind: "tendy", tendy: tend.caller.who.tendy } }
@@ -307,7 +307,7 @@ const changerOf = (tend: Tend): ChangerOf => {
   return drawnBy.kind === "tendy" ? { kind: "changer", changer: { kind: "tendy", tendy: drawnBy.tendy } } : { kind: "refused", answer: refused("denied", ONLY_ON_THE_PAGE) }
 }
 
-const readPort =
+export const readPort =
   (changing: () => Changing) =>
   async (tend: Tend, input: SettingsAsked): Promise<Answer> => {
     const changer = changerOf(tend)
