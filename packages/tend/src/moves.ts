@@ -168,7 +168,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
         waiting: [from, moving.parent].filter((head) => by.kind !== "tendy" || by.tendy !== head),
       }
       await ports.write({ ...book, waiting: [...book.waiting, move] })
-      return { answer: queued(`waiting on ${both(move.waiting.map(named))}`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
+      return { answer: queued(`${both(move.waiting.map(named))} to agree`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
     })
     arm()
     await tell(answered.told)

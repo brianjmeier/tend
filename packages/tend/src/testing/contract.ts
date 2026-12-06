@@ -2203,7 +2203,7 @@ export const gardens = (make: MakeBench): void => {
       const leadAgrees = await answer(me, fern, "agree", "fine by me")
       const told = await Promise.all([me, moss, fern].map(async (tendy) => holds(await b.fyis(tendy), "Fern moved", `"${WHY}"`)))
       const inMoss = (await b.tendOf(moss)).roster().entries.filter((entry) => entry.parent === moss).map((entry) => entry.name)
-      expect([asked, askedOf, mossAgrees, leadAgrees, parentOf(fern), parentOf(sorrel), inMoss, told]).toEqual([queued(`waiting on ${named(me)} and Moss`, "tendy"), [true, true, me], done("move", "waiting"), done("move", "landed"), moss, fern, ["Bed", "Fern"], [true, true, true]])
+      expect([asked, askedOf, mossAgrees, leadAgrees, parentOf(fern), parentOf(sorrel), inMoss, told]).toEqual([queued(`${named(me)} and Moss to agree`, "tendy"), [true, true, me], done("move", "waiting"), done("move", "landed"), moss, fern, ["Bed", "Fern"], [true, true, true]])
     })
 
     test("the lead's own side is agreed by its asking, so only Moss is asked; Moss's refusal leaves Fern where it is, the lead reads Moss's words, and the same move is refused until Moss's garden changes", async () => {
@@ -2216,7 +2216,7 @@ export const gardens = (make: MakeBench): void => {
       const again = await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
       await (await b.tendOf(moss)).start(under(moss, "Bed"))
       const changed = await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
-      expect([asked, leadAsked, refusing, parentOf(fern), heard, kindOf(again), ownWords(again).startsWith("Moss refused this move at "), ownWords(again).endsWith(": Moss has no room; ask again once Moss's garden changes"), changed]).toEqual([queued("waiting on Moss", "tendy"), false, done("move", "refused"), me, true, "denied", true, true, queued("waiting on Moss", "tendy")])
+      expect([asked, leadAsked, refusing, parentOf(fern), heard, kindOf(again), ownWords(again).startsWith("Moss refused this move at "), ownWords(again).endsWith(": Moss has no room; ask again once Moss's garden changes"), changed]).toEqual([queued("Moss to agree", "tendy"), false, done("move", "refused"), me, true, "denied", true, true, queued("Moss to agree", "tendy")])
     })
 
     test("a head still asked when the move settles reads that its ask is void; the head that refused and the moved Tendy do not", async () => {

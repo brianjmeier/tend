@@ -3527,6 +3527,7 @@ describe("the person gives a Tendy a new parent", () => {
     const stillStarting = await b.roster.adopt({ tendy: fresh, parent: home }, PERSON)
     const [own, childName, grandchildName, helperName, endedName, freshName] = [tendy, child, grandchild, helper, gone, fresh].map((one) => nameIn(b, one))
     await starting
+    await named(b, fresh)
     const revision = b.writer.doc().revision
     const answers = [
       await b.roster.adopt({ tendy, parent: home }, { kind: "tendy", tendy: child }),

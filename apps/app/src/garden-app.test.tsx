@@ -1143,6 +1143,24 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.move"))
   })
 
+  test("a Grows in that waits on the Gardeners says in the strip who it waits for to agree", async () => {
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.move": () => answered({ kind: "queued", condition: { waitsFor: "Home and Fern to agree", on: { kind: "tendy" } } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => {
+      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitem", { name: /^Grows in/ }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitemradio", { name: "Fern" }))
+      await frame()
+    })
+    await waitFor(() => expect(strip()!.textContent).toContain("It waits for Home and Fern to agree."))
+  })
+
   test("Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {
     const changed = () => answered({ kind: "changed" })
     const { client } = mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.discard": changed, "boards.lock": changed } })
