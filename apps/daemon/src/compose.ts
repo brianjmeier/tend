@@ -903,7 +903,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }
   }
 
-  const launchOf = loginShell({ env: world.env, hosting: roster.hosting, folderOf: (tendy) => workIn(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null) })
+  const launchOf = loginShell({ env: world.env, files: world.files, hosting: roster.hosting, folderOf: (tendy) => workIn(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null) })
   const shells = terminals({ scope: runtime.scope("programs"), launch: launchOf, start: world.processes.terminal, timers: world.clock, report })
   const hostedHere = (tendy: TendyId): boolean => roster.hosting(tendy).kind === "hosting"
   ownTask(runtime.scope("runs"), "ending the terminals of Tendies that ended", report, (signal) => eachChange(changes, () => shells.keepFor(hostedHere), signal))
