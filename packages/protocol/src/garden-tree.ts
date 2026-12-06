@@ -45,6 +45,25 @@ export const moveRefusal = ({ by, tendy, parent, here, seatOf, live }: MoveAsked
   return null
 }
 
+export type After = TendyId | "first"
+
+export type Placed = { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null; readonly machine: string }
+
+export const orderRefusal = (tendy: Placed, after: Placed | "first", here: string): MoveRefusal | null => {
+  const far = [tendy, ...(after === "first" ? [] : [after])].find((one) => one.machine !== here)
+  if (far !== undefined) return { kind: "invalid", why: `${far.name} runs on ${far.machine}: its own machine orders it` }
+  if (after === "first") return null
+  const where = `name first or a Tendy beside ${tendy.name}`
+  if (after.id === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot stand after itself: ${where}` }
+  return after.parent === tendy.parent ? null : { kind: "invalid", why: `${after.name} grows in another garden than ${tendy.name}: ${where}` }
+}
+
+export const orderedAfter = (ids: readonly TendyId[], tendy: TendyId, after: After, beside: (id: TendyId) => boolean): readonly TendyId[] => {
+  const rest = ids.filter((id) => id !== tendy)
+  const at = after === "first" ? rest.findIndex(beside) : rest.indexOf(after) + 1
+  return at < 0 ? ids : [...rest.slice(0, at), tendy, ...rest.slice(at)]
+}
+
 export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
 
 type Planted = { readonly id: string; readonly parentId?: string; readonly role: string }

@@ -679,6 +679,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (by.kind !== "person" && entry !== null && gating.safety(standing(tendy)) === "reviewing" && gating.safety(parent) === "yolo") return refused("denied", `${entry.name} stands where Safety reviews each call, and the garden it would go to lets every call through: the person moves it with "Grows in"`)
       return roster.adopt({ tendy, parent }, by)
     },
+    order: (tendy, after) => roster.order({ tendy, after }),
     repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
     proposeDeletion: async (by, tendy, why) => proposedBy(by, await roster.proposeDeletion(tendy, by, why)),
@@ -946,6 +947,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.goBack", "app", (input, as) => roster.goBack(input.tendy, input.row, handOf(as))),
     procedure("tendies.takeRole", "app", (input, as) => roster.takeRole(input, handOf(as), { kind: "caller" })),
     procedure("tendies.adopt", "app", (input, as) => roster.adopt(input, handOf(as))),
+    procedure("tendies.order", "app", (input) => roster.order(input)),
     reading("tendies.hosting", "app", async (input) => {
       const read = roster.hosting(input.tendy)
       if (read.kind === "hosting") return answered(read.hosting)

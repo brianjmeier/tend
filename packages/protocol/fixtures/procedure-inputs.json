@@ -312,6 +312,10 @@
     "tendy": "t-builder-1",
     "parent": "t-juniper"
   },
+  "tendies.order": {
+    "tendy": "t-builder-1",
+    "after": "first"
+  },
   "tendies.startOver": {
     "tendy": "t-builder-1"
   },

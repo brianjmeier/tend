@@ -13,6 +13,11 @@ import {
   revised,
   closest,
   moveRefusal,
+  orderedAfter,
+  orderRefusal,
+  type After,
+  type Placed,
+  type Refusal,
   type Seat,
   CORE_SOURCES,
   GARDENER,
@@ -790,6 +795,22 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("parent", parent)
   }
 
+  const placedNow = (id: TendyId): Placed | Refusal => {
+    const entry = getTendy(roster.roster(), id)
+    return entry === null ? roster.live(id)! : { id, name: entry.name, parent: entry.parent, machine: entry.machine }
+  }
+
+  const orderNow = (tend: Tend, tendy: TendyId, after: After): Answer => {
+    const own = placedNow(tendy)
+    if ("why" in own) return { kind: "refused", refusal: own }
+    const before = after === "first" ? "first" : placedNow(after)
+    if (before !== "first" && "why" in before) return { kind: "refused", refusal: before }
+    const refusing = orderRefusal(own, before, tend.machine)
+    if (refusing !== null) return refused(refusing.kind, refusing.why)
+    roster.arrange(orderedAfter(roster.roster().entries.map((entry) => entry.id), tendy, after, (id) => getTendy(roster.roster(), id)?.parent === own.parent))
+    return done("after", after)
+  }
+
   const proposeDeletionNow = (tend: Tend, tendy: TendyId, why: string): Answer => {
     const who = tend.caller.who
     const found = archive.get(tendy)
@@ -1083,6 +1104,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
     move: async (tend, tendy, parent) => moveNow(tend, tendy, parent),
+    order: async (tend, tendy, after) => orderNow(tend, tendy, after),
     repositories: async (tend, by) => {
       const held = heldOn(tend.machine)
       return typeof held === "string" ? refused("unreachable", held) : doneAll(repositoriesAnswer(held, worksIn(by)))

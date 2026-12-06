@@ -251,6 +251,16 @@ describe("a toolkit's own tool on a machine it names", () => {
     expect([kept(g.tendOf(tendy)), kept(g.press(g.home))]).toEqual([none, none])
   })
 
+  test("a Tendy on another machine is not placed among those beside it here, and nothing moves", async () => {
+    const g = relayed()
+    const planner = g.wear("planner")
+    const tendy = planner.caller.who.kind === "tendy" ? planner.caller.who.tendy : g.home
+    const entry = getTendy(g.roster.roster(), tendy)!
+    g.roster.put({ ...entry, machine: "devbox" as never })
+    const before = g.roster.roster().entries.map((one) => one.id)
+    expect([await g.press(g.home).order(tendy, "first"), g.roster.roster().entries.map((one) => one.id)]).toEqual([refused("invalid", `${entry.name} runs on devbox: its own machine orders it`), before])
+  })
+
   test("a Tendy's own code and the person's press run no tool on a machine: only a toolkit's code does", async () => {
     const g = relayed()
     const own = await g.wear("planner").onMachine("mac", "relay.here", { item: "jam" })

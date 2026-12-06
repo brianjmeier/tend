@@ -39,6 +39,7 @@ export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)
 export type FakeRoster = {
   put(entry: RosterEntry): void
   remove(id: TendyId): void
+  arrange(ids: readonly TendyId[]): void
   roster(): Roster
   ended(): Roster
   watch(seen: (roster: Roster) => void, signal: AbortSignal): void
@@ -59,6 +60,7 @@ export const fakeRoster = (entries: readonly RosterEntry[]): FakeRoster => {
       gone = { entries: [...gone.entries, ...now.entries.filter((kept) => kept.id === id)] }
       changed({ entries: now.entries.filter((kept) => kept.id !== id) })
     },
+    arrange: (ids) => changed({ entries: ids.flatMap((id) => getTendy(now, id) ?? []) }),
     roster: () => now,
     ended: () => gone,
     watch: (seen, signal) => {

@@ -3555,6 +3555,41 @@ describe("the person gives a Tendy a new parent", () => {
   })
 })
 
+describe("any Tendy places a Tendy among those beside it", () => {
+  test("the order stands after a restart, and the sidebar lists Home's garden in it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const home = first.roster.root()!
+    const [fern, moss, yarrow] = [await builderUnder(first, home), await builderUnder(first, home), await builderUnder(first, home)]
+    const placed = [await first.roster.order({ tendy: yarrow, after: "first" }), await first.roster.order({ tendy: fern, after: moss })]
+    await first.stop()
+    const again = await bench(fake)
+    const sidebar = gardenTreeOf(again.roster.data(), fake.world.clock.now())?.gardens.map((row) => row.id)
+    expect([placed, again.roster.lines().filter((one) => one.parent === home).map((one) => one.id), sidebar]).toEqual([[{ kind: "done", done: { after: "first" } as never }, { kind: "done", done: { after: moss } as never }], [yarrow, moss, fern], [yarrow, moss, fern]])
+    await again.stop()
+  })
+
+  test("a Tendy on another machine is not placed here, nor is one placed after it, and nothing is written", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const home = first.roster.root()!
+    const lead = await builderUnder(first, home)
+    await first.stop()
+    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: home, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
+    const b = await bench(fake, { ...OPEN, elsewhere: [far] })
+    const revision = b.writer.doc().revision
+    const answers = [await b.roster.order({ tendy: far.id, after: "first" }), await b.roster.order({ tendy: lead, after: far.id })]
+    expect([answers.map(refusalOf), b.writer.doc().revision]).toEqual([
+      [
+        ["invalid", "Sorrel runs on devbox: its own machine orders it"],
+        ["invalid", "Sorrel runs on devbox: its own machine orders it"],
+      ],
+      revision,
+    ])
+    await b.stop()
+  })
+})
+
 describe("a new Tendy's name", () => {
   test("a new Home's Tendy is called by the plant word its id draws, the id the world mints, never Tendy", async () => {
     const drawn = async (prefix: string): Promise<readonly [string, string]> => {

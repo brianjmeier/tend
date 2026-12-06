@@ -14,6 +14,10 @@ import {
   deletion as deletionCodec,
   GARDENER,
   moveRefusal,
+  orderedAfter,
+  orderRefusal,
+  type Ordering,
+  type Placed as InOrder,
   type Seat,
   hand,
   markOf,
@@ -199,6 +203,7 @@ export type Tendies = {
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
   adopt(adopting: Adopting, by: Hand): Promise<Answer>
+  order(ordering: Ordering): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, by: Hand): Promise<Answer>
@@ -2028,6 +2033,37 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("parent", adopting.parent)
   }
 
+  const placedHere = (id: TendyId): InOrder | Refused => {
+    const far = elsewhere().find((one) => one.id === id)
+    if (far !== undefined) return { id, name: far.name, parent: far.parent, machine: far.machine }
+    const entry = live(id)
+    if (!isLive(entry)) return entry
+    return order.includes(id) ? { id, name: entry.name, parent: entry.parent, machine } : refusedWith("invalid", `${entry.name} is still starting: place it once it has started`)
+  }
+
+  const isPlaced = (read: InOrder | Refused): read is InOrder => !("refusal" in read)
+
+  const orderNow = async (ordering: Ordering): Promise<Answer> => {
+    const tendy = placedHere(ordering.tendy)
+    if (!isPlaced(tendy)) return tendy
+    const after = ordering.after === "first" ? "first" : placedHere(ordering.after)
+    if (after !== "first" && !isPlaced(after)) return after
+    const refusing = orderRefusal(tendy, after, machine)
+    if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
+    const beside = (id: TendyId): boolean => records.get(id)?.parent === tendy.parent
+    try {
+      await inTurn(async () => {
+        const ids = orderedAfter(order, tendy.id, ordering.after, beside)
+        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }]]))
+        order.splice(0, order.length, ...ids)
+        touched()
+      })
+    } catch (error) {
+      return refused("unreachable", `${tendy.name} was not placed: the roster's order could not be kept (${thrownWords(error)})`)
+    }
+    return done("after", ordering.after)
+  }
+
   const movedNow = async (entry: Live, answer: Answer): Promise<Answer> => {
     if (answer.kind !== "done") return answer
     if (runs.live(entry.id) !== null) {
@@ -2489,6 +2525,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     leaveResult,
     resultOf,
     adopt,
+    order: orderNow,
     told,
     pin,
     unpin,

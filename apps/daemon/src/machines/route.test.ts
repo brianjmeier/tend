@@ -727,7 +727,7 @@ describe("with the link down, what each entry of the table says", () => {
     for (const name of away) answers.push([name, outcomeOf(await handlers.find((one) => one.name === name)!.run(inputOf(name), APP, life.signal))])
     life.abort()
     const kept = away.filter((name) => PROCEDURES[name].silent === "kept")
-    expect(kept.length).toBe(18)
+    expect(kept.length).toBe(19)
     expect(answers).toEqual(away.map((name) => [name, PROCEDURES[name].silent === "kept" ? "waits" : REFUSED_AS[name] ?? "machine"]))
     expect(waits.listed().map((one) => [one.procedure, one.machine, one.hand])).toEqual(kept.map((name) => [name, devbox, { kind: "person" }]))
   })

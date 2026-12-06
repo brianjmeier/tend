@@ -119,3 +119,8 @@ The winner is design 3, "move asks", with parts taken from design 1. A move is a
 4. **Who may reorder siblings?** (a) anyone, with nobody asked or told; (b) only that garden's head or you. **Lean (a).** Order changes no setting and no control.
 
 - 2026-12-04, ruled: open question 1 is (b). Even a move that changes Safety or another critical setting lands when both Gardeners agree; the person is told afterwards, never asked. So slice 3 drops "the person's card for critical changes": the heads' mail still names what changes (Safety before and after, inherited settings by name, control), and the notice after landing goes to the person as well when a critical setting changed. Questions 2 to 4 take their leans: an unanswered request lapses after one day and nothing moves; the mover's own side counts as agreed; anyone reorders siblings, nobody asked.
+- 2026-12-05, slice 1 (order) built on `brian/gdn-18-slice1-dec5`. Nothing already ordered gardens: the sidebar follows the roster index, so there was nothing to remove; the fake roster now keeps a Tendy's place when its record changes, as the daemon's index already did. Leans taken:
+  - `orderRefusal` and `orderedAfter` live beside `moveRefusal` in `packages/protocol/src/garden-tree.ts`, one owner for the daemon and the fake garden.
+  - `roster.order` takes no hand, since anyone orders (question 4); `garden.order` names `of` and `after` anywhere in the roster.
+  - A Tendy still starting is refused until it has started, since it has no place in the index yet; placing a Tendy after itself is refused.
+  - `tendies.order` is a kept call, like `tendies.adopt`, so a drag made while the link is down waits and lands once. It is not offered to the page yet: the drag and its offer come in slice 5.

@@ -9,6 +9,7 @@ import { decodeEdit } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { gardenPress } from "./described"
+import type { After } from "./garden-tree"
 import { SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
@@ -180,6 +181,10 @@ export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
 
 export type Adopting = { readonly tendy: TendyId; readonly parent: TendyId }
 export const adopting = struct<Adopting>({ tendy: TendyId, parent: TendyId })
+
+export type Ordering = { readonly tendy: TendyId; readonly after: After }
+const after: Decoder<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)) }
+export const ordering = struct<Ordering>({ tendy: TendyId, after })
 
 export type Pinning = { readonly tendy: TendyId; readonly on: PinnedOn }
 export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn })
@@ -433,6 +438,7 @@ export const PROCEDURES = {
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
   "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
   "tendies.adopt": procedure(adopting, answer, itsTendy, "kept"),
+  "tendies.order": procedure(ordering, answer, itsTendy, "kept"),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),

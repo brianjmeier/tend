@@ -411,6 +411,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.takeRole": tendy("t-builder-1"),
   "tendies.rename": tendy("t-builder-1"),
   "tendies.adopt": tendy("t-builder-1"),
+  "tendies.order": tendy("t-builder-1"),
   "tendies.startOver": tendy("t-builder-1"),
   "tendies.bringBack": tendy("t-builder-1"),
   "tendies.goBack": tendy("t-builder-1"),
@@ -530,6 +531,7 @@ describe("what a link that gives no answer means", () => {
     "tendies.takeRole",
     "tendies.rename",
     "tendies.adopt",
+    "tendies.order",
     "tendies.pin",
     "tendies.unpin",
     "asks.answer",
@@ -542,7 +544,7 @@ describe("what a link that gives no answer means", () => {
     "mail.deliver",
   ]
 
-  test("every entry says refused or kept, and the nineteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
+  test("every entry says refused or kept, and the twenty that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
     expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
     expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])

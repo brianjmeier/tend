@@ -604,6 +604,12 @@
       "parent": "t-juniper"
     }
   },
+  "tendies.order": {
+    "kind": "done",
+    "done": {
+      "after": "t-juniper"
+    }
+  },
   "tendies.startOver": {
     "kind": "done",
     "done": {
