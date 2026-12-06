@@ -18,7 +18,7 @@ import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { markBeside, markOf, THREE_KINDS } from "../test-support/program-marks"
 import { DESK_SCREENS } from "../test-support/screens"
 import { fakeScroll } from "../test-support/scroll"
-import { scrolledSections } from "../test-support/scrolled-sections"
+import { revealedSections as revealed } from "../test-support/scrolled-sections"
 import { pickingNothing } from "../test-support/files"
 import { revealInBrowser } from "./files/downloads"
 import { NO_ALERTS, type Alerts, type AskNote } from "./asks/alerts"
@@ -83,8 +83,7 @@ describe("the Settings tab", () => {
 
 describe("settings opened for the programs", () => {
   test("with no program on, the start's press to the garden's settings opens Settings at Gardens with Home shown, where the programs are", async () => {
-    const scrolls = scrolledSections()
-    mounted({ stream: [fixture()] })
+    const { scroll } = mounted({ stream: [fixture()] })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
@@ -92,23 +91,21 @@ describe("settings opened for the programs", () => {
     await act(async () => fireEvent.click(runs))
     const press = await body().findByRole("button", { name: "Open the garden's settings" })
     await act(async () => fireEvent.click(press))
-    scrolls.done()
-    expect([scrolls.to, document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent]).toEqual([["gardens"], "Home"])
+    expect([revealed(scroll), document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent]).toEqual([["gardens"], "Home"])
   })
 })
 
 describe("settings reopened in the same run", () => {
   test("closed at Machines and opened again from the sidebar, Settings scrolls to Machines", async () => {
-    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
+    const { scroll } = mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const first = await body().findByRole("tabpanel", { name: "Settings" })
     fireEvent.click(within(within(first).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Machines" }))
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
     await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
-    const scrolls = scrolledSections()
+    revealed(scroll)
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
     await body().findByRole("tabpanel", { name: "Settings" })
-    scrolls.done()
-    expect(scrolls.to).toEqual(["machines"])
+    expect(revealed(scroll)).toEqual(["machines"])
   })
 
   test("closed on Willow's settings and opened again from the sidebar, Settings shows Willow's", async () => {
@@ -139,19 +136,14 @@ describe("a garden whose automations are off", () => {
   })
 
   test("on Home's board it opens Gardens with Home shown, and a second press after going to another section opens Gardens again", async () => {
-    mounted({})
-    const scrolls = scrolledSections()
-    try {
-      const panel = await openSettingsFromBand()
-      const first = [sectionShown(panel), scrolls.to.splice(0)]
-      fireEvent.click(within(within(panel).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Look and keys" }))
-      fireEvent.click(document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement)
-      scrolls.to.splice(0)
-      const again = sectionShown(await openSettingsFromBand())
-      expect([first, [again, scrolls.to]]).toEqual([["Home", ["gardens"]], ["Home", ["gardens"]]])
-    } finally {
-      scrolls.done()
-    }
+    const { scroll } = mounted({})
+    const panel = await openSettingsFromBand()
+    const first = [sectionShown(panel), revealed(scroll)]
+    fireEvent.click(within(within(panel).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Look and keys" }))
+    fireEvent.click(document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement)
+    revealed(scroll)
+    const again = sectionShown(await openSettingsFromBand())
+    expect([first, [again, revealed(scroll)]]).toEqual([["Home", ["gardens"]], ["Home", ["gardens"]]])
   })
 })
 

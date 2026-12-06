@@ -68,6 +68,8 @@ const isNamed = (first: FirstSection): first is NamedSection => Object.hasOwn(SE
 
 const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
 
+const heldAtOpen = (first: FirstSection): NamedSection | null => (sectionOf(first) === ORDER[0] ? null : sectionOf(first))
+
 const homeMachineOf = (home: HomeIs, here: string): string => {
   if (home.kind === "elsewhere") return home.on
   return home.kind === "moving" || home.kind === "took" ? home.from : here
@@ -89,8 +91,6 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
   if (at >= scroll.end(page)) return namedOf(drawn.at(-1))
   return namedOf(drawn.filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX).at(-1))
 }
-
-const SETTINGS_MEASURE_PX = 780
 
 const ALWAYS = (): boolean => true
 
@@ -273,17 +273,14 @@ export function SettingsPage(props: SettingsProps) {
 function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
   const heading = useId()
   return (
-    <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
-      <div className="flex w-full flex-col gap-4">
-        <PageHead title={title} />
-        <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
-          <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
-          <SettingsCard>
-            <ThisPhoneSection phone={phone} />
-          </SettingsCard>
-        </div>
+    <SettingsFrame title={title} rail={null} watch={null}>
+      <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
+        <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
+        <SettingsCard>
+          <ThisPhoneSection phone={phone} />
+        </SettingsCard>
       </div>
-    </div>
+    </SettingsFrame>
   )
 }
 
@@ -335,7 +332,6 @@ function EverySetting({
   readonly reviewers: ReactNode
 }) {
   const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
-  const [opened] = useState<NamedSection>(sectionOf(first))
   const reported = useRef<FirstSection>(first)
   const scroll = useScroll()
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -436,13 +432,20 @@ function EverySetting({
       </>
     )
   }
+  const held = useRef<NamedSection | null>(heldAtOpen(first))
+  const reveal = useCallback((): void => {
+    const page = pageRef.current
+    const section = page === null || held.current === null ? null : sectionAt(page, held.current)
+    if (section !== null) scroll.reveal(section)
+  }, [scroll])
   useLayoutEffect(() => {
-    const page = pageRef.current
-    if (page !== null && opened !== ORDER[0]) sectionAt(page, opened)?.scrollIntoView?.({ block: "start" })
-  }, [opened])
+    const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
+    reveal()
+    return measure === null ? undefined : scroll.resized(measure, reveal)
+  }, [reveal, scroll])
   const goTo = (kind: NamedSection): void => {
-    const page = pageRef.current
-    if (page !== null) sectionAt(page, kind)?.scrollIntoView?.({ block: "start" })
+    held.current = kind
+    reveal()
     report(shownOf(kind, picked, home))
   }
   const scrolled = (): void => {
@@ -450,14 +453,17 @@ function EverySetting({
     const kind = page === null ? null : inView(scroll, page)
     if (kind !== null) report(shownOf(kind, picked, home))
   }
+  const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   return (
-    <RailedFrame title={title} sections={sections} onGo={goTo} onScroll={scrolled} pageRef={pageRef}>
-      {sections.map((kind) => (
-        <SettingsSection key={kind} kind={kind}>
-          {drawnOf(kind)}
-        </SettingsSection>
-      ))}
-    </RailedFrame>
+    <SettingsFrame title={title} rail={<Rail sections={sections} onGo={goTo} />} watch={watch}>
+      <div className="flex min-w-0 flex-col gap-8">
+        {sections.map((kind) => (
+          <SettingsSection key={kind} kind={kind}>
+            {drawnOf(kind)}
+          </SettingsSection>
+        ))}
+      </div>
+    </SettingsFrame>
   )
 }
 
@@ -475,7 +481,7 @@ function SettingsSection({ kind, children }: { readonly kind: NamedSection; read
   const heading = useId()
   return (
     <section aria-labelledby={heading} data-settings-section={kind} className="flex min-w-0 scroll-mt-2 flex-col gap-4">
-      <h2 id={heading} className="m-0 text-page-heading font-semibold text-ink">
+      <h2 id={heading} className="m-0 text-eyebrow uppercase text-faint">
         {SECTIONS[kind].words}
       </h2>
       {children}
@@ -500,26 +506,18 @@ function Rail({ sections, onGo }: { readonly sections: readonly NamedSection[]; 
   )
 }
 
-function RailedFrame({ title, sections, onGo, onScroll, pageRef, children }: { readonly title: string; readonly sections: readonly NamedSection[]; readonly onGo: (kind: NamedSection) => void; readonly onScroll: () => void; readonly pageRef: Ref<HTMLDivElement>; readonly children: ReactNode }) {
+type Watch = { readonly page: Ref<HTMLDivElement>; readonly onScroll: () => void; readonly onTouched: () => void }
+
+export function SettingsFrame({ title, rail, watch, children }: { readonly title: string; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
+  const touched = watch?.onTouched
   return (
-    <div ref={pageRef} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={onScroll}>
+    <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
       <div className="flex w-full flex-col gap-4 @min-[720px]/settings:flex-row @min-[720px]/settings:items-start @min-[720px]/settings:gap-8">
-        <Rail sections={sections} onGo={onGo} />
-        <div data-settings-measure="" className="flex min-w-0 flex-1 flex-col gap-8" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
+        {rail}
+        <div data-settings-measure="" className="flex min-w-0 flex-1 flex-col gap-4 @min-[780px]/settings:max-w-[780px]">
           <PageHead title={title} />
           {children}
         </div>
-      </div>
-    </div>
-  )
-}
-
-export function SettingsFrame({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
-      <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
-        <PageHead title={title} />
-        {children}
       </div>
     </div>
   )

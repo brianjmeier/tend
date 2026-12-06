@@ -1,6 +1,6 @@
 import "../../test-support/dom"
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, type Script } from "../../../../packages/client/src/fake"
@@ -10,7 +10,7 @@ import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { HOME_RUNS } from "../../test-support/home-runs"
 import { openMenu } from "../../test-support/dom"
 import { frameShown, glyphed, jumpedTo, pageAs, pageOn } from "../../test-support/page"
-import { scrolledSections, type ScrolledSections } from "../../test-support/scrolled-sections"
+import { revealedSections } from "../../test-support/scrolled-sections"
 import { relayReach, WINDOW_REACH } from "../kit/offered"
 import type { UpdatesPort } from "../updates/updates"
 
@@ -50,14 +50,6 @@ const picked = (): string => panel().querySelector('[data-garden-picker] button[
 const row = (id: string): HTMLElement => [...panel().querySelectorAll<HTMLElement>(`[data-setting="${id}"]`)].at(-1)!
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 const rail = (name: string): Promise<void> => press(within(within(panel()).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name }))
-
-let scrolls!: ScrolledSections
-
-beforeEach(() => {
-  scrolls = scrolledSections()
-})
-
-afterEach(() => scrolls.done())
 
 const settingsFromTheFoot = async (): Promise<HTMLElement> => {
   await press(within((await frameShown()).querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ }))
@@ -114,12 +106,12 @@ describe("Settings opened from the frame", () => {
   })
 
   test("a press down the side scrolls to that section", async () => {
-    pageOn(fixture(), SETTINGS)
+    const { scroll } = pageOn(fixture(), SETTINGS)
     await settingsFromTheFoot()
-    scrolls.to.splice(0)
+    revealedSections(scroll)
     await rail("Machines")
     await rail("Look and keys")
-    expect(scrolls.to).toEqual(["machines", "look"])
+    expect(revealedSections(scroll)).toEqual(["machines", "look"])
   })
 
   test("a select of Home's under Gardens writes it to Home's Tendy, and a secret under Secrets goes from its field to settings.secret and is nowhere on the page after", async () => {
@@ -149,11 +141,11 @@ describe("Settings opened from the frame", () => {
   })
 
   test("a garden's Open settings opens the page scrolled to Gardens with that garden shown under Home, and reads that garden's settings", async () => {
-    const { callsTo } = pageOn(fixture(), SETTINGS)
+    const { callsTo, scroll } = pageOn(fixture(), SETTINGS)
     await jumpedTo("Moss")
     await press(await waitFor(() => within(page().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
     await page().findByRole("tabpanel", { name: "Settings" })
-    expect([scrolls.to, picked()]).toEqual([["gardens"], "Moss"])
+    expect([revealedSections(scroll), picked()]).toEqual([["gardens"], "Moss"])
     await waitFor(() => expect(callsTo("tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
@@ -171,14 +163,14 @@ describe("Settings opened from the frame", () => {
 
 describe("what Settings keeps while it is open and when it opens again", () => {
   test("left at Machines and opened again, it scrolls to Machines", async () => {
-    pageOn(fixture(), SETTINGS)
+    const { scroll } = pageOn(fixture(), SETTINGS)
     await settingsFromTheFoot()
     await rail("Machines")
     await press(document.querySelector<HTMLElement>('[role="tab"][data-tab-id="home"]')!)
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
-    scrolls.to.splice(0)
+    revealedSections(scroll)
     await settingsFromTheFoot()
-    expect(scrolls.to).toEqual(["machines"])
+    expect(revealedSections(scroll)).toEqual(["machines"])
   })
 
   test("a name being typed and the garden picked stay as they are while new live data arrives", async () => {

@@ -81,7 +81,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))
   const callsTo = (name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
-  return { client, clock, tick, callsTo, view }
+  return { client, clock, tick, callsTo, view, scroll }
 }
 
 export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDOW_REACH, null)
@@ -94,7 +94,7 @@ const SCREEN_OF: Readonly<Record<Layout, ScreenKind>> = { panes: "desktop", one:
 export const pageAt = (layout: Layout, opening: Opening, data: Data, scroll: FakeScroll, script: Script) => {
   const seen = fakeVisibility()
   const screens = heldScreens(SCREEN_OF[layout], layout)
-  return { ...mounted({ data, script, reach: WINDOW_REACH, updates: null, opening, screens, scroll, seen }), scroll, seen }
+  return { ...mounted({ data, script, reach: WINDOW_REACH, updates: null, opening, screens, scroll, seen }), seen }
 }
 
 const page = () => within(document.body)

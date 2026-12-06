@@ -1,11 +1,3 @@
-export type ScrolledSections = { readonly to: string[]; readonly done: () => void }
+import type { FakeScroll } from "./scroll"
 
-export const scrolledSections = (): ScrolledSections => {
-  const to: string[] = []
-  const had = HTMLElement.prototype.scrollIntoView
-  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-    const kind = this.getAttribute("data-settings-section")
-    if (kind !== null) to.push(kind)
-  }
-  return { to, done: () => void (HTMLElement.prototype.scrollIntoView = had) }
-}
+export const revealedSections = (scroll: FakeScroll): readonly string[] => scroll.revealed.splice(0).map((one) => one.getAttribute("data-settings-section") ?? "")

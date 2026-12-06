@@ -6,6 +6,7 @@ export type FakeScroll = Scroll & {
   readonly held: Anchor[]
   readonly bottoms: { count: number }
   readonly bottomed: HTMLElement[]
+  readonly revealed: HTMLElement[]
   readonly resize: () => void
   readonly resizeWhere: (changed: (element: HTMLElement) => boolean) => void
   readonly watched: () => number
@@ -36,6 +37,7 @@ export const fakeScroll = (): FakeScroll => {
     held: [],
     bottoms: { count: 0 },
     bottomed: [],
+    revealed: [],
     at: null,
     close: true,
     top: 0,
@@ -69,6 +71,7 @@ export const fakeScroll = (): FakeScroll => {
       fake.bottoms.count += 1
       fake.bottomed.push(log)
     },
+    reveal: (element) => void fake.revealed.push(element),
     resized: (log, changed) => {
       watchers.add(changed)
       on.set(changed, log)

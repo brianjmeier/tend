@@ -15,8 +15,8 @@ import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/app
 import { pressClass } from "../kit/primitives"
 import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { fakeScroll } from "../../test-support/scroll"
-import { scrolledSections } from "../../test-support/scrolled-sections"
+import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
+import { revealedSections as revealed } from "../../test-support/scrolled-sections"
 import { ScrollContext } from "../transcript/scroll"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
@@ -221,14 +221,17 @@ const NEVER = new Promise<never>(() => {})
 
 const STILL_PORT: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
-const shownOn = (first: FirstSection, client: Client, updates: UpdatesPort | null) =>
-  act(async () =>
+const shownOn = async (first: FirstSection, client: Client, updates: UpdatesPort | null): Promise<FakeScroll> => {
+  const scroll = fakeScroll()
+  await act(async () =>
     renderOnTheMac(
-      <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
+      <ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}>
         <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
       </TimersContext.Provider></ScrollContext.Provider>,
     ),
   )
+  return scroll
+}
 
 const CHOICES = 'button, [role="radio"], [role="switch"], input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea'
 
@@ -257,16 +260,11 @@ describe("the one page", () => {
   })
 
   test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown", async () => {
-    const scrolls = scrolledSections()
     const opened: (readonly string[])[] = []
-    try {
-      for (const first of ["look", "machines", "gardens", BUILDER] as const) {
-        await shownOn(first, atHome([SOUND], ALWAYS).client, null)
-        opened.push([...scrolls.to.splice(0), pickedGarden()])
-        cleanup()
-      }
-    } finally {
-      scrolls.done()
+    for (const first of ["look", "machines", "gardens", BUILDER] as const) {
+      const scroll = await shownOn(first, atHome([SOUND], ALWAYS).client, null)
+      opened.push([...revealed(scroll), pickedGarden()])
+      cleanup()
     }
     expect(opened).toEqual([
       ["look", "Home"],
@@ -278,25 +276,37 @@ describe("the one page", () => {
 
   test("a press down the side scrolls to its section and says that section is shown; a garden picked is said while Gardens is shown", async () => {
     const said: FirstSection[] = []
-    const scrolls = scrolledSections()
-    try {
-      await act(async () =>
-        renderOnTheMac(
-          <ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}>
-            <SettingsPage title="Settings" first="signins" onShown={(shown) => said.push(shown)} call={atHome([SOUND], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
-          </TimersContext.Provider></ScrollContext.Provider>,
-        ),
-      )
-      const rail = within(within(document.body).getByRole("navigation", { name: "Settings sections" }))
-      scrolls.to.splice(0)
-      await press(rail.getByRole("button", { name: "Machines" }))
-      await press(rail.getByRole("button", { name: "Gardens" }))
-      await pickGarden("fixer 2")
-      await press(rail.getByRole("button", { name: "Phone" }))
-      expect([scrolls.to, said]).toEqual([["machines", "gardens", "phone"], ["machines", "gardens", INNER, "phone"]])
-    } finally {
-      scrolls.done()
+    const scroll = fakeScroll()
+    await act(async () =>
+      renderOnTheMac(
+        <ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}>
+          <SettingsPage title="Settings" first="signins" onShown={(shown) => said.push(shown)} call={atHome([SOUND], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+        </TimersContext.Provider></ScrollContext.Provider>,
+      ),
+    )
+    const rail = within(within(document.body).getByRole("navigation", { name: "Settings sections" }))
+    revealed(scroll)
+    await press(rail.getByRole("button", { name: "Machines" }))
+    await press(rail.getByRole("button", { name: "Gardens" }))
+    await pickGarden("fixer 2")
+    await press(rail.getByRole("button", { name: "Phone" }))
+    expect([revealed(scroll), said]).toEqual([["machines", "gardens", "phone"], ["machines", "gardens", INNER, "phone"]])
+  })
+
+  test("opened at a section, the page keeps that section at the top while the sections above it fill in, until the person scrolls; a press down the side keeps its own section the same way", async () => {
+    const scroll = await shownOn("machines", atHome([SOUND], ALWAYS).client, null)
+    const page = document.querySelector<HTMLElement>("[data-settings]")!
+    const grown = (): readonly string[] => {
+      act(() => scroll.resize())
+      return revealed(scroll)
     }
+    const opened = [revealed(scroll), grown(), grown()]
+    fireEvent.wheel(page)
+    const scrolledByHand = grown()
+    await press(within(within(document.body).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Phone" }))
+    const pressed = [revealed(scroll), grown()]
+    fireEvent.keyDown(page, { key: "PageDown" })
+    expect([opened, scrolledByHand, pressed, grown()]).toEqual([[["machines"], ["machines"], ["machines"]], [], [["phone"], ["phone"]], []])
   })
 
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {

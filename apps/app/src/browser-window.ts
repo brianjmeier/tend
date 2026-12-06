@@ -51,6 +51,7 @@ export const browserScroll: Scroll = {
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
+  reveal: (element) => element.scrollIntoView({ block: "start" }),
   resized: (log, changed) => {
     const observer = new ResizeObserver(changed)
     observer.observe(log)

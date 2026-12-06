@@ -217,7 +217,7 @@ function OutScreen({ client, data, out, now, every, settings, onSetUp, onOpen }:
               Back
             </button>
           </div>
-          <SettingsFrame title="Settings">
+          <SettingsFrame title="Settings" rail={null} watch={null}>
             <MachinesSection
               call={client.call}
               here={data.machines.find((one) => one.kind === "here")?.machine ?? null}
