@@ -434,7 +434,7 @@ export const openTend = (opening: Opening): Opened => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
-  const describing = (change: Describing): Promise<Answer> => (byItsTendy === null ? Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY)) : act(() => host.describe(byItsTendy, change)))
+  const describing = (change: Describing): Promise<Answer> => byItsOwn(DESCRIBED_BY_ITS_TENDY, (by) => act(() => host.describe(by, change)))
   const inItsOwnName = (verb: () => Promise<Answer>): Promise<Answer> => {
     const why = inItsOwnNameRefusal(caller, madeBy)
     return why === null ? verb() : Promise.resolve(refused("denied", why))
@@ -488,6 +488,8 @@ export const openTend = (opening: Opening): Opened => {
   }
   const ownGarden = isOwnCall ? caller.who.tendy : null
   const byItsTendy = caller.kind === "tendy" && (madeBy.kind === "caller" || madeBy.kind === "listener" || madeBy.kind === "written") ? caller.who.tendy : null
+  const byItsOwn = (words: string, verb: (by: TendyId) => Promise<Answer>): Promise<Answer> =>
+    byItsTendy === null ? Promise.resolve(refused("denied", words)) : verb(byItsTendy)
   const tend: Tend = {
     caller,
     madeBy,
@@ -553,10 +555,8 @@ export const openTend = (opening: Opening): Opened => {
     },
     describe: (statements) => describing({ kind: "statements", statements }),
     note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
-    erase: (kind, name) => {
-      if (byItsTendy === null) return Promise.resolve(refused("denied", ERASED_BY_ITS_TENDY))
-      return kind === "note" ? act(() => host.erase(byItsTendy, { kind, name })) : spelled(RegionId, name, (region) => host.erase(byItsTendy, { kind, region }))
-    },
+    erase: (kind, name) =>
+      byItsOwn(ERASED_BY_ITS_TENDY, (by) => (kind === "note" ? act(() => host.erase(by, { kind, name })) : spelled(RegionId, name, (region) => host.erase(by, { kind, region })))),
     description: () => (byItsTendy === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(byItsTendy))),
     comment: (to, about, body) => {
       const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })
@@ -584,9 +584,9 @@ export const openTend = (opening: Opening): Opened => {
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
-    give: (path, label) => (byItsTendy === null ? Promise.resolve(refused("denied", GIVEN_BY_A_TENDY)) : act(() => host.give(tend, byItsTendy, path, label))),
-    run: (line) => (byItsTendy === null ? Promise.resolve(refused("denied", RUN_BY_ITS_TENDY)) : line.trim() === "" ? Promise.resolve(refused("invalid", BLANK_COMMAND)) : act(() => host.run(tend, byItsTendy, line))),
-    fetch: (url) => (byItsTendy === null ? Promise.resolve(refused("denied", FETCHED_BY_ITS_TENDY)) : !isWebAddress(url) ? Promise.resolve(refused("invalid", fetchAddressWords(url))) : act(() => host.fetch(tend, byItsTendy, url))),
+    give: (path, label) => byItsOwn(GIVEN_BY_A_TENDY, (by) => act(() => host.give(tend, by, path, label))),
+    run: (line) => byItsOwn(RUN_BY_ITS_TENDY, (by) => (line.trim() === "" ? Promise.resolve(refused("invalid", BLANK_COMMAND)) : act(() => host.run(tend, by, line)))),
+    fetch: (url) => byItsOwn(FETCHED_BY_ITS_TENDY, (by) => (!isWebAddress(url) ? Promise.resolve(refused("invalid", fetchAddressWords(url))) : act(() => host.fetch(tend, by, url)))),
     roster: () => host.roster(tend),
     startable: () => host.startable(tend),
     opensRole: () => host.opensRole(tend),
