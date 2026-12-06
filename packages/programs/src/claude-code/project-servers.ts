@@ -17,24 +17,17 @@ const upward = (folder: string): readonly string[] => {
   return parent === null ? [] : [folder, ...upward(parent)]
 }
 
-const canonical = async (files: Files, folder: string): Promise<string | null> => {
+const unlessUnread = async <T>(read: () => Promise<T | null>): Promise<T | null> => {
   try {
-    return await files.canonicalize(folder)
+    return await read()
   } catch (error) {
     if (error instanceof FileError) return null
     throw error
   }
 }
 
-const textAt = async (files: Files, path: string): Promise<string | null> => {
-  try {
-    if ((await files.size(path)) === null) return null
-    return new TextDecoder().decode(await files.read(path))
-  } catch (error) {
-    if (error instanceof FileError) return null
-    throw error
-  }
-}
+const textAt = (files: Files, path: string): Promise<string | null> =>
+  unlessUnread(async () => ((await files.size(path)) === null ? null : new TextDecoder().decode(await files.read(path))))
 
 const serversAt = async (files: Files, folder: string): Promise<Listed> => {
   const path = `${folder === "/" ? "" : folder}/.mcp.json`
@@ -55,15 +48,11 @@ const gitRoot = async (files: Files, folder: string): Promise<string> => {
   return folder
 }
 
-const heldAt = async (files: Files, path: string): Promise<Record<string, unknown> | null> => {
-  try {
+const heldAt = (files: Files, path: string): Promise<Record<string, unknown> | null> =>
+  unlessUnread(async () => {
     const held = await objectAt(files, path)
     return held.kind === "held" ? held.value : null
-  } catch (error) {
-    if (error instanceof FileError) return null
-    throw error
-  }
-}
+  })
 
 const approvedIn = (entry: unknown): Approved => {
   if (!isRecord(entry)) return { kind: "named", names: [] }
@@ -81,7 +70,7 @@ const approvals = async (files: Files, person: Personal | null, roots: readonly 
 
 export const unapprovedServers = async (files: Files, cwd: string, person: Personal | null): Promise<Unapproved> => {
   const given = folderPathOf(cwd) ?? cwd
-  const folders = [...new Set([given, (await canonical(files, given)) ?? given])]
+  const folders = [...new Set([given, (await unlessUnread(() => files.canonicalize(given))) ?? given])]
   const roots = await Promise.all(folders.map((folder) => gitRoot(files, folder)))
   const checkout = folders.flatMap((folder, at) => upward(folder).filter((above) => inside(above, roots[at]!)))
   const named = new Set<string>()
