@@ -42,40 +42,43 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
     onLink(pasted)
   }
   return (
-    <main data-app="" data-phone-pairing="" className={cx(SAFE_PAGE, "flex flex-col gap-5")}>
-      <h1 className="m-0 text-page-heading font-semibold">{words.heading}</h1>
-      <ol className="m-0 flex flex-col gap-3 pl-5 text-prose">
-        {words.steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
-      {shown === null ? null : (
-        <p role={shown.tone === "refused" ? "alert" : "status"} className={cx("m-0 text-ui wrap-anywhere", shown.tone === "refused" ? "text-red" : "text-muted")}>
-          {shown.words}
-        </p>
-      )}
-      <form className="flex flex-col gap-2" onSubmit={submit}>
-        <label htmlFor={field} className="text-ui text-muted">
-          Or paste the pairing link
-        </label>
-        <input
-          id={field}
-          type="url"
-          inputMode="url"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          value={pasted}
-          onChange={(event) => setPasted(event.target.value)}
-          className={cx("min-h-11 rounded-press border border-input-line bg-card px-3 text-touch text-ink", FOCUS_RING)}
-        />
-        <span>
-          <button type="submit" disabled={working} className={pressClass("primary")}>
-            <Icon name="check" size={14} />
-            Pair
-          </button>
-        </span>
-      </form>
+    <main data-app="" data-phone-pairing="" className={cx(SAFE_PAGE, "flex flex-col")}>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
+        <h1 className="m-0 text-page-heading font-semibold">{words.heading}</h1>
+        <ol className="m-0 flex flex-col gap-3 pl-5 text-prose">
+          {words.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+        {shown === null ? null : (
+          <p role={shown.tone === "refused" ? "alert" : "status"} className={cx("m-0 text-ui wrap-anywhere", shown.tone === "refused" ? "text-red" : "text-muted")}>
+            {shown.words}
+          </p>
+        )}
+        <form noValidate className="flex flex-col gap-2" onSubmit={submit}>
+          <label htmlFor={field} className="text-ui text-muted">
+            Or paste the pairing link
+          </label>
+          <input
+            id={field}
+            type="url"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="tend://pair?…"
+            value={pasted}
+            onChange={(event) => setPasted(event.target.value)}
+            className={cx("min-h-11 rounded-press border border-input-line bg-card px-3 text-touch text-ink", FOCUS_RING)}
+          />
+          <span>
+            <button type="submit" disabled={working} className={pressClass("primary")}>
+              <Icon name="check" size={14} />
+              Pair
+            </button>
+          </span>
+        </form>
+      </div>
     </main>
   )
 }
@@ -120,7 +123,7 @@ function LeaveLine({ words, onLeave }: { readonly words: PhoneWords; readonly on
   return (
     <>
       <span>
-        <button type="button" disabled={leaving} className={pressClass("quiet")} onClick={leave}>
+        <button type="button" disabled={leaving} className={pressClass("danger")} onClick={leave}>
           <Icon name="trash" size={14} />
           Forget this pairing
         </button>
@@ -184,22 +187,24 @@ const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; reado
 
 function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
   return (
-    <section data-phone-offer="" aria-label={shown.title} className="fixed inset-x-0 top-0 z-50 flex flex-col gap-2 border-b border-line-strong bg-surface pt-[max(env(safe-area-inset-top),16px)] pr-[max(env(safe-area-inset-right),20px)] pb-4 pl-[max(env(safe-area-inset-left),20px)] text-ink">
-      <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
-      {shown.code === null ? null : <PairingCode code={shown.code} />}
-      <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
-        {shown.words}
-      </p>
-      {shown.presses.length === 0 ? null : (
-        <div className="flex flex-wrap gap-2">
-          {shown.presses.map((press) => (
-            <Press key={press} kind={OFFER_PRESSES[press].kind} icon={OFFER_PRESSES[press].icon} onClick={() => onPress(press)}>
-              {OFFER_PRESSES[press].label}
-            </Press>
-          ))}
-        </div>
-      )}
-    </section>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-4 pb-[max(env(safe-area-inset-bottom),16px)] sm:items-center">
+      <section data-phone-offer="" aria-label={shown.title} className="flex w-full max-w-md flex-col gap-3 rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop">
+        <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
+        {shown.code === null ? null : <PairingCode code={shown.code} />}
+        <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
+          {shown.words}
+        </p>
+        {shown.presses.length === 0 ? null : (
+          <div className="flex flex-wrap gap-2">
+            {shown.presses.map((press) => (
+              <Press key={press} kind={OFFER_PRESSES[press].kind} icon={OFFER_PRESSES[press].icon} onClick={() => onPress(press)}>
+                {OFFER_PRESSES[press].label}
+              </Press>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   )
 }
 

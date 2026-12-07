@@ -80,7 +80,7 @@ test("back and forward are a matched pair: inert at the ends, live between, each
   const walked = live()
   await act(async () => void fireEvent.click(arrows()[0]!))
   const back = live()
-  expect([atStart, walked, back, arrows().map((one) => one.className).every((name) => name === arrows()[0]!.className), arrows()[0]!.className.includes("size-7"), arrows()[0]!.className.includes("touch:size-10")]).toEqual([
+  expect([atStart, walked, back, arrows().map((one) => one.className).every((name) => name === arrows()[0]!.className), arrows()[0]!.className.includes("size-7"), arrows()[0]!.className.includes("touch:size-11")]).toEqual([
     ["true", "true"],
     ["false", "true"],
     ["true", "false"],

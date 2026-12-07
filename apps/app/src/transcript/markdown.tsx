@@ -81,15 +81,11 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
     )
   }
   return (
-    <div className="group relative my-2 [contain:inline-size]">
-      <pre className="overflow-x-auto rounded-card border border-line bg-paper-deep px-3 pt-9 pb-[10px] font-mono text-meta leading-[1.5] text-ink">
-        <code className="whitespace-pre">{text}</code>
-        {block.open ? <span className="text-accent">▌</span> : null}
-      </pre>
-      <div className="absolute right-1 top-1 flex items-center gap-1">
+    <div className="my-2 overflow-hidden rounded-card border border-line bg-paper-deep [contain:inline-size]">
+      <div className="flex items-center justify-end gap-2 border-b border-line px-2 py-1">
         <button
           type="button"
-          className={cx(pressClass("quiet"), "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
+          className={cx(pressClass("ghost"), "text-muted hover:text-ink")}
           onClick={copied}
         >
           <Icon name="copy" size={14} />
@@ -97,6 +93,10 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
         </button>
         {block.language !== "" ? <span className="px-1.5 font-mono text-fact text-muted">{block.language}</span> : null}
       </div>
+      <pre className="m-0 overflow-x-auto px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink">
+        <code className="whitespace-pre">{text}</code>
+        {block.open ? <span className="text-accent">▌</span> : null}
+      </pre>
     </div>
   )
 }
@@ -113,7 +113,7 @@ const tableCellClass = (alignment: TableAlignment): string | null => {
 
 const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
 
-export const FOLD_SUMMARY = "flex min-h-7 cursor-pointer list-none items-center gap-1.5 font-semibold text-ink touch:min-h-10 [&::-webkit-details-marker]:hidden"
+export const FOLD_SUMMARY = "flex min-h-7 cursor-pointer list-none items-center gap-1.5 font-semibold text-ink touch:min-h-11 [&::-webkit-details-marker]:hidden"
 
 export type TableCell = { readonly shown: ReactNode; readonly look: string | null }
 

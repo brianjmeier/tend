@@ -15,7 +15,7 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
         role={fold === null ? undefined : "button"}
         aria-expanded={fold === null ? undefined : fold.open}
         tabIndex={fold === null ? undefined : 0}
-        className={cx("flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 rounded-chip text-meta text-muted", fold !== null && "cursor-pointer", FOCUS_RING)}
+        className={cx("flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 rounded-chip text-meta text-muted", fold !== null && "cursor-pointer touch:min-h-11", FOCUS_RING)}
         onClick={toggle}
         onKeyDown={(event) => {
           if (toggle === undefined || (event.key !== "Enter" && event.key !== " ")) return

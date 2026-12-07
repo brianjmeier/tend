@@ -15,9 +15,8 @@ import { MoreSheet, waitsHeldBy, WaitsCount } from "../more/more"
 import { AnsweredHeld } from "../answered/answered"
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head"
-import { machineWords } from "../../../../../../packages/view/src/machines"
 import { repositoryLineOf } from "../../../../../../packages/view/src/repository"
-import { useOffered } from "../../../kit/offered"
+import { useMachineWords, useOffered } from "../../../kit/offered"
 import { RoleChip } from "../../../kit/role-chip"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
 import { cx, Icon } from "../../../kit/icons"
@@ -133,6 +132,7 @@ const isMore = (child: unknown): boolean => placedIn(child)?.part === More.name
 
 export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
   const offered = useOffered()
+  const placeOf = useMachineWords()
   return (
     <Reading find={(live) => tendyIn(live.data, live.here)} missing={NOT_HERE}>
       {(tendy, live) => {
@@ -151,7 +151,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
             <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
               {isName ? null : named(tendy.name)}
               {who === null || !isListed(tendy) ? null : <RoleChip role={who.role} palette={who.palette} />}
-              <span>{machineWords(tendy.machine)}</span>
+              <span>{placeOf(tendy.machine)}</span>
             </span>
           </Strip>
         )

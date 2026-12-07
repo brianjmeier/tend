@@ -9,7 +9,9 @@ import { homeOf } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { NO_PALETTE_HISTORY } from "../../../../packages/view/src/palette-history"
 import { paletteView, type PaletteRow, type PaletteSection, type PaletteView } from "../../../../packages/view/src/palette"
-import { JumpPalette } from "./palette"
+import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
+import { offeredBy } from "../../../../packages/view/src/offered"
+import { JumpPalette, shellRows } from "./palette"
 
 afterEach(cleanup)
 
@@ -314,5 +316,14 @@ describe("closing returns focus to where it was", () => {
     await waitFor(() => expect(view.queryByRole("textbox", { name: "Opened" }) === null).toBe(false))
     expect(ran).toEqual(["spawn"])
     expect(document.activeElement === draft).toBe(false)
+  })
+})
+
+describe("shell commands in the palette on a phone", () => {
+  test("hides pane-splitting, tabbing, and unoffered start/rename commands on one-pane phone reach", () => {
+    const phone = offeredBy((name) => PHONE_CALLS.has(name))
+    const labels = (query: string) => shellRows(query, { layout: "one", offered: phone }).map((row) => row.label)
+    expect([labels("split"), labels("new tab"), labels("close tab"), labels("start"), labels("rename")]).toEqual([[], [], [], [], []])
+    expect(labels("settings").length).toBeGreaterThan(0)
   })
 })

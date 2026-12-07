@@ -3,7 +3,7 @@ import { Fragment, useId, useRef, type KeyboardEvent, type MouseEvent, type Reac
 import type { LabelPart } from "../../../../packages/view/src/search-match"
 import { cx, Icon, type IconName } from "./icons"
 import { useOverlayFocus } from "./use-overlay-focus"
-import { UNDERLINE_FOCUS_RING, Kbd } from "./primitives"
+import { UNDERLINE_FOCUS_RING, iconButtonClass, Kbd } from "./primitives"
 
 export type PaletteRowProps = {
   readonly id: string
@@ -37,7 +37,7 @@ export function PaletteRow({ id, icon, parts, sub, keys, selected, onSelect, onH
       role="option"
       id={id}
       aria-selected={selected}
-      className={cx("flex h-9 cursor-pointer items-center gap-[10px] rounded-tab px-3", selected ? "bg-selected" : "bg-transparent hover:bg-hover")}
+      className={cx("flex min-h-9 cursor-pointer items-center gap-[10px] rounded-tab px-3 py-1 touch:min-h-11", selected ? "bg-selected" : "bg-transparent hover:bg-hover")}
       onMouseDown={keepFieldFocus}
       onClick={onSelect}
       onPointerMove={onHover}
@@ -50,7 +50,7 @@ export function PaletteRow({ id, icon, parts, sub, keys, selected, onSelect, onH
       </span>
       <span className="min-w-0 flex-1 truncate text-meta text-faint">{sub}</span>
       {keys === null ? null : (
-        <span data-row-keys="" className="flex-none">
+        <span data-row-keys="" className="flex-none touch:hidden">
           <Kbd>{keys}</Kbd>
         </span>
       )}
@@ -64,6 +64,7 @@ export function Palette({
   query,
   onQuery,
   onKeyDown,
+  onClose,
   sections,
   foot,
   returnsFocus,
@@ -73,6 +74,7 @@ export function Palette({
   readonly query: string
   readonly onQuery: (query: string) => void
   readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+  readonly onClose?: () => void
   readonly sections: readonly PaletteSection[]
   readonly foot: ReactNode
   readonly returnsFocus: () => boolean
@@ -88,10 +90,17 @@ export function Palette({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="flex max-h-[calc(100dvh-140px)] w-[620px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop"
+      className="flex max-h-[calc(100dvh-140px)] w-[620px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop touch:max-h-[calc(var(--screen-height,100dvh)-40px)]"
       onKeyDown={trap}
     >
-      <div className="border-b border-line px-4 py-2 text-meta font-semibold text-muted">{title}</div>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-meta font-semibold text-muted">
+        <span>{title}</span>
+        {onClose === undefined ? null : (
+          <button type="button" aria-label="Close" className={iconButtonClass(false, "hidden size-7 touch:inline-flex")} onClick={onClose}>
+            <Icon name="x" size={16} />
+          </button>
+        )}
+      </div>
       <div className={cx("flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink", UNDERLINE_FOCUS_RING)}>
         <span className="text-muted">
           <Icon name="search" size={16} />
@@ -107,7 +116,7 @@ export function Palette({
           autoCapitalize="off"
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint"
+          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint touch:min-h-11"
           value={query}
           placeholder={placeholder}
           onChange={(event) => onQuery(event.target.value)}

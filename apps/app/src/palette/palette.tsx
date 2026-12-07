@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
+import type { Offered } from "../../../../packages/view/src/offered"
 import type { PaletteRow, PaletteSection, PaletteView } from "../../../../packages/view/src/palette"
 import { labelParts, searchScorer, type LabelPart } from "../../../../packages/view/src/search-match"
+import type { Layout } from "../screen/screen"
 import type { IconName } from "../kit/icons"
 import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
@@ -15,16 +17,30 @@ export const SHELL_SECTION = "Shell"
 
 const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab", "close-tab", "tab", "history", "settings", "reload", "composer", "talk", "start", "kit", "sidebar", "next", "out", "rename"])
 
+const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab", "close-tab", "tab"])
+
 const ACTIONS_ONLY = ">"
 
-export const shellRows = (query: string): readonly CommandRow[] => {
+export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offered }
+
+const allowedCommand = (command: ShellCommand, scope: ShellRowScope): boolean => {
+  if (!OFFERED.has(command.kind)) return false
+  if (scope.layout !== undefined && scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
+  if (scope.offered !== undefined) {
+    if (command.kind === "start" && !scope.offered.startTendies) return false
+    if (command.kind === "rename" && !scope.offered.tendTendies) return false
+  }
+  return true
+}
+
+export const shellRows = (query: string, scope: ShellRowScope = {}): readonly CommandRow[] => {
   const trimmed = query.trim()
   const words = trimmed.startsWith(ACTIONS_ONLY) ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
   if (trimmed.length === 0) return []
   const score = searchScorer(words)
   return SHORTCUTS.flatMap((shortcut, index) => {
     const command = shortcut.command(shortcut.keys.keys[0]!)
-    if (!OFFERED.has(command.kind) || SHORTCUTS.findIndex((one) => one.words === shortcut.words) !== index) return []
+    if (!allowedCommand(command, scope) || SHORTCUTS.findIndex((one) => one.words === shortcut.words) !== index) return []
     const match = score(shortcut.words, shortcut.group, [])
     if (match === null) return []
     const parts = match.ranges.length === 0 ? [{ text: shortcut.words, matched: false }] : labelParts(shortcut.words, match.ranges)
@@ -80,6 +96,8 @@ type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kin
 
 export function JumpPalette({
   platform,
+  layout,
+  offered,
   view,
   query,
   onQuery,
@@ -88,6 +106,8 @@ export function JumpPalette({
   onClose,
 }: {
   readonly platform: Platform
+  readonly layout?: Layout
+  readonly offered?: Offered
   readonly view: PaletteView
   readonly query: string
   readonly onQuery: (query: string) => void
@@ -103,7 +123,7 @@ export function JumpPalette({
   const revealedQuery = useRef(query)
   const ordered = useOrderWhileOpen(view.sections, query)
   const actions = new Set(ordered.flatMap((section) => section.rows.map((row) => row.label)))
-  const commands = shellRows(query).filter((row) => !actions.has(row.label))
+  const commands = shellRows(query, { layout, offered }).filter((row) => !actions.has(row.label))
   const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]
   const found = cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor)
   const selected = flat.length === 0 ? -1 : Math.max(found, 0)
@@ -186,7 +206,7 @@ export function JumpPalette({
         pointerArmed.current = last !== null && (last.x !== event.clientX || last.y !== event.clientY)
       }}
     >
-      <div className="absolute left-1/2 top-[120px] -translate-x-1/2">
+      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(env(safe-area-inset-top),20px)]">
         <Palette
           title={view.title}
           placeholder={view.placeholder}
@@ -196,6 +216,7 @@ export function JumpPalette({
             onQuery(next)
           }}
           onKeyDown={onKeyDown}
+          onClose={layout !== undefined && layout !== "panes" ? onClose : undefined}
           sections={sections}
           returnsFocus={() => !ran.current}
           foot={

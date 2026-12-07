@@ -148,7 +148,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 pr-1 text-left text-ui text-ink", (depth === 1 || here) && "font-semibold", ground, held ? "opacity-50" : "focus-visible:outline-2 focus-visible:outline-focus")}
+      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 pr-1 text-left text-ui text-ink touch:min-h-11", (depth === 1 || here) && "font-semibold", ground, held ? "opacity-50" : "focus-visible:outline-2 focus-visible:outline-focus")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -166,7 +166,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           type="button"
           tabIndex={-1}
           aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-          className={cx("flex flex-none cursor-pointer border-0 bg-transparent p-0", MARK[row.palette])}
+          className={cx("flex flex-none cursor-pointer items-center justify-center border-0 bg-transparent p-0 touch:size-11 touch:-ml-2", MARK[row.palette])}
           onClick={(event) => {
             keep(event)
             onFold(row.id, fold === "open")

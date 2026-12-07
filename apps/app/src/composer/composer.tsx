@@ -97,7 +97,7 @@ const MENU_KEYS = new Set(["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"])
 function BoxMenu({ menu, selected, onHover }: { readonly menu: Menu; readonly selected: number; readonly onHover: (index: number) => void }) {
   const ids = useId()
   return (
-    <div data-menu="" className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 overflow-hidden rounded-menu bg-card p-1 shadow-pop">
+    <div data-menu="" className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 max-h-[40vh] overflow-y-auto rounded-menu bg-card p-1 shadow-pop">
       <div role="listbox" aria-label={menu.name}>
         {menu.rows.map((row, index) => (
           <PaletteRow key={row.key} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
@@ -117,12 +117,12 @@ function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly 
   return (
     <div className="flex flex-wrap gap-1 px-3 pt-2" data-stash="">
       {stash.map((text, index) => (
-        <span key={`stash-${index}`} data-stashed="" className="inline-flex h-[22px] min-w-0 max-w-full items-center gap-[2px] rounded-chip bg-accent-wash pl-[6px] text-meta text-accent-text">
+        <span key={`stash-${index}`} data-stashed="" className="inline-flex min-h-[22px] min-w-0 max-w-full items-center gap-[2px] rounded-chip bg-accent-wash pl-[6px] text-meta text-accent-text touch:min-h-11">
           <button
             type="button"
             title="Restore"
             aria-label={`Restore stashed message: ${text.slice(0, STASH_SHOWN)}`}
-            className={cx("flex min-w-0 cursor-pointer items-center gap-1 rounded-chip border-0 bg-transparent p-0 text-meta text-accent-text hover:text-ink", FOCUS_RING)}
+            className={cx("flex min-w-0 cursor-pointer items-center gap-1 rounded-chip border-0 bg-transparent p-0 text-meta text-accent-text hover:text-ink touch:min-h-11", FOCUS_RING)}
             onClick={() => onRestore(index)}
           >
             <Icon name="restore" size={12} />
@@ -132,7 +132,7 @@ function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly 
             type="button"
             title="Discard"
             aria-label="Discard stashed message"
-            className={cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink", FOCUS_RING)}
+            className={cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink touch:size-11", FOCUS_RING)}
             onClick={() => onDiscard(index)}
           >
             <Icon name="x" size={10} />
@@ -143,7 +143,7 @@ function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly 
   )
 }
 
-const REMOVE_PRESS = cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink", FOCUS_RING)
+const REMOVE_PRESS = cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink touch:size-11", FOCUS_RING)
 
 function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readonly onRemove: (key: string) => void }) {
   const attaching = files.some((slot) => slot.kind === "attaching")
@@ -278,7 +278,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
         aria-label={CONTINUE_TITLE}
         disabled={going}
         data-continue-press=""
-        className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 bg-ink text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
+        className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 bg-ink text-paper disabled:cursor-default disabled:opacity-40 touch:size-11", FOCUS_RING)}
         onClick={carryOn.kind === "offered" ? carryOn.onContinue : undefined}
       >
         <Icon name="play" size={13} />
@@ -394,7 +394,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
             event.preventDefault()
             onFiles(pasted)
           }}
-          className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
+          className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11"
         />
         <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} look="quiet" disabled={false} onPress={onAttach} />}

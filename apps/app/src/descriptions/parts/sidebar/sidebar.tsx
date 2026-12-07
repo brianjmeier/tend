@@ -19,7 +19,7 @@ import { useShellUnfold } from "../shell/shell"
 
 const HIDE = "Hide"
 
-const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[720px]/shell:left-0 @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-3 @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
+const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:-top-[env(safe-area-inset-top)] @max-[720px]/shell:-bottom-[var(--safe-bottom,env(safe-area-inset-bottom))] @max-[720px]/shell:-left-[env(safe-area-inset-left)] @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-[max(env(safe-area-inset-top),12px)] @max-[720px]/shell:pb-[max(env(safe-area-inset-bottom),8px)] @max-[720px]/shell:pl-[max(env(safe-area-inset-left),var(--spacing-side-in))] @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
 
 const FLOATS = "peeks absolute inset-y-0 left-0 z-[6] rounded-r-pane bg-chrome shadow-pop"
 
@@ -173,7 +173,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   return (
     <div data-side={shown} className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[screen][shown])}>
       {unfold === null || folding === null ? folding : createPortal(folding, unfold)}
-      {shown === "turned" && screen === "touch" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
+      {shown === "turned" && screen === "touch" ? <div data-side-dim="" aria-hidden="true" className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
       {floating ? (
         <div
           data-side-edge=""

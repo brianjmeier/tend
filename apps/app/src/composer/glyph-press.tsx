@@ -9,7 +9,7 @@ const ROUND = "size-[26px] rounded-full touch:size-11"
 const LOOKS: Readonly<Record<Look, string>> = {
   quiet: cx(ROUND, "min-w-6 shrink-[10000] bg-transparent text-muted hover:bg-hover hover:text-ink"),
   filled: cx(ROUND, "flex-none bg-ink text-paper"),
-  "title bar": "size-7 flex-none rounded-press bg-transparent text-muted hover:bg-hover hover:text-ink aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted touch:size-10",
+  "title bar": "size-7 flex-none rounded-press bg-transparent text-muted hover:bg-hover hover:text-ink aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted touch:size-11",
 }
 
 const GLYPH_SIZE: Readonly<Record<Look, number>> = { quiet: 14, filled: 14, "title bar": 16 }

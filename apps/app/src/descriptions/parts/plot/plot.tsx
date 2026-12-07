@@ -3,9 +3,10 @@ import type { ReactNode } from "react"
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
 import { faceOf, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
-import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
+import { heardWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
+import { useMachineWords } from "../../../kit/offered"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { needsUnder, openGarden, Reading, tendyIn, whoIn, type Live, type Needed } from "../../live"
 import { CardFace } from "../card/card"
@@ -19,7 +20,7 @@ const SHOWN_NEEDS = 2
 
 export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly standing: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
 
-const whereWords = (live: Live, tendy: Tendy): readonly string[] => [machineWords(tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
+const whereWords = (live: Live, tendy: Tendy, placeOf: (machine: string) => string): readonly string[] => [placeOf(tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
 
 const questionsWords = (count: number): string => (count === 1 ? "1 question" : `${count} questions`)
 
@@ -32,10 +33,11 @@ export const grownOf = (live: Live, id: string): Grown | null => {
   const said = stateWordsOf(tendy, live.now)
   const needs = needsUnder(live, tendy.id)
   const asked = needs.filter((need) => need.on === "you").length
-  return { tendy, who, pose: faceOf(tendy.state).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: [...sinceOf(asked, tendy.standing.kind === "set" ? [] : said.age), ...whereWords(live, tendy)], needs }
+  return { tendy, who, pose: faceOf(tendy.state).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: sinceOf(asked, tendy.standing.kind === "set" ? [] : said.age), needs }
 }
 
-const statusOf = (grown: Grown, column: string | null): string => [...(grown.word === column ? [] : [grown.word]), ...grown.since].join(" · ")
+const statusOf = (grown: Grown, column: string | null, live: Live, placeOf: (machine: string) => string): string =>
+  [...(grown.word === column ? [] : [grown.word]), ...grown.since, ...whereWords(live, grown.tendy, placeOf)].join(" · ")
 
 export type GrownAs = "card" | "row"
 
@@ -55,6 +57,7 @@ function Face({ as, children }: { readonly as: GrownAs; readonly children: React
 export type NeedsAs = "lines" | "boxes"
 
 export function Grows({ grown, live, ties, as, needs, column }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs; readonly column: string | null }) {
+  const placeOf = useMachineWords()
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   const boxed = needs === "boxes" && grown.needs.length > 0
@@ -68,7 +71,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
         </div>
       </div>
       {grown.standing === "" ? null : <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink [overflow-wrap:anywhere]", as === "row" ? "flex-1" : "")}>{grown.standing}</p>}
-      <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{statusOf(grown, column)}</p>
+      <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{statusOf(grown, column, live, placeOf)}</p>
       {lower ? (
         <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" ? "self-stretch border-t border-line pt-2" : "")}>
           {grown.needs.slice(0, SHOWN_NEEDS).map((need) => (

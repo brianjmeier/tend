@@ -3,6 +3,7 @@ import { createContext, useContext, useState, type KeyboardEvent, type ReactNode
 import { SayId, type TendyId } from "../../../../../packages/protocol/src/index"
 import { FIELD } from "../../kit/field"
 import { cx, Icon } from "../../kit/icons"
+import { pressClass } from "../../kit/primitives"
 import { PressButton } from "../parts/press/press"
 import { usePresses } from "../presses"
 
@@ -70,19 +71,31 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
   return (
     <div data-say={tendy} className="relative z-[1] flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 self-stretch" onClick={keep} onKeyDown={keep}>
       {saying.kind === "open" ? (
-        <input
-          type="text"
-          autoFocus
-          autoComplete="off"
-          aria-label={`Say to ${name}`}
-          aria-busy={saying.sending || undefined}
-          readOnly={saying.sending}
-          placeholder={`Say something to ${name}`}
-          className={cx(FIELD, "flex-1 basis-40")}
-          value={saying.words}
-          onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
-          onKeyDown={onKeyDown}
-        />
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <input
+            type="text"
+            autoFocus
+            autoComplete="off"
+            aria-label={`Say to ${name}`}
+            aria-busy={saying.sending || undefined}
+            readOnly={saying.sending}
+            placeholder={`Say something to ${name}`}
+            className={cx(FIELD, "flex-1 basis-40")}
+            value={saying.words}
+            onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
+            onKeyDown={onKeyDown}
+          />
+          <button
+            type="button"
+            aria-label={`Send to ${name}`}
+            disabled={saying.sending || saying.words.trim() === ""}
+            className={pressClass("primary")}
+            onClick={() => void send(saying.words, saying.id)}
+          >
+            <Icon name="send" size={14} />
+            Send
+          </button>
+        </div>
       ) : (
         <PressButton look="ghost" glyph="comment" word={SAY} onPress={() => setSaying({ kind: "open", words: "", id: minted(), refused: null, sending: false })} />
       )}

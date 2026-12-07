@@ -69,7 +69,7 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
             <div data-shell-pane="" className="relative mt-1.5 mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink outline-1 -outline-offset-1 outline-chrome-edge @max-[720px]/shell:ml-1.5">
             <div className="relative flex min-h-0 flex-1 flex-col">
               <main data-shell-body="" className={cx("min-h-0 flex-1 overflow-y-auto", !body.flush && "px-6 py-5 @max-[560px]/shell:px-4", body.flush && "flex flex-col")}>{body.drawn}</main>
-              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2">
+              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2 touch:bottom-16">
                 {toast}
               </div>
             </div>
