@@ -177,9 +177,9 @@ const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
   field: { kind: "choice" },
 })
 
-const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none" }])
+const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none", settings: null }])
 
-const BRANCH = programAsk("ask-branch", [{ question: "Name the branch", options: [], several: false, ownWords: "shown" }])
+const BRANCH = programAsk("ask-branch", [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }])
 
 const asking = (asks: readonly Ask[]): Data => ({ ...fixture(), asks: [...fixture().asks, ...asks] })
 

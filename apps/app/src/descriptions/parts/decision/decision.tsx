@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent } from "react"
 
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
-import { answeredWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
+import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, tagOf, useAnswering, type Answering } from "../../../asks/answering"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
@@ -18,6 +18,7 @@ import { FOCUS_RING } from "../../../kit/primitives"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
+import { HeldSettings } from "../settingrow/held"
 import { noAsk, WaitsMark } from "../need/need"
 
 type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null }
@@ -38,14 +39,16 @@ type ChoicesProps = {
   readonly held: boolean
   readonly pressed: string | null
   readonly onPick: (label: string) => void
-  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered">
+  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold">
 }
 
 function Choices({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
-  const shown = view.questions.length > 1 || question.words !== view.title
+  const words = heldWords(question)
+  const shown = view.questions.length > 1 || words !== view.title
   return (
     <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
-      {shown ? <p className="m-0 text-ui font-medium text-ink">{question.words}</p> : null}
+      {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
+      {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} />}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
           {question.options.map((option) => {

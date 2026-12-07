@@ -35,7 +35,7 @@ import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/t
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
 import { FROM_UNKNOWN, localMachine, thrownWords, type Branch, type RefName } from "../../../../../packages/world/src/index"
-import { openAsks, SAID_INSTEAD, type Asks, type InName } from "../../asks/index"
+import { openAsks, SAID_INSTEAD, takenOf, type Asks, type InName } from "../../asks/index"
 import { openProposals } from "../../proposals/index"
 import { toolkitOffers } from "../../proposals/toolkits"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
@@ -323,7 +323,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     report,
     life: life.signal,
   })
-  const refusedHeld: InName = { answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
+  const refusedHeld: InName = { answering: async (ask, chose) => takenOf(await refusals.answering(ask, chose.flatMap((one) => one.labels))), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
   const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => calls.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [offers.source],

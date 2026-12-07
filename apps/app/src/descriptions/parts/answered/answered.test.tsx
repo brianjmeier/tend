@@ -29,7 +29,7 @@ const asked = (id: string, words: string, change: Partial<Question>): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: `Why ${words}`,
-  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", ...change }],
+  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }],
   wait: { kind: "blocks" },
   raisedAt: "2026-11-11T10:50:00Z",
   answerBy: "2026-11-11T13:00:00Z",

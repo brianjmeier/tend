@@ -1,7 +1,7 @@
-import { useMemo, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
-import { idRefusalWords, TendyId, type RoleId } from "../../../../../../packages/protocol/src/index"
+import { idRefusalWords, TendyId, type ListedSetting, type RoleId, type SettingId } from "../../../../../../packages/protocol/src/index"
 import { homeOf, type Choice, type Data, type Tendy } from "../../../../../../packages/view/src/index"
 import { machineWords, secretWords } from "../../../../../../packages/view/src/machines"
 import { programItems } from "../../../settings/declared"
@@ -10,6 +10,8 @@ import { gardensOf } from "../../../settings/gardens"
 import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
 import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
 import type { GardenRowAt } from "../../../settings/row-at"
+import type { Edit } from "../../../settings/edits"
+import type { Notice } from "../../../kit/refusal"
 import type { DeclaredState } from "../../../settings/use-declared"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { Reading, type Live } from "../../live"
@@ -77,11 +79,35 @@ export function Refused({ why }: { readonly why: string }) {
 
 export const useRouted = (state: DeclaredState, at: GardenRowAt, routes: boolean) => useMachineReads(at.garden.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
 
-function RowIn({ at, garden, id }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string }) {
+export type Held = { readonly edit: Edit; readonly onEdit: (edit: Edit) => void }
+
+const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap<SettingId, Notice>, note: (id: SettingId, notice: Notice) => void): DeclaredState => ({
+  ...state,
+  edits: new Map(state.edits).set(id as SettingId, held.edit),
+  notes,
+  write: async (_setting, edit) => {
+    held.onEdit(edit)
+    return null
+  },
+  save: async (_setting, value) => {
+    held.onEdit({ kind: "value", value })
+    return null
+  },
+  giveSecret: async () => false,
+  refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
+})
+
+const listedIn = (state: DeclaredState, id: string): ListedSetting | null => (state.listing.kind === "read" ? (state.listing.listed.find((one) => one.setting.id === id) ?? null) : null)
+
+export const useListed = (at: SettingsAt, garden: TendyId, id: string): ListedSetting | null => listedIn(useGardenSettings(at.readers, at.places.atOf(garden), at.moved, KEPT_UNDER_SECRETS), id)
+
+function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string; readonly held: Held | null }) {
   const named = at.places.atOf(garden)
-  const state = useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS)
+  const live = useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS)
+  const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
+  const state = held === null ? live : heldIn(live, id, held, notes, (one, notice) => setNotes(new Map(notes).set(one, notice)))
   const rowAt = at.places.rowAtOf(garden)
-  const listed = state.listing.kind === "read" ? (state.listing.listed.find((one) => one.setting.id === id) ?? null) : null
+  const listed = listedIn(state, id)
   const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed))
   const body = (): ReactNode => {
     if (state.listing.kind === "reading") return <p className="m-0 py-2 text-meta text-muted">{`Reading ${named.name}'s settings.`}</p>
@@ -91,7 +117,7 @@ function RowIn({ at, garden, id }: { readonly at: SettingsAt; readonly garden: T
   }
   return (
     <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col">
-      {at.here === null || at.here === garden ? null : <p className="m-0 pt-1 break-words text-meta text-muted">{named.name}</p>}
+      {held !== null || at.here === null || at.here === garden ? null : <p className="m-0 pt-1 break-words text-meta text-muted">{named.name}</p>}
       {body()}
     </div>
   )
@@ -99,7 +125,11 @@ function RowIn({ at, garden, id }: { readonly at: SettingsAt; readonly garden: T
 
 export function SettingRowAt({ at, garden, id }: { readonly at: SettingsAt; readonly garden: string; readonly id: string }) {
   const named = gardenNamed(at.places, garden)
-  return named.kind === "refused" ? <Refused why={named.why} /> : <RowIn at={at} garden={named.garden} id={id} />
+  return named.kind === "refused" ? <Refused why={named.why} /> : <RowIn at={at} garden={named.garden} id={id} held={null} />
+}
+
+export function HeldSettingRow({ at, garden, id, held }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string; readonly held: Held }) {
+  return <RowIn at={at} garden={garden} id={id} held={held} />
 }
 
 export const DrawnSettingRow = drawn(SettingRow, ({ props }) => <FromLive>{(at) => <SettingRowAt at={at} garden={props.garden} id={props.id} />}</FromLive>)

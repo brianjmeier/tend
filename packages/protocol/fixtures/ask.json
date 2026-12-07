@@ -28,7 +28,8 @@
           }
         ],
         "several": false,
-        "ownWords": "none"
+        "ownWords": "none",
+        "settings": null
       }
     ],
     "wait": {
@@ -66,7 +67,8 @@
           }
         ],
         "several": false,
-        "ownWords": "none"
+        "ownWords": "none",
+        "settings": null
       }
     ],
     "wait": {
@@ -108,7 +110,8 @@
           }
         ],
         "several": false,
-        "ownWords": "none"
+        "ownWords": "none",
+        "settings": null
       }
     ],
     "wait": {
@@ -136,7 +139,8 @@
         "question": "Paste the code from the sign-in page",
         "options": [],
         "several": false,
-        "ownWords": "none"
+        "ownWords": "none",
+        "settings": null
       }
     ],
     "wait": {
@@ -165,7 +169,8 @@
         "question": "Sign in on GitHub's page",
         "options": [],
         "several": false,
-        "ownWords": "none"
+        "ownWords": "none",
+        "settings": null
       }
     ],
     "wait": {
@@ -207,13 +212,15 @@
           }
         ],
         "several": true,
-        "ownWords": "shown"
+        "ownWords": "shown",
+        "settings": null
       },
       {
         "question": "Your npm token?",
         "options": [],
         "several": false,
-        "ownWords": "masked"
+        "ownWords": "masked",
+        "settings": null
       }
     ],
     "wait": {

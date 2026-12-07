@@ -46,7 +46,7 @@ describe("choices a toolkit offers the person", () => {
     const b = bench(done("cleared", true))
     await b.offers.offer(SHED, FERN, [CLEAR])
     const [choice] = await b.offers.source(FERN)
-    const answer = await choice!.decide(true)
+    const answer = await choice!.decide(true, [])
     expect([answer, b.pressed, await b.questions()]).toEqual([done("cleared", true), [{ garden: FERN, toolkit: SHED, call: "shed.clear", input: { shelf: "top" } }], []])
   })
 
@@ -54,7 +54,7 @@ describe("choices a toolkit offers the person", () => {
     const b = bench(done("cleared", true))
     await b.offers.offer(SHED, FERN, [CLEAR])
     const [choice] = await b.offers.source(FERN)
-    await choice!.decide(false)
+    await choice!.decide(false, [])
     expect([b.pressed, await b.questions()]).toEqual([[], []])
   })
 
@@ -62,7 +62,7 @@ describe("choices a toolkit offers the person", () => {
     const b = bench(refused("invalid", "the shelf is locked"))
     await b.offers.offer(SHED, FERN, [CLEAR])
     const [choice] = await b.offers.source(FERN)
-    const answer = await choice!.decide(true)
+    const answer = await choice!.decide(true, [])
     expect([answer, await b.questions()]).toEqual([refused("invalid", "the shelf is locked"), [CLEAR.question]])
   })
 
@@ -78,7 +78,7 @@ describe("choices a toolkit offers the person", () => {
     const ENDED = TendyId.spelled("t-gone")
     await b.offers.offer(SHED, ENDED, [CLEAR])
     const [choice] = await b.offers.source(ENDED)
-    const answer = await choice!.decide(false)
+    const answer = await choice!.decide(false, [])
     expect([answer, b.pressed, b.offers.offered(SHED, ENDED)]).toEqual([done("ended", ENDED), [], []])
   })
 

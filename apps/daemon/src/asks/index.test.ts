@@ -9,7 +9,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions, type InName } from "./index"
+import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -98,7 +98,7 @@ type Bench = {
   readonly resumed: TendyId[]
 }
 
-const UNHELD: InName = { answering: async () => null, clearing: () => {}, ended: () => {} }
+const UNHELD: InName = { answering: async () => takenOf(null), clearing: () => {}, ended: () => {} }
 
 const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
   const life = new AbortController()
@@ -132,7 +132,7 @@ const askOf = (from: RosterEntry, wait: Ask["wait"]): Ask & { readonly key: stri
   overdue: false,
   argument: { kind: "none" },
   context: "choosing when refunds go out",
-  questions: [{ question: "Ship the refunds page nightly?", options: [{ label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null }, { label: "Hourly", consequence: "it runs every hour", lean: false, whole: null }], several: false, ownWords: "none" }],
+  questions: [{ question: "Ship the refunds page nightly?", options: [{ label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null }, { label: "Hourly", consequence: "it runs every hour", lean: false, whole: null }], several: false, ownWords: "none", settings: null }],
   wait,
   raisedAt: "2020-01-01T00:00:00.000Z",
   answerBy: new Date(FAKE_START + 24 * 60 * 60_000).toISOString(),
@@ -297,7 +297,7 @@ const revisionOf = (asked: Ask & { readonly key: string; readonly holdsUp: strin
 describe("words the person writes under an option of a Tendy's question", () => {
   const threeQuestions = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => {
     const asked = askOf(from, BLOCKS)
-    const more = (question: string, labels: readonly string[]) => ({ question, options: labels.map((label, at) => ({ label, consequence: `it is ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false, ownWords: "each option" as const })
+    const more = (question: string, labels: readonly string[]) => ({ question, options: labels.map((label, at) => ({ label, consequence: `it is ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false, ownWords: "each option" as const, settings: null })
     return { ...asked, questions: [asked.questions[0]!, more("Anything else for the payouts page?", ["No", "Yes"]), more("Who reviews it?", ["Fern", "Moss"])] }
   }
 
@@ -771,9 +771,9 @@ describe("a question a Tendy's program asks", () => {
       argument: { kind: "none" },
       context: "Claude Code asks",
       questions: [
-        { question: "Go on?", options: [{ label: "Yes", consequence: "go on", lean: true, whole: null }, { label: "No", consequence: "stop", lean: false, whole: null }], several: false, ownWords: "none" },
-        { question: "Which checks?", options: [{ label: "Unit", consequence: "", lean: false, whole: null }, { label: "Browser", consequence: "", lean: false, whole: null }], several: true, ownWords: "shown" },
-        { question: "Your npm token?", options: [], several: false, ownWords: "masked" },
+        { question: "Go on?", options: [{ label: "Yes", consequence: "go on", lean: true, whole: null }, { label: "No", consequence: "stop", lean: false, whole: null }], several: false, ownWords: "none", settings: null },
+        { question: "Which checks?", options: [{ label: "Unit", consequence: "", lean: false, whole: null }, { label: "Browser", consequence: "", lean: false, whole: null }], several: true, ownWords: "shown", settings: null },
+        { question: "Your npm token?", options: [], several: false, ownWords: "masked", settings: null },
       ],
       wait: { kind: "blocks" },
       raisedAt,
@@ -928,8 +928,8 @@ describe("an answer that holds hidden words", () => {
     argument: { kind: "none" },
     context: "Pi asks",
     questions: [
-      { question: "Go on?", options: [{ label: "Yes", consequence: "", lean: false, whole: null }], several: false, ownWords: "shown" },
-      { question: "Your npm token?", options: [], several: false, ownWords: "masked" },
+      { question: "Go on?", options: [{ label: "Yes", consequence: "", lean: false, whole: null }], several: false, ownWords: "shown", settings: null },
+      { question: "Your npm token?", options: [], several: false, ownWords: "masked", settings: null },
     ],
     wait: { kind: "blocks" },
     raisedAt: at,

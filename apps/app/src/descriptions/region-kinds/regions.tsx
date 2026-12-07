@@ -46,6 +46,7 @@ import { ListRow } from "../../kit/list-row"
 import { COUNT_VOICE } from "./count-voice"
 import { DrawnPieces } from "./press"
 import { GraphShown } from "../parts/graph/graph"
+import { HeldSettings } from "../parts/settingrow/held"
 import { ColumnsOf } from "../parts/columns/columns"
 import { fedBy, fromWords, SourceHead } from "../parts/listed/listed"
 import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
@@ -187,7 +188,7 @@ function WentAhead({ assumption, asks }: { readonly assumption: string; readonly
       <ClearTogether alls={clearAllsOf(asks)} said="named" onAct={act} />
       <div className="divide-y divide-line">
         {asks.map((ask) => (
-          <AskCard key={ask.key} ask={ask} onAct={act} opens />
+          <AskCard key={ask.key} ask={ask} onAct={act} opens rows={HeldSettings} />
         ))}
       </div>
     </section>
@@ -223,7 +224,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       <ClearTogether alls={clearAllsOf(blocking)} said="named" onAct={act} />
       <div className="divide-y divide-line">
         {blocking.map((ask) => (
-          <AskCard key={ask.key} ask={ask} onAct={act} opens />
+          <AskCard key={ask.key} ask={ask} onAct={act} opens rows={HeldSettings} />
         ))}
         {view.waiting.map((line) => (
           <WaitingCallLine key={line.key} line={line} />

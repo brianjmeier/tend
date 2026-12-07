@@ -1,4 +1,4 @@
-import { keptReplyOf, raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
+import { keptReplyOf, raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -27,6 +27,7 @@ const questionView = (ask: Ask, question: Question, index: number): AskQuestionV
   options: ask.field.kind === "choice" ? question.options.map(optionView) : [],
   several: question.several,
   ownWords: question.ownWords,
+  settings: question.settings,
 })
 
 const sendsOnPick = (ask: Ask): boolean => {
@@ -160,17 +161,38 @@ export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly Ask
   return data.asks.filter((ask) => ask.from === tendy).map((ask) => askViewOf(data, found, ask, now))
 }
 
-export type Chosen = { readonly picked: readonly string[]; readonly words: string; readonly underOptions: Readonly<Record<string, string>> }
+export type Chosen = { readonly picked: readonly string[]; readonly words: string; readonly underOptions: Readonly<Record<string, string>>; readonly edits: readonly SettingEdit[] }
 
-export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {} }
+export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {}, edits: [] }
+
+type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
+
+export const heldTo = (chosen: Chosen, row: SettingRow, value: Json): Chosen => {
+  const rest = chosen.edits.filter((edit) => edit.id !== row.id)
+  return { ...chosen, edits: JSON.stringify(value) === JSON.stringify(row.value) ? rest : [...rest, { id: row.id, value }] }
+}
+
+export const heldWords = (question: AskQuestionView): string => (question.settings === null ? question.words : firstLine(question.words))
+
+export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
+  const edit = chosen.edits.find((one) => one.id === row.id)
+  return edit === undefined ? row.value : edit.value
+}
+
+export const editsKept = (was: Chosen, before: AskQuestionView | undefined, now: AskQuestionView): readonly SettingEdit[] => {
+  const rows = now.settings === null || before?.settings?.garden !== now.settings.garden ? [] : now.settings.rows
+  return was.edits.filter((edit) => rows.some((row) => row.kind === "setting" && row.id === edit.id))
+}
+
+const pickOf = (labels: readonly string[], words: string, edits: readonly SettingEdit[]): AskReply => (edits.length === 0 ? { kind: "picked", labels, words } : { kind: "edited", labels, words, edits })
 
 export const wordsUnder = (chosen: Chosen, label: string): string => chosen.underOptions[label] ?? ""
 
 const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
   const [label] = chosen.picked
-  if (question.ownWords === "each option") return label === undefined ? null : { kind: "picked", labels: [label], words: wordsUnder(chosen, label) }
+  if (question.ownWords === "each option") return label === undefined ? null : pickOf([label], wordsUnder(chosen, label), chosen.edits)
   if (question.ownWords !== "none" && chosen.words.trim() !== "") return { kind: "words", words: chosen.words }
-  if (chosen.picked.length > 0) return { kind: "picked", labels: chosen.picked, words: "" }
+  if (chosen.picked.length > 0) return pickOf(chosen.picked, "", chosen.edits)
   return null
 }
 
@@ -222,14 +244,14 @@ const ownWordsOf = (reply: KeptReply): string | null => {
 
 export const replyWords = (reply: KeptReply): string => {
   const words = ownWordsOf(reply)
-  if (reply.kind !== "picked") return words ?? ""
+  if (reply.kind === "words" || reply.kind === "withheld") return words ?? ""
   const labels = reply.labels.join(", ")
   return words === null ? labels : `${labels}, “${words}”`
 }
 
 export const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(keptReplyOf(view.questions[at]!.ownWords, reply))).join("; ")
 
-const pickedIn = (reply: KeptReply | undefined, label: string): boolean => reply?.kind === "picked" && reply.labels.includes(label)
+const pickedIn = (reply: KeptReply | undefined, label: string): boolean => (reply?.kind === "picked" || reply?.kind === "edited") && reply.labels.includes(label)
 
 const answeredReply = (reply: KeptReply | undefined): string | null => (reply === undefined ? null : ownWordsOf(reply))
 

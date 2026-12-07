@@ -145,9 +145,9 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
   return inListFields(control, at, undrawnIn)
 }
 
-const UNCRITICAL = 'is missing: a setting says whether a Tendy\'s change to it waits for the person\'s press, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }'
+const UNCRITICAL = 'is missing: a setting says whether a press on it on a board asks the person before it is written, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }'
 
-const MISSHAPEN_CRITICAL = 'must be null when a Tendy\'s change to it is written at once, or why it waits for the person\'s press, like critical: { why: "it posts reviews in your name" }'
+const MISSHAPEN_CRITICAL = 'must be null when a press on it on a board is written at once, or why that press asks the person first, like critical: { why: "it posts reviews in your name" }'
 
 const criticalOf = (critical: unknown, field: string, fault: Fault): Critical => {
   if (critical === undefined) return fault(field, UNCRITICAL)

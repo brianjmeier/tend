@@ -941,7 +941,8 @@
               }
             ],
             "several": false,
-            "ownWords": "none"
+            "ownWords": "none",
+            "settings": null
           }
         ],
         "wait": {
@@ -982,7 +983,8 @@
               }
             ],
             "several": false,
-            "ownWords": "none"
+            "ownWords": "none",
+            "settings": null
           }
         ],
         "wait": {
@@ -1027,7 +1029,8 @@
                 }
               ],
               "several": false,
-              "ownWords": "none"
+              "ownWords": "none",
+              "settings": null
             }
           ],
           "wait": {

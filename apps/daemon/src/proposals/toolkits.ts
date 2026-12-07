@@ -57,6 +57,7 @@ export const toolkitOffers = ({ pick, alive, changed }: ToolkitOffersOptions): T
     yes: { label: choice.yes.label, consequence: choice.yes.consequence },
     no: { label: choice.no.label, consequence: choice.no.consequence },
     tells: false,
+    held: null,
     decide: async (yes) => {
       const answer = await ran(tendy, toolkit, yes ? choice.yes : choice.no)
       if (answer.kind !== "refused") answered(tendy, toolkit, choice)

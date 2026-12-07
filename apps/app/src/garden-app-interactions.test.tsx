@@ -1677,6 +1677,7 @@ describe("an ask Safety's refusal raised", () => {
         ],
         several: false,
         ownWords: "none" as const,
+        settings: null,
       },
     ],
     wait: { kind: "assumption" as const, assumption: 'Safety refused "make deploy-docs" and it did not run, so make it again exactly as made only if this answer allows it' },

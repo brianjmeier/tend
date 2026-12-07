@@ -1,5 +1,5 @@
 ID: SET-07
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-05
 Project: settings
@@ -12,32 +12,34 @@ Spec: [Settings](../spec.md)
 
 **What**:
 
-- Every `settings.change` from a Tendy writes nothing and waits for the person: "Change N settings in <garden>, proposed by <Tendy>", one row per change drawn with `SettingRow` showing what it is now and the proposed value in its live control, then Drop and Save. It shows in the Needs you card (`Proposals`) beside proposed names and deletions, on the proposing Tendy's own board, where its card shows today and its proposed name does.
-- The person may change any row first; such a row is marked "changed by you". Those changes are held, not written.
-- Save writes the whole set, with the person's changes, all or none. If anything moved since the Tendy read it, nothing is written and the review is drawn again as it now reads.
-- The Tendy's letter says saved or dropped, and for each row the person changed, what it proposed and what the person set.
-- A newer change from the same Tendy replaces its waiting one, as today.
-- Every garden board shows its waiting changes even when its description leaves them out.
+- Every `settings.change` from a Tendy writes nothing and waits for the person, critical or not. It waits as one question on the proposing Tendy's own proposals card (main's ask, [ASK-14](../../asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md)), beside its proposed names and deletions: "Change N settings in <garden>?", then Change N settings and Drop, sent with the card's one Send. Send is Save.
+- On a board the question is drawn as the settings' own `SettingRow` rows in held mode: each live control holds the proposed value, says what it is now ("Now Off"), and a row the person changed reads "changed by you". A press changes only what the answer will carry; it never writes. A row pressed back to its proposal is no change.
+- Fallbacks and a role's models and accounts stay their worded lines, read only, until SET-08; an edit to one is refused.
+- Change writes the set with the person's values, all or none. If a value moved since the Tendy read it, nothing is written and the card shows the set as it now stands (main's was-check).
+- The Tendy's letter says what was picked, and under the question, for each row the person changed: "<setting>: you proposed 2 h, they set 1 h 30". Drop writes nothing and says nothing of the change.
+- A newer set from the same Tendy replaces its waiting one; a card answered twice writes once; a critical setting the card cannot word is still refused. All of main's guards stay.
+- Talk and the floating panel draw the same question in prose with Change and Drop: they have no live rows there.
 
 **How**:
 
-- Daemon: a waiting change is kept in the state doc under the proposing Tendy, one per Tendy, as a proposed name is: the garden it changes, the Tendy's set and its `was` values. `change` in `change.ts` keeps it instead of writing or drawing a card, and the Tendy's line in the stream carries it (`TendyLine` in `packages/protocol/src/tendies.ts`, beside `proposedName`). Fallbacks and a role's models and accounts carry their worded lines (`options.runs.worded`) and show them read only until SET-08.
-- Save and Drop: person-only daemon procedures `settings.save {tendy, edits}` and `settings.drop {tendy}` (`"app"` in `apps/daemon/src/compose.ts`). Save runs the same `check` and `writeAll` over the set with the edits put in, comparing `was`, not drawn prose, then removes the waiting change. The letter's words come from `valueWords`/`lineOf` in `change.ts`.
-- View: `AsksView` (`packages/view/src/index.ts`) gains `changes`, filled in `packages/view/src/fill.ts` from the own Tendies' waiting changes as `names` is. Two `Act`s beside `keepName` and `dropDeletion`: `saveChange {tendy, edits}` and `dropChange {tendy}`, sent by the host's `onAct` in `apps/app/src/garden-app.tsx`.
-- Part: `Proposals` (`apps/app/src/descriptions/parts/proposals/proposals.tsx`) draws each change as a card of `SettingRow`'s inside in held mode: a press changes the held edit in the app and never writes; Save sends the edits with the Act. No new part and no new `STANDARD` entry: `standardAfter` (`apps/app/src/descriptions/covered.tsx`) already adds `Proposals("asks")`, and its `holdsAsks` counts a waiting change.
-- `SETTINGS_CHANGE_SAYS` in `packages/protocol/src/settings-change.ts` says every set waits for the person's Save, that they may change it first, and that the letter says what they changed.
-- Subtract: `proposal`, `pressed`, `redrawnCard`, `waitingIn`, `proseIn`, `CARD_CHANGED`, `PRESSED_ALREADY`, the `card` changer in `changerOf`, and the settings region card; the "unworded" refusal stays only until SET-09.
+- Protocol (`packages/protocol/src/ask.ts`): a `Question` carries `settings: ProposedSettings | null`, the garden and its rows (`setting` with its id and proposed value, or `worded` with its line). A reply may be `edited`: the picked labels plus `edits: SettingEdit[]`. Fixtures gain `"settings": null`.
+- Asks (`apps/daemon/src/asks/index.ts`): `answering` gets each question's `Chose` (labels and edits) and returns `Taken`, whose `said` lines go under the question in the answer letter. An edit to an id that is not a setting row, or the same setting twice, is refused in words before anything runs. A stated question keeps its settings when the ask is kept and restated.
+- Proposals (`apps/daemon/src/proposals/index.ts`): a `Choice` carries `held` (the set and `changed(edits)`), and `decide(yes, edits)` gets the edits only on yes.
+- Settings (`apps/daemon/src/settings/change.ts`): `change` holds every Tendy set at `settings-proposed/<tendy>` as main does; its choice carries the rows (`rowsOf`), and `decided` writes the set with the edits put in through the same `checkedWrite`, so the field checks and was-checks run as before. The words are the page's: `valueWords` and `settingsCounted` moved to `packages/view/src/setting-words.ts` and the daemon's copies were removed.
+- App: `SettingRow` gains held mode (`HeldSettingRow`); `HeldSettings` (`apps/app/src/descriptions/parts/settingrow/held.tsx`) draws a question's rows inside `FromLive`. The answering state holds edits beside picks (`hold`), kept across a restate while the row still stands. `Decision` and `AskCard` draw the rows; `AskCard` takes them as a `rows` slot, so the board passes `HeldSettings` and Talk passes `null`, keeping descriptions' parts out of the asks module.
+- Words: `SETTINGS_CHANGE_SAYS`, `SETTINGS_PROPOSED`, and `critical`'s meaning in `settings.read` and `declare.ts` say every set waits, that the person may change rows first, and what the letter says; critical now marks what a press on a board asks first.
+- Subtracted against the 5 Dec plan: no `TendyLine` field, no `settings.save`/`settings.drop` procedures, no `saveChange`/`dropChange` Acts, no second card or need. The set rides main's proposal ask.
 
 **How it is proved**:
 
-- Daemon tests: a Tendy's non-critical set writes nothing until Save; Save with one row edited writes the edit and mails "you proposed 2 h, they set 1 h 30"; Drop writes nothing and mails "dropped"; a set whose value moved after it was read is refused at Save and the review is redrawn.
-- A Save sent twice writes once; the second is refused as gone.
-- A Tendy proposing a change to a garden inside its own: the change shows on the Proposals card of the Tendy's own board, naming the garden it changes.
-- A drawn `Proposals("asks")` over data holding a waiting change draws one live row per change; pressing a row's control asks no `settings.change`; Save sends `saveChange` with the edit.
-- A garden description with no `Proposals` still draws a waiting change.
-- A person's press on the page while a change waits writes at once.
-- Each test under 2 s. An independent reviewer before landing: this gates critical settings. The design look of the review, wide, narrow and phone.
+- Daemon (`compose.test.ts`): a set with nothing critical waits, and a Send with one row changed writes the person's value and mails "you proposed 3 h, they set 1 h 30"; a changed row then Drop writes nothing; stray, doubled and unfit edits are refused and the set still waits; the question's rows name the garden; the head of a garden's set waits on its own card; a model change shows as a worded row and an edit to it is refused. Main's tests of a moved value, a replacing set, a double answer and an unworded critical value still pass.
+- Proposals (`proposals/index.test.ts`): a set's rows stand on its question, Change hands on the edits, Drop hands none, the letter says what changed.
+- App (`settingrow/held.test.tsx`): the card draws live rows with what each is now and a worded row as words; a press asks no `settings.change`, marks the row, and Change sends `edited`; a row pressed back sends a plain pick.
+- Words (`packages/view/src/setting-words.test.ts`): durations read "2 h", "1 h 30", "45 min".
+- `bun run check-types`, `bun run check-deps` and `bun run test` pass.
 
 **Ref**: [ASK-14](../../asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md): waiting changes join its one card. [GDN-12](../../gardens/issues/12-an-agent-sets-up-an-mcp-server-on-the-persons-yes.md) and [GDN-11](../../gardens/issues/11-a-gardener-sets-up-a-garden-with-tools.md) build on it. [ASK-13](../../asks-and-messages/issues/13-every-option-takes-words-and-an-answer-is-one-card.md) is the model for telling the Tendy what was picked.
 
 ## Comments
+
+- 2026-12-07, Claude (Opus 5.5): rebuilt on main's proposal ask per Brian's 7 Dec ruling: keep both; main's proposal ask and its one Send stay; its settings question draws with the live SettingRow rows in held mode, editable before Send; Send is Save; the Tendy hears what the person changed, row by row; no second card, no second need, no separate waiting machinery; every guard main has stays. The old SET-07 commits (6aafc74828, 4d0098ade7 on `backup/settings-option-c-pre-rebase`) gave the held `SettingRow` and the shared setting words; their own waiting change, procedures and Acts were not carried. Decisions: rows ride the question (`settings`) so the ask stays a view of its records; edits ride a new reply kind `edited` instead of a field on every pick; every Tendy set waits, as the spec says. Open: an independent reviewer before landing (this gates critical settings); the design look of the held rows, wide, narrow and phone; whether Talk and the panel should draw live rows rather than prose.

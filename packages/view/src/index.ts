@@ -10,6 +10,7 @@ import {
   type Ask,
   type AnsweredAsk,
   type AskReply,
+  type ProposedSettings,
   type OwnWords,
   type AskId,
   type GardenAutomations,
@@ -215,7 +216,7 @@ export type AskWho = { readonly id: string; readonly name: string; readonly role
 
 export type AskOptionView = { readonly key: string; readonly label: string; readonly consequence: string; readonly lean: boolean }
 
-export type AskQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AskOptionView[]; readonly several: boolean; readonly ownWords: OwnWords }
+export type AskQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AskOptionView[]; readonly several: boolean; readonly ownWords: OwnWords; readonly settings: ProposedSettings | null }
 
 export type ShownPage = { readonly show: Extract<Act, { readonly kind: "show" }>; readonly title: string | null; readonly page: { readonly tendy: TendyId; readonly page: PageId } }
 

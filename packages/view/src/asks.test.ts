@@ -11,7 +11,7 @@ const WREN = data.asks.find((ask) => ask.id === "ask-cap")!.from
 
 const option = (label: string, lean: boolean) => ({ label, consequence: "", lean, whole: null })
 
-const question = (words: string, options: readonly string[], several: boolean, ownWords: Question["ownWords"]): Question => ({ question: words, options: options.map((label, at) => option(label, at === 0)), several, ownWords })
+const question = (words: string, options: readonly string[], several: boolean, ownWords: Question["ownWords"]): Question => ({ question: words, options: options.map((label, at) => option(label, at === 0)), several, ownWords, settings: null })
 
 const programAsk = (id: string, title: string, questions: readonly Question[]): Ask => ({
   id: AskId.spelled(id),
@@ -67,8 +67,9 @@ describe("a program's question, seen as an ask", () => {
           ],
           several: true,
           ownWords: "shown",
+          settings: null,
         },
-        { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked" },
+        { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked", settings: null },
       ],
       sendsOnPick: false,
       raisedBy: "itself",
@@ -151,19 +152,19 @@ describe("what the person chose becomes one reply per question", () => {
 
   test("several picks toggle and stay together, one pick replaces the last, and nothing is sent until every question has a reply", () => {
     const picked = chose(checks!, chose(checks!, chose(checks!, NOTHING_CHOSEN, "Unit"), "Lint"), "Unit")
-    expect(picked).toEqual({ picked: ["Lint"], words: "", underOptions: {} })
+    expect(picked).toEqual({ picked: ["Lint"], words: "", underOptions: {}, edits: [] })
     expect(repliesOf(view!, [picked, NOTHING_CHOSEN])).toBeNull()
-    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret", underOptions: {} }])).toEqual([
+    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret", underOptions: {}, edits: [] }])).toEqual([
       { kind: "picked", labels: ["Lint", "Browser"], words: "" },
       { kind: "words", words: "s3cret" },
     ])
     const single = { ...checks!, several: false }
-    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], words: "", underOptions: {} })
+    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], words: "", underOptions: {}, edits: [] })
   })
 
   test("own words win over a pick where the question takes them, and blank words are no reply", () => {
-    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {} }, { picked: [], words: "  ", underOptions: {} }])).toBeNull()
-    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {} }, { picked: [], words: "t", underOptions: {} }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
+    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {}, edits: [] }, { picked: [], words: "  ", underOptions: {}, edits: [] }])).toBeNull()
+    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {}, edits: [] }, { picked: [], words: "t", underOptions: {}, edits: [] }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
     expect(token?.ownWords).toBe("masked")
   })
 

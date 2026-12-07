@@ -56,7 +56,7 @@ const BRANCH: Ask = {
   overdue: false,
   argument: { kind: "none" },
   context: "Claude Code asks",
-  questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown" }],
+  questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }],
   wait: { kind: "blocks" },
   raisedAt: "2026-11-11T11:58:00.000Z",
   answerBy: "2026-11-11T12:58:00.000Z",

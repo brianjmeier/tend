@@ -1,0 +1,34 @@
+import { expect, test } from "bun:test"
+
+import type { Control } from "../../protocol/src/index"
+import { settingsCounted, valueWords, type Names } from "./setting-words"
+
+const NAMES: Names = { role: (id) => (id === "builder" ? "Builder" : null), toolkit: () => null, component: () => null }
+
+const GATE: Control = { kind: "gate", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }
+
+const MACHINES: Control = {
+  kind: "list",
+  titledBy: "name",
+  shows: [],
+  starts: {},
+  fields: [
+    { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
+    { path: ["on"], label: "On", control: { kind: "toggle" }, when: null },
+  ],
+}
+
+test("a value is said as the settings page says it: a choice by its words, a length in hours and minutes, a role by its name, a list by each item's title", () => {
+  expect([
+    valueWords(GATE, "yolo", NAMES),
+    valueWords({ kind: "duration", least: 0 }, 5_400_000, NAMES),
+    valueWords({ kind: "role", none: "No one" }, "builder", NAMES),
+    valueWords(MACHINES, [{ name: "lamp", on: true }, { name: "fig", on: false }], NAMES),
+    valueWords(MACHINES, [], NAMES),
+    valueWords({ kind: "json" }, { a: 1 }, NAMES),
+  ]).toEqual(["Lets every call through", "1 h 30", "Builder", "`lamp`: On; `fig`: Off", "none", null])
+})
+
+test("a count of settings is said in the singular for one", () => {
+  expect([settingsCounted(1), settingsCounted(3)]).toEqual(["1 setting", "3 settings"])
+})

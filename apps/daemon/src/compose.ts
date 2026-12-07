@@ -15,7 +15,7 @@ import { getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
-import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks, type InName } from "./asks/index"
+import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, takenOf, type Asks, type InName } from "./asks/index"
 import { alwaysAllowing, DECISIONS, HOME_STOPPED, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
@@ -584,7 +584,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, named: tendyNamed, tell, touched: changes.touch, report })
   const refusedHeld: InName = {
-    answering: (ask, labels) => refusals.answering(ask, labels),
+    answering: async (ask, chose) => takenOf(await refusals.answering(ask, chose.flatMap((one) => one.labels))),
     clearing: (ask) => {
       refusals.cleared(ask)
       schedule?.readShown(REFUSED)

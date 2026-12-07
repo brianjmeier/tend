@@ -1844,7 +1844,7 @@ describe("a question from a Tendy you are not looking at", () => {
   const EMBER = TendyId.spelled("t-ember")
   const askFrom = (data: Data, from: TendyId, id: string, words: string): Data => ({
     ...data,
-    asks: [...data.asks, { ...data.asks[0]!, id: AskId.spelled(id), from, questions: [{ question: words, options: [], several: false, ownWords: "shown" }] }],
+    asks: [...data.asks, { ...data.asks[0]!, id: AskId.spelled(id), from, questions: [{ question: words, options: [], several: false, ownWords: "shown", settings: null }] }],
   })
 
   const alerted = (opening: Opening, alerts: (world: Alerted) => Alerts) => {
@@ -1898,7 +1898,7 @@ describe("a question from a Tendy you are not looking at", () => {
     const refused = (data: Data): Data => ({
       ...data,
       waiting: [],
-      asks: [{ ...fixture().asks[0]!, id: AskId.spelled("ask-refused"), from: EMBER, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none" }], wait: { kind: "assumption", assumption: "it did not run" } }],
+      asks: [{ ...fixture().asks[0]!, id: AskId.spelled("ask-refused"), from: EMBER, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none", settings: null }], wait: { kind: "assumption", assumption: "it did not run" } }],
     })
     const { show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())

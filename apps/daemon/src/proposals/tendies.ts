@@ -15,6 +15,7 @@ export const deletionsProposed =
               yes: { label: "Delete", consequence: staysWords(line.leaves) },
               no: { label: "Keep", consequence: `${line.name} stays in the archive.` },
               tells: true,
+              held: null,
               decide: (yes: boolean) => (yes ? roster.forget(line.id, PERSON) : roster.dropDeletion(line.id, PERSON)),
             },
           ],
@@ -31,5 +32,6 @@ export const namesProposed =
         yes: { label: "Rename", consequence: `It goes by “${one.proposed}”.` },
         no: { label: "Keep the name", consequence: `It stays ${one.name}.` },
         tells: true,
+        held: null,
         decide: (yes: boolean) => (yes ? roster.keepName(one.tendy, PERSON) : roster.dropName(one.tendy, PERSON)),
       }))

@@ -44,6 +44,7 @@ export const regionsProposed =
           return {
             ...said(proposal, garden.name, name),
             tells: true,
+            held: null,
             decide: async (yes) => {
               if (waits(proposal.id)) return answerOf(yes ? await layouts.keep(subject, proposal.id) : await layouts.drop(subject, proposal.id), proposal.id)
               return yes ? refused("invalid", WENT_WITH_EARLIER(name)) : done("proposal", proposal.id)

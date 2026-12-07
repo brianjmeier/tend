@@ -1,13 +1,14 @@
-import type { Answer, Ask, AskOption, RaisedQuestion, Refusal, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, Ask, AskOption, ProposedSettings, Refusal, SettingEdit, StatedQuestion, TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
-import type { Trouble } from "../../../../packages/tend/src/owing"
 import { stampOf, type Clock } from "../../../../packages/world/src/index"
-import { statedSame, type Asks } from "../asks/index"
+import { statedSame, type Asks, type Chose, type Stated, type Taken } from "../asks/index"
 import type { Report } from "../scope/task"
 
 export type Offer = Omit<AskOption, "lean" | "whole">
 
-export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly decide: (yes: boolean) => Promise<Answer> }
+export type Held = { readonly set: ProposedSettings; readonly changed: (edits: readonly SettingEdit[]) => readonly string[] }
+
+export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly held: Held | null; readonly decide: (yes: boolean, edits: readonly SettingEdit[]) => Promise<Answer> }
 
 export type Source = (tendy: TendyId) => Promise<readonly Choice[]>
 
@@ -24,7 +25,7 @@ export type Proposals = {
   changed(tendy: TendyId): Promise<void>
   later(tendy: TendyId): void
   resume(): Promise<void>
-  answering(ask: Ask, labels: readonly string[]): Promise<Refusal | null>
+  answering(ask: Ask, chose: readonly Chose[]): Promise<Taken>
   clearing(ask: Ask): void
   ended(ask: Ask): void
 }
@@ -49,7 +50,7 @@ const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
 const optionOf = (offer: Offer): AskOption => ({ ...offer, lean: false, whole: null })
 
-const questionOf = (choice: Choice): RaisedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false })
+const questionOf = (choice: Choice): StatedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false, settings: choice.held === null ? null : choice.held.set })
 
 const headOf = (choice: Choice): string => choice.question.split("\n")[0] ?? choice.question
 
@@ -59,7 +60,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
 
   const choicesOf = async (tendy: TendyId): Promise<readonly Choice[]> => (await Promise.all(sources.map((source) => source(tendy)))).flat()
 
-  const troubleOf = (choices: readonly Choice[]): Trouble => ({
+  const statedOf = (choices: readonly Choice[]): Stated => ({
     key: PROPOSALS_KEY,
     holdsUp: null,
     context: "",
@@ -73,7 +74,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const asks = options.asks()
     if (asks === null) return
     const choices = await choicesOf(tendy)
-    await asks.stateAs(tendy, PROPOSALS_KEY, choices.length === 0 ? null : troubleOf(choices), "proposal")
+    await asks.stateAs(tendy, PROPOSALS_KEY, choices.length === 0 ? null : statedOf(choices), "proposal")
   }
 
   const changed = (tendy: TendyId): Promise<void> => {
@@ -86,29 +87,33 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     void changed(tendy).catch((error: unknown) => report(`the proposals of ${tendy} were not stated again`, error))
   }
 
-  type Decided = { readonly done: readonly string[]; readonly refusal: Refusal | null }
+  type Decided = { readonly done: readonly string[]; readonly under: readonly (readonly string[])[]; readonly refusal: Refusal | null }
 
-  const decided = async (choices: readonly Choice[], labels: readonly string[]): Promise<Decided> => {
+  const decided = async (choices: readonly Choice[], chose: readonly Chose[]): Promise<Decided> => {
     const done: string[] = []
+    const under: (readonly string[])[] = []
     for (const [at, choice] of choices.entries()) {
-      const label = labels[at] ?? choice.no.label
-      const answer = await choice.decide(label === choice.yes.label)
-      if (answer.kind === "refused") return { done, refusal: answer.refusal }
+      const label = chose[at]?.labels[0] ?? choice.no.label
+      const yes = label === choice.yes.label
+      const edits = yes ? (chose[at]?.edits ?? []) : []
+      const answer = await choice.decide(yes, edits)
+      if (answer.kind === "refused") return { done, under, refusal: answer.refusal }
       if (choice.tells) done.push(`${headOf(choice)} → ${label}`)
+      under.push(choice.held === null || edits.length === 0 ? [] : choice.held.changed(edits))
     }
-    return { done, refusal: null }
+    return { done, under, refusal: null }
   }
 
-  const answering = async (ask: Ask, labels: readonly string[]): Promise<Refusal | null> => {
+  const answering = async (ask: Ask, chose: readonly Chose[]): Promise<Taken> => {
     const choices = await choicesOf(ask.from)
-    if (!statedSame(ask, troubleOf(choices))) {
+    if (!statedSame(ask, statedOf(choices))) {
       later(ask.from)
-      return refusal("invalid", SHOWN_CHANGED)
+      return { kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }
     }
-    const { done, refusal: refused } = await decided(choices, labels)
+    const { done, under, refusal: refused } = await decided(choices, chose)
     if (refused !== null && done.length > 0) void options.tell(ask.from, DONE_BEFORE_REFUSED(done, refused.why)).catch((error: unknown) => report(`${ask.from} was not told what of its proposals was done`, error))
     later(ask.from)
-    return refused
+    return refused === null ? { kind: "taken", said: under } : { kind: "refused", refusal: refused }
   }
 
   type Dropped = { readonly dropped: readonly string[]; readonly kept: readonly string[] }
@@ -117,7 +122,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const dropped: string[] = []
     const kept: string[] = []
     for (const choice of await choicesOf(tendy)) {
-      const answer = await choice.decide(false)
+      const answer = await choice.decide(false, [])
       if (!choice.tells) continue
       if (answer.kind === "refused") kept.push(`${headOf(choice)} (${answer.refusal.why})`)
       else dropped.push(headOf(choice))

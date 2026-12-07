@@ -1,0 +1,66 @@
+import { isRecord, plainOf, unseenEscaped, type Control, type FieldControl, type Json, type ListControl, type Plain } from "../../protocol/src/index"
+import { lengthPartsOf } from "./setting-kinds"
+
+export const settingsCounted = (count: number): string => `${count} setting${count === 1 ? "" : "s"}`
+
+export type Names = { readonly role: (id: string) => string | null; readonly toolkit: (id: string) => string | null; readonly component: (id: string) => string | null }
+
+const fieldAt = (item: Json, path: readonly string[]): Json => path.reduce<Json>((at, key) => (isRecord(at) && Object.hasOwn(at, key) ? (at[key] as Json) : null), item)
+
+const ON_OFF = (value: Json): string => (value === true ? "On" : "Off")
+
+const lengthWords = (value: Json): string => {
+  const { hours, minutes } = lengthPartsOf(value)
+  if (hours === 0) return `${minutes} min`
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes}`
+}
+
+const SHOWN_CHARS = 120
+
+const coded = (text: string): string => unseenEscaped(text).replaceAll("`", "\\u0060")
+
+const asWritten = (text: string): string => {
+  const chars = Array.from(text)
+  if (chars.length <= SHOWN_CHARS) return `\`${coded(text)}\``
+  return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\` (${chars.length} characters in all)`
+}
+
+const controlWords = (control: Plain | FieldControl, value: Json, names: Names): string | null => {
+  if (control.kind === "toggle") return ON_OFF(value)
+  if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? null
+  if (control.kind === "role" && value === null) return control.none
+  if (control.kind === "role") return names.role(String(value))
+  if (control.kind === "toolkit") return names.toolkit(String(value))
+  if (control.kind === "component") return names.component(String(value))
+  if (control.kind === "duration") return typeof value === "number" ? lengthWords(value) : null
+  if (control.kind === "count") return typeof value === "number" ? String(value) : null
+  if (control.kind === "json" || control.kind === "mcpTools") return null
+  if (value === "" || value === null) return "none"
+  return typeof value === "string" ? asWritten(value) : null
+}
+
+const allWorded = (words: readonly (string | null)[]): readonly string[] | null => (words.every((one): one is string => one !== null) ? words : null)
+
+const appliesTo = (item: Json) => (field: ListControl["fields"][number]): boolean => field.when === null || field.when.is.includes(String(fieldAt(item, field.when.path)))
+
+const itemsWords = (control: ListControl, items: readonly Json[], names: Names): string | null => {
+  const titled = control.fields.find((field) => field.path[0] === control.titledBy)
+  const restOf = (item: Json): string | null => allWorded(control.fields.filter((field) => field !== titled && appliesTo(item)(field)).map((field) => controlWords(field.control, fieldAt(item, field.path), names)))?.join(", ") ?? null
+  const rests = allWorded(items.map(restOf))
+  if (rests === null) return null
+  if (titled === undefined) return rests.join("; ")
+  const titles = allWorded(items.map((item) => controlWords(titled.control, fieldAt(item, titled.path), names)))
+  if (titles === null) return null
+  const grouped = new Map<string, string[]>()
+  titles.forEach((title, at) => grouped.set(title, [...(grouped.get(title) ?? []), rests[at]!]))
+  return [...grouped].map(([title, each]) => `${title}: ${each.join(", ")}`).join("; ")
+}
+
+const listed = (value: Json): readonly Json[] => (Array.isArray(value) ? value : [])
+
+export const valueWords = (declared: Control, value: Json, names: Names): string | null => {
+  const control = plainOf(declared)
+  if (control.kind !== "list") return controlWords(control, value, names)
+  const items = listed(value)
+  return items.length === 0 ? "none" : itemsWords(control, items, names)
+}

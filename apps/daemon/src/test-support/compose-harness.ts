@@ -1362,7 +1362,21 @@ export const shedSet = (garden: TendyId): Json => ({
 })
 export const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations", "reviewers.autoReview"]
 export const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: none → Gardener: Reviewers, GitHub, Review", "The board each role starts from here: none → Gardener: Reviewers desk", "Automations: Off → On", "Auto Review: Off → On"]
-export const SETTINGS_PROPOSED = "Nothing is written yet: the set waits as one question on your proposals card, where the person picks Change to write it or Drop. Their answer reaches you as a letter, and nothing is written when a value moved since."
+export const SHED_ROWS = (garden: TendyId): Json => ({
+  garden,
+  rows: [
+    { kind: "setting", id: "roles.carry", value: [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }, { role: "gardener", toolkit: "review" }] },
+    { kind: "setting", id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }] },
+    { kind: "setting", id: "automations", value: "on" },
+    { kind: "setting", id: "reviewers.autoReview", value: true },
+  ],
+})
+export const SETTINGS_PROPOSED =
+  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since."
+export const IDLE = "databases.idleLimit"
+export const IDLE_LABEL = "Stop a database, keeping its data, once it and its Tendy sit unused this long"
+export const THREE_HOURS = 10_800_000
+export const NINETY_MINUTES = 5_400_000
 export const homeTendyIn = async (): Promise<Shed> => {
   const daemon = await buildersOn(await scratch(), NONE, await shedCode())
   daemon.program.play([{ kind: "say", text: "hello" }])
@@ -1384,11 +1398,18 @@ export const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<Card
   if (question === undefined) return { words: [], presses: [] }
   return { words: question.question.split("\n"), presses: question.options.map((one) => ({ label: one.label })) }
 }
-export const answerCard = async (daemon: Daemon, tendy: TendyId, labels: readonly string[]): Promise<Answer> => {
+export type Edit = { readonly id: string; readonly value: Json }
+export const answerEdited = async (daemon: Daemon, tendy: TendyId, labels: readonly string[], edits: readonly Edit[]): Promise<Answer> => {
   const ask = await proposalsOf(daemon, tendy)
   if (ask === null) return refused("gone", "no proposals wait")
-  const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: labels.map((label) => ({ kind: "picked", labels: [label], words: "" })) })
+  const replyOf = (label: string, at: number): Json => (ask.questions[at]?.settings === null || edits.length === 0 ? { kind: "picked", labels: [label], words: "" } : { kind: "edited", labels: [label], words: "", edits })
+  const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: labels.map(replyOf) })
   return answered.status === 200 ? done("answered", ask.id) : refused("invalid", (answered.body as { readonly error: { readonly why: string } }).error.why)
+}
+export const answerCard = (daemon: Daemon, tendy: TendyId, labels: readonly string[]): Promise<Answer> => answerEdited(daemon, tendy, labels, [])
+export const idleOf = async (daemon: Daemon, garden: TendyId): Promise<readonly [Json, boolean] | null> => {
+  const found = listedOf((await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden })) as unknown as Json).find(([id]) => id === IDLE)
+  return found === undefined ? null : [found[1], found[2]]
 }
 export const pressCard = (daemon: Daemon, tendy: TendyId, press: CardPress): Promise<Answer> => answerCard(daemon, tendy, [press.label])
 export const restatedCard = (daemon: Daemon, tendy: TendyId, was: Card): Promise<Card> => until(() => settingsCard(daemon, tendy), (card) => JSON.stringify(card) !== JSON.stringify(was))

@@ -1685,7 +1685,7 @@ export const asks = (make: MakeBench): void => {
     test("an answer that is not one of an ask's labels is refused naming them, and the ask stays open for one that is", async () => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
-      const id = raisedId(await raiser.ask(askBy(raiser, [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }], several: false, ownWords: "none" }])))
+      const id = raisedId(await raiser.ask(askBy(raiser, [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }], several: false, ownWords: "none", settings: null }])))
       const wrong = await b.answer(id, "Maybe")
       expect(kindOf(wrong)).toBe("invalid")
       expect(["Yes", "No"].filter((label) => wrong.kind === "refused" && wrong.refusal.why.includes(label))).toEqual(["Yes", "No"])
@@ -1758,7 +1758,7 @@ export const asks = (make: MakeBench): void => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
       const peer = await b.wear("planner")
-      const yes = [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }], several: false, ownWords: "none" as const }]
+      const yes = [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }], several: false, ownWords: "none" as const, settings: null }]
       const shed = raisedId(await raiser.ask({ ...askBy(raiser, yes), key: "shed" }))
       const lamp = raisedId(await raiser.ask({ ...askBy(raiser, yes), key: "lamp" }))
       const bench = raisedId(await raiser.ask({ ...askBy(raiser, yes), key: "bench" }))

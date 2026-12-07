@@ -1,6 +1,6 @@
-import { at, filledSince, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { at, filledSince, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import type { Hand } from "./answer"
-import { AskId, RegionId, TendyId } from "./ids"
+import { AskId, RegionId, SettingId, TendyId } from "./ids"
 
 export const askerOf = (by: Hand): TendyId | null => (by.kind === "tendy" ? by.tendy : null)
 
@@ -14,12 +14,25 @@ export type OwnWords = "none" | "shown" | "masked" | "each option"
 
 export const ownWordsCodec = words<OwnWords>(["none", "shown", "masked", "each option"])
 
-export type Question = { readonly question: string; readonly options: readonly AskOption[]; readonly several: boolean; readonly ownWords: OwnWords }
+export type ProposedRow = { readonly kind: "setting"; readonly id: SettingId; readonly value: Json } | { readonly kind: "worded"; readonly line: string }
 
-export const question = refined(struct<Question>({ question: text, options: list(askOption), several: flag, ownWords: ownWordsCodec }), ({ question, options }) => {
-  const leans = options.filter((option) => option.lean).length
-  return leans > 1 ? `${leans} options lean in ${JSON.stringify(question)}; at most one may` : null
-})
+export type ProposedSettings = { readonly garden: TendyId; readonly rows: readonly ProposedRow[] }
+
+export const proposedSettings = struct<ProposedSettings>({ garden: TendyId, rows: list(union<ProposedRow>({ setting: { id: SettingId, value: json }, worded: { line: text } })) })
+
+export type SettingEdit = { readonly id: SettingId; readonly value: Json }
+
+const settingEdit = struct<SettingEdit>({ id: SettingId, value: json })
+
+export type Question = { readonly question: string; readonly options: readonly AskOption[]; readonly several: boolean; readonly ownWords: OwnWords; readonly settings: ProposedSettings | null }
+
+export const question = filledSince(
+  { settings: null },
+  refined(struct<Question>({ question: text, options: list(askOption), several: flag, ownWords: ownWordsCodec, settings: nullable(proposedSettings) }), ({ question, options }) => {
+    const leans = options.filter((option) => option.lean).length
+    return leans > 1 ? `${leans} options lean in ${JSON.stringify(question)}; at most one may` : null
+  }),
+)
 
 export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string } | { readonly kind: "nothing" }
 
@@ -93,9 +106,13 @@ const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec,
 
 export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
 
-export type RaisedQuestion = Omit<Question, "ownWords">
+export type StatedQuestion = Omit<Question, "ownWords">
 
-export const raisedQuestion = (one: RaisedQuestion): Question => ({ ...one, ownWords: "each option" })
+export const statedQuestion = (one: StatedQuestion): Question => ({ ...one, ownWords: "each option" })
+
+export type RaisedQuestion = Omit<StatedQuestion, "settings">
+
+export const raisedQuestion = (one: RaisedQuestion): Question => statedQuestion({ ...one, settings: null })
 
 export type Raising = Pick<Ask, "context" | "holdsUp" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly questions: readonly RaisedQuestion[] }
 
@@ -107,13 +124,16 @@ export const lacksOptions = (questions: readonly RaisedQuestion[]): boolean => q
 
 export type AnsweredBy = "person" | "tendy"
 
-export type AskReply = { readonly kind: "picked"; readonly labels: readonly string[]; readonly words: string } | { readonly kind: "words"; readonly words: string }
+export type AskReply =
+  | { readonly kind: "picked"; readonly labels: readonly string[]; readonly words: string }
+  | { readonly kind: "edited"; readonly labels: readonly string[]; readonly words: string; readonly edits: readonly SettingEdit[] }
+  | { readonly kind: "words"; readonly words: string }
 
-export const askReply = union<AskReply>({ picked: { labels: list(text), words: text }, words: { words: text } })
+export const askReply = union<AskReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text } })
 
 export type KeptReply = AskReply | { readonly kind: "withheld" }
 
-export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, words: { words: text }, withheld: {} })
+export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, withheld: {} })
 
 export const keptReplyOf = (ownWords: OwnWords, reply: AskReply): KeptReply => (ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
 
@@ -144,12 +164,16 @@ export const REVISE_THE_ASK = (key: string, id: AskId): string =>
 
 export const NO_ASK_KEYED = (key: string): string => `you have no open ask keyed ${JSON.stringify(key)} to change: raise it with messages.ask, or revise one of your own open asks by its key`
 
-const labelsOf = (questions: readonly RaisedQuestion[]): string => JSON.stringify(questions.map((one) => one.options.map((option) => option.label)))
+const labelsOf = (questions: readonly Pick<Question, "options">[]): string => JSON.stringify(questions.map((one) => one.options.map((option) => option.label)))
 
-export const revised = (ask: Ask, revision: Revision, at: At): Ask => ({
+export type Restating = Omit<Revision, "questions"> & { readonly questions: readonly Question[] }
+
+export const revised = (ask: Ask, revision: Revision, at: At): Ask => restated(ask, { ...revision, questions: revision.questions.map(raisedQuestion) }, at)
+
+export const restated = (ask: Ask, revision: Restating, at: At): Ask => ({
   ...ask,
   context: revision.context,
-  questions: revision.questions.map(raisedQuestion),
+  questions: revision.questions,
   wait: revision.wait,
   holdsUp: revision.holdsUp,
   answerBy: revision.answerBy,

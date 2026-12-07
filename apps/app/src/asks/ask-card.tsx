@@ -1,8 +1,8 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
-import { askerWords, leftOf, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
+import { askerWords, heldWords, leftOf, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
-import { glyphOf, tagOf, useAnswering, type Answering } from "./answering"
+import { glyphOf, tagOf, useAnswering, type Answering, type HeldDrawing } from "./answering"
 import { ClearPress } from "./clear-all"
 import { OptionWords, QuestionWords } from "./question-words"
 import { AskStanding } from "./standing"
@@ -35,15 +35,16 @@ type QuestionProps = {
   readonly held: boolean
   readonly pressed: string | null
   readonly onPick: (at: number, label: string) => void
-  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered">
+  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold">
+  readonly rows: HeldDrawing | null
 }
 
 const OPTIONS_IN_A_ROW = "col-span-full mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch"
 
 const OPTIONS_WITH_WORDS = "col-span-full mt-1 grid grid-cols-subgrid items-center gap-y-1"
 
-function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, answering }: QuestionProps) {
-  const [first = "", ...rest] = question.words.split("\n")
+function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, answering, rows: Rows }: QuestionProps) {
+  const [first = "", ...rest] = (Rows === null ? question.words : heldWords(question)).split("\n")
   const head = first === ask.title || first === "" ? null : first
   const under = rest.join("\n").trim()
   const drawn = useId()
@@ -51,6 +52,11 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
     <div data-ask-question={question.key} className="col-span-full grid grid-cols-subgrid py-2 first:pt-1 last:pb-0">
       {head === null ? null : <p className="col-span-full m-0 break-words text-ui font-medium text-ink">{head}</p>}
       {under === "" ? null : <p className="col-span-full m-0 mt-[2px] whitespace-pre-wrap break-words text-meta text-muted">{under}</p>}
+      {question.settings === null || Rows === null ? null : (
+        <div className="col-span-full mt-1">
+          <Rows settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} />
+        </div>
+      )}
       {question.several ? <p className="col-span-full m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className={question.ownWords === "each option" ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}>
@@ -110,7 +116,7 @@ function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonl
   )
 }
 
-export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean }) {
+export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean; readonly rows: HeldDrawing | null }) {
   const answering = useAnswering(ask, onAct)
   const { chosen, pressed, held, replies, pick, send, clear } = answering
   const [cursor, setCursor] = useState<Cursor | null>(null)
@@ -187,7 +193,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
         </div>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 divide-y divide-line touch:grid-cols-1">
           {ask.questions.map((question, at) => (
-            <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} answering={answering} />
+            <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} answering={answering} rows={rows} />
           ))}
         </div>
         {ask.waitsFor === null ? null : (

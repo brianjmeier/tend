@@ -832,7 +832,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                 <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                   <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
                   {asks.map((ask) => (
-                    <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
+                    <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} rows={null} />
                   ))}
                 </div>
               </Guard>

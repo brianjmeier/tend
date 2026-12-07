@@ -29,7 +29,7 @@ const ask = (id: string, from: TendyId, change: Partial<Ask> = {}): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: "Fixing the build",
-  questions: [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown" }],
+  questions: [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown", settings: null }],
   wait: { kind: "blocks" },
   raisedAt: "2026-10-26T09:00:00Z",
   answerBy: "2026-10-26T12:00:00Z",
@@ -39,7 +39,7 @@ const ask = (id: string, from: TendyId, change: Partial<Ask> = {}): Ask => ({
 
 const assumes = { wait: { kind: "assumption", assumption: "main" } } as const
 
-const asking = (words: string) => ({ questions: [{ question: words, options: [], several: false, ownWords: "shown" as const }] })
+const asking = (words: string) => ({ questions: [{ question: words, options: [], several: false, ownWords: "shown" as const, settings: null }] })
 
 type World = {
   readonly notes: AskNote[]

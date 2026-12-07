@@ -128,6 +128,7 @@ describe("messages.ask", () => {
             ],
             several: false,
             ownWords: "each option",
+            settings: null,
           },
         ],
         wait: { kind: "blocks" },

@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -159,6 +159,7 @@ const yesOrNo = (question: string, yes: string, consequence: string, no: string,
   ],
   several: false,
   ownWords: "each option",
+  settings: null,
 })
 
 const KIT_PROPOSES: Ask = {
@@ -176,7 +177,17 @@ const KIT_PROPOSES: Ask = {
     yesOrNo("Delete Clover shelf for good?\nNothing in it is needed again.", "Delete", "Nothing of it stays.", "Keep", "Clover shelf stays in the archive."),
     yesOrNo("Delete Sorrel shelf for good?\nIts branch was merged.", "Delete", "Nothing of it stays.", "Keep", "Sorrel shelf stays in the archive."),
     yesOrNo("Delete Yarrow shelf for good?\nIt was started twice by mistake.", "Delete", "Nothing of it stays.", "Keep", "Yarrow shelf stays in the archive."),
-    yesOrNo("Change 1 setting in Shed reviews?\nAutomations: Off → On", "Change 1 setting", "Each is written as the question says.", "Drop", "Nothing is written."),
+    {
+      ...yesOrNo("Change 3 settings in Moss?\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort", "Change 3 settings", "Each is written as its row stands.", "Drop", "Nothing is written."),
+      settings: {
+        garden: KIT_MOSS,
+        rows: [
+          { kind: "setting", id: SettingId.spelled("gate.safety"), value: "yolo" },
+          { kind: "setting", id: SettingId.spelled("agents.sound"), value: true },
+          { kind: "worded", line: "Builder's models: Lamp large · default effort → Lamp small · default effort" },
+        ],
+      },
+    },
     yesOrNo("Add “Weekly” to Shed reviews's board?\nUnder “Notes”.", "Add", "“Weekly” stays on the board.", "Drop", "“Weekly” goes from the board."),
   ],
   wait: { kind: "nothing" },

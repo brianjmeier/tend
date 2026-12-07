@@ -72,7 +72,7 @@ describe("the rulings, as a set", () => {
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true)
   })
 
-  test("every ruling that reaches landing or what the Fixer is told waits for the person's press when a Tendy changes it", () => {
+  test("every ruling that reaches landing or what the Fixer is told asks the person first when pressed on a board", () => {
     expect(SETTINGS.map((one) => [one.id, one.critical?.why ?? null])).toEqual([
       ["pr.followUpsOnceApproved", "it turns reading first off for a pull request once anyone approves it"],
       ["pr.landNeedsApproval", "it decides which pull requests may land without you"],

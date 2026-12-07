@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { pickedReply, RoleId, TendyId, type Answer, type Ask } from "../../../../packages/protocol/src/index"
+import { pickedReply, RoleId, SettingId, TendyId, type Answer, type Ask, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -22,18 +22,22 @@ afterEach(() => {
 
 const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", role: RoleId.spelled("builder"), parent: TendyId.spelled("t-home"), machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
 
-type Held = { readonly name: string; decided: boolean | null; refusal: string | null }
+type Held = { readonly name: string; decided: boolean | null; refusal: string | null; readonly set: ProposedSettings | null; edits: readonly SettingEdit[] }
+
+const held = (name: string): Held => ({ name, decided: null, refusal: null, set: null, edits: [] })
 
 type Bench = { readonly asks: Asks; readonly proposals: Proposals; readonly held: Held[]; readonly told: string[]; readonly mailed: string[]; readonly roster: ReturnType<typeof fakeRoster>; readonly clock: FakeWorld["clock"] }
 
 const choiceOf = (one: Held): Choice => ({
-  question: `Delete ${one.name} for good?`,
-  yes: { label: "Delete", consequence: "Nothing of it stays." },
-  no: { label: "Keep", consequence: `${one.name} stays in the archive.` },
+  question: one.set === null ? `Delete ${one.name} for good?` : `Change ${one.name}?`,
+  yes: { label: one.set === null ? "Delete" : "Change", consequence: "Nothing of it stays." },
+  no: { label: one.set === null ? "Keep" : "Drop", consequence: `${one.name} stays in the archive.` },
   tells: true,
-  decide: async (yes): Promise<Answer> => {
+  held: one.set === null ? null : { set: one.set, changed: (edits) => edits.map((edit) => `${edit.id}: they set ${JSON.stringify(edit.value)}`) },
+  decide: async (yes, edits): Promise<Answer> => {
     if (one.refusal !== null) return refused("invalid", one.refusal)
     one.decided = yes
+    one.edits = edits
     return done(yes ? "forgotten" : "dropped", one.name)
   },
 })
@@ -44,13 +48,13 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
   lives.push(life)
   const writing = await openWriter(fake.world, "/tend/state", "the proposals test")
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
-  const held: Held[] = names.map((name) => ({ name, decided: null, refusal: null }))
+  const holding: Held[] = names.map(held)
   const told: string[] = []
   const mailed: string[] = []
   let asks: Asks | null = null
   const roster = fakeRoster([FERN])
   const proposals = openProposals({
-    sources: [async (tendy) => (tendy === FERN.id ? held.filter((one) => one.decided === null).map(choiceOf) : [])],
+    sources: [async (tendy) => (tendy === FERN.id ? holding.filter((one) => one.decided === null).map(choiceOf) : [])],
     asks: () => asks,
     tendies: () => [FERN.id],
     tell: async (_tendy, words) => {
@@ -85,7 +89,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
   if (made.kind === "refused") throw new Error(made.why)
   asks = made.asks
   await proposals.resume()
-  return { asks: made.asks, proposals, held, told, mailed, roster, clock: fake.clock }
+  return { asks: made.asks, proposals, held: holding, told, mailed, roster, clock: fake.clock }
 }
 
 const settle = async (): Promise<void> => {
@@ -113,10 +117,23 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     expect(b.mailed).toEqual([`[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Delete\n2. Delete Sorrel for good? → Keep\n3. Delete Yarrow for good? → Delete`])
   })
 
+  test("a set's rows stand on its question; a Change that edits a row hands the set the person's edits, a Drop hands it none, and the letter says under the question what the person changed", async () => {
+    const b = await bench(["Clover"])
+    const set: ProposedSettings = { garden: FERN.id, rows: [{ kind: "setting", id: SettingId.spelled("automations"), value: "on" }, { kind: "worded", line: "Builder's models: Lamp large" }] }
+    b.held.push({ ...held("Fern's garden"), set })
+    await b.proposals.changed(FERN.id)
+    const [ask] = shown(b)
+    const edits: readonly SettingEdit[] = [{ id: SettingId.spelled("automations"), value: "off" }]
+    const answered = await b.asks.answer({ ask: ask!.id, version: ask!.version, replies: [pickedReply("Keep", ""), { kind: "edited", labels: ["Change"], words: "", edits }] })
+    await settle()
+    expect([ask!.questions.map((one) => one.settings), answered.kind, b.held.map((one) => [one.decided, one.edits])]).toEqual([[null, set], "answered", [[false, []], [true, edits]]] as never)
+    expect(b.mailed).toEqual([`[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   automations: they set "off"`])
+  })
+
   test("a proposal made while the card waits is one more question on the same card", async () => {
     const b = await bench(["Clover"])
     const first = shown(b)[0]!.id
-    b.held.push({ name: "Sorrel", decided: null, refusal: null })
+    b.held.push(held("Sorrel"))
     await b.proposals.changed(FERN.id)
     expect([shown(b).map((ask) => [ask.id, ask.version]), questionsOf(b)]).toEqual([[[first, 2]], ["Delete Clover for good?", "Delete Sorrel for good?"]] as never)
   })
@@ -150,7 +167,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const b = await bench(["Clover"])
     const day = 24 * 60 * 60 * 1000
     b.clock.advance(day / 2)
-    b.held.push({ name: "Sorrel", decided: null, refusal: null })
+    b.held.push(held("Sorrel"))
     await b.proposals.changed(FERN.id)
     b.clock.advance(day / 2)
     await settle()
