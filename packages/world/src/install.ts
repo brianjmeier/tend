@@ -108,6 +108,30 @@ export const launchAgentOf = (home: string): LaunchAgent => {
   return { label, plist: `${home}/Library/LaunchAgents/${label}.plist`, logs, log: `${logs}/daemon.log` }
 }
 
+export type SystemdUnit = {
+  readonly name: string
+  readonly unit: string
+  readonly logs: string
+  readonly log: string
+  readonly appDir: string
+  readonly bin: string
+  readonly desktop: string
+}
+
+export const systemdUnitOf = (home: string): SystemdUnit => {
+  const name = `${BUNDLE}.daemon.service`
+  const logs = `${home}/.local/state/${BUNDLE}`
+  return {
+    name,
+    unit: `${home}/.config/systemd/user/${name}`,
+    logs,
+    log: `${logs}/daemon.log`,
+    appDir: `${home}/.local/lib/${BUNDLE}/app`,
+    bin: `${home}/.local/bin/tend`,
+    desktop: `${home}/.local/share/applications/${BUNDLE}.desktop`,
+  }
+}
+
 export type ProgramPlace = { readonly root: string; readonly folder: string; readonly program: string; readonly code: string; readonly log: string }
 
 export const programPlace = (home: string, build: string): ProgramPlace => {

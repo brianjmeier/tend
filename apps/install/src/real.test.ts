@@ -8,7 +8,7 @@ import { realWorld } from "../../../packages/world/src/real"
 import { agentDocument, daemonArguments, place, remove, type Asked } from "./index"
 
 const REPO = resolve(import.meta.dir, "../../..")
-const PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+const PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
 
 type Scratch = { readonly root: string; readonly home: string; readonly asked: Asked; readonly build: string; readonly socket: string }
 
@@ -56,6 +56,8 @@ esac
 exit 0
 `)
   await script(`${root}/tools/pgrep`, "exit 1\n")
+  const ditto = process.platform === "darwin" ? "/usr/bin/ditto" : `${root}/tools/ditto`
+  if (process.platform !== "darwin") await script(ditto, 'cp -a "$1" "$2"\n')
   const placed = installForHome(home, "macos")
   if (placed.kind === "refused") throw new Error(placed.why)
   await mkdir(placed.install.dataDir, { recursive: true, mode: 0o700 })
@@ -65,7 +67,7 @@ exit 0
     repo,
     applications: `${root}/Applications`,
     machine: { platform: "darwin", arch: "arm64", uid: 501, home },
-    tools: { launchctl: `${root}/tools/launchctl`, pgrep: `${root}/tools/pgrep`, ditto: "/usr/bin/ditto" },
+    tools: { launchctl: `${root}/tools/launchctl`, pgrep: `${root}/tools/pgrep`, ditto },
     env: [["PATH", PATH], ["HOME", home]],
   }
   await mkdir(asked.applications)

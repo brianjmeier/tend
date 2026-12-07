@@ -28,7 +28,7 @@ const CHANNEL: Channel = {
   repo: REPO,
   applications: APPS,
   machine: { platform: "darwin", arch: "arm64", uid: UID, home: HOME },
-  tools: { launchctl: "/bin/launchctl", pgrep: "/usr/bin/pgrep", ditto: "/usr/bin/ditto", osascript: "/usr/bin/osascript", tauri: `${REPO}/node_modules/.bin/tauri`, tar: "/usr/bin/tar" },
+  tools: { launchctl: "/bin/launchctl", pgrep: "/usr/bin/pgrep", ditto: "/usr/bin/ditto", osascript: "/usr/bin/osascript", tauri: `${REPO}/node_modules/.bin/tauri`, tar: "/usr/bin/tar", tarFlags: ["--no-mac-metadata"] },
   bun: BUN,
   bunVersion: "1.4.2",
   env: [["PATH", "/usr/bin:/bin"], ["HOME", HOME], ["TAURI_SIGNING_PRIVATE_KEY", "a test key"], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"]],
@@ -97,8 +97,8 @@ const benched = async (): Promise<Bench> => {
         await bench.files.writeAtomic(tarball, encoded(`a tar of ${cmd.args.at(-2)}/${cmd.args.at(-1)}`))
         return ended(0, "", "")
       }
-      if (cmd.program === CHANNEL.tools.tauri) {
-        const tarball = cmd.args[2]!
+      if (cmd.program === BUN && cmd.args[0] === CHANNEL.tools.tauri) {
+        const tarball = cmd.args[3]!
         await bench.files.writeAtomic(`${tarball}.sig`, encoded(signer.signature(await bench.files.read(tarball))))
         return ended(0, "", "")
       }

@@ -12,7 +12,7 @@ export type Pairs = readonly (readonly [string, string])[]
 
 export type ChannelWorld = { readonly files: Files; readonly processes: Processes; readonly http: Http; readonly clock: Clock }
 
-export type ChannelTools = { readonly launchctl: string; readonly pgrep: string; readonly ditto: string; readonly osascript: string; readonly tauri: string; readonly tar: string }
+export type ChannelTools = { readonly launchctl: string; readonly pgrep: string; readonly ditto: string; readonly osascript: string; readonly tauri: string; readonly tar: string; readonly tarFlags: readonly string[] }
 
 export type Channel = {
   readonly repo: string
@@ -302,9 +302,9 @@ export const artifactOf = async (context: Context, app: string, version: string,
   await world.files.createDirAll(stage)
   const name = nameOf(app)
   const tarball = `${stage}/${updaterAsset(version)}`
-  const packed = await ran(context, channel.tools.tar, ["-czf", tarball, "--no-mac-metadata", "-C", folderOf(app), name], channel.env)
+  const packed = await ran(context, channel.tools.tar, ["-czf", tarball, ...channel.tools.tarFlags, "-C", folderOf(app), name], channel.env)
   if (!succeeded(packed)) throw new Refusal(`${name} could not be packed: ${outputWords(packed)}; nothing was published`)
-  const signed = await ran(context, channel.tools.tauri, ["signer", "sign", tarball], [...channel.env, ...signing])
+  const signed = await ran(context, channel.bun, [channel.tools.tauri, "signer", "sign", tarball], [...channel.env, ...signing])
   if (!succeeded(signed)) throw new Refusal(`${tarball} was not signed: ${outputWords(signed)}; nothing was published`)
   const tarballs = (await world.files.list(stage)).filter((path) => path.endsWith(".app.tar.gz"))
   if (tarballs.length !== 1) throw new Refusal(`Expected one .app.tar.gz in ${stage}; found ${tarballs.length}`)

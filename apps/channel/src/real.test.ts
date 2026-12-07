@@ -26,7 +26,15 @@ const channelAt = (repo: string): Channel => ({
   repo,
   applications: `${repo}/Applications`,
   machine: { platform: "darwin", arch: "arm64", uid: 501, home: `${repo}/home` },
-  tools: { launchctl: "/usr/bin/false", pgrep: "/usr/bin/false", ditto: "/usr/bin/ditto", osascript: "/usr/bin/true", tauri: `${CHECKOUT}/node_modules/.bin/tauri`, tar: "/usr/bin/tar" },
+  tools: {
+    launchctl: Bun.which("false") ?? "/usr/bin/false",
+    pgrep: Bun.which("false") ?? "/usr/bin/false",
+    ditto: Bun.which("ditto") ?? "/usr/bin/ditto",
+    osascript: Bun.which("true") ?? "/usr/bin/true",
+    tauri: `${CHECKOUT}/node_modules/.bin/tauri`,
+    tar: Bun.which("tar") ?? "/usr/bin/tar",
+    tarFlags: process.platform === "darwin" ? ["--no-mac-metadata"] : [],
+  },
   bun: process.execPath,
   bunVersion: Bun.version,
   env: PAIRS,
@@ -146,7 +154,7 @@ describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", ()
     const repo = `${root}/artifact`
     const keys = `${root}/keys`
     await mkdir(keys)
-    const made = Bun.spawnSync([`${CHECKOUT}/node_modules/.bin/tauri`, "signer", "generate", "--ci", "-p", "a test password", "-w", `${keys}/test.key`], { env: { PATH, CI: "true" }, stdout: "pipe", stderr: "pipe" })
+    const made = Bun.spawnSync([process.execPath, `${CHECKOUT}/node_modules/.bin/tauri`, "signer", "generate", "--ci", "-p", "a test password", "-w", `${keys}/test.key`], { env: { PATH, CI: "true" }, stdout: "pipe", stderr: "pipe" })
     expect(made.exitCode).toBe(0)
     const pubkey = (await readFile(`${keys}/test.key.pub`, "utf8")).trim()
     await mkdir(`${repo}/native/shell`, { recursive: true })
@@ -155,7 +163,9 @@ describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", ()
     await mkdir(`${app}/Contents/MacOS`, { recursive: true })
     await writeFile(`${app}/Contents/MacOS/tend-window`, "the window\n")
     await writeFile(`${app}/../manifest.json`, "{}\n")
-    for (const marked of [app, `${app}/Contents`]) Bun.spawnSync(["/usr/bin/xattr", "-w", "dev.tend.test", "kept by macOS", marked])
+    if (process.platform === "darwin") {
+      for (const marked of [app, `${app}/Contents`]) Bun.spawnSync(["/usr/bin/xattr", "-w", "dev.tend.test", "kept by macOS", marked])
+    }
     const signing = [["TAURI_SIGNING_PRIVATE_KEY", await readFile(`${keys}/test.key`, "utf8")], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"]] as const
     const artifact = await artifactOf({ world: realWorld(), channel: channelAt(repo) }, app, "0.1.1", signing)
     expect(artifact.tarball).toBe(`${repo}/.cache/tend/publish/0.1.1/Tend-0.1.1-macos-arm64.app.tar.gz`)

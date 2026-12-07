@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { appCredential, daemonPlace, installedTendFolders, launchAgentOf, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, programPlace, SOCKET_BYTES, stateDir, type Install, type Placed, type System } from "./install"
+import { appCredential, daemonPlace, installedTendFolders, launchAgentOf, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, programPlace, SOCKET_BYTES, stateDir, systemdUnitOf, type Install, type Placed, type System } from "./install"
 
 const HOME = "/Users/someone"
 const FORTY = `/Users/${"p".repeat(33)}`
@@ -148,6 +148,20 @@ describe("where the window finds the daemon, and the launch agent that keeps it"
     expect(agent).toEqual({ label: "dev.tend.daemon", plist: `${HOME}/Library/LaunchAgents/dev.tend.daemon.plist`, logs: `${HOME}/Library/Logs/dev.tend`, log: `${HOME}/Library/Logs/dev.tend/daemon.log` })
     expect(agent.label).not.toBe("dev.michiadas.tend.daemon")
     expect([agent.plist, agent.logs, agent.log].filter((path) => path.includes("michiadas") || installedTendFolders(HOME).some((folder) => inside(path, folder)))).toEqual([])
+  })
+
+  test("the Linux systemd user unit lives in ~/.config/systemd/user with XDG app, bin, desktop and state paths", () => {
+    const unit = systemdUnitOf("/home/someone")
+    expect(unit).toEqual({
+      name: "dev.tend.daemon.service",
+      unit: "/home/someone/.config/systemd/user/dev.tend.daemon.service",
+      logs: "/home/someone/.local/state/dev.tend",
+      log: "/home/someone/.local/state/dev.tend/daemon.log",
+      appDir: "/home/someone/.local/lib/dev.tend/app",
+      bin: "/home/someone/.local/bin/tend",
+      desktop: "/home/someone/.local/share/applications/dev.tend.desktop",
+    })
+    expect([unit.unit, unit.logs, unit.log, unit.appDir, unit.bin, unit.desktop].filter((path) => installedTendFolders("/home/someone").some((folder) => inside(path, folder)))).toEqual([])
   })
 })
 
