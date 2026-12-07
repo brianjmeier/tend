@@ -99,16 +99,17 @@ export type ItsTendyWords = { readonly byToolkit: string; readonly undrawn: stri
 
 type ItsHand = { readonly kind: "hand"; readonly hand: Hand } | { readonly kind: "refused"; readonly why: keyof ItsTendyWords }
 
-const itsHand = (caller: Caller, madeBy: MadeBy): ItsHand => {
+const itsHand = (caller: Caller, madeBy: MadeBy, personsCard: ToolkitId | null): ItsHand => {
   if (caller.kind === "tendy") return { kind: "hand", hand: caller.who }
   if (caller.kind !== "person") return { kind: "refused", why: "byToolkit" }
   if (madeBy.kind !== "pressed") return { kind: "hand", hand: caller.who }
   const drawnBy = madeBy.pressed.drawnBy
-  return drawnBy.kind === "tendy" ? { kind: "hand", hand: { kind: "tendy", tendy: drawnBy.tendy } } : { kind: "refused", why: "undrawn" }
+  if (drawnBy.kind === "tendy") return { kind: "hand", hand: { kind: "tendy", tendy: drawnBy.tendy } }
+  return drawnBy.kind === "toolkit" && drawnBy.toolkit === personsCard ? { kind: "hand", hand: caller.who } : { kind: "refused", why: "undrawn" }
 }
 
-export const asItsTendy = async (tend: Tend, words: ItsTendyWords, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
-  const its = itsHand(tend.caller, tend.madeBy)
+export const asItsTendy = async (tend: Tend, words: ItsTendyWords, personsCard: ToolkitId | null, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
+  const its = itsHand(tend.caller, tend.madeBy, personsCard)
   return its.kind === "hand" ? act(its.hand) : refused("denied", words[its.why])
 }
 
@@ -599,12 +600,12 @@ export const openTend = (opening: Opening): Opened => {
       const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })
       if (read.kind !== "decoded") return Promise.resolve(refused("invalid", `a comment is not made of this: ${read.why}`))
       const letter = read.value
-      return act(() => asItsTendy(tend, COMMENTING, async (by) => (reaches(host.roster(tend), by, letter.to) ? host.comment(by, letter) : refused("denied", unseenCommentWords(letter.to)))))
+      return act(() => asItsTendy(tend, COMMENTING, null, async (by) => (reaches(host.roster(tend), by, letter.to) ? host.comment(by, letter) : refused("denied", unseenCommentWords(letter.to)))))
     },
-    reply: (thread, body) => act(() => asItsTendy(tend, COMMENTING, (by) => host.reply(by, thread, body))),
-    resolve: (thread, resolved) => act(() => asItsTendy(tend, COMMENTING, (by) => host.resolve(by, thread, resolved))),
+    reply: (thread, body) => act(() => asItsTendy(tend, COMMENTING, null, (by) => host.reply(by, thread, body))),
+    resolve: (thread, resolved) => act(() => asItsTendy(tend, COMMENTING, null, (by) => host.resolve(by, thread, resolved))),
     threads: () => {
-      const its = itsHand(caller, madeBy)
+      const its = itsHand(caller, madeBy, null)
       if (its.kind === "refused") return { reader: caller.who, threads: [] }
       return { reader: its.hand, threads: its.hand.kind === "tendy" ? host.threads(its.hand.tendy) : [] }
     },

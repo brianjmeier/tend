@@ -258,6 +258,6 @@ export const MOVES_BY_A_TENDY = "a toolkit's own code asks or answers no move: a
 const MOVING: ItsTendyWords = { byToolkit: MOVES_BY_A_TENDY, undrawn: ONLY_A_TENDYS_PRESS }
 
 export const moveToolkits = (moves: () => Moves): readonly Toolkit[] => [
-  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => asItsTendy(tend, MOVING, (by) => moves().ask(by, input))),
-  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => asItsTendy(tend, MOVING, (by) => moves().answer(by, input))),
+  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => asItsTendy(tend, MOVING, null, (by) => moves().ask(by, input))),
+  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => asItsTendy(tend, MOVING, null, (by) => moves().answer(by, input))),
 ]

@@ -1,4 +1,4 @@
-import { defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, missingWords, needsWords, readyLetter, sameBuild, type Asking, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
@@ -141,40 +141,27 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
 
 const RELEASED_FOR_THE_PERSON = "databases.releaseFor is the person's Release press on a database's row, or the Gardener's answer for a Tendy in its garden; a Tendy gives its own back with databases.release"
 
-type Asker = { readonly kind: "person" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "none" }
-
-const PERSON: Asker = { kind: "person" }
-
-const NO_ASKER: Asker = { kind: "none" }
-
 const DATABASES_TOOLKIT = ToolkitId.spelled("databases")
 
-const askerOf = (tend: Tend): Asker => {
-  if (tend.caller.kind === "tendy") return { kind: "tendy", tendy: tend.caller.who.tendy }
-  if (tend.caller.kind !== "person") return NO_ASKER
-  const made = tend.madeBy
-  if (made.kind === "caller") return PERSON
-  if (made.kind === "offered") return made.toolkit === DATABASES_TOOLKIT ? PERSON : NO_ASKER
-  if (made.kind !== "pressed") return NO_ASKER
-  const drawnBy = made.pressed.drawnBy
-  if (drawnBy.kind === "tendy") return { kind: "tendy", tendy: drawnBy.tendy }
-  return drawnBy.kind === "toolkit" && drawnBy.toolkit === DATABASES_TOOLKIT ? PERSON : NO_ASKER
-}
+const RELEASING: ItsTendyWords = { byToolkit: RELEASED_FOR_THE_PERSON, undrawn: RELEASED_FOR_THE_PERSON }
 
-const releaseFor = async (tend: Tend, tendy: string): Promise<Answer> => {
-  const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
-  const asker = askerOf(tend)
-  if (asker.kind === "none" || (asker.kind === "tendy" && entry?.parent !== asker.tendy)) return refused("denied", RELEASED_FOR_THE_PERSON)
-  if (entry === null) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
-  return leaving(tend, entry.id)
-}
+const releaseFor = (tend: Tend, tendy: string): Promise<Answer> =>
+  asItsTendy(tend, RELEASING, DATABASES_TOOLKIT, async (by) => {
+    const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
+    if (by.kind === "tendy" && entry?.parent !== by.tendy) return refused("denied", RELEASED_FOR_THE_PERSON)
+    if (entry === null) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
+    return leaving(tend, entry.id)
+  })
 
 const USING_BY_ITSELF = "databases.using is said by the Tendy that holds the database, by the Gardener of the garden it grows in, or by the person's Keep"
 
-const using = async (tend: Tend, tendy: string): Promise<Answer> => {
+const USING: ItsTendyWords = { byToolkit: USING_BY_ITSELF, undrawn: USING_BY_ITSELF }
+
+const using = (tend: Tend, tendy: string): Promise<Answer> => asItsTendy(tend, USING, DATABASES_TOOLKIT, (by) => usingBy(tend, by, tendy))
+
+const usingBy = async (tend: Tend, by: Hand, tendy: string): Promise<Answer> => {
   const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
-  const asker = askerOf(tend)
-  if (entry === null || asker.kind === "none" || (asker.kind === "tendy" && asker.tendy !== tendy && entry.parent !== asker.tendy)) return refused("denied", USING_BY_ITSELF)
+  if (entry === null || (by.kind === "tendy" && by.tendy !== tendy && entry.parent !== by.tendy)) return refused("denied", USING_BY_ITSELF)
   const now = tend.world.clock.now()
   const idle = settingOf(tend, IDLE, whole)
   const changed = await change(tend, (leases) => {
@@ -534,16 +521,19 @@ const addressOf = (held: Held): string | null => {
   }
 }
 
-const notOwnWords = (tend: Tend, asker: Asker, tendy: string, kept: boolean): string => {
-  const who = asker.kind === "tendy" ? nameIn(tend, asker.tendy) : "A toolkit's own hand"
-  const name = nameIn(tend, tendy)
-  const left = kept ? "it was not kept: the person keeps any database with Keep" : "it is kept as it was: the person stops keeping any database with Stop keeping"
-  return `${who} keeps only its own database, and ${name}'s is not its own, so ${left} on its row in Databases.`
-}
+const leftWords = (kept: boolean): string => (kept ? "it was not kept: the person keeps any database with Keep" : "it is kept as it was: the person stops keeping any database with Stop keeping")
 
-const keep = async (tend: Tend, tendy: string, kept: boolean): Promise<Answer> => {
-  const asker = askerOf(tend)
-  if (asker.kind === "none" || (asker.kind === "tendy" && asker.tendy !== tendy)) return refused("denied", notOwnWords(tend, asker, tendy, kept))
+const notOwnWords = (tend: Tend, by: string, tendy: string, kept: boolean): string => `${nameIn(tend, by)} keeps only its own database, and ${nameIn(tend, tendy)}'s is not its own, so ${leftWords(kept)} on its row in Databases.`
+
+const keepingWords = (kept: boolean): ItsTendyWords => ({
+  byToolkit: `A toolkit's own code keeps no database, so ${leftWords(kept)} on its row in Databases.`,
+  undrawn: `A press keeps a database only as the Tendy that drew it or on the database's own row, and no Tendy drew this one, so ${leftWords(kept)} on its row in Databases.`,
+})
+
+const keep = (tend: Tend, tendy: string, kept: boolean): Promise<Answer> => asItsTendy(tend, keepingWords(kept), DATABASES_TOOLKIT, (by) => keptBy(tend, by, tendy, kept))
+
+const keptBy = async (tend: Tend, by: Hand, tendy: string, kept: boolean): Promise<Answer> => {
+  if (by.kind === "tendy" && by.tendy !== tendy) return refused("denied", notOwnWords(tend, by.tendy, tendy, kept))
   const seen = heldInTree(tend)
   const changed = await change(tend, (leases) => {
     const own = leases[tendy] ?? null

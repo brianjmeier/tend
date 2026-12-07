@@ -41,5 +41,5 @@ const unseenRegion = (tend: Tend, garden: TendyId, view: BoardView, by: Hand): A
 
 export const viewsToolkit = (held: () => Views): Toolkit =>
   derivedToolkit("boards.view", "Board", "anyRole", (tend, input) =>
-    asItsTendy(tend, VIEWING, async (by) => (reaches(tend.roster(), by, input.garden) ? (unseenRegion(tend, input.garden, input.view, by) ?? held().ask(input.garden, input.view, by)) : refused("denied", UNREACHED))),
+    asItsTendy(tend, VIEWING, null, async (by) => (reaches(tend.roster(), by, input.garden) ? (unseenRegion(tend, input.garden, input.view, by) ?? held().ask(input.garden, input.view, by)) : refused("denied", UNREACHED))),
   )

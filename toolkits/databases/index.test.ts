@@ -856,6 +856,20 @@ describe("databases.releaseFor", () => {
     expect(stateOf(released)).toBe("leaving")
   })
 
+  test("a press the Gardener drew for a Tendy in its garden acts as that Gardener: its Still using keeps the database and its Release releases it", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    const drawer = g.wear("builder")
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendy)!, parent: idOf(drawer) })
+    const presses: readonly { readonly label: string; readonly tool: string; readonly input: Json }[] = [
+      { label: "Still using", tool: "databases.using", input: { tendy } },
+      { label: "Release", tool: "databases.releaseFor", input: { tendy } },
+    ]
+    await drawer.draw("canvas" as never, { kind: "stack", items: presses.map((one) => ({ kind: "press", ...one, open: [], glyph: null })) }, "own")
+    const used = kindOf(await g.pressOn(idOf(drawer), { region: "canvas" as never, at: 0, ...presses[0]! }))
+    const released = await g.pressOn(idOf(drawer), { region: "canvas" as never, at: 1, ...presses[1]! })
+    expect([used, stateOf(released), stateOf(await tend.call("databases.held", {}))]).toEqual(["done", "leaving", "leaving"])
+  })
+
   test("naming a Tendy that holds no database answers none, and naming none on the roster is refused", async () => {
     const { g, tendy } = await withBuilder(PROJECT)
     const person = g.press(g.home)
