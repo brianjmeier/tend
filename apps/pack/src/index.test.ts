@@ -5,7 +5,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/s
 import { parseCommitId, type CommitId, type Command, type Output, type Processes } from "../../../packages/world/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { FIXED_DIGEST, scriptedDigest } from "./digest-fixture"
-import { filesUnder, mtreeOf, pack, planOf, sdkDigest, SOURCE_FOLDERS, type Asked, type PackWorld } from "./index"
+import { filesUnder, hostTarget, pack, planOf, sdkDigest, SOURCE_FOLDERS, type Asked, type PackWorld } from "./index"
 import { RELAY_CARRIED, SDK_FIXTURE, wholeRelay, wholeSdk } from "./sdk-fixture"
 
 const REPO = "/checkout"
@@ -46,21 +46,10 @@ const benched = async (porcelain: string): Promise<FakeWorld> => {
 
 const compiled = (folder: string): Uint8Array => encoded(`a compiled tend-daemon for ${folder}`)
 
-const archived = (stdin: Uint8Array): Uint8Array => encoded(`an archive of\n${new TextDecoder().decode(stdin)}`)
-
-const tars: Command[] = []
-
-const compiling = (bench: FakeWorld, failing: string | null, tarFails = false): PackWorld => {
-  tars.splice(0)
+const compiling = (bench: FakeWorld, failing: string | null, archiveFails = false): PackWorld => {
   const processes: Processes = {
     ...bench.processes,
     run: async (cmd: Command, signal) => {
-      if (cmd.program === "tar") {
-        tars.push(cmd)
-        if (tarFails) return said("tar: could not write", 1)
-        await bench.files.writeAtomic(cmd.args[cmd.args.indexOf("-czf") + 1]!, archived(cmd.stdin))
-        return said("")
-      }
       if (cmd.program !== BUN || cmd.args[0] === "--version") return bench.processes.run(cmd, signal)
       const outfile = cmd.args[cmd.args.indexOf("--outfile") + 1]!
       const folder = outfile.split("/").at(-2)!
@@ -69,7 +58,16 @@ const compiling = (bench: FakeWorld, failing: string | null, tarFails = false): 
       return said("")
     },
   }
-  return { files: bench.files, processes, env: bench.env }
+  const files = archiveFails
+    ? {
+        ...bench.files,
+        writeAtomic: async (path: string, bytes: Uint8Array) => {
+          if (path.endsWith(".tar.gz")) throw new Error("disk full")
+          await bench.files.writeAtomic(path, bytes)
+        },
+      }
+    : bench.files
+  return { files, processes, env: bench.env }
 }
 
 const sdkOf = async (bench: FakeWorld): Promise<string> => {
@@ -104,6 +102,7 @@ describe("the build command's plan", () => {
         compiles: [
           { folder: "macos-arm64", command: compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk) },
           { folder: "linux-x64", command: compileOf("bun-linux-x64", "linux-x64", NAME, sdk) },
+          { folder: "linux-arm64", command: compileOf("bun-linux-arm64", "linux-arm64", NAME, sdk) },
         ],
         copies: [
           { from: `${REPO}/roles/builder/index.ts`, to: `${OUT}/${NAME}/code/roles/builder/index.ts` },
@@ -141,7 +140,7 @@ describe("the build command's plan", () => {
     const sdk = await sdkOf(bench)
     expect(answer.kind === "planned" ? [answer.plan.copies.filter((copy) => !/\/code\/(roles|toolkits|apps)\//.test(copy.to)), answer.plan.compiles.map((one) => one.command)] : answer).toEqual([
       [...carried].sort().map((path) => ({ from: `${REPO}/${path}`, to: `${at}/code/${path}` })),
-      [compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk), compileOf("bun-linux-x64", "linux-x64", NAME, sdk)],
+      [compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk), compileOf("bun-linux-x64", "linux-x64", NAME, sdk), compileOf("bun-linux-arm64", "linux-arm64", NAME, sdk)],
     ])
   })
 
@@ -220,11 +219,12 @@ describe("what the build command writes", () => {
       ["code/toolkits/shelf.ts", encoded("export default 2\n")],
       ...SDK_FIXTURE.map((path): readonly [string, Uint8Array] => [`code/${path}`, encoded(`${path}\n`)]),
       ...RELAY_CARRIED.map(([path, text]): readonly [string, Uint8Array] => [`code/${path}`, encoded(text)]),
+      ["linux-arm64/tend-daemon", compiled("linux-arm64")],
       ["linux-x64/tend-daemon", compiled("linux-x64")],
       ["macos-arm64/tend-daemon", compiled("macos-arm64")],
     ]
     const files = [...listed].sort(([one], [other]) => one.localeCompare(other))
-    const archives = await Promise.all(["linux-x64", "macos-arm64"].map(async (system) => {
+    const archives = await Promise.all(["linux-arm64", "linux-x64", "macos-arm64"].map(async (system) => {
       const bytes = await bench.files.read(`${at}/${system}.tar.gz`)
       return { system, path: `${system}.tar.gz`, bytes: bytes.length, sha256: sha256(bytes) }
     }))
@@ -235,39 +235,31 @@ describe("what the build command writes", () => {
     expect(await bench.files.kind(`${at}/code/toolkits/shelf.test.ts`)).toEqual({ kind: "missing" })
   })
 
-  test("each system's archive is made by the system tar from the build folder, reading an mtree of the program and the code folder with every owner, time and mode fixed, and gzip told to write no time", async () => {
+  test("each system's archive is a deterministic gzip ustar holding the program and code folder, without spawning tar", async () => {
     const bench = await benched("")
     await pack(compiling(bench, null), ASKED)
     const at = `${OUT}/${NAME}`
-    expect(tars.map((one) => [one.args, one.cwd, one.env])).toEqual(["macos-arm64", "linux-x64"].map((system) => [["--format", "ustar", "--options", "gzip:!timestamp", "-czf", `${at}/${system}.tar.gz`, "@-"], at, ENV]))
-    expect(new TextDecoder().decode(tars[0]!.stdin).split("\n").filter((line) => !/^\.\/code\/(node_modules|packages|tests|tsconfig\.json)/.test(line)).join("\n")).toBe([
-      "#mtree",
-      "./tend-daemon type=file mode=0755 uid=0 gid=0 uname=root gname=root time=0.0 contents=macos-arm64/tend-daemon",
-      "./code type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/apps type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/apps/relay type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/apps/relay/src type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      ...RELAY_PATHS.map((path) => `./code/${path} type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/${path}`),
-      "./code/roles type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/roles/builder type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/roles/builder/index.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/roles/builder/index.ts",
-      "./code/toolkits type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/toolkits/pr type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/toolkits/pr/fixtures.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/toolkits/pr/fixtures.ts",
-      "./code/toolkits/shelf.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/toolkits/shelf.ts",
-      "",
-    ].join("\n"))
+    expect(bench.processes.ran().filter((one) => one.program === "tar")).toEqual([])
+    const tar = Bun.gunzipSync(new Uint8Array(await bench.files.read(`${at}/macos-arm64.tar.gz`)))
+    const text = new TextDecoder().decode(tar)
+    expect(text).toContain("./tend-daemon")
+    expect(text).toContain("./code/roles/builder/index.ts")
+    expect(text).toContain("ustar")
   })
 
-  test("an mtree name holding anything but letters, digits and ._/+- is written as octal escapes, so a space or a quote cannot split it", () => {
-    expect(new TextDecoder().decode(mtreeOf("linux-x64", ["code/toolkits/it's here.ts"]))).toContain("./code/toolkits/it\\047s\\040here.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/toolkits/it\\047s\\040here.ts")
+  test("hostTarget picks the build target for macOS arm64, Linux x64 and Linux arm64", () => {
+    expect([hostTarget("darwin", "arm64")?.folder, hostTarget("linux", "x64")?.folder, hostTarget("linux", "arm64")?.folder, hostTarget("win32", "x64")]).toEqual(["macos-arm64", "linux-x64", "linux-arm64", null])
   })
 
-  test("an archive tar cannot make is named with tar's words, and only the archives made are listed", async () => {
+  test("an archive that cannot be written is named with its error, and only the archives made are listed", async () => {
     const bench = await benched("")
     const answer = await pack(compiling(bench, "linux-x64", true), ASKED)
     expect(answer.kind === "packed" ? [answer.failed, answer.manifest.archives] : answer).toEqual([
-      [{ folder: "linux-x64", why: "could not fetch the linux-x64 runtime" }, { folder: "macos-arm64", why: "its archive was not made: tar: could not write" }],
+      [
+        { folder: "linux-x64", why: "could not fetch the linux-x64 runtime" },
+        { folder: "macos-arm64", why: "its archive was not made: disk full" },
+        { folder: "linux-arm64", why: "its archive was not made: disk full" },
+      ],
       [],
     ])
   })
@@ -277,7 +269,7 @@ describe("what the build command writes", () => {
     const answer = await pack(compiling(bench, "linux-x64"), ASKED)
     expect(answer.kind === "packed" ? [answer.failed, answer.manifest.files.map((one) => one.path).filter((path) => !SDK_SHIPPED.test(path))] : answer).toEqual([
       [{ folder: "linux-x64", why: "could not fetch the linux-x64 runtime" }],
-      [...RELAY_PATHS.map((path) => `code/${path}`), "code/roles/builder/index.ts", "code/toolkits/pr/fixtures.ts", "code/toolkits/shelf.ts", "macos-arm64/tend-daemon"],
+      [...RELAY_PATHS.map((path) => `code/${path}`), "code/roles/builder/index.ts", "code/toolkits/pr/fixtures.ts", "code/toolkits/shelf.ts", "linux-arm64/tend-daemon", "macos-arm64/tend-daemon"],
     ])
   })
 

@@ -1,5 +1,5 @@
-import { folderArchiveCommand } from "../../../pack/src/index"
-import { handedOn, outputWords, succeeded, thrownWords, type Files, type World } from "../../../../packages/world/src/index"
+import { folderArchive } from "../../../pack/src/index"
+import { thrownWords, type Files, type World } from "../../../../packages/world/src/index"
 import { codeFilesIn } from "../loader/index"
 
 export const OWN_FLAG = "--own"
@@ -20,13 +20,14 @@ const inside = async (files: Files, root: string, path: string): Promise<boolean
 }
 
 const packed = async (world: Pick<World, "files" | "processes" | "env">, folder: string, signal: AbortSignal): Promise<OwnPacked> => {
+  if (signal.aborted) throw signal.reason
   const root = await world.files.canonicalize(folder)
   const code: string[] = []
   const left: string[] = []
   for (const path of await codeFilesIn(world.files, folder)) ((await inside(world.files, root, path)) ? code : left).push(path.slice(folder.length + 1))
-  const output = await world.processes.run({ ...folderArchiveCommand(folder, code), env: handedOn(world.env, ["PATH"]) }, signal)
-  if (!succeeded(output)) return { kind: "refused", folder, why: `your folder ${folder} was not packed for another machine: ${outputWords(output)}` }
-  return { kind: "packed", folder, bytes: output.stdout, sha256: sha256Of(output.stdout), left: left.sort() }
+  if (signal.aborted) throw signal.reason
+  const bytes = await folderArchive(world.files, folder, code)
+  return { kind: "packed", folder, bytes, sha256: sha256Of(bytes), left: left.sort() }
 }
 
 export const leftWords = (packed: Extract<OwnPacked, { readonly kind: "packed" }>): string =>

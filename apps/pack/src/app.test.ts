@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
-import { appName, BUILD_KEY, infoPlist, packApp, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built } from "./app"
+import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built } from "./app"
 import type { Manifest, PackWorld } from "./index"
 
 const REPO = "/checkout"
@@ -12,7 +12,7 @@ const CARGO = "/home/.cargo/bin/cargo"
 const CODESIGN = "/usr/bin/codesign"
 const APP = `${AT}/Tend.app`
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]] as const
-const ASKED: AppAsked = { repo: REPO, cargo: CARGO, codesign: CODESIGN }
+const ASKED: AppAsked = { repo: REPO, target: "macos-arm64", cargo: CARGO, codesign: CODESIGN }
 const CONF = { name: "Tend", identifier: "dev.tend.window" }
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -49,8 +49,11 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   await write(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: CONF.name, identifier: CONF.identifier })))
   await write(`${REPO}/.cache/tend/page/index.html`, encoded("<!doctype html>"))
   await write(`${REPO}/native/shell/icons/icon.icns`, encoded("an icon"))
+  await write(`${REPO}/native/shell/icons/icon.png`, encoded("a linux icon"))
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON)
+  await bench.files.writeProgram(`${AT}/linux-x64/tend-daemon`, encoded("linux"))
   await write(`${AT}/linux-x64.tar.gz`, LINUX_ARCHIVE)
+  await write(`${AT}/macos-arm64.tar.gz`, encoded("mac archive"))
   await write(`${AT}/code/roles/builder/index.ts`, ROLE)
   await write(`${AT}/code/apps/relay/src/main.ts`, RELAY)
   const ran: Command[] = []
@@ -137,7 +140,26 @@ describe("the app the build command makes", () => {
 
   test("the name of the app and its identifier are the shell's own, read from its tauri.conf.json", () => {
     expect(appName(CONF)).toBe("Tend.app")
+    expect(appBundleName(CONF, "linux-x64")).toBe("Tend")
     expect(plistValue(infoPlist({ name: 'A & "B"', identifier: "x.y" }, "b1"), "CFBundleName")).toBe('A & "B"')
+  })
+
+  test("on Linux, Tend holds bin/tend-window, bin/tend-daemon, share/tend/place.json, share/tend/build.json, code and ships without codesign", async () => {
+    const { bench, world, ran } = await benched()
+    const answer = await packApp(world, BUILT, { ...ASKED, target: "linux-x64" })
+    expect(answer.kind).toBe("packed")
+    const linuxApp = `${AT}/Tend`
+    expect(ran.map((one) => one.program)).toEqual([CARGO])
+    expect(await read(bench, `${linuxApp}/bin/tend-window`)).toBe("the window")
+    expect(await bench.files.isProgram(`${linuxApp}/bin/tend-window`)).toBe(true)
+    expect(await read(bench, `${linuxApp}/bin/tend-daemon`)).toBe("linux")
+    expect(await bench.files.isProgram(`${linuxApp}/bin/tend-daemon`)).toBe(true)
+    expect(JSON.parse(await read(bench, `${linuxApp}/share/tend/place.json`))).toEqual({ data: ".local/share/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
+    expect(await appBuildMetadata(bench.files, linuxApp)).toEqual({ name: "Tend", identifier: "dev.tend.window", version: expect.any(String), build: "abc1234" })
+    expect(await read(bench, `${linuxApp}/share/tend/icon.png`)).toBe("a linux icon")
+    expect(await read(bench, `${linuxApp}/share/tend/code/roles/builder/index.ts`)).toBe("export default 1\n")
+    expect(await bench.files.read(`${linuxApp}/share/tend/ships/linux-x64.tar.gz`)).toEqual(LINUX_ARCHIVE)
+    expect(BUILD_FILE).toBe("build.json")
   })
 })
 

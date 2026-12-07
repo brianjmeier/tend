@@ -29,6 +29,7 @@ export const PLACED = "placed"
 const SYSTEMS: Readonly<Record<string, { readonly archive: string; readonly install: System }>> = {
   "Darwin arm64": { archive: "macos-arm64", install: "macos" },
   "Linux x86_64": { archive: "linux-x64", install: "other" },
+  "Linux aarch64": { archive: "linux-arm64", install: "other" },
 }
 
 export const ASK = `set -eu

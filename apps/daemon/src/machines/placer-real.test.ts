@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 
-import { archiveCommand } from "../../../pack/src/index"
+import { daemonArchive, PROGRAM } from "../../../pack/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { sshPipe } from "../../../../packages/pipe/src/ssh"
@@ -30,8 +30,11 @@ const shellTo = (alias: string): Pipe => {
 
 const reported: string[] = []
 
+const SYS_PATH = process.env.PATH ?? "/usr/bin:/bin"
+const BASH = Bun.which("bash") ?? "/bin/bash"
+
 const placedWith = (with_: Ships, alias: string, own: readonly string[]) =>
-  placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe(), own: ownPacked({ ...world, env: { ...world.env, var: (name) => (name === "PATH" ? "/usr/bin:/bin" : null) } }, () => own), report: (what, error) => { reported.push(`${what}: ${String(error)}`) } })(devbox, alias)
+  placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe(), own: ownPacked({ ...world, env: { ...world.env, var: (name) => (name === "PATH" ? SYS_PATH : null) } }, () => own), report: (what, error) => { reported.push(`${what}: ${String(error)}`) } })(devbox, alias)
 
 const placed = (with_: Ships, alias: string) => placedWith(with_, alias, [])
 
@@ -50,16 +53,18 @@ beforeAll(async () => {
   await mkdir(`${at}/code/roles`, { recursive: true })
   await writeFile(`${at}/linux-x64/tend-daemon`, "#!/bin/sh\necho placed\n")
   await writeFile(`${at}/code/roles/one.ts`, "export default 1\n")
-  const made = await world.processes.run({ ...archiveCommand(at, "linux-x64", ["code/roles/one.ts"]), env: [["PATH", "/usr/bin:/bin"]] }, null)
-  if (made.exit.kind !== "code" || made.exit.code !== 0) throw new Error(new TextDecoder().decode(made.stderr))
-  const bytes = new Uint8Array(await readFile(`${at}/linux-x64.tar.gz`))
+  const bytes = await daemonArchive(world.files, at, "linux-x64", PROGRAM, ["code/roles/one.ts"])
+  await writeFile(`${at}/linux-x64.tar.gz`, bytes)
   ships = { folder: at, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: bytes.length, sha256: sha256(bytes) }] }
-  const as = (path: string): string => `HOME=${shellWord(home)} PATH=${path} exec /bin/sh -c "$command"`
+  const as = (path: string): string => `HOME=${shellWord(home)} PATH=${shellWord(path)} exec /bin/sh -c "$command"`
   await mkdir(`${root}/linux`)
   await writeFile(`${root}/linux/uname`, "#!/bin/sh\nprintf 'Linux x86_64\\n'\n")
   await chmod(`${root}/linux/uname`, 0o755)
-  const linux = (path: string): string => as(`${shellWord(`${root}/linux`)}:${path}`)
-  await writeFile(`${root}/ssh`, standInSsh({ "tend-sha256sum": linux("/sbin:/usr/bin:/bin"), "tend-shasum": linux("/usr/bin:/bin"), "tend-mac": as("/usr/bin:/bin") }))
+  await mkdir(`${root}/mac`)
+  await writeFile(`${root}/mac/uname`, "#!/bin/sh\nprintf 'Darwin arm64\\n'\n")
+  await chmod(`${root}/mac/uname`, 0o755)
+  const linux = (path: string): string => as(`${root}/linux:${path}`)
+  await writeFile(`${root}/ssh`, standInSsh({ "tend-sha256sum": linux(`/sbin:${SYS_PATH}`), "tend-shasum": linux(SYS_PATH), "tend-mac": as(`${root}/mac:${SYS_PATH}`) }))
   await chmod(`${root}/ssh`, 0o755)
 })
 
@@ -202,7 +207,7 @@ trap look DEBUG EXIT
     const old = await archiveOf("old", { "toolkits/greeting/index.ts": "old one", "toolkits/greeting/words.ts": "old two", "roles/greeter.ts": "old three" })
     const now = await archiveOf("new", { "toolkits/greeting/index.ts": "new one", "toolkits/other/index.ts": "new two" })
     const swap = (archive: { readonly path: string; readonly sha256: string }) =>
-      Bun.spawnSync(["/bin/bash", "-c", `${LOOK}${PLACE_OWN}`, "swap", archive.path, archive.sha256, place, "/yours"], { env: { PATH: "/usr/bin:/bin", LOOK_AT: place, LOOK_LOG: log } })
+      Bun.spawnSync([BASH, "-c", `${LOOK}${PLACE_OWN}`, "swap", archive.path, archive.sha256, place, "/yours"], { env: { PATH: SYS_PATH, LOOK_AT: place, LOOK_LOG: log } })
     expect(swap(old).exitCode).toBe(0)
     await writeFile(log, "")
     expect(swap(now).exitCode).toBe(0)

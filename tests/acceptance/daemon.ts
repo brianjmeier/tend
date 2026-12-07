@@ -1,3 +1,4 @@
+import { gzipDeterministic, tarOf, untarGz } from "../../apps/pack/src/archive"
 import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
 import { NO_SECRET_CARRIED } from "../../apps/daemon/src/mcp-proxy/fake-server"
 import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
@@ -28,9 +29,8 @@ const DATA_STREAM = "/v1/data/stream"
 const HANDED = /<<'TEND'\n([0-9a-f]+)\n/
 const BUILD = BuildId.spelled("acceptance")
 const SHIPS_FOLDER = "/ships"
-const ARCHIVE = new TextEncoder().encode(JSON.stringify({ "tend-daemon": "the acceptance build" }))
+const ARCHIVE = gzipDeterministic(tarOf([{ kind: "file", path: "./tend-daemon", mode: 0o755, bytes: new TextEncoder().encode("the acceptance build") }]))
 const QUOTED = /'((?:[^']|'"'"')*)'/g
-const CONTENTS = / contents=(\S+)$/
 
 const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
@@ -38,25 +38,14 @@ const SHIPS: Ships = { folder: SHIPS_FOLDER, build: BUILD, archives: [{ system: 
 
 const quotedWords = (line: string): readonly string[] => [...line.matchAll(QUOTED)].map((match) => (match[1] ?? "").replaceAll(`'"'"'`, "'"))
 
-const packing = (world: World): World => ({
-  ...world,
-  processes: {
-    ...world.processes,
-    run: async (cmd, signal) => {
-      if (cmd.program !== "tar") return world.processes.run(cmd, signal)
-      const names = new TextDecoder().decode(cmd.stdin).split("\n").flatMap((line) => CONTENTS.exec(line)?.slice(1, 2) ?? [])
-      const packed = Object.fromEntries(await Promise.all(names.map(async (name) => [name, new TextDecoder().decode(await world.files.read(`${cmd.cwd}/${name}`))])))
-      return { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(JSON.stringify(packed)), stderr: new Uint8Array() }
-    },
-  },
-})
+const packing = (world: World): World => world
 
 const unpacked = async (files: Files, folder: string, archive: Uint8Array, sha: string): Promise<void> => {
   await files.remove(folder)
-  for (const [name, text] of Object.entries(JSON.parse(new TextDecoder().decode(archive)) as Record<string, string>)) {
-    const at = `${folder}/${name}`
+  for (const entry of untarGz(archive)) {
+    const at = `${folder}/${entry.path}`
     await files.createDirAll(folderOf(at))
-    await files.writeAtomic(at, new TextEncoder().encode(text))
+    await files.writeAtomic(at, entry.bytes)
   }
   await files.writeAtomic(`${folder}/placed`, new TextEncoder().encode(`${sha}\n`))
 }

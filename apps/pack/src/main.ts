@@ -2,7 +2,7 @@ import { resolve } from "node:path"
 
 import { realWorld } from "../../../packages/world/src/real"
 import { packApp } from "./app"
-import { MANIFEST, pack } from "./index"
+import { hostTarget, MANIFEST, pack } from "./index"
 
 const USAGE = "usage: bun run build [--dirty]"
 
@@ -23,7 +23,13 @@ if (packed.kind === "refused") {
 
 for (const failed of packed.failed) process.stderr.write(`${failed.folder} was not built: ${failed.why}\n`)
 
-const app = await packApp(world, packed, { repo, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
+const target = hostTarget(process.platform, process.arch)
+if (target === null) {
+  process.stderr.write(`bun run build supports macOS arm64, Linux x64 and Linux arm64, and this machine is ${process.platform} on ${process.arch}.\n`)
+  process.exit(2)
+}
+
+const app = await packApp(world, packed, { repo, target: target.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
 if (app.kind === "refused") {
   process.stderr.write(`${app.why}\n`)
   process.exit(packed.failed.length === 0 ? 2 : 1)

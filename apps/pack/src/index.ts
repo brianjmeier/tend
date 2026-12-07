@@ -1,8 +1,11 @@
 import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
-import { handedOn, outputWords, parseCommitId, succeeded, type CommitId, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { handedOn, outputWords, parseCommitId, succeeded, thrownWords, type CommitId, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { daemonArchive, folderArchive } from "./archive"
 import { sourceDigest } from "./digest"
 import { relayFilesIn } from "./relay"
+
+export { daemonArchive, folderArchive } from "./archive"
 
 export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
@@ -39,13 +42,25 @@ export const archiveName = (system: string): string => `${system}${ARCHIVE}`
 export const TARGETS = [
   { folder: "macos-arm64", target: "bun-darwin-arm64" },
   { folder: "linux-x64", target: "bun-linux-x64" },
+  { folder: "linux-arm64", target: "bun-linux-arm64" },
 ] as const
+
+export type Target = (typeof TARGETS)[number]
+
+export type TargetFolder = Target["folder"]
+
+export const hostTarget = (platform: string, arch: string): Target | null => {
+  if (platform === "darwin" && arch === "arm64") return TARGETS[0]
+  if (platform === "linux" && arch === "x64") return TARGETS[1]
+  if (platform === "linux" && arch === "arm64") return TARGETS[2]
+  return null
+}
 
 const CODE_FOLDERS = ["roles", "toolkits"] as const
 
 export const SOURCE_FOLDERS = ["apps", "packages", "native", "roles", "toolkits", "tests"] as const
 
-const HANDED_ON = ["PATH", "HOME", "TMPDIR"] as const
+const HANDED_ON = ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME"] as const
 
 const TEST = /\.test\.ts$/
 
@@ -138,52 +153,6 @@ export const sdkDigest = async (files: Files, root: string): Promise<SdkDigest> 
 }
 
 export const SYSTEMS: readonly string[] = TARGETS.map(({ folder }) => folder)
-
-const FIXED = "uid=0 gid=0 uname=root gname=root time=0.0"
-
-const PLAIN = /^[A-Za-z0-9._/+-]$/
-
-const mtreeName = (path: string): string =>
-  [...new TextEncoder().encode(path)].map((byte) => {
-    const char = String.fromCharCode(byte)
-    return byte < 128 && PLAIN.test(char) ? char : `\\${byte.toString(8).padStart(3, "0")}`
-  }).join("")
-
-const foldersOf = (paths: readonly string[]): readonly string[] => {
-  const folders = new Set<string>()
-  for (const path of paths) {
-    const parts = path.split("/")
-    for (let at = 1; at < parts.length; at += 1) folders.add(parts.slice(0, at).join("/"))
-  }
-  return [...folders]
-}
-
-const linesOf = (code: readonly string[]): readonly string[] => {
-  const entries = [...foldersOf(code).map((path) => ({ path, folder: true })), ...code.map((path) => ({ path, folder: false }))].sort((one, other) => (one.path < other.path ? -1 : 1))
-  return entries.map(({ path, folder }) => (folder ? `./${mtreeName(path)} type=dir mode=0755 ${FIXED}` : `./${mtreeName(path)} type=file mode=0644 ${FIXED} contents=${mtreeName(path)}`))
-}
-
-const treeOf = (lines: readonly string[]): Uint8Array => new TextEncoder().encode(`${["#mtree", ...lines].join("\n")}\n`)
-
-export const mtreeOf = (system: string, code: readonly string[]): Uint8Array => treeOf([`./${PROGRAM} type=file mode=0755 ${FIXED} contents=${mtreeName(`${system}/${PROGRAM}`)}`, ...linesOf(code)])
-
-const TAR = ["--format", "ustar", "--options", "gzip:!timestamp", "-czf"] as const
-
-export const archiveCommand = (at: string, system: string, code: readonly string[]): Command => ({
-  program: "tar",
-  args: [...TAR, `${at}/${archiveName(system)}`, "@-"],
-  cwd: at,
-  env: [],
-  stdin: mtreeOf(system, code),
-})
-
-export const folderArchiveCommand = (folder: string, code: readonly string[]): Command => ({
-  program: "tar",
-  args: [...TAR, "-", "@-"],
-  cwd: folder,
-  env: [],
-  stdin: treeOf(linesOf(code)),
-})
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
@@ -290,9 +259,14 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
   const code = copies.map((copy) => copy.to.slice(at.length + 1))
   const archives: Archive[] = []
   for (const system of compiled) {
-    const output = await world.processes.run({ ...archiveCommand(at, system, code), env: handedOn(world.env, HANDED_ON) }, null)
-    if (succeeded(output)) archives.push({ system, ...(await shippedOf(world.files, at, `${at}/${archiveName(system)}`)) })
-    else failed.push({ folder: system, why: `its archive was not made: ${outputWords(output)}` })
+    try {
+      const bytes = await daemonArchive(world.files, at, system, PROGRAM, code)
+      const path = `${at}/${archiveName(system)}`
+      await world.files.writeAtomic(path, bytes)
+      archives.push({ system, ...(await shippedOf(world.files, at, path)) })
+    } catch (error) {
+      failed.push({ folder: system, why: `its archive was not made: ${thrownWords(error)}` })
+    }
   }
   const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
   const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
