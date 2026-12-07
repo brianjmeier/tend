@@ -80,9 +80,9 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([])
 })
 
-test("through the phone's door nothing beyond reading, sending and answering asks is offered", () => {
+test("through the phone's door nothing beyond reading, sending, answering asks and commenting on pages is offered", () => {
   const offered = offeredBy((name) => PHONE_CALLS.has(name))
-  expect(offers.filter((offer) => offered[offer])).toEqual([])
+  expect(offers.filter((offer) => offered[offer])).toEqual(["commentPages"])
 })
 
 test("an offer is made only when every call it needs may be made", () => {

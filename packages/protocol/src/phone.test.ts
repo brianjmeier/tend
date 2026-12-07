@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test"
 
-import { LINE_REQUEST_BYTES_BOUND, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, type PairingLink, mayNotCall, refusedAtTheDoor, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
+import { LINE_REQUEST_BYTES_BOUND, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, readPairingUrl, type PairingLink, mayNotCall, refusedAtTheDoor, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
 import { decodePlain, SEAL_FRAME_BOUND } from "./seal"
 
 const LINK: PairingLink = { relay: "https://relay.example", route: "abcdefghijklmnopqrstuvwxyz", code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" }
 
-test("a pairing link is a tend link that reads back to what it carries", () => {
+test("a pairing link is a tend link that reads back to what it carries, including when a non-special scheme puts //pair in the pathname", () => {
   const link = pairingLinkOf(LINK)
-  expect([link.startsWith("tend://pair?"), readPairingLink(link)]).toEqual([true, LINK])
+  const searchParams = new URL(link).searchParams
+  const opaque = readPairingUrl({ protocol: "tend:", host: "", pathname: "//pair", searchParams })
+  const trailingSlash = readPairingUrl({ protocol: "tend:", host: "", pathname: "//pair/", searchParams })
+  const wrongOpaque = readPairingUrl({ protocol: "tend:", host: "", pathname: "//other", searchParams })
+  const extraPath = readPairingUrl({ protocol: "tend:", host: "pair", pathname: "/extra", searchParams })
+  expect([link.startsWith("tend://pair?"), readPairingLink(link), opaque, trailingSlash, wrongOpaque, extraPath]).toEqual([true, LINK, LINK, LINK, null, null])
 })
 
 test("a link with another scheme, a relay with a path, a short route, a code of the wrong letters or a seal that is not a fingerprint reads as none", () => {

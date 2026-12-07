@@ -9,6 +9,7 @@
     "allow-opened-link"
   ],
   "platforms": [
-    "iOS"
+    "iOS",
+    "android"
   ]
 }

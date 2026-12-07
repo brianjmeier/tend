@@ -46,6 +46,11 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.keepDraft",
   "asks.answer",
   "asks.dismiss",
+  "comments.send",
+  "comments.reply",
+  "comments.resolve",
+  "comments.delete",
+  "comments.clear",
   "phone.unpair",
   "stored.read",
   "stored.write",
@@ -145,6 +150,21 @@ export type PairingPlace = Pick<PairingLink, "relay" | "route" | "seal">
 
 export const isPairingPlace = (place: PairingPlace): boolean => isRelayOrigin(place.relay) && isRouteId(place.route) && SEAL_FINGERPRINT.test(place.seal)
 
+type ParsedPairingUrl = Pick<URL, "protocol" | "host" | "pathname" | "searchParams">
+
+const isPairAddress = (url: ParsedPairingUrl): boolean => {
+  if (url.protocol !== PAIR_SCHEME) return false
+  if (url.host === "pair") return url.pathname === "" || url.pathname === "/"
+  return url.host === "" && (url.pathname === "//pair" || url.pathname === "//pair/")
+}
+
+export const readPairingUrl = (url: ParsedPairingUrl): PairingLink | null => {
+  if (!isPairAddress(url)) return null
+  const read = (name: string): string => url.searchParams.get(name) ?? ""
+  const link: PairingLink = { relay: read("relay"), route: read("route"), code: read("code"), seal: read("seal") }
+  return isPairingPlace(link) && PAIRING_CODE.test(link.code) ? link : null
+}
+
 export const readPairingLink = (said: string): PairingLink | null => {
   let url: URL
   try {
@@ -152,10 +172,7 @@ export const readPairingLink = (said: string): PairingLink | null => {
   } catch {
     return null
   }
-  if (url.protocol !== PAIR_SCHEME || url.host !== "pair") return null
-  const read = (name: string): string => url.searchParams.get(name) ?? ""
-  const link: PairingLink = { relay: read("relay"), route: read("route"), code: read("code"), seal: read("seal") }
-  return isPairingPlace(link) && PAIRING_CODE.test(link.code) ? link : null
+  return readPairingUrl(url)
 }
 
 export const PHONE_ON_SETTING = "phone.on"
