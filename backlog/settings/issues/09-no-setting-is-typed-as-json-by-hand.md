@@ -6,14 +6,14 @@ Project: settings
 Blocked by: SET-07, SET-10
 Spec: [Settings](../spec.md)
 
-# No setting is typed as JSON by hand: a JSON setting reads as code, and a Tendy changes it on the review
+# No setting is typed as JSON by hand: a JSON setting reads as code, and a Tendy changes it on the proposals card
 
 **Why**: Brian, 5 Dec: settings only a toolkit or a setup needs, and settings in a box of JSON, must not be form rows only a hand can use; the JSON control should leave the human surface. Today `databases.checkout` is a JSON box on the page (`toolkits/databases/index.ts`), and a Tendy's critical change to it is refused as one it cannot word (`unwordedWords` in `apps/daemon/src/settings/change.ts`), so only a hand can change it.
 
 **What**:
 
-- A JSON setting's row shows what it holds as code, read only, on the page, on a board and on the review. No box to type JSON in remains anywhere.
-- A Tendy changes it with `settings.change`; the review shows the value before and after as code, and Save writes it.
+- A JSON setting's row shows what it holds as code, read only, on the page, on a board and on the proposals card. No box to type JSON in remains anywhere.
+- A Tendy changes it with `settings.change`; the proposals card shows the value before and after as code, and Change on the proposals card writes it.
 
 **How**:
 
@@ -25,7 +25,7 @@ Spec: [Settings](../spec.md)
 **How it is proved**:
 
 - The Databases section draws `databases.checkout` as code with no text box.
-- A Tendy's `settings.change` of `databases.checkout` lands on the review showing before and after; Save writes it.
+- A Tendy's `settings.change` of `databases.checkout` lands on the proposals card showing before and after; Change on the proposals card writes it.
 - A daemon test: a critical JSON change is no longer refused as unworded, and its letter line holds the JSON code.
 - Each test under 2 s.
 
