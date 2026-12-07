@@ -21,6 +21,8 @@ pub mod phone;
 #[cfg(desktop)]
 pub mod place;
 #[cfg(desktop)]
+pub mod platform;
+#[cfg(desktop)]
 pub mod update_checks;
 #[cfg(desktop)]
 pub mod update_hold;

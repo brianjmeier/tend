@@ -16,6 +16,7 @@
     "allow-native-update-switch-now"
   ],
   "platforms": [
-    "macOS"
+    "macOS",
+    "linux"
   ]
 }

@@ -15,8 +15,10 @@ use std::{
 };
 
 use serde::Deserialize;
+#[cfg(target_os = "macos")]
+use tauri::ActivationPolicy;
 use tauri::{
-    ActivationPolicy, AppHandle, Assets, Manager, Wry,
+    AppHandle, Assets, Manager, Wry,
     utils::{
         assets::{AssetKey, AssetsIter, CspHash},
         config::Csp,
@@ -210,6 +212,7 @@ fn step(scratch: &Path, step: &str, probe: bool) -> ExitCode {
         })
         .build(context)
         .expect("the shell's app is built");
+    #[cfg(target_os = "macos")]
     app.set_activation_policy(ActivationPolicy::Prohibited);
     drop(app_handle.set(app.handle().clone()));
     app.run_return(|_, _| {});

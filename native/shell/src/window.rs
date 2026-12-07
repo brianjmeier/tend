@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::ExitCode,
     sync::{Arc, Mutex},
 };
@@ -19,12 +19,10 @@ use crate::{
     notify::{Note, Notices, Permission, Poster},
     outside,
     page::{FRAMES_SCRIPT, MAIN, PAGE, own_page},
-    place::{self, PLACE_FILE, Place, Told},
+    place::{self, Place, Told},
+    platform,
     updates,
 };
-
-#[cfg(target_os = "macos")]
-use crate::overlay;
 
 const TITLE: &str = "Tend";
 const MAIN_SIZE: (f64, f64) = (1280.0, 820.0);
@@ -64,7 +62,7 @@ impl Shell {
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
-enum Heard {
+pub(crate) enum Heard {
     Line { text: String },
     Ended { ended: Ended },
 }
@@ -123,13 +121,7 @@ pub fn lights_of(text: &str) -> Result<Lights, String> {
 }
 
 pub fn titled<'app>(app: &'app AppHandle, shell: &Shell, label: &str, page: &str) -> Result<WebviewWindowBuilder<'app, Wry, AppHandle>, String> {
-    let builder = window_of(app, shell, label, page);
-    #[cfg(target_os = "macos")]
-    let builder = {
-        let (left, down) = lights_of(LIGHTS)?.given();
-        builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(left, down))
-    };
-    Ok(builder)
+    platform::style_titled(window_of(app, shell, label, page), LIGHTS)
 }
 
 fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str, size: (f64, f64)) -> Result<WebviewWindow, String> {
@@ -137,12 +129,12 @@ fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str
 }
 
 #[tauri::command]
-async fn daemon_call(shell: State<'_, Arc<Shell>>, name: String, body: String) -> Result<Called, ()> {
+pub(crate) async fn daemon_call(shell: State<'_, Arc<Shell>>, name: String, body: String) -> Result<Called, ()> {
     Ok(door::call(&shell.door, &name, body).await)
 }
 
 #[tauri::command]
-fn daemon_stream(window: WebviewWindow, shell: State<'_, Arc<Shell>>, route: Route, lines: Channel<Heard>) {
+pub(crate) fn daemon_stream(window: WebviewWindow, shell: State<'_, Arc<Shell>>, route: Route, lines: Channel<Heard>) {
     let key = (window.label().to_owned(), lines.id());
     let (stopping, stopped) = oneshot::channel::<()>();
     if let Ok(mut streams) = shell.streams.lock() {
@@ -160,17 +152,17 @@ fn daemon_stream(window: WebviewWindow, shell: State<'_, Arc<Shell>>, route: Rou
 }
 
 #[tauri::command]
-fn daemon_stream_stop(window: WebviewWindow, shell: State<'_, Arc<Shell>>, stream: u32) {
+pub(crate) fn daemon_stream_stop(window: WebviewWindow, shell: State<'_, Arc<Shell>>, stream: u32) {
     shell.stop(window.label(), stream);
 }
 
 #[tauri::command]
-fn open_outside(href: String) -> Result<(), String> {
+pub(crate) fn open_outside(href: String) -> Result<(), String> {
     outside::open_outside(&href)
 }
 
 #[tauri::command]
-async fn open_machine_file(target: machine_file::Target) -> Result<(), String> {
+pub(crate) async fn open_machine_file(target: machine_file::Target) -> Result<(), String> {
     let command = machine_file::machine_file_command(&target, machine_file::installed_editor())?;
     tauri::async_runtime::spawn_blocking(move || machine_file::run_file_opener(&command)).await.map_err(|_| machine_file::UNAVAILABLE.to_owned())?
 }
@@ -197,18 +189,18 @@ impl Poster for Posted<'_> {
 }
 
 #[tauri::command]
-fn notify(app: AppHandle, shell: State<'_, Arc<Shell>>, title: String, body: String) -> Result<(), String> {
+pub(crate) fn notify(app: AppHandle, shell: State<'_, Arc<Shell>>, title: String, body: String) -> Result<(), String> {
     shell.notices.notify(&Posted(&app), &title, &body)
 }
 
 #[tauri::command]
-fn reveal_download(shell: State<'_, Arc<Shell>>, path: String) -> Result<(), String> {
+pub(crate) fn reveal_download(shell: State<'_, Arc<Shell>>, path: String) -> Result<(), String> {
     let root = shell.downloads.as_ref().map_err(Clone::clone)?;
     download::reveal_download(root, &path, download::open_folder)
 }
 
 #[tauri::command]
-async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, name: String, query: String, title: String, width: f64, height: f64) -> Result<(), String> {
+pub(crate) async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, name: String, query: String, title: String, width: f64, height: f64) -> Result<(), String> {
     if !board_name(&name) {
         return Err(format!("{name:?} is not the name of a tab's window"));
     }
@@ -228,8 +220,7 @@ async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, name: String, 
 
 fn place_file() -> Result<PathBuf, String> {
     let program = std::env::current_exe().map_err(|error| format!("Tend could not find where it runs from: {error}"))?;
-    let contents = program.parent().and_then(Path::parent).ok_or_else(|| format!("{} is not inside an app's Contents folder", program.display()))?;
-    Ok(contents.join("Resources").join(PLACE_FILE))
+    place::place_file_for(&program)
 }
 
 fn shell() -> Result<Shell, String> {
@@ -242,42 +233,8 @@ fn shell() -> Result<Shell, String> {
 
 pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
     let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init()).plugin(tauri_plugin_updater::Builder::new().build());
-    #[cfg(target_os = "macos")]
-    let builder = builder
-        .plugin(tauri_nspanel::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, shortcut, event| overlay::heard_keys(app, shortcut, &event)).build())
-        .manage(overlay::Overlay::kept_in(&shell.data));
-    builder
-        .manage(shell)
-        .invoke_handler(tauri::generate_handler![
-            daemon_call,
-            daemon_stream,
-            daemon_stream_stop,
-            open_outside,
-            open_machine_file,
-            own_window,
-            reveal_download,
-            notify,
-            updates::native_builds,
-            updates::native_restart,
-            updates::native_update_state,
-            updates::native_update_check,
-            updates::native_update_install,
-            updates::native_update_cancel,
-            updates::native_update_switch_now,
-            #[cfg(target_os = "macos")]
-            overlay::overlay_set,
-            #[cfg(target_os = "macos")]
-            overlay::overlay_press,
-            #[cfg(target_os = "macos")]
-            overlay::overlay_put_away,
-            #[cfg(target_os = "macos")]
-            overlay::overlay_drag,
-            #[cfg(target_os = "macos")]
-            overlay::overlay_holds,
-            #[cfg(target_os = "macos")]
-            overlay::overlay_watch
-        ])
+    let builder = platform::configure_builder(builder, &shell.data).manage(shell);
+    platform::with_invoke_handler(builder)
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Arc<Shell>>().stop_all(webview.label());
@@ -286,20 +243,15 @@ pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
         .on_window_event(|window, event| match event {
             WindowEvent::Destroyed => {
                 window.state::<Arc<Shell>>().stop_all(window.label());
-                #[cfg(target_os = "macos")]
-                overlay::closed(window.app_handle(), window.label());
+                platform::on_window_destroyed(window.app_handle(), window.label());
             }
-            #[cfg(target_os = "macos")]
-            WindowEvent::Moved(_) if window.label() == overlay::OVERLAY => overlay::moved(window),
+            WindowEvent::Moved(_) => platform::on_window_moved(window),
             _ => {}
         })
 }
 
 pub fn ended(app: &AppHandle, event: &RunEvent) {
-    #[cfg(target_os = "macos")]
-    if let RunEvent::Exit = event {
-        overlay::gone(app).unwrap_or_else(|why| eprintln!("{why}"));
-    }
+    platform::on_run_event(app, event);
 }
 
 pub fn run() -> ExitCode {

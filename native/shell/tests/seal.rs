@@ -14,16 +14,20 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+#[cfg(target_os = "macos")]
+use tauri::ActivationPolicy;
 use tauri::{
-    ActivationPolicy, AppHandle, Assets, LogicalSize, Manager, RunEvent, Wry,
+    AppHandle, Assets, LogicalSize, Manager, RunEvent, Wry,
     utils::{
         assets::{AssetKey, AssetsIter, CspHash},
         config::{BackgroundThrottlingPolicy, Csp},
     },
 };
+#[cfg(target_os = "macos")]
 use tauri_nspanel::ManagerExt;
+#[cfg(target_os = "macos")]
+use tend_window::overlay::{self, Overlay};
 use tend_window::{
-    overlay::{self, Overlay},
     page::MAIN,
     place::{Place, Told},
     window::{self, Shell},
@@ -67,7 +71,10 @@ const LINES: [&str; 11] = [
     "the app measures a words page from outside, with a ResizeObserver on its root",
     "the app's own frame is drawn at its page's size: a words page read from outside, a scripted page from Tend's script, filling its card's room and as wide as a page wider than that, to its last line up to a ceiling of 40,000 px, one past the ceiling or that grows with its frame held with a press for the rest, and a words frame takes no pointer, even in a selected card, where a web link pressed over it opens through the app's opener and shows a hand and no other link opens or shows one, and a press that places a comment's spot or opens its pin over a link opens nothing",
 ];
+#[cfg(target_os = "macos")]
 const WINDOWS: [&str; 5] = ["mac", "ios", "open", "overlay", "layout"];
+#[cfg(not(target_os = "macos"))]
+const WINDOWS: [&str; 4] = ["mac", "ios", "open", "layout"];
 const OVERLAID: &str = "overlay";
 const LAID_OUT: &str = "layout";
 const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
@@ -507,7 +514,10 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let reaching = Arc::clone(&edges);
     let mut app = window::app(shell)
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
             let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html")? } else { window::titled(app.handle(), &opening, MAIN, "seal/top.html")? };
+            #[cfg(not(target_os = "macos"))]
+            let opened = window::titled(app.handle(), &opening, MAIN, "seal/top.html")?;
             let policing = Arc::clone(&policy_seen);
             let built = opened
                 .visible(false)
@@ -519,15 +529,19 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
                     }
                 })
                 .build()?;
+            #[cfg(target_os = "macos")]
             if overlaid {
                 overlay::floated(&built)?;
             } else {
                 drop(reaching.set((built.inner_size()?.height, built.outer_size()?.height)));
             }
+            #[cfg(not(target_os = "macos"))]
+            drop(reaching.set((built.inner_size()?.height, built.outer_size()?.height)));
             Ok(())
         })
         .build(context)
         .expect("the shell's app is built");
+    #[cfg(target_os = "macos")]
     app.set_activation_policy(ActivationPolicy::Prohibited);
     let key = app.handle().invoke_key().to_owned();
     drop(sizing.set(app.handle().clone()));
@@ -554,7 +568,11 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             RunEvent::Exit => {
                 if let Ok(mut left) = leaving.lock() {
-                    *left = Some((app.webview_windows().len(), app.get_webview_panel(overlay::OVERLAY).is_ok()));
+                    #[cfg(target_os = "macos")]
+                    let has_panel = app.get_webview_panel(overlay::OVERLAY).is_ok();
+                    #[cfg(not(target_os = "macos"))]
+                    let has_panel = false;
+                    *left = Some((app.webview_windows().len(), has_panel));
                 }
             }
             _ => {}
@@ -563,7 +581,10 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     println!("The window ran for {:.1} seconds.\n", started.elapsed().as_secs_f64());
     let (got, ran_in) = held.lock().ok().and_then(|mut held| held.take()).unwrap_or_else(|| (Err("the window stopped before the bed heard anything".to_owned()), Vec::new()));
     let (windows, floating) = left.lock().ok().and_then(|left| *left).unwrap_or((usize::MAX, true));
+    #[cfg(target_os = "macos")]
     let label = if overlaid { overlay::OVERLAY } else { MAIN };
+    #[cfg(not(target_os = "macos"))]
+    let label = MAIN;
     let (mut rows, nonce) = match got.and_then(|body| serde_json::from_str::<Report>(&body).map_err(|error| format!("the report does not read: {error}"))) {
         Ok(report) => (report.rows, report.nonce),
         Err(why) => (vec![Row { line: 0, attack: "the top document reports".to_owned(), outcome: Outcome::Reached, detail: why, frame: None }], None),

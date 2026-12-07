@@ -23,8 +23,12 @@ pub fn open_outside(href: &str) -> Result<(), String> {
     open_detached(href.as_ref(), |error| format!("{href} could not be handed to your browser: {error}"))
 }
 
+pub fn os_opener() -> &'static str {
+    crate::platform::OS_OPENER
+}
+
 pub fn open_detached(argument: &OsStr, failed: impl FnOnce(std::io::Error) -> String) -> Result<(), String> {
-    let mut opener = std::process::Command::new("/usr/bin/open").arg(argument).spawn().map_err(failed)?;
+    let mut opener = std::process::Command::new(os_opener()).arg(argument).spawn().map_err(failed)?;
     std::thread::spawn(move || {
         #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit says nothing the page can act on")]
         let _ = opener.wait();

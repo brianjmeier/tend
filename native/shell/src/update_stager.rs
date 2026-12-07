@@ -267,27 +267,15 @@ fn free_bytes(path: &Path) -> Result<u64, String> {
     if unsafe { libc::statvfs(name.as_ptr(), &mut stat) } != 0 {
         return Err(unreadable());
     }
-    Ok(u64::from(stat.f_bavail).saturating_mul(stat.f_frsize))
+    #[allow(clippy::useless_conversion, reason = "f_bavail is u32 on macOS and u64 on 64-bit Linux")]
+    let available = u64::from(stat.f_bavail);
+    #[allow(clippy::useless_conversion, reason = "f_frsize width varies across Unix targets")]
+    let block = u64::from(stat.f_frsize);
+    Ok(available.saturating_mul(block))
 }
 
-#[cfg(target_os = "macos")]
 fn clone_bundle(from: &Path, to: &Path) -> Result<(), String> {
-    let refused = |detail: String| format!("{} could not be cloned to {}: {detail}", from.display(), to.display());
-    let source = CString::new(from.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
-    let target = CString::new(to.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
-    if unsafe { libc::clonefile(source.as_ptr(), target.as_ptr(), 0) } == 0 {
-        return Ok(());
-    }
-    let error = std::io::Error::last_os_error();
-    if error.raw_os_error() == Some(libc::EXDEV) {
-        return Err(format!("Tend keeps its rollback copy beside its data in {}, which is on another disk than {}.", to.display(), from.display()));
-    }
-    Err(refused(error.to_string()))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn clone_bundle(from: &Path, _: &Path) -> Result<(), String> {
-    Err(format!("{} can be cloned only on macOS.", from.display()))
+    crate::platform::clone_bundle(from, to)
 }
 
 fn collect(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
@@ -300,10 +288,14 @@ fn collect(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<
     })
 }
 
+fn daemon_path() -> String {
+    crate::platform::daemon_path()
+}
+
 fn run_bounded(program: &Path, arguments: &[String], bound: Duration) -> Result<Ran, String> {
     let mut child = Command::new(program)
         .args(arguments)
-        .env("PATH", DAEMON_PATH)
+        .env("PATH", daemon_path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -729,7 +721,7 @@ mod tests {
         };
         let said = run_bounded(&script("said", "echo \"$PATH $1\"; echo refused >&2; exit 3"), &["--prepare".into()], Duration::from_secs(10)).unwrap();
         assert!(!said.success);
-        assert_eq!(said.stdout, format!("{DAEMON_PATH} --prepare\n"));
+        assert_eq!(said.stdout, format!("{} --prepare\n", daemon_path()));
         assert_eq!(said.stderr, "refused\n");
         let stuck = run_bounded(&script("stuck", "exec sleep 10"), &[], Duration::from_millis(200)).unwrap_err();
         assert!(stuck.ends_with("did not finish within 0 seconds."), "{stuck}");

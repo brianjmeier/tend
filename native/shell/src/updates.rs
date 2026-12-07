@@ -51,6 +51,20 @@ fn offered(running: &str, current: &semver::Version, version: &semver::Version, 
 }
 
 const BUILD_KEY: &str = "<key>TendBuild</key>";
+pub const BUILD_FILE: &str = "build.json";
+
+#[derive(serde::Deserialize)]
+struct BuildInfo {
+    build: String,
+}
+
+fn read_build_json(path: &Path) -> Result<String, String> {
+    let unread = || format!("{} names no build of Tend.", path.display());
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+    let parsed: BuildInfo = serde_json::from_str(&text).map_err(|_| unread())?;
+    let build = parsed.build.trim();
+    if is_build_identity(build) { Ok(build.to_owned()) } else { Err(unread()) }
+}
 
 pub fn window_build(application: &Path) -> Result<String, String> {
     let plist = application.join("Contents").join("Info.plist");
@@ -61,6 +75,13 @@ pub fn window_build(application: &Path) -> Result<String, String> {
     let build = value.split_once("</string>").ok_or_else(unread)?.0.trim();
     if is_build_identity(build) { Ok(build.to_owned()) } else { Err(unread()) }
 }
+
+pub fn linux_window_build(bin: &Path) -> Result<String, String> {
+    let app = bin.parent().ok_or_else(|| format!("{} is in no installed app folder.", bin.display()))?;
+    read_build_json(&app.join("share").join("tend").join(BUILD_FILE))
+}
+
+pub const LINUX_UPDATES: &str = "On Linux this window does not update itself: install Tend again to update it.";
 
 fn words(error: tauri_plugin_updater::Error) -> String {
     match error {
@@ -213,7 +234,7 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
     if pubkey.trim().is_empty() || endpoints == 0 {
         return Some("This build has no update channel.".into());
     }
-    if cfg!(target_os = "macos") && executable.components().any(|part| part.as_os_str() == "AppTranslocation") {
+    if crate::platform::is_translocated(executable) {
         return Some("Move Tend to the Applications folder first, then check for updates.".into());
     }
     None
@@ -221,9 +242,10 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
 
 
 pub fn install_updates(app: &AppHandle, door: Door, data: &Path) {
-    let stager = layout_of(data, std::env::current_exe()).map(|layout| Stager::new(layout, system_stage_io(door.socket.clone())));
-    let running = stager.as_ref().map_err(String::clone).and_then(|stager| window_build(&stager.layout.application));
+    let layout = layout_of(data, std::env::current_exe());
+    let running = layout.as_ref().map_err(String::clone).and_then(|layout| crate::platform::own_build(&layout.application));
     app.manage(BuildsState { window: running.clone(), socket: door.socket.clone() });
+    let stager = layout.and_then(crate::platform::self_updating).map(|layout| Stager::new(layout, system_stage_io(door.socket.clone())));
     let planned = Planned::default();
     let owner = install_updates_on(app, stager, running, door, next_planned(planned.clone()));
     if owner.read().is_ok_and(|snapshot| snapshot.phase != Phase::Unavailable) {
@@ -590,6 +612,32 @@ mod tests {
         install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), door, Arc::new(|| None));
         let state = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.read().unwrap();
         assert_eq!((state.phase, state.message.as_deref()), (Phase::Unavailable, Some("The window names no build.")));
+    }
+
+    #[test]
+    fn the_linux_app_reads_its_build_from_share_tend_beside_its_bin_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("app").join("bin");
+        let file = root.path().join("app").join("share").join("tend").join(BUILD_FILE);
+        std::fs::create_dir_all(&bin).unwrap();
+        assert!(linux_window_build(&bin).unwrap_err().starts_with(&format!("{} could not be read: ", file.display())));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"name":"Tend","build":"not a build"}"#).unwrap();
+        assert_eq!(linux_window_build(&bin).unwrap_err(), format!("{} names no build of Tend.", file.display()));
+        std::fs::write(&file, r#"{"name":"Tend","build":"0.1.1+abcdef012345"}"#).unwrap();
+        assert_eq!(linux_window_build(&bin).unwrap(), "0.1.1+abcdef012345");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mac_window_updates_itself() {
+        assert!(crate::platform::self_updating(World::new().layout.clone()).is_ok());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_linux_window_does_not_update_itself_and_says_how_to_update() {
+        assert_eq!(crate::platform::self_updating(World::new().layout.clone()).unwrap_err(), LINUX_UPDATES);
     }
 
     #[cfg(target_os = "macos")]

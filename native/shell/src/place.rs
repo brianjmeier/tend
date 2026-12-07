@@ -6,6 +6,10 @@ use crate::door::Door;
 
 pub const PLACE_FILE: &str = "place.json";
 
+pub fn place_file_for(executable: &Path) -> Result<PathBuf, String> {
+    crate::platform::place_file_for(executable)
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Place {

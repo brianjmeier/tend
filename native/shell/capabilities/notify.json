@@ -8,6 +8,7 @@
     "allow-notify"
   ],
   "platforms": [
-    "macOS"
+    "macOS",
+    "linux"
   ]
 }
