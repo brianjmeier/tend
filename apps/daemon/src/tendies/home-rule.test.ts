@@ -499,11 +499,12 @@ const orderOf = (node: Node, first: readonly Move[], last: Move): readonly strin
 
 export const walk = (bounds: Bounds): Walked => {
   const families = new Set(bounds.families)
-  const start = bounds.first.reduce(moved, startOf(bounds.machines, bounds.pod))
+  const origin = startOf(bounds.machines, bounds.pod)
+  const start = bounds.first.reduce(moved, origin)
   const seen = new Set<string>([worldKey(start)])
   let layer: Node[] = [{ world: start, move: null, parent: null, paths: 1 }]
   const broken = new Map<string, readonly string[]>()
-  const first = brokenIn(start)
+  const first = [brokenIn(origin), ...replayed(origin, bounds.first)].find((why) => why !== null) ?? null
   if (first !== null) broken.set(first, bounds.first.map(shown))
   let orders = 1
   let leafStates = 0

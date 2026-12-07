@@ -211,12 +211,22 @@ describe("real adapters, beyond the shared contract", () => {
   })
 
   test("a lock nobody kept a hold of still holds until it is released", async () => {
-    const lockFile = `${await scratch()}/dropped.lock`
-    const dropped = async (): Promise<string> => (await real.files.lock(lockFile, "the first")).kind
-    expect(await dropped()).toBe("locked")
-    Bun.gc(true)
-    for (let pass = 0; pass < 5; pass += 1) await sleep(real.clock, 5, null)
-    expect(await real.files.lock(lockFile, "the second")).toEqual({ kind: "held", by: "the first" })
+    const root = await scratch()
+    const lockFile = JSON.stringify(`${root}/dropped.lock`)
+    const dropping = await real.processes.run({
+      ...command(process.execPath, ["-e", [
+        `const { realWorld } = await import(${JSON.stringify(HOLDER)})`,
+        `const { sleep } = await import(${JSON.stringify(join(import.meta.dir, "index.ts"))})`,
+        `const world = realWorld()`,
+        `const dropped = async () => (await world.files.lock(${lockFile}, "the first")).kind`,
+        `const first = await dropped()`,
+        `Bun.gc(true)`,
+        `for (let pass = 0; pass < 5; pass += 1) await sleep(world.clock, 5, null)`,
+        `console.log(JSON.stringify([first, await world.files.lock(${lockFile}, "the second")]))`,
+      ].join("\n")], root),
+      env: [["PATH", real.env.var("PATH") ?? ""], ["HOME", real.env.var("HOME") ?? root]],
+    }, null)
+    expect([dropping.exit, new TextDecoder().decode(dropping.stdout)]).toEqual([{ kind: "code", code: 0 }, `["locked",{"kind":"held","by":"the first"}]\n`])
   })
 
   test("a lock file is private to its owner, and so is a folder the lock had to make", async () => {
