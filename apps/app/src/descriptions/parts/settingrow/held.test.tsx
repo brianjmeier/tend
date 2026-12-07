@@ -227,6 +227,19 @@ test("a Tendy's change to a JSON setting stands on the card as code: what it hol
   expect([shown, answersOf(seen)]).toEqual([[[JSON.stringify(proposed), JSON.stringify(RECIPE_NOW)], true, false, null], [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
 })
 
+test("a proposed JSON value holding a zero-width space and a right-to-left override reads on the card with each written as its \\u code, so the card shows what Change writes", async () => {
+  const proposed = { envFile: ".env", env: {}, seed: ["make", "se​ed‮txt.exe"], seedNeeds: "db", seedRequires: "" }
+  const ask = proposalsOf(MOSS, [{ kind: "setting", id: CHECKOUT, value: proposed, now: `\`${JSON.stringify(RECIPE_NOW)}\`` }])
+  const { view } = onBoard(daemon(settingsFixture("home"), [...settingsFixture(MOSS), CHECKOUT_LISTED]), ask)
+  const row = await heldRow(view, CHECKOUT)
+  const code = await waitFor(() => {
+    const found = row.querySelectorAll<HTMLElement>("[data-code-line] code")
+    expect(found.length).toEqual(2)
+    return found[0]!.textContent
+  })
+  expect([code, JSON.parse(code!)]).toEqual(['{"envFile":".env","env":{},"seed":["make","se\\u200Bed\\u202Etxt.exe"],"seedNeeds":"db","seedRequires":""}', proposed])
+})
+
 const LINEAR = SettingId.spelled("tickets.linear.token")
 
 const LINEAR_TYPED: ProposedRow = { kind: "secret", id: LINEAR, label: "Linear API key", why: null }
