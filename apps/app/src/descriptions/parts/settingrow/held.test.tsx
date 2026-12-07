@@ -212,16 +212,19 @@ const CHECKOUT = SettingId.spelled("databases.checkout")
 
 const NO_RECIPE: Json = { envFile: "", env: {}, seed: [], seedNeeds: "db", seedRequires: "" }
 
-const CHECKOUT_LISTED: ListedSetting = { setting: { id: CHECKOUT, path: [], label: "How a checkout is pointed at its database and seeded", control: { kind: "json" }, value: NO_RECIPE }, heading: "Databases", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it names the command run to seed each database", aboveValue: NO_RECIPE, default: NO_RECIPE, items: null }
+const RECIPE_NOW: Json = { envFile: ".env.local", env: { DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres" }, seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"], seedNeeds: "db", seedRequires: "" }
 
-test("a Tendy's change to a JSON setting stands on the card as code: what it holds now and what is proposed, with no box to type into, and picking Change sends it as proposed", async () => {
+const CHECKOUT_LISTED: ListedSetting = { setting: { id: CHECKOUT, path: [], label: "How a checkout is pointed at its database and seeded", control: { kind: "json" }, value: RECIPE_NOW }, heading: "Databases", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it names the command run to seed each database", aboveValue: NO_RECIPE, default: NO_RECIPE, items: null }
+
+test("a Tendy's change to a JSON setting stands on the card as code: what it holds now, whole however long, and what is proposed, with no box to type into, and picking Change sends it as proposed", async () => {
   const proposed = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
-  const ask = proposalsOf(MOSS, [{ kind: "setting", id: CHECKOUT, value: proposed, now: `\`${JSON.stringify(NO_RECIPE)}\`` }])
+  const ask = proposalsOf(MOSS, [{ kind: "setting", id: CHECKOUT, value: proposed, now: `\`${JSON.stringify(RECIPE_NOW)}\`` }])
   const { view, seen } = onBoard(daemon(settingsFixture("home"), [...settingsFixture(MOSS), CHECKOUT_LISTED]), ask)
   const row = await heldRow(view, CHECKOUT)
-  const shown = [row.querySelector("[data-code-line] code")?.textContent, within(row).getByText(/^Now /).textContent, within(row).queryByRole("textbox")]
+  await waitFor(() => expect(row.querySelectorAll("[data-code-line] code").length).toEqual(2))
+  const shown = [[...row.querySelectorAll("[data-code-line] code")].map((one) => one.textContent), within(row).getByText("Now") !== null, row.textContent?.includes("`"), within(row).queryByRole("textbox")]
   await pickChange(view)
-  expect([shown, answersOf(seen)]).toEqual([[JSON.stringify(proposed), `Now \`${JSON.stringify(NO_RECIPE)}\``, null], [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
+  expect([shown, answersOf(seen)]).toEqual([[[JSON.stringify(proposed), JSON.stringify(RECIPE_NOW)], true, false, null], [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
 })
 
 const LINEAR = SettingId.spelled("tickets.linear.token")

@@ -250,8 +250,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
 
   test("a JSON setting a Tendy changes, though critical, goes up on the card as its JSON code, Change writes the person's edit, and the letter says what was proposed and set as its JSON code", async () => {
     const { daemon, call, shed } = await homeTendyIn()
-    const checkout = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
-    const set = { ...checkout, envFile: ".env.local" }
+    const checkout = { envFile: ".env", env: { DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres" }, seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"], seedNeeds: "db", seedRequires: "" }
+    const set = { ...checkout, seedRequires: "migrations" }
     const asked = await call("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }, { id: "databases.checkout", value: checkout, was: null }] })
     const card = await settingsCard(daemon, daemon.home)
     const answered = await answerEdited(daemon, daemon.home, ["Change 2 settings"], [{ id: "databases.checkout", value: set }])
@@ -260,6 +260,16 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop()
     expect([asked.kind, card.words.at(-1)?.endsWith(` → \`${JSON.stringify(checkout)}\``), answered.kind, written]).toEqual(["done", true, "done", ["databases.checkout", set, true]] as never)
     expect(told).toContain(JSON.stringify(`you proposed \`${JSON.stringify(checkout)}\`, they set \`${JSON.stringify(set)}\``).slice(1, -1))
+  })
+
+  test("a Tendy's Safety decision for a role nothing offers is refused in words that name it, and goes up on no card", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const ghostly = { says: "Peek.", grants: { kind: "allow", on: "tool", pattern: "shelf.peek {}" }, role: "ghost", until: { kind: "never" } }
+    const asked = await call("settings.change", { garden: shed, changes: [{ id: "safety-rules.decisions", value: [ghostly], was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect(asked).toEqual(refused("invalid", "What Safety allows or refuses, as the person decided names the role ghost, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed") as never)
+    expect(card).toEqual({ words: [], presses: [] })
   })
 
   test("Safety's rules sent in their older object shape are worded on the card as the rows the answer writes, never as none", async () => {

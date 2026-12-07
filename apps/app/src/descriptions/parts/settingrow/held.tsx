@@ -2,6 +2,7 @@ import type { Json, ProposedRow, ProposedSettings, TendyId } from "../../../../.
 import type { Hold } from "../../../asks/answering"
 import { heldOf, isLeftOut, type Chosen } from "../../../../../../packages/view/src/asks"
 import { Press } from "../../../kit/primitives"
+import { JsonCode } from "../../../settings/json-code"
 import { same, type Edit } from "../../../settings/edits"
 import { standsApart } from "./by-kind"
 import { FromLive, HeldSettingRow, useListed, type SettingsAt } from "./settingrow"
@@ -29,6 +30,11 @@ function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; 
       <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), onEdit: (edit) => onHold(row, valueOf(edit, row, listed === null ? null : listed.aboveValue)) }} />
       {listed !== null && standsApart(listed) ? (
         changed ? <p className="m-0 pt-1 text-meta font-medium text-accent-text">Changed by you</p> : null
+      ) : listed !== null && listed.setting.control.kind === "json" ? (
+        <div className="-mt-1 flex min-w-0 flex-col gap-1">
+          <span className="text-meta text-muted">Now</span>
+          <JsonCode value={listed.setting.value} />
+        </div>
       ) : (
         <p className="m-0 -mt-1 text-meta text-muted [overflow-wrap:anywhere]">
           {`Now ${row.now}`}

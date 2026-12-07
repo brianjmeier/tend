@@ -19,9 +19,11 @@ const SHOWN_CHARS = 120
 
 const coded = (text: string): string => unseenEscaped(text).replaceAll("`", "\\u0060")
 
+const quoted = (text: string): string => `\`${coded(text)}\``
+
 const asWritten = (text: string): string => {
   const chars = Array.from(text)
-  if (chars.length <= SHOWN_CHARS) return `\`${coded(text)}\``
+  if (chars.length <= SHOWN_CHARS) return quoted(text)
   return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\` (${chars.length} characters in all)`
 }
 
@@ -34,7 +36,7 @@ const controlWords = (control: Plain | FieldControl, value: Json, names: Names):
   if (control.kind === "component") return names.component(String(value))
   if (control.kind === "duration") return typeof value === "number" ? lengthWords(value) : null
   if (control.kind === "count") return typeof value === "number" ? String(value) : null
-  if (control.kind === "json" || control.kind === "mcpTools") return asWritten(JSON.stringify(value))
+  if (control.kind === "json" || control.kind === "mcpTools") return quoted(JSON.stringify(value))
   if (value === "" || value === null) return "none"
   return typeof value === "string" ? asWritten(value) : null
 }

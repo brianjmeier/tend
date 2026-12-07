@@ -1,4 +1,4 @@
-import { decodeWith, isSecretChange, plainOf, REPOSITORY, settingsChange, type Answer, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { appliesTo, decodeWith, isSecretChange, plainOf, REPOSITORY, valueAt, settingsChange, type Answer, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
@@ -24,6 +24,22 @@ export type Offered = { readonly roles: readonly Offer[]; readonly toolkits: rea
 const namedIn = (offers: readonly Offer[]) => (id: string): string | null => offers.find((one) => one.id === id)?.name ?? null
 
 const namesOf = (offered: Offered): Names => ({ role: namedIn(offered.roles), toolkit: namedIn(offered.toolkits), component: namedIn(offered.boards) })
+
+const unofferedOf = (control: Plain | FieldControl, value: Json, names: Names): string | null => {
+  if (typeof value !== "string" || value === "") return null
+  if (control.kind === "role") return names.role(value) === null ? `the role ${value}` : null
+  if (control.kind === "toolkit") return names.toolkit(value) === null ? `the toolkit ${value}` : null
+  if (control.kind === "component") return names.component(value) === null ? `the board ${value}` : null
+  return null
+}
+
+const unofferedIn = (declared: Control, value: Json, names: Names): string | null => {
+  if (declared.kind === "fallbacks") return null
+  const control = plainOf(declared)
+  if (control.kind !== "list") return unofferedOf(control, value, names)
+  const items = Array.isArray(value) ? value : []
+  return items.flatMap((item) => control.fields.filter((field) => appliesTo(field, item)).map((field) => unofferedOf(field.control, valueAt(item, field.path) ?? null, names))).find((one) => one !== null) ?? null
+}
 
 export type ChangeOptions = {
   readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll" | "written" | "keepSecret">
@@ -261,10 +277,20 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return Promise.all(input.changes.map((change, at): string | Promise<string> => (isSecretChange(change) ? `${labelOf(change.id)}: ${SECRET_TYPED}` : (runLine(at) ?? lineFor(input, change, names)))))
   }
 
+  const unofferedRefusal = (change: SettingChange, names: Names): Answer | null => {
+    const shown = settings.declared(change.id)
+    if (shown === null) return null
+    const unoffered = unofferedIn(shown.control, settings.written(change.id, change.value), names)
+    return unoffered === null ? null : refused("invalid", `${shown.label} names ${unoffered}, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed`)
+  }
+
   const changed = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind !== "tendy") return settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
+    const names = namesOf(options.offered())
+    const unoffered = valuesOf(input.changes).flatMap((change) => (runOf(change) !== null ? [] : (unofferedRefusal(change, names) ?? []))).at(0)
+    if (unoffered !== undefined) return unoffered
     const earlier = heldOf(changer.tendy)
     await hold(changer.tendy, input)
     options.handles.bind(handlesOf(input.changes))

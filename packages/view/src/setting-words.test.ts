@@ -29,6 +29,11 @@ test("a value is said as the settings page says it: a choice by its words, a len
   ]).toEqual(["Lets every call through", "1 h 30", "Builder", "`lamp`: On; `fig`: Off", "none", '`{"a":1}`'])
 })
 
+test("JSON is said whole as its code, however long, so two values that differ late never read the same", () => {
+  const recipe = { envFile: ".env.local", env: { DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres" }, seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"], seedNeeds: "db", seedRequires: "" }
+  expect(JSON.stringify(recipe).length > 120 && valueWords({ kind: "json" }, recipe, NAMES)).toEqual(`\`${JSON.stringify(recipe)}\``)
+})
+
 test("Fallbacks have no words of their own, never their maps as code: what each role runs says them", () => {
   const maps: Control = { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null }, { path: ["cards"], label: "Cards", control: { kind: "json" }, when: null }] } }
   expect(valueWords(maps, [{ name: "Builder", cards: [] }], NAMES)).toBeNull()
