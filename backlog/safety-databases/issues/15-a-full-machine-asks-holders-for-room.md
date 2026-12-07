@@ -15,12 +15,12 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 - A holder that does not answer within 10 min is asked of its Gardener, who answers with `databases.releaseFor` or `databases.using` for it.
 - Silence from both keeps the database. Nothing is taken without a yes.
 - A holder that keeps its database is not asked again for 30 min, then 1 h, and so on up to the idle limit.
-- When no holder can be asked, the waiting Tendy is told to ask the person with `messages.ask`, naming each holder and how long it has gone without database activity.
+- When no holder can be asked, code asks the person in the waiting Tendy's name, one question per holder: Release runs `databases.releaseFor` as the person, Keep runs `databases.using` and spares the holder. The holders are still mailed as their spares run out.
 - The 2 h idle stop stays as it was.
 
 **How it is proved**: `toolkits/databases/index.test.ts`, "making room".
 
-**Ref**: `toolkits/databases/room.ts` (decisions and letters), `toolkits/databases/index.ts` (`askForRoom`, `using`, `claim`), `toolkits/databases/lease.ts` (`hasRoom`, `nextToAsk`).
+**Ref**: `toolkits/databases/room.ts` (decisions, letters and the person's questions), `toolkits/databases/index.ts` (`askForRoom`, `offerRoom`, `using`, `claim`), `toolkits/databases/lease.ts` (`hasRoom`, `nextToAsk`). The seam: `tend.offer` (`packages/tend/src/offer.ts`), held by `apps/daemon/src/proposals/toolkits.ts` as a proposals source.
 
 ## Comments
 - 2026-12-07: Built from Brian's rulings: always ask the holders; never take without the holder or its Gardener; ask the longest without database activity first; no starving, so aging on both sides.
@@ -35,4 +35,5 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
   - A holder that asks again after its worktree changed queues behind older waiters.
   - An older build reading these leases drops them all, as with `kept` before.
   - For auth and full stacks, Supabase's own services may always show connections, so quiet time may rarely count. This predates this change, and the idle stop shares it.
-- Open, for Brian: the person is told through the waiting Tendy's agent (a letter telling it to call `messages.ask`), not by an ask raised from code.
+- 2026-12-07: Brian ruled the person is asked from code, through a general seam. A toolkit's own code calls `tend.offer(choices)` as its Tendy. Each choice names one of that toolkit's own tools per option. The daemon shows the choices on that Tendy's proposals card, and the person's pick runs the tool as the person. The fake garden raises one ask per choice. The SDK interface is 20, recording `filledSince`, which the first landing exported without recording.
+- Known, accepted: offers live in the daemon's memory. The toolkit offers again on every look (5 s), so a restart loses nothing for long.

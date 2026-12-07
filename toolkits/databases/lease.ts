@@ -13,7 +13,7 @@ export type State =
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "leaving" }
 
-export type Asking = { readonly who: "holder" | "gardener"; readonly for: string; readonly at: number }
+export type Asking = { readonly who: "holder" | "gardener" | "person"; readonly for: string; readonly at: number }
 
 export type Lease = {
   readonly tendy: string
@@ -84,7 +84,7 @@ const leaseStruct = struct<Lease>({
   usedAt: whole,
   touchedAt: whole,
   kept: flag,
-  asking: nullable(struct<Asking>({ who: words(["holder", "gardener"]), for: text, at: whole })),
+  asking: nullable(struct<Asking>({ who: words(["holder", "gardener", "person"]), for: text, at: whole })),
   askedTimes: whole,
   sparedUntil: whole,
   state,

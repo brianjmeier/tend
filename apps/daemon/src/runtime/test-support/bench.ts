@@ -36,6 +36,8 @@ import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentin
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
 import { FROM_UNKNOWN, localMachine, thrownWords, type Branch, type RefName } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks, type InName } from "../../asks/index"
+import { openProposals } from "../../proposals/index"
+import { toolkitOffers } from "../../proposals/toolkits"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check, KeptRefusal, Safety } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
@@ -324,7 +326,19 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
   }, life.signal)
   const refusedHeld: InName = { answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: refusedHeld, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
+  const offers = toolkitOffers({ press: (garden, call, input) => calls.press(garden, call, input, null), changed: (tendy) => proposals.changed(tendy) })
+  const proposals = openProposals({
+    sources: [offers.source],
+    asks: () => asking,
+    tendies: () => roster.roster().entries.map((entry) => entry.id),
+    tell: async (tendy, words) => {
+      const told = await send(TEND_HAND, tendy, words, null, ABOUT_NOTHING)
+      if (told.kind === "refused") throw new Error(told.refusal.why)
+    },
+    clock: world.clock,
+    report,
+  })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -451,6 +465,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: owed,
+    offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     troubles: () => [...troubles],
     openAsks: () => asks.open(),
   })

@@ -143,6 +143,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
+    offer: async () => refused("unreachable", "no choice is offered in this test"),
     troubles: () => troubles,
     openAsks: () => [],
   })

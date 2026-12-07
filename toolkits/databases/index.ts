@@ -1,8 +1,8 @@
-import { defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, missingWords, needsWords, readyLetter, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
-import { ASK_AFTER_MS, gardenerLetter, holderLetter, sparedFor, stepFor, stuckLetter, type Step } from "./room"
+import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, missingWords, needsWords, readyLetter, sameBuild, type Asking, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { ASK_AFTER_MS, askedOfThePerson, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor, stepFor, type Step } from "./room"
 import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
@@ -150,11 +150,11 @@ const releaseFor = async (tend: Tend, tendy: string): Promise<Answer> => {
   return leaving(tend, entry.id)
 }
 
-const USING_BY_ITSELF = "databases.using is said by the Tendy that holds the database, or by the Gardener of the garden it grows in"
+const USING_BY_ITSELF = "databases.using is said by the Tendy that holds the database, by the Gardener of the garden it grows in, or by the person's Keep"
 
 const using = async (tend: Tend, tendy: string): Promise<Answer> => {
   const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
-  if (entry === null || (callerTendy(tend) !== tendy && !isGardenerOf(tend, entry))) return refused("denied", USING_BY_ITSELF)
+  if (entry === null || (tend.caller.kind !== "person" && callerTendy(tend) !== tendy && !isGardenerOf(tend, entry))) return refused("denied", USING_BY_ITSELF)
   const now = tend.world.clock.now()
   const idle = settingOf(tend, IDLE, whole)
   const changed = await change(tend, (leases) => {
@@ -435,7 +435,12 @@ const decided = (tendy: string, now: number, idle: number, gardenerOf: (tendy: s
   const step = stepFor(leases, waiter, now, gardenerOf)
   const seen = { step, leases, waiter }
   if (step.kind === "wait") return [leases, seen]
-  if (step.kind === "stuck") return [withLease(leases, tendy, { ...waiter, state: { ...waiter.state, toldStuck: true } }), seen]
+  if (step.kind === "stuck") {
+    const asking: Asking = { who: "person", for: tendy, at: now }
+    const held = Object.values(leases).filter((one) => one.tendy !== tendy && one.state.kind === "ready")
+    const asked = held.reduce((all, holder) => withHolder(all, holder, { asking }), leases)
+    return [withLease(asked, tendy, { ...waiter, state: { ...waiter.state, toldStuck: true } }), seen]
+  }
   if (step.kind === "spare") return [withHolder(leases, step.holder, { asking: null, sparedUntil: now + sparedFor(step.holder.askedTimes, idle) }), seen]
   if (step.kind === "ask-gardener") return [withHolder(leases, step.holder, { asking: { who: "gardener", for: tendy, at: now } }), seen]
   const asked = withHolder(leases, step.holder, { asking: { who: "holder", for: tendy, at: now }, askedTimes: step.holder.askedTimes + 1 })
@@ -454,10 +459,29 @@ const askForRoom = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   if (changed.kind !== "written" || changed.value === null) return SETTLED
   const { step, leases, waiter } = changed.value
   const named = (tendy: string): string => nameIn(tend, tendy)
-  if (step.kind === "stuck") return tell(tend, stuckLetter(named, leases, waiter, now))
   if (step.kind === "ask-gardener") return mailed(tend, step.gardener, gardenerLetter(named, waiter, step.holder, now))
   if (step.kind !== "ask-holder") return SETTLED
   return mailed(tend, step.holder.tendy, holderLetter(named, waiter, step.holder, gardenerIn(tend, step.holder.tendy), now, sparedFor(step.holder.askedTimes + 1, idle)))
+}
+
+const offeredFor = async (tend: Tend): Promise<readonly Offered[]> => {
+  const own = await ownLease(tend)
+  if (own === null) return []
+  const leases = await leasesIn(tend)
+  const idle = settingOf(tend, IDLE, whole)
+  const named = (tendy: string): string => nameIn(tend, tendy)
+  return askedOfThePerson(leases, own).map((holder) => ({
+    question: personQuestion(named, own, holder),
+    yes: { label: "Release", consequence: releasedWords(named, own, holder), call: { tool: "databases.releaseFor", input: { tendy: holder.tendy } } },
+    no: { label: "Keep", consequence: keptWords(named, holder, sparedFor(holder.askedTimes, idle)), call: { tool: "databases.using", input: { tendy: holder.tendy } } },
+  }))
+}
+
+const toOffer = async (tend: Tend): Promise<readonly Offered[]> => offeredFor(tend)
+
+const offerRoom = async (tend: Tend, choices: readonly Offered[]): Promise<Outcome> => {
+  const offered = await tend.offer(choices)
+  return offered.kind === "refused" ? { kind: "failed", refusal: offered.refusal } : SETTLED
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
@@ -608,6 +632,7 @@ export default defineToolkit({
     { id: "build", every: BUILD_LOOK_MS, when: toBuild, then: work },
     { id: "take-back", every: IDLE_LOOK_MS, when: toWatch, then: watch },
     { id: "ask-for-room", every: IDLE_LOOK_MS, when: toFree, then: askForRoom },
+    { id: "offer-room", every: IDLE_LOOK_MS, when: toOffer, then: offerRoom },
   ],
   publishes: {
     leases: { shape: "list", every: MINUTE, params: [], read: published },

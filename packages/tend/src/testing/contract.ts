@@ -48,6 +48,7 @@ import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } 
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, nobodyRuled, notPinnedWords, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
 import { owedContext, owedReminder } from "../owing"
+import { offersOnlyItsOwn, type Offered } from "../offer"
 import { ROLES_CARRY_TITLE } from "../holding"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import { TIP, type Branch, type CommitId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -2511,6 +2512,13 @@ export const handing = (make: MakeBench): void => {
       field: { kind: "choice" },
     }
 
+    const SHELF_CHOICE: Offered = {
+      question: "Clear the shelf?",
+      yes: { label: "Clear it", consequence: "The shelf is cleared.", call: { tool: "chore.clear", input: {} } },
+      no: { label: "Leave it", consequence: "The shelf stays as it is.", call: null },
+    }
+    const cleared: string[] = []
+
     const chore = defineToolkit({
       id: "chore",
       name: "Chore",
@@ -2526,11 +2534,22 @@ export const handing = (make: MakeBench): void => {
       tools: {
         start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the job.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["job"]) },
         trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
+        offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([SHELF_CHOICE]) },
+        offerOthers: { says: "Offers the person a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, yes: { ...SHELF_CHOICE.yes, call: { tool: "crew.start", input: {} } } }]) },
+        clear: {
+          says: "Clears the shelf.",
+          input: {},
+          onlyReads: false,
+          call: async (tend) => {
+            cleared.push(tend.caller.kind)
+            return done("cleared", true)
+          },
+        },
       },
       parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: "chore.finish" } },
     })
 
-    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back", "crew.startAs", "crew.seen", "desk.startAs", "desk.hand", "desk.startBoth", "desk.seen", "chore.start", "chore.trouble"]), plain("worker", ["turn.take"]), plain("builder", []), plain("reviewer", ["crew.review"])]
+    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back", "crew.startAs", "crew.seen", "desk.startAs", "desk.hand", "desk.startBoth", "desk.seen", "chore.start", "chore.trouble", "chore.offer", "chore.offerOthers"]), plain("worker", ["turn.take"]), plain("builder", []), plain("reviewer", ["crew.review"])]
 
     test("a part handed with a start is held from the first call: its tool is called crew.finish, gets the holder's Tend and one acting as the hander, whose work is made by crew on the holder's call; a Tendy of the same role it was not handed to is refused", async () => {
       const b = await make([crew([]), turning], roles)
@@ -2776,6 +2795,23 @@ export const handing = (make: MakeBench): void => {
       await b.advance(0)
       const raised = b.asks().filter((ask) => ask.context === STUCK.context).map((ask) => [ask.from, ask.askedBy])
       expect([answer.kind === "refused", raised, b.noted(tendyOf(lead)), turnsOf(lead, tendyOf(lead))]).toEqual([false, [[tendyOf(lead), "tendy"]], [], before])
+    })
+
+    test("choices a toolkit's code offers are asked of the person in the name of the Tendy that code acts as, and the option the person picks runs its tool as the person", async () => {
+      cleared.length = 0
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      const offered = await lead.call("chore.offer", {})
+      await b.advance(0)
+      const asked = b.asks().filter((ask) => ask.questions.some((one) => one.question === SHELF_CHOICE.question))
+      const picked = await b.answer(asked[0]!.id, "Clear it")
+      expect([offered.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared]).toEqual([false, [[tendyOf(lead), "proposal"]], false, ["person"]])
+    })
+
+    test("a toolkit offers the person only its own tools", async () => {
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      expect(await lead.call("chore.offerOthers", {})).toEqual(refused("denied", offersOnlyItsOwn("chore", "crew.start")))
     })
 
     test("a part's listener runs as the Tendy holding it, with a second Tend acting as the hander, and for no other Tendy", async () => {

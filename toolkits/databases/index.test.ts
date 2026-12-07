@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, type Answer, type Json, type Role, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import builder from "../../roles/builder/index"
@@ -1045,6 +1045,18 @@ describe("making room", () => {
 
   const askingLetters = (g: Planted, tendy: TendyId): number => mailsTo(g, tendy).filter((one) => one.includes("is waiting for a database")).length
 
+  const askedOfThePerson = (g: Planted, waiter: TendyId): readonly string[] => g.record().asks.filter((one) => one.from === waiter && one.askedBy === "proposal").flatMap((one) => one.questions.map((asked) => asked.question))
+
+  const personAsk = (g: Planted, waiter: TendyId): AskId => g.record().asks.filter((one) => one.from === waiter && one.askedBy === "proposal").at(-1)!.id
+
+  const stuck = async () => {
+    const room = await full()
+    await asked(room.g)
+    await room.holder.call("databases.using", { tendy: room.holderId })
+    await look(room.g, IDLE_LOOK_MS * 2)
+    return room
+  }
+
   test("room that opens goes to the Tendy that waited longest, not the one that asked last", async () => {
     const { g, holder, waiting, waiterId } = await full()
     await look(g, IDLE_LOOK_MS)
@@ -1087,18 +1099,33 @@ describe("making room", () => {
     expect(stateOf(await waiting.call("databases.held", {}))).toBe("ready")
   })
 
-  test("a holder that still uses it keeps it, is not asked again for a while, and the waiter is told to ask the person", async () => {
+  test("a holder that still uses it keeps it, is not asked again for a while, and the person is asked in the waiter's name whether to release it", async () => {
     const { g, holder, holderId, waiterId } = await full()
     await asked(g)
     const said = await holder.call("databases.using", { tendy: holderId })
     const holderMails = mailsTo(g, holderId).length
     const waiterMails = mailsTo(g, waiterId).length
     await look(g, IDLE_LOOK_MS * 2)
-    const told = mailsTo(g, waiterId).slice(waiterMails)
     await look(g, SPARED_MS - IDLE_LOOK_MS * 4)
-    expect([said, stateOf(await holder.call("databases.held", {})), mailsTo(g, holderId).length - holderMails, told.length]).toEqual([{ kind: "done", done: { tendy: holderId, sparedFor: SPARED_MS } }, "ready", 0, 1])
-    expect(told[0]).toContain("Ask the person with messages.ask")
-    expect(told[0]).toContain(`${nameOf(g, holderId)}: no database activity for`)
+    expect([said, stateOf(await holder.call("databases.held", {})), mailsTo(g, holderId).length - holderMails, mailsTo(g, waiterId).length - waiterMails]).toEqual([{ kind: "done", done: { tendy: holderId, sparedFor: SPARED_MS } }, "ready", 0, 0])
+    expect(askedOfThePerson(g, waiterId)).toEqual([`${nameOf(g, waiterId)} is waiting for a database, and every one on this machine is in use. Release ${nameOf(g, holderId)}'s? ${nameOf(g, holderId)} was asked 1 times and kept it each time.`])
+  })
+
+  test("the person's Release gives the holder's database back and the waiter gets the room", async () => {
+    const { g, holder, waiting, waiterId } = await stuck()
+    const answered = await g.answer(personAsk(g, waiterId), "Release")
+    notUpOnce(g, waiterId)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    expect([kindOf(answered), stateOf(await holder.call("databases.held", {})), stateOf(await waiting.call("databases.held", {}))]).toEqual(["done", "none", "ready"])
+  })
+
+  test("the person's Keep leaves the holder its database and the person is not asked again before the holder is", async () => {
+    const { g, holder, holderId, waiterId } = await stuck()
+    await g.answer(personAsk(g, waiterId), "Keep")
+    const asks = askedOfThePerson(g, waiterId).length
+    await look(g, SPARED_MS - IDLE_LOOK_MS * 2)
+    expect([stateOf(await holder.call("databases.held", {})), askedOfThePerson(g, waiterId).length - asks, askingLetters(g, holderId)]).toEqual(["ready", 0, 1])
   })
 
   test("a holder that does not answer is asked of its Gardener, who can give it back for it, and nothing is taken before", async () => {
@@ -1116,13 +1143,11 @@ describe("making room", () => {
     expect(toGardener[0]).toContain(`${nameOf(g, holderId)}, in your garden, did not answer`)
   })
 
-  test("silence from the holder and its Gardener keeps the database, and the waiter is told to ask the person", async () => {
+  test("silence from the holder and its Gardener keeps the database, and the person is asked", async () => {
     const { g, holder, waiterId } = await full()
     await asked(g)
-    const waiterMails = mailsTo(g, waiterId).length
     await look(g, ANSWER_WITHIN_MS * 2 + IDLE_LOOK_MS * 2)
-    const told = mailsTo(g, waiterId).slice(waiterMails)
-    expect([stateOf(await holder.call("databases.held", {})), told.length]).toEqual(["ready", 1])
+    expect([stateOf(await holder.call("databases.held", {})), askedOfThePerson(g, waiterId).length]).toEqual(["ready", 1])
   })
 
   test("a kept database is never asked for, and a Tendy outside the holder and its Gardener cannot answer for it", async () => {
@@ -1132,7 +1157,7 @@ describe("making room", () => {
     await holder.call("databases.keep", { tendy: holderId, kept: true })
     const holderMails = mailsTo(g, holderId).length
     await asked(g)
-    expect([kindOf(sibling), kindOf(releasing), mailsTo(g, holderId).length - holderMails, mailsTo(g, waiterId).some((one) => one.includes(`${nameOf(g, holderId)}: kept by the person`))]).toEqual(["denied", "denied", 0, true])
+    expect([kindOf(sibling), kindOf(releasing), mailsTo(g, holderId).length - holderMails, askedOfThePerson(g, waiterId).some((one) => one.endsWith(`You kept ${nameOf(g, holderId)}'s database.`))]).toEqual(["denied", "denied", 0, true])
   })
 
   test("with two holders, the one longest without database activity is asked first, and only it", async () => {

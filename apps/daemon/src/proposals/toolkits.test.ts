@@ -1,0 +1,74 @@
+import { describe, expect, test } from "bun:test"
+
+import { TendyId, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import { ToolkitId } from "../../../../packages/tend/src/ids"
+import type { Offered } from "../../../../packages/tend/src/offer"
+import { toolkitOffers } from "./toolkits"
+
+const FERN = TendyId.spelled("t-fern")
+const SHED = ToolkitId.spelled("shed")
+
+const CLEAR: Offered = {
+  question: "Clear the shelf?",
+  yes: { label: "Clear it", consequence: "The shelf is cleared.", call: { tool: "shed.clear", input: { shelf: "top" } } },
+  no: { label: "Leave it", consequence: "The shelf stays.", call: null },
+}
+
+type Pressed = { readonly garden: TendyId; readonly call: string; readonly input: Json }
+
+const bench = (answer: Answer) => {
+  const pressed: Pressed[] = []
+  const changed: TendyId[] = []
+  const offers = toolkitOffers({
+    press: async (garden, call, input) => {
+      pressed.push({ garden, call, input })
+      return answer
+    },
+    changed: async (tendy) => {
+      changed.push(tendy)
+    },
+  })
+  const questions = async (): Promise<readonly string[]> => (await offers.source(FERN)).map((one) => one.question)
+  return { offers, pressed, changed, questions }
+}
+
+describe("choices a toolkit offers the person", () => {
+  test("are shown in the Tendy's name once, however often the same choices are offered again", async () => {
+    const b = bench(done("cleared", true))
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    expect([await b.questions(), b.changed]).toEqual([[CLEAR.question], [FERN]])
+  })
+
+  test("run the picked option's tool as the person in that Tendy's garden, and are gone once it is done", async () => {
+    const b = bench(done("cleared", true))
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    const [choice] = await b.offers.source(FERN)
+    const answer = await choice!.decide(true)
+    expect([answer, b.pressed, await b.questions()]).toEqual([done("cleared", true), [{ garden: FERN, call: "shed.clear", input: { shelf: "top" } }], []])
+  })
+
+  test("an option without a tool runs nothing and is gone", async () => {
+    const b = bench(done("cleared", true))
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    const [choice] = await b.offers.source(FERN)
+    await choice!.decide(false)
+    expect([b.pressed, await b.questions()]).toEqual([[], []])
+  })
+
+  test("a refused tool keeps the choice for the person to answer again", async () => {
+    const b = bench(refused("invalid", "the shelf is locked"))
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    const [choice] = await b.offers.source(FERN)
+    const answer = await choice!.decide(true)
+    expect([answer, await b.questions()]).toEqual([refused("invalid", "the shelf is locked"), [CLEAR.question]])
+  })
+
+  test("offering none takes the toolkit's choices away", async () => {
+    const b = bench(done("cleared", true))
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    await b.offers.offer(SHED, FERN, [])
+    expect([await b.questions(), b.changed]).toEqual([[], [FERN, FERN]])
+  })
+})

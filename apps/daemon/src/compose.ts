@@ -87,6 +87,7 @@ import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { agreedMoves, moveToolkits } from "../../../packages/tend/src/moves"
 import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
 import { openProposals } from "./proposals/index"
+import { toolkitOffers } from "./proposals/toolkits"
 import { regionsProposed, type Garden } from "./proposals/boards"
 import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
@@ -593,8 +594,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const placed = placeOf(id)
       return placed.kind === "here" ? [{ id, name: placed.name }] : []
     })
+  const offers = toolkitOffers({ press: (garden, call, input) => running.press(garden, call, input, null), changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
-    sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere)],
+    sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
     asks: () => asking,
     tendies: () => roster.roster().entries.map((entry) => entry.id),
     tell: (tendy, words) => tell(tendy, words, null),
@@ -750,6 +752,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
     owing: owed,
+    offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
   })

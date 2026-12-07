@@ -26,7 +26,7 @@ const isOpen = (leases: Leases, one: Lease): boolean => {
 }
 
 export const stepFor = (leases: Leases, waiter: Lease, now: number, gardenerOf: (tendy: string) => string | null): Step => {
-  const open = Object.values(leases).filter((one) => isOpen(leases, one))
+  const open = Object.values(leases).filter((one) => isOpen(leases, one) && one.asking?.who !== "person")
   const unanswered = open.find((one) => one.asking !== null && now - one.asking.at >= ANSWER_WITHIN_MS) ?? null
   if (unanswered !== null) {
     const gardener = unanswered.asking?.who === "holder" ? gardenerOf(unanswered.tendy) : null
@@ -60,15 +60,19 @@ export const gardenerLetter = (named: Named, waiter: Lease, holder: Lease, now: 
     `Nothing is taken without an answer: if you do not answer within ${durationWords(ANSWER_WITHIN_MS)}, it is kept.`,
   ].join("\n\n")
 
-const heldLine = (named: Named, one: Lease, now: number): string => {
-  if (one.kept) return `${named(one.tendy)}: kept by the person, so it is not asked`
-  return `${named(one.tendy)}: ${quietWords(one, now)}${one.askedTimes > 0 ? `; asked ${one.askedTimes} times and kept it each time` : ""}`
+export const askedOfThePerson = (leases: Leases, waiter: Lease): readonly Lease[] =>
+  Object.values(leases)
+    .filter((one) => one.asking !== null && one.asking.who === "person" && one.asking.for === waiter.tendy && isOpen(leases, one))
+    .sort((left, right) => left.touchedAt - right.touchedAt || left.tendy.localeCompare(right.tendy))
+
+const heldWords = (named: Named, holder: Lease): string => {
+  if (holder.kept) return `You kept ${named(holder.tendy)}'s database.`
+  return holder.askedTimes > 0 ? `${named(holder.tendy)} was asked ${holder.askedTimes} times and kept it each time.` : `${named(holder.tendy)} said it still needs it.`
 }
 
-export const stuckLetter = (named: Named, leases: Leases, waiter: Lease, now: number): string => {
-  const holders = Object.values(leases).filter((one) => one.tendy !== waiter.tendy && one.state.kind === "ready")
-  return [
-    "Every database on this machine is in use, and none is given back without its holder's yes. A holder that said it still needs its own, or did not answer, keeps it.",
-    `Ask the person with messages.ask whether one can be released for you; they release any database with Release on its row in Databases. Those held now:\n${holders.map((one) => heldLine(named, one, now)).join("\n")}`,
-  ].join("\n\n")
-}
+export const personQuestion = (named: Named, waiter: Lease, holder: Lease): string =>
+  `${named(waiter.tendy)} is waiting for a database, and every one on this machine is in use. Release ${named(holder.tendy)}'s? ${heldWords(named, holder)}`
+
+export const releasedWords = (named: Named, waiter: Lease, holder: Lease): string => `${named(holder.tendy)}'s database and its data are taken down, and ${named(waiter.tendy)} gets the room`
+
+export const keptWords = (named: Named, holder: Lease, spared: number): string => `${named(holder.tendy)} keeps it, and is not asked again for ${durationWords(spared)}`
