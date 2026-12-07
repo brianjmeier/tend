@@ -261,6 +261,24 @@ describe("a toolkit's own tool on a machine it names", () => {
     expect([await g.press(g.home).call("garden.order", { tendy, after: "first" }), g.roster.roster().entries.map((one) => one.id)]).toEqual([refused("invalid", `${entry.name} runs on devbox: its own machine orders it`), before])
   })
 
+  test("a Tendy on another machine, or one whose garden is on another machine, is not moved here, and nothing is asked", async () => {
+    const g = relayed()
+    const planner = g.wear("planner")
+    const tendy = planner.caller.who.kind === "tendy" ? planner.caller.who.tendy : g.home
+    const lead = getTendy(g.roster.roster(), tendy)!
+    const sorrel = { ...lead, id: "t-sorrel" as never, name: "Sorrel", parent: tendy }
+    const moss = { ...lead, id: "t-moss" as never, name: "Moss", parent: g.home }
+    g.roster.put(sorrel)
+    g.roster.put(moss)
+    g.roster.put({ ...lead, machine: "devbox" as never })
+    const moved = async (id: string) => g.press(g.home).call("garden.move", { tendy: id, parent: moss.id, why: "Moss keeps it" })
+    expect([await moved(tendy), await moved(sorrel.id), getTendy(g.roster.roster(), sorrel.id)?.parent]).toEqual([
+      refused("invalid", `${lead.name} is on devbox, and moving a Tendy across machines is not built: ${lead.name} stays where it grows`),
+      refused("invalid", `${lead.name} is on devbox, and moving a Tendy across machines is not built: Sorrel stays where it grows`),
+      tendy,
+    ])
+  })
+
   test("a Tendy's own code and the person's press run no tool on a machine: only a toolkit's code does", async () => {
     const g = relayed()
     const own = await g.wear("planner").onMachine("mac", "relay.here", { item: "jam" })
