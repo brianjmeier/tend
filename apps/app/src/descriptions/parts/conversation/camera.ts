@@ -1,11 +1,11 @@
 import type { Place } from "../../../shell/tabs"
 import { clamp, type Size } from "../../../kit/measure"
 import { readKept } from "../../../composer/stash"
-import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import { ZOOM_PERCENT, type TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Box } from "../../../transcript/scroll"
 
-export const ZOOM_MIN = 0.1
-export const ZOOM_MAX = 10
+export const ZOOM_MIN = ZOOM_PERCENT.least / 100
+export const ZOOM_MAX = ZOOM_PERCENT.most / 100
 export const ZOOM_PER_100PX = 1.2
 export const WHEEL_LINE_PX = 16
 const MARGIN_PX = 24

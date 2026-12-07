@@ -171,6 +171,8 @@ export const DATABASES: Region = { id: "databases", title: "Databases", componen
 
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", component: "bound-list", source: own("safety-rules.refused") }
 
+const HOME_REGIONS: readonly Region[] = [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON]
+
 const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing is wider than a phone, which sees it only zoomed out; a page is for what none of them can show.'
 
 const PAGE_WIDE = "as wide as it needs: its words wrap at 720 pixels or less, and an svg keeps its own width, or its viewBox's when it gives none, widening the card rather than shrinking"
@@ -342,9 +344,9 @@ export default defineToolkit({
   skills: [],
   components: {
     ...BOARD_COMPONENTS,
-    home: { params: [], regions: [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON], template: HOME_TEMPLATE },
+    home: { params: [], regions: HOME_REGIONS, template: HOME_TEMPLATE },
     garden: { params: [], regions: [...BOARD_COMPONENTS.garden, DATABASES], template: GARDEN_TEMPLATE },
-    lead: { params: [], regions: [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON, ...BOARD_COMPONENTS.lead.slice(BOARD_COMPONENTS.home.length)], template: LEAD_TEMPLATE },
+    lead: { params: [], regions: [...HOME_REGIONS, ...BOARD_COMPONENTS.lead.filter((one) => !BOARD_COMPONENTS.home.some((home) => home.id === one.id))], template: LEAD_TEMPLATE },
   },
   ended: async () => {},
 })

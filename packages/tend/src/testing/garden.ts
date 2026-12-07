@@ -169,7 +169,7 @@ import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, star
 import { owedAfter, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, noNoteWords, notesIn, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
+import { describedBy, keptText, notesIn, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
 import { pageBodyRefusal } from "../../../protocol/src/page-check"
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
@@ -1108,10 +1108,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   })
 
   const placedOn = async (tendy: TendyId, place: CardPlace): Promise<Answer> => {
-    const { card } = place
-    const notes = card.kind === "note" ? notesIn(keptText(gardenShows(tendy))) : []
-    if (card.kind === "note" && !notes.includes(card.name)) return refused("invalid", noNoteWords(card.name, notes, "placed"))
-    const changed = withPlace(boardOf(tendy), place)
+    const changed = withPlace(boardOf(tendy), place, notesIn(keptText(gardenShows(tendy))))
     if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
     boards.set(tendy, changed.board)
     return done("placed", tendy)

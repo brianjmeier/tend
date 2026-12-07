@@ -1,4 +1,4 @@
-import { tidiedStanding, type Answer, type Described, type PressDone, type SetValue } from "../../protocol/src/index"
+import { noNoteWords, tidiedStanding, type Answer, type Described, type PressDone, type SetValue } from "../../protocol/src/index"
 import { doneAll, refused } from "./answers"
 
 export type Describing =
@@ -89,9 +89,6 @@ const noteStatements = (lines: readonly string[], describer: Describer, note: Ex
 }
 
 export const notesIn = (text: string): readonly string[] => headsIn(text.split("\n")).flatMap((head) => (head.part === "Card" ? [noteNameOf(head.name)] : []))
-
-export const noNoteWords = (name: string, notes: readonly string[], undone: string): string =>
-  notes.length === 0 ? `your board holds no note, so ${JSON.stringify(name)} is not ${undone}` : `${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`
 
 const unnoteStatements = (lines: readonly string[], name: string): Statements => {
   const notes = notesIn(lines.join("\n"))

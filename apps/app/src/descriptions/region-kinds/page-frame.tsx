@@ -85,10 +85,6 @@ const useFrameSize = (html: string): Sized => {
   return { box: boxOf(held === null ? UNMEASURED : held.size), read, rest, follow: () => setHeld(followed) }
 }
 
-function Room({ children }: { readonly children: ReactNode }) {
-  return <div className="relative flex-none">{children}</div>
-}
-
 const FOLD_PRESS = `absolute cursor-pointer rounded-row ${FOCUS_RING}`
 
 type FoldShown = { readonly fold: HTMLDetailsElement; readonly words: string; readonly open: boolean; readonly box: CSSProperties }
@@ -281,11 +277,11 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   return (
     <>
       {noted.kind === "unkept" ? <p role="alert" className="m-0 py-1 text-meta text-amber">{unkeptWords(noted.why)}</p> : null}
-      <Room>
+      <div className="relative flex-none">
         <Marked>
           <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
         </Marked>
-      </Room>
+      </div>
       <Rest name={name} rest={rest} />
       {reaches ? (
         <AsksArea>
@@ -365,12 +361,12 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
   }
   return (
     <>
-      <Room>
+      <div className="relative flex-none">
         <Marked>
           <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
         </Marked>
         {root === null ? null : <FoldPresses root={root} follow={follow} />}
-      </Room>
+      </div>
       <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
     </>

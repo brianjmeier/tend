@@ -57,14 +57,15 @@ describe("placing a card", () => {
   const at = (card: CardPlace["card"], x: number, y: number): CardPlace => ({ card, x, y })
   const asks = { kind: "region", region: RegionId.spelled("asks") } as const
   const plan = { kind: "note", name: "plan" } as const
+  const NOTES = ["plan"]
 
   test("a card placed stands where it was put; placed again it moves, and the other cards keep their places", () => {
-    const placed = [at(asks, 40, 120), at(plan, 0, 0), at(asks, 300, 16)].reduce((board, place) => boardOf(withPlace(board, place)), GARDEN)
+    const placed = [at(asks, 40, 120), at(plan, 0, 0), at(asks, 300, 16)].reduce((board, place) => boardOf(withPlace(board, place, NOTES)), GARDEN)
     expect([placed.places, placed.template, placed.proposals]).toEqual([[at(plan, 0, 0), at(asks, 300, 16)], GARDEN.template, []])
   })
 
   test("a region the board does not show is not placed, and the refusal names the regions it shows; a place off the board's whole pixels is refused", () => {
-    expect([refusalOf(withPlace(GARDEN, at({ kind: "region", region: RegionId.spelled("attic") }, 0, 0))), refusalOf(withPlace(GARDEN, at(plan, -4, 0))), refusalOf(withPlace(GARDEN, at(plan, 0, 2.5)))]).toEqual([
+    expect([refusalOf(withPlace(GARDEN, at({ kind: "region", region: RegionId.spelled("attic") }, 0, 0), NOTES)), refusalOf(withPlace(GARDEN, at(plan, -4, 0), NOTES)), refusalOf(withPlace(GARDEN, at(plan, 0, 2.5), NOTES))]).toEqual([
       `attic is not a region of your board: its regions are ${GARDEN.template.regions.map((one) => one.id).join(", ")}`,
       PLACE_WORDS,
       PLACE_WORDS,
@@ -72,15 +73,15 @@ describe("placing a card", () => {
   })
 
   test("a place stays through a lock, a keep and a discard, and goes with its region when the region is taken off", () => {
-    const placed = boardOf(withPlace(boardOf(withProposal(GARDEN, ADD, { id: "p1", by: PERSON, at: AT }, CORE)), at(asks, 40, 120)))
+    const placed = boardOf(withPlace(boardOf(withProposal(GARDEN, ADD, { id: "p1", by: PERSON, at: AT }, CORE)), at(asks, 40, 120), NOTES))
     const kept = boardOf(keptOne(placed, "p1", CORE))
     expect([boardOf(locked(placed, CORE)).places, kept.places, discarded(placed).places, boardOf(withoutRegion(kept, "asks", CORE)).places]).toEqual([[at(asks, 40, 120)], [at(asks, 40, 120)], [at(asks, 40, 120)], []])
   })
 
   test("a region's place goes when a kept or locked proposal takes the region off, or when the proposal that added it is dropped or discarded; a note's place stays", () => {
     const widgetCard = { kind: "region", region: RegionId.spelled("widget") } as const
-    const removing = boardOf(withPlace(boardOf(withPlace(boardOf(withProposal(GARDEN, { kind: "remove", region: "asks" }, { id: "p1", by: PERSON, at: AT }, CORE)), at(asks, 40, 120))), at(plan, 8, 8)))
-    const adding = boardOf(withPlace(boardOf(withPlace(boardOf(withProposal(GARDEN, ADD, { id: "p1", by: PERSON, at: AT }, CORE)), at(widgetCard, 40, 120))), at(plan, 8, 8)))
+    const removing = boardOf(withPlace(boardOf(withPlace(boardOf(withProposal(GARDEN, { kind: "remove", region: "asks" }, { id: "p1", by: PERSON, at: AT }, CORE)), at(asks, 40, 120), NOTES)), at(plan, 8, 8), NOTES))
+    const adding = boardOf(withPlace(boardOf(withPlace(boardOf(withProposal(GARDEN, ADD, { id: "p1", by: PERSON, at: AT }, CORE)), at(widgetCard, 40, 120), NOTES)), at(plan, 8, 8), NOTES))
     expect([boardOf(keptOne(removing, "p1", CORE)).places, boardOf(locked(removing, CORE)).places, boardOf(withoutProposal(adding, "p1", PERSON)).places, discarded(adding).places, boardOf(keptOne(adding, "p1", CORE)).places]).toEqual([
       [at(plan, 8, 8)],
       [at(plan, 8, 8)],
