@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, PAGE_TYPE, type PageBody } from "../../protocol/src/index"
-import { pageRefusal } from "./page-check"
+import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, PAGE_TYPE, type PageBody } from "./index"
+import { pageBodyRefusal } from "./page-check"
 
 const html = (written: string): PageBody => ({ kind: "html", html: written })
 const markdown = (written: string): PageBody => ({ kind: "markdown", markdown: written })
@@ -28,17 +28,17 @@ const labelsOf = (page: string): readonly string[] => [...page.matchAll(/>([^<>]
 
 describe("a page that names its own colours is refused, with what to write instead", () => {
   test("a hex, an rgb(), an hsl() and a named colour in a style attribute are each refused, naming the colour and where it is", () => {
-    const refusals = ["#f4e3c1", "#fff", "rgb(20 30 40)", "rgba(0,0,0,0.5)", "hsl(120 40% 50%)", "white", "Black"].map((colour) => pageRefusal("plan", html(`<div style="background: ${colour}; padding: 4px">Alder</div>`)))
+    const refusals = ["#f4e3c1", "#fff", "rgb(20 30 40)", "rgba(0,0,0,0.5)", "hsl(120 40% 50%)", "white", "Black"].map((colour) => pageBodyRefusal("plan", html(`<div style="background: ${colour}; padding: 4px">Alder</div>`)))
     expect(refusals).toEqual(["#f4e3c1", "#fff", "rgb(20 30 40)", "rgba(0,0,0,0.5)", "hsl(120 40% 50%)", "white", "Black"].map((colour) => `page plan styles outside Tend's look: line 1: ${colour} in a style attribute. ${PAGE_COLOURS}`))
   })
 
   test("a colour in a <style> element and in an svg presentation attribute is refused, and the refusal names the first three it found", () => {
     const page = `<style>.lane { border: 1px solid #c0ffee; color: navy }</style><svg><rect fill="lightyellow" stroke="none"/><stop stop-color="red"/></svg><table bgcolor="#eee"></table>`
-    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 1: #c0ffee in a <style> element; line 1: navy in a <style> element; line 1: fill="lightyellow". ${PAGE_COLOURS}`)
+    expect(pageBodyRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 1: #c0ffee in a <style> element; line 1: navy in a <style> element; line 1: fill="lightyellow". ${PAGE_COLOURS}`)
   })
 
   test("a scripted page is held to the same colours", () => {
-    expect(pageRefusal("plan", scripted(`<p style="color:#333">Birch</p><script>document.body.style.color = "red"</script>`))).toBe(`page plan styles outside Tend's look: line 1: #333 in a style attribute. ${PAGE_COLOURS}`)
+    expect(pageBodyRefusal("plan", scripted(`<p style="color:#333">Birch</p><script>document.body.style.color = "red"</script>`))).toBe(`page plan styles outside Tend's look: line 1: #333 in a style attribute. ${PAGE_COLOURS}`)
   })
 
   test("Tend's custom properties, the tone classes, currentColor, transparent, inherit and none pass, as do words that only look like colours", () => {
@@ -48,11 +48,11 @@ describe("a page that names its own colours is refused, with what to write inste
       `<svg><rect class="tone-good" fill="currentColor" stroke="none"/><path fill="url(#fade)" stroke="var(--line)"/><text font-family="'Snow White'">Alder</text></svg>`,
       `<p>The #1 colour is green, and white paper is fine to mention.</p>`,
     ].join("")
-    expect(pageRefusal("plan", html(page))).toBeNull()
+    expect(pageBodyRefusal("plan", html(page))).toBeNull()
   })
 
   test("an entity-written colour is decoded before it is checked and named, and svg animation, the body's colour attributes and the system colours are refused", () => {
-    const page = (written: string) => pageRefusal("plan", html(written))
+    const page = (written: string) => pageBodyRefusal("plan", html(written))
     expect([
       page(`<div style="color:&#35;f00">Alder</div>`),
       page(`<div style="color:&#x72;ed">Alder</div>`),
@@ -71,43 +71,43 @@ describe("a page that names its own colours is refused, with what to write inste
   })
 
   test("markdown lets no html through, so html written in it names no colour", () => {
-    expect(pageRefusal("plan", markdown(`<span style="color:red">Alder</span>`))).toBeNull()
+    expect(pageBodyRefusal("plan", markdown(`<span style="color:red">Alder</span>`))).toBeNull()
   })
 })
 
 describe("a page that sets its own type or uses a class nothing defines is refused, naming the line and what Tend gives instead", () => {
   test("a font-size, font-family or font written out, in a style attribute or a <style> element, is refused at its line", () => {
     const page = [`<p>Alder</p>`, `<p style="font-size: 13px">Birch</p>`, `<style>`, `.lane { display: grid }`, `.lane h3 { font-family: Helvetica, sans-serif }`, `pre { font: 11px/1.4 monospace }`, `</style>`].join("\n")
-    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 2: font-size:13px in a style attribute; line 5: font-family:Helvetica, sans-serif in a <style> element; line 6: font:11px/1.4 monospace in a <style> element. ${PAGE_TYPE}`)
+    expect(pageBodyRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 2: font-size:13px in a style attribute; line 5: font-family:Helvetica, sans-serif in a <style> element; line 6: font:11px/1.4 monospace in a <style> element. ${PAGE_TYPE}`)
   })
 
   test("Tend's type and font variables and inherit pass, and a variable Tend does not give is refused", () => {
     const kept = [`<p style="font-size: var(--meta)">Alder</p>`, `<style>code { font-family: var(--mono) } .lane { font: inherit; font-size: var(--heading) !important }</style>`, `<p class="lane">Birch</p>`].join("\n")
-    expect([pageRefusal("plan", html(kept)), pageRefusal("plan", html(`<p style="font-size: var(--big)">Alder</p>`))]).toEqual([null, `page plan styles outside Tend's look: line 1: font-size:var(--big) in a style attribute. ${PAGE_TYPE}`])
+    expect([pageBodyRefusal("plan", html(kept)), pageBodyRefusal("plan", html(`<p style="font-size: var(--big)">Alder</p>`))]).toEqual([null, `page plan styles outside Tend's look: line 1: font-size:var(--big) in a style attribute. ${PAGE_TYPE}`])
   })
 
   test("font takes only inherit: a font made of Tend's own variables is refused, with the rule that sets size and family apart", () => {
-    expect(pageRefusal("plan", html(`<p style="font: var(--meta) var(--mono)">Alder</p>`))).toBe(`page plan styles outside Tend's look: line 1: font:var(--meta) var(--mono) in a style attribute. ${PAGE_TYPE}`)
+    expect(pageBodyRefusal("plan", html(`<p style="font: var(--meta) var(--mono)">Alder</p>`))).toBe(`page plan styles outside Tend's look: line 1: font:var(--meta) var(--mono) in a style attribute. ${PAGE_TYPE}`)
     expect(PAGE_TYPE).toContain("font takes only inherit")
   })
 
   test("a property that only shares a name with something every object has, such as constructor, is no type and passes", () => {
-    expect(pageRefusal("plan", html([`<p style="constructor: 1">Alder</p>`, `<style>.constructor:hover { toString: 2 }</style>`].join("\n")))).toBeNull()
+    expect(pageBodyRefusal("plan", html([`<p style="constructor: 1">Alder</p>`, `<style>.constructor:hover { toString: 2 }</style>`].join("\n")))).toBeNull()
   })
 
   test("a class that is not a tone, not quiet and not defined by the page's own <style>, wherever that <style> stands, is refused at its line", () => {
     const page = [`<div class="lane tone-good">Alder</div>`, `<p class="quiet">Birch</p>`, `<span class="text-sm  bg-gray-100">Cedar</span>`, `<svg><rect class="node"/></svg>`, `<style>.lane { display: grid } svg .node { stroke: var(--line) }</style>`].join("\n")
-    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 3: class "text-sm"; line 3: class "bg-gray-100". ${PAGE_TYPE}`)
+    expect(pageBodyRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 3: class "text-sm"; line 3: class "bg-gray-100". ${PAGE_TYPE}`)
   })
 
   test("a page that names its own colours and its own type is told both rules, with the first three it found in the order they stand", () => {
     const page = [`<div class="card">Alder</div>`, `<p style="color: #fff; font-family: Georgia">Birch</p>`, `<p class="pill">Cedar</p>`].join("\n")
-    expect(pageRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 1: class "card"; line 2: #fff in a style attribute; line 2: font-family:Georgia in a style attribute. ${PAGE_COLOURS}. ${PAGE_TYPE}`)
+    expect(pageBodyRefusal("plan", html(page))).toBe(`page plan styles outside Tend's look: line 1: class "card"; line 2: #fff in a style attribute; line 2: font-family:Georgia in a style attribute. ${PAGE_COLOURS}. ${PAGE_TYPE}`)
   })
 
   test("a scripted page's markup is held to the same classes, and a class only its script names is not read", () => {
     const page = `<p class="hint">Alder</p><script>document.body.className = "anything"</script>`
-    expect(pageRefusal("plan", scripted(page))).toBe(`page plan styles outside Tend's look: line 1: class "hint". ${PAGE_TYPE}`)
+    expect(pageBodyRefusal("plan", scripted(page))).toBe(`page plan styles outside Tend's look: line 1: class "hint". ${PAGE_TYPE}`)
   })
 })
 
@@ -117,28 +117,28 @@ describe("a page is not an essay", () => {
   test(`a page showing ${PAGE_SHOWING_WORDS} words of prose is kept, and one more is refused with the count against the bound and what a board is for`, () => {
     const at = html(paragraphs(10, 20))
     const over = html(`${paragraphs(9, 20)}<p>${sentence(21)}</p>`)
-    expect([pageRefusal("notes", at), pageRefusal("notes", over)]).toEqual([null, `page notes shows ${PAGE_SHOWING_WORDS + 1} words of prose before anything is pressed, and ${PROSE}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
+    expect([pageBodyRefusal("notes", at), pageBodyRefusal("notes", over)]).toEqual([null, `page notes shows ${PAGE_SHOWING_WORDS + 1} words of prose before anything is pressed, and ${PROSE}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
   })
 
   test(`a map of labels, cards and chips showing hundreds of words in runs of ${PAGE_PROSE_RUN} or fewer is kept, and the same words written as paragraphs are refused`, () => {
     const words = labelsOf(HUB).join(" ").split(" ")
     const asParagraphs = Array.from({ length: Math.ceil(words.length / 30) }, (_, at) => `<p>${words.slice(at * 30, at * 30 + 30).join(" ")}</p>`).join("")
-    expect([words.length, pageRefusal("notes", html(HUB)), pageRefusal("notes", html(asParagraphs))]).toEqual([744, null, `page notes shows 744 words of prose before anything is pressed, and ${PROSE}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
+    expect([words.length, pageBodyRefusal("notes", html(HUB)), pageBodyRefusal("notes", html(asParagraphs))]).toEqual([744, null, `page notes shows 744 words of prose before anything is pressed, and ${PROSE}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
   })
 
   test(`an essay cut into ${PAGE_PROSE_RUN}-word paragraphs passes the prose bound and is stopped only by the ceiling of ${PAGE_ALL_WORDS.toLocaleString("en-US")} words in all`, () => {
-    expect([pageRefusal("notes", html(paragraphs(100, PAGE_PROSE_RUN))), pageRefusal("notes", html(paragraphs(101, PAGE_PROSE_RUN)))]).toEqual([null, `page notes holds 1,212 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
+    expect([pageBodyRefusal("notes", html(paragraphs(100, PAGE_PROSE_RUN))), pageBodyRefusal("notes", html(paragraphs(101, PAGE_PROSE_RUN)))]).toEqual([null, `page notes holds 1,212 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
   })
 
   test("prose inside a closed fold does not show, its summary does, and an open fold's prose shows", () => {
     const folded = (open: string) => html(`<p>Alder</p><details${open}><summary>Birch notes</summary>${paragraphs(15, 20)}</details>`)
-    expect([pageRefusal("notes", folded("")), pageRefusal("notes", folded(" open"))?.startsWith("page notes shows 300 words of prose before anything is pressed")]).toEqual([null, true])
+    expect([pageBodyRefusal("notes", folded("")), pageBodyRefusal("notes", folded(" open"))?.startsWith("page notes shows 300 words of prose before anything is pressed")]).toEqual([null, true])
   })
 
   test(`a page holding more than ${PAGE_ALL_WORDS.toLocaleString("en-US")} words, folds and labels included, is refused`, () => {
     const fold = (index: number) => `<details><summary>Part ${index}</summary><ul>${lines(10, 10)}</ul></details>`
     const page = html(Array.from({ length: 13 }, (_, index) => fold(index)).join(""))
-    expect(pageRefusal("notes", page)).toBe(`page notes holds 1,326 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`)
+    expect(pageBodyRefusal("notes", page)).toBe(`page notes holds 1,326 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`)
   })
 
   test(`a block of text over ${PAGE_RUN_WORDS} words is refused, even in a fold, naming its kind and first words and what to do with that kind, and a table's cells count each on their own`, () => {
@@ -149,7 +149,7 @@ describe("a page is not an essay", () => {
       html(`<table><tr><td>${sentence(30)}</td><td>${sentence(30)}</td></tr></table>`),
       html(`<table><tr><td>${sentence(45, "cedar")}</td></tr></table>`),
       markdown(code),
-    ].map((page) => pageRefusal("notes", page))
+    ].map((page) => pageBodyRefusal("notes", page))
     expect(refusals).toEqual([
       null,
       `page notes has a list item of ${PAGE_RUN_WORDS + 1} words, starting "birch birch birch birch birch birch…", and one holds at most ${PAGE_RUN_WORDS}: say it in one short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
@@ -161,43 +161,43 @@ describe("a page is not an essay", () => {
 
   test("a table of sixty rows of short cells is labels and is kept", () => {
     const rows = Array.from({ length: 60 }, (_, at) => `<tr><td>Alder ${at}</td><td>ok</td><td>3 min</td></tr>`).join("")
-    expect(pageRefusal("notes", html(`<p>Sixty runs</p><table>${rows}</table>`))).toBeNull()
+    expect(pageBodyRefusal("notes", html(`<p>Sixty runs</p><table>${rows}</table>`))).toBeNull()
   })
 
   test("over several bounds at once, the refusal names each", () => {
-    expect(pageRefusal("notes", html(`<p>${sentence(250)}</p>`))).toBe(
+    expect(pageBodyRefusal("notes", html(`<p>${sentence(250)}</p>`))).toBe(
       `page notes shows 250 words of prose before anything is pressed, and ${PROSE}; it has a paragraph of 250 words, starting "alder alder alder alder alder alder…", and one holds at most ${PAGE_RUN_WORDS}: say it in one short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
     )
   })
 
   test("a <textarea>'s words show and count, and words joined by entity spaces are words apart", () => {
     const spaced = "alder&#32;birch&ensp;cedar&emsp;".repeat(20)
-    expect([pageRefusal("notes", html(`<textarea>${sentence(250)}</textarea>`))?.startsWith("page notes shows 250 words of prose"), pageRefusal("notes", html(`<p>${spaced}</p>`))?.startsWith(`page notes has a paragraph of 60 words, starting "alder birch cedar alder birch cedar…"`)]).toEqual([true, true])
+    expect([pageBodyRefusal("notes", html(`<textarea>${sentence(250)}</textarea>`))?.startsWith("page notes shows 250 words of prose"), pageBodyRefusal("notes", html(`<p>${spaced}</p>`))?.startsWith(`page notes has a paragraph of 60 words, starting "alder birch cedar alder birch cedar…"`)]).toEqual([true, true])
   })
 
   test("a scripted page counts the words its html holds as written, and not its scripts", () => {
     const script = `<script>const said = "${sentence(400)}"</script>`
-    expect([pageRefusal("notes", scripted(`<p>Alder</p>${script}`)), pageRefusal("notes", scripted(`<p>${sentence(201)}</p>`))?.startsWith("page notes shows 201 words of prose")]).toEqual([null, true])
+    expect([pageBodyRefusal("notes", scripted(`<p>Alder</p>${script}`)), pageBodyRefusal("notes", scripted(`<p>${sentence(201)}</p>`))?.startsWith("page notes shows 201 words of prose")]).toEqual([null, true])
   })
 
   test("markdown is counted as it is drawn, and holds a fold written as <details> with a <summary> line", () => {
     const list = Array.from({ length: 30 }, (_, index) => `- ${sentence(13)} ${index}`).join("\n")
     const folded = `# Twelve tickets\n\nAll twelve are read.\n\n<details>\n<summary>What each one says</summary>\n\n${list}\n\n</details>\n`
     const unfolded = `# Twelve tickets\n\n${list}\n`
-    expect([pageRefusal("notes", markdown(folded)), pageRefusal("notes", markdown(unfolded))?.startsWith("page notes shows 420 words of prose before anything is pressed")]).toEqual([null, true])
+    expect([pageBodyRefusal("notes", markdown(folded)), pageBodyRefusal("notes", markdown(unfolded))?.startsWith("page notes shows 420 words of prose before anything is pressed")]).toEqual([null, true])
   })
 })
 
 test("a page of 131,072 characters made of nothing but tags is read in one pass", () => {
   const started = performance.now()
-  pageRefusal("notes", html("<b>".repeat(131_072 / 3)))
-  pageRefusal("notes", html(`<style>${"<".repeat(131_000)}`))
+  pageBodyRefusal("notes", html("<b>".repeat(131_072 / 3)))
+  pageBodyRefusal("notes", html(`<style>${"<".repeat(131_000)}`))
   expect(performance.now() - started).toBeLessThan(500)
 })
 
 test("a page of 131,072 characters whose tags never close, as '<a\"' or \"<a '\" over and over, is read in one pass", () => {
   const started = performance.now()
-  pageRefusal("notes", html(`<a"`.repeat(131_072 / 3)))
-  pageRefusal("notes", html(`<a '`.repeat(131_072 / 4)))
+  pageBodyRefusal("notes", html(`<a"`.repeat(131_072 / 3)))
+  pageBodyRefusal("notes", html(`<a '`.repeat(131_072 / 4)))
   expect(performance.now() - started).toBeLessThan(2000)
 })

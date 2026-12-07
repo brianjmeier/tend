@@ -1,4 +1,4 @@
-import { parseMarkdownBlocks, type MarkdownBlock } from "../../../../packages/view/src/markdown-blocks"
+import { parseMarkdownBlocks, type MarkdownBlock } from "../../../../packages/protocol/src/markdown-blocks"
 import { single } from "./element"
 
 export type PageBlock = { readonly block: MarkdownBlock; readonly selector: string; readonly words: string }

@@ -1,4 +1,5 @@
-import { PAGE_ALL_WORDS, PAGE_CLASSES, PAGE_COLOURS, PAGE_FONTS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, PAGE_TYPE, PAGE_TYPES, typeProperty, type PageBody, type PageFont, type PageType } from "../../protocol/src/index"
+import { PAGE_ALL_WORDS, PAGE_CLASSES, PAGE_COLOURS, PAGE_FONTS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, PAGE_TYPE, PAGE_TYPES, typeVariable } from "./page-look"
+import type { PageBody } from "./view"
 import { parseMarkdownBlocks, type ListItem, type MarkdownBlock } from "./markdown-blocks"
 
 const NAMED_COLOURS = new Set(
@@ -40,9 +41,7 @@ type Finding = { readonly line: number; readonly what: string; readonly rule: Ru
 
 const RULES: Readonly<Record<Rule, string>> = { colours: PAGE_COLOURS, type: PAGE_TYPE }
 
-const variables = (named: readonly (PageType | PageFont)[]): readonly string[] => named.map((name) => `var(${typeProperty(name)})`)
-
-const TYPE_VALUES: ReadonlyMap<string, readonly string[]> = new Map([["font-size", variables(PAGE_TYPES)], ["font-family", variables(PAGE_FONTS)], ["font", []]])
+const TYPE_VALUES: ReadonlyMap<string, readonly string[]> = new Map([["font-size", PAGE_TYPES.map(typeVariable)], ["font-family", PAGE_FONTS.map(typeVariable)], ["font", []]])
 
 const typeOutside = (property: string, value: string): string | null => {
   const allowed = TYPE_VALUES.get(property.toLowerCase())
@@ -253,7 +252,11 @@ const overBounds = (count: Count): readonly string[] => [
   ...(count.longest.words > PAGE_RUN_WORDS ? [runOver(count.longest)] : []),
 ]
 
-export const pageRefusal = (page: string, body: PageBody): string | null => {
+export const PAGE_CHARS = 131_072
+
+export const pageBodyRefusal = (page: string, body: PageBody): string | null => {
+  const chars = body.kind === "markdown" ? body.markdown.length : body.html.length
+  if (chars > PAGE_CHARS) return `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: keep on it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page`
   const count = counted(htmlOf(body))
   if (count.outside.length > 0) {
     const rules = (Object.keys(RULES) as Rule[]).filter((rule) => count.outside.some((found) => found.rule === rule)).map((rule) => RULES[rule])

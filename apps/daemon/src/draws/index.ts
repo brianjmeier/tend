@@ -3,14 +3,12 @@ import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages
 import { nothingDrawnWords, type Erasing } from "../../../../packages/tend/src/erase"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
-import { pageRefusal } from "../../../../packages/view/src/page-check"
+import { pageBodyRefusal } from "../../../../packages/protocol/src/page-check"
 import { nowAt, type Clock } from "../../../../packages/world/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
-
-export const PAGE_CHARS = 131_072
 
 export const VIEW_CHARS = 131_072
 
@@ -231,9 +229,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const read = decodeWith(pageBody, given)
       if (read.kind === "refused") return refused("invalid", `page ${page} is not a page body: ${read.why}`)
       const body = read.value
-      const chars = body.kind === "markdown" ? body.markdown.length : body.html.length
-      if (chars > PAGE_CHARS) return refused("invalid", `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: keep on it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page`)
-      const wrong = pageRefusal(page, body)
+      const wrong = pageBodyRefusal(page, body)
       const onBoard = sent().some((one) => one.tendy === tendy && one.part.pages.some((held) => held.page === page))
       if (wrong !== null) return refused("invalid", onBoard ? `${wrong}. Page ${page} on your board stays as it was until a draw of it is kept` : wrong)
       const view: View = { kind: "page", tendy, page }

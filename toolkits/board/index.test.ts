@@ -771,6 +771,7 @@ const erasingFake: MakeErasingBench = async (toolkits, roles) => {
 }
 
 contract.erasing(erasingFake, board)
+contract.paging(erasingFake, board)
 contract.placing(erasingFake, board)
 
 describe("board.note", () => {

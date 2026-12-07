@@ -168,6 +168,7 @@ import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, noNoteWords, notesIn, pressFoundIn, type Describer, type TendyKept } from "../describe"
+import { pageBodyRefusal } from "../../../protocol/src/page-check"
 import { drawnStaysWords, erasedWords, nothingDrawnWords, type Erasing } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
@@ -1294,6 +1295,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
       if (drawer === null) return refused("denied", DRAWN_BY_ITS_TENDY)
+      const offLook = pageBodyRefusal(page, body)
+      if (offLook !== null) return refused("invalid", offLook)
       const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), drawer.board, region, drawer.made)
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })

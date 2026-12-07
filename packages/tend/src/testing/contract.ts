@@ -54,6 +54,7 @@ import type { Branch, Push, RefName } from "../../../world/src/index"
 import type { Taught } from "./fakes"
 import type { Linked } from "./machines"
 import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched"
+import { pageBodyRefusal } from "../../../protocol/src/page-check"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
 
@@ -5097,6 +5098,19 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const note = await eraser.call("board.erase", { kind: "note", name: "plan" })
       const region = await eraser.call("board.erase", { kind: "region", name: "frost" })
       expect([kindOf(note), whyOf(note), kindOf(region), whyOf(region).startsWith("frost is not a region of your board: its regions are canvas, asks, conversation"), b.board(own).template.regions.length === regions, b.noted(own)]).toEqual(["invalid", 'your board holds no note, so "plan" is not taken off', "invalid", true, true, []] as never)
+    })
+  })
+}
+
+export const paging = (make: MakeErasingBench, board: Toolkit): void => {
+  describe("a page outside Tend's look is refused the same by every garden", () => {
+    test("board.page refuses a size written out and a class nothing defines, in the check's words, and nothing is drawn", async () => {
+      const b = await make([board], [plain("pager", ["board.page"])])
+      const pager = await b.wear("pager")
+      const sized = '<p style="font-size:13px">Mossfield</p>'
+      const classed = '<p class="text-sm">Mossfield</p>'
+      const answers = [await pager.call("board.page", { region: "canvas", page: "sized", html: sized }), await pager.call("board.page", { region: "canvas", page: "classed", html: classed })]
+      expect([answers, await b.filled(tendyOf(pager))]).toEqual([[refused("invalid", pageBodyRefusal("sized", { kind: "html", html: sized })!), refused("invalid", pageBodyRefusal("classed", { kind: "html", html: classed })!)], []])
     })
   })
 }

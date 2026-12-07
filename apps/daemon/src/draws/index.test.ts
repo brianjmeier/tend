@@ -5,8 +5,8 @@ import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, boards, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
-import { pageRefusal } from "../../../../packages/view/src/page-check"
-import { drawsKey, draws, drawnIn, forgotten, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
+import { PAGE_CHARS, pageBodyRefusal } from "../../../../packages/protocol/src/page-check"
+import { drawsKey, draws, drawnIn, forgotten, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -437,7 +437,7 @@ describe("the limits", () => {
     ]
     const answers = await Promise.all(bodies.map((body, at) => bench.draws.page(FERN, CANVAS, PageId.spelled(`p${at}`), body, byTendy(FERN))))
     const kept = await bench.draws.page(FERN, CANVAS, NOTES, { kind: "html", html: `<div class="tone-good" style="border:1px solid var(--tone-good-edge)">Alder</div><details><summary>Birch</summary><p>Cedar</p></details>` }, byTendy(FERN))
-    expect([...answers.map(why), kept.kind, bench.draws.pages().map((one) => one.page)] as readonly unknown[]).toEqual([...bodies.map((body, at) => pageRefusal(`p${at}`, body)), "done", [NOTES]])
+    expect([...answers.map(why), kept.kind, bench.draws.pages().map((one) => one.page)] as readonly unknown[]).toEqual([...bodies.map((body, at) => pageBodyRefusal(`p${at}`, body)), "done", [NOTES]])
     expect(answers.map(why).every((one) => one.startsWith("page p"))).toBe(true)
   })
 
@@ -446,7 +446,7 @@ describe("the limits", () => {
     await bench.draws.page(FERN, CANVAS, NOTES, md("# Plan"), byTendy(FERN))
     const essay = md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today, and Rowan after it").join("\n"))
     const redrawn = await bench.draws.page(FERN, CANVAS, NOTES, essay, byTendy(FERN))
-    expect([why(redrawn), bench.draws.read(FERN, NOTES)] as readonly unknown[]).toEqual([`${pageRefusal("notes", essay)}. Page notes on your board stays as it was until a draw of it is kept`, { kind: "held", read: { revision: 1, body: md("# Plan") } }])
+    expect([why(redrawn), bench.draws.read(FERN, NOTES)] as readonly unknown[]).toEqual([`${pageBodyRefusal("notes", essay)}. Page notes on your board stays as it was until a draw of it is kept`, { kind: "held", read: { revision: 1, body: md("# Plan") } }])
   })
 
   test("a page body of 131,072 characters is kept, and one more is refused saying to keep on it only what is true now", async () => {
