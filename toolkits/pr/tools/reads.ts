@@ -5,20 +5,17 @@ import type { PrFacts } from "../../github/facts"
 import { gates } from "../gates"
 import { standing } from "../landing"
 import { findings, lapsedOf } from "../owes"
-import { diff, find, fresh, logs, notOpen, type Found } from "../reads"
+import { diff, find, fresh, logs, notOpen, type Found, type PrRef } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
 import { waitsNow, type Wait } from "../waits"
 import { PR, refOf, refusing } from "./answers"
 
-type Ref = { readonly owner: string; readonly repo: string; readonly number: number }
-
-const judged = async (tend: Tend, ref: Ref, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer): Promise<Answer> => {
+const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer): Promise<Answer> => {
   const read = rulingsOf(tend)
   if (read.kind === "refused") return { kind: "refused", refusal: read.refusal }
-  const kept = await readRecord(tend, ref)
+  const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref)])
   if (kept.kind === "refused") return refusing(kept)
-  const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return refusing(found)
   return judge(found, read.rulings, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings))
 }

@@ -1,12 +1,11 @@
 import { decodeWith, flag, nullable, struct, text, words, type Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
-import { gates, landBlocks } from "./gates"
+import { gates } from "./gates"
 import type { PrRef } from "./reads"
-import type { PrRecord } from "./record"
-import { rulesRefusal } from "./rules"
+import { keyOf } from "./record"
 import type { Rulings } from "./rulings"
-import { WAIT_TONES, type Wait, type WaitTone } from "./waits"
+import { CHECKING, READY, WAIT_TONES, type Wait, type WaitTone } from "./waits"
 
 export type Stage = "draft" | "checks" | "reviews" | "queue"
 
@@ -14,7 +13,7 @@ export const STAGES: readonly Stage[] = ["draft", "checks", "reviews", "queue"]
 
 export type Stand = { readonly by: string; readonly head: string; readonly title: string; readonly stage: Stage; readonly short: string; readonly tone: WaitTone; readonly yours: boolean }
 
-const standKey = (ref: PrRef): string => `stand:${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
+const standKey = (ref: PrRef): string => `stand:${keyOf(ref)}`
 
 const kept = nullable(struct<Stand>({ by: text, head: text, title: text, stage: words(STAGES), short: text, tone: words(WAIT_TONES), yours: flag }))
 
@@ -28,24 +27,14 @@ export const markStand = async (tend: Tend, ref: PrRef, stand: Stand | null): Pr
   await (stand === null ? tend.store.remove(standKey(ref)) : tend.store.put(standKey(ref), stand))
 }
 
-export const READY: Pick<Wait, "short" | "tone"> = { short: "ready to merge", tone: "waits" }
-
-const RULES: Pick<Wait, "short" | "tone"> = { short: "merge rules unmet", tone: "plain" }
-
-export const atBar = (facts: PrFacts, rulings: Rulings, record: PrRecord): boolean =>
-  facts.state === "open" && landBlocks(facts, rulings, true).length === 0 && rulesRefusal(facts.number, record.rules, facts.head) === null && record.gates.length === 0 && record.held === null
-
-const CHECKING = new Set(["ciGreen", "noConflict"])
-
-const stageOf = (facts: PrFacts, rulings: Rulings, reached: boolean): Stage => {
+const stageOf = (facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stage => {
   if (facts.draft) return "draft"
-  if (facts.queuePosition !== null || reached) return "queue"
+  if (facts.queuePosition !== null || waits.includes(READY)) return "queue"
   return gates(facts, rulings).gates.some((one) => !one.holds && CHECKING.has(one.gate)) ? "checks" : "reviews"
 }
 
-export const standOf = (by: string, facts: PrFacts, rulings: Rulings, record: PrRecord, waits: readonly Wait[]): Stand | null => {
-  if (facts.state !== "open") return null
-  const reached = atBar(facts, rulings, record)
-  const said = waits[0] ?? (reached ? READY : RULES)
-  return { by, head: facts.head, title: facts.title, stage: stageOf(facts, rulings, reached), short: said.short, tone: said.tone, yours: waits.length === 0 ? reached : waits.some((one) => one.who === "you") }
+export const standOf = (by: string, facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stand | null => {
+  const first = waits[0]
+  if (facts.state !== "open" || first === undefined) return null
+  return { by, head: facts.head, title: facts.title, stage: stageOf(facts, rulings, waits), short: first.short, tone: first.tone, yours: waits.some((one) => one.who === "you") }
 }

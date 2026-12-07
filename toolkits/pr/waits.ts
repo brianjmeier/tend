@@ -8,6 +8,7 @@ import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge"
 import type { PrRef } from "./reads"
 import type { PrRecord } from "./record"
 import { sameReviewer } from "./reviewers"
+import { rulesRefusal } from "./rules"
 import type { Rulings } from "./rulings"
 
 export type WaitTone = "plain" | "ok" | "warn" | "waits"
@@ -26,17 +27,21 @@ const ORDINALS = ["1st", "2nd", "3rd"]
 
 const ordinal = (n: number): string => ORDINALS[n - 1] ?? `${n}th`
 
-const minutes = (ms: number): number => Math.max(1, Math.ceil(ms / 60_000))
+const minutes = (ms: number): string => {
+  const n = Math.max(1, Math.ceil(ms / 60_000))
+  return n === 1 ? "1 more minute" : `${n} more minutes`
+}
 
 const botWait = (facts: PrFacts, look: BotLook, nudged: string | null): readonly Wait[] => {
-  if (look.reviewed) return []
+  const next = look.next
+  if (next.kind === "reviewed") return []
   const name = look.bot
-  const line = `${name} has not reviewed ${short(facts.head)}. Tend asked it ${look.asked} of ${MOST_ASKS} times.`
-  if (look.young !== null) return [wait("tend", "plain", `Tend asked ${name}`, line, `It waits ${minutes(look.young)} more minutes for the review. Do not ask it yourself.`)]
-  if (look.asked >= MOST_ASKS && look.resolves && nudged !== facts.head) return [wait("tend", "plain", `Tend resolves ${name}`, line, "Tend asks it to resolve its threads on its next look, so it can merge without that review.")]
-  if (look.asked >= MOST_ASKS) return nudged === facts.head ? [] : [wait("you", "waits", `${name} stuck: yours`, line, "Ask it once more, or merge without its review.")]
-  const when = look.stop === null ? "Tend asks it on its next look." : `Tend asks it once this no longer holds: ${look.stop}.`
-  return [wait("tend", "plain", look.asked === 0 ? `Tend asks ${name}` : `Tend asked ${name}`, look.asked === 0 ? `${name} has not reviewed ${short(facts.head)}.` : line, `${when} Do not ask it yourself.`)]
+  const line = `${name} has not reviewed ${short(facts.head)}. Tend asked it ${next.asked} of ${MOST_ASKS} times.`
+  if (next.kind === "young") return [wait("tend", "plain", `Tend asked ${name}`, line, `It waits ${minutes(next.ms)} for the review. Do not ask it yourself.`)]
+  if (next.kind === "resolves") return [wait("tend", "plain", `Tend resolves ${name}`, line, "Tend asks it to resolve its threads on its next look, so it can merge without that review.")]
+  if (next.kind === "used") return nudged === facts.head ? [] : [wait("you", "waits", `${name} stuck: yours`, line, "Ask it once more, or merge without its review.")]
+  const when = next.stop === null ? "Tend asks it on its next look." : `Tend asks it once this no longer holds: ${next.stop}.`
+  return [wait("tend", "plain", next.asked === 0 ? `Tend asks ${name}` : `Tend asked ${name}`, next.asked === 0 ? `${name} has not reviewed ${short(facts.head)}.` : line, `${when} Do not ask it yourself.`)]
 }
 
 const personWaits = (facts: PrFacts, asked: Asked, now: number, afterMs: number | null): readonly Wait[] => {
@@ -68,10 +73,19 @@ const GATE_WAIT: { readonly [G in Exclude<GateName, "ready">]: (facts: PrFacts, 
 const gateWaits = (facts: PrFacts, rulings: Rulings, people: boolean): readonly Wait[] =>
   gates(facts, rulings).gates.flatMap((one) => (one.holds || one.gate === "ready" || (people && one.gate === "approved") ? [] : [GATE_WAIT[one.gate](facts, one.why)]))
 
+export const CHECKING: ReadonlySet<GateName> = new Set(["ciGreen", "noConflict"])
+
 const draftWaits = (facts: PrFacts, rulings: Rulings): readonly Wait[] => [
   wait("draft", "plain", "draft", "It is a draft.", "Nothing is asked of anyone until it is marked ready."),
-  ...gates(facts, rulings).gates.flatMap((one) => (!one.holds && (one.gate === "ciGreen" || one.gate === "noConflict") ? [GATE_WAIT[one.gate](facts, one.why)] : [])),
+  ...gates(facts, rulings).gates.flatMap((one) => (!one.holds && one.gate !== "ready" && CHECKING.has(one.gate) ? [GATE_WAIT[one.gate](facts, one.why)] : [])),
 ]
+
+export const READY: Wait = wait("you", "waits", "ready to merge", "Nothing it waits on is left.", "Merge it.")
+
+const lastWaits = (facts: PrFacts, record: PrRecord): readonly Wait[] => {
+  const rules = rulesRefusal(facts.number, record.rules, facts.head)
+  return [rules === null ? READY : wait("tend", "plain", "merge rules unmet", rules, null)]
+}
 
 const recordWaits = (record: PrRecord): readonly Wait[] => [
   ...(record.held === null ? [] : [wait("you", "waits", "held by you", "You hold it.", "It does not merge until you release it.")]),
@@ -87,10 +101,14 @@ export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, look
   const people = personWaits(facts, looks.asked, now, afterMs)
   const gated = gateWaits(facts, rulings, people.length > 0)
   const broken = (one: Wait): boolean => one.tone === "warn" && one.who !== "person"
-  return [...held, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
+  const waits = [...held, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
+  return waits.length === 0 ? lastWaits(facts, record) : waits
 }
 
-export const looksOf = async (tend: Tend, ref: PrRef, facts: PrFacts): Promise<Looks> => ({ bot: await botLookOf(tend, ref, facts), asked: await askedFor(tend, ref) })
+const looksOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<Looks> => {
+  const [bot, asked] = await Promise.all([botLookOf(tend, ref, facts, record), askedFor(tend, ref)])
+  return { bot, asked }
+}
 
 export const waitsNow = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord, rulings: Rulings): Promise<readonly Wait[]> =>
-  waitsOf(facts, record, rulings, await looksOf(tend, ref, facts), tend.world.clock.now(), afterMsOf(tend))
+  waitsOf(facts, record, rulings, await looksOf(tend, ref, facts, record), tend.world.clock.now(), afterMsOf(tend))

@@ -103,7 +103,7 @@ type Due = Omit<PrFacts, "comments" | "threads" | "reviews">
 
 type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] }
 
-export type Slot = { readonly at: number; readonly sent: boolean }
+type Slot = { readonly at: number; readonly sent: boolean }
 
 export type Asks = { readonly head: string; readonly slots: readonly Slot[] }
 
@@ -159,7 +159,7 @@ const botStop = (facts: Due, seen: BotSeen, bot: string): string | null => {
   return null
 }
 
-export const askGates = (facts: Due, seen: BotSeen, bot: string, now: number, afterMs: number): string | null => {
+const askGates = (facts: Due, seen: BotSeen, bot: string, now: number, afterMs: number): string | null => {
   const at = short(facts.head)
   const stop = botStop(facts, seen, bot)
   if (stop !== null) return stop
@@ -184,36 +184,45 @@ const atWork = (facts: PrFacts): boolean => lastOfEachBot(facts).some((body) => 
 
 const theBot = (bot: string) => (one: Review): boolean => one.by.bot && sameLogin(one.by.login, bot)
 
+const botHeads = (reviews: readonly Review[], bot: string): readonly string[] => reviews.filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
+
 const seenOf = async (github: Client, ref: PrRef, facts: PrFacts, bot: string): Promise<{ readonly kind: "seen"; readonly seen: BotSeen } | Refused> => {
   const read = await reviewsBy(github, ref, ref.number, loginKey(bot))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
-  const heads = [...read.value.reviews, ...facts.reviews].filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
-  return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads } }
+  return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads: botHeads([...read.value.reviews, ...facts.reviews], bot) } }
 }
 
-export type BotLook = { readonly bot: string; readonly reviewed: boolean; readonly asked: number; readonly resolves: boolean; readonly young: number | null; readonly stop: string | null }
+export type BotNext =
+  | { readonly kind: "reviewed" }
+  | { readonly kind: "young"; readonly asked: number; readonly ms: number }
+  | { readonly kind: "resolves"; readonly asked: number }
+  | { readonly kind: "used"; readonly asked: number }
+  | { readonly kind: "asks"; readonly asked: number; readonly stop: string | null }
 
-export const botLookAt = (facts: PrFacts, bot: string, asks: Asks | null, now: number, afterMs: number, resolving: boolean): BotLook => {
-  const heads = facts.reviews.filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
-  const seen = { whole: facts.whole, heads }
+export type BotLook = { readonly bot: string; readonly next: BotNext }
+
+const resolvingOf = (facts: PrFacts, record: PrRecord, resolve: string): boolean => resolve !== "" && record.nudged !== facts.head && !askedSince(facts, resolve) && !atWork(facts)
+
+const botNext = (facts: PrFacts, seen: BotSeen, asks: Asks | null, bot: string, now: number, afterMs: number, resolving: boolean): BotNext => {
+  if (seen.heads.includes(facts.head)) return { kind: "reviewed" }
   const slots = slotsAt(asks, facts.head)
   const last = slots.at(-1)?.at ?? null
-  return {
-    bot: loginKey(bot),
-    reviewed: heads.includes(facts.head),
-    asked: slots.length,
-    resolves: resolving && slots.filter((one) => one.sent).length >= MOST_ASKS && botStop(facts, seen, bot) === null,
-    young: last !== null && lastAskYoung(slots, now) ? last + RETRY_AFTER_MS - now : null,
-    stop: askGates(facts, seen, bot, now, afterMs),
-  }
+  if (last !== null && lastAskYoung(slots, now)) return { kind: "young", asked: slots.length, ms: last + RETRY_AFTER_MS - now }
+  if (slots.length >= MOST_ASKS) return resolving && resolveDue(facts, seen, asks, bot, now) ? { kind: "resolves", asked: slots.length } : { kind: "used", asked: slots.length }
+  return { kind: "asks", asked: slots.length, stop: askGates(facts, seen, bot, now, afterMs) }
 }
 
-export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts): Promise<BotLook | null> => {
+export const botLookAt = (facts: PrFacts, record: PrRecord, bot: string, asks: Asks | null, now: number, afterMs: number, resolve: string): BotLook => ({
+  bot: loginKey(bot),
+  next: botNext(facts, { whole: facts.whole, heads: botHeads(facts.reviews, bot) }, asks, bot, now, afterMs, resolvingOf(facts, record, resolve)),
+})
+
+export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<BotLook | null> => {
   const bot = botOf(settingOf(tend, BOT_ASK))
   const afterMs = afterMsOf(tend)
   if (bot === null || afterMs === null) return null
   const asks = await readAsks(tend, ref)
-  return botLookAt(facts, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs, settingOf(tend, BOT_NUDGE) !== "")
+  return botLookAt(facts, record, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs, settingOf(tend, BOT_NUDGE))
 }
 
 export const settingOf = (tend: Tend, id: string): string => {
@@ -278,7 +287,7 @@ const lookOf = async (tend: Tend, ref: PrRef, facts: PrFacts, bot: string): Prom
 }
 
 const resolveOn = (facts: PrFacts, record: PrRecord, looked: Exclude<Looked, Refused>, bot: string, resolve: string, now: number): boolean =>
-  resolve !== "" && record.nudged !== facts.head && !askedSince(facts, resolve) && !atWork(facts) && resolveDue(facts, looked.seen, looked.asks, bot, now)
+  resolvingOf(facts, record, resolve) && resolveDue(facts, looked.seen, looked.asks, bot, now)
 
 const failed = (refused: Refused): Outcome => ({ kind: "failed", refusal: refusal(refused.refusing, refused.why) })
 
@@ -301,8 +310,7 @@ export const askOnClock = async (tend: Tend, held: Held, facts: PrFacts, record:
   if (bot === null) return callOnClock(tend, held, facts.head, ASK_BOT, letter)
   const looked = await lookOf(tend, held, facts, bot)
   if (looked.kind === "refused") return failed(looked)
-  const now = tend.world.clock.now()
-  if (resolveOn(facts, record, looked, bot, resolve, now)) return resolveOnClock(tend, held, bot, resolve)
-  const due = askGates(facts, looked.seen, bot, now, afterMs) ?? askCount(facts.head, slotsAt(looked.asks, facts.head), now)
-  return due === null ? callOnClock(tend, held, facts.head, ASK_BOT, letter) : SETTLED
+  const next = botNext(facts, looked.seen, looked.asks, bot, tend.world.clock.now(), afterMs, resolvingOf(facts, record, resolve))
+  if (next.kind === "resolves") return resolveOnClock(tend, held, bot, resolve)
+  return next.kind === "asks" && next.stop === null ? callOnClock(tend, held, facts.head, ASK_BOT, letter) : SETTLED
 }

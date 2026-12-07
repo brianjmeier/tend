@@ -4,13 +4,13 @@ import type { Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, HEAD, ok, person, pull, reviewed, startOf, TEND, type Pull } from "../github/fixtures"
 import { PIPELINE, pipelineOf } from "./pipeline"
-import { atBar, READY, standOf } from "./stand"
+import { standOf } from "./stand"
 import { planted } from "./fixtures"
 import pr from "./index"
 import { EMPTY, NO_RULES } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 import { NONE as ASKED_NONE } from "./asking"
-import { waitsOf } from "./waits"
+import { READY, waitsOf } from "./waits"
 import { WATCH_LOOK_MS } from "./watch"
 
 const LINK = "https://github.com/o/r/pull/1"
@@ -94,13 +94,14 @@ describe("the held pull requests stand in a pipeline, by code", () => {
 
 describe("what the bar is", () => {
   const facts = handFacts({})
+  const atBar = (read: typeof facts, record: typeof EMPTY): boolean => waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null).includes(READY)
 
   test("every gate GitHub judges holds for the person's own merge, no merge rule is unmet, no named gate stands and the person does not hold it", () => {
-    expect(atBar(facts, DEFAULT_RULINGS, EMPTY)).toBe(true)
+    expect(atBar(facts, EMPTY)).toBe(true)
   })
 
-  test("an ADR is at its bar, since the person may merge one", () => {
-    expect(atBar(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, EMPTY)).toBe(true)
+  test("an ADR waits on nothing but the person, who approves and merges it", () => {
+    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null).map((one) => [one.who, one.short])).toEqual([["you", "ADR: yours"]])
   })
 
   test("each alone keeps it below: CI not green, no approval at the head, a named gate, an unmet merge rule, the person's hold, and not being open", () => {
@@ -108,12 +109,12 @@ describe("what the bar is", () => {
     const ruled = { ...EMPTY, rules: { ...NO_RULES, rules: [{ rule: { kind: "preview" as const }, by: "person", at: 1 }], unmet: ["a preview at the head"] } }
     const held = { ...EMPTY, held: 5 }
     expect([
-      atBar(handFacts({ ci: "running" }), DEFAULT_RULINGS, EMPTY),
-      atBar(handFacts({ reviews: [reviewed("R1", person("ana"), "APPROVED", "b".repeat(40))] }), DEFAULT_RULINGS, EMPTY),
-      atBar(facts, DEFAULT_RULINGS, gated),
-      atBar(facts, DEFAULT_RULINGS, ruled),
-      atBar(facts, DEFAULT_RULINGS, held),
-      atBar(handFacts({ state: "merged" }), DEFAULT_RULINGS, EMPTY),
+      atBar(handFacts({ ci: "running" }), EMPTY),
+      atBar(handFacts({ reviews: [reviewed("R1", person("ana"), "APPROVED", "b".repeat(40))] }), EMPTY),
+      atBar(facts, gated),
+      atBar(facts, ruled),
+      atBar(facts, held),
+      atBar(handFacts({ state: "merged" }), EMPTY),
     ]).toEqual([false, false, false, false, false, false])
     expect(HEAD).toBe(facts.head)
   })
@@ -122,7 +123,7 @@ describe("what the bar is", () => {
 describe("where a pull request stands", () => {
   const stood = (changes: Parameters<typeof handFacts>[0]) => {
     const facts = handFacts(changes)
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, EMPTY, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
     return stand === null ? null : [stand.stage, stand.short, stand.yours]
   }
 
@@ -148,14 +149,14 @@ describe("where a pull request stands", () => {
 
   test("its words are the first thing it waits on, and it is the person's when that wait is", () => {
     const facts = handFacts({ ci: "red" })
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, EMPTY, [{ who: "you", tone: "waits", short: "held by you", line: "You hold it.", then: null }])
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, [{ who: "you", tone: "waits", short: "held by you", line: "You hold it.", then: null }])
     expect([stand?.stage, stand?.short, stand?.tone, stand?.yours]).toEqual(["checks", "held by you", "waits", true])
   })
 
   test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {
     const facts = handFacts({ labels: ["adr"], requestedReviewers: ["marco"] })
     const waits = waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null)
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, EMPTY, waits)
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, waits)
     expect([waits[0]?.short, stand?.yours]).toEqual(["marco requested", true])
   })
 })

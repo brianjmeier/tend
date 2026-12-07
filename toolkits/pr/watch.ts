@@ -33,7 +33,7 @@ const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
   const outcomes = [await asksOnClock(tend, held, found.facts, kept.record), await askAgain(tend, held, found.facts)]
   const now = await readRecord(tend, held)
   const me = callerOf(tend)
-  if (now.kind === "kept" && me !== null) await markStand(tend, held, standOf(me, found.facts, ruled.rulings, now.record, await waitsNow(tend, held, found.facts, now.record, ruled.rulings)))
+  if (now.kind === "kept" && me !== null) await markStand(tend, held, standOf(me, found.facts, ruled.rulings, await waitsNow(tend, held, found.facts, now.record, ruled.rulings)))
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 

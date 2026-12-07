@@ -4,21 +4,22 @@ import { bot, handFacts as handed, HEAD, OLD_HEAD, person, reviewed } from "../g
 import type { PrFacts } from "../github/facts"
 import { NONE, type Asked } from "./asking"
 import { botLookAt, type Asks } from "./nudge"
-import { EMPTY } from "./record"
+import { EMPTY, NO_RULES } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
-import { waitsOf, type Looks } from "./waits"
+import { READY, waitsOf, type Looks } from "./waits"
 
 const handFacts = (changes: Partial<PrFacts>): PrFacts => handed({ checks: [], ...changes })
 
 const NOW = Date.parse("2026-01-04T09:00:00Z")
 const AFTER = 15 * 60_000
 const RABBIT = "coderabbitai[bot]"
+const RESOLVE = "@coderabbitai resolve"
 
-const looking = (facts: PrFacts, asks: Asks | null, asked: Asked = NONE, resolving = false): Looks => ({ bot: botLookAt(facts, RABBIT, asks, NOW, AFTER, resolving), asked })
+const looking = (facts: PrFacts, asks: Asks | null, asked: Asked = NONE, resolve = "", record = EMPTY): Looks => ({ bot: botLookAt(facts, record, RABBIT, asks, NOW, AFTER, resolve), asked })
 
 const sentAt = (head: string, times: number): Asks => ({ head, slots: Array.from({ length: times }, (_, at) => ({ at: NOW - (times - at) * 20 * 60_000, sent: true })) })
 
-const shorts = (facts: PrFacts, looks: Looks): readonly string[] => waitsOf(facts, EMPTY, DEFAULT_RULINGS, looks, NOW, AFTER).map((one) => one.short)
+const shorts = (facts: PrFacts, looks: Looks, record = EMPTY): readonly string[] => waitsOf(facts, record, DEFAULT_RULINGS, looks, NOW, AFTER).map((one) => one.short)
 
 describe("what a pull request waits on, at its head", () => {
   test("a push after the bot approved waits on the bot first, with Tend asking, and never on approval before it", () => {
@@ -46,9 +47,9 @@ describe("what a pull request waits on, at its head", () => {
     expect(shorts(facts, looking(facts, sentAt(OLD_HEAD, 3)))[0]).toBe("Tend asks coderabbitai")
   })
 
-  test("a bot that reviewed the head waits on nothing", () => {
+  test("a bot that reviewed the head waits on nothing, so it is ready to merge", () => {
     const facts = handFacts({ reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
-    expect(shorts(facts, looking(facts, null))).toEqual([])
+    expect(waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, null), NOW, AFTER)).toEqual([READY])
   })
 
   test("a person whose review is at an older head is requested again by Tend, then awaited once requested", () => {
@@ -84,7 +85,19 @@ describe("what a pull request waits on, at its head", () => {
 
   test("with no bot ask set, no bot wait is invented", () => {
     const facts = handFacts({})
-    expect(shorts(facts, { bot: null, asked: NONE })).toEqual([])
+    expect(shorts(facts, { bot: null, asked: NONE })).toEqual(["ready to merge"])
+  })
+
+  test("a wait under a minute says one minute", () => {
+    const facts = handFacts({})
+    const last: Asks = { head: HEAD, slots: [{ at: NOW - 14 * 60_000 - 30_000, sent: true }] }
+    expect(waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, last), NOW, AFTER)[0]?.then).toContain("waits 1 more minute for")
+  })
+
+  test("an unmet merge rule stands in for ready", () => {
+    const facts = handFacts({})
+    const ruled = { ...EMPTY, rules: { ...NO_RULES, rules: [{ rule: { kind: "preview" as const }, by: "person", at: 1 }], unmet: ["a preview at the head"] } }
+    expect(shorts(facts, { bot: null, asked: NONE }, ruled)).toEqual(["merge rules unmet"])
   })
 
   test("every short is at most three words", () => {
@@ -105,8 +118,9 @@ describe("what a pull request waits on, at its head", () => {
 
   test("with its asks used up and a resolve comment set, Tend resolves the bot itself, and once it did, the bot waits on no one", () => {
     const facts = handFacts({})
-    const resolving = waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 3), NONE, true), NOW, AFTER)[0]
-    expect([resolving?.who, resolving?.short, waitsOf(facts, { ...EMPTY, nudged: HEAD }, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 3), NONE, true), NOW, AFTER)]).toEqual(["tend", "Tend resolves coderabbitai", []])
+    const resolving = waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 3), NONE, RESOLVE), NOW, AFTER)[0]
+    const nudged = { ...EMPTY, nudged: HEAD }
+    expect([resolving?.who, resolving?.short, shorts(facts, looking(facts, sentAt(HEAD, 3), NONE, RESOLVE, nudged), nudged)]).toEqual(["tend", "Tend resolves coderabbitai", ["ready to merge"]])
   })
 
   test("an ask claimed and never marked sent counts toward three, as the clock counts it", () => {
