@@ -141,4 +141,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["PAGE_TYPE", 16],
   ["markSelector", 17],
   ["othersAboutWords", 17],
+  ["NOTE_PART_CALLS", 18],
 ]
