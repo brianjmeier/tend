@@ -13,7 +13,7 @@ import { PressButton } from "../press/press"
 import { useCanvasSeat } from "../../selection"
 import { BadgeChip } from "../badge/badge"
 import { CardFace } from "../card/card"
-import { Lane, Lanes, SCROLLS_ON_ITS_OWN, useShowsMore } from "../column/lane"
+import { Lane, Lanes } from "../column/lane"
 import { drawn, LAID_OUT, Nothing } from "../drawing"
 import { RowsHead } from "../listed/listed"
 import { MeterBar } from "../meter/meter"
@@ -71,7 +71,6 @@ function FoldPress({ when, held, onOpen }: { readonly when: "wide" | "stacked"; 
 
 function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonly items: readonly ListItem[] } & Opening) {
   const [opened, setOpened] = useState(false)
-  const cards = useShowsMore("y")
   const count = items.length
   if (group.waits && count === 0) return null
   const shown = opened ? items : items.slice(0, WIDE_FOLD)
@@ -86,20 +85,21 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
   }
   const open = () => setOpened(true)
   return (
-    <Lane name={group.name} count={count} waits={group.waits}>
-      {count === 0 ? (
-        <Nothing />
-      ) : (
-        <div ref={cards} data-opened={opened ? "" : undefined} className={cx(group.waits ? LAID_OUT.cards : "grid min-w-0 items-start gap-2", opened && SCROLLS_ON_ITS_OWN)}>
-          {shown.map(cardAt)}
-        </div>
-      )}
-      {opened ? null : (
-        <>
-          <FoldPress when="wide" held={count - WIDE_FOLD} onOpen={open} />
-          <FoldPress when="stacked" held={count - STACKED_FOLD} onOpen={open} />
-        </>
-      )}
+    <Lane
+      name={group.name}
+      count={count}
+      waits={group.waits}
+      laid={group.waits ? "spread" : "column"}
+      below={
+        opened ? null : (
+          <>
+            <FoldPress when="wide" held={count - WIDE_FOLD} onOpen={open} />
+            <FoldPress when="stacked" held={count - STACKED_FOLD} onOpen={open} />
+          </>
+        )
+      }
+    >
+      {count === 0 ? <Nothing /> : shown.map(cardAt)}
     </Lane>
   )
 }

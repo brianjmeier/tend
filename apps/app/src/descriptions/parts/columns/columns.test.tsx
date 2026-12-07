@@ -391,8 +391,14 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     const press = within(todo).getByRole("button", { name: "118 more" })
     const doneHasPress = columnNamed(view.container, "Done").querySelector('[data-fold-when="wide"]') !== null
     fireEvent.click(press)
-    const opened = todo.querySelector<HTMLElement>("[data-opened]")!
-    expect([folded, press.querySelector("svg") !== null, doneHasPress, cardsIn(todo).length, opened.className.includes("overflow-y-auto"), todo.querySelectorAll("[data-fold-when]").length]).toEqual([12, true, false, 130, true, 0])
+    const opened = todo.querySelector<HTMLElement>('[class*="overflow-y-auto"]')
+    expect([folded, press.querySelector("svg") !== null, doneHasPress, cardsIn(todo).length, opened !== null, todo.querySelectorAll("[data-fold-when]").length]).toEqual([12, true, false, 130, true, 0])
+  })
+
+  test("a column scrolls its cards on its own while the columns stand side by side, and not once they stack on a phone, as a Board's column does", () => {
+    const view = regionOf(tickets({ Todo: 3, "In progress": 1, "In review": 0, Done: 1 }))
+    const look = columnNamed(view.container, "Todo").querySelector<HTMLElement>('[class*="overflow-y-auto"]')!.className.split(" ")
+    expect([look.includes("@min-[420px]/lanes:overflow-y-auto"), look.includes("phone:overflow-y-visible")]).toEqual([true, true])
   })
 
   test("stacked, a column folds at 5: the cards past 5 hide when the columns stack, and its own press says how many it holds back there", () => {
