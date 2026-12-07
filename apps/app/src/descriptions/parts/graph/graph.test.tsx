@@ -10,6 +10,7 @@ import { startingBoard } from "../../../../../../packages/protocol/test-support/
 import { archivedFixture, fixture, FLOW } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { Surface } from "../../description"
+import { CanvasSeatContext, type CanvasSeat } from "../../selection"
 import { windowOf } from "../../window"
 import { windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { drawnFrom, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
@@ -33,6 +34,47 @@ const drawnWide = (text: string) => {
   scroll.placeOf = (element) => (element.hasAttribute("data-graph-room") ? { width: 1200, height: 0 } : null)
   return render(<Surface text={text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
 }
+
+const seatOver = (layer: HTMLElement): CanvasSeat => ({ layer, placed: null, at: () => ({ x: 0, y: 0 }), placeOf: () => null, sheet: null, strip: null, scale: 1, barOf: () => null, besideOf: () => null, composerOf: () => null, bring: () => {}, bringAbove: () => {}, bringBeside: () => {}, makeRoom: () => {}, roomFor: () => {}, ask: () => () => {}, land: () => {}, stay: () => {} })
+
+const drawnOnCanvas = (text: string, pane: { readonly width: number; readonly height: number }) => {
+  const layer = document.createElement("div")
+  const scroll = fakeScroll()
+  scroll.placeOf = (element) => {
+    if (element === layer) return pane
+    if (element.hasAttribute("data-graph-room")) return { width: 300, height: 0 }
+    return element.hasAttribute("data-node") ? { width: 150, height: 48 } : null
+  }
+  return render(
+    <CanvasSeatContext.Provider value={seatOver(layer)}>
+      <Surface text={text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />
+    </CanvasSeatContext.Provider>,
+  )
+}
+
+test("on a canvas, a Graph is drawn whole at its own size however narrow its card, marked wide so its card grows and Fit reaches it, in the shape its pane shows biggest, lanes across the way the work flows", () => {
+  const roomOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-graph-room]")!
+  const offCanvas = drawnWide(WORK).container.querySelector("[data-graph]")!.hasAttribute("data-wide")
+  cleanup()
+  const wide = drawnOnCanvas(WORK, { width: 1400, height: 800 })
+  const acrossPane = [roomOf(wide).getAttribute("data-direction"), roomOf(wide).getAttribute("data-scale"), offCanvas, wide.container.querySelector("[data-graph]")!.hasAttribute("data-wide")]
+  cleanup()
+  const chain = [
+    'root = Stack("stack", [work])',
+    'work = Graph("Chain", [cut, tests, review, page], [["cut", "tests", ""], ["tests", "review", ""], ["review", "page", ""]])',
+    'cut = ["cut", "Cut the branch", "", "", "Alder"]',
+    'tests = ["tests", "Write the tests", "", "", "Alder"]',
+    'review = ["review", "Review it", "", "", "Alder"]',
+    'page = ["page", "Wire the page", "", "", "Birch"]',
+  ].join("\n")
+  const tall = drawnOnCanvas(chain, { width: 400, height: 1600 })
+  const bands = [...tall.container.querySelectorAll<HTMLElement>("[data-band]")].map((band) => band.style.top)
+  expect([acrossPane, [roomOf(tall).getAttribute("data-direction"), roomOf(tall).getAttribute("data-scale")], bands]).toEqual([
+    ["across", "1", false, true],
+    ["down", "1"],
+    ["0px", "0px"],
+  ])
+})
 
 test("a Graph draws its name and each node as a box with its title, its line and its state as a word in its tone, with no problems", () => {
   const view = drawnFrom(WORK)

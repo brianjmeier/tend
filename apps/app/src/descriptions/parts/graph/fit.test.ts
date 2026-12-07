@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { ACROSS_FROM, fitted, SMALLEST } from "./fit"
+import { ACROSS_FROM, fitted, shaped, SMALLEST } from "./fit"
 
 const ACROSS = { width: 1000, height: 300 }
 
@@ -31,5 +31,16 @@ test("down, a graph too wide even at the smallest is drawn in one column instead
     { direction: "column", scale: 1, scrolls: false },
     { direction: "column", scale: 250 / 280, scrolls: false },
     { direction: "column", scale: 1, scrolls: true },
+  ])
+})
+
+test("on a canvas, the graph is drawn whole in the shape the pane shows biggest, across when both show it as big or both show it whole", () => {
+  const wide = { width: 1400, height: 800 }
+  const tall = { width: 600, height: 1000 }
+  expect([shaped(wide, ACROSS, DOWN), shaped(tall, ACROSS, DOWN), shaped({ width: 1200, height: 400 }, { width: 600, height: 400 }, { width: 500, height: 400 }), shaped(wide, { width: 600, height: 300 }, { width: 300, height: 200 })]).toEqual([
+    { direction: "across", scale: 1, scrolls: false },
+    { direction: "down", scale: 1, scrolls: false },
+    { direction: "across", scale: 1, scrolls: false },
+    { direction: "across", scale: 1, scrolls: false },
   ])
 })

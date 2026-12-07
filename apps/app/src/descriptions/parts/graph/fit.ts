@@ -12,3 +12,7 @@ export const fitted = (room: number, across: Size, down: Size, column: Size): Fi
   if (column.width * SMALLEST > room) return { direction: "column", scale: 1, scrolls: true }
   return { direction: "column", scale: Math.min(1, room / column.width), scrolls: false }
 }
+
+const shownAt = (pane: Size, drawing: Size): number => Math.min(1, pane.width / drawing.width, pane.height / drawing.height)
+
+export const shaped = (pane: Size, across: Size, down: Size): Fit => ({ direction: shownAt(pane, down) > shownAt(pane, across) ? "down" : "across", scale: 1, scrolls: false })

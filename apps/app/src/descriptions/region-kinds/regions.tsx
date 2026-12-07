@@ -845,7 +845,7 @@ export const WIDTHS: { readonly [C in ComponentName]: Width } = {
   gardens: "reading",
   "bound-list": "reading",
   "bound-columns": "its columns",
-  "bound-graph": "reading",
+  "bound-graph": "its page",
   "always-running": "reading",
   drawn: "reading",
   conversation: "reading",

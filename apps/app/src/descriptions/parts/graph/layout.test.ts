@@ -145,14 +145,24 @@ describe("the Graph's layout", () => {
     expect(laid.bands.every((band) => laid.nodes.every((node) => node.x >= band.label.x + 70))).toBe(true)
   })
 
-  test("down, lanes are bands stacked down the page across the whole width, each lane's boxes one under another in a single column, each lane's name above its first box", () => {
+  test("down, lanes are columns side by side down the whole height, across the way the work flows, each named above its boxes and holding them, none over another", () => {
     const laid = laidOut({ ...LANED, direction: "down" })
+    expect(laid.bands.map((band) => band.name)).toEqual(["Alder", "Birch", "Cedar", "Dogwood"])
+    expect(laid.bands.every((band) => band.y === 0 && band.height === laid.height)).toBe(true)
+    expect(laid.bands.every((band, index) => index === 0 || band.x > laid.bands[index - 1]!.x)).toBe(true)
+    expect(bandsOver(laid)).toEqual([])
+    expect(LANED.nodes.filter((node) => !overlap(at(laid, node.id), laid.bands.find((band) => band.name === node.lane)!)).map((node) => node.id)).toEqual([])
+    expect(LANED.nodes.filter((node) => at(laid, node.id).y < laid.bands.find((band) => band.name === node.lane)!.label.y + 18).map((node) => node.id)).toEqual([])
+    expect(laid.width).toBeGreaterThan(laid.bands.length * BOX.width)
+  })
+
+  test("in one column, lanes are bands stacked down the page, each lane's boxes one under another in the order the work moves through them, each lane's name above its first box", () => {
+    const laid = columned({ ...LANED, direction: "down" })
+    expect([at(laid, "a").y < at(laid, "b").y, at(laid, "b").y < at(laid, "c").y, at(laid, "d").y < at(laid, "e").y, at(laid, "i").y < at(laid, "j").y]).toEqual([true, true, true, true])
     expect(laid.bands.map((band) => band.name)).toEqual(["Alder", "Birch", "Cedar", "Dogwood"])
     expect(laid.bands.every((band) => band.x === 0 && band.width === laid.width)).toBe(true)
     expect(laid.bands.every((band, index) => index === 0 || band.y > laid.bands[index - 1]!.y)).toBe(true)
-    expect(bandsOver(laid)).toEqual([])
-    expect(besides(laid)).toEqual([])
-    expect(LANED.nodes.filter((node) => !overlap(at(laid, node.id), laid.bands.find((band) => band.name === node.lane)!)).map((node) => node.id)).toEqual([])
+    expect([bandsOver(laid), besides(laid)]).toEqual([[], []])
     expect(LANED.nodes.filter((node) => at(laid, node.id).y < laid.bands.find((band) => band.name === node.lane)!.label.y + 18).map((node) => node.id)).toEqual([])
     expect(laid.width).toBeLessThan(2 * BOX.width)
   })

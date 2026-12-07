@@ -212,128 +212,41 @@ const banded = (given: ToLay): Laid => {
   return { width: whole.width, height: whole.height, nodes: given.nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)! })), edges, bands }
 }
 
-type Kind = "upper" | "near" | "lower"
-
-type Run = { readonly edge: number; readonly gap: number; readonly kind: Kind; readonly worded: boolean }
-
-type Way = { readonly edge: number; readonly from: number; readonly to: number; readonly near: boolean; readonly runs: readonly Run[] }
-
-type Side = { readonly node: number; readonly bottom: boolean }
-
-type Port = { readonly way: Way; readonly side: Side; readonly order: number }
-
-const KINDS: readonly Kind[] = ["upper", "near", "lower"]
-
-const slotOf = (run: Run, given: ToLay): number => (run.worded ? given.edges[run.edge]!.label.height + 4 : SPACE.track)
-
-const waysOf = (given: ToLay, order: readonly ToLay["nodes"][number][]): readonly Way[] => {
-  const place = (id: string): number => order.findIndex((node) => node.id === id)
-  return given.edges.map((edge, index) => {
-    const [from, to] = [place(edge.from), place(edge.to)]
-    const near = Math.abs(to - from) === 1 && order[from]!.lane === order[to]!.lane
-    const worded = edge.label.width > 0
-    if (near) return { edge: index, from, to, near, runs: [{ edge: index, gap: Math.min(from, to), kind: "near", worded }] }
-    if (to > from) return { edge: index, from, to, near, runs: [{ edge: index, gap: from, kind: "upper", worded }, { edge: index, gap: to - 1, kind: "lower", worded: false }] }
-    return { edge: index, from, to, near, runs: [{ edge: index, gap: from - 1, kind: "lower", worded }, { edge: index, gap: to, kind: "upper", worded: false }] }
-  })
-}
-
-const sidesOf = (way: Way): readonly [Side, Side] => {
-  const down = way.to > way.from
-  return [
-    { node: way.from, bottom: down },
-    { node: way.to, bottom: !down },
-  ]
-}
-
-const orderOf = (way: Way): number => {
-  if (way.near) return 1
-  return way.to > way.from ? 2 : 0
-}
-
-const stacked = (given: ToLay): Laid => {
-  const graph = placed({ ...given, direction: "down" }, SPACE.ranks, false)
-  const dagreAt = (id: string): Point => ({ x: graph.node(id).x ?? 0, y: graph.node(id).y ?? 0 })
-  const order = given.lanes.flatMap((lane) => given.nodes.filter((node) => node.lane === lane.name).sort((one, other) => dagreAt(one.id).y - dagreAt(other.id).y || dagreAt(one.id).x - dagreAt(other.id).x))
-  const ways = waysOf(given, order)
-  const runs = ways.flatMap((way) => way.runs)
-  const lefts = ways.filter((way) => !way.near && way.to < way.from)
-  const rights = ways.filter((way) => !way.near && way.to > way.from)
-  const gutterOf = (count: number): number => Math.max(SPACE.gutter, SPACE.track * (count + 1))
-  const column = Math.max(...order.map((node) => node.width), ...given.lanes.map((lane) => lane.width))
-  const columnAt = SPACE.band + gutterOf(lefts.length)
-  const width = columnAt + column + gutterOf(rights.length) + SPACE.band
-  const laneAt = (index: number): string => order[index]!.lane ?? ""
-  const runAt = new Map<Run, number>()
-  const tops: number[] = []
-  const bandStarts: number[] = []
-  const labelsAt: number[] = []
-  const bandEnds: number[] = []
-  const lay = (at: number, kinds: readonly Kind[], gap: number): number =>
-    runs
-      .filter((run) => run.gap === gap && kinds.includes(run.kind))
-      .sort((one, other) => KINDS.indexOf(one.kind) - KINDS.indexOf(other.kind) || one.edge - other.edge)
-      .reduce((y, run) => {
-        runAt.set(run, y + slotOf(run, given) / 2)
-        return y + slotOf(run, given)
-      }, at)
-  const opened = (at: number, lane: number): number => {
-    bandStarts.push(at)
-    labelsAt.push(at + SPACE.band)
-    return at + SPACE.band + given.lanes[lane]!.height + SPACE.pad
-  }
-  const laneIndex = (index: number): number => given.lanes.findIndex((lane) => lane.name === laneAt(index))
-  const topOf = (index: number): number => {
-    if (index === 0) return opened(SPACE.band, 0)
-    const after = tops[index - 1]! + order[index - 1]!.height
-    if (laneAt(index) === laneAt(index - 1)) return Math.max(after + SPACE.nodes, lay(after + SPACE.pad, KINDS, index - 1) + SPACE.pad)
-    bandEnds.push(after + SPACE.pad)
-    const corridor = lay(after + SPACE.pad + SPACE.band, ["upper"], index - 1)
-    return lay(opened(corridor + SPACE.band, laneIndex(index)), ["lower"], index - 1) + SPACE.pad
-  }
-  order.forEach((_, index) => tops.push(topOf(index)))
-  const last = tops.at(-1)! + order.at(-1)!.height + SPACE.pad
-  bandEnds.push(last)
-  const boxes = new Map(order.map((node, index) => [node.id, { x: columnAt + (column - node.width) / 2, y: tops[index]!, width: node.width, height: node.height }] as const))
-  const boxAt = (index: number): Box => boxes.get(order[index]!.id)!
-  const ports: readonly Port[] = ways.flatMap((way) => sidesOf(way).map((side) => ({ way, side, order: orderOf(way) })))
-  const portOf = (way: Way, side: Side): Point => {
-    const sharing = ports.filter((port) => port.side.node === side.node && port.side.bottom === side.bottom).sort((one, other) => one.order - other.order || one.way.edge - other.way.edge)
-    const at = sharing.findIndex((port) => port.way === way)
-    const box = boxAt(side.node)
-    return { x: spread(box.x, box.x + box.width, sharing.length, at), y: side.bottom ? box.y + box.height : box.y }
-  }
-  const trackOf = (way: Way): number => {
-    const leftAt = lefts.indexOf(way)
-    if (leftAt >= 0) return spread(SPACE.band, columnAt, lefts.length, lefts.length - 1 - leftAt)
-    return spread(columnAt + column, width - SPACE.band, rights.length, rights.indexOf(way))
-  }
-  const edges = ways.map((way) => {
-    const [out, into] = sidesOf(way)
-    const start = portOf(way, out)
-    const end = portOf(way, into)
-    const first = runAt.get(way.runs[0]!)!
-    const track = way.near ? end.x : trackOf(way)
-    const points = way.near ? [start, { x: start.x, y: first }, { x: end.x, y: first }, end] : [start, { x: start.x, y: first }, { x: track, y: first }, { x: track, y: runAt.get(way.runs[1]!)! }, { x: end.x, y: runAt.get(way.runs[1]!)! }, end]
-    const words = given.edges[way.edge]!.label
-    const middle = Math.min(width - words.width / 2, Math.max(words.width / 2, (start.x + track) / 2))
-    return { points: distinct(points), label: words.width === 0 ? null : { x: middle, y: first } }
-  })
-  const bands = given.lanes.map((lane, at) => ({ name: lane.name, x: 0, y: bandStarts[at]!, width, height: bandEnds[at]! - bandStarts[at]!, label: { x: columnAt, y: labelsAt[at]! } }))
-  return { width, height: last + SPACE.band, nodes: given.nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)! })), edges, bands }
-}
-
 export const laidOut = (given: ToLay): Laid => {
-  if (given.lanes.length === 0) return plain(given)
-  return given.direction === "down" ? stacked(given) : banded(given)
+  return given.lanes.length === 0 ? plain(given) : banded(given)
 }
+
+const topsOf = (nodes: readonly Size[], first: number): readonly number[] => nodes.reduce<readonly number[]>((at, node, index) => [...at, index === 0 ? first : at[index - 1]! + nodes[index - 1]!.height + SPACE.nodes], [])
+
+const bottomOf = (nodes: readonly Size[], tops: readonly number[], empty: number): number => (nodes.length === 0 ? empty : tops.at(-1)! + nodes.at(-1)!.height)
+
+type Stack = { readonly at: number; readonly bands: readonly Band[]; readonly boxes: ReadonlyMap<string, Box> }
 
 export const columned = (given: ToLay): Laid => {
-  if (given.lanes.length > 0) return stacked(given)
-  const order = given.nodes
-  const column = Math.max(0, ...order.map((node) => node.width))
-  const tops = order.reduce<readonly number[]>((at, node, index) => [...at, index === 0 ? SPACE.band : at[index - 1]! + order[index - 1]!.height + SPACE.nodes], [])
-  const boxes = new Map(order.map((node, index) => [node.id, { x: SPACE.band + (column - node.width) / 2, y: tops[index]!, width: node.width, height: node.height }] as const))
-  const last = order.length === 0 ? 0 : tops.at(-1)! + order.at(-1)!.height
-  return { width: column + 2 * SPACE.band, height: last + SPACE.band, nodes: given.nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)! })), edges: [], bands: [] }
+  const column = Math.max(0, ...given.nodes.map((node) => node.width), ...given.lanes.map((lane) => lane.width))
+  const inset = given.lanes.length === 0 ? SPACE.band : SPACE.band + SPACE.pad
+  const width = column + 2 * inset
+  const boxesOf = (nodes: readonly ToLay["nodes"][number][], tops: readonly number[]): readonly (readonly [string, Box])[] => nodes.map((node, index) => [node.id, { x: inset + (column - node.width) / 2, y: tops[index]!, width: node.width, height: node.height }] as const)
+  const laid = (stack: Stack, height: number): Laid => ({ width, height, nodes: given.nodes.map((node) => ({ id: node.id, ...stack.boxes.get(node.id)! })), edges: [], bands: stack.bands })
+  if (given.lanes.length === 0) {
+    const tops = topsOf(given.nodes, SPACE.band)
+    return laid({ at: 0, bands: [], boxes: new Map(boxesOf(given.nodes, tops)) }, bottomOf(given.nodes, tops, 0) + SPACE.band)
+  }
+  const graph = placed({ ...given, direction: "down" }, SPACE.ranks, false)
+  const workAt = (id: string): number => graph.node(id).y ?? 0
+  const stack = given.lanes.reduce<Stack>(
+    (was, lane) => {
+      const nodes = given.nodes.filter((node) => node.lane === lane.name).sort((one, other) => workAt(one.id) - workAt(other.id))
+      const first = was.at + SPACE.band + lane.height + SPACE.pad
+      const tops = topsOf(nodes, first)
+      const end = bottomOf(nodes, tops, first) + SPACE.pad
+      return {
+        at: end + 2 * SPACE.band,
+        bands: [...was.bands, { name: lane.name, x: 0, y: was.at, width, height: end - was.at, label: { x: inset, y: was.at + SPACE.band } }],
+        boxes: new Map([...was.boxes, ...boxesOf(nodes, tops)]),
+      }
+    },
+    { at: SPACE.band, bands: [], boxes: new Map() },
+  )
+  return laid(stack, stack.at - SPACE.band)
 }

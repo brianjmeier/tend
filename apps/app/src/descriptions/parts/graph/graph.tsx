@@ -1,15 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
-import { useScroll } from "../../../transcript/scroll"
+import { useScroll, useSizeOf } from "../../../transcript/scroll"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive, type Live } from "../../live"
 import { usePresses } from "../../presses"
+import { useCanvasSeat } from "../../selection"
 import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 import { grownOf, Grows } from "../plot/plot"
-import { fitted } from "./fit"
+import { fitted, shaped } from "./fit"
 import { columned, laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
 
 const NONE: Size = { width: 0, height: 0 }
@@ -183,13 +184,15 @@ export function GraphShown({ name, head, graph }: { readonly name: string; reado
   const across = useMemo(() => laidOut(toLay(graph, measured, "across")), [graph, measured])
   const down = useMemo(() => laidOut(toLay(graph, measured, "down")), [graph, measured])
   const column = useMemo(() => columned(toLay(graph, measured, "down")), [graph, measured])
-  const fit = fitted(width, across, down, column)
+  const seat = useCanvasSeat()
+  const pane = useSizeOf(seat?.layer ?? null, scroll.place)
+  const fit = seat === null ? fitted(width, across, down, column) : shaped(pane, across, down)
   const laid = { across, down, column }[fit.direction]
   const drawing: Drawing = fit.direction === "column" ? "words" : "lines"
   return (
-    <section data-graph="" className="flex w-full min-w-0 flex-col gap-3">
+    <section data-graph="" data-wide={seat === null ? undefined : ""} className="flex w-full min-w-0 flex-col gap-3">
       {head}
-      <div ref={room} data-graph-room="" data-direction={fit.direction} data-scale={fit.scale} className="w-full min-w-0 overflow-x-auto">
+      <div ref={room} data-graph-room="" data-direction={fit.direction} data-scale={fit.scale} className={seat === null ? "w-full min-w-0 overflow-x-auto" : "w-max"}>
         <div className="relative" style={{ width: laid.width * fit.scale, height: laid.height * fit.scale }}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: laid.width, height: laid.height, transform: `scale(${fit.scale})` }}>
             {laid.bands.map((band, index) => (
