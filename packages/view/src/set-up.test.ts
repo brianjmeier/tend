@@ -163,6 +163,11 @@ describe("the screen of a window whose Home is not on its machine", () => {
     expect(seen(homeOutOf(toLoft(waitingOn("the loft")), on([SHED, LOFT_UNHEARD]), { kind: "read", links: [failed] }, FIXTURE_NOW)).rows).toEqual([["the loft", "failed", true]])
   })
 
+  test("a machine whose start failed while signed out offers a sign-in; one failed for another reason does not", () => {
+    const signsIn = (link: MachineLink["link"]) => homeOutOf(toLoft(waitingOn("the loft")), on([SHED, LOFT_UNHEARD]), { kind: "read", links: [linkOf("the loft", "loft-host", link, { kind: "failed", why: "no" }, CLEAR)] }, FIXTURE_NOW).rows.map((row) => row.signsIn)
+    expect([signsIn({ kind: "signedOut" }), signsIn(DOWN)]).toEqual([[true], [false]])
+  })
+
   test("with no machine linked, it says none once the links are read, and offers what the daemon offers", () => {
     const reading = seen(homeOutOf(unnamed(OFFERED), on([SHED]), { kind: "reading" }, FIXTURE_NOW))
     const read = seen(homeOutOf(unnamed(OFFERED), on([SHED]), READ_NONE, FIXTURE_NOW))

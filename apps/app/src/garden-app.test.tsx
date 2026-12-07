@@ -1409,6 +1409,15 @@ describe("the garden shell on the daemon's data", () => {
       expect([row.dataset.stage, within(row).queryByRole("button", { name: "Try again" }) !== null]).toEqual(["failed", true])
     })
 
+    test("a machine whose start failed because it is signed out has Sign in beside Try again, and Sign in begins that machine's sign-in", async () => {
+      const shed = linkOf("the shed", { kind: "signedOut" }, { kind: "failed", why: "the shed is signed out: sign in to it again" })
+      const { client } = mounted({ stream: [awayTo(LOFT_EMPTY, OFFERED)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([shed]), "machines.signIn.underWay": () => answered(null), "machines.signIn.begin": () => answered({ key: "k-shed", page: { kind: "anywhere", url: "https://sign-in.example.test/shed" }, code: { kind: "asked" } }) } })
+      const row = await waitFor(() => document.querySelector<HTMLElement>('[data-out-row="the shed"]') ?? Promise.reject(new Error("no row for the shed")))
+      expect(within(row).getAllByRole("button").map((press) => press.textContent)).toEqual(["Sign in", "Try again"])
+      await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Sign in" })))
+      expect(inputsOf(client.calls, "machines.signIn.begin")).toEqual([{ machine: "the shed" }])
+    })
+
     test("the out screen reads the links again only while a row is connecting or failed", async () => {
       const readsOver = async (link: unknown, stage: string): Promise<number> => {
         const { client, ticks } = mounted({ stream: [awayTo(LOFT_EMPTY, WAITS_ON_LOFT)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([link]) } })

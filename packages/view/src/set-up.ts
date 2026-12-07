@@ -24,7 +24,7 @@ export type HomeOut = Extract<HomeKnown, { readonly kind: "away" | "unheard" | "
 
 export type HomeStage = LinkStage | { readonly kind: "holdsNoHome" }
 
-export type OutRow = { readonly machine: string; readonly stage: HomeStage; readonly words: string; readonly retry: string | null }
+export type OutRow = { readonly machine: string; readonly stage: HomeStage; readonly words: string; readonly retry: string | null; readonly signsIn: boolean }
 
 export type OutGarden = { readonly id: TendyId; readonly name: string; readonly role: string; readonly stands: "here" | "faint" }
 
@@ -75,7 +75,8 @@ const outRowOf = (out: HomeOut, machine: string, data: Data, links: readonly Mac
   const link = links.find((one) => one.machine === machine) ?? null
   const stage = homeStageOf(out, machine, stageOf(machine, entry, link, now))
   const retries = (entry !== null || link !== null) && (stage.kind === "failed" || stage.kind === "notConnected")
-  return { machine, stage, words: outWords(opening(placeWordsOf(machine)), entry, stage), retry: retries ? TRY_AGAIN : null }
+  const signedOut = link?.link.kind === "signedOut" || (entry?.kind === "notConnected" && entry.reach.kind === "signedOut")
+  return { machine, stage, words: outWords(opening(placeWordsOf(machine)), entry, stage), retry: retries ? TRY_AGAIN : null, signsIn: retries && signedOut }
 }
 
 export type LinksRead = { readonly kind: "reading" } | { readonly kind: "read"; readonly links: readonly MachineLink[] }

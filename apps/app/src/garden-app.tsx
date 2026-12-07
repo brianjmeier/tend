@@ -969,6 +969,7 @@ export function GardenApp(props: GardenAppProps) {
           now={now}
           every={props.every}
           settings={{ viewer: props.viewer, scroll: props.scroll }}
+          outside={props.outside}
           onSetUp={() => setUpBy("again")}
           onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}
         />

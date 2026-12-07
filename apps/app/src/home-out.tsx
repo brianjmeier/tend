@@ -4,13 +4,19 @@ import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import type { Answer, TendyId } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { machineWords, secretWords } from "../../../packages/view/src/machines"
-import { homeOutOf, outSettling, type HomeOut, type OutGarden } from "../../../packages/view/src/set-up"
+import { placeWordsOf } from "../../../packages/protocol/src/index"
+import { homeOutOf, outSettling, type HomeOut, type OutGarden, type OutRow } from "../../../packages/view/src/set-up"
 import type { Every } from "./conversation/transcript"
 import { MachinesSection, SettingsFrame } from "./descriptions/drawn"
 import { cx, Icon } from "./kit/icons"
+import { useReach } from "./kit/offered"
 import { pressClass } from "./kit/primitives"
+import { machineSignInCalls, useMachineSignIn, type MachineSignInCalls } from "./reach/sign-in"
 import { noticeOf } from "./outcome"
 import { daemonFactsOf } from "./settings/daemon-row"
+import type { Notice } from "./kit/refusal"
+import { NO_TENDY_REFS } from "./transcript/tendy-refs"
+import { WordsContext, type Outside, type Words } from "./transcript/markdown"
 import { ScrollContext, type Scroll } from "./transcript/scroll"
 import type { ViewerClock } from "./transcript/turn-time"
 import { useMachineLinks } from "./use-machine-links"
@@ -48,6 +54,51 @@ function OutGardens({ gardens, onOpen }: { readonly gardens: readonly OutGarden[
       )}
     </div>
   )
+}
+
+type RowProps = { readonly row: OutRow; readonly busy: boolean; readonly onRetry: (machine: string) => void }
+
+function SigningInRow({ calls, ...props }: RowProps & { readonly calls: MachineSignInCalls }) {
+  const { press, panel, said } = useMachineSignIn(calls, placeWordsOf(props.row.machine))
+  return (
+    <div className="border-b border-line last:border-b-0">
+      <MachineRow {...props} words={said ?? props.row.words} signIn={press === null ? null : press.onPress} />
+      {panel === null ? null : (
+        <div data-machine-sign-in={props.row.machine} className="px-3 pb-[6px] text-ui">
+          {panel}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MachineRow({ row, busy, onRetry, words, signIn }: RowProps & { readonly words: string; readonly signIn: (() => void) | null }) {
+  return (
+    <div data-out-row={row.machine} data-stage={row.stage.kind} className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] last:border-b-0">
+      <span className="flex text-muted" aria-hidden="true">
+        <Icon name="machine" size={14} />
+      </span>
+      <p className={cx("m-0 min-w-0 flex-1 break-words text-ui", row.stage.kind === "failed" ? "text-red" : "text-ink")}>{words}</p>
+      {signIn === null ? null : (
+        <button type="button" className={pressClass("primary")} disabled={busy} onClick={signIn}>
+          <Icon name="sign-in" size={14} />
+          Sign in
+        </button>
+      )}
+      {row.retry === null ? null : (
+        <button type="button" className={pressClass("quiet")} disabled={busy} onClick={() => onRetry(row.machine)}>
+          <Icon name="retry" size={14} />
+          {row.retry}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function OutMachineRow({ client, ...props }: RowProps & { readonly client: Client }) {
+  const signsIn = useReach().offered.signInMachines
+  if (props.row.signsIn && signsIn) return <SigningInRow {...props} calls={machineSignInCalls(client.call, props.row.machine)} />
+  return <MachineRow {...props} words={props.row.words} signIn={null} />
 }
 
 function OutRows({ client, data, out, now, every, onSettings, onSetUp, onOpen }: {
@@ -88,18 +139,7 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp, onOpen }:
         {shown.rows.length === 0 ? null : (
           <div className="flex flex-col overflow-hidden rounded-card border border-line bg-card">
             {shown.rows.map((row) => (
-              <div key={row.machine} data-out-row={row.machine} data-stage={row.stage.kind} className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] last:border-b-0">
-                <span className="flex text-muted" aria-hidden="true">
-                  <Icon name="machine" size={14} />
-                </span>
-                <p className={cx("m-0 min-w-0 flex-1 break-words text-ui", row.stage.kind === "failed" ? "text-red" : "text-ink")}>{row.words}</p>
-                {row.retry === null ? null : (
-                  <button type="button" className={pressClass("quiet")} disabled={pressed.kind === "busy"} onClick={() => void retry(row.machine)}>
-                    <Icon name="retry" size={14} />
-                    {row.retry}
-                  </button>
-                )}
-              </div>
+              <OutMachineRow key={row.machine} client={client} row={row} busy={pressed.kind === "busy"} onRetry={(machine) => void retry(machine)} />
             ))}
           </div>
         )}
@@ -138,16 +178,34 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp, onOpen }:
 
 type Shows = "rows" | "settings"
 
-export function HomeOutScreen({ client, data, out, now, every, settings, onSetUp, onOpen }: {
+type OutScreenProps = {
   readonly client: Client
   readonly data: Data
   readonly out: HomeOut
   readonly now: number
   readonly every: Every
   readonly settings: OutSettings
+  readonly outside: Outside
   readonly onSetUp: () => void
   readonly onOpen: (tendy: TendyId) => void
-}) {
+}
+
+export function HomeOutScreen({ outside, ...props }: OutScreenProps) {
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const words: Words = { ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }
+  return (
+    <WordsContext.Provider value={words}>
+      {notice === null ? null : (
+        <p role="status" data-out-notice={notice.tone} className={cx("m-0 px-6 pt-4 text-meta", notice.tone === "error" ? "text-red" : "text-muted")}>
+          {notice.words}
+        </p>
+      )}
+      <OutScreen {...props} />
+    </WordsContext.Provider>
+  )
+}
+
+function OutScreen({ client, data, out, now, every, settings, onSetUp, onOpen }: Omit<OutScreenProps, "outside">) {
   const [shows, setShows] = useState<Shows>("rows")
   if (shows === "settings")
     return (
