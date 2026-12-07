@@ -212,12 +212,14 @@ export const routing = (options: RoutingOptions): Routing => {
   const refused = async (tendy: TendyId, refusal: ModelRefusal, on: Route): Promise<void> => {
     const run = runs.live(tendy)
     const role = roleOf(tendy)
-    if (run === null || role === null) return
+    const dropped = (why: string): void => report(`dropping a refusal for ${tendy}`, new Error(why))
+    if (run === null) return dropped("it has no live run")
+    if (role === null) return dropped("it has no role")
     const from = run.plan.route
     await models.mark(accountOf(on), refusal)
     refusedTurn.add(tendy)
     owe(tendy)
-    if (moving.has(tendy)) return
+    if (moving.has(tendy)) return dropped("a move to another account is underway")
     models.refusedOn(tendy, accountOf(on), refusal)
     lastRefusal.set(tendy, refusal)
     const retried = streaks.get(tendy) ?? 0

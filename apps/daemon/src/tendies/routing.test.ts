@@ -718,6 +718,45 @@ describe("a turn that ends well on an account", () => {
   })
 })
 
+describe("a refusal routing cannot act on", () => {
+  const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: null }
+
+  test("is reported with why it was dropped: no live run, no role, or a move already underway", async () => {
+    const b = await bench([ladder("main", [ONE, TWO, THREE], [BUILDER])], setups(ONE, TWO, THREE))
+    const turns = fakeTurnEvents()
+    const first = b.ran.live(TENDY)!
+    const reported: string[] = []
+    let live: RunRecord | null = null
+    let role: RoleId | null = BUILDER
+    const life = new AbortController()
+    const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => role, touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`), names: () => routeNamesOf((program) => program, () => null) })
+    const following = routed.follow(life.signal)
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    await settle()
+    live = first
+    role = null
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    await settle()
+    role = BUILDER
+    turns.send(TENDY, { kind: "started" })
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    await settle()
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    await settle()
+    expect([reported, turns.switches().map((one) => one.route)]).toEqual([
+      [
+        `dropping a refusal for ${TENDY}: Error: it has no live run`,
+        `dropping a refusal for ${TENDY}: Error: it has no role`,
+        `dropping a refusal for ${TENDY}: Error: a move to another account is underway`,
+      ],
+      [TWO],
+    ])
+    life.abort()
+    await following
+    await b.stop()
+  })
+})
+
 describe("a refusal is charged to the account that gave it", () => {
   const FOUR = on(STAND_IN, "four")
   const individual: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: "You've hit your individual spend limit" }
