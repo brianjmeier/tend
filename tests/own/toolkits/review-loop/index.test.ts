@@ -4,6 +4,7 @@ import { defineRole, defineToolkit, done, refused, type Answer, type Json, type 
 import { garden } from "tend/testing"
 
 import builder from "../../../../roles/builder/index"
+import fixer from "../../../../roles/fixer/index"
 import gardener from "../../../../roles/gardener/index"
 import reviewer from "../../../../roles/reviewer/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
@@ -14,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import loopBuilder from "../../roles/loop-builder"
-import reviewLoop, { APPROVED_ALREADY, BUILDER_ROLE, FLOW_EVERY_MS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, handedInWords, LOOK_MS, READY_LOOK_MS, reviewerGoneTrouble, REVIEWER_ROLE, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { APPROVED_ALREADY, BUILDER_ROLE, FLOW_EVERY_MS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, FIXER_ROLE, handedInWords, LOOK_MS, READY_LOOK_MS, reviewerGoneTrouble, REVIEWER_ROLE, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -58,11 +59,12 @@ const kindOf = (answered: Answer): string => (answered.kind === "refused" ? `${a
 
 const loopGarden = () => {
   refusing.calls = []
-  const g = garden({ toolkits: [reviewLoop, github, pr, gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, LEAD, loopBuilder, reviewer, builder] })
+  const g = garden({ toolkits: [reviewLoop, github, pr, gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, LEAD, loopBuilder, reviewer, builder, fixer] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REMOTE)
   const lead = g.wear("lead")
   const head = idOf(lead)
+  g.carry(head, FIXER_ROLE, "review-loop")
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
   const start = async (brief: string): Promise<TendyId> => startedOf(await lead.call("review-loop.start", { brief, key: brief }))
   const reviewers = () => g.record().starts.filter((one) => String(one.role) === REVIEWER_ROLE)
@@ -283,13 +285,13 @@ describe("the Reviewer's verdict, read by the loop from the result it leaves whe
     ] as never)
   })
 
-  test("an approval is kept on the Builder's next look, which ends the Reviewer; the Builder keeps its role, and a hand-in after it is refused in words", async () => {
-    const { g, entry, start, reviewerOf, reviewers, handIn, post } = loopGarden()
+  test("an approval is kept on the Builder's next look, which ends the Reviewer; the Builder takes the Fixer's role by its own change and still runs the loop's ready listener, which its garden's Fixers carry, and a hand-in after it is refused in words", async () => {
+    const { g, head, entry, start, reviewerOf, reviewers, handIn, post } = loopGarden()
     const built = await start("Build the shelf.")
     await handIn(built)
     await post(reviewerOf(0), "approve")
     const after = await handIn(built)
-    expect([entry(reviewerOf(0)), kindOf(after), reviewers().length, entry(built)?.role, g.record().roleChanges]).toEqual([null, `invalid: ${APPROVED_ALREADY}`, 1, BUILDER_ROLE, []] as never)
+    expect([entry(reviewerOf(0)), kindOf(after), reviewers().length, entry(built)?.role, entry(built)?.parent, g.record().roleChanges, g.holds(entry(built)!).listens.map((one) => `${one.toolkit}.${one.listener.id}`).includes("review-loop.ready")]).toEqual([null, `invalid: ${APPROVED_ALREADY}`, 1, FIXER_ROLE, head, [{ tendy: built, role: FIXER_ROLE, by: { kind: "tendy", tendy: built } }], true] as never)
   })
 
   test("a Reviewer that has left no result is neither ended nor counted", async () => {

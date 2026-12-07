@@ -4,7 +4,7 @@ const BUILDING = "You build one piece of work: your brief says what the work is 
 
 const HANDING_IN = `When your change is made and its checks pass, push it with \`push.push\`, open it as a draft pull request with \`pr.open\`, and hand it in with \`review-loop.handIn\`, naming its link. A Tendy of the loop reads it in a checkout of its own and posts its review on the pull request. You are woken once it finishes, with its verdict and the review's address.
 
-When it asks for changes, read the review with \`pr.view\`, check each finding against the code before you change anything, answer each with \`pr.reply\`, push, and hand your work in again with \`review-loop.handIn\`. When it approves, your pull request leaves draft by itself once its checks pass, and you are told if it stays one.`
+When it asks for changes, read the review with \`pr.view\`, check each finding against the code before you change anything, answer each with \`pr.reply\`, push, and hand your work in again with \`review-loop.handIn\`. When it approves, your role changes, and you are told what your pull request owes until it merges. It leaves draft by itself once its checks pass, and you are told if it stays one.`
 
 export default defineRole({
   id: "loop-builder",

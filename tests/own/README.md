@@ -142,21 +142,21 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - `review-loop.start` in `tests/own/toolkits/review-loop/index.ts` starts a Tendy in the role `loop-builder` (`tests/own/roles/loop-builder.ts`) from its brief alone, once by the key its caller names, and keeps a record of it in the toolkit's store. The same key and brief answer the Builder already started. The Builder tells its starter: the head is woken once by the result it leaves.
 - The role picks `review-loop.handIn`, and the tool checks the record: a Tendy of that role no loop started is refused in words, and a role that does not pick it is refused by Tend.
 - `review-loop.handIn` takes the link of the Builder's pull request and starts the stock role `reviewer` under the Builder through `pr.startReviewer`: its checkout stands at the pull request's head, it reads the change there itself, and it posts on GitHub with `pr.review`. A hand-in after that starts a new Reviewer at the new head and ends the one before.
-- The Reviewer's verdict is its result, so it wakes the Builder once. The loop's listener `reviewed` runs as the Builder, keeps the verdict, and ends the Reviewer. After an approval the listener `ready` marks the pull request ready once its checks are green, and tells the Builder once when it stays a draft. After three rounds no fourth starts, and one question is raised on the Builder; a Reviewer that ends with no review posted raises one too.
+- The Reviewer's verdict is its result, so it wakes the Builder once. The loop's listener `reviewed` runs as the Builder, keeps the verdict, and ends the Reviewer. After an approval the Builder takes the stock role `fixer` by its own change, so the Fixer's look tells it what its pull request owes until it merges, and the listener `ready`, run by it as a Fixer that carries the loop, marks the pull request ready once its checks are green, and tells the Builder once when it stays a draft. After three rounds no fourth starts, and one question is raised on the Builder; a Reviewer that ends with no review posted raises one too.
 - The letters and questions are in `tests/own/toolkits/review-loop/words.ts`, from Tend, naming no Tendy. `bun run check-deps` refuses a role file that imports another role or names one (`tooling/check-boundaries.ts`).
 - The first `review-loop.start` proposes the graph on its caller's board, below what the board holds, unless the board shows it already: "Who builds what: each Builder, its Reviewer and where it stands". A proposal you drop is not proposed again; the head's agent can still show it with `board.show`. The graph is read from what the loop keeps: one card for each Builder and its Reviewer while one reads, and where each stands in words. A press on a card opens that Tendy, and `review-loop.flow` answers an agent the same graph.
 - The head that carries the loop holds the skill `from-a-plan-to-builders`: one start for each ticket the person asks for, then one line that points at the graph.
 
-**What an agent still does.** The Builder builds, opens its draft pull request and hands it in. The Reviewer reads it and posts its review. The head of the garden starts the loop.
+**What an agent still does.** The Builder builds, opens its draft pull request and hands it in. The Reviewer reads it and posts its review. The head of the garden starts the loop. Once approved, the Builder fixes what its pull request owes as a Fixer.
 
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/review-loop/index.ts` and `tests/own/toolkits/review-loop/words.ts` into a folder `review-loop` in the `toolkits` folder of your folder, and `tests/own/roles/loop-builder.ts` into its `roles` folder.
 2. Point Tend at your folder.
-3. In the garden's settings, under "Each role's toolkits here", add "Review loop" to the role that heads the garden.
+3. In the garden's settings, under "Each role's toolkits here", add "Review loop" to the role that heads the garden and to the Fixer.
 4. Choose the garden's repository, on GitHub, on the line at the top of its board: the Builder works in a worktree of it, and the Reviewer reviews only its pull requests.
 5. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. After the first start, keep the proposal at the foot of the head's board: it is the graph "Who builds what". When the Builder hands its work in, its Reviewer shows beside it there.
 
-**Know before you rely on it.** Work with no pull request is not reviewed, and a pull request from a fork is not either: `pr.startReviewer` refuses it. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
+**Know before you rely on it.** Work with no pull request is not reviewed, and a pull request from a fork is not either: `pr.startReviewer` refuses it. A key whose Builder has ended answers that ended Builder, so start its work again under a new key. A garden whose Fixer does not carry the loop leaves an approved pull request a draft.
 
 ## Step back: when a review keeps finding more
 

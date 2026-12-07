@@ -291,16 +291,16 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const unreached = (why: string): Settled => ({ kind: "failed", refusal: refusal("unreachable", why) })
 
-  const watched = (signal: AbortSignal): RunWatch => ({ kind: "watched", signal, span: held, report })
+  const watched = (signal: AbortSignal): RunWatch => ({ kind: "watched", signal, stopping: life.signal, span: held, report })
 
   const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Settled> => {
-    if (signal.aborted) return cancelled(signal)
+    if (signal.aborted) return cancelled(signal, life.signal)
     const parsed = CallName.parse(name)
     if (parsed.kind === "refused") return answered(refused("invalid", `${name} is not a call: name it toolkit.tool`))
     const call = parsed.id
     const admission = admit.admit({ caller: claimed, call, input })
     if (admission.kind === "refused") return answered({ kind: "refused", refusal: admission.refusal })
-    if (signal.aborted) return cancelled(signal)
+    if (signal.aborted) return cancelled(signal, life.signal)
     const caller = admission.admitted.caller
     const code = registry()
     const found = toolFor(caller, call)
@@ -317,7 +317,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (signal.aborted) return null
       throw error
     })
-    if (judgment === null || signal.aborted) return cancelled(signal)
+    if (judgment === null || signal.aborted) return cancelled(signal, life.signal)
     if (judgment.kind === "pending") return answered(queued(`the gate to decide ${check}`, "gate"))
     if (judgment.kind === "refused") return answered(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
     const result = await settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))

@@ -16,6 +16,8 @@ export const BUILDER_ROLE = "loop-builder"
 
 export const REVIEWER_ROLE = "reviewer"
 
+export const FIXER_ROLE = "fixer"
+
 const APPROVE = "approve"
 
 const HEAD = ['root = Stack("stack", [head, flow, talk])', "head = Head([strips])", "strips = Strips()", 'flow = Region("flow")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
@@ -166,6 +168,8 @@ const verdictOf = async (tend: Tend): Promise<Verdict | null> => {
 }
 
 const verdictThen = async (tend: Tend, seen: Verdict): Promise<Outcome> => {
+  const fixing = seen.outcome === APPROVE ? await tend.takeRole(FIXER_ROLE) : null
+  if (fixing !== null && fixing.kind === "refused") return outcomeOf(fixing)
   const taken = await changed(tend, seen.key, (now) => (now.reviewer !== seen.reviewer ? now : seen.outcome === APPROVE ? { ...now, approved: seen.words } : { ...now, posted: now.rounds }))
   if (!taken) return outcomeOf(KEPT_NOTHING)
   return outcomeOf(await tend.end(seen.reviewer, POSTED_ENDS))

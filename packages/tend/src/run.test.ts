@@ -30,7 +30,9 @@ const untilThrown = (tend: Tend): Promise<Answer> => new Promise<Answer>((_resol
 
 type Reported = { readonly what: string; readonly words: string }
 
-const watching = (signal: AbortSignal, reported: Reported[]): RunWatch => ({ kind: "watched", signal, span: (_name, work) => work(), report: (what, error) => reported.push({ what, words: error instanceof Error ? error.message : String(error) }) })
+const watching = (signal: AbortSignal, reported: Reported[]): RunWatch => stoppedBy(signal, new AbortController().signal, reported)
+
+const stoppedBy = (signal: AbortSignal, stopping: AbortSignal, reported: Reported[]): RunWatch => ({ kind: "watched", signal, stopping, span: (_name, work) => work(), report: (what, error) => reported.push({ what, words: error instanceof Error ? error.message : String(error) }) })
 
 const shown = (settled: Settled): string => (settled.kind === "answered" ? `${settled.answer.kind}` : `${settled.refusal.kind.kind}: ${settled.refusal.why}`)
 
@@ -67,6 +69,22 @@ describe("a tool's run", () => {
     await drained()
     expect(reported).toEqual([])
     expect(fake.clock.pending()).toEqual([])
+  })
+
+  test("a call cancelled because the daemon is stopping answers unreachable with the reason, never gone, whether it was running or had not started", async () => {
+    const fake = fakeWorld(0)
+    const daemon = new AbortController()
+    const signal = AbortSignal.any([daemon.signal, new AbortController().signal])
+    const reported: Reported[] = []
+    const ran: string[] = []
+    const running = settleTool(openingIn(fake), CALL, toolOf((tend) => untilThrown(tend)), { shelf: "top" }, stoppedBy(signal, daemon.signal, reported))
+    await drained()
+    daemon.abort(new Error("the daemon is stopping"))
+    const unstarted = settleTool(openingIn(fake), CALL, toolOf(async () => {
+      ran.push("ran")
+      return done("counted", "3")
+    }), { shelf: "top" }, stoppedBy(signal, daemon.signal, reported))
+    expect([shown(await running), shown(await unstarted), ran, reported]).toEqual(["unreachable: the call was cancelled: the daemon is stopping", "unreachable: the call was cancelled: the daemon is stopping", [], []] as never)
   })
 
   test("a call already cancelled answers gone and never runs the tool", async () => {

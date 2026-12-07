@@ -30,7 +30,7 @@ import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
 import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
+import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -1229,8 +1229,9 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const openLoop = (code: string, under: string, clock: RestingManual, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => openOn(servedShelf(), code, under, clock, github, can)
 
-  const openOn = async (repo: FakeRepo, code: string, under: string, clock: RestingManual, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => {
-    const world = clock.world(githubStandIn(helperStandIn(realWorld()), github))
+  const openOn = (repo: FakeRepo, code: string, under: string, clock: RestingManual, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => openThrough(repo, code, under, clock, clock.world(githubStandIn(helperStandIn(realWorld()), github)), can)
+
+  const openThrough = async (repo: FakeRepo, code: string, under: string, clock: RestingManual, world: World, can: Capabilities): Promise<Daemon> => {
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: clock.counted("build", realBuild(`${under}/builds`, SDK)), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: diagnosed(world).diagnostics }))
@@ -1261,16 +1262,18 @@ describe("the review loop, kept in your folder and started by a head that carrie
     if (!loaded.includes("\"Review loop\"")) throw new Error(`your folder did not load the review loop: ${loaded}`)
   }
 
-  const looping = async (safety: "yolo" | "reviewing"): Promise<Looping> => {
+  const looping = (safety: "yolo" | "reviewing"): Promise<Looping> => loopingThrough(safety, (world) => world)
+
+  const loopingThrough = async (safety: "yolo" | "reviewing", served: (world: World) => World): Promise<Looping> => {
     const code = await realRolesCode()
     const clock = restingManual(FAKE_START)
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
     const repo = fakeRepo()
     repo.serve(ON_GITHUB)
-    const daemon = await openOn(repo, code, await scratch(), clock, github, NONE)
+    const daemon = await openThrough(repo, code, await scratch(), clock, served(clock.world(githubStandIn(helperStandIn(realWorld()), github))), NONE)
     await ownFolderLoaded(daemon, clock)
     const home = await homeOf(daemon)
-    for (const [id, value] of [["gate.safety", safety], ["repository", ON_GITHUB], ["safety-rules.rules", []], ["roles.carry", [{ role: "builder", toolkit: "review-loop" }]]] as const) {
+    for (const [id, value] of [["gate.safety", safety], ["repository", ON_GITHUB], ["safety-rules.rules", []], ["roles.carry", [{ role: "builder", toolkit: "review-loop" }, { role: "fixer", toolkit: "review-loop" }]]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
@@ -1342,14 +1345,14 @@ describe("the review loop, kept in your folder and started by a head that carrie
     return { builder, name, firstIn, reviewer, brief, asked, woken, ended, again, approved, approvedLetters, gone }
   }
 
-  test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer under it, briefed with the pull request and not the Builder's name; the review it posts on GitHub wakes the Builder once and the loop ends it; the next hand-in starts a new Reviewer at the new head, whose approval wakes the Builder, which keeps its role", async () => {
+  test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer under it, briefed with the pull request and not the Builder's name; the review it posts on GitHub wakes the Builder once and the loop ends it; the next hand-in starts a new Reviewer at the new head, whose approval wakes the Builder, which takes the Fixer's role", async () => {
     const daemon = await looping("yolo")
     const seen = await wholeLoop(daemon, act)
     const finalLines = await linesOf(daemon)
     await daemon.stop()
     const builderLine = finalLines.find((one) => one.id === seen.builder)
     expect([seen.firstIn.kind, seen.reviewer.parent, builderLine?.parent, seen.brief.length, seen.brief[0]?.includes(seen.name), seen.asked.kind, seen.approved.kind]).toEqual(["done", seen.builder, daemon.head, 1, false, "done", "done"] as never)
-    expect([seen.woken.length, seen.ended, seen.again.id !== seen.reviewer.id, seen.again.parent, seen.approvedLetters.length, seen.gone, builderLine?.role]).toEqual([1, [], true, seen.builder, 1, [], "loop-builder"] as never)
+    expect([seen.woken.length, seen.ended, seen.again.id !== seen.reviewer.id, seen.again.parent, seen.approvedLetters.length, seen.gone, builderLine?.role]).toEqual([1, [], true, seen.builder, 1, [], "fixer"] as never)
   })
 
   test("with reviewing chosen in Home's settings, the loop runs to the end: its listeners ask no check, and what a call does as its caller is judged as that caller's, so a hand-in's start of its Reviewer is the Builder's call", async () => {
@@ -1483,7 +1486,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(second, builder, APPROVED)
     const role = (await linesOf(second)).find((one) => one.id === builder)?.role
     await second.stop()
-    expect([answered.kind, gone, letters.length, role]).toEqual(["done", [], 1, "loop-builder"] as never)
+    expect([answered.kind, gone, letters.length, role]).toEqual(["done", [], 1, "fixer"] as never)
   })
 
   const OWED_LOOK_MS = 120_000
@@ -1627,7 +1630,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
     const letters = await lettersTo(daemon, daemon.builder, STAYS)
     await daemon.stop()
-    expect([role, daemon.github.asked.length - askedBefore >= 4, whileRunning, once, readiesSent(daemon.github), letters]).toEqual(["loop-builder", true, 0, 1, 1, []] as never)
+    expect([role, daemon.github.asked.length - askedBefore >= 4, whileRunning, once, readiesSent(daemon.github), letters]).toEqual(["fixer", true, 0, 1, 1, []] as never)
   })
 
   test("an approved Builder's stacked draft stays a draft: it is woken once with why, in the refusal's words, and a restart of the daemon tells it nothing again", async () => {
@@ -1645,6 +1648,41 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(second, first.builder, STAYS)
     await second.stop()
     expect([woken.length, later.length, woken[0]?.includes(`${STAYS}${STACKED_WHY}`), looked >= 2, retold, letters.length, readiesSent(first.github)]).toEqual([1, 1, true, true, [], 1, 0])
+  })
+
+  type Paused = { readonly held: string[]; armed: boolean }
+
+  const pausedGraphql = (world: World, paused: Paused): World => ({
+    ...world,
+    http: {
+      send: (request, signal) => {
+        if (!paused.armed || request.url !== GITHUB_GRAPHQL) return world.http.send(request, signal)
+        paused.held.push(String((JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: Json }).query))
+        return new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }))
+      },
+    },
+  })
+
+  test("the join with the review loop: a daemon stop while the approved Builder's check of its pull request waits on GitHub settles nothing, and after the restart its next look marks it ready", async () => {
+    const paused: Paused = { held: [], armed: false }
+    const daemon = await loopingThrough("yolo", (world) => pausedGraphql(world, paused))
+    const { clock, github, repo, code, under } = daemon
+    const builder = await startLoop(daemon, act)
+    const commit = headAt(daemon)
+    await act(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
+    await reviewerStarted(daemon, [])
+    github.shown = { ...(draftPull("SUCCESS", "main") as { readonly [field: string]: Json }), headRefOid: commit }
+    await reviewAt(daemon, act, "approve", commit)
+    paused.armed = true
+    const held = await stepped(clock, async () => paused.held.length, (seen) => seen > 0, 4 * OWED_LOOK_MS / STEP_MS)
+    await daemon.stop()
+    paused.armed = false
+    const second = await openOn(repo, code, under, clock, github, NONE)
+    await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
+    const readied = await stepped(clock, async () => readiesSent(github), (sent) => sent > 0, 4 * OWED_LOOK_MS / STEP_MS)
+    const role = (await linesOf(second)).find((one) => one.id === builder)?.role
+    await second.stop()
+    expect([held, readied, role]).toEqual([1, 1, "fixer"] as never)
   })
 
   test("a Fixer the person started, with no review behind it, is never marked ready", async () => {

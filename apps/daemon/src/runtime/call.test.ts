@@ -990,13 +990,13 @@ describe("deadlines, crashes and cancels", () => {
     expect([cancelled, kindOf(answer), b.calls.cancel(first!.check), peek]).toEqual([true, "gone", false, done("items", [])])
   })
 
-  test("stopping the runtime cancels every live call", async () => {
+  test("stopping the runtime cancels every live call, each answered unreachable so its caller calls it again, never gone", async () => {
     const b = await bench(asIs)
     const hangs = [call(b, "probe.hang", {}), call(b, "probe.hang", {})]
     await flush()
     await b.calls.stop()
     const answers = await Promise.all(hangs)
-    expect(answers.map(whyOf)).toEqual(["the call was cancelled: the daemon is stopping", "the call was cancelled: the daemon is stopping"])
+    expect(answers.map((answer) => [kindOf(answer), whyOf(answer)])).toEqual([["unreachable", "the call was cancelled: the daemon is stopping"], ["unreachable", "the call was cancelled: the daemon is stopping"]])
   })
 })
 

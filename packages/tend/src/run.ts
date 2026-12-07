@@ -13,6 +13,7 @@ export type RunWatch =
   | {
     readonly kind: "watched"
     readonly signal: AbortSignal
+    readonly stopping: AbortSignal
     readonly span: <A>(name: string, work: () => A) => A
     readonly report: (what: string, error: unknown) => void
   }
@@ -32,7 +33,7 @@ const unreached = (why: string): Settled => ({ kind: "failed", refusal: refusal(
 
 const failedWords = (call: CallName, error: unknown): string => `${call} failed: ${wordsOf(error)}`
 
-export const cancelled = (signal: AbortSignal): Settled => ({ kind: "failed", refusal: refusal("gone", `the call was cancelled: ${wordsOf(signal.reason)}`) })
+export const cancelled = (signal: AbortSignal, stopping: AbortSignal): Settled => ({ kind: "failed", refusal: refusal(stopping.aborted ? "unreachable" : "gone", `the call was cancelled: ${wordsOf(signal.reason)}`) })
 
 const unwatchedRace = (on: Opening, call: CallName, tool: Tool, run: () => Promise<Answer>): Race => {
   const calling = (async (): Promise<Answer> => run())().then(answered, (error: unknown): Settled => unreached(failedWords(call, error)))
@@ -40,10 +41,10 @@ const unwatchedRace = (on: Opening, call: CallName, tool: Tool, run: () => Promi
 }
 
 const watchedRace = (on: Opening, call: CallName, tool: Tool, run: () => Promise<Answer>, ended: AbortSignal, watch: Watched): Race => {
-  const { signal, span, report } = watch
+  const { signal, stopping, span, report } = watch
   const over = new AbortController()
   const stopped = Promise.withResolvers<Settled>()
-  const stop = (): void => stopped.resolve(cancelled(signal))
+  const stop = (): void => stopped.resolve(cancelled(signal, stopping))
   signal.addEventListener("abort", stop, { once: true })
   const late = sleep(on.world.clock, TOOL_DEADLINE_MS, over.signal).then(
     (): Settled => {
@@ -73,7 +74,7 @@ const watchedRace = (on: Opening, call: CallName, tool: Tool, run: () => Promise
 export const settleTool = async (on: Opening, call: CallName, tool: Tool, input: Json, watch: RunWatch): Promise<Settled> => {
   const decoded = readToolInput(tool.input, input)
   if (decoded.kind === "refused") return answered(refused("invalid", `${call}: ${decoded.why}`))
-  if (watch.kind === "watched" && watch.signal.aborted) return cancelled(watch.signal)
+  if (watch.kind === "watched" && watch.signal.aborted) return cancelled(watch.signal, watch.stopping)
   const opened = openTend(on)
   const run = (): Promise<Answer> => tool.call(opened.tend, decoded.input as never)
   const race = watch.kind === "watched" ? watchedRace(on, call, tool, run, opened.tend.signal, watch) : unwatchedRace(on, call, tool, run)
