@@ -119,7 +119,9 @@ const asked = { id: text, by: hand, asker: text, tendy: TendyId, name: text, fro
 
 const moveOutcome = union<MoveOutcome>({ landed: {}, refused: { by: TendyId, words: text, garden: list(TendyId) }, lapsed: { waiting: list(TendyId) }, ended: { tendy: TendyId }, stale: { why: text } })
 
+export const moveWaiting: Decoder<MoveWaiting> = struct<MoveWaiting>({ ...asked, above: struct<HeadsAbove>({ from: list(TendyId), to: list(TendyId) }), due: at, waiting: list(TendyId) })
+
 export const moveBook: Decoder<MoveBook> = struct<MoveBook>({
-  waiting: list(filledSince({ changes: [], above: { from: [], to: [] } }, struct<MoveWaiting>({ ...asked, above: struct<HeadsAbove>({ from: list(TendyId), to: list(TendyId) }), due: at, waiting: list(TendyId) }))),
+  waiting: list(filledSince({ changes: [], above: { from: [], to: [] } }, moveWaiting)),
   kept: list(filledSince({ changes: [] }, struct<MoveKept>({ ...asked, settled: at, outcome: moveOutcome }))),
 })

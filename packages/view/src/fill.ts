@@ -11,6 +11,8 @@ import {
   givenIn,
   givenTo,
   moveRefusal,
+  andJoined,
+  type After,
   list,
   nullable,
   readingOf,
@@ -75,6 +77,7 @@ import {
   type ListItem,
   type ListView,
   type Moves,
+  type MoveAsked,
   type Palette,
   type ProposalView,
   type DetailsView,
@@ -198,10 +201,24 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
+  const gardenNamed = (id: TendyId): string => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? id))
+  const stepsOf = (tendy: Tendy): Pick<Moves, "up" | "down"> => {
+    const beside = tendy.parent === null || home === null || tendy.machine !== home.machine ? [] : startedOf(tendy.parent).map((one) => one.id)
+    const at = beside.indexOf(tendy.id)
+    if (at < 0) return { up: null, down: null }
+    return { up: at === 0 ? null : placedBefore(beside, tendy.id, beside[at - 1]!), down: at === beside.length - 1 ? null : placedBefore(beside, tendy.id, beside[at + 2] ?? null) }
+  }
+  const movingOf = (tendy: Tendy): string | null => {
+    const move = data.moves.find((one) => one.tendy === tendy.id)
+    return move === undefined ? null : `moving into ${gardenNamed(move.to)}, waiting on ${andJoined(move.waiting.map(gardenNamed))}`
+  }
+  const movesAskedOf = (tendy: Tendy): readonly MoveAsked[] =>
+    data.moves.filter((move) => move.waiting.includes(tendy.id)).map((move) => ({ tendy: move.tendy, name: move.name, from: gardenNamed(move.from), into: gardenNamed(move.to) }))
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
-    if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [] }
-    return { role: tendy.role, roles: offeredOn(data, tendy.machine).roles, parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))] }
+    const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) }
+    if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [], up: null, down: null, ...waits }
+    return { role: tendy.role, roles: offeredOn(data, tendy.machine).roles, parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))], ...stepsOf(tendy), ...waits }
   }
 
   const rowOf = (tendy: Tendy): TendyRowView => {
@@ -223,6 +240,13 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     }
   }
   return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf }
+}
+
+export const placedBefore = (beside: readonly TendyId[], tendy: TendyId, before: TendyId | null): After | null => {
+  const rest = beside.filter((id) => id !== tendy)
+  const at = before === null ? rest.length : rest.indexOf(before)
+  if (at < 0 || [...rest.slice(0, at), tendy, ...rest.slice(at)].join() === beside.join()) return null
+  return at === 0 ? "first" : rest[at - 1]!
 }
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }

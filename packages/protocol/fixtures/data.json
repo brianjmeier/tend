@@ -1729,6 +1729,24 @@
         ]
       }
     ],
-    "homesAway": []
+    "homesAway": [],
+    "moves": [
+      {
+        "id": "move-willow",
+        "by": { "kind": "tendy", "tendy": "t-moss" },
+        "asker": "Moss",
+        "tendy": "t-dusk-otter",
+        "name": "Willow",
+        "from": "t-moss",
+        "to": "t-fern",
+        "about": "from Moss's garden into Fern's garden",
+        "why": "the billing work lives in Fern now",
+        "at": "2026-11-11T11:30:00.000Z",
+        "changes": [{ "id": "gate.safety", "label": "Safety", "critical": true, "was": "reviewing", "becomes": "yolo" }],
+        "above": { "from": ["t-juniper"], "to": ["t-juniper"] },
+        "due": "2026-11-12T11:30:00.000Z",
+        "waiting": ["t-fern"]
+      }
+    ]
   }
 ]

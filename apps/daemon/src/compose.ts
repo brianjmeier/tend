@@ -509,6 +509,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const unowned = strays(trees, roster.fate, world.clock)
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, roster.fate, world.clock, report, diagnostics.log, unowned.found, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
+  const movesBook = movesKept(writer)
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
@@ -525,6 +526,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       waiting: waits.listed(),
       machines: machines.entries(),
       appearances: [{ machine, appearance: appearanceOf(settings.here(APPEARANCE)) }],
+      moves: movesBook.read().waiting,
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
       repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
     })
@@ -564,7 +566,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     movable: roster.movable,
     changes: moveChanges(settings, showing.roster, gating.safety),
     adopt: roster.adopt,
-    ...movesKept(writer),
+    read: movesBook.read,
+    write: async (book) => {
+      await movesBook.write(book)
+      changes.touch()
+    },
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
     fyi: (to, body) => letters.fyi(TEND, to, body),
     report,

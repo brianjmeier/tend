@@ -6,7 +6,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { type Ask, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../packages/protocol/src/index"
+import { type Ask, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -8653,6 +8653,38 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
       ["unknown", `no role is called safety: ${own} can take builder, fixer, gardener, noter, poster or reviewer`],
     ])
     expect([byTendy.status, kept as string | undefined]).toEqual([401, "fixer"])
+  })
+
+  test("the data stream carries a move while it waits on its Gardeners: a held stream is sent it when it is asked, and sent it gone once both agree", async () => {
+    const code = await movingCode()
+    const under = await scratch()
+    const daemon = await openedAt(code, under)
+    const home = await homeOf(daemon)
+    const left = await startUnder(daemon, "builder", home)
+    const garden = await startUnder(daemon, "builder", home)
+    const tendy = await startUnder(daemon, "poster", left)
+    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+    const reader = response.body!.getReader()
+    let text = ""
+    const next = async (): Promise<Json> => {
+      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
+      const line = text.slice(0, text.indexOf("\n"))
+      text = text.slice(text.indexOf("\n") + 1)
+      return JSON.parse(line) as Json
+    }
+    type Changed = { readonly parts?: readonly { readonly part: string; readonly length: number; readonly items: readonly { readonly item: MoveWaiting }[] }[] }
+    const movesSent = async (): Promise<{ readonly length: number; readonly items: readonly { readonly item: MoveWaiting }[] }> => ((await next()) as Changed).parts?.find((one) => one.part === "moves") ?? movesSent()
+    const whole = (await next()) as { readonly data: Data }
+    await rpc(daemon, "tendies.move", daemon.app, { tendy, parent: garden, why: "the work moves" })
+    const asked = await movesSent()
+    await rpc(daemon, "tendies.answerMove", daemon.app, { tendy, head: left, answer: "agree", words: "" })
+    await rpc(daemon, "tendies.answerMove", daemon.app, { tendy, head: garden, answer: "agree", words: "" })
+    const gone = await until(movesSent, (sent) => sent.length === 0)
+    await reader.cancel()
+    await daemon.stop()
+    expect(whole.data.moves).toEqual([])
+    expect(asked.items.map(({ item }) => [item.tendy, item.from, item.to, item.why, item.waiting])).toEqual([[tendy, left, garden, "the work moves", [left, garden]]])
+    expect(gone.length).toBe(0)
   })
 
   test("a Tendy given a new parent shows under it with the Tendies it started; it reads a setting and gate.safety chosen at its new garden, no longer the garden it left; refusals come in their words; and the parent stands after a restart", async () => {

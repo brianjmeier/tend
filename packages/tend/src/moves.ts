@@ -245,7 +245,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
   return { ask, answer, seen }
 }
 
-export const ONLY_A_TENDYS_PRESS = "a press asks or answers a move only as the Tendy that drew it, and no Tendy drew this one, so nothing was asked or answered: the person moves a garden with \"Grows in\" on its row"
+export const ONLY_A_TENDYS_PRESS = "a press asks or answers a move only as the Tendy that drew it, and no Tendy drew this one, so nothing was asked or answered: the person moves a garden by dragging it in the sidebar or with \"Grows in\" on its row, and answers a move on its Gardener's row"
 
 export const MOVES_BY_A_TENDY = "a toolkit's own code asks or answers no move: a Tendy moves a garden, or the person does"
 

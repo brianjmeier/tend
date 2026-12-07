@@ -398,6 +398,7 @@ export const fixture = (): Data => ({
   appearances: [{ machine: "local", appearance: "system" }],
   machineRoles: ["local", "devbox"].map((machine) => ({ machine, roles: ROLES.map((role) => ({ ...role })) })),
   homesAway: [],
+  moves: [],
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"

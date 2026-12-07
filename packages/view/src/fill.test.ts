@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead } from "../../protocol/src/index"
+import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
 import { CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
@@ -624,6 +624,23 @@ describe("which Tendies a row started", () => {
   })
 })
 
+const waitingMove = (tendy: TendyId, name: string, from: TendyId, to: TendyId, waiting: readonly TendyId[]): MoveWaiting => ({
+  id: `move-${tendy}`,
+  by: { kind: "person" },
+  asker: "the person",
+  tendy,
+  name,
+  from,
+  to,
+  about: "",
+  why: "the work belongs there",
+  at: FIXTURE_AT,
+  changes: [],
+  above: { from: [], to: [] },
+  due: FIXTURE_AT,
+  waiting,
+})
+
 describe("where a row may move", () => {
   const data = fixture()
   const rows = viewOf(filled(data, HOME), "gardens", "tendies").tendies
@@ -646,6 +663,10 @@ describe("where a row may move", () => {
         { value: JUNIPER, label: "Home" },
         { value: FERN, label: "Fern" },
       ],
+      up: null,
+      down: FERN,
+      moving: null,
+      asked: [],
     })
     expect(rowOf(CALM_MOTH).moves.parents.map((choice) => choice.value)).toEqual([JUNIPER, MOSS, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, FERN, REED])
   })
@@ -664,6 +685,32 @@ describe("where a row may move", () => {
     const all = everyRow(viewOf(filled(helped, HOME), "gardens", "tendies").tendies)
     expect(all.flatMap((row) => row.moves.parents.map((choice) => choice.value))).not.toContain(REED)
     expect(all.find((row) => row.id === MOSS)!.moves.roles).toEqual(PICKABLE)
+  })
+
+  test("a row is placed among the Tendies beside it: up stands it before the one above, down after the one below, and the first and the last offer no step past the end", () => {
+    expect([MOSS, FERN, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, REED].map((id) => [rowOf(id).moves.up, rowOf(id).moves.down])).toEqual([
+      [null, FERN],
+      ["first", null],
+      [null, QUIET_HERON],
+      ["first", DUSK_OTTER],
+      [TIDAL_WREN, REED],
+      [QUIET_HERON, null],
+    ])
+  })
+
+  test("a row on another machine is placed by that machine, so it offers no step", () => {
+    const far = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === DUSK_OTTER ? { ...tendy, machine: "devbox" } : tendy)) }
+    const row = everyRow(viewOf(filled(far, HOME), "gardens", "tendies").tendies).find((one) => one.id === DUSK_OTTER)!
+    expect([row.moves.up, row.moves.down]).toEqual([null, null])
+  })
+
+  test("a move waiting on its Gardeners says on the moved row where it goes and who it waits on, and each Gardener still asked is offered the question", () => {
+    const asked = { ...data, moves: [waitingMove(DUSK_OTTER, "Willow", MOSS, FERN, [MOSS, FERN]), waitingMove(EMBER, "Poppy", FERN, JUNIPER, [JUNIPER])] }
+    const all = everyRow(viewOf(filled(asked, HOME), "gardens", "tendies").tendies)
+    const moves = (id: TendyId) => all.find((one) => one.id === id)!.moves
+    expect([moves(DUSK_OTTER).moving, moves(EMBER).moving, moves(QUIET_HERON).moving]).toEqual(["moving into Fern, waiting on Moss and Fern", "moving into Home, waiting on Home", null])
+    expect([moves(MOSS).asked, moves(FERN).asked, moves(DUSK_OTTER).asked]).toEqual([[{ tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern" }], [{ tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern" }], []])
+    expect(gardenTreeOf(asked, FIXTURE_NOW)!.home.moves.asked).toEqual([{ tendy: EMBER, name: "Poppy", from: "Fern", into: "Home" }])
   })
 
   test("while no role may be given, a row offers none to move to", () => {

@@ -5,7 +5,7 @@ import type { GridLine, Piece } from "./press"
 
 export const OFFERS = {
   startTendies: ["tendies.start", "tendies.picks", "models.recents", "models.recent"],
-  tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.move", "tendies.startOver", "tendies.bringBack"],
+  tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.move", "tendies.order", "tendies.answerMove", "tendies.startOver", "tendies.bringBack"],
   pickPrograms: ["tendies.picks", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
   readHosting: ["tendies.hosting"],
   stopTurns: ["tendies.stop"],
@@ -106,6 +106,8 @@ const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = 
   forget: "tendTendies",
   move: "tendTendies",
   adopt: "tendTendies",
+  order: "tendTendies",
+  answerMove: "tendTendies",
   restart: "tendTendies",
   archive: "tendTendies",
   spawn: "startTendies",

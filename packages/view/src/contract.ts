@@ -51,7 +51,7 @@ export const dataContract = (name: string, make: () => Data): void => {
     })
 
     test("holds what the page draws and nothing more: a value a toolkit publishes reaches the page only as a reading of the Tendy whose board shows it", () => {
-      expect(Object.keys(data).sort()).toEqual(["answered", "appearances", "asks", "automations", "descriptions", "drawn", "homesAway", "machineRoles", "machines", "pages", "repositories", "roles", "tendies", "threads", "views", "waiting"])
+      expect(Object.keys(data).sort()).toEqual(["answered", "appearances", "asks", "automations", "descriptions", "drawn", "homesAway", "machineRoles", "machines", "moves", "pages", "repositories", "roles", "tendies", "threads", "views", "waiting"])
     })
 
     test("no role, Tendy, ask, page, draw on a region or thread is held twice", () => {

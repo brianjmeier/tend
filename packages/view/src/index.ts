@@ -18,6 +18,9 @@ import {
   type MachineEntry,
   type MachineRoles,
   type HomeAway,
+  type MoveWaiting,
+  type MoveAnswer,
+  type After,
   type PageFormat,
   type PageId,
   type Region,
@@ -88,6 +91,7 @@ export type Data = {
   readonly appearances: readonly MachineAppearance[]
   readonly machineRoles: readonly MachineRoles[]
   readonly homesAway: readonly HomeAway[]
+  readonly moves: readonly MoveWaiting[]
 }
 
 export const HOME_NAME = "Home"
@@ -251,7 +255,18 @@ export type WaitingLine = { readonly key: string; readonly what: string; readonl
 
 export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly waiting: readonly WaitingLine[] }
 
-export type Moves = { readonly role: RoleId; readonly roles: readonly Choice<RoleId>[]; readonly parent: TendyId; readonly parents: readonly Choice<TendyId>[] }
+export type MoveAsked = { readonly tendy: TendyId; readonly name: string; readonly from: string; readonly into: string }
+
+export type Moves = {
+  readonly role: RoleId
+  readonly roles: readonly Choice<RoleId>[]
+  readonly parent: TendyId
+  readonly parents: readonly Choice<TendyId>[]
+  readonly up: After | null
+  readonly down: After | null
+  readonly moving: string | null
+  readonly asked: readonly MoveAsked[]
+}
 
 export type TendyRowView = {
   readonly id: TendyId
@@ -352,7 +367,9 @@ export type Act =
   | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "forget"; readonly tendy: TendyId }
   | { readonly kind: "move"; readonly tendy: TendyId; readonly role: RoleId }
-  | { readonly kind: "adopt"; readonly tendy: TendyId; readonly parent: TendyId }
+  | { readonly kind: "adopt"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
+  | { readonly kind: "order"; readonly tendy: TendyId; readonly after: After }
+  | { readonly kind: "answerMove"; readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
   | { readonly kind: "restart"; readonly tendy: TendyId }
   | { readonly kind: "archive"; readonly tendy: TendyId }
   | { readonly kind: "spawn"; readonly parent: TendyId }
