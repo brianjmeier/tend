@@ -528,13 +528,19 @@ describe("the region kinds a garden's regions are drawn by", () => {
     })
     await chosen(/^Role/, "Planners")
     await chosen(/^Grows in/, "Home")
+    const asked = view.getByRole("dialog", { name: "Move Rowan into Home?" })
+    await act(async () => {
+      fireEvent.change(within(asked).getByRole("textbox", { name: "Why" }), { target: { value: "it plans for everyone now" } })
+      fireEvent.submit(asked)
+      await frame()
+    })
     await pressed("Start over")
     await pressed("Archive")
 
     expect(acts).toEqual([
       { kind: "rename", tendy: QUIET_HERON, spot: `line:${QUIET_HERON}` },
       { kind: "move", tendy: QUIET_HERON, role: RoleId.spelled("planners") },
-      { kind: "adopt", tendy: QUIET_HERON, parent: HOME },
+      { kind: "adopt", tendy: QUIET_HERON, parent: HOME, why: "it plans for everyone now" },
       { kind: "restart", tendy: QUIET_HERON },
       { kind: "archive", tendy: QUIET_HERON },
     ])

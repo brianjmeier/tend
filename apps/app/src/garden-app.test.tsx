@@ -10,11 +10,11 @@ import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type ViewAsked, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, CATALOGUE, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import type { Outside } from "./transcript/markdown"
-import { GardenApp, GROWS_IN_WHY, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
+import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
 import { openingOf, type Opening, type OpenTab } from "./shell/tabs"
 import type { Platform } from "./shell/keys"
@@ -1124,8 +1124,7 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.startOver"))
   })
 
-  test("a Grows in choice sends tendies.move with the garden chosen, and a refusal shows in the strip", async () => {
-    const { client } = mounted({})
+  const grownIn = async (garden: string, why: string) => {
     await waitFor(() => gardenLine(MOSS))
     await act(async () => {
       openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
@@ -1136,29 +1135,47 @@ describe("the garden shell on the daemon's data", () => {
       await frame()
     })
     await act(async () => {
-      fireEvent.click(body().getByRole("menuitemradio", { name: "Fern" }))
+      fireEvent.click(body().getByRole("menuitemradio", { name: garden }))
       await frame()
     })
-    expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern"), why: GROWS_IN_WHY }])
+    const dialog = body().getByRole("dialog", { name: `Move Moss into ${garden}?` })
+    await act(async () => {
+      fireEvent.change(within(dialog).getByRole("textbox", { name: "Why" }), { target: { value: why } })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Ask to move" }))
+      await frame()
+    })
+  }
+
+  test("a Grows in choice asks why, sends tendies.move with the garden chosen and the reason given, and a refusal shows in the strip", async () => {
+    const { client } = mounted({})
+    await grownIn("Fern", "the billing work lives in Fern")
+    expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern"), why: "the billing work lives in Fern" }])
+    expect(body().queryByRole("dialog")).toBeNull()
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.move"))
   })
 
   test("a Grows in that waits on the Gardeners says in the strip who it waits for to agree", async () => {
     mounted({ script: { ...NO_TRANSCRIPT, "tendies.move": () => answered({ kind: "queued", condition: { waitsFor: "Home and Fern to agree", on: { kind: "tendy" } } }) } })
+    await grownIn("Fern", "the billing work lives in Fern")
+    await waitFor(() => expect(strip()!.textContent).toContain("It waits for Home and Fern to agree."))
+  })
+
+  test("Move down in a row's menu sends tendies.order, placing the garden after the one below it", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Move down")
+    expect(callsTo(client, "tendies.order")).toEqual([{ tendy: MOSS, after: TendyId.spelled("t-fern") }])
+  })
+
+  test("a Gardener's Agree on a move asked of it sends tendies.answerMove for that Gardener's side", async () => {
+    const move = { id: "move-1", by: { kind: "person" as const }, asker: "the person", tendy: TendyId.spelled("t-dusk-otter"), name: "Willow", from: MOSS, to: TendyId.spelled("t-fern"), about: "", why: "the work belongs there", at: FIXTURE_AT, changes: [], above: { from: [], to: [] }, due: FIXTURE_AT, waiting: [MOSS, TendyId.spelled("t-fern")] }
+    const { client } = mounted({ stream: [{ ...fixture(), moves: [move] }] })
     await waitFor(() => gardenLine(MOSS))
     await act(async () => {
-      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
+      fireEvent.click(within(within(gardenLine(MOSS)).getByRole("group", { name: "Move Willow from Moss into Fern?" })).getByRole("button", { name: "Agree" }))
       await frame()
     })
-    await act(async () => {
-      fireEvent.click(body().getByRole("menuitem", { name: /^Grows in/ }))
-      await frame()
-    })
-    await act(async () => {
-      fireEvent.click(body().getByRole("menuitemradio", { name: "Fern" }))
-      await frame()
-    })
-    await waitFor(() => expect(strip()!.textContent).toContain("It waits for Home and Fern to agree."))
+    expect(callsTo(client, "tendies.answerMove")).toEqual([{ tendy: TendyId.spelled("t-dusk-otter"), head: MOSS, answer: "agree", words: "" }])
   })
 
   test("Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {

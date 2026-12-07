@@ -1,19 +1,22 @@
-import { useState, type KeyboardEvent } from "react"
+import { useRef, useState, type KeyboardEvent } from "react"
 
-import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
-import { gardenTreeOf, type GardenTree } from "../../../../../../packages/view/src/fill"
-import { listedAt, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
+import { gardenTreeOf, placedBefore, type GardenTree } from "../../../../../../packages/view/src/fill"
+import { listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
+import { IconButton } from "../../../kit/primitives"
+import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/pointer-drag"
+import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { stepOf, treeLines, type ListedLine } from "../../region-kinds/lines"
-import { RowMenu, WaitingCount } from "../../region-kinds/regions"
+import { movingWhy, RowMenu, WaitingCount } from "../../region-kinds/regions"
 import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { NameInPlace, sideSpot } from "../../name-in-place"
 
 const NO_HOME = { words: "No garden is here yet." }
 
-const WAITS = ", waits on you"
+const WAITS = "waits on you"
 
 const STEP = 16
 
@@ -43,14 +46,82 @@ const homeLine = (tree: GardenTree): ListedLine => ({ row: tree.home, depth: 0, 
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
 
-type LineProps = { readonly seen: Seen; readonly line: ListedLine; readonly stop: boolean; readonly onStop: (tendy: TendyId) => void; readonly onFold: (tendy: TendyId, folded: boolean) => void }
+type Band = { readonly left: number; readonly top: number; readonly width: number }
 
-function Line({ seen, line, stop, onStop, onFold }: LineProps) {
+type Measured = Band & { readonly id: TendyId; readonly height: number }
+
+type Drop = { readonly kind: "order"; readonly after: After; readonly line: Band } | { readonly kind: "into"; readonly parent: Choice<TendyId> }
+
+const EDGE = 0.25
+
+const sameDrop = (a: Drop | null, b: Drop | null): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+const measured = (root: HTMLElement | null): readonly Measured[] =>
+  [...(root?.querySelectorAll<HTMLElement>("[data-garden]") ?? [])].map((element) => {
+    const box = element.getBoundingClientRect()
+    return { id: element.dataset.garden as TendyId, left: box.left, top: box.top, width: box.width, height: box.height }
+  })
+
+const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView, beside: readonly TendyId[]): Drop | null => {
+  const under = rows.find((one) => at.y >= one.top && at.y < one.top + one.height)
+  if (under === undefined || under.id === row.id) return null
+  const part = (at.y - under.top) / under.height
+  if ((part < EDGE || part > 1 - EDGE) && beside.includes(under.id)) {
+    const above = part < EDGE
+    const after = placedBefore(beside, row.id, above ? under.id : (beside[beside.indexOf(under.id) + 1] ?? null))
+    return after === null ? null : { kind: "order", after, line: { left: under.left, top: above ? under.top : under.top + under.height, width: under.width } }
+  }
+  const parent = row.moves.parents.find((one) => one.value === under.id && one.value !== row.moves.parent)
+  return parent === undefined ? null : { kind: "into", parent }
+}
+
+const besideOf = (tree: GardenTree): ReadonlyMap<TendyId, readonly TendyId[]> => {
+  const beside = new Map<TendyId, readonly TendyId[]>()
+  const walk = (rows: readonly TendyRowView[]) => {
+    const ids = rows.map((one) => one.id)
+    for (const one of rows) {
+      beside.set(one.id, one.machine === null ? ids : [])
+      walk(one.started)
+    }
+  }
+  walk(tree.gardens)
+  return beside
+}
+
+const refusingWhy = (asked: MoveAsked): WordsAsked => ({ title: `Refuse moving ${asked.name} from ${asked.from} into ${asked.into}?`, label: "Why", verb: "Refuse", icon: "x", press: "danger" })
+
+type Asking = { readonly kind: "move"; readonly row: TendyRowView; readonly parent: Choice<TendyId> } | { readonly kind: "refuse"; readonly head: TendyId; readonly asked: MoveAsked }
+
+function AskedOf({ head, asked, seen, onRefuse }: { readonly head: TendyId; readonly asked: MoveAsked; readonly seen: Seen; readonly onRefuse: (asking: Asking) => void }) {
+  const words = `Move ${asked.name} from ${asked.from} into ${asked.into}?`
+  return (
+    <div role="group" aria-label={words} className="flex w-full min-w-0 items-center gap-1 pl-[22px] text-meta font-normal text-muted" onClick={keep} onKeyDown={keep}>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{words}</span>
+      <IconButton name="check" label="Agree" size={13} box={20} className="" onClick={() => void seen.live.act({ kind: "answerMove", tendy: asked.tendy, head, answer: "agree", words: "" })} />
+      <IconButton name="x" label="Refuse" size={13} box={20} className="" onClick={() => onRefuse({ kind: "refuse", head, asked })} />
+    </div>
+  )
+}
+
+type LineProps = {
+  readonly seen: Seen
+  readonly line: ListedLine
+  readonly stop: boolean
+  readonly onStop: (tendy: TendyId) => void
+  readonly onFold: (tendy: TendyId, folded: boolean) => void
+  readonly drag: PointerDrag<TendyRowView, Drop>
+  readonly onAsk: (asking: Asking) => void
+}
+
+function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const { row, depth, fold } = line
   const here = row.id === seen.chosen
   const said = seen.tree.lineOf(row)
   const name = said.name
   const waits = marked(seen, line)
+  const moving = row.moves.moving
+  const held = drag.held?.dragged.id === row.id
+  const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
   const ground = "text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
   const chosen = "bg-selected font-semibold"
   return (
@@ -59,14 +130,19 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
       aria-level={depth + 1}
       aria-current={here ? "page" : undefined}
       aria-expanded={fold === "leaf" ? undefined : fold === "open"}
-      aria-label={waits ? `${name}${WAITS}` : name}
+      aria-label={[name, ...(moving === null ? [] : [moving]), ...(waits ? [WAITS] : [])].join(", ")}
       tabIndex={stop ? 0 : -1}
       data-garden={row.id}
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${8 + Math.max(0, depth - 1) * STEP}px` }}
-      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "font-semibold", ground, here && chosen)}
-      onClick={() => opened(seen, row)}
+      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none flex-wrap items-center gap-x-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "font-semibold", ground, here && chosen, held && "opacity-50", into && "outline-2 outline-accent")}
+      onClick={() => {
+        if (!drag.swallowsClick()) opened(seen, row)
+      }}
+      onPointerDown={(event) => {
+        if (said.subject.kind !== "home") drag.begin(event, row, event.currentTarget)
+      }}
       onFocus={() => onStop(row.id)}
     >
       {fold === "leaf" ? (
@@ -87,13 +163,16 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
           <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={14} />
         </button>
       )}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{said.subject.kind === "home" ? (
+      <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
+        {said.subject.kind === "home" ? (
           name
         ) : (
           <NameInPlace tendy={row.id} name={row.name} spot={sideSpot(row.id)} act={seen.live.act}>
             {name}
           </NameInPlace>
-        )}</span>
+        )}
+        {moving === null ? null : <span className="text-meta font-normal text-muted">{moving}</span>}
+      </span>
       <WaitingCount row={row} />
       {waits ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
       {said.subject.kind === "home" ? null : (
@@ -101,6 +180,9 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
           <RowMenu row={row} box={20} spot={sideSpot(row.id)} />
         </span>
       )}
+      {row.moves.asked.map((asked) => (
+        <AskedOf key={asked.tendy} head={row.id} asked={asked} seen={seen} onRefuse={onAsk} />
+      ))}
     </div>
   )
 }
@@ -116,6 +198,22 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
   const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
+  const root = useRef<HTMLDivElement | null>(null)
+  const [asking, setAsking] = useState<Asking | null>(null)
+  const beside = besideOf(tree)
+  const drag = usePointerDrag<TendyRowView, Drop>({
+    targetAt: (at, row) => dropAt(at, measured(root.current), row, beside.get(row.id) ?? []),
+    same: sameDrop,
+    onDrop: (row, drop) => {
+      if (drop?.kind === "order") void live.act({ kind: "order", tendy: row.id, after: drop.after })
+      if (drop?.kind === "into") setAsking({ kind: "move", row, parent: drop.parent })
+    },
+  })
+  const answered = (words: string) => {
+    setAsking(null)
+    if (asking?.kind === "move") void live.act({ kind: "adopt", tendy: asking.row.id, parent: asking.parent.value, why: words })
+    if (asking?.kind === "refuse") void live.act({ kind: "answerMove", tendy: asking.asked.tendy, head: asking.head, answer: "refuse", words })
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')]
     const at = items.indexOf(event.target as HTMLElement)
@@ -128,11 +226,13 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   }
   return (
     <>
-      <div role="tree" aria-label={name} className="@container flex flex-col gap-px" onKeyDown={onKeyDown}>
+      <div ref={root} role="tree" aria-label={name} className="@container flex flex-col gap-px" onKeyDown={onKeyDown}>
         {lines.map((line) => (
-          <Line key={line.row.id} seen={seen} line={line} stop={line.row.id === stop} onStop={setCursor} onFold={fold} />
+          <Line key={line.row.id} seen={seen} line={line} stop={line.row.id === stop} onStop={setCursor} onFold={fold} drag={drag} onAsk={setAsking} />
         ))}
       </div>
+      {drag.target?.kind === "order" ? <div aria-hidden="true" data-drop-line="" className="pointer-events-none fixed z-[var(--z-drag)] h-0.5 rounded-full bg-accent" style={{ left: drag.target.line.left, top: drag.target.line.top - 1, width: drag.target.line.width }} /> : null}
+      {asking === null ? null : <WordsDialog asked={asking.kind === "move" ? movingWhy(asking.row.name, asking.parent.label) : refusingWhy(asking.asked)} onSend={answered} onCancel={() => setAsking(null)} />}
     </>
   )
 }

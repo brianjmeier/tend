@@ -1,11 +1,12 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { CardAbout, COMPONENTS, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
+import type { After, CardAbout, COMPONENTS, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
   AsksView,
+  Choice,
   AskView,
   CanvasView,
   Drawing,
@@ -33,9 +34,10 @@ import { ClearTogether } from "../../asks/clear-all"
 import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
-import { cx, Icon } from "../../kit/icons"
+import { cx, Icon, type IconName } from "../../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../../files/downloads"
+import { WordsDialog, type WordsAsked } from "../../kit/words-dialog"
 import { Loader } from "../../kit/loader"
 import { FOCUS_RING, IconButton, pressClass, StateDot } from "../../kit/primitives"
 import { useOffered } from "../../kit/offered"
@@ -250,7 +252,13 @@ const downloadsItem = (count: number, onSelect: () => void): readonly MenuItem[]
 
 const offeredOnly = <T,>(offered: boolean, items: readonly T[]): readonly T[] => (offered ? items : [])
 
-const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered, spot: string): readonly MenuEntry[] => {
+export const movingWhy = (name: string, into: string): WordsAsked => ({ title: `Move ${name} into ${into}?`, label: "Why", verb: "Ask to move", icon: "send", press: "primary" })
+
+type GrowsIn = (parent: Choice<TendyId>) => void
+
+const stepItem = (tendy: TendyId, act: Acts, label: string, icon: IconName, after: After | null): readonly MenuItem[] => (after === null ? [] : [{ kind: "glyph", label, icon, onSelect: () => void act({ kind: "order", tendy, after }) }])
+
+const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered, spot: string, growsIn: GrowsIn): readonly MenuEntry[] => {
   const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
   const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
   const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
@@ -264,8 +272,10 @@ const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], o
       kind: "choice",
       label: "Grows in",
       value: row.moves.parent,
-      options: row.moves.parents.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "adopt", tendy: row.id, parent: value }) })),
+      options: row.moves.parents.map((choice) => ({ value: choice.value, label: choice.label, onChoose: () => growsIn(choice) })),
     },
+    ...stepItem(row.id, act, "Move up", "up", row.moves.up),
+    ...stepItem(row.id, act, "Move down", "down", row.moves.down),
   ])
   const ends: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
     { kind: "item", label: "Start over", onSelect: () => void act({ kind: "restart", tendy: row.id }) },
@@ -280,12 +290,23 @@ export function RowMenu({ row, box, spot }: { readonly row: TendyRowView; readon
   const act = usePresses().send
   const shelf = useDownloads()
   const [showing, setShowing] = useState(false)
+  const [growing, setGrowing] = useState<Choice<TendyId> | null>(null)
   const count = downloadsOf(shelf, row.id).length
-  const items = rowMenu(row, act, downloadsItem(count, () => setShowing(true)), useOffered(), spot)
+  const items = rowMenu(row, act, downloadsItem(count, () => setShowing(true)), useOffered(), spot, setGrowing)
   return (
     <>
       {items.length === 0 ? null : <MenuButton items={items} label="More" size={13} box={box} width={280} disabled={false} />}
       {showing && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={() => setShowing(false)} /> : null}
+      {growing === null ? null : (
+        <WordsDialog
+          asked={movingWhy(row.name, growing.label)}
+          onCancel={() => setGrowing(null)}
+          onSend={(why) => {
+            setGrowing(null)
+            void act({ kind: "adopt", tendy: row.id, parent: growing.value, why })
+          }}
+        />
+      )}
     </>
   )
 }

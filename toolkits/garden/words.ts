@@ -19,6 +19,10 @@ export const WORDS: readonly Word[] = [
     says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words, and `messages.ask` goes from the Tendy that has the question to the person.",
   },
   {
+    word: "move",
+    says: "A garden moves, with every Tendy in it, to grow in another garden when `garden.move` asks it with one line saying why. The Gardener of the garden it leaves and the Gardener of the one it joins each answer with `garden.answerMove`: nothing moves until both agree, and an ask nobody answers lapses after a day. A side you head is agreed by your asking. The person asks the same way, by dragging a garden onto another in the sidebar or with Grows in on its row, and may answer for either side. Placing a garden among those beside it is `garden.order`: nobody is asked.",
+  },
+  {
     word: "board",
     says: "What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. A role that holds `board.page` draws pages on its own. A list, a table or a note for the work at hand is shown on the board with `board.note`, with no proposal; `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a page reaches you as mail from Tend: answer it with `board.reply`.",
   },

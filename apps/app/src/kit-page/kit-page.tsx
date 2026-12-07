@@ -15,7 +15,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { IN_THE_BOX } from "./box"
@@ -156,8 +156,26 @@ const KIT_PROPOSES: Ask = {
   field: { kind: "choice" },
 }
 
+const KIT_MOVE: MoveWaiting = {
+  id: "move-kit-willow",
+  by: { kind: "person" },
+  asker: "the person",
+  tendy: KIT_WILLOW,
+  name: "Willow",
+  from: KIT_MOSS,
+  to: HOLDING,
+  about: "from Moss's garden into Fern's garden",
+  why: "the billing work lives in Fern now",
+  at: "2026-11-11T11:30:00Z",
+  changes: [],
+  above: { from: [], to: [] },
+  due: "2026-11-12T11:30:00Z",
+  waiting: [KIT_MOSS, HOLDING],
+}
+
 const holdingMore = (data: Data): Data => ({
   ...data,
+  moves: [KIT_MOVE],
   asks: [...data.asks, KIT_PROPOSES],
   tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
 })
