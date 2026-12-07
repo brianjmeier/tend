@@ -1334,7 +1334,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by, at: at() } : null }
       return answer
     }),
-    board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: boardOf(tendy).template.regions } : { kind: "refused", why: unseenBoardWords(tendy) }),
+    board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: shownRegions(boardOf(tendy)) } : { kind: "refused", why: unseenBoardWords(tendy) }),
     sources: () => publishedSources(toolkits.values()),
     code: async () => codeHere.now,
     threads: (tend) => { const who = tend.caller.who; return kept.threads.filter((one) => who.kind === "tendy" && inThread(one, who.tendy)) },

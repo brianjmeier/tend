@@ -65,6 +65,12 @@ describe("board.view, the one tool for what the person sees of a board", () => {
     expect([answer.kind === "refused" ? answer.refusal.why : answer.kind, shown.asked()]).toEqual(["attic is not a region of your board: its regions are plan, canvas", []])
   })
 
+  test("bring on another garden's board names that board in its refusal", async () => {
+    const { call } = held()
+    const answer = await call(by(moss), { garden: sorrel, view: { kind: "bring", region: RegionId.spelled("attic") } })
+    expect(answer.kind === "refused" ? answer.refusal.why : answer.kind).toBe("attic is not a region of t-sorrel's board: its regions are plan, canvas")
+  })
+
   test("the person's press on a button a Tendy drew moves the view as that Tendy, so the window moves for it, and only within that Tendy's reach", async () => {
     const { shown, call } = held()
     const asked = await call(pressDrawnBy({ kind: "tendy", tendy: fern }), { garden: fern, view: { kind: "bring", region: PLAN } })

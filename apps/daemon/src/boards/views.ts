@@ -1,7 +1,7 @@
 import { notARegionWords, type Answer, type BoardView, type Hand, type TendyId, type ViewAsked } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
-import { reaches } from "../../../../packages/tend/src/ports"
+import { getTendy, reaches } from "../../../../packages/tend/src/ports"
 import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -30,14 +30,16 @@ const VIEWING: ItsTendyWords = {
   undrawn: "a press moves a board's view only as the Tendy that drew it, and no Tendy drew this one, so nothing moved: the person moves it with the board's own − % + Fit bar",
 }
 
-const unseenRegion = (tend: Tend, garden: TendyId, view: BoardView): Answer | null => {
+const whoseBoard = (tend: Tend, garden: TendyId, by: Hand): string => (by.kind === "tendy" && by.tendy === garden ? "your" : `${getTendy(tend.roster(), garden)?.name ?? garden}'s`)
+
+const unseenRegion = (tend: Tend, garden: TendyId, view: BoardView, by: Hand): Answer | null => {
   if (view.kind !== "bring") return null
   const board = tend.board(garden)
   if (board.kind === "refused") return refused("invalid", board.why)
-  return board.regions.some((one) => one.id === view.region) ? null : refused("invalid", notARegionWords(board.regions, view.region))
+  return board.regions.some((one) => one.id === view.region) ? null : refused("invalid", notARegionWords(board.regions, view.region, whoseBoard(tend, garden, by)))
 }
 
 export const viewsToolkit = (held: () => Views): Toolkit =>
   derivedToolkit("boards.view", "Board", "anyRole", (tend, input) =>
-    asItsTendy(tend, VIEWING, async (by) => (reaches(tend.roster(), by, input.garden) ? (unseenRegion(tend, input.garden, input.view) ?? held().ask(input.garden, input.view, by)) : refused("denied", UNREACHED))),
+    asItsTendy(tend, VIEWING, async (by) => (reaches(tend.roster(), by, input.garden) ? (unseenRegion(tend, input.garden, input.view, by) ?? held().ask(input.garden, input.view, by)) : refused("denied", UNREACHED))),
   )

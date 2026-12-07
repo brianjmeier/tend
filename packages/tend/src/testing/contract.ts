@@ -1856,6 +1856,7 @@ export const boardStarts = (make: MakeProposingBench): void => {
 
 export const boardReads = (make: MakeProposingBench): void => {
   describe("a Tendy reads a board as it shows now", () => {
+    const PANTRY = { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } as const
     const desks = defineToolkit({
       id: "desks",
       name: "Desks",
@@ -1871,6 +1872,7 @@ export const boardReads = (make: MakeProposingBench): void => {
             return read.kind === "board" ? done("regions", read.regions as unknown as Json) : refused("invalid", read.why)
           },
         },
+        pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: PANTRY }) },
       },
       listens: [],
       publishes: {},
@@ -1884,7 +1886,7 @@ export const boardReads = (make: MakeProposingBench): void => {
       },
       ended: async () => {},
     })
-    const reader = defineRole({ id: "reader", tools: ["desks.read"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const reader = defineRole({ id: "reader", tools: ["desks.read", "desks.pantry"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const writer = defineRole({ id: "writer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "desks.wide", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
     test("its own board and a peer's are read as their regions are now, a garden's new start included, and the garden above it and a Tendy that is not there are refused in words", async () => {
@@ -1904,6 +1906,13 @@ export const boardReads = (make: MakeProposingBench): void => {
         refused("invalid", unseenBoardWords("t-nobody" as TendyId)),
         refused("invalid", unseenBoardWords(b.home)),
       ])
+    })
+
+    test("a region a Tendy proposed is read with its board's regions while it waits, as it is drawn there", async () => {
+      const b = await make([desks], [reader])
+      const one = await b.wear("reader")
+      await one.call("desks.pantry", {})
+      expect(await one.call("desks.read", { tendy: tendyOf(one) })).toEqual(done("regions", [...desks.components.plain!.regions, PANTRY] as unknown as Json))
     })
 
     test("a Tendy comments only on a Tendy it can see: one not there and the garden above are refused before anything is checked or kept", async () => {

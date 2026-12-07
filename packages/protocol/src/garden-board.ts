@@ -34,14 +34,14 @@ export const PLACE_WORDS = "x and y are whole pixels from the board's top left, 
 export const noNoteWords = (name: string, notes: readonly string[], undone: string): string =>
   notes.length === 0 ? `your board holds no note, so ${JSON.stringify(name)} is not ${undone}` : `${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`
 
-export const notARegionWords = (shown: readonly Region[], region: string): string => `${region} is not a region of your board: its regions are ${shown.map((one) => one.id).join(", ")}`
+export const notARegionWords = (shown: readonly Region[], region: string, whose: string): string => `${region} is not a region of ${whose} board: its regions are ${shown.map((one) => one.id).join(", ")}`
 
 export const withPlace = (board: GardenBoard, place: CardPlace, notes: readonly string[]): Changed => {
   const { card } = place
   if (card.kind === "note" && !notes.includes(card.name)) return refused(noNoteWords(card.name, notes, "placed"))
   if (![place.x, place.y].every((one) => Number.isInteger(one) && one >= 0)) return refused(PLACE_WORDS)
   const shown = shownRegions(board)
-  if (card.kind === "region" && !shown.some((one) => one.id === card.region)) return refused(notARegionWords(shown, card.region))
+  if (card.kind === "region" && !shown.some((one) => one.id === card.region)) return refused(notARegionWords(shown, card.region, "your"))
   return { kind: "board", board: { ...board, places: [...board.places.filter((one) => !samePlaced(one.card, card)), place] } }
 }
 
@@ -165,7 +165,7 @@ export const componentsShown = (board: GardenBoard, catalogue: Catalogue): reado
 
 export const withoutRegion = (board: GardenBoard, region: string, catalogue: Catalogue): Changed => {
   const shown = shownRegions(board)
-  if (!shown.some((one) => one.id === region)) return refused(notARegionWords(shown, region))
+  if (!shown.some((one) => one.id === region)) return refused(notARegionWords(shown, region, "your"))
   if (!board.template.regions.some((one) => one.id === region)) return { kind: "board", board: settled(board, board.template, board.proposals.filter((one) => regionOf(one.edit) !== region)) }
   const outcome = editTemplate(board.template, { kind: "remove", region }, catalogue)
   if (outcome.kind === "refused") return refused(outcome.reasons.join(" "))

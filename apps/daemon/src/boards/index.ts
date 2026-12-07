@@ -7,6 +7,7 @@ import {
   keptOne,
   locked,
   readsOf,
+  shownRegions,
   withoutRegion,
   withoutProposal,
   withPlace,
@@ -214,7 +215,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget,
       if (placed.kind === "unknown") return { kind: "refused", why: `no Tendy ${tendy} is kept on this machine, so its board is not read here: ask from a Tendy on the machine that keeps it` }
       const held = heldAt(writer.doc(), tendy)
       if (held.kind === "unread") return { kind: "refused", why: `${placed.name}'s board is kept in a shape this version cannot read` }
-      return { kind: "board", regions: (held.kind === "kept" ? held.board : placed.starter).template.regions }
+      return { kind: "board", regions: shownRegions(held.kind === "kept" ? held.board : placed.starter) }
     },
     kept: (garden) => {
       const held = heldAt(writer.doc(), garden)
