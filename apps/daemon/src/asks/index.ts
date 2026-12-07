@@ -574,7 +574,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
 
-  const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by))
+  const raisedByCode = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
+
+  const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, raised, by))
 
   const revisedTo = async (part: Part, revision: Revision): Promise<void> => {
     const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
@@ -587,7 +589,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     serial(async () => {
       const part = openParts().find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
       if (part === undefined) {
-        if (raised !== null) await raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
+        if (raised !== null) await raisedByCode(tendy, raised, by)
         return
       }
       if (raised === null) await settledBy(part, STATED_EMPTY)
@@ -753,15 +755,19 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const openParts = (): Part[] => [...parts.values()].filter((part) => part.state.kind === "open").sort((a, b) => a.n - b.n)
 
+  const settleAll = async (settling: readonly Part[], stateOf: (part: Part, at: At, order: number) => Settled): Promise<void> => {
+    const now = nowAt(world.clock)
+    const first = nextOrder()
+    await keep(settling.map((part, index) => ({ ...part, state: stateOf(part, now, first + index) })))
+  }
+
   const left = (roster: Roster): void => {
     const gone = openParts().filter((part) => getTendy(roster, part.ask.from) === null)
     if (gone.length === 0) return
     void serial(async () => {
       const still = gone.filter((part) => parts.get(part.ask.id)?.state.kind === "open")
       if (still.length === 0) return
-      const now = nowAt(world.clock)
-      const first = nextOrder()
-      await keep(still.map((part, index) => ({ ...part, state: { kind: "ended", at: now, order: first + index } })))
+      await settleAll(still, (_part, at, order) => ({ kind: "ended", at, order }))
       still.forEach((part) => heldOf(part.ask)?.ended(part.ask))
     }).catch((error: unknown) => report("the asks of a Tendy that ended were not closed", error))
   }
@@ -769,17 +775,11 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   lookup.watch(left, life)
 
   const stale = openParts().filter((part) => part.ask.askedBy === "program")
-  if (stale.length > 0) {
-    const now = nowAt(world.clock)
-    const first = nextOrder()
-    await keep(stale.map((part, index) => ({ ...part, state: { kind: "settled", at: now, why: STARTED_AGAIN, order: first + index } })))
-  }
+  if (stale.length > 0) await settleAll(stale, (_part, at, order) => ({ kind: "settled", at, why: STARTED_AGAIN, order }))
   const optionless = openParts().filter((part) => part.ask.askedBy !== "program" && part.ask.questions.some((one) => one.options.length === 0))
   if (optionless.length > 0) {
-    const now = nowAt(world.clock)
-    const first = nextOrder()
     const letter = (part: Part): Letter => ({ from: TEND_HAND, key: `ask-closed-${part.ask.id}`, body: closeBody(part.ask, TEND_NAME, ASKED_IN_WORDS, null), about: ABOUT_NOTHING, handed: false })
-    await keep(optionless.map((part, index) => ({ ...part, state: { kind: "closed", at: now, why: ASKED_IN_WORDS, closer: TEND_NAME, order: first + index, letter: letter(part) } })))
+    await settleAll(optionless, (part, at, order) => ({ kind: "closed", at, why: ASKED_IN_WORDS, closer: TEND_NAME, order, letter: letter(part) }))
   }
   openParts().forEach(timed)
   void following().catch((error: unknown) => report("the questions of programs were not followed", error))

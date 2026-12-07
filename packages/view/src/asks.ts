@@ -96,16 +96,22 @@ const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
 const clearing = (ask: Ask): Act => ({ kind: "dismiss", ask: ask.id })
 
 
-const KINDS: { readonly [K in RaisedInName]: (count: number) => string } = {
-  safety: (count) => `${count} Safety asks`,
-  reminder: (count) => `${count} reminders`,
-  proposal: (count) => `${count} proposals`,
-}
-
-const AFTER: { readonly [K in RaisedInName]: (name: string) => string } = {
-  safety: (name) => `They close without an answer, ${name} is not told, and the calls Safety refused stay refused.`,
-  reminder: (name) => `They close without an answer, and ${name} is not told.`,
-  proposal: (name) => `Each proposal is dropped, nothing of it is done, and ${name} is told.`,
+const IN_NAME: { readonly [K in RaisedInName]: { readonly count: (count: number) => string; readonly after: (name: string) => string; readonly alone: (name: string) => string } } = {
+  safety: {
+    count: (count) => `${count} Safety asks`,
+    after: (name) => `They close without an answer, ${name} is not told, and the calls Safety refused stay refused.`,
+    alone: (name) => `Clear without answering: the call stays refused and ${name} is not told`,
+  },
+  reminder: {
+    count: (count) => `${count} reminders`,
+    after: (name) => `They close without an answer, and ${name} is not told.`,
+    alone: (name) => `Clear without answering: ${name} is not told`,
+  },
+  proposal: {
+    count: (count) => `${count} proposals`,
+    after: (name) => `Each proposal is dropped, nothing of it is done, and ${name} is told.`,
+    alone: (name) => `Clear without answering: each proposal is dropped and ${name} is told`,
+  },
 }
 
 const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
@@ -113,19 +119,13 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
   if (kind === null) return null
   const together = data.asks.filter((one) => one.from === ask.from && one.askedBy === kind)
   if (together.length < 2 || together[0]?.id !== ask.id) return null
-  const what = KINDS[kind](together.length)
-  return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: AFTER[kind](tendy.name), acts: together.map(clearing) }
-}
-
-const CLEARED_ALONE: { readonly [K in RaisedInName]: (name: string) => string } = {
-  safety: (name) => `Clear without answering: the call stays refused and ${name} is not told`,
-  reminder: (name) => `Clear without answering: ${name} is not told`,
-  proposal: (name) => `Clear without answering: each proposal is dropped and ${name} is told`,
+  const what = IN_NAME[kind].count(together.length)
+  return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: IN_NAME[kind].after(tendy.name), acts: together.map(clearing) }
 }
 
 const clearOne = (tendy: Tendy, ask: Ask): ClearOne => {
   const kind = raisedInName(ask.askedBy)
-  if (kind !== null) return { act: clearing(ask), says: CLEARED_ALONE[kind](tendy.name), asks: null }
+  if (kind !== null) return { act: clearing(ask), says: IN_NAME[kind].alone(tendy.name), asks: null }
   return { act: clearing(ask), says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
 }
 

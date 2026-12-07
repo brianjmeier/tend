@@ -40,12 +40,10 @@ const HELD = "settings-proposed/"
 
 const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as PartKey
 
-export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
+type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
 export type Changing = {
   read(changer: Changer, garden: TendyId): Promise<Answer>
-  check(changer: Changer, input: SettingsChange): Promise<Checked>
-  write(changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
   change(changer: Changer, input: SettingsChange): Promise<Answer>
   choices(tendy: TendyId): Promise<readonly Choice[]>
 }
@@ -207,8 +205,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return { kind: "checked", critical, chosen, runs: composed === null ? [] : composed.lines }
   }
 
-  const write = (changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer> => settings.writeAll(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
-
   const read = async (changer: Changer, garden: TendyId): Promise<Answer> => {
     const unreached = reachRefusal(changer, garden)
     if (unreached !== null) return unreached
@@ -247,7 +243,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const change = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
-    if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
+    if (changer.kind !== "tendy" || !checked.critical) return settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
     const lines = linesOf(input, true, checked.runs)
     if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
     const earlier = heldOf(changer.tendy)
@@ -277,7 +273,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return [{ question: [`Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"), yes: { label: `Change ${many}`, consequence: "Each is written as the question says." }, no: { label: "Drop", consequence: "Nothing is written." }, tells: true, decide: (yes) => decided(tendy, input, yes) }]
   }
 
-  return { read, check, write, change, choices }
+  return { read, change, choices }
 }
 
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code neither reads nor changes settings: a Tendy reads and changes its garden's settings, or the person does"

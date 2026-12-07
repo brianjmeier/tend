@@ -20,8 +20,6 @@ const changeAs = async (tend: Tend): Promise<{ readonly changers: Changer[]; rea
       changers.push(changer)
       return done("read", 0)
     },
-    check: async () => ({ kind: "checked", critical: false, chosen: [], runs: [] }) as never,
-    write: async () => done("changed", []),
     change: async (changer) => {
       changers.push(changer)
       return done("changed", [])
