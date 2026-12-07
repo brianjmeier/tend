@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { TendyId, type Hand } from "../../protocol/src/index"
 import { done, refused } from "./answers"
-import { moveToolkits, ONLY_A_TENDYS_PRESS, type Moves } from "./moves"
+import { moveToolkits, MOVES_BY_A_TENDY, ONLY_A_TENDYS_PRESS, type Moves } from "./moves"
 import type { Tend } from "./tend"
 
 const HOME = TendyId.spelled("t-juniper")
@@ -14,6 +14,8 @@ const ANSWER = { tendy: FERN, head: HOME, answer: "agree", words: "yes" }
 const PERSON = { kind: "person", who: { kind: "person" }, role: null, garden: HOME }
 
 const pressed = (drawnBy: unknown): Tend => ({ caller: PERSON, madeBy: { kind: "pressed", pressed: { label: "Move", tool: "garden.move", input: MOVE, region: "canvas", drawnBy, at: "2026-12-06T12:00:00.000Z" } } }) as never
+
+const byToolkitCode: Tend = { caller: { kind: "toolkit", who: { kind: "tend" }, role: null, garden: HOME }, madeBy: { kind: "caller" } } as never
 
 const byPage: Tend = { caller: PERSON, madeBy: { kind: "caller" } } as never
 
@@ -46,4 +48,8 @@ test("a press a Tendy drew asks and answers a move as that Tendy, never as the p
     { hands: [], answers: [refused("denied", ONLY_A_TENDYS_PRESS), refused("denied", ONLY_A_TENDYS_PRESS)] },
     [{ kind: "person" }, { kind: "person" }],
   ])
+})
+
+test("a toolkit's own code asks and answers no move", async () => {
+  expect(await handsOf(byToolkitCode)).toEqual({ hands: [], answers: [refused("denied", MOVES_BY_A_TENDY), refused("denied", MOVES_BY_A_TENDY)] })
 })

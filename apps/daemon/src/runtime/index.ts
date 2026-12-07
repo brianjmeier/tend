@@ -35,7 +35,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, asCommenter, awayCallsWords, commentWithin, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -556,8 +556,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     described,
     comment: (tend, letter) => commentWithin(lookup.now(), tend, letter, (by) => comments.deliver(by, letter, `tool-${world.ids.mint()}`)),
-    reply: (tend, thread, body) => asCommenter(tend.caller, tend.madeBy, (by) => comments.reply(by, thread, body)),
-    resolve: (tend, thread, resolved) => asCommenter(tend.caller, tend.madeBy, (by) => comments.resolve(by, thread, resolved)),
+    reply: (tend, thread, body) => asItsTendy(tend, COMMENTING, (by) => comments.reply(by, thread, body)),
+    resolve: (tend, thread, resolved) => asItsTendy(tend, COMMENTING, (by) => comments.resolve(by, thread, resolved)),
     threads: (tend) => asTendy(tend.caller, [], (tendy) => comments.threads(tendy)),
     board: (tend, tendy) => (reaches(lookup.now(), tend.caller.who, tendy) ? board(tendy) : { kind: "refused", why: unseenBoardWords(tendy) }),
     sources: () => sources(),

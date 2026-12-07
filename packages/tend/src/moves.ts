@@ -3,7 +3,7 @@ import { andJoined, letterFromWords, sameHand, type Answer, type Hand, type Head
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
 import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
-import type { Tend } from "./tend"
+import { asItsTendy, type ItsTendyWords } from "./tend"
 import type { Toolkit } from "./toolkit"
 
 export type MovePorts = {
@@ -247,13 +247,11 @@ export const agreedMoves = (ports: MovePorts): Moves => {
 
 export const ONLY_A_TENDYS_PRESS = "a press asks or answers a move only as the Tendy that drew it, and no Tendy drew this one, so nothing was asked or answered: the person moves a garden with \"Grows in\" on its row"
 
-const movedAs = (tend: Tend, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
-  if (tend.madeBy.kind !== "pressed") return act(tend.caller.who)
-  const drawnBy = tend.madeBy.pressed.drawnBy
-  return drawnBy.kind === "tendy" ? act({ kind: "tendy", tendy: drawnBy.tendy }) : Promise.resolve(refused("denied", ONLY_A_TENDYS_PRESS))
-}
+export const MOVES_BY_A_TENDY = "a toolkit's own code asks or answers no move: a Tendy moves a garden, or the person does"
+
+const MOVING: ItsTendyWords = { byToolkit: MOVES_BY_A_TENDY, undrawn: ONLY_A_TENDYS_PRESS }
 
 export const moveToolkits = (moves: () => Moves): readonly Toolkit[] => [
-  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => movedAs(tend, (by) => moves().ask(by, input))),
-  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => movedAs(tend, (by) => moves().answer(by, input))),
+  derivedToolkit("tendies.move", "Garden", "anyRole", (tend, input) => asItsTendy(tend, MOVING, (by) => moves().ask(by, input))),
+  derivedToolkit("tendies.answerMove", "Garden", "anyRole", (tend, input) => asItsTendy(tend, MOVING, (by) => moves().answer(by, input))),
 ]

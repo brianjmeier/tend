@@ -1,7 +1,7 @@
-import { decodeWith, isRecord, REPOSITORY, settingsChange, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, REPOSITORY, settingsChange, unseenEscaped, type Answer, type Control, type FieldControl, type Hand, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
-import type { Tend } from "../../../../packages/tend/src/tend"
+import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
@@ -295,30 +295,20 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code changes no settings with settings.change: a Tendy changes its garden's settings, or the person does"
 
-type ChangerOf = { readonly kind: "changer"; readonly changer: Changer } | { readonly kind: "refused"; readonly answer: Answer }
-
 export const ONLY_ON_THE_PAGE = "a press reads or changes settings only as the Tendy that drew it, and no Tendy drew this one, so nothing was read or changed: the person reads and changes settings on the settings page"
 
-const changerOf = (tend: Tend): ChangerOf => {
-  if (tend.caller.kind === "tendy") return { kind: "changer", changer: { kind: "tendy", tendy: tend.caller.who.tendy } }
-  if (tend.caller.kind !== "person") return { kind: "refused", answer: refused("denied", NOT_BY_A_TOOLKIT) }
-  if (tend.madeBy.kind !== "pressed") return { kind: "changer", changer: { kind: "page" } }
-  const drawnBy = tend.madeBy.pressed.drawnBy
-  return drawnBy.kind === "tendy" ? { kind: "changer", changer: { kind: "tendy", tendy: drawnBy.tendy } } : { kind: "refused", answer: refused("denied", ONLY_ON_THE_PAGE) }
-}
+const CHANGING: ItsTendyWords = { byToolkit: NOT_BY_A_TOOLKIT, undrawn: ONLY_ON_THE_PAGE }
+
+const changerOf = (by: Hand): Changer => (by.kind === "tendy" ? { kind: "tendy", tendy: by.tendy } : { kind: "page" })
 
 export const readPort =
   (changing: () => Changing) =>
-  async (tend: Tend, input: SettingsAsked): Promise<Answer> => {
-    const changer = changerOf(tend)
-    return changer.kind === "refused" ? changer.answer : await changing().read(changer.changer, input.garden)
-  }
+  (tend: Tend, input: SettingsAsked): Promise<Answer> =>
+    asItsTendy(tend, CHANGING, (by) => changing().read(changerOf(by), input.garden))
 
 export const changePort =
   (changing: () => Changing) =>
-  async (tend: Tend, input: SettingsChange): Promise<Answer> => {
-    const changer = changerOf(tend)
-    return changer.kind === "refused" ? changer.answer : await changing().change(changer.changer, input)
-  }
+  (tend: Tend, input: SettingsChange): Promise<Answer> =>
+    asItsTendy(tend, CHANGING, (by) => changing().change(changerOf(by), input))
 
 export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", "gardenHead", readPort(changing)), derivedToolkit("settings.change", "Settings", "gardenHead", changePort(changing))]

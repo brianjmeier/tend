@@ -92,16 +92,20 @@ export const COMMENTS_BY_A_TENDY = "a comment is left by a Tendy or by the perso
 
 export const PRESS_COMMENTS_AS_ITS_TENDY = "a press comments, replies or resolves only as the Tendy that drew it, and no Tendy drew this one, so nothing was left: the person comments on the card itself"
 
-export const asCommenter = async (caller: Caller, madeBy: MadeBy, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
-  if (caller.kind === "tendy") return act(caller.who)
-  if (caller.kind !== "person") return refused("denied", COMMENTS_BY_A_TENDY)
-  if (madeBy.kind !== "pressed") return act(caller.who)
-  const drawnBy = madeBy.pressed.drawnBy
-  return drawnBy.kind === "tendy" ? act({ kind: "tendy", tendy: drawnBy.tendy }) : refused("denied", PRESS_COMMENTS_AS_ITS_TENDY)
+export type ItsTendyWords = { readonly byToolkit: string; readonly undrawn: string }
+
+export const asItsTendy = async (tend: Tend, words: ItsTendyWords, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
+  if (tend.caller.kind === "tendy") return act(tend.caller.who)
+  if (tend.caller.kind !== "person") return refused("denied", words.byToolkit)
+  if (tend.madeBy.kind !== "pressed") return act(tend.caller.who)
+  const drawnBy = tend.madeBy.pressed.drawnBy
+  return drawnBy.kind === "tendy" ? act({ kind: "tendy", tendy: drawnBy.tendy }) : refused("denied", words.undrawn)
 }
 
+export const COMMENTING: ItsTendyWords = { byToolkit: COMMENTS_BY_A_TENDY, undrawn: PRESS_COMMENTS_AS_ITS_TENDY }
+
 export const commentWithin = (roster: Roster, tend: Tend, letter: Letter, deliver: (by: Hand) => Promise<Answer>): Promise<Answer> =>
-  asCommenter(tend.caller, tend.madeBy, async (by) => (reaches(roster, by, letter.to) ? deliver(by) : refused("denied", unseenCommentWords(letter.to))))
+  asItsTendy(tend, COMMENTING, async (by) => (reaches(roster, by, letter.to) ? deliver(by) : refused("denied", unseenCommentWords(letter.to))))
 
 export const unseenCallsWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its calls are not read: name one garden.peers lists, or yourself`
 

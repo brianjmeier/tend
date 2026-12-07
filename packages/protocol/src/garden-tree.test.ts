@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { holds, treeOf, type Tree } from "./garden-tree"
+import { holds, moveBook, treeOf, type Tree } from "./garden-tree"
+import { decodeWith } from "./decode"
 import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {
@@ -66,5 +67,16 @@ describe("which role holds a Tendy", () => {
   test("of two Tendies sharing an id, the first is the one the tree knows", () => {
     const twice = treeOf([{ id: "lead", role: "builder" }, { id: "lead", parentId: "other", role: "reviewer" }], () => false)
     expect([twice.roleOf("lead"), twice.parentOf("lead")]).toEqual(["builder", undefined])
+  })
+})
+
+describe("a garden's moves kept before a move named what it changes", () => {
+  test("keep every settled move with its reason, and a waiting one waits naming no change and no gardens above, so it goes stale at agreement unless that still holds", () => {
+    const asked = { id: "move-1", by: { kind: "tendy", tendy: "t-moss" }, asker: "Moss", tendy: "t-fern", name: "Fern", from: "t-oak", to: "t-moss", about: "from Oak's garden into Moss's garden", why: "the seed beds are Moss's work now", at: "2026-12-06T12:00:00.000Z" }
+    const book = { waiting: [{ ...asked, id: "move-2", due: "2026-12-07T12:00:00.000Z", waiting: ["t-oak"] }], kept: [{ ...asked, settled: "2026-12-06T13:00:00.000Z", outcome: { kind: "landed" } }] }
+    expect(decodeWith(moveBook, book) as unknown).toEqual({
+      kind: "decoded",
+      value: { waiting: [{ ...asked, id: "move-2", changes: [], above: { from: [], to: [] }, due: "2026-12-07T12:00:00.000Z", waiting: ["t-oak"] }], kept: [{ ...asked, changes: [], settled: "2026-12-06T13:00:00.000Z", outcome: { kind: "landed" } }] },
+    })
   })
 })

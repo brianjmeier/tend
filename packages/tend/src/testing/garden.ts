@@ -156,7 +156,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asCommenter, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -1305,7 +1305,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("proposed", changed.board.proposals.at(-1)!.id)
     },
     comment: (tend, letter) => commentWithin(roster.roster(), tend, letter, (by) => commentAs(by, letter, `tool-${mint()}`)),
-    reply: (tend, id, body) => asCommenter(tend.caller, tend.madeBy, async (by) => {
+    reply: (tend, id, body) => asItsTendy(tend, COMMENTING, async (by) => {
       const found = threadFor(by, id)
       if (found.kind === "refused") return found.answer
       const wrong = replyRefusal(found.thread, body)
@@ -1315,7 +1315,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       toldOfReply(found.thread, by).forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), handWords(by), tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
       return done("replied", id)
     }),
-    resolve: (tend, id, resolved) => asCommenter(tend.caller, tend.madeBy, async (by) => {
+    resolve: (tend, id, resolved) => asItsTendy(tend, COMMENTING, async (by) => {
       const found = threadFor(by, id)
       if (found.kind === "refused") return found.answer
       const answer = done(resolved ? "resolved" : "reopened", id)
