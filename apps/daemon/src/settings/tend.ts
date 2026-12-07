@@ -1,6 +1,7 @@
 import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import { gardenCalled, getTendy, type Roster } from "../../../../packages/tend/src/ports"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
@@ -29,7 +30,7 @@ const fromWords = (from: From, garden: (id: TendyId) => string): string => {
 
 const sameFrom = (a: From, b: From): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-export const movedSettings = (settings: Pick<Settings, "listed" | "declared">, garden: (id: TendyId) => string, from: TendyId, to: TendyId): readonly MovedSetting[] => {
+const movedSettings = (settings: Pick<Settings, "listed" | "declared">, garden: (id: TendyId) => string, from: TendyId, to: TendyId): readonly MovedSetting[] => {
   const after = new Map(settings.listed(to).map((one) => [one.setting.id, one.from]))
   return settings.listed(from).flatMap((one) => {
     const becomes = after.get(one.setting.id)
@@ -38,8 +39,19 @@ export const movedSettings = (settings: Pick<Settings, "listed" | "declared">, g
   })
 }
 
-export const withSafetyMoved = (moved: readonly MovedSetting[], was: Safety, becomes: Safety): readonly MovedSetting[] =>
-  was === becomes ? moved : [{ id: GATE_SAFETY, label: GATE_SAFETY_SETTING.label, critical: GATE_SAFETY_SETTING.critical !== null, was: SAFETY_WORDS[was].toLowerCase(), becomes: SAFETY_WORDS[becomes].toLowerCase() }, ...moved.filter((one) => one.id !== GATE_SAFETY)]
+const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({ id: GATE_SAFETY, label: GATE_SAFETY_SETTING.label, critical: GATE_SAFETY_SETTING.critical !== null, was: SAFETY_WORDS[was].toLowerCase(), becomes: SAFETY_WORDS[becomes].toLowerCase() })
+
+export const moveChanges =
+  (settings: Pick<Settings, "listed" | "declared">, roster: () => Roster, safety: (garden: TendyId) => Safety) =>
+  (from: TendyId, to: TendyId): readonly MovedSetting[] => {
+    const garden = (id: TendyId): string => {
+      const entry = getTendy(roster(), id)
+      return entry === null ? "a garden no longer listed" : gardenCalled(entry)
+    }
+    const moved = movedSettings(settings, garden, from, to)
+    const [was, becomes] = [safety(from), safety(to)]
+    return was === becomes ? moved : [safetyMoved(was, becomes), ...moved.filter((one) => one.id !== GATE_SAFETY)]
+  }
 
 export const FIRST_RUN = SettingId.spelled("first-run")
 

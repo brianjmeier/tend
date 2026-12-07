@@ -20,7 +20,7 @@ import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
-import { gardenCalled, gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
 import { derivedIn, derivedToolkit } from "../../../../../packages/tend/src/derived"
@@ -37,7 +37,7 @@ import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/wor
 import { FROM_UNKNOWN, localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
-import type { Check, KeptRefusal } from "../../gate/index"
+import type { Check, KeptRefusal, Safety } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { publishedSources, startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
@@ -62,7 +62,7 @@ import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
-import { gardenWrite, keptIn, movedSettings, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
+import { gardenWrite, keptIn, moveChanges, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
 
@@ -296,16 +296,19 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, about)
   }
+  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING, REPOSITORY_SETTING])
+  if (declared.kind === "refused") throw new Error(declared.why)
+  const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), hosts: () => true, far: () => null, touched: changes.touch, report })
+  if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
+  const settings = settingsOpening.settings
+  const safety = (): Safety => "reviewing"
   const agreed = agreedMoves({
     clock: world.clock,
     ids: world.ids,
     roster: roster.roster,
     ended: (tendy) => roster.archived().find((one) => one.id === tendy)?.name ?? null,
     movable: (by, moving) => roster.movable(by, moving),
-    changes: (from, to) => movedSettings(settings, (garden) => {
-      const entry = getTendy(roster.roster(), garden)
-      return entry === null ? garden : gardenCalled(entry)
-    }, from, to),
+    changes: moveChanges(settings, roster.roster, safety),
     adopt: (by, moving) => roster.adopt(moving, by),
     ...movesKept(writer),
     mail: (from, to, body, key) => send(from, to, body, key, ABOUT_NOTHING),
@@ -338,11 +341,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     if (entry === null || unlit.has(standsIn(entry))) return "off"
     return "on"
   }
-  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING, REPOSITORY_SETTING])
-  if (declared.kind === "refused") throw new Error(declared.why)
-  const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), hosts: () => true, far: () => null, touched: changes.touch, report })
-  if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
-  const settings = settingsOpening.settings
   const owed = owing({
     world,
     turns: talks.events,
@@ -368,7 +366,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     lookup,
     admit: admission(roster.roster, () => held),
     turns: talks.events,
-    safety: () => "reviewing",
+    safety,
     refusing: (refused) => {
       looking.readShown(REFUSED)
       return refusals.refused(refused)

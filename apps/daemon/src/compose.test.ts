@@ -10271,8 +10271,11 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const benchAgrees = kindOfBody((await rpc(daemon, "tendies.answerMove", daemon.app, { tendy: shelf, head: bench, answer: "agree", words: "the bench has room" })).body)
     const moved = (await linesOf(daemon)).find((one) => one.id === shelf)?.parent
     const heard = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("Check the second shelf moved")), (seen) => seen.length > 0)
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "anything new?", id: sayOf("anything new?"), goes: "now", files: [] })
+    const homeHeard = await until(async () => (await mailRows(daemon, home)).flatMap((row) => (row.kind === "mail" && row.words.includes("Check the second shelf moved") ? [row.words] : [])), (seen) => seen.length > 0)
     await daemon.stop()
     expect([byBuilder, benchAgrees, moved, heard[0]?.includes("Safety (critical): reviews each call, then lets every call through")]).toEqual([queued("Sand the bench to agree", "tendy"), "done", bench, true])
+    expect(homeHeard.map((words) => words.includes("Safety (critical): reviews each call, then lets every call through"))).toEqual([true])
   })
 
   test("a Builder on devbox asking for the Fixer's role by its own call takes it on devbox: Home shows the new role, and its next turn there calls what a Fixer picks", async () => {

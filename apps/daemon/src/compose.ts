@@ -11,7 +11,7 @@ import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { fetchedIn } from "../../../packages/tend/src/fetched"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
-import { gardenCalled, getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
+import { getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
@@ -74,7 +74,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenRefusal, gardenWrite, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, movedSettings, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, withSafetyMoved, writtenValue } from "./settings/tend"
+import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenRefusal, gardenWrite, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, moveChanges, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
@@ -556,17 +556,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     life: life.signal,
     report,
   })
-  const gardenNamed = (garden: TendyId): string => {
-    const entry = getTendy(showing.roster(), garden)
-    return entry === null ? tendyNamed(garden) : gardenCalled(entry)
-  }
   const agreed = agreedMoves({
     clock: world.clock,
     ids: world.ids,
     roster: showing.roster,
     ended: (tendy) => roster.archived().find((one) => one.id === tendy)?.name ?? null,
     movable: (by, moving) => roster.movable(by, moving),
-    changes: (from, to) => withSafetyMoved(movedSettings(settings, gardenNamed, from, to), gating.safety(from), gating.safety(to)),
+    changes: moveChanges(settings, showing.roster, gating.safety),
     adopt: (by, moving) => roster.adopt(moving, by),
     ...movesKept(writer),
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
