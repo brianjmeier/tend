@@ -272,3 +272,9 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
    - The alternative is a required `startedBy: {kind:"anyone"} | {kind:"toolkit"; toolkit}` on every role.
 5. **Ending a Reviewer after it posts.** Recommended: leave that to the lead, through `endReviewing`, as today, with no auto-end. There is also no head-moved mail: `pr.review` re-places the checkout at the moment it matters.
 6. **`pr.startReviewer {role}` for other toolkits.** Recommended: keep `role` as a required input, admitting any reading role that picks `pr.review`. That way upkeep, review-loop and reviewers share pr's job record and checks, and no cross-toolkit seam is needed. The alternative is that those examples post through their own tools.
+## Decided during the build (7 Dec)
+
+- Slice 2: a start names its reading (`TendyStart.reads`, required); an agent's `garden.start` reads the tip and may not pin.
+- Slice 3: `pr.review` learns where the Reviewer's checkout stands through one SDK read beside `moveReading`: `tend.readingOf(tendy): ReadingAt`, open to the Tendy itself and the one above it. The daemon's pin stays the one record; the job record holds no commit.
+- Slice 3: `pr.review`'s `body` and `comments` are required inputs, and every caller passes them.
+- Slice 3: the reminder to an idle Reviewer that has not posted runs on pr's existing `watching` look (every 15 minutes): one mail, then one ask to the person, and nothing once a review is posted.
