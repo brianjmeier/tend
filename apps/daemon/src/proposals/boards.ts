@@ -43,6 +43,7 @@ export const regionsProposed =
           const name = proposal.edit.kind === "add" ? regionWords(proposal.edit.region) : named(regionOf(proposal.edit))
           return {
             ...said(proposal, garden.name, name),
+            tells: true,
             decide: async (yes) => {
               if (waits(proposal.id)) return answerOf(yes ? await layouts.keep(subject, proposal.id) : await layouts.drop(subject, proposal.id), proposal.id)
               return yes ? refused("invalid", WENT_WITH_EARLIER(name)) : done("proposal", proposal.id)

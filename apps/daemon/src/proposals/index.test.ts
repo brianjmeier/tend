@@ -30,6 +30,7 @@ const choiceOf = (one: Held): Choice => ({
   question: `Delete ${one.name} for good?`,
   yes: { label: "Delete", consequence: "Nothing of it stays." },
   no: { label: "Keep", consequence: `${one.name} stays in the archive.` },
+  tells: true,
   decide: async (yes): Promise<Answer> => {
     if (one.refusal !== null) return refused("invalid", one.refusal)
     one.decided = yes

@@ -1108,7 +1108,7 @@ describe("making room", () => {
     await look(g, IDLE_LOOK_MS * 2)
     await look(g, SPARED_MS - IDLE_LOOK_MS * 4)
     expect([said, stateOf(await holder.call("databases.held", {})), mailsTo(g, holderId).length - holderMails, mailsTo(g, waiterId).length - waiterMails]).toEqual([{ kind: "done", done: { tendy: holderId, sparedFor: SPARED_MS } }, "ready", 0, 0])
-    expect(askedOfThePerson(g, waiterId)).toEqual([`${nameOf(g, waiterId)} is waiting for a database, and every one on this machine is in use. Release ${nameOf(g, holderId)}'s? ${nameOf(g, holderId)} was asked 1 times and kept it each time.`])
+    expect(askedOfThePerson(g, waiterId)).toEqual([`${nameOf(g, waiterId)} is waiting for a database, and every one on this machine is in use. Release ${nameOf(g, holderId)}'s? ${nameOf(g, holderId)} was asked once and kept it.`])
   })
 
   test("the person's Release gives the holder's database back and the waiter gets the room", async () => {
@@ -1141,6 +1141,25 @@ describe("making room", () => {
     await look(g, BUILD_LOOK_MS)
     expect([toGardener.length, untaken, stateOf(released), stateOf(await waiting.call("databases.held", {}))]).toEqual([1, "ready", "leaving", "ready"])
     expect(toGardener[0]).toContain(`${nameOf(g, holderId)}, in your garden, did not answer`)
+  })
+
+  test("the person's questions are withdrawn when room opens another way, and a waiter asking again is not shown them before its holders are asked", async () => {
+    const { g, waiting, waiterId } = await stuck()
+    const shown = personAsk(g, waiterId)
+    g.choose("databases.maxRunning", 2)
+    notUpOnce(g, waiterId)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, IDLE_LOOK_MS)
+    const served = stateOf(await waiting.call("databases.held", {}))
+    const withdrawn = kindOf(await g.answer(shown, "Release"))
+    await waiting.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    g.choose("databases.maxRunning", 1)
+    const asks = askedOfThePerson(g, waiterId).length
+    await waiting.call("databases.lease", { needs: "db" })
+    await look(g, IDLE_LOOK_MS * 2)
+    expect([served, withdrawn, askedOfThePerson(g, waiterId).length - asks]).toEqual(["ready", "unknown", 0])
   })
 
   test("silence from the holder and its Gardener keeps the database, and the person is asked", async () => {

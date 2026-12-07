@@ -593,7 +593,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const held = offeredAsks.get(ask)
     if (held === undefined) return null
     const option = label === held.choice.yes.label ? held.choice.yes : held.choice.no
-    const answer = option.call === null ? done("kept", label) : await press(held.tendy).call(option.call.tool, option.call.input)
+    const answer = option.call === null ? done("kept", label) : await openTend(opening(personCaller(held.tendy), { kind: "offered", toolkit: held.toolkit, by: held.tendy }, memStore(NEVER_BROKEN), null, machineOf(held.tendy))).tend.call(option.call.tool, option.call.input)
     if (answer.kind !== "refused") offeredAsks.delete(ask)
     return answer
   }
@@ -1294,6 +1294,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     trouble: async (_tend, by, trouble) => raiseAs(by, trouble, "tendy"),
     offer: async (_tend, toolkit, by, choices) => offerNow(by, toolkit, choices),
+    offered: (_tend, toolkit, by) => offeredOf(by, toolkit).map(([, held]) => held.choice),
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
       const raiser = openAsks.get(ask)

@@ -181,6 +181,7 @@ export type Tend = {
   revise(revision: Revision): Promise<Answer>
   trouble(trouble: Trouble): Promise<Answer>
   offer(choices: readonly Offered[]): Promise<Answer>
+  offered(): readonly Offered[]
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
@@ -255,6 +256,7 @@ export type Host = {
   revise(tend: Tend, revision: Revision): Promise<Answer>
   trouble(tend: Tend, by: TendyId, trouble: Trouble): Promise<Answer>
   offer(tend: Tend, toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]): Promise<Answer>
+  offered(tend: Tend, toolkit: ToolkitId, by: TendyId): readonly Offered[]
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
@@ -562,6 +564,7 @@ export const openTend = (opening: Opening): Opened => {
       const foreign = foreignTool(toolkit, choices)
       return foreign !== null ? Promise.resolve(refused("denied", offersOnlyItsOwn(toolkit, foreign))) : act(() => host.offer(tend, toolkit, caller.who.tendy, choices))
     },
+    offered: () => (toolkit === null || caller.kind !== "tendy" ? [] : host.offered(tend, toolkit, caller.who.tendy)),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),

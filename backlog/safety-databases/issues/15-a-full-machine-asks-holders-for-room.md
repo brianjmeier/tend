@@ -36,4 +36,14 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
   - An older build reading these leases drops them all, as with `kept` before.
   - For auth and full stacks, Supabase's own services may always show connections, so quiet time may rarely count. This predates this change, and the idle stop shares it.
 - 2026-12-07: Brian ruled the person is asked from code, through a general seam. A toolkit's own code calls `tend.offer(choices)` as its Tendy. Each choice names one of that toolkit's own tools per option. The daemon shows the choices on that Tendy's proposals card, and the person's pick runs the tool as the person. The fake garden raises one ask per choice. The SDK interface is 20, recording `filledSince`, which the first landing exported without recording.
-- Known, accepted: offers live in the daemon's memory. The toolkit offers again on every look (5 s), so a restart loses nothing for long.
+- 2026-12-07: A second isolated review asked for changes, and these are now fixed.
+  - The person is asked only while the waiter is stuck. A waiter that asks again, or whose holder is mailed again, shows no old questions.
+  - A pick made from an offer is marked `madeBy: offered`, naming the toolkit and the Tendy. A person-only tool can tell it from the person's own press.
+  - A proposal choice says whether the Tendy's agent is told of it (`tells`). Toolkit offers are not told: clearing the card runs Keep, and the agent is not told that nothing was done.
+  - A Tendy that ended drops its offers without running anything.
+  - `tend.offered()` reads back what is offered, so the listener acts only when the questions change.
+  - The questions keep a steady order (by Tendy). An answer that races a re-offer is matched by its content.
+- Known, accepted:
+  - Offers live in the daemon's memory. After a restart the card is shown again within one look (5 s), under a new ask.
+  - Answering the card mails the waiting Tendy's agent, as every proposal answer does.
+  - The fake garden raises one ask per choice, where the daemon shows one card.

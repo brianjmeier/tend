@@ -6,20 +6,24 @@ import type { Choice, Source } from "./index"
 
 export type ToolkitOffers = {
   offer(toolkit: ToolkitId, tendy: TendyId, choices: readonly Offered[]): Promise<Answer>
+  offered(toolkit: ToolkitId, tendy: TendyId): readonly Offered[]
   readonly source: Source
 }
 
 export type ToolkitOffersOptions = {
-  readonly press: (garden: TendyId, call: string, input: Json) => Promise<Answer>
+  readonly pick: (garden: TendyId, toolkit: ToolkitId, call: string, input: Json) => Promise<Answer>
+  readonly alive: (tendy: TendyId) => boolean
   readonly changed: (tendy: TendyId) => Promise<void>
 }
 
-const sameChoices = (left: readonly Offered[], right: readonly Offered[]): boolean => JSON.stringify(left) === JSON.stringify(right)
+const sameAs = (one: Offered | readonly Offered[], other: Offered | readonly Offered[]): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-export const toolkitOffers = ({ press, changed }: ToolkitOffersOptions): ToolkitOffers => {
+export const toolkitOffers = ({ pick, alive, changed }: ToolkitOffersOptions): ToolkitOffers => {
   const held = new Map<TendyId, ReadonlyMap<ToolkitId, readonly Offered[]>>()
 
   const heldOf = (tendy: TendyId): ReadonlyMap<ToolkitId, readonly Offered[]> => held.get(tendy) ?? new Map()
+
+  const offered = (toolkit: ToolkitId, tendy: TendyId): readonly Offered[] => heldOf(tendy).get(toolkit) ?? []
 
   const kept = (tendy: TendyId, toolkit: ToolkitId, choices: readonly Offered[]): void => {
     const next = new Map(heldOf(tendy))
@@ -30,7 +34,7 @@ export const toolkitOffers = ({ press, changed }: ToolkitOffersOptions): Toolkit
   }
 
   const offer = async (toolkit: ToolkitId, tendy: TendyId, choices: readonly Offered[]): Promise<Answer> => {
-    if (sameChoices(heldOf(tendy).get(toolkit) ?? [], choices)) return done("offered", choices.length)
+    if (sameAs(offered(toolkit, tendy), choices)) return done("offered", choices.length)
     kept(tendy, toolkit, choices)
     await changed(tendy)
     return done("offered", choices.length)
@@ -40,17 +44,21 @@ export const toolkitOffers = ({ press, changed }: ToolkitOffersOptions): Toolkit
     kept(
       tendy,
       toolkit,
-      (heldOf(tendy).get(toolkit) ?? []).filter((one) => one !== choice),
+      offered(toolkit, tendy).filter((one) => !sameAs(one, choice)),
     )
 
-  const ran = async (tendy: TendyId, option: OfferedOption): Promise<Answer> => (option.call === null ? done("kept", option.label) : press(tendy, option.call.tool, option.call.input))
+  const ran = async (tendy: TendyId, toolkit: ToolkitId, option: OfferedOption): Promise<Answer> => {
+    if (!alive(tendy)) return done("ended", tendy)
+    return option.call === null ? done("kept", option.label) : pick(tendy, toolkit, option.call.tool, option.call.input)
+  }
 
   const choiceOf = (tendy: TendyId, toolkit: ToolkitId, choice: Offered): Choice => ({
     question: choice.question,
     yes: { label: choice.yes.label, consequence: choice.yes.consequence },
     no: { label: choice.no.label, consequence: choice.no.consequence },
+    tells: false,
     decide: async (yes) => {
-      const answer = await ran(tendy, yes ? choice.yes : choice.no)
+      const answer = await ran(tendy, toolkit, yes ? choice.yes : choice.no)
       if (answer.kind !== "refused") answered(tendy, toolkit, choice)
       return answer
     },
@@ -58,5 +66,5 @@ export const toolkitOffers = ({ press, changed }: ToolkitOffersOptions): Toolkit
 
   const source: Source = async (tendy) => [...heldOf(tendy)].flatMap(([toolkit, choices]) => choices.map((choice) => choiceOf(tendy, toolkit, choice)))
 
-  return { offer, source }
+  return { offer, offered, source }
 }

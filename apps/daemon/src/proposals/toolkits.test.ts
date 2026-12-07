@@ -15,16 +15,17 @@ const CLEAR: Offered = {
   no: { label: "Leave it", consequence: "The shelf stays.", call: null },
 }
 
-type Pressed = { readonly garden: TendyId; readonly call: string; readonly input: Json }
+type Pressed = { readonly garden: TendyId; readonly toolkit: ToolkitId; readonly call: string; readonly input: Json }
 
 const bench = (answer: Answer) => {
   const pressed: Pressed[] = []
   const changed: TendyId[] = []
   const offers = toolkitOffers({
-    press: async (garden, call, input) => {
-      pressed.push({ garden, call, input })
+    pick: async (garden, toolkit, call, input) => {
+      pressed.push({ garden, toolkit, call, input })
       return answer
     },
+    alive: (tendy) => tendy === FERN,
     changed: async (tendy) => {
       changed.push(tendy)
     },
@@ -46,7 +47,7 @@ describe("choices a toolkit offers the person", () => {
     await b.offers.offer(SHED, FERN, [CLEAR])
     const [choice] = await b.offers.source(FERN)
     const answer = await choice!.decide(true)
-    expect([answer, b.pressed, await b.questions()]).toEqual([done("cleared", true), [{ garden: FERN, call: "shed.clear", input: { shelf: "top" } }], []])
+    expect([answer, b.pressed, await b.questions()]).toEqual([done("cleared", true), [{ garden: FERN, toolkit: SHED, call: "shed.clear", input: { shelf: "top" } }], []])
   })
 
   test("an option without a tool runs nothing and is gone", async () => {
@@ -70,5 +71,20 @@ describe("choices a toolkit offers the person", () => {
     await b.offers.offer(SHED, FERN, [CLEAR])
     await b.offers.offer(SHED, FERN, [])
     expect([await b.questions(), b.changed]).toEqual([[], [FERN, FERN]])
+  })
+
+  test("a choice of a Tendy that ended is dropped without running anything", async () => {
+    const b = bench(done("cleared", true))
+    const ENDED = TendyId.spelled("t-gone")
+    await b.offers.offer(SHED, ENDED, [CLEAR])
+    const [choice] = await b.offers.source(ENDED)
+    const answer = await choice!.decide(false)
+    expect([answer, b.pressed, b.offers.offered(SHED, ENDED)]).toEqual([done("ended", ENDED), [], []])
+  })
+
+  test("are what the toolkit reads back as offered, and nothing tells the Tendy's agent of them", async () => {
+    const b = bench(done("cleared", true))
+    await b.offers.offer(SHED, FERN, [CLEAR])
+    expect([b.offers.offered(SHED, FERN), (await b.offers.source(FERN)).map((one) => one.tells)]).toEqual([[CLEAR], [false]])
   })
 })

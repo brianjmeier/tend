@@ -477,7 +477,12 @@ const offeredFor = async (tend: Tend): Promise<readonly Offered[]> => {
   }))
 }
 
-const toOffer = async (tend: Tend): Promise<readonly Offered[]> => offeredFor(tend)
+const sameOffers = (one: readonly Offered[], other: readonly Offered[]): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+const toOffer = async (tend: Tend): Promise<readonly Offered[] | null> => {
+  const choices = await offeredFor(tend)
+  return sameOffers(choices, tend.offered()) ? null : choices
+}
 
 const offerRoom = async (tend: Tend, choices: readonly Offered[]): Promise<Outcome> => {
   const offered = await tend.offer(choices)

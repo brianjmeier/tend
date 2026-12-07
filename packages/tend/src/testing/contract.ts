@@ -2541,7 +2541,7 @@ export const handing = (make: MakeBench): void => {
           input: {},
           onlyReads: false,
           call: async (tend) => {
-            cleared.push(tend.caller.kind)
+            cleared.push(`${tend.caller.kind} ${tend.madeBy.kind}`)
             return done("cleared", true)
           },
         },
@@ -2797,7 +2797,7 @@ export const handing = (make: MakeBench): void => {
       expect([answer.kind === "refused", raised, b.noted(tendyOf(lead)), turnsOf(lead, tendyOf(lead))]).toEqual([false, [[tendyOf(lead), "tendy"]], [], before])
     })
 
-    test("choices a toolkit's code offers are asked of the person in the name of the Tendy that code acts as, and the option the person picks runs its tool as the person", async () => {
+    test("choices a toolkit's code offers are asked of the person in the name of the Tendy that code acts as, and the option the person picks runs its tool as the person, marked as offered", async () => {
       cleared.length = 0
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
@@ -2805,7 +2805,7 @@ export const handing = (make: MakeBench): void => {
       await b.advance(0)
       const asked = b.asks().filter((ask) => ask.questions.some((one) => one.question === SHELF_CHOICE.question))
       const picked = await b.answer(asked[0]!.id, "Clear it")
-      expect([offered.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared]).toEqual([false, [[tendyOf(lead), "proposal"]], false, ["person"]])
+      expect([offered.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared]).toEqual([false, [[tendyOf(lead), "proposal"]], false, ["person offered"]])
     })
 
     test("a toolkit offers the person only its own tools", async () => {

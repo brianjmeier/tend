@@ -594,7 +594,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const placed = placeOf(id)
       return placed.kind === "here" ? [{ id, name: placed.name }] : []
     })
-  const offers = toolkitOffers({ press: (garden, call, input) => running.press(garden, call, input, null), changed: (tendy) => proposals.changed(tendy) })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => running.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
     asks: () => asking,
@@ -753,6 +753,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     owing: owed,
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
+    offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
   })

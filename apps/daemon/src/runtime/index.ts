@@ -141,6 +141,7 @@ export type RuntimeOptions = {
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
   readonly owing: Pick<Owing, "made" | "trouble">
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
+  readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[]
   readonly troubles: () => readonly ReportedGroup[]
 }
 
@@ -154,6 +155,7 @@ export type Runtime = {
   startBy(tend: Tend, input: TendyStart): Promise<Answer>
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  pickOffered(garden: TendyId, toolkit: ToolkitId, call: string, input: Json): Promise<Answer>
   pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
   tellOn(board: Subject, region: RegionId, words: string): Promise<Answer>
   fields(tool: string): readonly InputField[] | null
@@ -230,7 +232,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, moveReading, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, offer, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, moveReading, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, offer, offered, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -542,6 +544,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     revise: (tend, revision) => revise(tend.caller.who, revision),
     trouble: (_tend, by, trouble) => owing.trouble(by, trouble),
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
+    offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
@@ -776,6 +779,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const roster = lookup.now()
       if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
       return called(personCaller(garden), call, input, { kind: "caller" }, signal)
+    },
+    pickOffered: (garden, toolkit, call, input) => {
+      if (getTendy(lookup.now(), garden) === null) return Promise.resolve(refused("gone", `no garden ${garden} is on the roster`))
+      return called(personCaller(garden), call, input, { kind: "offered", toolkit, by: garden }, null)
     },
     pressOn,
     tellOn,

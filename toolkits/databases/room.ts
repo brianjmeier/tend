@@ -60,14 +60,17 @@ export const gardenerLetter = (named: Named, waiter: Lease, holder: Lease, now: 
     `Nothing is taken without an answer: if you do not answer within ${durationWords(ANSWER_WITHIN_MS)}, it is kept.`,
   ].join("\n\n")
 
-export const askedOfThePerson = (leases: Leases, waiter: Lease): readonly Lease[] =>
-  Object.values(leases)
+export const askedOfThePerson = (leases: Leases, waiter: Lease): readonly Lease[] => {
+  if (waiter.state.kind !== "asked" || !waiter.state.toldStuck) return []
+  return Object.values(leases)
     .filter((one) => one.asking !== null && one.asking.who === "person" && one.asking.for === waiter.tendy && isOpen(leases, one))
-    .sort((left, right) => left.touchedAt - right.touchedAt || left.tendy.localeCompare(right.tendy))
+    .sort((left, right) => left.tendy.localeCompare(right.tendy))
+}
 
 const heldWords = (named: Named, holder: Lease): string => {
   if (holder.kept) return `You kept ${named(holder.tendy)}'s database.`
-  return holder.askedTimes > 0 ? `${named(holder.tendy)} was asked ${holder.askedTimes} times and kept it each time.` : `${named(holder.tendy)} said it still needs it.`
+  if (holder.askedTimes === 0) return `${named(holder.tendy)} said it still needs it.`
+  return holder.askedTimes === 1 ? `${named(holder.tendy)} was asked once and kept it.` : `${named(holder.tendy)} was asked ${holder.askedTimes} times and kept it each time.`
 }
 
 export const personQuestion = (named: Named, waiter: Lease, holder: Lease): string =>
@@ -75,4 +78,4 @@ export const personQuestion = (named: Named, waiter: Lease, holder: Lease): stri
 
 export const releasedWords = (named: Named, waiter: Lease, holder: Lease): string => `${named(holder.tendy)}'s database and its data are taken down, and ${named(waiter.tendy)} gets the room`
 
-export const keptWords = (named: Named, holder: Lease, spared: number): string => `${named(holder.tendy)} keeps it, and is not asked again for ${durationWords(spared)}`
+export const keptWords = (named: Named, holder: Lease, spared: number): string => (holder.kept ? `${named(holder.tendy)} keeps it` : `${named(holder.tendy)} keeps it, and is not asked again for ${durationWords(spared)}`)

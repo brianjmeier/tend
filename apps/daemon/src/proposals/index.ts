@@ -7,7 +7,7 @@ import type { Report } from "../scope/task"
 
 export type Offer = Omit<AskOption, "lean" | "whole">
 
-export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly decide: (yes: boolean) => Promise<Answer> }
+export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly decide: (yes: boolean) => Promise<Answer> }
 
 export type Source = (tendy: TendyId) => Promise<readonly Choice[]>
 
@@ -94,7 +94,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
       const label = labels[at] ?? choice.no.label
       const answer = await choice.decide(label === choice.yes.label)
       if (answer.kind === "refused") return { done, refusal: answer.refusal }
-      done.push(`${headOf(choice)} → ${label}`)
+      if (choice.tells) done.push(`${headOf(choice)} → ${label}`)
     }
     return { done, refusal: null }
   }
@@ -118,6 +118,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const kept: string[] = []
     for (const choice of await choicesOf(tendy)) {
       const answer = await choice.decide(false)
+      if (!choice.tells) continue
       if (answer.kind === "refused") kept.push(`${headOf(choice)} (${answer.refusal.why})`)
       else dropped.push(headOf(choice))
     }

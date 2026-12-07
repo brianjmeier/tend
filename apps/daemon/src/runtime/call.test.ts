@@ -483,6 +483,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       trouble: async () => refused("unreachable", "no trouble is shown in this test"),
     },
     offer: async () => refused("unreachable", "no choice is offered in this test"),
+    offered: () => [],
     troubles: () => [],
     openAsks: () => [],
   })

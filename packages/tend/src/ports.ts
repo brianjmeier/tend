@@ -237,6 +237,7 @@ export type MadeBy =
   | { readonly kind: "written"; readonly listener: ListenerId }
   | { readonly kind: "handed"; readonly toolkit: ToolkitId; readonly on: TendyId }
   | { readonly kind: "pressed"; readonly pressed: Pressed }
+  | { readonly kind: "offered"; readonly toolkit: ToolkitId; readonly by: TendyId }
 
 export const judgedAs = (caller: Caller, madeBy: MadeBy): TendyId | null => {
   if (caller.kind === "tendy") return caller.who.tendy

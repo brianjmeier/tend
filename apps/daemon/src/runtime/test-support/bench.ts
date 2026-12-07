@@ -326,7 +326,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
   }, life.signal)
   const refusedHeld: InName = { answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
-  const offers = toolkitOffers({ press: (garden, call, input) => calls.press(garden, call, input, null), changed: (tendy) => proposals.changed(tendy) })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => calls.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [offers.source],
     asks: () => asking,
@@ -466,6 +466,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: owed,
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
+    offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => [...troubles],
     openAsks: () => asks.open(),
   })
