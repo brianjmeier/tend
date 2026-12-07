@@ -145,9 +145,9 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
   return inListFields(control, at, undrawnIn)
 }
 
-const UNCRITICAL = 'is missing: a setting says whether a press on it on a board asks the person before it is written, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }'
+const UNCRITICAL = 'is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, like critical: { why: "it posts reviews in your name" }, or null when neither is'
 
-const MISSHAPEN_CRITICAL = 'must be null when a press on it on a board is written at once, or why that press asks the person first, like critical: { why: "it posts reviews in your name" }'
+const MISSHAPEN_CRITICAL = 'must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, like critical: { why: "it posts reviews in your name" }'
 
 const criticalOf = (critical: unknown, field: string, fault: Fault): Critical => {
   if (critical === undefined) return fault(field, UNCRITICAL)

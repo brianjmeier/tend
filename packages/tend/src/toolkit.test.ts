@@ -126,14 +126,14 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ settings: [{ id: "builder.zone", label: "Zone", default: "UTC", control: { kind: "text", trims: false } } as never] }))).toThrow('role "builder": settings[0].refuses must be a function')
   })
 
-  test("a setting says whether a press on it on a board asks the person first, and one that leaves it out is refused in words that say what to write", () => {
+  test("a setting says whether a press on it on a board asks the person first and a move that changes it is told to them, and one that leaves it out is refused in words that say what to write", () => {
     const zone = { id: "hours.zone", label: "Zone", critical: { why: "it moves every clock of the garden" }, default: "UTC", control: { kind: "text", trims: false }, refuses: refusesNothing } as const
     const [declared] = defineToolkit(toolkit({ settings: [zone] })).settings
     const { critical: _left, ...unsaid } = zone
     expect(declared!.critical).toEqual({ why: "it moves every clock of the garden" })
-    expect(() => defineToolkit(toolkit({ settings: [unsaid as never] }))).toThrow(`toolkit "hours": settings[0].critical is missing: a setting says whether a press on it on a board asks the person before it is written, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }`)
+    expect(() => defineToolkit(toolkit({ settings: [unsaid as never] }))).toThrow(`toolkit "hours": settings[0].critical is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, like critical: { why: "it posts reviews in your name" }, or null when neither is`)
     expect(() => defineToolkit(toolkit({ settings: [{ ...zone, critical: { why: "" } }] }))).toThrow('toolkit "hours": settings[0].critical.why must say something')
-    expect(() => defineToolkit(toolkit({ settings: [{ ...zone, critical: "yes" as never }] }))).toThrow(`toolkit "hours": settings[0].critical must be null when a press on it on a board is written at once, or why that press asks the person first, like critical: { why: "it posts reviews in your name" }`)
+    expect(() => defineToolkit(toolkit({ settings: [{ ...zone, critical: "yes" as never }] }))).toThrow(`toolkit "hours": settings[0].critical must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, like critical: { why: "it posts reviews in your name" }`)
   })
 
   test("a list setting may say how a value kept in an older shape reads as its items, and only a list may", () => {
