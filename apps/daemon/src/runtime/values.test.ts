@@ -35,7 +35,7 @@ type Planted = { readonly b: KeepingBench; readonly lead: Tend; readonly fixer: 
 const planted = async (): Promise<Planted> => {
   const b = await keepingDaemon([values], [role("lead"), role("fixer")])
   const lead = await b.wear("lead")
-  const fixer = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null }))
+  const fixer = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null, reads: { kind: "tip" } }))
   if (fixer === null) throw new Error("the lead started no fixer")
   return { b, lead, fixer }
 }

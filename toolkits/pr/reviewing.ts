@@ -107,7 +107,7 @@ export const startReviewer = defineTool({
     if (!isMine(mine)) return mine
     const asked = `${input.owner}/${input.repo}`
     if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
-    const started = await tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: null, from: "brief" }, ["reviewer"])
+    const started = await tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["reviewer"])
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
     const kept = await tend.store.put(keyOf(head, reviewer.value as TendyId), { ...refOf(input), shown: null })

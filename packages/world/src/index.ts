@@ -442,6 +442,12 @@ export type Push = {
   readonly lease: CommitId | null
 }
 
+export type ReadingFrom = { readonly kind: "remote"; readonly refs: readonly RefName[] } | { readonly kind: "clone" }
+
+export type ReadingAt = { readonly kind: "tip" } | { readonly kind: "commit"; readonly commit: CommitId; readonly from: ReadingFrom }
+
+export const TIP: ReadingAt = { kind: "tip" }
+
 const MACHINE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/
 const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/
 const FORBIDDEN = /[\x00-\x1f\x7f ~^:?*[\\]/

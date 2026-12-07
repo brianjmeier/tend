@@ -1,6 +1,6 @@
 import { describe, test } from "bun:test"
 
-import { branchRef, parseBranch, parseRefName, type Branch, type CommitId, type NameRefusal, type Push, type RefName } from "../../world/src/index"
+import { branchRef, parseBranch, parseRefName, TIP, type Branch, type CommitId, type NameRefusal, type Push, type ReadingAt, type RefName } from "../../world/src/index"
 import { detachedWords, strandedOntoWords, underwayWords, type Checkout, type Remote, type Repo, type RepoDir, type RepoFault, type Underway } from "./index"
 
 export const WAIT_MS = 120_000
@@ -12,6 +12,7 @@ export type Bench = {
   create(at: string): Promise<void>
   commit(at: string): Promise<CommitId>
   advance(branch: Branch): Promise<CommitId>
+  offer(ref: RefName, on: Branch): Promise<CommitId>
   cut(): Promise<void>
   mend(): Promise<void>
   head(at: string): Promise<{ readonly commit: CommitId; readonly changed: boolean }>
@@ -106,13 +107,13 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("clones", done("clones", await repo.clones()).clones, [], "a fetch of a remote with no clone made one")
     const at = `${bench.base}/kept`
     const dir = await ensured(subject)
-    same("read", await repo.read(dir, at, null), { kind: "placed" }, "a first reading checkout was not placed")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "placed", commit: await bench.tip(branch(MAIN)) }, "a first reading checkout was not placed")
     const before = await bench.head(at)
     const moved = await bench.advance(branch(MAIN))
     same("fetchHeld", await repo.fetchHeld(bench.remote, new AbortController().signal, starts), { kind: "fetched" }, "a fetch of a cloned remote did not answer fetched")
     same("started", started.times, 2, "a fetch did not say when it started, once each time")
     same("head", await bench.head(at), before, "a fetch moved a reading checkout")
-    same("read", await repo.read(dir, at, null), { kind: "refreshed" }, "a reading checkout was not refreshed")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "refreshed", commit: moved }, "a reading checkout was not refreshed")
     same("head after a read", (await bench.head(at)).commit, moved, "what the remote gained was not fetched")
   },
 
@@ -393,7 +394,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     const [at, work] = [`${bench.base}/reads`, `${bench.base}/work`]
     const main = await bench.advance(branch(MAIN))
     const dir = await ensured(subject)
-    same("read", await repo.read(dir, at, null), { kind: "placed" }, "a first reading checkout was not placed")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "placed", commit: main }, "a first reading checkout was not placed")
     same("head", await bench.head(at), { commit: main, changed: false }, "a reading checkout does not stand at the default branch")
     same("readings", done("readings", await repo.readings(dir)).readings, [at], "the clone does not list just the reading checkout it placed")
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [], "a reading checkout is listed as a worktree on a branch")
@@ -402,19 +403,51 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     await bench.create(at)
     const moved = await bench.advance(branch(MAIN))
     await bench.cut()
-    same("read", await repo.read(dir, at, null), { kind: "refreshed" }, "a reading checkout was not brought back with the remote cut off")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "refreshed", commit: main }, "a reading checkout was not brought back with the remote cut off")
     same("head", await bench.head(at), { commit: main, changed: false }, "a refresh with the remote cut off did not throw away what was written, or moved past what the clone fetched")
     await bench.mend()
     done("an ensure after main moved", await repo.ensure(bench.remote, null))
-    same("read", await repo.read(dir, at, null), { kind: "refreshed" }, "a reading checkout was placed again instead of refreshed")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "refreshed", commit: moved }, "a reading checkout was placed again instead of refreshed")
     same("head", await bench.head(at), { commit: moved, changed: false }, "a refresh did not move to the default branch as fetched")
     await worktree(subject, work, branch(WORK))
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at: work, branch: branch(WORK) }], "a worktree beside a reading checkout is not listed alone")
     done("unread", await repo.unread(at, null))
     same("readings", done("readings", await repo.readings(dir)).readings, [], "an unread checkout is still listed")
-    same("read", await repo.read(dir, at, null), { kind: "placed" }, "a checkout read again after an unread was not placed")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "placed", commit: moved }, "a checkout read again after an unread was not placed")
     done("unread", await repo.unread(at, null))
     faulted(await repo.unread(at, null), "missing", "a reading checkout was unread twice")
+    done("removeWorktree", await repo.removeWorktree(work))
+  },
+
+  "a reading checkout pinned at a commit stands on no branch there, fetched by the refs the pin names with the base beside it, is put back there with what was written thrown away, is refused a commit it cannot reach, reads a commit the clone holds with the remote cut off, and goes back to the default branch when pinned at the tip": async (subject) => {
+    const { repo, bench } = subject
+    const [at, work] = [`${bench.base}/pinned`, `${bench.base}/work`]
+    const [base, pull, missing] = [branch(`${WORK}-base`), ref("refs/pull/7/head"), "e".repeat(40) as CommitId]
+    const main = await bench.advance(branch(MAIN))
+    await bench.advance(base)
+    const head = await bench.offer(pull, base)
+    const dir = await ensured(subject)
+    const moved = await bench.advance(base)
+    const fetched = (commit: CommitId): ReadingAt => ({ kind: "commit", commit, from: { kind: "remote", refs: [pull, branchRef(base)] } })
+    const held = (commit: CommitId): ReadingAt => ({ kind: "commit", commit, from: { kind: "clone" } })
+    same("read", await repo.read(dir, at, fetched(head), null), { kind: "placed", commit: head }, "a reading pinned at a pull request's head was not placed there")
+    same("head", await bench.head(at), { commit: head, changed: false }, "a pinned reading does not stand at its commit")
+    await bench.touch(at)
+    await bench.create(at)
+    same("read", await repo.read(dir, at, fetched(head), null), { kind: "refreshed", commit: head }, "a pinned reading was not put back at its commit")
+    same("head", await bench.head(at), { commit: head, changed: false }, "what was written in a pinned reading was not thrown away")
+    faulted(await repo.read(dir, at, fetched(missing), null), "refused", "a commit the refs named do not bring was read")
+    faulted(await repo.read(dir, at, held(missing), null), "refused", "a commit the clone does not hold was read")
+    same("head", await bench.head(at), { commit: head, changed: false }, "a refused pin moved the reading")
+    await worktree(subject, work, branch(WORK))
+    const made = await bench.commit(work)
+    await bench.cut()
+    same("read", await repo.read(dir, at, held(moved), null), { kind: "refreshed", commit: moved }, "the base fetched beside the head is not in the clone, or a pin on the clone reached the remote")
+    same("read", await repo.read(dir, at, held(made), null), { kind: "refreshed", commit: made }, "a commit made in a worktree of the clone was not read with the remote cut off")
+    await bench.mend()
+    same("read", await repo.read(dir, at, TIP, null), { kind: "refreshed", commit: main }, "a reading pinned at the tip did not go back to the default branch the clone fetched")
+    same("head", await bench.head(at), { commit: main, changed: false }, "a reading pinned at the tip does not stand at the default branch")
+    done("unread", await repo.unread(at, null))
     done("removeWorktree", await repo.removeWorktree(work))
   },
 
@@ -426,9 +459,9 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     const stop = new AbortController()
     stop.abort("no longer wanted")
     const thrown = (work: Promise<unknown>): Promise<unknown> => work.then(() => "answered", (error: unknown) => error)
-    same("read", await thrown(repo.read(dir, at, stop.signal)), "no longer wanted", "a read handed a cancelled signal ran")
+    same("read", await thrown(repo.read(dir, at, TIP, stop.signal)), "no longer wanted", "a read handed a cancelled signal ran")
     same("readings", done("readings", await repo.readings(dir)).readings, [], "a read handed a cancelled signal placed a checkout")
-    same("read", await repo.read(dir, at, null), { kind: "placed" }, "a first reading checkout was not placed")
+    same("read", await repo.read(dir, at, TIP, null), { kind: "placed", commit: main }, "a first reading checkout was not placed")
     await bench.touch(at)
     same("unread", await thrown(repo.unread(at, stop.signal)), "no longer wanted", "an unread handed a cancelled signal ran")
     same("head", await bench.head(at), { commit: main, changed: true }, "an unread handed a cancelled signal emptied the checkout")

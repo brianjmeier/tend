@@ -1,5 +1,5 @@
-import { branchRef, type Branch, type CommitId, type Files, type Push, type RefName } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
+import { branchRef, type Branch, type CommitId, type Files, type Push, type ReadingAt, type RefName } from "../../world/src/index"
+import { absentWords, defaultWords, detachedWords, noDefaultWords, strandedOntoWords, strandedWords, switchedWords, unheldWords, unlandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -7,6 +7,7 @@ export type FakeRepo = Repo & {
   create(at: string): { readonly kind: "created" } | RepoFault
   commit(at: string): { readonly kind: "committed"; readonly commit: CommitId } | RepoFault
   advance(remote: Remote, branch: Branch): { readonly kind: "advanced"; readonly commit: CommitId } | RepoFault
+  offer(remote: Remote, to: RefName, on: Branch): { readonly kind: "offered"; readonly commit: CommitId } | RepoFault
   tip(remote: Remote, to: RefName): CommitId | null
   cut(remote: Remote): void
   mend(remote: Remote): void
@@ -19,7 +20,7 @@ export type FakeRepo = Repo & {
 }
 
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean }
-type Local = { readonly remote: Remote; readonly branches: Map<Branch, CommitId>; fetched: Map<RefName, CommitId> }
+type Local = { readonly remote: Remote; readonly branches: Map<Branch, CommitId>; fetched: Map<RefName, CommitId>; readonly pinned: Map<RefName, CommitId> }
 type Tree = { readonly dir: string; branch: Branch; on: Branch; dirty: boolean; detached: boolean; underway: Underway | null }
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean }
 type Head = { readonly dir: string; readonly local: Local; readonly branch: Branch; readonly tip: CommitId }
@@ -39,8 +40,8 @@ export const foldered = <Kept extends Repo>(repo: Kept, files: Files): Kept => (
     if (removed.kind === "removed") await files.remove(at)
     return removed
   },
-  read: async (dir, at, signal) => {
-    const read = await repo.read(dir, at, signal)
+  read: async (dir, at, pin, signal) => {
+    const read = await repo.read(dir, at, pin, signal)
     if (read.kind === "placed") await files.createDirAll(at)
     return read
   },
@@ -112,10 +113,24 @@ export const fakeRepo = (): FakeRepo => {
     if (reached === null) return unreachable(remote)
     const found = [...clones.entries()].find(([, local]) => local.remote === remote)
     const dir = found === undefined ? `/repos/${clones.size + 1}` : found[0]
-    const local = found === undefined ? { remote, branches: new Map(), fetched: new Map() } : found[1]
+    const local = found === undefined ? { remote, branches: new Map(), fetched: new Map(), pinned: new Map() } : found[1]
     local.fetched = new Map(reached.refs)
     clones.set(dir, local)
     return { kind: "ensured", dir: { path: dir } }
+  }
+
+  const placed = (local: Local, pin: ReadingAt): CommitId | RepoFault => {
+    if (pin.kind === "tip") return local.fetched.get(DEFAULT) ?? { kind: "refused", why: `${local.remote} has no default branch` }
+    if (pin.from.kind === "remote") {
+      const reached = upstream(local.remote)
+      if (reached === null) return unreachable(local.remote)
+      for (const ref of pin.from.refs) {
+        const tip = reached.refs.get(ref)
+        if (tip !== undefined) local.pinned.set(ref, tip)
+      }
+    }
+    const held = [...local.fetched.values(), ...local.pinned.values(), ...local.branches.values()].some((tip) => line(tip).includes(pin.commit))
+    return held ? pin.commit : { kind: "refused", why: unheldWords(pin.commit, local.remote, pin.from) }
   }
 
   return {
@@ -172,6 +187,14 @@ export const fakeRepo = (): FakeRepo => {
       const commit = mint(served.refs.get(branchRef(branch)) ?? served.refs.get(DEFAULT) ?? null)
       served.refs.set(branchRef(branch), commit)
       return { kind: "advanced", commit }
+    },
+    offer: (remote, to, on) => {
+      const served = remotes.get(remote)
+      const parent = served?.refs.get(branchRef(on))
+      if (served === undefined || parent === undefined) return { kind: "unreachable", why: `${remote} has no branch ${on}` }
+      const commit = mint(parent)
+      served.refs.set(to, commit)
+      return { kind: "offered", commit }
     },
     tip: (remote, to) => remotes.get(remote)?.refs.get(to) ?? null,
     cut: (remote) => {
@@ -346,16 +369,16 @@ export const fakeRepo = (): FakeRepo => {
       tree.on = to
       return { kind: "moved", from }
     },
-    read: async (dir, at, signal) => {
+    read: async (dir, at, pin, signal) => {
       signal?.throwIfAborted()
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
       if (trees.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
-      const tip = local.fetched.get(DEFAULT)
-      if (tip === undefined) return { kind: "refused", why: `${local.remote} has no default branch` }
+      const tip = placed(local, pin)
+      if (typeof tip !== "string") return tip
       const was = readings.get(at)
       readings.set(at, { dir: dir.path, tip, dirty: false })
-      return was?.dir === dir.path ? { kind: "refreshed" } : { kind: "placed" }
+      return was?.dir === dir.path ? { kind: "refreshed", commit: tip } : { kind: "placed", commit: tip }
     },
     readings: async (dir) => {
       if (!clones.has(dir.path)) return { kind: "missing", path: dir.path }

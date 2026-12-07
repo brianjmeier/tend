@@ -381,11 +381,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
     homeUnheard: () => null,
     startIn: async (by, made, input) => calls.startKeyed(by, made, input, (bare, claim) => calls.start(by, made, claim, bare)),
-    fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
+    fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" } }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),
     end: (by, tendy, why) => roster.end(tendy, by, why),
+    moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     repositories: async () => doneAll({ held: [], works: null, from: "none" }),
     chooseRepository: async (_garden, repository) => refused("invalid", heldRefusal(repository, [], HERE)!),
@@ -553,7 +554,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     return looksIn(from, target)
   }
   const wear = async (role: string): Promise<Tend> => {
-    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null, reads: { kind: "tip" } }, PERSON, null, []), `a Tendy wearing ${role}`)
     await seated()
     return tendOf(tendy)
   }
@@ -591,7 +592,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       if (made.kind !== "committed") throw new Error(`the fake repository did not commit: ${made.kind}`)
     },
     wearUnder: async (parent, role) => {
-      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" } }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },
@@ -733,6 +734,8 @@ export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
 export const branchingDaemon: contract.MakeBranchingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
+
+export const pinningDaemon: contract.MakePinningBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
 export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, HOLDS_NONE)
 

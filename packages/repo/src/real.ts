@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto"
 
-import { branchRef, parseBranch, parseCommitId, succeeded, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
+import { branchRef, parseBranch, parseCommitId, succeeded, type Branch, type CommitId, type Command, type Push, type ReadingAt, type RefName, type World } from "../../world/src/index"
 import { githubRepositoryOf, type Origins } from "../../world/src/github"
-import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedOntoWords, strandedWords, switchedWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type BranchFrom, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, checkoutWords, defaultWords, detachedWords, noDefaultWords, parseRemote, strandedOntoWords, strandedWords, switchedWords, unheldWords, unlandedWords, underwayWords, type Checkout, type Clone, type Landing, type Absent, type BranchFrom, type Leaving, type Read, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -63,6 +63,7 @@ const SWITCHES: readonly string[] = [
 const FETCHED = ["+refs/heads/*:refs/remotes/origin/*", "+refs/tend/*:refs/remotes/origin-tend/*", "+HEAD:refs/remotes/origin-head"]
 const HELD = ["--remotes=origin", "--remotes=origin-tend"]
 const DEFAULT = "refs/remotes/origin-head"
+const PINNED = "refs/remotes/origin-pinned/"
 
 const decoder = new TextDecoder()
 const encoder = new TextEncoder()
@@ -557,15 +558,30 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return null
   }
 
-  const refreshed = async (clone: string, reading: Reading, tip: string): Promise<{ readonly kind: "refreshed" } | RepoFault> => {
+  const refreshed = async (clone: string, reading: Reading, tip: CommitId): Promise<Read | RepoFault> => {
     const where: Where = { kind: "worktree", clone, kept: reading }
     const moved = await done(where, ["checkout", "--quiet", "--detach", "--force", tip])
     if (typeof moved !== "string") return moved
     const cleaned = await done(where, ["clean", "--quiet", "-d", "--force"])
-    return typeof cleaned === "string" ? { kind: "refreshed" } : cleaned
+    return typeof cleaned === "string" ? { kind: "refreshed", commit: tip } : cleaned
   }
 
-  const placedAt = async (clone: string, at: string, tip: string): Promise<{ readonly kind: "placed" } | RepoFault> => {
+  const commitAt = async (clone: string, ref: string): Promise<CommitId | null> => {
+    const found = parseCommitId((await resolve(clone, ref)) ?? "")
+    return typeof found === "string" ? found : null
+  }
+
+  const pinnedAt = async (clone: string, origin: Remote, pin: ReadingAt, signal: AbortSignal | null): Promise<CommitId | RepoFault> => {
+    if (pin.kind === "tip") return (await commitAt(clone, DEFAULT)) ?? refusedBy(`${origin} has no default branch`)
+    if (pin.from.kind === "remote") {
+      const refs = pin.from.refs.map((ref) => `+${ref}:${PINNED}${ref.slice("refs/".length)}`)
+      const ran = await git({ kind: "clone", clone }, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", origin, ...refs], signal, [])
+      if (!ran.ok) return unreached(origin, ran.stderr, signal)
+    }
+    return (await commitAt(clone, pin.commit)) === pin.commit ? pin.commit : refusedBy(unheldWords(pin.commit, origin, pin.from))
+  }
+
+  const placedAt = async (clone: string, at: string, tip: CommitId): Promise<Extract<Read, { readonly kind: "placed" }> | RepoFault> => {
     await emptied(at)
     const pruned = await done({ kind: "clone", clone }, ["worktree", "prune"])
     if (typeof pruned !== "string") return pruned
@@ -576,10 +592,10 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     const now = await readRecord(clone)
     if (now === null || "kind" in now) return now ?? { kind: "missing", path: clone }
     await save(clone, { ...now, readings: [...now.readings, { at, gitdir }] })
-    return { kind: "placed" }
+    return { kind: "placed", commit: tip }
   }
 
-  const read = (dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault> =>
+  const read = (dir: RepoDir, at: string, pin: ReadingAt, signal: AbortSignal | null): Promise<Read | RepoFault> =>
     serially(async () => {
       signal?.throwIfAborted()
       const clone = dir.path
@@ -591,8 +607,8 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if ("kind" in now) return now
       const origin = now.origin
       await settle(clone, origin)
-      const tip = await resolve(clone, DEFAULT)
-      if (tip === null) return refusedBy(`${origin} has no default branch`)
+      const tip = await pinnedAt(clone, origin, pin, signal)
+      if (typeof tip !== "string") return tip
       const held = await readingAt(at)
       if (held !== null && "kind" in held) return held
       if (held !== null && held.clone === clone && (await present(held.reading))) return refreshed(clone, held.reading, tip)

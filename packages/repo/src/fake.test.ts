@@ -29,6 +29,11 @@ const benchOf = (repo: FakeRepo): Bench => ({
     if (made.kind !== "advanced") throw new Error(`the remote did not move: ${JSON.stringify(made)}`)
     return made.commit
   },
+  offer: async (to, on) => {
+    const made = repo.offer(remote, to, on)
+    if (made.kind !== "offered") throw new Error(`the remote did not take the offer: ${JSON.stringify(made)}`)
+    return made.commit
+  },
   cut: async () => { repo.cut(remote) },
   mend: async () => { repo.mend(remote) },
   byHand: async (at, on) => { answered(repo.byHand(at, on), "switched") },
@@ -141,7 +146,7 @@ const bent = (bend: Bend): RepoSubject => {
       return answer
     },
     move: (at, to, absent, leaving, signal) => fake.move(at, to, absent, leaving, signal),
-    read: (dir, at, signal) => fake.read(dir, at, signal),
+    read: (dir, at, pin, signal) => fake.read(dir, at, pin, signal),
     readings: (dir) => fake.readings(dir),
     unread: (at, signal) => fake.unread(at, signal),
   }

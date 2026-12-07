@@ -160,7 +160,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, openTend, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, notPinnedWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -1169,7 +1169,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     start: async (tend, input, handing) => startFrom(tend, input, handing),
     fork: async (tend, _by, role, brief, place, name) => {
-      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, once: null }, null)
+      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, once: null, reads: { kind: "tip" } }, null)
       if (started.kind === "done") kept.forks.push(started.done.started as TendyId)
       return started
     },
@@ -1405,6 +1405,15 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       worktrees.set(tendy, { ...own, branch: target })
       kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving })
       return done("on", target)
+    },
+    moveReading: async (tend, tendy, at) => {
+      if (tend.caller.who.kind !== "tendy") return refused("invalid", pinnedByWords(tend.caller.kind))
+      const moved = getTendy(roster.roster(), tendy)
+      if (tendy !== tend.caller.who.tendy && moved?.parent !== tend.caller.who.tendy) return refused("denied", notPinnedWords(moved?.name ?? tendy))
+      if (moved === null || moved.worktree === null) return refused("invalid", `${worktreeName(tendy)} reads no checkout of its own, so there is none to put at a commit`)
+      const remote = repositoryAt(tendy)
+      if (remote === null) return refused("invalid", `${moved.name}'s garden has no repository, so there is no checkout to put at a commit`)
+      return done("at", at.kind === "tip" ? mainTip(remote) : at.commit)
     },
     give: async (tend, _by, path, label) => {
       const bytes = await tend.world.files.size(path)

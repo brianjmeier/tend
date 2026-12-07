@@ -9,7 +9,7 @@ import { gitRepo } from "../../../../packages/repo/src/real"
 import { FETCHED_KEPT_MS } from "../../../../packages/tend/src/fetched"
 import { GITHUB } from "../../../../packages/world/src/github"
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
-import type { Command } from "../../../../packages/world/src/index"
+import { TIP, type Command, type CommitId } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { fetchedRepo } from "./fetched"
 import { worktrees } from "./index"
@@ -60,8 +60,8 @@ describe("a garden's repository fetched over real git", () => {
     const { repo, fetches } = fetchedRepo(gitRepo(world, join(ROOT, "tend"), () => PATH, GITHUB, "the bench machine"), clock)
     const kept = worktrees(repo, world.files, join(ROOT, "tendies"))
     if ("kind" in kept) throw new Error(kept.why)
-    const reading = await kept.read(fern, remote, null)
-    expect(reading).toEqual({ kind: "placed", at: join(ROOT, "tendies", "t-fern"), remote })
+    const reading = await kept.read(fern, remote, TIP, null)
+    expect(reading).toEqual({ kind: "placed", at: join(ROOT, "tendies", "t-fern"), remote, commit: first as CommitId })
     const clones = await repo.clones()
     const clone = clones.kind === "clones" ? clones.clones[0]!.dir.path : ""
     const main = () => git(["--git-dir", clone, "rev-parse", "refs/remotes/origin/main"], ROOT, "")

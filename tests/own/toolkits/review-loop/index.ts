@@ -158,7 +158,7 @@ const unstarted = async (owner: Tend, key: string, starting: Starting, answer: A
 }
 
 const startedFor = async (owner: Tend, key: string, builder: TendyId, starting: Starting): Promise<Answer> => {
-  const answer = await owner.startHanded({ role: "reviewer", parent: actsFor(owner.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: starting.key, from: "brief" }, ["reviewer"])
+  const answer = await owner.startHanded({ role: "reviewer", parent: actsFor(owner.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: starting.key, from: "brief", reads: { kind: "tip" } }, ["reviewer"])
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(owner, key, starting, answer)
   const reviewer = started.value as TendyId
@@ -449,7 +449,7 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const from = carriedFrom(tend)
-        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from }, ["author"])
+        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from, reads: { kind: "tip" } }, ["author"])
         const head = whoOf(tend)
         if (started.kind !== "done" || head === null) return started
         await placeFlow(tend, head)

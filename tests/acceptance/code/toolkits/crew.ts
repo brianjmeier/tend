@@ -14,7 +14,7 @@ export default defineToolkit({
         const place = parsePlace(input.place)
         if (place === null) return refused("invalid", placeWords(input.place))
         const parent = place === "beside" ? tend.caller.garden : actsFor(tend.caller)
-        return tend.start({ role: input.role, parent, name: null, brief: input.brief, machine: null, route: null, once: null })
+        return tend.start({ role: input.role, parent, name: null, brief: input.brief, machine: null, route: null, once: null, reads: { kind: "tip" } })
       },
     },
     takeRole: {

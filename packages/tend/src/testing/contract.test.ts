@@ -69,6 +69,16 @@ const fetchingGarden: contract.MakeFetchingBench = async (toolkits, roles) => {
 }
 
 contract.fetching(fetchingGarden)
+contract.pins(async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return {
+    stand: async (role, remote) => {
+      g.choose("repository", remote)
+      return g.wear(role)
+    },
+    tendOf: g.tendOf,
+  }
+})
 contract.ownActs(async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
   const { wear, advance, acted } = benchOf(g)

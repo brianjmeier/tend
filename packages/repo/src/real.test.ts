@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } fro
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { parseBranch, parseCommitId, parseRefName, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
+import { parseBranch, parseCommitId, parseRefName, TIP, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
 import { realWorld } from "../../world/src/real"
 import { repoContract, type Bench } from "./contract"
 import { GITHUB } from "../../world/src/github"
@@ -105,6 +105,12 @@ const serve = async (): Promise<Served> => {
       await benchGit(["--git-dir", bare, "update-ref", `refs/heads/${on}`, moved], folder)
       return moved as CommitId
     },
+    offer: async (to, on) => {
+      const parent = await benchGit(["--git-dir", bare, "rev-parse", `refs/heads/${on}`], folder)
+      const offered = await benchGit(["--git-dir", bare, "commit-tree", `${parent}^{tree}`, "-p", parent, "-m", `offer ${next()}`], folder)
+      await benchGit(["--git-dir", bare, "update-ref", to, offered], folder)
+      return offered as CommitId
+    },
     cut: async () => { await rename(bare, away) },
     mend: async () => { await rename(away, bare) },
     head: async (at) => ({ commit: (await benchGit(["rev-parse", "HEAD"], at)) as CommitId, changed: (await benchGit(["status", "--porcelain"], at)) !== "" }),
@@ -166,9 +172,9 @@ describe("the git repo", () => {
     await writeFile(join(at, "notes"), "kept while it was a plain folder\n")
     const folder = (await stat(at)).ino
     const from = await ensured(first.repo, first.remote)
-    expect(await first.repo.read(from, at, null)).toEqual({ kind: "placed" })
+    expect(await first.repo.read(from, at, TIP, null)).toEqual({ kind: "placed", commit: (await first.bench.tip(branch("main")))! })
     const to = await ensured(first.repo, second.remote)
-    expect(await first.repo.read(to, at, null)).toEqual({ kind: "placed" })
+    expect(await first.repo.read(to, at, TIP, null)).toEqual({ kind: "placed", commit: (await second.bench.tip(branch("main")))! })
 
     expect((await stat(at)).ino).toBe(folder)
     expect(answered(await first.repo.readings(from), "readings").readings).toEqual([])
@@ -378,12 +384,13 @@ describe("the git repo", () => {
     const { repo, remote, bare, folder, bench } = await ready()
     const dir = await ensured(repo, remote)
     const at = join(bench.base, "reads")
-    expect(await repo.read(dir, at, null)).toEqual({ kind: "placed" })
+    const main = (await bench.tip(branch("main")))!
+    expect(await repo.read(dir, at, TIP, null)).toEqual({ kind: "placed", commit: main })
     const ledger = `${dir.path.slice(0, -".git".length)}.json`
     const kept = JSON.parse(await readFile(ledger, "utf8")) as { readonly readings: readonly unknown[] }
     await writeFile(ledger, JSON.stringify({ ...kept, readings: [] }))
 
-    expect(await repo.read(dir, at, null)).toEqual({ kind: "placed" })
+    expect(await repo.read(dir, at, TIP, null)).toEqual({ kind: "placed", commit: main })
     expect(answered(await repo.readings(dir), "readings").readings).toEqual([at])
     expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/main"], folder))
   })
@@ -400,7 +407,7 @@ describe("the git repo", () => {
     await world.files.createDirAll(at)
     await writeFile(join(at, "notes"), "written while it was a plain folder\n")
 
-    expect([await repo.read(dir, at, null), await readdir(at)]).toEqual([{ kind: "emptied", fault: { kind: "refused", why: "fatal: no room" } }, []])
+    expect([await repo.read(dir, at, TIP, null), await readdir(at)]).toEqual([{ kind: "emptied", fault: { kind: "refused", why: "fatal: no room" } }, []])
   })
 
   test("a read that waits behind a stalled fetch and is cancelled while it waits runs nothing once its turn comes", async () => {
@@ -421,7 +428,7 @@ describe("the git repo", () => {
     const at = join(served.bench.base, "reads")
     const stalled = repo.ensure(other.remote, null)
     const stop = new AbortController()
-    const waiting = repo.read(dir, at, stop.signal).then(() => "answered", (error: unknown) => error)
+    const waiting = repo.read(dir, at, TIP, stop.signal).then(() => "answered", (error: unknown) => error)
     stop.abort("no longer wanted")
     const before = ran.length
     freed.resolve()

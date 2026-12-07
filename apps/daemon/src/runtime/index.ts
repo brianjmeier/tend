@@ -35,8 +35,8 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type World } from "../../../../packages/world/src/index"
+import { AUTOMATIONS_OFF, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, pinnedByWords, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Heard, type Safety } from "../gate/index"
@@ -90,6 +90,7 @@ export type RuntimeOptions = {
   readonly takeBack: (tendy: TendyId, toolkit: ToolkitId, part: PartName) => Promise<Answer>
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
+  readonly moveReading: (tendy: TendyId, at: ReadingAt, signal: AbortSignal) => Promise<Answer>
   readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
   readonly repositories: (garden: TendyId) => Promise<Answer>
   readonly chooseRepository: (garden: TendyId, repository: string) => Promise<Answer>
@@ -219,7 +220,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, moveReading, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -578,6 +579,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         return refused("denied", `${moved?.name ?? tendy} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
       })
     },
+    moveReading: async (tend, tendy, at) =>
+      asTendy(tend.caller, refused("invalid", pinnedByWords(tend.caller.kind)), (me) => {
+        const moved = getTendy(lookup.now(), tendy)
+        return tendy === me || moved?.parent === me ? moveReading(tendy, at, tend.signal) : refused("denied", notPinnedWords(moved?.name ?? tendy))
+      }),
     give: async (_tend, by, path, label) => give(by, path, label),
     run: (tend, by, line) => ownCommand(acts, tend, by, line),
     fetch: (tend, by, url) => ownFetch(acts, tend, by, url),

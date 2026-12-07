@@ -41,7 +41,7 @@ import {
   type PlacedCard,
 } from "../../protocol/src/index"
 import { inReach, reaches, rulingOf, tendiesNamed, type TendyRef } from "./ports"
-import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type RefName, type Timers, type World } from "../../world/src/index"
+import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type ReadingAt, type RefName, type Timers, type World } from "../../world/src/index"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import { inItsOwnNameRefusal } from "./press"
@@ -211,6 +211,7 @@ export type Tend = {
   worktree(): Promise<WorktreeHere>
   fetched(): Promise<Fetched>
   moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
+  moveReading(tendy: TendyId, at: ReadingAt): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
   run(line: string): Promise<Answer>
   fetch(url: string): Promise<Answer>
@@ -279,6 +280,7 @@ export type Host = {
   worktree(tend: Tend): Promise<WorktreeHere>
   fetched(tend: Tend): Promise<Fetched>
   moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
+  moveReading(tend: Tend, tendy: TendyId, at: ReadingAt): Promise<Answer>
   give(tend: Tend, by: TendyId, path: string, label: string | null): Promise<Answer>
   run(tend: Tend, by: TendyId, line: string): Promise<Answer>
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>
@@ -321,6 +323,12 @@ const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool woul
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own"
 
 export const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
+
+const PERSON_PINS_NO_READING = "the person pins no checkout: a Tendy's checkout is put at a commit by that Tendy or the Tendy one level above it"
+
+export const pinnedByWords = (kind: string): string => `a ${kind} reads no checkout of its own; only a Tendy puts its checkout at a commit, or the checkout of a Tendy one level below it`
+
+export const notPinnedWords = (name: string): string => `${name} is not you nor a Tendy one level below you: a checkout is put at a commit by its own Tendy or the Tendy one level above it`
 
 export const noWorktreeWords = (kind: Caller["kind"]): string => `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`
 
@@ -596,6 +604,7 @@ export const openTend = (opening: Opening): Opened => {
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
+    moveReading: (tendy, at) => notThePerson(PERSON_PINS_NO_READING, () => act(() => host.moveReading(tend, tendy, at))),
     give: (path, label) => byItsOwn(GIVEN_BY_A_TENDY, (by) => act(() => host.give(tend, by, path, label))),
     run: (line) => byItsOwn(RUN_BY_ITS_TENDY, (by) => (line.trim() === "" ? Promise.resolve(refused("invalid", BLANK_COMMAND)) : act(() => host.run(tend, by, line)))),
     fetch: (url) => byItsOwn(FETCHED_BY_ITS_TENDY, (by) => (!isWebAddress(url) ? Promise.resolve(refused("invalid", fetchAddressWords(url))) : act(() => host.fetch(tend, by, url)))),

@@ -330,7 +330,7 @@ const briefFor = (was: Kept, at: Round): string => briefOf(was.link, was.posted?
 const reviewerAt = (tendy: string, at: At, asks: readonly string[]): Step => (now) => ({ ...now, review: { tendy, head: at.head, round: at.round, shown: null, waits: null }, asks: withAsks(now, asks) })
 
 const startReviewer = (tend: Tend, parent: TendyId, brief: string, record: Pull, at: At): Promise<Answer> =>
-  tend.startHanded({ role: "reviewer", parent, name: null, brief, machine: null, route: null, once: startKey(record, at.head, at.round), from: "brief" }, ["reviewer"])
+  tend.startHanded({ role: "reviewer", parent, name: null, brief, machine: null, route: null, once: startKey(record, at.head, at.round), from: "brief", reads: { kind: "tip" } }, ["reviewer"])
 
 const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
   const answer = await startReviewer(tend, actsFor(tend.caller), briefFor(was, at), was, at)
@@ -957,7 +957,7 @@ type Started = { readonly kind: "reading"; readonly reader: string } | { readonl
 const readerFor = async (owner: Tend, draft: Draft): Promise<Started> => {
   const me = whoOf(owner)
   if (me === null) return { kind: "held", why: unstartedWhy(NOT_A_TENDY) }
-  const start = await owner.startHanded({ role: "reader", parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, once: checkerKey(draft), from: "brief" }, ["checker"])
+  const start = await owner.startHanded({ role: "reader", parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, once: checkerKey(draft), from: "brief", reads: { kind: "tip" } }, ["checker"])
   if (start.kind === "done" && "ended" in start.done) return { kind: "held", why: CHECKED_BEFORE }
   const reader = valueOf(start, "started", text)
   return reader.kind === "value" ? { kind: "reading", reader: reader.value } : { kind: "held", why: unstartedWhy(whyNot(start)) }

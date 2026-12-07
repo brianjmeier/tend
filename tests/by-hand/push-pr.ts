@@ -161,6 +161,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     squash: async (tend, by, base, message) => acts.squash(by, base, message, tend.signal),
     worktree: absent("worktree"),
     moveWorktree: absent("moveWorktree"),
+    moveReading: absent("moveReading"),
     step: absent("step"),
     setting: (_tend, id) => settings.get(id) ?? null,
     items: () => [],

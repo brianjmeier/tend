@@ -247,15 +247,15 @@ describe("a handed start from the conversation", () => {
 
   test("is a Tendy's own call: a listener's hand is refused in words and never reaches the daemon, a start from the brief from it does, and the Tendy's own reaches it saying conversation", async () => {
     const listener = ListenerId.spelled("watch")
-    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "conversation" }, ["pen"]))).toBe(`denied: ${STARTED_FROM_ITS_TENDY}`)
+    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "conversation", reads: { kind: "tip" } }, ["pen"]))).toBe(`denied: ${STARTED_FROM_ITS_TENDY}`)
     expect(asked).toEqual([])
-    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "brief" }, ["pen"]))).toBe("done")
-    expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "conversation" }, ["pen"]))).toBe("done")
+    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "brief", reads: { kind: "tip" } }, ["pen"]))).toBe("done")
+    expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "conversation", reads: { kind: "tip" } }, ["pen"]))).toBe("done")
     expect(asked.map((one) => (one as { handing: { from: string } }).handing.from)).toEqual(["brief", "conversation"])
   })
 
   test("from is brief or conversation, and any other word is refused in words", async () => {
-    expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "chat" as never }, ["pen"]))).toBe(`invalid: ${START_FROM_WORDS}`)
+    expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "chat" as never, reads: { kind: "tip" } }, ["pen"]))).toBe(`invalid: ${START_FROM_WORDS}`)
   })
 
   test("a start with no from names its toolkit, written before from was required, for the person to update", async () => {

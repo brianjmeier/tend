@@ -44,10 +44,21 @@ describe("the procedures the acceptance run drives", () => {
       decodeWith(start, { ...given, name: "checkout speed" }),
       decodeWith(start, { ...given, name: null }),
     ]).toEqual([
-      { kind: "decoded", value: { ...given, name: "checkout speed" } as never },
-      { kind: "decoded", value: { ...given, name: null } as never },
+      { kind: "decoded", value: { ...given, name: "checkout speed", reads: { kind: "tip" } } as never },
+      { kind: "decoded", value: { ...given, name: null, reads: { kind: "tip" } } as never },
     ])
     expect([decodes(decodeWith(start, given)), decodes(decodeWith(start, { ...given, name: 7 }))]).toEqual([false, false])
+  })
+
+  test("a start that names no reading reads the tip, one pinned at a commit keeps its pin, and a pin that names no commit is refused", () => {
+    const start = PROCEDURES["tendies.start"].input
+    const given = { role: "reviewer", parent: "t-home", name: null, brief: "Read it.", machine: null, route: null, once: null }
+    const pinned = { kind: "commit", commit: "a".repeat(40), from: { kind: "remote", refs: ["refs/pull/7/head", "refs/heads/main"] } }
+    expect([decodeWith(start, given), decodeWith(start, { ...given, reads: pinned }), decodes(decodeWith(start, { ...given, reads: { kind: "commit", commit: "main", from: { kind: "clone" } } }))]).toEqual([
+      { kind: "decoded", value: { ...given, reads: { kind: "tip" } } as never },
+      { kind: "decoded", value: { ...given, reads: pinned } as never },
+      false,
+    ])
   })
 
   test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {

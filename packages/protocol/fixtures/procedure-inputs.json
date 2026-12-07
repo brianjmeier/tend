@@ -243,7 +243,10 @@
       "model": "sonnet",
       "effort": null
     },
-    "once": null
+    "once": null,
+    "reads": {
+      "kind": "tip"
+    }
   },
   "tendies.startHome": {
     "machine": "mac"

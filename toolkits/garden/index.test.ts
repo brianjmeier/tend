@@ -304,7 +304,7 @@ describe("garden.start", () => {
     const builder = g.wear("builder")
     const unnamed = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null })
     const unnamedOnce = await builder.call("garden.startOnce", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null, once: "jam" })
-    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, once: null })
+    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, once: null, reads: { kind: "tip" } })
     expect([whyOf(unnamed), whyOf(unnamedOnce), byCode.kind, g.record().starts.length]).toEqual([NAMED_BY_A_TENDY, NAMED_BY_A_TENDY, "done", 1])
   })
 

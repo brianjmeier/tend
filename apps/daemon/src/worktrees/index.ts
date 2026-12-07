@@ -1,6 +1,6 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { signedOutWords, type BranchFrom, type Remote, type Repo, type RepoFault, type Worktree } from "../../../../packages/repo/src/index"
-import { parseRefName, sleep, thrownWords, type Branch, type Clock, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
+import { parseRefName, sleep, thrownWords, type Branch, type Clock, type CommitId, type Files, type ReadingAt, type RefName, type Timers } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import type { Report } from "../scope/task"
 
@@ -33,8 +33,8 @@ export type Stranger = { readonly at: string; readonly owner: TendyId }
 export type Sweep = { readonly kind: "swept"; readonly swept: readonly Swept[]; readonly strangers: readonly Stranger[] }
 
 export type Reading =
-  | { readonly kind: "placed"; readonly at: string; readonly remote: Remote }
-  | { readonly kind: "refreshed"; readonly at: string }
+  | { readonly kind: "placed"; readonly at: string; readonly remote: Remote; readonly commit: CommitId }
+  | { readonly kind: "refreshed"; readonly at: string; readonly commit: CommitId }
   | { readonly kind: "folder"; readonly at: string; readonly cleared: boolean }
   | { readonly kind: "kept"; readonly at: string; readonly why: string }
   | { readonly kind: "emptied"; readonly at: string; readonly why: string }
@@ -46,7 +46,7 @@ export type Worktrees = {
   giveUp(worktree: Worktree, signal: AbortSignal | null): Promise<GaveUp>
   held(): Promise<{ readonly kind: "held"; readonly held: readonly Held[] } | RepoFault>
   sweep(fate: (owner: TendyId) => Fate, signal: AbortSignal | null): Promise<Sweep | RepoFault>
-  read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading>
+  read(owner: TendyId, remote: Remote | null, pin: ReadingAt, signal: AbortSignal | null): Promise<Reading>
   unread(owner: TendyId): Promise<GaveUp>
   readers(): Promise<{ readonly kind: "readers"; readonly readers: readonly { readonly at: string; readonly owner: TendyId }[] } | RepoFault>
   standing(at: string): Promise<boolean>
@@ -199,12 +199,12 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return folder(at, { kind: "folder", at, cleared: unread.kind === "unread" })
   }
 
-  const reading = async (at: string, remote: Remote, signal: AbortSignal | null): Promise<Reading> => {
+  const reading = async (at: string, remote: Remote, pin: ReadingAt, signal: AbortSignal | null): Promise<Reading> => {
     const ensured = await repo.ensure(remote, signal)
     if (ensured.kind !== "ensured") return folder(at, { kind: "kept", at, why: faultWords(ensured) })
-    const read = await repo.read(ensured.dir, at, signal)
-    if (read.kind === "placed") return { kind: "placed", at, remote }
-    if (read.kind === "refreshed") return { kind: "refreshed", at }
+    const read = await repo.read(ensured.dir, at, pin, signal)
+    if (read.kind === "placed") return { kind: "placed", at, remote, commit: read.commit }
+    if (read.kind === "refreshed") return { kind: "refreshed", at, commit: read.commit }
     if (read.kind === "emptied") return folder(at, { kind: "emptied", at, why: faultWords(read.fault) })
     return folder(at, { kind: "kept", at, why: faultWords(read) })
   }
@@ -217,9 +217,9 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return ended.promise
   }
 
-  const read = (owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading> => {
+  const read = (owner: TendyId, remote: Remote | null, pin: ReadingAt, signal: AbortSignal | null): Promise<Reading> => {
     const at = pathOf(owner)
-    const answer = (remote === null ? cleared(at, signal) : reading(at, remote, signal)).catch((error: unknown) => folder(at, { kind: "kept", at, why: thrownWords(error) }))
+    const answer = (remote === null ? cleared(at, signal) : reading(at, remote, pin, signal)).catch((error: unknown) => folder(at, { kind: "kept", at, why: thrownWords(error) }))
     return signal === null ? answer : Promise.race([answer, givenUp(at, signal)])
   }
 

@@ -1,4 +1,4 @@
-import type { Branch, CommitId, NameRefusal, Push, RefName } from "../../world/src/index"
+import type { Branch, CommitId, NameRefusal, Push, ReadingAt, ReadingFrom, RefName } from "../../world/src/index"
 
 declare const remoteBrand: unique symbol
 
@@ -49,6 +49,9 @@ export const noDefaultWords = (remote: Remote, so: string): string => `${remote}
 
 export const absentWords = (branch: Branch, remote: Remote): string => `${remote} has no branch ${branch}`
 
+export const unheldWords = (commit: CommitId, remote: Remote, from: ReadingFrom): string =>
+  from.kind === "remote" ? `${commit} is not a commit ${remote} has at ${from.refs.join(" or ")}` : `${commit} is not a commit this machine's clone of ${remote} holds`
+
 export type Clone = {
   readonly remote: Remote
   readonly dir: RepoDir
@@ -87,6 +90,8 @@ export type Landing =
   | { readonly kind: "already"; readonly branch: Branch; readonly commit: CommitId }
   | { readonly kind: "moved"; readonly branch: Branch }
 
+export type Read = { readonly kind: "placed"; readonly commit: CommitId } | { readonly kind: "refreshed"; readonly commit: CommitId } | { readonly kind: "emptied"; readonly fault: RepoFault }
+
 export type Repo = {
   ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
   fetchHeld(remote: Remote, signal: AbortSignal, started: () => void): Promise<{ readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault>
@@ -100,7 +105,7 @@ export type Repo = {
   landHead(at: string, signal: AbortSignal | null): Promise<Landing | RepoFault>
   squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
   move(at: string, to: Branch, absent: Absent, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
-  read(dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault>
+  read(dir: RepoDir, at: string, pin: ReadingAt, signal: AbortSignal | null): Promise<Read | RepoFault>
   readings(dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault>
   unread(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault>
 }

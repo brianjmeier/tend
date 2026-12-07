@@ -15,7 +15,7 @@ import { toolkitCaller, type RosterEntry } from "../../packages/tend/src/ports"
 import { openTend, type Host, type Store } from "../../packages/tend/src/tend"
 import { manualClock } from "../../packages/world/src/fake"
 import { GITHUB } from "../../packages/world/src/github"
-import { FROM_UNKNOWN, localMachine, parseCommitId, type BuiltFrom, type Command } from "../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, parseCommitId, TIP, type BuiltFrom, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import { backlogOf, mainRead } from "../own/toolkits/upkeep/backlog"
 import type { Board } from "../own/toolkits/upkeep/fixtures"
@@ -122,7 +122,7 @@ const served = async (built: Built, landed: Landed) => {
   const { repo, fetches } = fetchedRepo(gitRepo(world, join(at, "tend"), () => PATH, GITHUB, "the bench machine"), clock)
   const kept = worktrees(repo, world.files, join(at, "tendies"))
   if ("kind" in kept) throw new Error(kept.why)
-  const reading = await kept.read(FERN, remote, null)
+  const reading = await kept.read(FERN, remote, TIP, null)
   if (landed !== "whole") await git(["branch", "--quiet", wood.slice(0, 7), frame], reading.at, "2026-01-06T09:00:00Z")
   const here = localMachine()
   const entry: RosterEntry = { id: FERN, name: "Wren", role: RoleId.spelled("keeper"), parent: null, machine: here, worktree: reading.at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }

@@ -105,7 +105,7 @@ export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keepe
   const brief = await briefFor(tend, ticket)
   if (brief.kind === "unread") return brief
   if (brief.kind === "too long") return { kind: "refused", by: "upkeep", why: brief.why }
-  const answer = await tend.startHanded({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), from: "brief" }, [BUILDER_PART])
+  const answer = await tend.startHanded({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), from: "brief", reads: { kind: "tip" } }, [BUILDER_PART])
   const started = valueOf(answer, "started", text)
   if (started.kind === "value") return { kind: "started", tendy: started.value }
   return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
@@ -179,7 +179,7 @@ const told = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<void> => {
 const reviewOnce = (builder: string, round: number, n: number): string => `upkeep-review:${new Bun.CryptoHasher("sha256").update(`${builder}#${round}#${n}`).digest("hex")}`
 
 export const askReviewer = (tend: Tend, builder: string, round: number, n: number, keeper: TendyId): Promise<Answer> =>
-  tend.startHanded({ role: REVIEWER_ROLE, parent: keeper, name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: reviewOnce(builder, round, n), from: "brief" }, [REVIEWER_PART])
+  tend.startHanded({ role: REVIEWER_ROLE, parent: keeper, name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: reviewOnce(builder, round, n), from: "brief", reads: { kind: "tip" } }, [REVIEWER_PART])
 
 const reviewerStarted = async (tend: Tend, builder: string, round: number, n: number, keeper: TendyId, at: number): Promise<Step> => {
   const answer = await askReviewer(tend, builder, round, n, keeper)

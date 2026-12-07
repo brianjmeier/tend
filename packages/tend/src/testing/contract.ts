@@ -46,11 +46,11 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE, PLACE_WORDS } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { fromMissingWords, HANDS_A_PART, nobodyRuled, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
+import { fromMissingWords, HANDS_A_PART, nobodyRuled, notPinnedWords, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
 import { owedContext, owedReminder } from "../owing"
 import { ROLES_CARRY_TITLE } from "../holding"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
-import type { Branch, Push, RefName } from "../../../world/src/index"
+import { TIP, type Branch, type Push, type RefName } from "../../../world/src/index"
 import type { Taught } from "./fakes"
 import type { Linked } from "./machines"
 import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched"
@@ -358,10 +358,10 @@ export const listeners = (make: MakeBench): void => {
       ])
       const b = await make([ticking], [carrying("reader", [], ["tick"]), plain("planner", [])])
       const lead = await b.wear("planner")
-      const off = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
-      const on = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: null }))
-      const quiet = (await b.tendOf(startedOf(await (await b.tendOf(off)).start({ role: "reader", parent: off, name: null, brief: "Read the week.", machine: null, route: null, once: null })))).caller.who
-      const loud = (await b.tendOf(startedOf(await (await b.tendOf(on)).start({ role: "reader", parent: on, name: null, brief: "Read the month.", machine: null, route: null, once: null })))).caller.who
+      const off = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
+      const on = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
+      const quiet = (await b.tendOf(startedOf(await (await b.tendOf(off)).start({ role: "reader", parent: off, name: null, brief: "Read the week.", machine: null, route: null, once: null, reads: { kind: "tip" } })))).caller.who
+      const loud = (await b.tendOf(startedOf(await (await b.tendOf(on)).start({ role: "reader", parent: on, name: null, brief: "Read the month.", machine: null, route: null, once: null, reads: { kind: "tip" } })))).caller.who
       b.automations(off, "off")
       await b.advance(MINUTE)
       await b.acted()
@@ -401,7 +401,7 @@ export const listeners = (make: MakeBench): void => {
       } })
       const b = await make([lamp], [plain("planner", [])])
       const lead = await b.wear("planner")
-      const child = field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }), "started") as TendyId
+      const child = field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       await b.carry(tendyOf(lead), "planner", "lamp")
       await b.advance(MINUTE)
       const lit = b.published("lamp.lit")
@@ -426,8 +426,8 @@ export const listeners = (make: MakeBench): void => {
       const b = await make([humming], [plain("planner", []), plain("fixer", [])])
       const lead = await b.wear("planner")
       const beside = await b.wear("planner")
-      const inside = field(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix it.", machine: null, route: null, once: null }), "started") as TendyId
-      const elsewhere = field(await beside.start({ role: "fixer", parent: actsFor(beside.caller), name: null, brief: "Fix it.", machine: null, route: null, once: null }), "started") as TendyId
+      const inside = field(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix it.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
+      const elsewhere = field(await beside.start({ role: "fixer", parent: actsFor(beside.caller), name: null, brief: "Fix it.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       const pairs = [await b.carry(tendyOf(lead), "fixer", "hum"), await b.carry(tendyOf(lead), "planner", "hum")]
       const refused = await b.carry(tendyOf(lead), "fixer", "humm")
       const looks = await b.advance(MINUTE)
@@ -966,7 +966,7 @@ export const supervisors = (make: MakeBench): void => {
       const b = await bench(allowReads)
       const builder = await b.wear("builder")
       const bystander = await b.wear("bystander")
-      const child = await b.tendOf(field(await builder.start({ role: "builder", parent: actsFor(builder.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null }), "started") as TendyId)
+      const child = await b.tendOf(field(await builder.start({ role: "builder", parent: actsFor(builder.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
       expect([await builder.call("count.peek", {}), await bystander.call("count.peek", {})]).toEqual([done("count", null), done("count", null)])
       expect([kindOf(await builder.call("count.add", {})), kindOf(await child.call("count.add", {})), ownWords(await (await b.wear("builder")).call("count.add", {}))]).toEqual(["denied", "denied", "safety refused count.add: it writes"])
       expect(await builder.call("count.peek", {})).toEqual(done("count", null))
@@ -980,8 +980,8 @@ export const supervisors = (make: MakeBench): void => {
       } }
       const b = await bench(own)
       const lead = await b.wear("builder")
-      const child = await b.tendOf(field(await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null }), "started") as TendyId)
-      const grandchild = await b.tendOf(field(await child.start({ role: "builder", parent: actsFor(child.caller), name: null, brief: "Count the plates.", machine: null, route: null, once: null }), "started") as TendyId)
+      const child = await b.tendOf(field(await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
+      const grandchild = await b.tendOf(field(await child.start({ role: "builder", parent: actsFor(child.caller), name: null, brief: "Count the plates.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
       await grandchild.call("count.peek", {})
       expect(heard).toEqual([[tendyOf(grandchild), [tendyOf(grandchild)]]])
     })
@@ -994,8 +994,8 @@ export const supervisors = (make: MakeBench): void => {
       } }
       const b = await make([counting(), supervising("pacing", "garden", [garden], [])], roles())
       const lead = await b.wear("builder")
-      const child = await b.tendOf(field(await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null }), "started") as TendyId)
-      const grandchild = await b.tendOf(field(await child.start({ role: "builder", parent: actsFor(child.caller), name: null, brief: "Count the plates.", machine: null, route: null, once: null }), "started") as TendyId)
+      const child = await b.tendOf(field(await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
+      const grandchild = await b.tendOf(field(await child.start({ role: "builder", parent: actsFor(child.caller), name: null, brief: "Count the plates.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
       await child.call("count.peek", {})
       const once = heard.splice(0).map(([owner]) => owner)
       await grandchild.call("count.peek", {})
@@ -1077,7 +1077,7 @@ export const supervisors = (make: MakeBench): void => {
         id: "watch",
         when: async () => true,
         then: async (tend, call): Promise<Ruling> => {
-          const helper = await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Review this call.", machine: null, route: null, once: `${ownerOf(tend)}` })
+          const helper = await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Review this call.", machine: null, route: null, once: `${ownerOf(tend)}`, reads: { kind: "tip" } })
           if (helper.kind === "done") helped.push(helper.done.started as TendyId)
           if (helper.kind === "done") parents.push(getTendy(tend.roster(), helper.done.started as TendyId)?.parent ?? null)
           const caller = call.caller.who
@@ -1091,7 +1091,7 @@ export const supervisors = (make: MakeBench): void => {
       }
       const b = await make([counting(), supervising("safety", "owner", [watching], ["aide"])], [...roles(), plain("aide", [])])
       const lead = await b.wear("builder")
-      const child = await b.tendOf(field(await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null }), "started") as TendyId)
+      const child = await b.tendOf(field(await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Count the cups.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
       expect(await child.call("count.peek", {})).toEqual(done("count", null))
       expect(await child.call("count.peek", {})).toEqual(done("count", null))
       await lead.call("count.peek", {})
@@ -1163,8 +1163,8 @@ export const briefs = (make: MakeBench): void => {
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
       const brief = "Write each hour down with `notes.add`."
-      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: brief, machine: null, route: null, once: null }))).toBe("invalid")
-      expect(kindOf(await planner.start({ role: "scribe", parent: actsFor(planner.caller), name: null, brief: brief, machine: null, route: null, once: null }))).toBe("done")
+      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: brief, machine: null, route: null, once: null, reads: { kind: "tip" } }))).toBe("invalid")
+      expect(kindOf(await planner.start({ role: "scribe", parent: actsFor(planner.caller), name: null, brief: brief, machine: null, route: null, once: null, reads: { kind: "tip" } }))).toBe("done")
     })
 
     test("a brief may name what the started Tendy will hold through the garden it starts in or a part handed at its start, as it may name what its role picks", async () => {
@@ -1175,7 +1175,7 @@ export const briefs = (make: MakeBench): void => {
         settings: [],
         secrets: [],
         tools: {
-          start: { says: "Starts a helper holding the pen.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "helper", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null, from: "brief" }, ["pen"]) },
+          start: { says: "Starts a helper holding the pen.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "helper", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["pen"]) },
         },
         listens: [],
         publishes: {},
@@ -1188,10 +1188,10 @@ export const briefs = (make: MakeBench): void => {
       })
       const b = await make([notes, desk], [plain("planner", ["desk.start"]), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
-      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Write each hour down with `notes.add`.", machine: null, route: null, once: null }))).toBe("invalid")
-      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Sign each page with `desk.sign`.", machine: null, route: null, once: null }))).toBe("invalid")
+      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Write each hour down with `notes.add`.", machine: null, route: null, once: null, reads: { kind: "tip" } }))).toBe("invalid")
+      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Sign each page with `desk.sign`.", machine: null, route: null, once: null, reads: { kind: "tip" } }))).toBe("invalid")
       await b.carry(tendyOf(planner), "helper", "notes")
-      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Write each hour down with `notes.add`.", machine: null, route: null, once: null }))).toBe("done")
+      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Write each hour down with `notes.add`.", machine: null, route: null, once: null, reads: { kind: "tip" } }))).toBe("done")
       expect(kindOf(await planner.call("desk.start", { brief: "Sign each page with `desk.sign`." }))).toBe("done")
     })
   })
@@ -1218,11 +1218,11 @@ export const tendies = (make: MakeBench): void => {
 
     test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
       const lead = await wearOn(bench(), "planner")
-      const first = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week" })
+      const first = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
       const started = lead.roster().entries.length
-      expect(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week" })).toEqual(first)
+      expect(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })).toEqual(first)
       expect(lead.roster().entries).toHaveLength(started)
-      expect(kindOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: "week" }))).toBe("invalid")
+      expect(kindOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: "week", reads: { kind: "tip" } }))).toBe("invalid")
     })
 
     test("on a machine that holds no repository, a Tendy reads none and choosing one for its own garden is refused naming the person", async () => {
@@ -1235,7 +1235,7 @@ export const tendies = (make: MakeBench): void => {
 
     test("a start made again under its key with another name is refused like another brief, and starts none", async () => {
       const lead = await wearOn(bench(), "planner")
-      const week = (name: string | null) => lead.start({ role: "planner", parent: actsFor(lead.caller), name, brief: "Plan the week.", machine: null, route: null, once: "week" })
+      const week = (name: string | null) => lead.start({ role: "planner", parent: actsFor(lead.caller), name, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
       const first = await week("Week plan")
       const started = lead.roster().entries.length
       const renamed = await week("Month plan")
@@ -1246,10 +1246,10 @@ export const tendies = (make: MakeBench): void => {
     test("a start given a name goes by it, one given null goes by a word of Tend's, and one with a name another Tendy goes by or with none said is refused and starts none", async () => {
       const lead = await wearOn(bench(), "planner")
       const nameOf = (answer: Answer): string | undefined => getTendy(lead.roster(), field(answer, "started") as TendyId)?.name
-      const named = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: "Week plan", brief: "Plan the week.", machine: null, route: null, once: null })
-      const unnamed = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: "month" })
+      const named = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: "Week plan", brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } })
+      const unnamed = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: "month", reads: { kind: "tip" } })
       const started = lead.roster().entries.length
-      const taken = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: "week plan", brief: "Plan the year.", machine: null, route: null, once: null })
+      const taken = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: "week plan", brief: "Plan the year.", machine: null, route: null, once: null, reads: { kind: "tip" } })
       const unsaid = await lead.start({ role: "planner", parent: actsFor(lead.caller), brief: "Plan the year.", machine: null, route: null, once: null } as never)
       expect([nameOf(named), nameOf(unnamed) === undefined, kindOf(taken), kindOf(unsaid), lead.roster().entries.length]).toEqual(["Week plan", false, "invalid", "invalid", started])
     })
@@ -1257,7 +1257,7 @@ export const tendies = (make: MakeBench): void => {
     test("a Tendy ends one inside its own garden and no other Tendy does, and one that has ended is gone", async () => {
       const b = await bench()
       const lead = await b.wear("planner")
-      const tendy = field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }), "started") as TendyId
+      const tendy = field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       expect(kindOf(await (await b.wear("planner")).end(tendy, "not mine"))).toBe("denied")
       expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
       expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
@@ -1266,9 +1266,9 @@ export const tendies = (make: MakeBench): void => {
     test("the garden decides, not who started it: a Tendy ends one that another started one level down in its garden, never one deeper, and never one it started beside itself, which stays", async () => {
       const b = await bench()
       const lead = await b.wear("planner")
-      const child = await b.tendOf(field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }), "started") as TendyId)
-      const deeper = field(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null }), "started") as TendyId
-      const beside = field(await child.start({ role: "planner", parent: child.caller.garden, name: null, brief: "Plan Tuesday.", machine: null, route: null, once: null }), "started") as TendyId
+      const child = await b.tendOf(field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
+      const deeper = field(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
+      const beside = field(await child.start({ role: "planner", parent: child.caller.garden, name: null, brief: "Plan Tuesday.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       const byItsStarter = kindOf(await child.end(beside, "planned"))
       const stays = child.roster().entries.some((entry) => entry.id === beside)
       expect([byItsStarter, stays, kindOf(await lead.end(deeper, "planned")), await lead.end(beside, "planned")]).toEqual(["denied", true, "denied", done("ended", beside)])
@@ -1282,7 +1282,7 @@ export const tendies = (make: MakeBench): void => {
         settings: [],
         secrets: [],
         tools: {
-          open: { says: "Starts a planner inside.", input: {}, onlyReads: false, call: (tend) => tend.start({ role: "planner", parent: actsFor(tend.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }) },
+          open: { says: "Starts a planner inside.", input: {}, onlyReads: false, call: (tend) => tend.start({ role: "planner", parent: actsFor(tend.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }) },
           shut: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: (tend, input) => tend.end(input.tendy as TendyId, "planned") },
         },
         listens: [],
@@ -1468,7 +1468,7 @@ export const results = (make: MakeBench): void => {
       const b = await bench(quiet)
       const builder = await b.wear("worker")
       const other = await b.wear("worker")
-      const below = await b.tendOf(startedOf(await other.start({ role: "worker", parent: actsFor(other.caller), name: null, brief: "Work below.", machine: null, route: null, once: null })))
+      const below = await b.tendOf(startedOf(await other.start({ role: "worker", parent: actsFor(other.caller), name: null, brief: "Work below.", machine: null, route: null, once: null, reads: { kind: "tip" } })))
       await below.leaveResult("approved", "hidden")
       const mine = idOf(await builder.leaveResult("done", "mine"))
       const unseen = await builder.resultOf(tendyOf(below))
@@ -1575,7 +1575,7 @@ export const places = (make: MakeBench): void => {
           call: async (tend, input) => {
             const place = parsePlace(input.place)
             if (place === null) return refused("invalid", placeWords(input.place))
-            return tend.start({ role: input.role, parent: place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null })
+            return tend.start({ role: input.role, parent: place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null, reads: { kind: "tip" } })
           },
         },
       },
@@ -1588,20 +1588,20 @@ export const places = (make: MakeBench): void => {
     test("inside starts a Tendy in the caller's own garden; beside starts it on the caller's level, in the garden the caller stands in", async () => {
       const b = await bench([])
       const lead = await b.wear("planner")
-      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null })))
-      const below = startedOf(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null }))
-      const beside = startedOf(await child.start({ role: "planner", parent: child.caller.garden, name: null, brief: "Plan Tuesday.", machine: null, route: null, once: null }))
+      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } })))
+      const below = startedOf(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
+      const beside = startedOf(await child.start({ role: "planner", parent: child.caller.garden, name: null, brief: "Plan Tuesday.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       expect([parentIn(child, tendyOf(child)), parentIn(child, below), parentIn(child, beside)]).toEqual([tendyOf(lead), tendyOf(child), tendyOf(lead)])
-      expect(parentIn(lead, startedOf(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the month.", machine: null, route: null, once: null })))).toBe(b.home)
+      expect(parentIn(lead, startedOf(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the month.", machine: null, route: null, once: null, reads: { kind: "tip" } })))).toBe(b.home)
     })
 
     test("Home's Tendy has no garden to stand in: a parent but its own id is refused in words, and nothing starts", async () => {
       const b = await bench([])
       const home = await b.tendOf(b.home)
-      const child = startedOf(await home.start({ role: "planner", parent: actsFor(home.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
+      const child = startedOf(await home.start({ role: "planner", parent: actsFor(home.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       expect(parentIn(home, child)).toBe(b.home)
       const before = home.roster().entries.length
-      expect(whyOf(await home.start({ role: "planner", parent: child, name: null, brief: "Plan the week.", machine: null, route: null, once: null }))).toEqual(["denied", `${HOME_STANDS_IN_NO_GARDEN}, under its own id ${b.home}; ${child} is not it`])
+      expect(whyOf(await home.start({ role: "planner", parent: child, name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }))).toEqual(["denied", `${HOME_STANDS_IN_NO_GARDEN}, under its own id ${b.home}; ${child} is not it`])
       expect(home.roster().entries).toHaveLength(before)
     })
 
@@ -1619,8 +1619,8 @@ export const places = (make: MakeBench): void => {
         id: "start-aides",
         when: async () => true,
         then: async (tend): Promise<Ruling> => {
-          answers.push(await tend.start({ role: "aide", parent: tend.caller.garden, name: null, brief: "Help.", machine: null, route: null, once: null }))
-          const inside = await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help.", machine: null, route: null, once: null })
+          answers.push(await tend.start({ role: "aide", parent: tend.caller.garden, name: null, brief: "Help.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
+          const inside = await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help.", machine: null, route: null, once: null, reads: { kind: "tip" } })
           answers.push(inside)
           parents.push(getTendy(tend.roster(), startedOf(inside))?.parent ?? null)
           return { kind: "allow", reason: "helped", words: null }
@@ -1628,7 +1628,7 @@ export const places = (make: MakeBench): void => {
       }
       const b = await bench([supervising("watcher", "owner", [starts], ["aide"])])
       const lead = await b.wear("planner")
-      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null })))
+      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } })))
       expect((await child.call("starts.start", { role: "planner", brief: "Plan Monday.", place: "inside" })).kind).toBe("done")
       expect(whyOf(answers[0]!)).toEqual(["invalid", `a helper of watcher starts inside the garden watcher keeps, under ${tendyOf(child)}; ${tendyOf(lead)} is not it`])
       expect([answers[1]!.kind, parents[0]]).toEqual(["done", tendyOf(child)])
@@ -1637,21 +1637,21 @@ export const places = (make: MakeBench): void => {
     test("a key started once in a place answers the same Tendy again; the key in the other place is refused as another role or brief is", async () => {
       const b = await bench([])
       const lead = await b.wear("planner")
-      const first = await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the week.", machine: null, route: null, once: "week" })
-      expect(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the week.", machine: null, route: null, once: "week" })).toEqual(first)
+      const first = await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
+      expect(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })).toEqual(first)
       expect(parentIn(lead, startedOf(first))).toBe(b.home)
-      const other = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week" })
-      const brief = await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the month.", machine: null, route: null, once: "week" })
+      const other = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
+      const brief = await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the month.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
       expect([whyOf(other)[0], whyOf(brief)[0]]).toEqual(["invalid", "invalid"])
       expect(whyOf(other)[1]).toBe(whyOf(brief)[1])
       expect(whyOf(other)[1]).toEndWith("or ask again with the same role, parent, name, brief, machine and route")
-      expect(parentIn(lead, startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the day.", machine: null, route: null, once: "day" })))).toBe(tendyOf(lead))
+      expect(parentIn(lead, startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the day.", machine: null, route: null, once: "day", reads: { kind: "tip" } })))).toBe(tendyOf(lead))
     })
 
     test("two Tendies beside each other list each other as peers and mail each other, and the one that started the other does not end it", async () => {
       const b = await bench([])
       const lead = await b.wear("planner")
-      const beside = startedOf(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
+      const beside = startedOf(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       const other = await b.tendOf(beside)
       expect([peersOf(lead.roster(), tendyOf(lead)).map((one) => one.id), peersOf(other.roster(), beside).map((one) => one.id)]).toEqual([expect.arrayContaining([beside]), expect.arrayContaining([tendyOf(lead)])])
       expect([(await lead.mail(beside, "Plan it with me.")).kind, (await other.mail(tendyOf(lead), "Planned.")).kind]).toEqual(["done", "done"])
@@ -2060,8 +2060,8 @@ export const gardens = (make: MakeBench): void => {
 
     const tree = async (b: Bench): Promise<Tree> => {
       const lead = await b.wear("planner")
-      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null })))
-      const grandchild = startedOf(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null }))
+      const child = await b.tendOf(startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } })))
+      const grandchild = startedOf(await child.start({ role: "planner", parent: actsFor(child.caller), name: null, brief: "Plan Monday.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       const peer = await b.wear("planner")
       return { lead, child, grandchild, peer }
     }
@@ -2116,8 +2116,8 @@ export const gardens = (make: MakeBench): void => {
     test("one level below is inside only for a role change too: a Tendy changes the role of one it started inside itself, and one it started beside itself is refused, keeping its role", async () => {
       const b = await make([], [plain("planner", []), plain("doer", [])])
       const lead = await b.wear("planner")
-      const inside = field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan.", machine: null, route: null, once: null }), "started") as TendyId
-      const beside = field(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan.", machine: null, route: null, once: null }), "started") as TendyId
+      const inside = field(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
+      const beside = field(await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       const answers = [await lead.changeRole(inside, "doer"), await lead.changeRole(beside, "doer")]
       expect([answers[0], kindOf(answers[1]!), getTendy(lead.roster(), beside)?.role]).toEqual([done("role", "doer"), "denied", "planner" as RoleId])
     })
@@ -2126,7 +2126,7 @@ export const gardens = (make: MakeBench): void => {
       const change = toolkit("re", { change: { says: "Changes the role of a Tendy below.", input: { tendy: "string", role: "string" }, onlyReads: false, call: async (tend, input) => tend.changeRole(input.tendy as TendyId, input.role) } }, [])
       const b = await make([change], [plain("planner", ["re.change"]), plain("doer", [])])
       const lead = await b.wear("planner")
-      const child = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null }))
+      const child = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       const pressed = await b.press("re.change", { tendy: child, role: "doer" })
       expect([kindOf(pressed), await lead.call("re.change", { tendy: child, role: "doer" }), getTendy(lead.roster(), child)?.role]).toEqual(["denied", done("role", "doer"), "doer" as RoleId])
     })
@@ -2138,7 +2138,7 @@ export const gardens = (make: MakeBench): void => {
         id: "help",
         when: async () => true,
         then: async (tend): Promise<Ruling> => {
-          if (helper === null) helper = startedOf(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Look at this call.", machine: null, route: null, once: "aide" }))
+          if (helper === null) helper = startedOf(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Look at this call.", machine: null, route: null, once: "aide", reads: { kind: "tip" } }))
           else ended = await tend.end(helper, "looked")
           return { kind: "allow", reason: "looked", words: null }
         },
@@ -2154,7 +2154,7 @@ export const gardens = (make: MakeBench): void => {
     test("the Gardener is started inside a garden and taken like any other role", async () => {
       const b = await make([], [plain("planner", [])])
       const lead = await b.wear("planner")
-      const gardener = startedOf(await lead.start({ role: "gardener", parent: actsFor(lead.caller), name: null, brief: "Oversee the week's planning.", machine: null, route: null, once: null }))
+      const gardener = startedOf(await lead.start({ role: "gardener", parent: actsFor(lead.caller), name: null, brief: "Oversee the week's planning.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       expect([getTendy(lead.roster(), gardener)?.role, getTendy(lead.roster(), gardener)?.parent]).toEqual(["gardener" as RoleId, tendyOf(lead)])
     })
   })
@@ -2162,7 +2162,7 @@ export const gardens = (make: MakeBench): void => {
   describe("any Tendy places a Tendy among those beside it", () => {
     const planted = async (b: Bench) => {
       const lead = await b.wear("planner")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
+      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null, reads: { kind: "tip" } })
       const [fern, moss, sedge] = [startedOf(await lead.start(under(tendyOf(lead), "Fern"))), startedOf(await lead.start(under(tendyOf(lead), "Moss"))), startedOf(await lead.start(under(tendyOf(lead), "Sedge")))]
       const sorrel = startedOf(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
       const beside = (): readonly string[] => lead.roster().entries.filter((entry) => entry.parent === tendyOf(lead)).map((entry) => entry.name)
@@ -2196,7 +2196,7 @@ export const gardens = (make: MakeBench): void => {
     const WHY = "the seed beds are Moss's work now"
     const planted = async (b: Bench) => {
       const lead = await b.wear("planner")
-      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null })
+      const under = (parent: TendyId, name: string): StartAsked => ({ role: "planner", parent, name, brief: `plan with ${name}`, machine: null, route: null, once: null, reads: { kind: "tip" } })
       const [fern, moss, sedge, rush] = [startedOf(await lead.start(under(tendyOf(lead), "Fern"))), startedOf(await lead.start(under(tendyOf(lead), "Moss"))), startedOf(await lead.start(under(tendyOf(lead), "Sedge"))), startedOf(await lead.start(under(tendyOf(lead), "Rush")))]
       const sorrel = startedOf(await (await b.tendOf(fern)).start(under(fern, "Sorrel")))
       const fence = startedOf(await (await b.tendOf(b.home)).start(under(b.home, "Mend the fence")))
@@ -2433,9 +2433,9 @@ export const handing = (make: MakeBench): void => {
       components: {},
       ended: async () => {},
       tools: {
-        startAs: { says: "Starts a Tendy of the role named holding the stamp.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp"]) },
+        startAs: { says: "Starts a Tendy of the role named holding the stamp.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["stamp"]) },
         hand: { says: "Hands the stamp.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, "stamp") },
-        startBoth: { says: "Starts a reviewer holding the stamp and the seal.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp", "seal"]) },
+        startBoth: { says: "Starts a reviewer holding the stamp and the seal.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["stamp", "seal"]) },
         seen: { says: "What desk's store saw reviewed.", input: {}, onlyReads: true, call: async (tend) => done("seen", await tend.store.get("seen")) },
       },
       parts: {
@@ -2469,10 +2469,10 @@ export const handing = (make: MakeBench): void => {
         components: {},
         ended: async () => {},
         tools: {
-          start: { says: "Starts a worker holding the parts named.", input: { parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, input.parts.split(" ")) },
+          start: { says: "Starts a worker holding the parts named.", input: { parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, input.parts.split(" ")) },
           hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
           back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
-          startAs: { says: "Starts a Tendy of the role named holding the parts named.", input: { role: "string", parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, input.parts.split(" ").filter((part) => part !== "")) },
+          startAs: { says: "Starts a Tendy of the role named holding the parts named.", input: { role: "string", parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, input.parts.split(" ").filter((part) => part !== "")) },
           review,
           seen: { says: "What crew's store saw reviewed.", input: {}, onlyReads: true, call: async (tend) => done("seen", await tend.store.get("seen")) },
         },
@@ -2522,7 +2522,7 @@ export const handing = (make: MakeBench): void => {
       components: {},
       ended: async () => {},
       tools: {
-        start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the job.", machine: null, route: null, once: null, from: "brief" }, ["job"]) },
+        start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the job.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["job"]) },
         trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
       },
       parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: "chore.finish" } },
@@ -2551,7 +2551,7 @@ export const handing = (make: MakeBench): void => {
         supervises: null,
         ended: async () => {},
         tools: {
-          start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp"]) },
+          start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["stamp"]) },
           write: { says: "Writes to the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.tendy as TendyId, "From the lead.") },
         },
         parts: { stamp: { tools: { note: { says: "Notes the work to its holder.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => handedBy.mail(tendyOf(tend), "The work is noted.") } }, fills: {}, listens: [], skills: [], owes: null } },
@@ -2579,7 +2579,7 @@ export const handing = (make: MakeBench): void => {
           supervises: null,
           ended: async () => {},
           tools: {
-            start: { says: "Starts a worker holding the first part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, [parts[0]!]) },
+            start: { says: "Starts a worker holding the first part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, [parts[0]!]) },
             hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
             back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
             held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
@@ -2602,7 +2602,7 @@ export const handing = (make: MakeBench): void => {
     test("a part handed later is held on the Tendy's next call and stops being held when taken back; it is kept through a role change", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const worker = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const worker = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       const tend = await b.tendOf(worker)
       const before = kindOf(await tend.call("crew.finish", {}))
       const handed = await lead.call("crew.hand", { tendy: worker, part: "work" })
@@ -2616,8 +2616,8 @@ export const handing = (make: MakeBench): void => {
     test("one level below is inside only: a Tendy the hander started inside itself takes a hand, and one it started beside itself is refused it, though the hander started both", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
-      const inside = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
-      const beside = startedOf(await lead.start({ role: "worker", parent: lead.caller.garden, name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const inside = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
+      const beside = startedOf(await lead.start({ role: "worker", parent: lead.caller.garden, name: null, brief: "Do the work.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       const answers = [await lead.call("crew.hand", { tendy: inside, part: "work" }), await lead.call("crew.hand", { tendy: beside, part: "work" })]
       expect([answers[0], kindOf(answers[1]!), kindOf(await (await b.tendOf(beside)).call("crew.finish", {}))]).toEqual([done("handed", "crew.work"), "denied", "denied"])
     })
@@ -2676,7 +2676,7 @@ export const handing = (make: MakeBench): void => {
     test("a part that fills an open tool the Tendy's role does not pick gives it no such call: a worker handed desk's stamp is refused crew.review", async () => {
       const b = await make([crew([]), desk, turning], roles)
       const lead = await b.wear("lead")
-      const worker = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }))
+      const worker = startedOf(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       const handed = await lead.call("desk.hand", { tendy: worker })
       expect([handed, kindOf(await (await b.tendOf(worker)).call("crew.review", { change: "the shelf" })), await lead.call("desk.seen", {})]).toEqual([done("handed", "desk.stamp"), "denied", done("seen", null)])
     })
@@ -2802,9 +2802,9 @@ export const handing = (make: MakeBench): void => {
             says: "Starts a Tendy once by the key, holding the parts named.",
             input: { key: "string", role: "string", brief: "string", parts: "string" },
             onlyReads: false,
-            call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key, from: "brief" }, input.parts.split(" ").filter((part) => part !== "")),
+            call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key, from: "brief", reads: { kind: "tip" } }, input.parts.split(" ").filter((part) => part !== "")),
           },
-          plain: { says: "Starts a Tendy once by the key, holding nothing.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: input.key }) },
+          plain: { says: "Starts a Tendy once by the key, holding nothing.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: input.key, reads: { kind: "tip" } }) },
           held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
         },
         parts: Object.fromEntries(parts.map((part) => [part, { tools: { [`use${part}`]: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
@@ -2926,19 +2926,19 @@ export const handing = (make: MakeBench): void => {
       components: {},
       ended: async () => {},
       tools: {
-        fork: { says: "Starts a worker from this conversation, once by the key.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: input.key, from: "conversation" }, ["baton"]) },
-        forkThere: { says: "Starts a worker from this conversation on a machine far away.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: "far-away", route: null, once: null, from: "conversation" }, ["baton"]) },
+        fork: { says: "Starts a worker from this conversation, once by the key.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: input.key, from: "conversation", reads: { kind: "tip" } }, ["baton"]) },
+        forkThere: { says: "Starts a worker from this conversation on a machine far away.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: "far-away", route: null, once: null, from: "conversation", reads: { kind: "tip" } }, ["baton"]) },
         holds: { says: "Names the parts a Tendy holds of relay.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("holds", [...tend.holds(input.tendy as TendyId)]) },
-        forkRouted: { says: "Starts a worker from this conversation on a route it names.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: { program: "stand-in", credential: { kind: "own" }, model: null, effort: null } as never, once: null, from: "conversation" }, ["baton"]) },
-        forkBeside: { says: "Starts a worker from this conversation beside the caller.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: tend.caller.garden, name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation" }, ["baton"]) },
+        forkRouted: { says: "Starts a worker from this conversation on a route it names.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: { program: "stand-in", credential: { kind: "own" }, model: null, effort: null } as never, once: null, from: "conversation", reads: { kind: "tip" } }, ["baton"]) },
+        forkBeside: { says: "Starts a worker from this conversation beside the caller.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: tend.caller.garden, name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation", reads: { kind: "tip" } }, ["baton"]) },
         unsaid: { says: "Starts a worker in the shape written before from was required.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null } as never, ["baton"]) },
-        give: { says: "Starts a worker from the brief, holding the baton.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "brief" }, ["baton"]) },
+        give: { says: "Starts a worker from the brief, holding the baton.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["baton"]) },
       },
       parts: {
         baton: {
           tools: {
             pass: { says: "Passes the baton.", input: {}, onlyReads: false, call: async () => done("passed", true) },
-            passOn: { says: "Starts another worker from this conversation, in the toolkit's own hand.", input: {}, onlyReads: false, call: async (tend, _input, owner) => owner.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation" }, ["baton"]) },
+            passOn: { says: "Starts another worker from this conversation, in the toolkit's own hand.", input: {}, onlyReads: false, call: async (tend, _input, owner) => owner.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation", reads: { kind: "tip" } }, ["baton"]) },
           },
           fills: {},
           listens: [],
@@ -3002,7 +3002,7 @@ export const handing = (make: MakeBench): void => {
         id: "watch",
         when: async () => true,
         then: async (tend): Promise<Ruling> => {
-          answers.push(await tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Look at this call.", machine: null, route: null, once: null, from: "conversation" }, []))
+          answers.push(await tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Look at this call.", machine: null, route: null, once: null, from: "conversation", reads: { kind: "tip" } }, []))
           return { kind: "allow", reason: "looked", words: null }
         },
       }
@@ -3401,7 +3401,7 @@ export const pressing = (make: MakePressingBench): void => {
     })
 
     test("a Tendy a press starts is briefed with the brief the press drew, and none of what it was told reads as typed", async () => {
-      const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: "writer", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null }) } }, [])
+      const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: "writer", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null, reads: { kind: "tip" } }) } }, [])
       const b = await make([crew], [plain("writer", [])])
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
@@ -3435,7 +3435,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const b = await make([kit], [plain("lead", []), plain("fixer", [])])
       const lead = await b.wear("lead")
       const own = tendyOf(lead)
-      const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null }))
+      const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       if (started === null) throw new Error("the lead started no fixer")
       const fixer = await b.tendOf(started)
       expect(kindOf(await lead.call("values.make", hold))).toBe("done")
@@ -3494,7 +3494,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
     test("a press on a child's board for a name only the garden above it holds is refused, and the value above is unchanged", async () => {
       const b = await make([kit], [plain("lead", []), plain("fixer", [])])
       const lead = await b.wear("lead")
-      const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null }))
+      const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       if (started === null) throw new Error("the lead started no fixer")
       const fixer = await b.tendOf(started)
       await lead.call("values.make", hold)
@@ -3539,7 +3539,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const planted = async (arranged: Arranged) => {
         const b = await make([kit, holds], [plain("lead", []), plain("fixer", ["holds.merge"])])
         const lead = await b.wear("lead")
-        const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null }))
+        const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null, reads: { kind: "tip" } }))
         if (started === null) throw new Error("the lead started no fixer")
         const fixer = await b.tendOf(started)
         if (arranged.fixer !== "absent") expect(kindOf(await fixer.call("values.make", { ...hold, setting: arranged.fixer }))).toBe("done")
@@ -3585,7 +3585,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
         }
         const ending = await planted(arranged)
         await ending.lead.end(ending.started, "fixed")
-        const again = startedBy(await ending.lead.start({ role: "fixer", parent: actsFor(ending.lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null }))
+        const again = startedBy(await ending.lead.start({ role: "fixer", parent: actsFor(ending.lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null, reads: { kind: "tip" } }))
         if (again === null) throw new Error("the lead started no new fixer")
         const replaced = `${named(arranged)}, a new fixer started in the same place after the fixer ends`
         rows.push([replaced, await ending.mergeBy(await ending.b.tendOf(again))])
@@ -3651,8 +3651,8 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
       const b = await make([garden, watch], [plain("lead", ["watch.look"]), plain("planner", [])])
       const lead = await b.wear("lead")
       await b.wear("lead")
-      const kept = startedBy(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "plan the week", machine: null, route: null, once: null }))
-      const ended = startedBy(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "plan the month", machine: null, route: null, once: null }))
+      const kept = startedBy(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "plan the week", machine: null, route: null, once: null, reads: { kind: "tip" } }))
+      const ended = startedBy(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "plan the month", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       if (kept === null || ended === null) throw new Error("the lead started no planner")
       await lead.end(ended, "planned")
       const own = [field(await lead.call("garden.peers", {}), "peers"), field(await lead.call("garden.archived", {}), "archived")]
@@ -3802,7 +3802,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
         base: false,
         supervises: null,
         ended: async () => {},
-        tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp"]) } },
+        tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["stamp"]) } },
         parts: { stamp: { tools: { note: { says: "Notes the work on its hander's board.", input: {}, onlyReads: false, call: async (_tend: Tend, _input: unknown, handedBy: Tend) => handedBy.draw(CANVAS, noted, "caller") } }, fills: {}, listens: [], skills: [], owes: null } },
         skills: [],
         components: {},
@@ -4012,7 +4012,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
             if (step.by === "a Tendy in a garden inside") {
               taker = await worn(given.taker, taker)
               garden = taker
-              opener = startedBy(await (await b.tendOf(taker)).start({ role: given.opener, parent: taker, name: null, brief: "Open the pull request.", machine: null, route: null, once: null }))
+              opener = startedBy(await (await b.tendOf(taker)).start({ role: given.opener, parent: taker, name: null, brief: "Open the pull request.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
               if (opener === null) return { step: at, opened: "no opener started inside" }
             }
             opener = await worn(given.opener, opener)
@@ -4329,7 +4329,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const heard: string[] = []
       const b = await bench(heard)
       const lead = await b.wear("fixer")
-      const child = field(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the cups.", machine: null, route: null, once: null }), "started") as TendyId
+      const child = field(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the cups.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       const before = await b.own(child, COMMAND)
       const changed = await lead.changeRole(child, "reader")
       const after = await b.own(child, COMMAND)
@@ -4357,7 +4357,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       }
       const b = await make([counting(), supervising("safety", "owner", [waiting], [])], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
       const lead = await b.wear("fixer")
-      const child = field(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the cups.", machine: null, route: null, once: null }), "started") as TendyId
+      const child = field(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the cups.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       const asked = b.own(child, COMMAND)
       await reached.promise
       const changed = await lead.changeRole(child, "reader")
@@ -4367,9 +4367,9 @@ export const programTools = (make: MakeOwnCallsBench): void => {
     test("a Tendy whose role holds none starts only a role that also holds none: a role that holds them is refused in words that say why", async () => {
       const b = await bench([])
       const reader = await b.wear("reader")
-      const fixer = await reader.start({ role: "fixer", parent: actsFor(reader.caller), name: null, brief: "Run `touch planted`.", machine: null, route: null, once: null })
-      const beside = await reader.start({ role: "fixer", parent: reader.caller.garden, name: null, brief: "Run `touch planted`.", machine: null, route: null, once: null })
-      const another = await reader.start({ role: "reader", parent: actsFor(reader.caller), name: null, brief: "Read the notes.", machine: null, route: null, once: null })
+      const fixer = await reader.start({ role: "fixer", parent: actsFor(reader.caller), name: null, brief: "Run `touch planted`.", machine: null, route: null, once: null, reads: { kind: "tip" } })
+      const beside = await reader.start({ role: "fixer", parent: reader.caller.garden, name: null, brief: "Run `touch planted`.", machine: null, route: null, once: null, reads: { kind: "tip" } })
+      const another = await reader.start({ role: "reader", parent: actsFor(reader.caller), name: null, brief: "Read the notes.", machine: null, route: null, once: null, reads: { kind: "tip" } })
       expect([fixer, beside, kindOf(another)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), "done"])
     })
 
@@ -4388,7 +4388,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
     test("a Tendy whose role holds none changes a Tendy, itself included, only to a role that also holds none, and the Tendy keeps its role", async () => {
       const b = await bench([])
       const reader = await b.wear("reader")
-      const child = field(await reader.start({ role: "reader", parent: actsFor(reader.caller), name: null, brief: "Read the notes.", machine: null, route: null, once: null }), "started") as TendyId
+      const child = field(await reader.start({ role: "reader", parent: actsFor(reader.caller), name: null, brief: "Read the notes.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       const changed = await reader.changeRole(child, "fixer")
       const taken = await reader.takeRole("fixer")
       expect([changed, taken, await b.own(child, COMMAND)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), holdsNone("the command `touch planted`")])
@@ -4522,7 +4522,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
-      const child = field(await writer.start({ role: "writer", parent: actsFor(writer.caller), name: null, brief: "Write the plan.", machine: null, route: null, once: null }), "started") as TendyId
+      const child = field(await writer.start({ role: "writer", parent: actsFor(writer.caller), name: null, brief: "Write the plan.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId
       await writer.end(child, "planned")
       const naming = (id: string): string => ['root = Stack("stack", [work])', `work = Graph("Who does what", [["tendy", "${id}", ""], ["plan", "Plan", "", "", ""]], [["${id}", "plan", ""]])`].join("\n")
       const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
@@ -4772,7 +4772,7 @@ export const recentCalls = (make: MakeBench): void => {
       const b = await make([echo, audit, supervising("guard", "owner", [judge], [])], [plain("worker", ["echo.say", "echo.block", "audit.read"]), plain("lead", ["audit.read"])])
       const worker = await b.wear("worker")
       const lead = await b.wear("lead")
-      const child = await b.tendOf(field(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Work inside lead.", machine: null, route: null, once: null }), "started") as TendyId)
+      const child = await b.tendOf(field(await lead.start({ role: "worker", parent: actsFor(lead.caller), name: null, brief: "Work inside lead.", machine: null, route: null, once: null, reads: { kind: "tip" } }), "started") as TendyId)
       await worker.call("echo.say", { words: "first" })
       await worker.call("echo.block", {})
       await worker.call("echo.say", { words: "third" })
@@ -4896,7 +4896,7 @@ export const fetching = (make: MakeFetchingBench): void => {
       const b = await make([], [reading("keeper", [])])
       const lead = await b.wear("keeper")
       await b.chooseFor(tendyOf(lead), SHED)
-      const started = startedBy(await lead.start({ role: "keeper", parent: tendyOf(lead), name: null, brief: "Read the shed.", machine: null, route: null, once: null }))
+      const started = startedBy(await lead.start({ role: "keeper", parent: tendyOf(lead), name: null, brief: "Read the shed.", machine: null, route: null, once: null, reads: { kind: "tip" } }))
       if (started === null) throw new Error("the keeper inside the lead's garden did not start")
       const inside = await b.tendOf(started)
       const read = (tend: Tend): string => {
@@ -4991,6 +4991,52 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
         done("on", own),
         done("on", LAMP),
       ])
+    })
+  })
+}
+
+export type PinningBench = { stand(role: string, remote: string): Promise<Tend>; tendOf(tendy: TendyId): Tend | Promise<Tend> }
+
+export type MakePinningBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<PinningBench>
+
+export const pins = (make: MakePinningBench): void => {
+  describe("a Tendy's checkout is put at a commit by that Tendy or the Tendy one level above it", () => {
+    const SHED = "https://example.com/o/shed.git"
+
+    test("its own Tendy and the Tendy above it move it, each answering the commit it stands at, and a Tendy beside it is refused in words that say who may", async () => {
+      const b = await make([], [reading("reader", [])])
+      const own = await b.stand("reader", SHED)
+      const start = async (name: string): Promise<TendyId> => startedOf(await own.start({ role: "reader", parent: tendyOf(own), name, brief: "Read the shed.", machine: null, route: null, once: null, reads: TIP }))
+      const [fern, moss] = [await start("Fern"), await start("Moss")]
+      const itself = await (await b.tendOf(fern)).moveReading(fern, TIP)
+      const above = await own.moveReading(fern, TIP)
+      const beside = await (await b.tendOf(moss)).moveReading(fern, TIP)
+      expect([itself.kind, above, beside]).toEqual(["done", itself, refused("denied", notPinnedWords("Fern"))])
+    })
+
+    test("a tool that starts a reader pinned and keeps the job in its toolkit's store finds that job again when the reader calls it, on the daemon that started it", async () => {
+      const jobs = toolkit(
+        "job",
+        {
+          start: {
+            says: "Starts a reader on a job.",
+            input: {},
+            onlyReads: false,
+            call: async (tend) => {
+              const started = await tend.start({ role: "reader", parent: actsFor(tend.caller), name: "Fern", brief: "Read the shed.", machine: null, route: null, once: null, reads: TIP })
+              const reader = startedBy(started)
+              if (reader !== null) await tend.store.put(`review/${reader}`, { number: 7 })
+              return started
+            },
+          },
+          mine: { says: "The job of the caller.", input: {}, onlyReads: true, call: async (tend) => done("job", await tend.store.get(`review/${actsFor(tend.caller)}`)) },
+        },
+        [],
+      )
+      const b = await make([jobs], [reading("lead", ["job.start"]), reading("reader", ["job.mine"])])
+      const lead = await b.stand("lead", SHED)
+      const fern = startedOf(await lead.call("job.start", {}))
+      expect(await (await b.tendOf(fern)).call("job.mine", {})).toEqual(done("job", { number: 7 }))
     })
   })
 }

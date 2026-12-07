@@ -4,7 +4,7 @@ import { TendyId } from "../../../../packages/protocol/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
 import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
-import { parseBranch, parseRefName, type Branch, type Files, type RefName } from "../../../../packages/world/src/index"
+import { parseBranch, parseRefName, TIP, type Branch, type Files, type RefName } from "../../../../packages/world/src/index"
 import { strays, SWEEP_EVERY_MS, sweepEvery, worktrees, type CheckedOut, type Held, type Fate, type Stranger, type Swept, type Worktrees } from "./index"
 
 const ROOT = "/work/tendies"
@@ -290,7 +290,7 @@ describe("worktrees", () => {
     const sorrel = TendyId.spelled("t-sorrel")
     const ended = tree(await kept.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
     const stray = tree(await kept.checkout(moss, { remote, branch: branch("moss-work"), from: "kept-or-default" }, null))
-    await kept.read(sorrel, remote, null)
+    await kept.read(sorrel, remote, TIP, null)
     const fate = (owner: TendyId): Fate => (owner === fern ? "ended" : "unknown")
 
     expect(await kept.sweep(fate, null)).toEqual({
@@ -437,16 +437,17 @@ describe("a reader of code", () => {
     const files = memFiles()
     const kept = overIn(repo, files)
 
-    expect(await kept.read(ash, null, null)).toEqual({ kind: "folder", at, cleared: false })
+    expect(await kept.read(ash, null, TIP, null)).toEqual({ kind: "folder", at, cleared: false })
     expect((await files.kind(at)).kind).toBe("folder")
-    expect(await kept.read(ash, remote, null)).toEqual({ kind: "placed", at, remote })
-    expect(repo.reading(at)).toEqual({ commit: repo.tip(remote, parseRefName("refs/heads/main") as RefName)!, changed: false })
+    const main = repo.tip(remote, parseRefName("refs/heads/main") as RefName)!
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "placed", at, remote, commit: main })
+    expect(repo.reading(at)).toEqual({ commit: main, changed: false })
     repo.touch(at)
     const moved = repo.advance(remote, branch("main"))
     if (moved.kind !== "advanced") throw new Error(JSON.stringify(moved))
-    expect(await kept.read(ash, remote, null)).toEqual({ kind: "refreshed", at })
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "refreshed", at, commit: moved.commit })
     expect(repo.reading(at)).toEqual({ commit: moved.commit, changed: false })
-    expect(await kept.read(ash, null, null)).toEqual({ kind: "folder", at, cleared: true })
+    expect(await kept.read(ash, null, TIP, null)).toEqual({ kind: "folder", at, cleared: true })
     expect(repo.reading(at)).toBeNull()
     expect((await files.kind(at)).kind).toBe("folder")
     expect(await heldBy(kept)).toEqual([])
@@ -455,31 +456,32 @@ describe("a reader of code", () => {
   test("whose repository cannot be reached keeps what it has and says why, and is brought up to date once it can be", async () => {
     const repo = served()
     const kept = over(repo)
-    await kept.read(ash, remote, null)
+    await kept.read(ash, remote, TIP, null)
     repo.cut(remote)
 
-    expect(await kept.read(ash, remote, null)).toEqual({ kind: "kept", at, why: `${remote} cannot be reached` })
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "kept", at, why: `${remote} cannot be reached` })
     expect(repo.reading(at)?.changed).toBe(false)
     repo.mend(remote)
-    expect(await kept.read(ash, remote, null)).toEqual({ kind: "refreshed", at })
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "refreshed", at, commit: repo.tip(remote, parseRefName("refs/heads/main") as RefName)! })
   })
 
   test("moves to another repository in its same folder", async () => {
     const repo = served()
     repo.serve(other)
     const kept = over(repo)
-    await kept.read(ash, remote, null)
+    await kept.read(ash, remote, TIP, null)
 
-    expect(await kept.read(ash, other, null)).toEqual({ kind: "placed", at, remote: other })
-    expect(repo.reading(at)).toEqual({ commit: repo.tip(other, parseRefName("refs/heads/main") as RefName)!, changed: false })
+    const main = repo.tip(other, parseRefName("refs/heads/main") as RefName)!
+    expect(await kept.read(ash, other, TIP, null)).toEqual({ kind: "placed", at, remote: other, commit: main })
+    expect(repo.reading(at)).toEqual({ commit: main, changed: false })
   })
 
   test("is unread with its folder at its end, and a sweep unreads one whose owner is not live", async () => {
     const repo = served()
     const files = memFiles()
     const kept = overIn(repo, files)
-    await kept.read(ash, remote, null)
-    await kept.read(birch, remote, null)
+    await kept.read(ash, remote, TIP, null)
+    await kept.read(birch, remote, TIP, null)
     tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
 
     expect(await kept.unread(ash)).toEqual({ kind: "unread" })
@@ -548,9 +550,9 @@ describe("giving up a worktree answers what happened, one reason for each way it
   test("a reading copy is given back as unread, and one that cannot be emptied is kept as failed", async () => {
     const fake = served()
     const kept = over(fake)
-    await kept.read(ash, remote, null)
+    await kept.read(ash, remote, TIP, null)
     const stuck = over({ ...fake, unread: async () => ({ kind: "refused", why: "the folder is busy" }) })
-    await stuck.read(birch, remote, null)
+    await stuck.read(birch, remote, TIP, null)
     expect([await kept.unread(ash), await stuck.unread(birch)]).toEqual([{ kind: "unread" }, { kind: "failed", at: `${ROOT}/${birch}`, why: "the folder is busy" }])
   })
 })
@@ -602,7 +604,7 @@ describe("a worktree no Tendy owns", () => {
   test("a reading copy no Tendy owns is given back, and once given back is no longer shown", async () => {
     const trees = over(served())
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
-    await trees.read(moss, remote, null)
+    await trees.read(moss, remote, TIP, null)
     kept.found([{ at: `${ROOT}/${moss}`, owner: moss }])
 
     expect((await kept.release(moss, null)).kind).toBe("removed")

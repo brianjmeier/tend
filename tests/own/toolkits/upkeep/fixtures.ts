@@ -135,7 +135,7 @@ const SEED_SAYS = "Keeps a fact as a test seeds it."
 const BUILDER_SAYS = "Starts a Builder holding Upkeep's part builder, for a test."
 
 const builderStarted = async (tend: Tend, name: string): Promise<Json> => {
-  const started = await tend.startHanded({ role: "upkeep-builder", parent: actsFor(tend.caller), name, brief: "Build the motion sensor.", machine: null, route: null, once: null, from: "brief" }, ["builder"])
+  const started = await tend.startHanded({ role: "upkeep-builder", parent: actsFor(tend.caller), name, brief: "Build the motion sensor.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["builder"])
   return started.kind === "done" ? (started.done["started"] ?? null) : null
 }
 
@@ -221,7 +221,7 @@ export const plantedWith = (roles: readonly Role[]) => {
     return g.tendOf(tendy)
   }
   const reporterOn = async (name: string, machine: string): Promise<Tend> => {
-    const started = await g.press(g.home).start({ name, role: "builder", parent: g.home, brief: "", machine, route: null, once: null })
+    const started = await g.press(g.home).start({ name, role: "builder", parent: g.home, brief: "", machine, route: null, once: null, reads: { kind: "tip" } })
     const entry = g.roster.roster().entries.find((one) => started.kind === "done" && String(one.id) === started.done["started"])
     if (entry === undefined) throw new Error(`the reporter was not started: ${JSON.stringify(started)}`)
     return g.tendOf(entry.id)
