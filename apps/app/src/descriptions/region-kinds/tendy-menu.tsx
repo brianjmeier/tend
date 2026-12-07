@@ -33,7 +33,7 @@ const groupsOf = (row: TendyRowHead, home: boolean, act: Acts, offers: Offered, 
       kind: "choice",
       label: "Role",
       value: row.moves.role,
-      options: row.moves.roles.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "move", tendy: row.id, role: value }) })),
+      options: row.moves.roles.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "takeRole", tendy: row.id, role: value }) })),
     },
     ...(row.moves.parents.length === 0 ? [] : [{ kind: "valued", label: "Grows in", value: currentOf(row), onSelect: opens.growsIn } as const]),
     ...stepItem(row.id, act, "Move up", "up", row.moves.up),
@@ -68,7 +68,7 @@ export function useTendyMenu(row: TendyRowHead | null, home: boolean, spot: stri
           onCancel={close}
           onSend={(why) => {
             close()
-            void act({ kind: "adopt", tendy: row.id, parent: asking.into.value, why })
+            void act({ kind: "move", tendy: row.id, parent: asking.into.value, why })
           }}
         />
       ) : null}

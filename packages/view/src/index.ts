@@ -371,8 +371,8 @@ export type Act =
   | { readonly kind: "rename"; readonly tendy: TendyId; readonly spot: string }
   | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "forget"; readonly tendy: TendyId }
-  | { readonly kind: "move"; readonly tendy: TendyId; readonly role: RoleId }
-  | { readonly kind: "adopt"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
+  | { readonly kind: "takeRole"; readonly tendy: TendyId; readonly role: RoleId }
+  | { readonly kind: "move"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
   | { readonly kind: "order"; readonly tendy: TendyId; readonly after: After }
   | { readonly kind: "answerMove"; readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
   | { readonly kind: "restart"; readonly tendy: TendyId }

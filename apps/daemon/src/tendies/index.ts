@@ -209,7 +209,7 @@ export type Tendies = {
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
   movable(growing: Growing): Answer | null
-  adopt(growing: Growing): Promise<Answer>
+  move(growing: Growing): Promise<Answer>
   order(ordering: Ordering): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -2045,7 +2045,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return placeRefusal(entry, parent)
   }
 
-  const adopt = (growing: Growing): Promise<Answer> =>
+  const move = (growing: Growing): Promise<Answer> =>
     inTurn(async () => {
       const refusing = movable(growing)
       if (refusing !== null) return refusing
@@ -2572,7 +2572,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     leaveResult,
     resultOf,
     movable,
-    adopt,
+    move,
     order: orderNow,
     told,
     pin,

@@ -224,7 +224,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   })
   const answered = (words: string) => {
     setAsking(null)
-    if (asking?.kind === "move") void live.act({ kind: "adopt", tendy: asking.row.id, parent: asking.parent.value, why: words })
+    if (asking?.kind === "move") void live.act({ kind: "move", tendy: asking.row.id, parent: asking.parent.value, why: words })
     if (asking?.kind === "refuse") void live.act({ kind: "answerMove", tendy: asking.asked.tendy, head: asking.head, answer: "refuse", words })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

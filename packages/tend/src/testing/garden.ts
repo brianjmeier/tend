@@ -844,7 +844,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return refusing === null ? null : refused(refusing.kind, refusing.why)
   }
 
-  const adopt = async (moving: Moving): Promise<Answer> => {
+  const move = async (moving: Moving): Promise<Answer> => {
     const refusing = movable(moving)
     if (refusing !== null) return refusing
     roster.put({ ...entryOf(moving.tendy), parent: moving.parent })
@@ -867,7 +867,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const [was, becomes] = [source(from), source(to)]
       return was === becomes ? [] : [{ id: "roles.carry", label: ROLES_CARRY_TITLE, critical: true, was, becomes }]
     },
-    adopt,
+    move,
     read: () => moveBook,
     write: async (book) => {
       moveBook = book

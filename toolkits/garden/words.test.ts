@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { tendGuidance } from "../../packages/programs/src/index"
-import { PROCEDURES } from "../../packages/protocol/src/index"
+import { PROCEDURES, WHY_AT_MOST } from "../../packages/protocol/src/index"
 import board from "../board/index"
 import databases from "../databases/index"
 import files from "../files/index"
@@ -76,7 +76,7 @@ describe("the texts a Tendy reads about Tend", () => {
   test("the move word says the person asks and answers the same way and that placing one among those beside it asks nobody, leaving how both Gardeners agree to the tools that ask and answer", () => {
     const said = WORDS.find((one) => one.word === "move")!.says
     expect(named(said)).toEqual(["garden.move", "garden.order"])
-    expect([said.includes("The person asks the same way"), said.includes("may answer for either side"), said.includes("nobody is asked"), said.includes("lapses"), PROCEDURES["tendies.move"].tool.says.includes("Nothing moves until both agree"), PROCEDURES["tendies.answerMove"].tool.says.includes("at most 300 characters")]).toEqual([true, true, true, false, true, true])
+    expect([said.includes("The person asks the same way"), said.includes("may answer for either side"), said.includes("nobody is asked"), said.includes("lapses"), PROCEDURES["tendies.move"].tool.says.includes("Nothing moves until both agree"), PROCEDURES["tendies.answerMove"].tool.says.includes(`at most ${WHY_AT_MOST} characters`)]).toEqual([true, true, true, false, true, true])
   })
 
   test("no two words of the glossary share a name, whatever its case", () => {

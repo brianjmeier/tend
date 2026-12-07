@@ -11,7 +11,7 @@ import { cardPlace, decodeEdit, type CardPlace } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { gardenPress } from "./described"
-import type { After } from "./garden-tree"
+import { WHY_AT_MOST, type After } from "./garden-tree"
 import { SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
@@ -187,14 +187,14 @@ export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
 export type Moving = { readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
 export const moving = struct<Moving>({ tendy: TendyId, parent: TendyId, why: text })
 
-const MOVE_SAYS = "Asks to move a Tendy, with every Tendy in its garden, to grow in another garden, for the organisation's reason you give. tendy is the id of any Tendy on this machine; parent is the id of the Tendy whose garden it joins, Home's Tendy or any Tendy outside the moved one's own garden; why is one line. The Tendy whose garden it leaves and the Tendy whose garden it joins each agree or refuse, and a side you head is agreed by your asking. Nothing moves until both agree, and a move nobody answers within a day lapses. You are told how it ends. Its worktree stays checked out where it is, and nothing is started or ended."
+const MOVE_SAYS = `Asks to move a Tendy, with every Tendy in its garden, to grow in another garden, for the organisation's reason you give. tendy is the id of any Tendy on this machine; parent is the id of the Tendy whose garden it joins, Home's Tendy or any Tendy outside the moved one's own garden; why is one line of at most ${WHY_AT_MOST} characters. The Tendy whose garden it leaves and the Tendy whose garden it joins each agree or refuse, and a side you head is agreed by your asking. Nothing moves until both agree, and a move nobody answers within a day lapses. You are told how it ends. Its worktree stays checked out where it is, and nothing is started or ended.`
 
 export type MoveAnswer = "agree" | "refuse"
 const moveAnswer: Schemed<MoveAnswer> = { ...words<MoveAnswer>(["agree", "refuse"]), schema: { type: "string", enum: ["agree", "refuse"] } }
 export type MoveAnswering = { readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
 export const moveAnswering = struct<MoveAnswering>({ tendy: TendyId, head: TendyId, answer: moveAnswer, words: text })
 
-const ANSWER_MOVE_SAYS = "Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason: a refusal gives one, in one line of at most 300 characters, and the asker reads it."
+const ANSWER_MOVE_SAYS = `Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason: a refusal gives one, in one line of at most ${WHY_AT_MOST} characters, and the asker reads it.`
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
 const after: Schemed<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }

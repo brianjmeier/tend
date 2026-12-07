@@ -113,7 +113,7 @@ test("Grows in opens a picker of the gardens in the tree's order and depth, the 
   const why = view.getByRole("alertdialog", { name: "Move Linden into Thistle?" })
   fireEvent.change(within(why).getByRole("textbox", { name: "Why" }), { target: { value: "the review work sits there" } })
   await act(async () => fireEvent.submit(why))
-  expect(seen.acts).toEqual([{ kind: "adopt", tendy: at("t-tidal-wren"), parent: at("t-reed"), why: "the review work sits there" }])
+  expect(seen.acts).toEqual([{ kind: "move", tendy: at("t-tidal-wren"), parent: at("t-reed"), why: "the review work sits there" }])
 })
 
 test("a garden with calls waiting for a link says how many", () => {
@@ -202,7 +202,7 @@ test("a row dragged onto another garden asks why, and asks the move with the rea
   await dragged(view, /^Willow/, "Fern", MIDDLE)
   expect(seen.acts).toEqual([])
   await answered(view, "Move Willow into Fern?", "the billing work lives in Fern", "Ask to move")
-  expect(seen.acts).toEqual([{ kind: "adopt", tendy: at("t-dusk-otter"), parent: at("t-fern"), why: "the billing work lives in Fern" }])
+  expect(seen.acts).toEqual([{ kind: "move", tendy: at("t-dusk-otter"), parent: at("t-fern"), why: "the billing work lives in Fern" }])
   expect(view.queryByRole("alertdialog")).toBeNull()
 })
 
@@ -213,7 +213,7 @@ test("a row dragged onto Home or into a garden nested deeper asks to grow there,
   expect(view.queryByRole("alertdialog")).toBeNull()
   await dragged(view, "Fern", /^Linden/, MIDDLE)
   await answered(view, "Move Fern into Linden?", "Linden now runs the planting", "Ask to move")
-  expect(seen.acts).toEqual([{ kind: "adopt", tendy: at("t-fern"), parent: at("t-tidal-wren"), why: "Linden now runs the planting" }])
+  expect(seen.acts).toEqual([{ kind: "move", tendy: at("t-fern"), parent: at("t-tidal-wren"), why: "Linden now runs the planting" }])
 })
 
 test("a row dragged to the top or bottom edge of a row beside it is placed there, with nobody asked", async () => {
@@ -322,5 +322,5 @@ test("a pointer drawn across a name being typed selects its words and drags no g
   await act(async () => void fireEvent.pointerDown(field, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 40, clientY: ROW_HEIGHT + 16 }))
   await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: 40, clientY: 7 * ROW_HEIGHT + 16 }))
   await act(async () => void fireEvent.pointerUp(window, { pointerId: 1, clientX: 40, clientY: 7 * ROW_HEIGHT + 16 }))
-  expect([seen.filter((one) => "kind" in one && (one.kind === "order" || one.kind === "adopt")), view.queryByRole("alertdialog"), document.querySelector("[data-drop-line]")]).toEqual([[], null, null])
+  expect([seen.filter((one) => "kind" in one && (one.kind === "order" || one.kind === "move")), view.queryByRole("alertdialog"), document.querySelector("[data-drop-line]")]).toEqual([[], null, null])
 })

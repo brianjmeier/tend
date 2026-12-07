@@ -1,5 +1,5 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
-import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
+import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId, WHY_AT_MOST } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
 import type { Trouble } from "./owing"
@@ -14,7 +14,7 @@ export type MovePorts = {
   readonly ended: (tendy: TendyId) => string | null
   readonly movable: (moving: Moving) => Answer | null
   readonly changes: (from: TendyId, to: TendyId) => readonly MovedSetting[]
-  readonly adopt: (moving: Moving) => Promise<Answer>
+  readonly move: (moving: Moving) => Promise<Answer>
   readonly read: () => MoveBook
   readonly write: (book: MoveBook) => Promise<void>
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
@@ -38,8 +38,6 @@ type Told =
   | { readonly kind: "person"; readonly to: TendyId; readonly trouble: Trouble }
 
 const DAY_MS = 24 * 60 * 60 * 1000
-
-const WHY_AT_MOST = 300
 
 const notOneLine = (text: string): boolean => text.length > WHY_AT_MOST || /[\r\n]/.test(text)
 
@@ -89,12 +87,6 @@ export const agreedMoves = (ports: MovePorts): Moves => {
   let turn: Promise<unknown> = Promise.resolve()
   let timer: unknown = null
 
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = turn.then(work)
-    turn = next.catch(() => undefined)
-    return next
-  }
-
   const named = (tendy: TendyId): string => {
     const live = getTendy(ports.roster(), tendy)
     if (live !== null) return live.name
@@ -143,7 +135,9 @@ export const agreedMoves = (ports: MovePorts): Moves => {
   }
 
   const turned = async <T>(work: () => Promise<Turned<T>>): Promise<T> => {
-    const finished = await inTurn(work)
+    const next = turn.then(work)
+    turn = next.catch(() => undefined)
+    const finished = await next
     arm()
     await tell(finished.told)
     return finished.answer
@@ -238,7 +232,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
       const refusing = ports.movable(moving)
       const changed = refusing !== null && refusing.kind === "refused" ? refusing.refusal.why : changedSince(move)
       if (changed !== null) return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: changed }) }
-      const landed = await ports.adopt(moving)
+      const landed = await ports.move(moving)
       if (landed.kind === "refused") return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: landed.refusal.why }) }
       return { answer: done("move", "landed"), told: await settled(book, move, { kind: "landed" }) }
     })

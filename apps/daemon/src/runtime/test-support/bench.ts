@@ -24,8 +24,8 @@ import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolat
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
 import { derivedIn, derivedToolkit } from "../../../../../packages/tend/src/derived"
-import { agreedMoves, moveToolkits } from "../../../../../packages/tend/src/moves"
-import { movesKept } from "../../tendies/moves"
+import { moveToolkits } from "../../../../../packages/tend/src/moves"
+import { movesKept, movesOn } from "../../tendies/moves"
 import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { KIT_DESCRIBER } from "../../../../../packages/kit/src/index"
@@ -65,7 +65,7 @@ import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
-import { gardenWrite, keptIn, moveChanges, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
+import { gardenWrite, keptIn, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
 
@@ -304,27 +304,25 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
   const settings = settingsOpening.settings
   const safety = (): Safety => "reviewing"
-  const agreed = agreedMoves({
-    clock: world.clock,
-    ids: world.ids,
+  const agreed = movesOn({
+    world,
     roster: roster.roster,
-    ended: (tendy) => roster.archived().find((one) => one.id === tendy)?.name ?? null,
-    movable: roster.movable,
-    changes: moveChanges(settings, roster.roster, safety),
-    adopt: roster.adopt,
-    ...movesKept(writer),
-    mail: (from, to, body, key) => send(from, to, body, key, ABOUT_NOTHING),
-    fyi: (to, body) => {
-      fyied.push({ to, body })
-      return letters.fyi(TEND_HAND, to, body)
+    tendies: roster,
+    settings,
+    safety,
+    book: movesKept(writer, changes.touch),
+    letters: {
+      send,
+      fyi: (from, to, body) => {
+        fyied.push({ to, body })
+        return letters.fyi(from, to, body)
+      },
     },
-    raise: async (tendy, trouble) => (asking === null ? refused("unreachable", "the asks are not open yet") : asking.raiseAs(tendy, trouble, "reminder")),
+    asking: () => asking,
+    lookup,
     report,
     life: life.signal,
   })
-  lookup.watch(() => {
-    void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
-  }, life.signal)
   const refusedHeld: InName = { answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
   const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => calls.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({

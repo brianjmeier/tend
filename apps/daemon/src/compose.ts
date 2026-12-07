@@ -75,7 +75,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenRefusal, gardenWrite, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, moveChanges, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenRefusal, gardenWrite, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
@@ -95,7 +95,7 @@ import { startsByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
-import { movesKept } from "./tendies/moves"
+import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
@@ -511,7 +511,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const unowned = strays(trees, roster.fate, world.clock)
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, roster.fate, world.clock, report, diagnostics.log, unowned.found, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
-  const movesBook = movesKept(writer)
+  const movesBook = movesKept(writer, changes.touch)
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
@@ -561,28 +561,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     life: life.signal,
     report,
   })
-  const agreed = agreedMoves({
-    clock: world.clock,
-    ids: world.ids,
-    roster: showing.roster,
-    ended: (tendy) => roster.archived().find((one) => one.id === tendy)?.name ?? null,
-    movable: roster.movable,
-    changes: moveChanges(settings, showing.roster, gating.safety),
-    adopt: roster.adopt,
-    read: movesBook.read,
-    write: async (book) => {
-      await movesBook.write(book)
-      changes.touch()
-    },
-    mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
-    fyi: (to, body) => letters.fyi(TEND_HAND, to, body),
-    raise: async (tendy, trouble) => (asking === null ? refused("unreachable", "the asks are not open yet") : asking.raiseAs(tendy, trouble, "reminder")),
-    report,
-    life: life.signal,
-  })
-  lookup.watch(() => {
-    void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
-  }, life.signal)
+  const agreed = movesOn({ world, roster: showing.roster, tendies: roster, settings, safety: gating.safety, book: movesBook, letters, asking: () => asking, lookup, report, life: life.signal })
   const toldByTend = (tendy: TendyId, words: string): Promise<Answer> => letters.send(TEND_HAND, tendy, words, null, ABOUT_NOTHING)
   const tell = async (tendy: TendyId, words: string, key: string | null): Promise<void> => {
     const told = await letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING)

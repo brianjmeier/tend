@@ -546,8 +546,8 @@ describe("the region kinds a garden's regions are drawn by", () => {
 
     expect(acts).toEqual([
       { kind: "rename", tendy: QUIET_HERON, spot: `line:${QUIET_HERON}` },
-      { kind: "move", tendy: QUIET_HERON, role: RoleId.spelled("planners") },
-      { kind: "adopt", tendy: QUIET_HERON, parent: HOME, why: "it plans for everyone now" },
+      { kind: "takeRole", tendy: QUIET_HERON, role: RoleId.spelled("planners") },
+      { kind: "move", tendy: QUIET_HERON, parent: HOME, why: "it plans for everyone now" },
       { kind: "restart", tendy: QUIET_HERON },
       { kind: "archive", tendy: QUIET_HERON },
     ])

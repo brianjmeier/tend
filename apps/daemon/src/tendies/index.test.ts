@@ -2728,7 +2728,7 @@ describe("a supervisor's helpers", () => {
     const lead = await builderUnder(b, home)
     const other = await builderUnder(b, home)
     const helper = await helperUnder(b, lead)
-    const moved = await b.roster.adopt({ tendy: lead, parent: other })
+    const moved = await b.roster.move({ tendy: lead, parent: other })
     const parentOf = (tendy: TendyId): TendyId | null | undefined => b.roster.roster().entries.find((one) => one.id === tendy)?.parent
     const placed = [parentOf(lead), parentOf(helper)]
     expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({ kind: "done", done: { ended: lead } as never })
@@ -3558,7 +3558,7 @@ describe("the person gives a Tendy a new parent", () => {
     await settle()
     const before = recordOf(b, tendy)
     const revision = b.writer.doc().revision
-    const moved = await b.roster.adopt({ tendy, parent: b.roster.root()! })
+    const moved = await b.roster.move({ tendy, parent: b.roster.root()! })
     const after = recordOf(b, tendy)
     expect([moved, after.parent, b.writer.doc().revision, b.ran.live(tendy) !== null, b.program.launches().length, b.program.deliveries().length, await b.rows(tendy)]).toEqual([
       { kind: "done", done: { parent: b.roster.root()! } as never },
@@ -3578,7 +3578,7 @@ describe("the person gives a Tendy a new parent", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await builderUnder(b, b.roster.root()!)
     const tendy = await builderUnder(b, lead)
-    await b.roster.adopt({ tendy, parent: b.roster.root()! })
+    await b.roster.move({ tendy, parent: b.roster.root()! })
     await conversed(b, tendy)
     expect(recordOf(b, tendy).parent).toBe(b.roster.root()!)
     await b.stop()
@@ -3589,7 +3589,7 @@ describe("the person gives a Tendy a new parent", () => {
     const home = b.roster.root()!
     const fern = await builderUnder(b, home)
     const moss = await builderUnder(b, home)
-    const [first, second] = await Promise.all([b.roster.adopt({ tendy: fern, parent: moss }), b.roster.adopt({ tendy: moss, parent: fern })])
+    const [first, second] = await Promise.all([b.roster.move({ tendy: fern, parent: moss }), b.roster.move({ tendy: moss, parent: fern })])
     expect([first, second.kind, recordOf(b, fern).parent, recordOf(b, moss).parent]).toEqual([{ kind: "done", done: { parent: moss } as never }, "refused", moss, home])
     await b.stop()
   })
@@ -3602,9 +3602,9 @@ describe("the person gives a Tendy a new parent", () => {
     await rested(first, lead)
     await rested(first, tendy)
     const revision = first.writer.doc().revision
-    const same = await first.roster.adopt({ tendy, parent: lead })
+    const same = await first.roster.move({ tendy, parent: lead })
     const unwritten = first.writer.doc().revision
-    await first.roster.adopt({ tendy, parent: first.roster.root()! })
+    await first.roster.move({ tendy, parent: first.roster.root()! })
     await first.stop()
     const again = await bench(fake)
     expect([same, unwritten, again.roster.lines().find((one) => one.id === tendy)?.parent]).toEqual([{ kind: "done", done: { parent: lead } as never }, revision, again.roster.root()!])
@@ -3624,22 +3624,22 @@ describe("the person gives a Tendy a new parent", () => {
     await b.roster.end(gone, PERSON, "done with it")
     const starting = b.roster.start({ name: null, role: BUILDER, parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } }, PERSON, null, [])
     const fresh = b.roster.lines().at(-1)!.id
-    const stillStarting = await b.roster.adopt({ tendy: fresh, parent: home })
+    const stillStarting = await b.roster.move({ tendy: fresh, parent: home })
     const [own, childName, grandchildName, helperName, endedName, freshName] = [tendy, child, grandchild, helper, gone, fresh].map((one) => nameIn(b, one))
     await starting
     await named(b, fresh)
     const revision = b.writer.doc().revision
     const answers = [
-      await b.roster.adopt({ tendy: home, parent: tendy }),
-      await b.roster.adopt({ tendy: helper, parent: tendy }),
-      await b.roster.adopt({ tendy: gone, parent: home }),
-      await b.roster.adopt({ tendy: TendyId.spelled("t-nobody"), parent: home }),
-      await b.roster.adopt({ tendy, parent: tendy }),
-      await b.roster.adopt({ tendy, parent: grandchild }),
-      await b.roster.adopt({ tendy: child, parent: helper }),
-      await b.roster.adopt({ tendy: child, parent: gone }),
-      await b.roster.adopt({ tendy: child, parent: TendyId.spelled("t-nobody") }),
-      await b.roster.adopt({ tendy: child, parent: far.id }),
+      await b.roster.move({ tendy: home, parent: tendy }),
+      await b.roster.move({ tendy: helper, parent: tendy }),
+      await b.roster.move({ tendy: gone, parent: home }),
+      await b.roster.move({ tendy: TendyId.spelled("t-nobody"), parent: home }),
+      await b.roster.move({ tendy, parent: tendy }),
+      await b.roster.move({ tendy, parent: grandchild }),
+      await b.roster.move({ tendy: child, parent: helper }),
+      await b.roster.move({ tendy: child, parent: gone }),
+      await b.roster.move({ tendy: child, parent: TendyId.spelled("t-nobody") }),
+      await b.roster.move({ tendy: child, parent: far.id }),
     ]
     const where = `give ${childName} Home or a Tendy outside its own garden`
     expect([refusalOf(stillStarting), ...answers.map(refusalOf)]).toEqual([
