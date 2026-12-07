@@ -4,7 +4,7 @@ import { client, type Client } from "../github/client"
 import { loginKey, sameLogin, tends, type Author, type CheckSeen, type PrFacts, type Review } from "../github/facts"
 import { reviewsBy } from "../github/pulls"
 import type { Held } from "./holder"
-import { askedSince, short } from "./landing"
+import { askedSince, BOT_NUDGE, short } from "./landing"
 import { fresh, readRefusal, type PrRef, type Refused } from "./reads"
 import { change, readRecord, type PrRecord } from "./record"
 import { blank, commentsPath, invalid, lost, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
@@ -191,12 +191,21 @@ const seenOf = async (github: Client, ref: PrRef, facts: PrFacts, bot: string): 
   return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads } }
 }
 
-export type BotLook = { readonly bot: string; readonly reviewed: boolean; readonly sent: number; readonly lastAt: number | null; readonly stop: string | null }
+export type BotLook = { readonly bot: string; readonly reviewed: boolean; readonly asked: number; readonly resolves: boolean; readonly young: number | null; readonly stop: string | null }
 
-export const botLookAt = (facts: PrFacts, bot: string, asks: Asks | null, now: number, afterMs: number): BotLook => {
+export const botLookAt = (facts: PrFacts, bot: string, asks: Asks | null, now: number, afterMs: number, resolving: boolean): BotLook => {
   const heads = facts.reviews.filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
+  const seen = { whole: facts.whole, heads }
   const slots = slotsAt(asks, facts.head)
-  return { bot: loginKey(bot), reviewed: heads.includes(facts.head), sent: slots.filter((one) => one.sent).length, lastAt: slots.at(-1)?.at ?? null, stop: askGates(facts, { whole: facts.whole, heads }, bot, now, afterMs) }
+  const last = slots.at(-1)?.at ?? null
+  return {
+    bot: loginKey(bot),
+    reviewed: heads.includes(facts.head),
+    asked: slots.length,
+    resolves: resolving && slots.filter((one) => one.sent).length >= MOST_ASKS && botStop(facts, seen, bot) === null,
+    young: last !== null && lastAskYoung(slots, now) ? last + RETRY_AFTER_MS - now : null,
+    stop: askGates(facts, seen, bot, now, afterMs),
+  }
 }
 
 export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts): Promise<BotLook | null> => {
@@ -204,7 +213,7 @@ export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts): Promise
   const afterMs = afterMsOf(tend)
   if (bot === null || afterMs === null) return null
   const asks = await readAsks(tend, ref)
-  return botLookAt(facts, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs)
+  return botLookAt(facts, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs, settingOf(tend, BOT_NUDGE) !== "")
 }
 
 export const settingOf = (tend: Tend, id: string): string => {

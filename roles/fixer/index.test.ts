@@ -643,7 +643,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
     await step(ASKED(1, NO_COMMENT), 1)
     expect([before, g.published("pr.pipeline")]).toEqual([
-      pipelineOf([]),
+      pipelineOf([], []),
       pipelineOf([], [{ id: "o/r#1 thread:T1", title: "@ana on o/r#1", end: "", word: "It thanks the author.", tone: "plain", group: "Read as needing nothing", tags: [], progress: null }]),
     ] as never)
   })
@@ -737,7 +737,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await step(ASKED(1, NO_COMMENT), 1)
     const shown = (g.published("pr.pipeline") as { readonly items: readonly Json[] }).items.length
     await step(detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [] } }, { login: TEND }), 2)
-    expect([shown, g.published("pr.pipeline")]).toEqual([1, pipelineOf([])] as never)
+    expect([shown, g.published("pr.pipeline")]).toEqual([1, pipelineOf([], [])] as never)
   })
 
   test("a finding that comes after the reader ended starts a new one, briefed again", async () => {

@@ -11,6 +11,7 @@ import { handOf } from "./progress"
 import { fresh, notOpen, repoPath, type PrRef, type Refused } from "./reads"
 import { change, NO_RULES, readRecord, type AnsweredNo, type NamedGate, type PrRecord, type ProofKind, type Rule, type Rules, type SetRule } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
+import { markStand } from "./stand"
 import {
   answeredWords,
   changedNote,
@@ -445,6 +446,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the merge")
   const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
+  await markStand(tend, ref, null)
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what held it was not forgotten: ${forgot.why}`] } : {}) })
 }
 
@@ -463,6 +465,7 @@ export const close = async (tend: Tend, ref: PrRef, comment: string | null): Pro
   if (closed.kind === "fault") return wroteRefusal(closed.fault, ref, "closing it")
   const closer = callerOf(tend)
   const forgot = await change(tend, ref, (now) => ({ record: { ...forgotten(now), claim: null, holding: closer !== null && now.holding?.tendy === closer ? null : now.holding }, value: null }))
+  await markStand(tend, ref, null)
   const troubles: { readonly [field: string]: Json } = forgot.kind === "refused" ? { troubles: [`closed, but what held it was not forgotten: ${forgot.why}`] } : {}
   const url = urlOf(closed.value)
   if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null, ...troubles })

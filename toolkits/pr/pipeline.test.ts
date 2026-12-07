@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 import type { Garden } from "tend/testing"
 
-import { answer, detailOf, handFacts, head, HEAD, person, pull, reviewed, startOf, TEND, type Pull } from "../github/fixtures"
-import { atBar, PIPELINE, pipelineOf, READY, standOf } from "./pipeline"
+import { answer, detailOf, handFacts, head, HEAD, ok, person, pull, reviewed, startOf, TEND, type Pull } from "../github/fixtures"
+import { PIPELINE, pipelineOf } from "./pipeline"
+import { atBar, READY, standOf } from "./stand"
 import { planted } from "./fixtures"
 import pr from "./index"
 import { EMPTY, NO_RULES } from "./record"
@@ -30,9 +31,9 @@ const look = async (g: Garden, shown: Pull): Promise<Json> => {
 
 const row = (version: number, word: string, tone: string, group: string): Json => ({ id: "o/r#1", title: "PR 1", end: head(1, version).slice(0, 7), word, tone, group, tags: [], progress: null })
 
-const line = (version: number): Json => pipelineOf([row(version, READY.short, READY.tone, "Waits on you")])
+const line = (version: number): Json => pipelineOf([row(version, READY.short, READY.tone, "Waits on you")], [])
 
-const NONE: Json = pipelineOf([])
+const NONE: Json = pipelineOf([], [])
 
 const pushed = (version: number, approved: boolean): Pull => ({
   ...pull(1, version),
@@ -55,7 +56,17 @@ describe("the held pull requests stand in a pipeline, by code", () => {
   test("a new head with no approval moves it back to reviews, and once approved at that head it waits on the person again", async () => {
     const g = await holding()
     const seen = [await look(g, pull(1, 1)), await look(g, pushed(2, false)), await look(g, pushed(2, true))]
-    expect(seen).toEqual([line(1), pipelineOf([row(2, "needs approval", "plain", "Reviews")]), line(2)])
+    expect(seen).toEqual([line(1), pipelineOf([row(2, "needs approval", "plain", "Reviews")], []), line(2)])
+  })
+
+  test("a pull request the person merges is taken off at once, before the next look", async () => {
+    const g = await holding()
+    const listed = await look(g, pull(1, 1))
+    answer(g.world.http, detailOf(pull(1, 1), { login: TEND }))
+    g.world.http.respond("PUT", "https://api.github.com/repos/o/r/pulls/1/merge", ok({ merged: true, sha: head(1, 1) }))
+    const merged = await g.press(g.home).call("pr.merge", { owner: "o", repo: "r", number: 1, how: "squash" })
+    await g.advance(60_000)
+    expect([listed, merged.kind, g.published(`pr.${PIPELINE}`)]).toEqual([line(1), "done", NONE])
   })
 
   test("a merged pull request is taken off", async () => {
@@ -111,7 +122,7 @@ describe("what the bar is", () => {
 describe("where a pull request stands", () => {
   const stood = (changes: Parameters<typeof handFacts>[0]) => {
     const facts = handFacts(changes)
-    const stand = standOf(facts, DEFAULT_RULINGS, EMPTY, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, EMPTY, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
     return stand === null ? null : [stand.stage, stand.short, stand.yours]
   }
 
@@ -137,7 +148,15 @@ describe("where a pull request stands", () => {
 
   test("its words are the first thing it waits on, and it is the person's when that wait is", () => {
     const facts = handFacts({ ci: "red" })
-    const stand = standOf(facts, DEFAULT_RULINGS, EMPTY, [{ who: "you", tone: "waits", short: "held by you", line: "You hold it.", then: null }])
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, EMPTY, [{ who: "you", tone: "waits", short: "held by you", line: "You hold it.", then: null }])
     expect([stand?.stage, stand?.short, stand?.tone, stand?.yours]).toEqual(["checks", "held by you", "waits", true])
   })
+
+  test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {
+    const facts = handFacts({ labels: ["adr"], requestedReviewers: ["marco"] })
+    const waits = waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null)
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, EMPTY, waits)
+    expect([waits[0]?.short, stand?.yours]).toEqual(["marco requested", true])
+  })
 })
+

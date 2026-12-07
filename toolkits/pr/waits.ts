@@ -4,7 +4,7 @@ import type { PrFacts } from "../github/facts"
 import { among, askedFor, dueOf, requestsNow, staleOf, type Asked } from "./asking"
 import { gates, type GateName } from "./gates"
 import { short } from "./landing"
-import { afterMsOf, botLookOf, MOST_ASKS, RETRY_AFTER_MS, type BotLook } from "./nudge"
+import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge"
 import type { PrRef } from "./reads"
 import type { PrRecord } from "./record"
 import { sameReviewer } from "./reviewers"
@@ -28,18 +28,15 @@ const ordinal = (n: number): string => ORDINALS[n - 1] ?? `${n}th`
 
 const minutes = (ms: number): number => Math.max(1, Math.ceil(ms / 60_000))
 
-const botWait = (facts: PrFacts, look: BotLook, now: number): readonly Wait[] => {
+const botWait = (facts: PrFacts, look: BotLook, nudged: string | null): readonly Wait[] => {
   if (look.reviewed) return []
-  const at = short(facts.head)
   const name = look.bot
-  if (look.sent >= MOST_ASKS) return [wait("you", "waits", `${name} stuck: yours`, `${name} has not reviewed ${at}, and Tend's ${MOST_ASKS} asks there are used up.`, `Ask it once more, or merge without its review.`)]
-  if (look.sent > 0) {
-    const next = look.lastAt === null ? null : minutes(look.lastAt + RETRY_AFTER_MS - now)
-    const again = look.sent + 1 > MOST_ASKS || next === null ? "" : ` It asks again in ${next} minutes if it stays silent.`
-    return [wait("tend", "plain", `Tend asked ${name}`, `${name} has not reviewed ${at}. Tend asked it ${look.sent} of ${MOST_ASKS} times.`, `${again.trim()} Tend asks again after every push, so do not ask it yourself.`.trim())]
-  }
+  const line = `${name} has not reviewed ${short(facts.head)}. Tend asked it ${look.asked} of ${MOST_ASKS} times.`
+  if (look.young !== null) return [wait("tend", "plain", `Tend asked ${name}`, line, `It waits ${minutes(look.young)} more minutes for the review. Do not ask it yourself.`)]
+  if (look.asked >= MOST_ASKS && look.resolves && nudged !== facts.head) return [wait("tend", "plain", `Tend resolves ${name}`, line, "Tend asks it to resolve its threads on its next look, so it can merge without that review.")]
+  if (look.asked >= MOST_ASKS) return nudged === facts.head ? [] : [wait("you", "waits", `${name} stuck: yours`, line, "Ask it once more, or merge without its review.")]
   const when = look.stop === null ? "Tend asks it on its next look." : `Tend asks it once this no longer holds: ${look.stop}.`
-  return [wait("tend", "plain", `Tend asks ${name}`, `${name} has not reviewed ${at}.`, `${when} Do not ask it yourself.`)]
+  return [wait("tend", "plain", look.asked === 0 ? `Tend asks ${name}` : `Tend asked ${name}`, look.asked === 0 ? `${name} has not reviewed ${short(facts.head)}.` : line, `${when} Do not ask it yourself.`)]
 }
 
 const personWaits = (facts: PrFacts, asked: Asked, now: number, afterMs: number | null): readonly Wait[] => {
@@ -48,10 +45,9 @@ const personWaits = (facts: PrFacts, asked: Asked, now: number, afterMs: number 
   const canAsk = requestsNow(facts, now, afterMs)
   const stale = staleOf(facts)
   const older = stale.flatMap((login): readonly Wait[] => {
-    if (among(facts.requestedReviewers, login)) return [wait("person", "plain", `${login} re-requested`, `${login} reviewed an older head and is asked to review ${at}.`, "Tend asked again after the push; nothing else waits on it.")]
-    if (among(asked.refused, login)) return []
     if (among(due, login)) return [wait("tend", "plain", `Tend re-requests ${login}`, `${login} reviewed an older head, not ${at}.`, canAsk ? "Tend asks again on its next look." : "Tend asks again once the checks allow it.")]
-    return [wait("person", "plain", `${login}: older head`, `${login} reviewed an older head, not ${at}.`, null)]
+    if (among(asked.refused, login) && !among(facts.requestedReviewers, login)) return [wait("you", "waits", `${login}: ask yourself`, `${login} reviewed an older head, not ${at}, and GitHub refused Tend's request.`, `Ask ${login} for a review yourself.`)]
+    return [wait("person", "plain", `${login} re-requested`, `${login} reviewed an older head and is asked again to review ${at}.`, null)]
   })
   const requested = facts.requestedReviewers
     .filter((login) => !among(stale, login) && !facts.reviews.some((review) => review.head === facts.head && sameReviewer(review.by.login, login)))
@@ -87,9 +83,11 @@ export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, look
   const held = recordWaits(record)
   if (facts.draft) return [...held, ...draftWaits(facts, rulings)]
   if (facts.queuePosition !== null) return [...held, wait("queue", "ok", `${ordinal(facts.queuePosition)} in queue`, `It is ${ordinal(facts.queuePosition)} in the merge queue.`, "It merges by itself.")]
-  const bot = looks.bot === null ? [] : botWait(facts, looks.bot, now)
+  const bot = looks.bot === null ? [] : botWait(facts, looks.bot, record.nudged)
   const people = personWaits(facts, looks.asked, now, afterMs)
-  return [...held, ...bot, ...people, ...gateWaits(facts, rulings, people.length > 0)]
+  const gated = gateWaits(facts, rulings, people.length > 0)
+  const broken = (one: Wait): boolean => one.tone === "warn" && one.who !== "person"
+  return [...held, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
 }
 
 export const looksOf = async (tend: Tend, ref: PrRef, facts: PrFacts): Promise<Looks> => ({ bot: await botLookOf(tend, ref, facts), asked: await askedFor(tend, ref) })

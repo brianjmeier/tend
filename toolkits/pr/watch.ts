@@ -3,13 +3,13 @@ import { refusal, type ListenerDeclaration, type Outcome, type Tend } from "tend
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
 import { askAgain } from "./asking"
-import { heldByCaller, type Held } from "./holder"
-import { markStand, standOf } from "./pipeline"
+import { callerOf, heldByCaller, type Held } from "./holder"
 import { BOT_NUDGE } from "./landing"
 import { askOnClock, BOT_ASK, nudgeOnClock, settingOf } from "./nudge"
 import { fresh } from "./reads"
 import { readRecord, type PrRecord } from "./record"
 import { rulingsOf } from "./rulings"
+import { markStand, standOf } from "./stand"
 import { waitsNow } from "./waits"
 
 export const WATCH_LOOK_MS = 15 * 60_000
@@ -31,8 +31,9 @@ const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "failed", refusal: ruled.refusal }
   const outcomes = [await asksOnClock(tend, held, found.facts, kept.record), await askAgain(tend, held, found.facts)]
-  const waits = await waitsNow(tend, held, found.facts, kept.record, ruled.rulings)
-  await markStand(tend, held, standOf(found.facts, ruled.rulings, kept.record, waits))
+  const now = await readRecord(tend, held)
+  const me = callerOf(tend)
+  if (now.kind === "kept" && me !== null) await markStand(tend, held, standOf(me, found.facts, ruled.rulings, now.record, await waitsNow(tend, held, found.facts, now.record, ruled.rulings)))
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 

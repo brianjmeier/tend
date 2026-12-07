@@ -7,6 +7,7 @@ import { fresh, type PrRef } from "./reads"
 import { EMPTY, keyOf, readRecord, type PrRecord } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
+import { READY } from "./stand"
 import { waitsNow, type Wait, type WaitTone } from "./waits"
 import { readTrain, sameRepository, trainGarden, type Train } from "./train"
 
@@ -68,11 +69,11 @@ const stackedOn = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => 
 const openStands = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => {
   const waiting = afterOn(seen, one)
   const first = one.waits[0]
-  if (one.record.held !== null) return ["held by you", "waits"]
-  if (one.record.gates.length > 0) return ["gated", "plain"]
+  if (first !== undefined && (one.record.held !== null || one.record.gates.length > 0)) return [first.short, TONES[first.tone]]
   if (waiting !== null) return [`waits on #${waiting}`, "plain"]
   if (facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch) return stackedOn(seen, one, facts)
-  return first === undefined ? ["ready to merge", "waits"] : [first.short, TONES[first.tone]]
+  const said = first ?? READY
+  return [said.short, TONES[said.tone]]
 }
 
 const standsOf = (seen: readonly Seen[], one: Seen): Stands => {

@@ -14,7 +14,7 @@ const NOW = Date.parse("2026-01-04T09:00:00Z")
 const AFTER = 15 * 60_000
 const RABBIT = "coderabbitai[bot]"
 
-const looking = (facts: PrFacts, asks: Asks | null, asked: Asked = NONE): Looks => ({ bot: botLookAt(facts, RABBIT, asks, NOW, AFTER), asked })
+const looking = (facts: PrFacts, asks: Asks | null, asked: Asked = NONE, resolving = false): Looks => ({ bot: botLookAt(facts, RABBIT, asks, NOW, AFTER, resolving), asked })
 
 const sentAt = (head: string, times: number): Asks => ({ head, slots: Array.from({ length: times }, (_, at) => ({ at: NOW - (times - at) * 20 * 60_000, sent: true })) })
 
@@ -32,7 +32,7 @@ describe("what a pull request waits on, at its head", () => {
     const facts = handFacts({ reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)] })
     const [first] = waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 1)), NOW, AFTER)
     expect(first).toMatchObject({ who: "tend", short: "Tend asked coderabbitai" })
-    expect(first?.then).toContain("do not ask it yourself")
+    expect(first?.then).toContain("Do not ask it yourself")
   })
 
   test("with its three asks used up, the bot that has not reviewed is the person's to unstick", () => {
@@ -90,5 +90,33 @@ describe("what a pull request waits on, at its head", () => {
   test("every short is at most three words", () => {
     const facts = handFacts({ ci: "running", requestedReviewers: ["marco"], reviews: [reviewed("R1", person("ana"), "APPROVED", OLD_HEAD)] })
     for (const one of waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 2)), NOW, AFTER)) expect(one.short.split(/\s+/).length).toBeLessThanOrEqual(3)
+  })
+
+  test("red CI comes before the bot Tend is still to ask, since nothing is asked while it is red", () => {
+    const facts = handFacts({ ci: "red", reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)] })
+    expect(shorts(facts, looking(facts, null))).toEqual(["CI red", "Tend asks coderabbitai"])
+  })
+
+  test("right after Tend's third ask, the bot is still Tend's to wait on, not the person's", () => {
+    const facts = handFacts({})
+    const third: Asks = { head: HEAD, slots: [{ at: NOW - 40 * 60_000, sent: true }, { at: NOW - 20 * 60_000, sent: true }, { at: NOW - 60_000, sent: true }] }
+    expect(waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, third), NOW, AFTER)[0]).toMatchObject({ who: "tend", short: "Tend asked coderabbitai" })
+  })
+
+  test("with its asks used up and a resolve comment set, Tend resolves the bot itself, and once it did, the bot waits on no one", () => {
+    const facts = handFacts({})
+    const resolving = waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 3), NONE, true), NOW, AFTER)[0]
+    expect([resolving?.who, resolving?.short, waitsOf(facts, { ...EMPTY, nudged: HEAD }, DEFAULT_RULINGS, looking(facts, sentAt(HEAD, 3), NONE, true), NOW, AFTER)]).toEqual(["tend", "Tend resolves coderabbitai", []])
+  })
+
+  test("an ask claimed and never marked sent counts toward three, as the clock counts it", () => {
+    const facts = handFacts({})
+    const lost: Asks = { head: HEAD, slots: [{ at: NOW - 60 * 60_000, sent: true }, { at: NOW - 40 * 60_000, sent: true }, { at: NOW - 20 * 60_000, sent: false }] }
+    expect(shorts(facts, looking(facts, lost))[0]).toBe("coderabbitai stuck: yours")
+  })
+
+  test("a reviewer GitHub refused to request again is the person's to ask", () => {
+    const facts = handFacts({ reviews: [reviewed("R1", person("ana"), "APPROVED", OLD_HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
+    expect(waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, null, { asked: [], refused: ["ana"] }), NOW, AFTER)[0]).toMatchObject({ who: "you", short: "ana: ask yourself" })
   })
 })
