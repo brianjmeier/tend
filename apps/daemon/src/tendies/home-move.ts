@@ -112,10 +112,10 @@ const ASIDE_ANSWER_MS = 7 * 24 * 60 * 60 * 1000
 
 const asideTrouble = (folder: string, now: number): Trouble => ({
   key: `home-aside-${folder}`,
-  holdsUp: "nothing, since Home carries on here",
+  holdsUp: null,
   context: `Home now runs here, from the copy of Home kept here. When the machine Home ran on answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`,
   questions: [{ question: "What should happen to what was set aside?", options: [{ label: "Leave it set aside", consequence: "It stays in that folder on the machine Home ran on.", lean: true, whole: null }], several: false }],
-  wait: { kind: "assumption", assumption: "Home carries on here without it." },
+  wait: { kind: "nothing" },
   answerBy: stampOf(now + ASIDE_ANSWER_MS),
   field: { kind: "choice" },
 })

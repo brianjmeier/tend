@@ -95,6 +95,7 @@ type Bench = {
   readonly asks: Asks
   readonly touches: () => number
   readonly kept: { readonly tendy: TendyId; readonly picks: readonly AnswerPick[] }[]
+  readonly resumed: TendyId[]
 }
 
 const UNHELD: InName = { answering: async () => null, clearing: () => {}, ended: () => {} }
@@ -106,9 +107,10 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
   const kept: Bench["kept"] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
+  const resumed: TendyId[] = []
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -174,6 +176,19 @@ describe("raising an ask", () => {
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
     await settle()
     expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND_HAND, FERN.id]]])
+  })
+
+  test("a notice Tend raises in a Tendy's name, which waits on nothing, is answered without a letter or a turn for that Tendy, and is never overdue", async () => {
+    const mailer = recording()
+    const b = await bench(mailer.send)
+    const notice = { ...askOf(FERN, { kind: "nothing" }), answerBy: new Date(FAKE_START + 60_000).toISOString() }
+    const id = idOf(await b.asks.raiseAs(FERN.id, notice, "reminder"))
+    b.fake.clock.advance(60 * 60_000)
+    await settle()
+    const overdue = b.asks.open().map((one) => one.overdue)
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    await settle()
+    expect([overdue, b.asks.open(), mailer.sent, b.resumed]).toEqual([[false], [], [], []])
   })
 
   test("an ask is read back by its id with who asked it, its question and whether it still waits, while it is kept", async () => {

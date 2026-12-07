@@ -686,6 +686,10 @@ describe("where a row may move", () => {
     expect(all.find((row) => row.id === MOSS)!.moves.roles).toEqual(PICKABLE)
   })
 
+  test("Home's Tendy grows in no garden: its row offers Home alone", () => {
+    expect(gardenTreeOf(data, FIXTURE_NOW)!.home.moves.parents).toEqual([{ value: JUNIPER, label: "Home" }])
+  })
+
   test("a row is placed among the Tendies beside it: up stands it before the one above, down after the one below, and the first and the last offer no step past the end", () => {
     expect([MOSS, FERN, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, REED].map((id) => [rowOf(id).moves.up, rowOf(id).moves.down])).toEqual([
       [null, FERN],

@@ -154,7 +154,7 @@ type Letter = { readonly from: Hand; readonly key: string; readonly body: string
 
 type State =
   | { readonly kind: "open" }
-  | { readonly kind: "answered"; readonly at: At; readonly replies: readonly KeptReply[]; readonly order: number; readonly letter: Letter }
+  | { readonly kind: "answered"; readonly at: At; readonly replies: readonly KeptReply[]; readonly order: number; readonly letter: Letter | null }
   | { readonly kind: "withdrawn"; readonly at: At; readonly why: string; readonly order: number }
   | { readonly kind: "closed"; readonly at: At; readonly why: string; readonly closer: string; readonly order: number; readonly letter: Letter }
   | { readonly kind: "ended"; readonly at: At; readonly order: number }
@@ -175,7 +175,7 @@ const letterCodec = filledSince({ about: ABOUT_NOTHING }, struct<Letter>({ from:
 
 const stateCodec = union<State>({
   open: {},
-  answered: { at: atCodec, replies: list(keptReplySince), order: whole, letter: letterCodec },
+  answered: { at: atCodec, replies: list(keptReplySince), order: whole, letter: nullable(letterCodec) },
   withdrawn: { at: atCodec, why: text, order: whole },
   closed: { at: atCodec, why: text, closer: text, order: whole, letter: letterCodec },
   ended: { at: atCodec, order: whole },
@@ -265,6 +265,8 @@ const partsOf = (doc: Doc): readonly Part[] =>
 const utc = (stamp: At): string => `${stamp.slice(11, 16)} UTC`
 
 const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}${ask.context === "" ? "" : `, while: ${ask.context}`}`
+
+const isNotice = (ask: Ask): boolean => ask.askedBy === "reminder" && ask.wait.kind === "nothing"
 
 const assumed = (ask: Ask): readonly string[] => (ask.wait.kind === "assumption" ? [`You went on assuming: ${ask.wait.assumption}.`] : [])
 
@@ -508,7 +510,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   }
 
   const timed = (part: Part): void => {
-    if (part.ask.askedBy === "program" || part.state.kind !== "open" || part.ask.overdue) return
+    if (part.ask.askedBy === "program" || isNotice(part.ask) || part.state.kind !== "open" || part.ask.overdue) return
     const was = deadlines.get(part.ask.id)
     if (was !== undefined) world.clock.clearTimeout(was)
     deadlines.set(part.ask.id, world.clock.setTimeout(() => pastItsTime(part.ask.id), Math.max(0, Date.parse(part.ask.answerBy) - world.clock.now())))
@@ -647,11 +649,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const held = (await heldOf(seen.ask)?.answering(seen.ask, picked.flatMap((one) => one.labels))) ?? null
       if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
-      const letter: Letter = { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, picked), about: ABOUT_ANSWER, handed: false }
+      const notice = isNotice(seen.ask)
+      const letter: Letter | null = notice ? null : { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, picked), about: ABOUT_ANSWER, handed: false }
       const page = pageNow(seen.ask)
       const settled = await settle(seen, { kind: "answered", at: now, replies: picked, order: nextOrder(), letter })
       await heardPicks(seen.ask, given.replies, now, page)
-      await resume(seen.ask.from).catch((error: unknown) => report(`${seen.ask.from} was not resumed by the answer to ${seen.ask.id}`, error))
+      if (!notice) await resume(seen.ask.from).catch((error: unknown) => report(`${seen.ask.from} was not resumed by the answer to ${seen.ask.id}`, error))
       send(settled)
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })
