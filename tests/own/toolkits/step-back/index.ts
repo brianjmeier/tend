@@ -6,10 +6,6 @@ export const LOOK_MS = 15 * 60_000
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
-export const EMPTY_PROPOSAL = "a proposal says the design you propose: this one is empty, so nothing is handed in"
-
-export const ALREADY_IN = "your proposal is in already, and the person is asked about it"
-
 export const heldWords = (link: string, rounds: number): string => `${link} drew a blocking review at ${rounds} commits, so an advisor was started to propose how to step back: your pushes wait until its proposal is in and put to the person`
 
 export const EMPTY_REASON = "a reason says why, in terms of the findings: this one is empty, so nothing is answered and your pushes still wait"
@@ -31,8 +27,6 @@ export const letterOf = (link: string, rounds: number, again: number): string =>
 export const noteNameOf = (pulled: Pull): string => ["carried", "on", ...`${pulled.owner} ${pulled.repo} ${pulled.number}`.toLowerCase().split(/[^a-z0-9]+/)].filter((word) => word !== "").join("-")
 
 export const carriedWords = (link: string, again: number, note: string): string => `your pushes go through, and you are asked again if ${again} commits of ${link} draw a blocking review; take the note \`${note}\` off with \`board.erase\` once ${link} is merged or closed.`
-
-const ADVISING ="When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
 
 const briefOf = (link: string): string => `The review of ${link} keeps asking for changes, commit after commit. Step back from it and propose a better design.`
 
@@ -77,8 +71,9 @@ type Work =
   | { readonly kind: "tell"; readonly at: KeptAs<Considering> }
   | { readonly kind: "release"; readonly at: KeptAs<Considering | CarriedOn> }
   | { readonly kind: "advise"; readonly at: KeptAs<Advising> }
-  | { readonly kind: "hand"; readonly at: KeptAs<Advising>; readonly advisor: TendyId }
+  | { readonly kind: "take"; readonly at: KeptAs<Advising>; readonly proposal: string }
   | { readonly kind: "ask"; readonly at: KeptAs<Advising> }
+  | { readonly kind: "end"; readonly advisor: TendyId }
 
 type Take = "step back" | "carry on"
 
@@ -98,7 +93,7 @@ const NOT_KEPT = refusal("unreachable", "step-back could not keep what it did, s
 
 const UNKEPT: Outcome = { kind: "failed", refusal: NOT_KEPT }
 
-const NOT_A_TENDY = refused("denied", "step-back is run by the Tendies that carry it and the advisors they start")
+const NOT_A_TENDY = refused("denied", "step-back is run by the Tendies that carry it")
 
 const CONSIDER_SAYS =
   'Answers the letter that held your pushes because a pull request of yours drew a blocking review on as many commits as the setting names. That count cannot tell one kind of finding made again and again from findings that have nothing in common; you read the findings, so you judge. pull is the link the letter names. take is "step back": an advisor is started to propose a design that would end this kind of finding, the person is asked where that design goes, and your pushes wait until then; or "carry on": your pushes go through at once and your reason is shown on your board for the person to read. why is your reason, in terms of the findings.'
@@ -145,11 +140,20 @@ const blockedHeads = (facts: Json): number => {
 
 const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
+const proposalOf = (tend: Tend, advisor: TendyId): string | null => {
+  const words = getTendy(tend.roster(), advisor)?.result?.words ?? ""
+  return words.trim() === "" ? null : words
+}
+
 const advisingWork = (tend: Tend, at: KeptAs<Advising>): readonly Work[] => {
-  if (at.kept.proposal !== null) return at.kept.asked ? [] : [{ kind: "ask", at }]
   const advisor = at.kept.advisor
-  if (!alive(tend, advisor)) return [{ kind: "advise", at }]
-  return tend.holds(advisor).includes("advisor") ? [] : [{ kind: "hand", at, advisor }]
+  if (at.kept.proposal === null) {
+    if (!alive(tend, advisor)) return [{ kind: "advise", at }]
+    const proposal = proposalOf(tend, advisor)
+    return proposal === null ? [] : [{ kind: "take", at, proposal }]
+  }
+  if (!at.kept.asked) return [{ kind: "ask", at }]
+  return alive(tend, advisor) ? [{ kind: "end", advisor }] : []
 }
 
 const workOf = (tend: Tend, at: Kept, held: ReadonlySet<string> | null): readonly Work[] => {
@@ -185,7 +189,7 @@ const unstarted = (answer: Answer, link: string, key: string): Outcome => {
 
 const advised = async (tend: Tend, at: KeptAs<Advising>): Promise<Outcome> => {
   const key = startKey(at.kept)
-  const answer = await tend.startHanded({ role: "advisor", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, once: key, from: "brief", reads: { kind: "tip" } }, ["advisor"])
+  const answer = await tend.start({ role: "advisor", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, once: key, reads: { kind: "tip" }, tells: "starter" })
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(answer, at.kept.pull.link, key)
   const before = at.kept.advisor
@@ -225,21 +229,29 @@ const counted = async (tend: Tend, me: TendyId, pulled: Pull, from: number): Pro
 
 const released = async (tend: Tend, at: KeptAs<Considering | CarriedOn>): Promise<Outcome> => settledBy((await tend.store.remove(at.key)).kind === "written" ? "changed" : "unkept")
 
+const endedAdvisor = async (tend: Tend, advisor: string | null): Promise<Outcome> => (alive(tend, advisor) ? outcomeOf(await tend.end(advisor, "its proposal is in")) : SETTLED)
+
 const asked = async (tend: Tend, me: TendyId, at: KeptAs<Advising>, proposal: string): Promise<Outcome> => {
   const name = getTendy(tend.roster(), me)?.name ?? me
   const raised = await tend.trouble(proposalTrouble(name, at.kept.pull.link, at.kept.rounds, proposal, tend.world.clock.now()))
   if (raised.kind === "refused") return outcomeOf(raised)
-  return settledBy(await changed(tend, at.key, (now) => (now?.kind === "advising" ? { ...now, asked: true } : null)))
+  const marked = await changed(tend, at.key, (now) => (now?.kind === "advising" ? { ...now, asked: true } : null))
+  return marked === "unkept" ? UNKEPT : endedAdvisor(tend, at.kept.advisor)
 }
 
-const handed = async (tend: Tend, advisor: TendyId): Promise<Outcome> => outcomeOf(await tend.hand(advisor, "advisor"))
+const taken = async (tend: Tend, me: TendyId, at: KeptAs<Advising>, proposal: string): Promise<Outcome> => {
+  const advisor = at.kept.advisor
+  const take = await changed(tend, at.key, (now) => (now?.kind === "advising" && now.advisor === advisor && now.proposal === null ? { ...now, proposal } : null))
+  return take === "changed" ? asked(tend, me, { key: at.key, kept: { ...at.kept, proposal } }, proposal) : settledBy(take)
+}
 
 const worked = (tend: Tend, me: TendyId, work: Work): Promise<Outcome> => {
   if (work.kind === "count") return counted(tend, me, work.pull, work.from)
   if (work.kind === "tell") return told(tend, me, work.at)
   if (work.kind === "release") return released(tend, work.at)
   if (work.kind === "advise") return advised(tend, work.at)
-  if (work.kind === "hand") return handed(tend, work.advisor)
+  if (work.kind === "take") return taken(tend, me, work.at, work.proposal)
+  if (work.kind === "end") return endedAdvisor(tend, work.advisor)
   return asked(tend, me, work.at, work.at.kept.proposal ?? "")
 }
 
@@ -292,21 +304,6 @@ const consider = async (tend: Tend, input: { readonly pull: string; readonly tak
   return input.take === "step back" ? steppedBack(tend, found) : carried(tend, me, found, why)
 }
 
-const proposed = async (fixer: Tend, key: string, proposal: string): Promise<boolean> =>
-  (await changed(fixer, key, (now) => (now?.kind === "advising" && now.proposal === null ? { ...now, proposal } : null))) === "changed"
-
-const propose = async (tend: Tend, proposal: string, fixer: Tend): Promise<Answer> => {
-  const me = whoOf(tend)
-  const holder = whoOf(fixer)
-  if (me === null || holder === null) return NOT_A_TENDY
-  if (proposal.trim() === "") return refused("invalid", EMPTY_PROPOSAL)
-  const found = (await keptFor(fixer, holder)).find((one) => one.kept.kind === "advising" && one.kept.advisor === me)
-  if (found === undefined) return refused("gone", "no pull request waits on your proposal")
-  if (!(await proposed(fixer, found.key, proposal))) return refused("gone", ALREADY_IN)
-  await fixer.end(me, "its proposal is in")
-  return done("proposed", found.kept.pull.link)
-}
-
 const refusalOf = (hold: Hold): string | null => {
   if (hold.kind === "to consider") return consideringWords(hold.pull.link, hold.rounds)
   return hold.kind === "advising" && !hold.asked ? heldWords(hold.pull.link, hold.rounds) : null
@@ -344,22 +341,7 @@ export default defineToolkit({
     supervisors: [{ id: "pushes", when: waiting, then: async (_tend, _call, reason) => ({ kind: "refuse", reason, stands: "while what it read is so" }) }],
     helpers: [],
   },
-  parts: {
-    advisor: {
-      tools: {
-        propose: {
-          says: "Hands in your proposal: the design that would end the kind of finding the pull request's review keeps making, and how far it reaches.",
-          input: { proposal: "string" },
-          onlyReads: false,
-          call: (tend, input, fixer) => propose(tend, String(input.proposal), fixer),
-        },
-      },
-      fills: {},
-      listens: [],
-      skills: [{ name: "stepping-back", description: "How your proposal is handed in. Read it before you start.", body: ADVISING }],
-      owes: "step-back.propose",
-    },
-  },
+  parts: {},
   skills: [],
   components: {},
   ended,

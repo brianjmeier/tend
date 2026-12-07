@@ -167,11 +167,11 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What code decides.**
 - The listener `look` in `tests/own/toolkits/step-back/index.ts` runs as the Fixer every fifteen minutes and counts, for each pull request it holds, the commits that drew a blocking review. It counts commits: two reviews of one commit are one round.
 - At the number in the setting `step-back.rounds`, it keeps a hold and mails the Fixer once: what was counted, and that it answers with `step-back.consider`, step back or carry on, with its reason. An empty reason is refused; code judges nothing else of it.
-- Step back starts one advisor inside the Fixer's own garden, once by a key, holding the part `advisor`, whose one tool `step-back.propose` takes the proposal.
+- Step back starts one advisor inside the Fixer's own garden, once by a key, that tells the Fixer when it finishes. Its proposal is the result it leaves with `garden.leaveResult`; a result with no words is none. The Fixer's look takes it, and ends the advisor once it is put to you.
 - Carry on lets the pushes through and puts the Fixer's reason as a note on its own board, with the pull request and the count. It is asked again only at the count it answered at plus the setting's number.
 - A supervisor refuses the Fixer's `push.push` while it has not answered, and after a step back until the proposal is in and put to you. The Fixer's next look puts it to you once, as the Fixer's question: here, later, or wider.
 
-**What an agent still does.** The Fixer reads the findings and answers step back or carry on. The advisor, `tests/own/roles/advisor.ts`, reads the pull request with `pr.view` and `pr.diff`, changes nothing, and proposes a design. You answer where it goes.
+**What an agent still does.** The Fixer reads the findings and answers step back or carry on. The advisor, `tests/own/roles/advisor.ts`, reads the pull request with `pr.view` and `pr.diff`, changes nothing, and leaves the design it proposes as its result. You answer where it goes.
 
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/step-back` into the `toolkits` folder of your folder, and `tests/own/roles/advisor.ts` into its `roles` folder.
