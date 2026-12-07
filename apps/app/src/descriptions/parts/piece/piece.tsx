@@ -5,8 +5,8 @@ import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { faceOf, type AskWho, type Pose } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../kit/role-chip"
-import { TendyChip } from "../../../transcript/tendy-refs"
-import { openGarden, Reading, tendyIn, whoIn, type Live } from "../../live"
+import { openGarden, TendyChip } from "../../../transcript/tendy-refs"
+import { Reading, tendyIn, whoIn, type Live } from "../../live"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NO_TENDY } from "../hold/hold"
@@ -22,7 +22,7 @@ const holderOf = (live: Live, id: string): Holder | null => {
 }
 
 function Worked({ name, holder, live, state, reference, passed, checks, held }: { readonly name: string; readonly holder: Holder; readonly live: Live; readonly state: string; readonly reference: string; readonly passed: number; readonly checks: number; readonly held: ReactNode }) {
-  const stepIn = () => void openGarden(live, holder.id)
+  const stepIn = () => void openGarden(live.act, holder.id)
   return (
     <CardFace stop>
       <div className="flex min-w-0 items-start gap-2 self-stretch">

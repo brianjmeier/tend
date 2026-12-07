@@ -6,7 +6,8 @@ import { cleanup, render } from "@testing-library/react"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act } from "./acts"
-import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, openGarden, Reading, tendyIn } from "./live"
+import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, Reading, tendyIn } from "./live"
+import { openGarden } from "../transcript/tendy-refs"
 import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -39,7 +40,7 @@ test("an ask is read with its asker, and the asks under a garden are its own and
 
 test("a part sends what a press does as the app's own act", () => {
   const acts: Act[] = []
-  void openGarden(liveOf(acts), TendyId.spelled("t-fern"))
+  void openGarden(liveOf(acts).act, TendyId.spelled("t-fern"))
   expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
 })
 

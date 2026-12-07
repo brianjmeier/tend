@@ -120,8 +120,6 @@ export const waitersIn = (live: Live): readonly TendyId[] => {
   return [...new Set(needsUnder(live, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
 }
 
-export const openGarden = (live: Live, tendy: TendyId) => live.act({ kind: "open", subject: { kind: "tendy", tendy } })
-
 export function GardensInWords({ children }: { readonly children: ReactNode }) {
   const live = useLive()
   const words = useWords()

@@ -8,11 +8,12 @@ import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
 import { useMachineWords } from "../../../kit/offered"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { needsUnder, openGarden, Reading, tendyIn, whoIn, type Live, type Needed } from "../../live"
+import { openGarden } from "../../../transcript/tendy-refs"
+import { needsUnder, Reading, tendyIn, whoIn, type Live, type Needed } from "../../live"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedBox, NeedLine } from "../need/need"
-import { NO_GARDEN } from "../tie/tie"
+import { NO_GARDEN } from "../garden/garden"
 import { OpensWith } from "../../frame-state"
 import { SayTo } from "../../region-kinds/say"
 
@@ -42,7 +43,7 @@ const statusOf = (grown: Grown, column: string | null, live: Live, placeOf: (mac
 export type GrownAs = "card" | "row"
 
 function OpenPress({ grown, live }: { readonly grown: Grown; readonly live: Live }) {
-  return <button type="button" tabIndex={-1} aria-label={grown.who.name} className="absolute inset-0 cursor-pointer rounded-card border-0 bg-transparent p-0" onClick={() => void openGarden(live, grown.tendy.id)} />
+  return <button type="button" tabIndex={-1} aria-label={grown.who.name} className="absolute inset-0 cursor-pointer rounded-card border-0 bg-transparent p-0" onClick={() => void openGarden(live.act, grown.tendy.id)} />
 }
 
 function Face({ as, children }: { readonly as: GrownAs; readonly children: ReactNode }) {
@@ -78,7 +79,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
             needs === "boxes" ? <NeedBox key={need.key} need={need} own={grown.tendy.id} live={live} /> : <NeedLine key={need.key} need={need} live={live} />
           ))}
           {more > 0 ? (
-            <button type="button" className="relative z-[1] m-0 cursor-pointer rounded-press border-0 bg-transparent px-0 py-1 text-left text-meta text-muted hover:text-ink touch:min-h-11 focus-visible:outline-2 focus-visible:outline-focus" onClick={() => void openGarden(live, grown.tendy.id)}>
+            <button type="button" className="relative z-[1] m-0 cursor-pointer rounded-press border-0 bg-transparent px-0 py-1 text-left text-meta text-muted hover:text-ink touch:min-h-11 focus-visible:outline-2 focus-visible:outline-focus" onClick={() => void openGarden(live.act, grown.tendy.id)}>
               and {more} more inside
             </button>
           ) : null}
@@ -89,7 +90,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
       {boxed ? (
         <OpenPress grown={grown} live={live} />
       ) : (
-        <OpensWith act={() => void openGarden(live, grown.tendy.id)}>
+        <OpensWith act={() => void openGarden(live.act, grown.tendy.id)}>
           <OpenPress grown={grown} live={live} />
         </OpensWith>
       )}

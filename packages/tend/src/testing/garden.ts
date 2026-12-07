@@ -1142,9 +1142,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     draws: {
       erase: async (tendy, region) => {
         const key = `${tendy}\u0000${region}`
-        if (!fills.has(key)) return { kind: "refused", answer: refused("invalid", nothingDrawnWords(region)) }
+        if (!fills.has(key)) return refused("invalid", nothingDrawnWords(region))
         for (const held of [fills, tellers, pagesShown]) held.delete(key)
-        return { kind: "erased" }
+        return done("erased", tendy)
       },
     },
     boards: {

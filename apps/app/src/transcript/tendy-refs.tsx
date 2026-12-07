@@ -11,6 +11,8 @@ export type TendyRefs = { readonly pattern: RegExp | null; readonly find: (word:
 
 export const NO_TENDY_REFS: TendyRefs = { pattern: null, find: () => null, open: () => {} }
 
+export const openGarden = (act: Acts, tendy: TendyId) => act({ kind: "open", subject: { kind: "tendy", tendy } })
+
 const escaped = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const BEFORE = "(?<![\\p{L}\\p{N}_-])"
@@ -25,7 +27,7 @@ export const tendyRefsOf = (tendies: readonly TendyRef[], act: Acts): TendyRefs 
   for (const tendy of tendies) byWord.set(tendy.id, tendy)
   const words = [...byWord.keys()].sort((one, other) => other.length - one.length)
   const pattern = words.length === 0 ? null : new RegExp(`(\\S)?(${BEFORE}(?:${words.map(escaped).join("|")})${AFTER})(\\S{1,3}(?=\\s|$)|\\S)?`, "gu")
-  return { pattern, find: (word) => byWord.get(word) ?? null, open: (tendy) => void act({ kind: "open", subject: { kind: "tendy", tendy } }) }
+  return { pattern, find: (word) => byWord.get(word) ?? null, open: (tendy) => void openGarden(act, tendy) }
 }
 
 export const useTendyRefs = (tendies: readonly TendyRef[], act: Acts): TendyRefs => useMemo(() => tendyRefsOf(tendies, act), [tendies, act])

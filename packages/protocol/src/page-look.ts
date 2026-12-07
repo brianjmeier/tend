@@ -30,6 +30,10 @@ export const typeProperty = (type: PageType | PageFont): string => `--${type}`
 
 export const typeVariable = (type: PageType | PageFont): string => `var(${typeProperty(type)})`
 
+export const inkVariable = (ink: PageInk): string => `var(${inkProperty(ink)})`
+
+export const toneVariable = (tone: PageTone, part: TonePart): string => `var(${toneProperty(tone, part)})`
+
 export const PAGE_CLASSES: readonly string[] = [...PAGE_TONES.map(toneClass), QUIET_CLASS]
 
 export const PAGE_SHOWING_WORDS = 200
@@ -44,7 +48,7 @@ const listed = (all: readonly string[]): string => `${all.slice(0, -1).join(", "
 
 const TONE_CLASSES = listed(PAGE_TONES.map((tone) => `class="${toneClass(tone)}"`))
 
-const INK_VARIABLES = listed([...PAGE_INKS.map((ink) => `var(${inkProperty(ink)})`), ...TONE_PARTS.map((part) => `var(${toneProperty("good", part)})`)])
+const INK_VARIABLES = listed([...PAGE_INKS.map(inkVariable), ...TONE_PARTS.map((part) => toneVariable("good", part))])
 
 export const PAGE_COLOURS = `Tend colours the page so it reads in light and dark: write ${TONE_CLASSES} on a box, a chip, a table cell or an svg shape (a tone stands on an element that says its state in words, so a page has no legend), and ${INK_VARIABLES} (any tone for good) in a style; currentColor, transparent, inherit and none pass, and a colour written out, as #hex, rgb(), hsl() or a named colour, is refused`
 

@@ -179,6 +179,8 @@ const PAGE_WIDE = "as wide as it needs: its words wrap at 720 pixels or less, an
 
 const SHOWN_TALL = "shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest"
 
+const PAGE_HELD = `${PAGE_WIDE}, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}.`
+
 export default defineToolkit({
   id: "board",
   name: "Board",
@@ -186,7 +188,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, as html or as markdown, in a region of your board, ${PAGE_WIDE}, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, as html or as markdown, in a region of your board, ${PAGE_HELD} Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -195,7 +197,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_WIDE}, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${ROWS_ARE_A_SOURCE} ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_TYPE}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_HELD} presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {

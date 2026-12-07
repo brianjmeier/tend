@@ -8,6 +8,7 @@ import { cx } from "../../../kit/icons"
 import { FACT, Named, TONE, webOf } from "../../../kit/list-row"
 import { CardPresses } from "../../../kit/press-card"
 import { useOffered } from "../../../kit/offered"
+import { openGarden } from "../../../transcript/tendy-refs"
 import { regionIn, Unread, useLive, type Live } from "../../live"
 import { PressButton } from "../press/press"
 import { useCanvasSeat } from "../../selection"
@@ -112,7 +113,7 @@ const SPANS = { canvas: "min-w-(--wants) phone:min-w-0 phone:max-w-full", page: 
 
 export function ColumnsOf({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
-  const opening: Opening = { on: view.on, onOpen: (tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } }) }
+  const opening: Opening = { on: view.on, onOpen: (tendy) => void openGarden(act, tendy) }
   const itemsOf = (name: string) => view.items.filter((item) => item.group === name)
   const groupOf = (group: RowGroup) => <Group key={group.name} group={group} items={itemsOf(group.name)} {...opening} />
   const waiting = view.groups.filter((group) => group.waits && itemsOf(group.name).length > 0)

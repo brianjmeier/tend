@@ -3,8 +3,6 @@ import { done, refused } from "./answers"
 import type { Describing } from "./describe"
 import { getTendy, type Roster } from "./ports"
 
-export type Erasing = { readonly kind: "erased" } | { readonly kind: "refused"; readonly answer: Answer }
-
 export const nothingDrawnWords = (region: string): string => `nothing is drawn in ${region}, so nothing is erased: erase with kind region to take ${region} off the board`
 
 export const drawnStaysWords = (region: string): string => `${region} holds a drawing, so it stays on the board: erase with kind drawn to erase what is drawn there`
@@ -20,7 +18,7 @@ const erasedWords = (roster: Roster, by: Hand, card: Erased): string => `${lette
 export type EraserOptions = {
   readonly describe: (tendy: TendyId, describing: Describing) => Promise<Answer>
   readonly boards: { readonly remove: (tendy: TendyId, region: RegionId) => Promise<BoardChanged> }
-  readonly draws: { readonly erase: (tendy: TendyId, region: RegionId) => Promise<Erasing> }
+  readonly draws: { readonly erase: (tendy: TendyId, region: RegionId) => Promise<Answer> }
   readonly roster: () => Roster
   readonly note: (tendy: TendyId, words: string) => Promise<void>
 }
@@ -28,18 +26,15 @@ export type EraserOptions = {
 export type Eraser = (tendy: TendyId, card: Erased, by: Hand) => Promise<Answer>
 
 export const eraser = ({ describe, boards, draws, roster, note }: EraserOptions): Eraser => {
-  const erasing = async (tendy: TendyId, card: Erased): Promise<Erasing> => {
-    if (card.kind === "note") {
-      const answer = await describe(tendy, { kind: "unnote", name: card.name })
-      return answer.kind === "done" ? { kind: "erased" } : { kind: "refused", answer }
-    }
+  const erasing = async (tendy: TendyId, card: Erased): Promise<Answer> => {
+    if (card.kind === "note") return describe(tendy, { kind: "unnote", name: card.name })
     if (card.kind === "drawn") return draws.erase(tendy, card.region)
     const removed = await boards.remove(tendy, card.region)
-    return removed.kind === "changed" ? { kind: "erased" } : { kind: "refused", answer: refused("invalid", removed.reasons.join(" ")) }
+    return removed.kind === "changed" ? done("erased", tendy) : refused("invalid", removed.reasons.join(" "))
   }
   return async (tendy, card, by) => {
-    const erased = await erasing(tendy, card)
-    if (erased.kind === "refused") return erased.answer
+    const answer = await erasing(tendy, card)
+    if (answer.kind !== "done") return answer
     await note(tendy, erasedWords(roster(), by, card))
     return done("erased", tendy)
   }
