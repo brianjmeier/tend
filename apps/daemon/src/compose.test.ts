@@ -1806,7 +1806,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
       (await rpc(daemon, "tools.call", own, { call: "messages.mail", input: { to: besideName, body: "The first shelf is stocked." } })).body,
       (await rpc(daemon, "tools.call", theirs, { call: "messages.mail", input: { to: builderName, body: "The second shelf is checked." } })).body,
     ]
-    const heard = await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.filter((text) => text.startsWith("Mail from")).length >= 2)
+    const heard = await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => ["The first shelf is stocked.", "The second shelf is checked."].every((body) => texts.some((text) => text.endsWith(`\n\n${body}`))))
     const ended = (await rpc(daemon, "tools.call", own, { call: "ends.end", input: { tendy: beside } })).body
     const left = await linesOf(daemon)
     const homeName = await nameOn(daemon, daemon.home)
