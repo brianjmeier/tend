@@ -35,7 +35,6 @@ const REASON = "1 file it changes: src/kettle.ts"
 
 type Guarding = "off" | "show" | "hand"
 
-// Settings in the fake garden are one for every garden, so the Lookout's garden and the guardian's own garden, where its Reviewers start, hold the repository, and Home, where the guardian stands, holds none: the guardian's own look finds nothing to watch, as with Watch off in its garden.
 const scripted = (g: Garden, one: Worktree): void => {
   g.world.processes.scriptArgs("git", ["-C", one.folder, "rev-parse"], ends(`${one.branch}\n`))
   g.world.processes.scriptArgs("git", ["-C", one.folder, "remote"], ends(`${REPOSITORY}.git\n`))

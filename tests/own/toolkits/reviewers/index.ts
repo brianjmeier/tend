@@ -1,4 +1,4 @@
-import { branchRef, decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, isRecord, json, list, nullable, outcomeOf, parseBranch, parseCommitId, parseRefName, refusal, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Decoder, type Ending, type Got, type Json, type Outcome, type ReadingAt, type Tend, type TendyId } from "tend"
+import { decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, isRecord, json, list, nullable, outcomeOf, parseCommitId, refusal, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Decoder, type Ending, type Got, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
@@ -770,20 +770,13 @@ const standsAt = (tend: Tend, me: TendyId): string => {
   return at.kind === "commit" ? at.commit : ""
 }
 
-const pinOf = (pull: Pull, now: Facts): ReadingAt | string => {
-  const commit = parseCommitId(now.head)
-  const pulled = parseRefName(`refs/pull/${pull.number}/head`)
-  const base = parseBranch(now.baseRef)
-  if (typeof commit !== "string") return `its head ${now.head} is not a ${commit.name}`
-  if (typeof pulled !== "string") return `refs/pull/${pull.number}/head is not a ${pulled.name}`
-  if (typeof base !== "string") return `its base ${now.baseRef} is not a ${base.name}`
-  return { kind: "commit", commit, from: { kind: "remote", refs: [pulled, branchRef(base)] } }
-}
-
 const movedUnder = async (tend: Tend, found: Mine, now: Facts): Promise<Answer> => {
-  const at = pinOf(found.kept, now)
-  if (typeof at === "string") return refused("invalid", unmovedWords(now.head, at))
-  const moved = await tend.moveReading(found.me, at)
+  const was = tend.readingOf(found.me)
+  if (was.kind === "refused") return refused("invalid", unmovedWords(now.head, was.why))
+  if (was.kind !== "commit") return refused("invalid", unmovedWords(now.head, "it stands at no commit of the pull request"))
+  const commit = parseCommitId(now.head)
+  if (typeof commit !== "string") return refused("invalid", unmovedWords(now.head, `it is not a ${commit.name}`))
+  const moved = await tend.moveReading(found.me, { ...was, commit })
   if (moved.kind === "refused") return refused("invalid", unmovedWords(now.head, moved.refusal.why))
   if (isHeld(found.kept.hold)) await tend.draw(CANVAS, CLEARED, "own")
   return refused("invalid", headMovedWords(now.head))

@@ -10,9 +10,13 @@ import github from "../github/index"
 import { answer, detailOf, head, kindOf, ok, pull, signedIn, TEND, why } from "../github/fixtures"
 import { ONE, REST, reviewWords, writesSent } from "./fixtures"
 import pr from "./index"
-import { FORKED_PULL, headMovedWords, notTheCommitWords, notThisGarden, notYoursWords, OWN_PULL, reviewBrief, unchosenWords } from "./reviewing"
+import { FORKED_PULL, headMovedWords, noReviewPickWords, notTheCommitWords, notThisGarden, notYoursWords, OWN_PULL, reviewBrief, unchosenWords, UNKEPT_REVIEWER } from "./reviewing"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const GLANCER = defineRole({ id: "glancer", tools: ["pr.view"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const DESK = defineRole({ id: "desk", tools: ["pr.review"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -50,7 +54,7 @@ const pinOf = (commit: CommitId): ReadingAt => ({ kind: "commit", commit, from: 
 const gitRemote = (url: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(`${url}\n`), stderr: new Uint8Array() } }) as const
 
 const planted = (): Garden => {
-  const g = garden({ toolkits: [gardenToolkit, github, pr], roles: [LEAD, reviewer] })
+  const g = garden({ toolkits: [gardenToolkit, github, pr], roles: [LEAD, reviewer, GLANCER, DESK] })
   signedIn(g.world.processes, "t0ken")
   return g
 }
@@ -165,8 +169,27 @@ describe("a Reviewer started on a pull request reads it in its own checkout and 
     answer(g.world.http, shownAt(commit, "MERGED", "robin", TEND))
     const merged = await lead.call("pr.startReviewer", ASKED)
     answer(g.world.http, at(commit))
-    const folder = await lead.call("pr.startReviewer", { ...ASKED, role: "lead" })
+    const folder = await lead.call("pr.startReviewer", { ...ASKED, role: "desk" })
     expect([kindOf(closed), kindOf(merged), kindOf(folder), g.record().starts.length]).toEqual(["gone", "gone", "invalid", 0] as never)
+  })
+
+  test("a role that works in a reading but does not pick pr.review is refused in words that say so, and starts nothing", async () => {
+    const g = planted()
+    g.choose("repository", REMOTE)
+    const commit = g.offer(REMOTE).commit
+    answer(g.world.http, at(commit))
+    const glancing = await g.wear("lead").call("pr.startReviewer", { ...ASKED, role: "glancer" })
+    expect([refusal(glancing), g.record().starts.length]).toEqual([`invalid: ${noReviewPickWords("glancer")}`, 0] as never)
+  })
+
+  test("when which pull request a started Reviewer reviews cannot be kept, the Reviewer is ended and the refusal says none was left running", async () => {
+    const g = planted()
+    g.choose("repository", REMOTE)
+    const commit = g.offer(REMOTE).commit
+    answer(g.world.http, at(commit))
+    g.breakOnce({ keep: "pr" }, 1)
+    const unkept = await g.wear("lead").call("pr.startReviewer", ASKED)
+    expect([refusal(unkept), g.record().starts.length, g.roster.roster().entries.filter((one) => one.role === "reviewer").length]).toEqual([`unreachable: ${UNKEPT_REVIEWER}`, 1, 0] as never)
   })
 
   test("its review at the commit its checkout stands at is posted on GitHub pinned to that commit, opening in Tendy's words with the commit and the verdict, then its words", async () => {

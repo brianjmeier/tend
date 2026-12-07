@@ -59,11 +59,11 @@ const OPENING = "role"
 
 export const isOpening = (skill: Skill): boolean => String(skill.name) === OPENING
 
-export type Startable = { readonly role: RoleId; readonly description: string | null }
+export type Startable = { readonly role: RoleId; readonly description: string | null; readonly picks: readonly CallName[] }
 
 export const startableOf = (role: Role): Startable => {
   const opening = role.skills.find(isOpening)
-  return { role: role.id, description: opening === undefined ? null : skillDescription(opening) }
+  return { role: role.id, description: opening === undefined ? null : skillDescription(opening), picks: role.tools }
 }
 
 export const startableLines = (roles: readonly Startable[]): readonly string[] => roles.map((one) => (one.description === null ? `- ${one.role}` : `- ${one.role}: ${one.description}`))

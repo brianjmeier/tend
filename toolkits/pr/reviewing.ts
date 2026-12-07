@@ -1,4 +1,4 @@
-import { actsFor, branchRef, decodeWith, defineTool, getTendy, nullable, parseBranch, parseCommitId, parseRefName, refused, struct, succeeded, text, valueOf, whole, type Answer, type ReadingAt, type Tend, type TendyId } from "tend"
+import { actsFor, branchRef, decodeWith, defineTool, getTendy, nullable, parseBranch, parseCommitId, parseRefName, refused, struct, succeeded, text, valueOf, whole, type Answer, type CallName, type ReadingAt, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -43,6 +43,10 @@ const unmovedWords = (ref: PrRef, now: string, why: string): string => `nothing 
 
 const personMovedWords = (ref: PrRef, now: string, read: string): string =>
   `${named(ref)}'s head is ${short(now)} now, not ${short(read)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
+
+export const noReviewPickWords = (role: string): string => `${role} does not pick pr.review, so a Tendy started in it could never post its review: start a role that works in a reading and picks pr.review`
+
+export const UNKEPT_REVIEWER = "the Reviewer started, but which pull request it reviews could not be kept, so it was ended and no Reviewer was left running: start it again"
 
 const NOT_A_TENDY = refused("denied", "a Reviewer is started by a Tendy's call to pr.startReviewer")
 
@@ -96,6 +100,8 @@ export const startReviewer = defineTool({
     if (!isMine(mine)) return mine
     const asked = `${input.owner}/${input.repo}`
     if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
+    const picker = tend.startable().find((one) => one.role === input.role)
+    if (picker !== undefined && !picker.picks.includes("pr.review" as CallName)) return refused("invalid", noReviewPickWords(input.role))
     const ref = refOf(input)
     const found = await fresh(client(tend), ref)
     if (found.kind !== "found") return refusing(found)
@@ -107,7 +113,9 @@ export const startReviewer = defineTool({
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
     const kept = await tend.store.put(jobKey(reviewer.value as TendyId), ref)
-    return kept.kind === "written" ? started : refused("unreachable", `the Reviewer ${reviewer.value} started, but which pull request it reviews was not kept: end it and start it again`)
+    if (kept.kind === "written") return started
+    await tend.end(reviewer.value as TendyId, UNKEPT_REVIEWER)
+    return refused("unreachable", UNKEPT_REVIEWER)
   },
 })
 
