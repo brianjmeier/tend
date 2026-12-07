@@ -1,11 +1,9 @@
-import { isRecord, plainOf, unseenEscaped, type Control, type FieldControl, type Json, type ListControl, type Plain } from "../../protocol/src/index"
+import { appliesTo, plainOf, unseenEscaped, valueAt, type Control, type FieldControl, type Json, type ListControl, type Plain } from "../../protocol/src/index"
 import { lengthPartsOf } from "./setting-kinds"
 
 export const settingsCounted = (count: number): string => `${count} setting${count === 1 ? "" : "s"}`
 
 export type Names = { readonly role: (id: string) => string | null; readonly toolkit: (id: string) => string | null; readonly component: (id: string) => string | null }
-
-const fieldAt = (item: Json, path: readonly string[]): Json => path.reduce<Json>((at, key) => (isRecord(at) && Object.hasOwn(at, key) ? (at[key] as Json) : null), item)
 
 const ON_OFF = (value: Json): string => (value === true ? "On" : "Off")
 
@@ -43,15 +41,13 @@ const controlWords = (control: Plain | FieldControl, value: Json, names: Names):
 
 const allWorded = (words: readonly (string | null)[]): readonly string[] | null => (words.every((one): one is string => one !== null) ? words : null)
 
-const appliesTo = (item: Json) => (field: ListControl["fields"][number]): boolean => field.when === null || field.when.is.includes(String(fieldAt(item, field.when.path)))
-
 const itemsWords = (control: ListControl, items: readonly Json[], names: Names): string | null => {
   const titled = control.fields.find((field) => field.path[0] === control.titledBy)
-  const restOf = (item: Json): string | null => allWorded(control.fields.filter((field) => field !== titled && appliesTo(item)(field)).map((field) => controlWords(field.control, fieldAt(item, field.path), names)))?.join(", ") ?? null
+  const restOf = (item: Json): string | null => allWorded(control.fields.filter((field) => field !== titled && appliesTo(field, item)).map((field) => controlWords(field.control, valueAt(item, field.path) ?? null, names)))?.join(", ") ?? null
   const rests = allWorded(items.map(restOf))
   if (rests === null) return null
   if (titled === undefined) return rests.join("; ")
-  const titles = allWorded(items.map((item) => controlWords(titled.control, fieldAt(item, titled.path), names)))
+  const titles = allWorded(items.map((item) => controlWords(titled.control, valueAt(item, titled.path) ?? null, names)))
   if (titles === null) return null
   const grouped = new Map<string, string[]>()
   titles.forEach((title, at) => grouped.set(title, [...(grouped.get(title) ?? []), rests[at]!]))

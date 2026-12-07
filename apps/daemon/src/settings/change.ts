@@ -4,7 +4,7 @@ import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
 import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
+import { same, thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
 import { MODELS_LADDERS, type GardenRefusal } from "./tend"
 import type { SecretsAsking } from "../asks/index"
@@ -338,7 +338,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const proposedOf = (values: readonly SettingChange[], edit: SettingEdit): Json => values.find((change) => change.id === edit.id)?.value ?? null
 
-  const edited = (values: readonly SettingChange[], edits: readonly SettingEdit[]): readonly SettingEdit[] => edits.filter((edit) => JSON.stringify(edit.value) !== JSON.stringify(proposedOf(values, edit)))
+  const edited = (values: readonly SettingChange[], edits: readonly SettingEdit[]): readonly SettingEdit[] => edits.filter((edit) => !same(edit.value, proposedOf(values, edit)))
 
   const mapsChanged = async (garden: TendyId, shown: SettingShown, proposed: Json, set: Json): Promise<readonly string[]> => {
     const runs = await runsLines(garden, proposed, set)

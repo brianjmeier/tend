@@ -30,7 +30,7 @@ export type Chosen = { readonly id: SettingId; readonly value: Json | null; read
 
 export type Moved = (label: string) => string
 
-const same = (one: Json | null, other: Json | null): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
+export const same = (one: Json | null, other: Json | null): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
 
 const opaque: unique symbol = Symbol("declarations")
 

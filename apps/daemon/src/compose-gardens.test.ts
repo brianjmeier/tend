@@ -262,6 +262,17 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(told).toContain(JSON.stringify(`you proposed \`${JSON.stringify(checkout)}\`, they set \`${JSON.stringify(set)}\``).slice(1, -1))
   })
 
+  test("an edit holding the proposed JSON with its fields in another order is no change: the letter says nothing of what the person changed", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const checkout = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
+    const reordered = { seedRequires: "", seedNeeds: "db", seed: ["make", "seed"], env: {}, envFile: ".env" }
+    await call("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }, { id: "databases.checkout", value: checkout, was: null }] })
+    const answered = await answerEdited(daemon, daemon.home, ["Change 2 settings"], [{ id: "databases.checkout", value: reordered }])
+    const told = await toldOf(daemon, daemon.home, "[tend answer]")
+    await daemon.stop()
+    expect([answered.kind, told.includes("you proposed")]).toEqual(["done", false] as never)
+  })
+
   test("a Tendy's Safety decision for a role nothing offers is refused in words that name it, and goes up on no card", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const ghostly = { says: "Peek.", grants: { kind: "allow", on: "tool", pattern: "shelf.peek {}" }, role: "ghost", until: { kind: "never" } }
