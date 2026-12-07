@@ -78,16 +78,8 @@ describe("the pr toolkit", () => {
       "claim", "release", "take", "leave", "held", "leaveFor", "offHere",
       "mergeRules", "ruleMet", "keepRules", "setGate", "liftGate", "merge", "ready", "draft", "autoMerge", "askBot", "resolveBot",
       "train", "trainAdd", "trainEdge", "trainUnedge", "trainOff",
-      "startReviewer", "read",
+      "startReviewer", "read", "unread", "judge",
     ])
-  })
-
-  test("declares pr.unread and pr.judge open: only the reader's part fills them, so only a Tendy handed that part reads and judges", () => {
-    expect([Object.keys(pr.opens), pr.opens["unread"]?.onlyReads, pr.opens["judge"]?.onlyReads]).toEqual([["unread", "judge"], true, false])
-  })
-
-  test("it hands one part, the reader's, which fills pr.unread and pr.judge and holds no tool of its own; a Reviewer is handed nothing", () => {
-    expect([Object.keys(pr.parts), Object.keys(pr.parts["reader"]?.tools ?? {}), Object.keys(pr.parts["reader"]?.fills ?? {})]).toEqual([["reader"], [], ["pr.unread", "pr.judge"]])
   })
 
   test("pr.readFirst is a setting the person turns on, off until they do", () => {
@@ -394,7 +386,7 @@ describe("pr.read", () => {
   test("a Tendy hands to be read only the findings of a pull request it holds, and reads nothing from GitHub to do it", async () => {
     const { g, tend } = await holding(2)
     const answered = await tend.call("pr.read", reading)
-    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "you hand to be read only the findings of a pull request you hold, and you do not hold o/r#1", 0])
+    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "pr.read reads only the findings of a pull request you hold, and you do not hold o/r#1", 0])
   })
 
   test("a finding not named as pr.owes names it is refused, saying at most 60 characters of it", async () => {

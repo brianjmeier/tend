@@ -17,7 +17,7 @@ import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { pipelineOf } from "../../toolkits/pr/pipeline"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
-import { moreLetter, READ_CLAIM_MS, READ_LOOK_MS, READER_BRIEF } from "../../toolkits/pr/reading"
+import { moreLetter, READ_CLAIM_MS, READER_BRIEF } from "../../toolkits/pr/reading"
 import { READ_WITHIN_MS } from "../../toolkits/pr/owes"
 import messagesToolkit from "../../toolkits/messages/index"
 import gardenToolkit from "../../toolkits/garden/index"
@@ -608,7 +608,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     expect([before, asked().length - before]).toEqual([1, 3])
   })
 
-  test("a verdict of needs-change reaches the Fixer in its own letter, the reader's sentence quoted, and the reader that judged the last finding is ended", async () => {
+  test("a verdict of needs-change reaches the Fixer in its own letter, the reader's sentence quoted, and the Fixer's next look, with nothing left unread, ends the reader", async () => {
     const { step, judge, letters, ended, readerOf } = await readingGarden(true, EVERY_ROLE)
     await step(ASKED(1, NO_COMMENT), 1)
     const judged = await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED(1, NO_COMMENT))
@@ -616,7 +616,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     expect([judged.kind, letters(), ended(readerOf())]).toEqual([
       "done",
       [`Your pull request ${LINK} at ${AT} owes:\n- fix, owed to @ana: @ana's thread is unresolved; read as needing a change:\n> It asks why the loop is there.`],
-      [`every finding on ${LINK} at ${AT} is judged`],
+      [NOTHING_WAITS],
     ] as never)
   })
 
@@ -744,6 +744,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const { step, judge, readers } = await readingGarden(true, EVERY_ROLE)
     await step(ASKED(1, NO_COMMENT), 1)
     await judge("thread:T1", "nothing", "Thanks.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 1)
     await step(ASKED(1, KIM_ASKS), 2)
     expect(readers().map((one) => one.brief)).toEqual([READER_BRIEF, READER_BRIEF])
   })
@@ -803,11 +804,11 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     expect(ended(readerOf())).toEqual([NOTHING_WAITS])
   })
 
-  test("with pr.readFirst turned off, the reader's own listener ends it saying so", async () => {
+  test("with pr.readFirst turned off, pr's next look as the Fixer ends its reader saying so", async () => {
     const { g, step, ended, readerOf } = await readingGarden(true, EVERY_ROLE)
     await step(ASKED(1, NO_COMMENT), 1)
     g.choose("pr.readFirst", false)
-    await step(ASKED(1, NO_COMMENT), 2)
+    await step(ASKED(1, NO_COMMENT), Math.ceil(WATCH_LOOK_MS / OWED_LOOK_MS))
     expect(ended(readerOf())).toEqual(["pr.readFirst is off, so no finding waits to be read"])
   })
 
@@ -827,7 +828,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const secondId = second.caller.who.kind === "tendy" ? second.caller.who.tendy : null
     expect([taken.kind, refused.kind === "refused" ? refused.refusal.why : refused.kind, retaken.kind, readers().length, parentOf(readers()[1]?.tendy) === secondId]).toEqual([
       "refused",
-      "you hand to be read only the findings of a pull request you hold, and you do not hold o/r#1",
+      "pr.read reads only the findings of a pull request you hold, and you do not hold o/r#1",
       "done",
       2,
       true,
@@ -878,7 +879,7 @@ const CRASH = defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null
-        if (input.started) await tend.startHanded({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["reader"])
+        if (input.started) await tend.start({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" } })
         await tend.store.put(KEY, { holder: me, reader: null, starting: tend.world.clock.now(), told: [] })
         return done("crashed", KEY)
       },

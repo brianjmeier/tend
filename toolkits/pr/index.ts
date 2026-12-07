@@ -1,4 +1,4 @@
-import { BOARD_COMPONENTS, defineTool, defineToolkit, fill, own } from "tend"
+import { BOARD_COMPONENTS, defineToolkit, own } from "tend"
 
 import { afters } from "./afters"
 import { endClaims } from "./claims"
@@ -8,13 +8,12 @@ import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
 import { PIPELINE, pipeline } from "./pipeline"
-import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
+import { endReading, readingTools } from "./reading"
 import { endReviewing, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
 import { holdingTools } from "./tools/holding"
 import { landingTools } from "./tools/landing"
-import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
 import { trainTools } from "./tools/train"
 import { placing, TRAIN, TRAIN_EVERY_MS, TRAIN_SOURCE, trainGraph } from "./train-graph"
@@ -36,23 +35,13 @@ export default defineToolkit({
     ...landingTools,
     ...trainTools,
     startReviewer,
-    read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" }, readAsNothing: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
-    unread: unreadTool,
-    judge: judgeTool,
+    ...readingTools,
   },
   listens: [watching, orphans, afters, placing],
   publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
   base: false,
   supervises: null,
-  parts: {
-    reader: {
-      tools: {},
-      fills: { "pr.unread": fill(unreadTool, (tend, _input, owner) => unreadOf(tend, owner)), "pr.judge": fill(judgeTool, (tend, input, owner) => judgeOf(tend, input, owner)) },
-      listens: [readerLife],
-      skills: [READING_SKILL],
-      owes: null,
-    },
-  },
+  parts: {},
   skills: [],
   components: {
     "pull-request": {

@@ -71,14 +71,14 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect(asked.kind).toBe("queued")
   })
 
-  test("garden.about you tells Home's Gardener each shipped role it can start, one a line, with what that role's skill role says it is for; the Reader is started by its toolkit, not by it", async () => {
+  test("garden.about you tells Home's Gardener each shipped role it can start, one a line, with what that role's skill role says it is for", async () => {
     const shipped = [shippedBuilder, fixer, gardener, reader, reviewer]
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: shipped })
     const about = await g.tendOf(g.home).call("garden.about", { word: "you" })
     const lines = (about.kind === "done" ? String(about.done.about) : "").split("\n")
     const from = lines.indexOf("You can start these roles:")
     const isFor = (role: typeof gardener): string => `- ${role.id}: ${skillDescription(role.skills.find(isOpening)!)}`
-    expect(lines.slice(from + 1, lines.findIndex((line) => line.startsWith("You run on the machine")))).toEqual([isFor(shippedBuilder), isFor(fixer), isFor(gardener), isFor(reviewer)])
+    expect(lines.slice(from + 1, lines.findIndex((line) => line.startsWith("You run on the machine")))).toEqual([isFor(shippedBuilder), isFor(fixer), isFor(gardener), isFor(reader), isFor(reviewer)])
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {

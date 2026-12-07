@@ -78,11 +78,19 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
 
   test("no description says to open it, since the first words of every Tendy whose role has one already say to open the skill role", () => {
     const first = tendGuidance({ tools: [], opening: { kind: "open" }, skills: [] }).items.join("\n")
-    const said = [builder, fixer, gardener, reviewer].map((role) => opening(role)!.description).filter((description) => /\bopen\b/i.test(description))
+    const said = [builder, fixer, gardener, reader, reviewer].map((role) => opening(role)!.description).filter((description) => /\bopen\b/i.test(description))
     expect([said, first.includes("Before your first action, open your skill `role`")]).toEqual([[], true])
   })
 
-  test("the Reader and Safety's reviewer have none", () => {
-    expect([opening(reader), opening(safetyReviewer)]).toEqual([null, null])
+  test("the Reader's is its one skill: it is a Reader that pr.read starts, then how it reads and judges", () => {
+    expect([reader.skills.map((skill) => String(skill.name)), opening(reader)!.description, opening(reader)!.body.startsWith("You are a Reader. A finding is what someone left on a pull request for its author")]).toEqual([
+      ["role"],
+      "You are a Reader: pr.read starts you to judge the findings left on one pull request, one at a time with pr.unread and pr.judge.",
+      true,
+    ])
+  })
+
+  test("Safety's reviewer has none", () => {
+    expect(opening(safetyReviewer)).toBeNull()
   })
 })

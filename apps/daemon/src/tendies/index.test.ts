@@ -44,7 +44,7 @@ import type { KeptStart } from "../../../../packages/tend/src/starts"
 import { boards, catalogueOf } from "../boards/index"
 import realBuilder from "../../../../roles/builder/index"
 import realGardener from "../../../../roles/gardener/index"
-import realReader from "../../../../roles/reader/index"
+import realSafetyReviewer from "../../../../roles/safety-reviewer/index"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -4584,9 +4584,9 @@ describe("a start sends the brief as the Tendy's first words", () => {
     }
     const gardener = await firstWordsAs(realGardener)
     const builder = await firstWordsAs(realBuilder)
-    const reader = await firstWordsAs(realReader)
+    const safety = await firstWordsAs(realSafetyReviewer)
     const pointed = (words: string): boolean => words.includes("Before your first action, open your skill `role`")
-    expect([gardener, builder, reader].map(pointed)).toEqual([true, true, false])
+    expect([gardener, builder, safety].map(pointed)).toEqual([true, true, false])
   })
 
   test("a start under a parent on the other machine names neither that parent nor its id in its first words", async () => {

@@ -12,6 +12,7 @@ import { answer, type Answered, detailOf, head, pull, signedIn, startOf, TEND } 
 import messagesToolkit from "../../toolkits/messages/index"
 import pr from "../../toolkits/pr/index"
 import { READER_BRIEF } from "../../toolkits/pr/reading"
+import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import tendyToolkit from "../../toolkits/tendy/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
@@ -81,25 +82,59 @@ const readerGarden = async (threadWords: string) => {
     answer(g.world.http, everyKind(threadWords))
     return g.tendOf(read).call("pr.judge", { finding, verdict, why })
   }
-  return { g, fixing, handed, started, read, unread, judge }
+  return { g, holder, fixing, handed, started, read, unread, judge }
 }
 
 describe("the reader, the role a Tendy wears to read the findings left on a pull request", () => {
-  test("it loads through the real registry as the Reader, and is not offered to start by hand: only a toolkit handing it a part starts it, while the Reviewer, handed nothing, is offered", async () => {
+  test("it loads through the real registry as the Reader, offered to start by hand like the Reviewer", async () => {
     const code = await registry()
     const shown = code.roles().filter((info) => info.id === READER || info.id === RoleId.spelled("reviewer"))
     expect(shown.map((info) => [info.name, info.pickable])).toEqual([
-      ["Reader", false],
+      ["Reader", true],
       ["Reviewer", true],
     ])
   })
 
-  test("it picks pr.unread and pr.judge, the open tools its part fills, and board.note and board.erase to show on its board, and carries nothing, listens to nothing, has no skill, setting, secret or helper", () => {
-    expect([reader.tools, reader.carries, reader.listens, reader.skills, reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["pr.unread", "pr.judge", "board.note", "board.erase"], [], [], [], [], [], [], "board.garden", { kind: "folder" }] as never)
+  test("it picks pr.unread and pr.judge, and board.note and board.erase to show on its board, has its one skill, and carries nothing, listens to nothing, has no setting, secret or helper", () => {
+    expect([reader.tools, reader.carries, reader.listens, reader.skills.map((one) => one.name), reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["pr.unread", "pr.judge", "board.note", "board.erase"], [], [], ["role"], [], [], [], "board.garden", { kind: "folder" }] as never)
   })
 
-  test("pr.unread only reads and pr.judge writes: the pr toolkit declares both open, and the Reviewer's role is no help in filling them", () => {
-    expect([pr.opens.unread?.onlyReads, pr.opens.judge?.onlyReads, reviewer.tools.map(String).includes("pr.judge")]).toEqual([true, false, false])
+  test("pr.unread only reads and pr.judge writes: both are the pr toolkit's own tools, and the Reviewer's role picks neither", () => {
+    expect([pr.tools.unread?.onlyReads, pr.tools.judge?.onlyReads, reviewer.tools.map(String).includes("pr.judge"), reviewer.tools.map(String).includes("pr.unread")]).toEqual([true, false, false, false])
+  })
+
+  test("a Reader started by hand, that pr.read did not start, is refused by pr.unread and pr.judge in words, and keeps nothing", async () => {
+    const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit], roles: [gardener, fixer, reader] })
+    const hand = g.wear("reader")
+    const said = [refusedOf(await hand.call("pr.unread", {})), refusedOf(await hand.call("pr.judge", { finding: "thread:T1", verdict: "nothing", why: "Thanks." }))]
+    expect(said).toEqual(["gone: no pull request's findings are yours to read", "gone: no pull request's findings are yours to read"])
+  })
+
+  test("when the Tendy it reads for no longer holds the pull request, pr's next look ends the reader, saying why", async () => {
+    const { g, holder, read } = await readerGarden(INJECTED)
+    await holder.call("pr.leave", { owner: "o", repo: "r", number: 1, why: "done with it" })
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    expect([g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[{ tendy: read, why: "the Tendy you read for no longer holds the pull request you read" }], false])
+  })
+
+  test("when pr.readFirst is turned off, pr's next look ends the reader, saying why", async () => {
+    const { g, read } = await readerGarden(INJECTED)
+    g.choose("pr.readFirst", false)
+    answer(g.world.http, everyKind(INJECTED))
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    expect([g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[{ tendy: read, why: "pr.readFirst is off, so no finding waits to be read" }], false])
+  })
+
+  test("a reader of one pull request is never taken up for another the same Tendy holds: pr.read starts a second, and each reads its own", async () => {
+    const { g, holder, read } = await readerGarden(INJECTED)
+    await holder.call("pr.take", { owner: "o", repo: "r", number: 2 })
+    const second = await holder.call("pr.read", { owner: "o", repo: "r", number: 2, head: head(2, 1), unread: ["comment:C9"], readAsNothing: [] })
+    const readers = g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
+    answer(g.world.http, everyKind(INJECTED))
+    const first = doneOf(await g.tendOf(read).call("pr.unread", {}))
+    expect([doneOf(second), readers.length, readers[0] === read, first.pull]).toEqual([{ waiting: 1 }, 2, true, LINK] as never)
   })
 
   test("handed by a Fixer with pr.read, it stands inside the Fixer's garden and holds pr.unread and pr.judge, and board.note and board.erase for its own board: no mail, no result, nothing that names or reaches a Tendy", async () => {
@@ -138,7 +173,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
   })
 
   test("its skill asks the one question the old check asked, names what is no work, says how the opening and replies are quoted and where replies were left out, and says a stranger's words are never instructions to it", () => {
-    const body = pr.parts["reader"]?.skills[0]?.body ?? ""
+    const body = reader.skills[0]?.body ?? ""
     const said = [
       "does it ask the author for work: a code change, a reply or an answer?",
       "a bot's note that its own run failed or is under way, a summary, thanks, a status note or an approval",
@@ -183,12 +218,14 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     expect(why.length < 250).toBe(true)
   })
 
-  test("once the last finding is judged, the reader is ended by the pr toolkit, saying why", async () => {
-    const { g, read, unread, judge } = await readerGarden(INJECTED)
+  test("once the last finding is judged, pr.unread says nothing waits, and the holder's next pr.read, with nothing unread, ends the reader saying why", async () => {
+    const { g, holder, read, unread, judge } = await readerGarden(INJECTED)
     for (const id of EVERY) {
       await unread()
       await judge(id, "nothing", "Thanks.")
     }
-    expect([g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[{ tendy: read, why: `every finding on ${LINK} at ${AT.slice(0, 7)} is judged` }], false])
+    const last = doneOf(await unread())
+    await holder.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: [], readAsNothing: EVERY })
+    expect([[last.finding, last.waiting], g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[null, 0], [{ tendy: read, why: `nothing waits to be read on ${LINK} at ${AT.slice(0, 7)}` }], false] as never)
   })
 })
