@@ -12,6 +12,8 @@ import type { DeclaredState } from "../../../settings/use-declared"
 
 export const routesPicks = (listed: ListedSetting): boolean => listed.setting.control.kind === "programs" || listed.setting.control.kind === "fallbacks"
 
+export const standsApart = (listed: ListedSetting): boolean => listed.setting.control.kind === "fallbacks"
+
 export function PlainRow({ listed, control, state, at }: { readonly listed: ListedSetting; readonly control: Plain; readonly state: DeclaredState; readonly at: RowAt }): ReactNode {
   switch (control.kind) {
     case "secret":

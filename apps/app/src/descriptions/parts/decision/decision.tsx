@@ -4,7 +4,7 @@ import { Decision } from "../../../../../../packages/kit/src/parts/decision/deci
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
 import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
-import { glyphOf, tagOf, useAnswering, type Answering } from "../../../asks/answering"
+import { glyphOf, inHeldRows, tagOf, useAnswering, type Answering } from "../../../asks/answering"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
 import { OptionWords, QuestionWords } from "../../../asks/question-words"
 import { AskStanding } from "../../../asks/standing"
@@ -154,7 +154,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const argument = view.argument
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.metaKey || event.ctrlKey || event.altKey || inHeldRows(event.target)) return
     const tag = tagOf(event.target)
     if (event.key === "Enter" && tag !== "TEXTAREA" && tag !== "BUTTON" && !view.sendsOnPick) {
       event.preventDefault()

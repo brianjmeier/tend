@@ -3,6 +3,7 @@ import type { Hold } from "../../../asks/answering"
 import { heldOf, isLeftOut, type Chosen } from "../../../../../../packages/view/src/asks"
 import { Press } from "../../../kit/primitives"
 import { same, type Edit } from "../../../settings/edits"
+import { standsApart } from "./by-kind"
 import { FromLive, HeldSettingRow, useListed, type SettingsAt } from "./settingrow"
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
@@ -26,10 +27,14 @@ function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; 
   return (
     <div data-held-row={row.id} data-changed-by-you={changed ? "" : undefined} className="flex min-w-0 flex-col pb-2 [&_[data-setting]>div]:border-b-0">
       <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), onEdit: (edit) => onHold(row, valueOf(edit, row, listed === null ? null : listed.aboveValue)) }} />
-      <p className="m-0 -mt-1 text-meta text-muted [overflow-wrap:anywhere]">
-        {`Now ${row.now}`}
-        {changed ? <span className="font-medium text-accent-text"> · changed by you</span> : null}
-      </p>
+      {listed !== null && standsApart(listed) ? (
+        changed ? <p className="m-0 pt-1 text-meta font-medium text-accent-text">Changed by you</p> : null
+      ) : (
+        <p className="m-0 -mt-1 text-meta text-muted [overflow-wrap:anywhere]">
+          {`Now ${row.now}`}
+          {changed ? <span className="font-medium text-accent-text"> · changed by you</span> : null}
+        </p>
+      )}
     </div>
   )
 }
@@ -61,12 +66,8 @@ export function HeldSettings({ settings, chosen, onHold }: { readonly settings: 
           settings.rows.map((row) =>
             row.kind === "setting" ? (
               <HeldRow key={row.id} at={at} garden={settings.garden} row={row} value={heldOf(chosen, row)} onHold={onHold} />
-            ) : row.kind === "secret" ? (
-              <HeldSecret key={row.id} row={row} left={isLeftOut(chosen, row)} onHold={onHold} />
             ) : (
-              <p key={row.line} data-held-row="" className="m-0 py-2 text-ui text-ink [overflow-wrap:anywhere]">
-                {row.line}
-              </p>
+              <HeldSecret key={row.id} row={row} left={isLeftOut(chosen, row)} onHold={onHold} />
             ),
           )
         }

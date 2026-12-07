@@ -489,6 +489,10 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
   })
 })
 
+const BUILDER_ON = (id: string, model: string, effort: string | null): Json => ({ kind: "models", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: id, cards: [{ id, target: { kind: "model", model }, effort, at: { x: 0, y: 0 } }], lines: [] })
+
+const shedLadders = async (shed: Shed, own: number): Promise<readonly Json[]> => ((listedOf((await rpcAnswer(shed.daemon, "tendies.settings", shed.daemon.app, { tendy: shed.shed })) as unknown as Json).find(([id]) => id === "models.ladders")?.[1] ?? []) as readonly Json[]).slice(0, own)
+
 describe("a garden's head sets which program and model a role runs on, with settings.read and settings.change", () => {
   test("settings.read shows each role's models and accounts in the words the settings page uses, where each comes from, and the programs and models this machine offers", async () => {
     const shed = await lampShed()
@@ -514,14 +518,13 @@ describe("a garden's head sets which program and model a role runs on, with sett
     ] as never)
   })
 
-  test("a head's set of the builder's model waits on the card, which names the models before and after; the press writes it, the next builder starts on the same account running it, and the fixer sharing the map and Home's maps are untouched", async () => {
+  test("a head's set of the builder's model waits on the card, whose words name the models before and after and whose row is Fallbacks as the set would leave the garden's own maps; the press writes it, the next builder starts on the same account running it, and the fixer sharing the map and Home's maps are untouched", async () => {
     const shed = await lampShed()
     await readRoles(shed)
     const proposed = await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
     const before = runOf(await readRoles(shed), "builder")?.models.now
     const card = await settingsCard(shed.daemon, shed.daemon.home)
     const rows = (await proposalsOf(shed.daemon, shed.daemon.home))?.questions[0]?.settings
-    const edited = await answerEdited(shed.daemon, shed.daemon.home, ["Change 1 setting"], [{ id: "roles.builder.models", value: LARGE_NOW }])
     const pressed = await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!)
     const read = await readRoles(shed)
     const homeLadders = await rpcAnswer(shed.daemon, "tendies.settings", shed.daemon.app, { tendy: shed.daemon.home })
@@ -529,8 +532,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.model) === "lamp-small"))
     await shed.daemon.stop()
     expect([proposed, before, pressed.kind]).toEqual([done("proposed", SETTINGS_PROPOSED), LARGE_NOW, "done"] as never)
-    expect([card.words, rows]).toEqual([["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · high effort"], { garden: shed.shed, rows: [{ kind: "worded", line: "Builder's models: Lamp large · default effort → Lamp small · high effort" }] }] as never)
-    expect(edited).toEqual(refused("invalid", '"roles.builder.models" is not a setting "Change 1 setting in Shed reviews?" lets the person change before it is answered') as never)
+    expect([card.words, rows]).toEqual([["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · high effort"], { garden: shed.shed, rows: [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("model-1", "lamp-small", "high")], now: "a value only the settings page shows" }] }] as never)
     expect([runOf(read, "builder")?.models, runOf(read, "fixer")?.models]).toEqual([
       { id: "roles.builder.models", label: "Builder's models", now: [{ model: "lamp-small", effort: "high" }], words: "Lamp small · high effort", from: "Shed reviews", critical: "it changes what the role runs on and what it spends" },
       { id: "roles.fixer.models", label: "Fixer's models", now: LARGE_NOW, words: "Lamp large · default effort", from: "Home", critical: "it changes what the role runs on and what it spends" },
@@ -545,12 +547,14 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const proposed = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: SMALL_NOW, was: LARGE_NOW }] })
     const before = runOf(await readRoles(shed), "builder")?.models.now
     const card = await settingsCard(shed.daemon, shed.daemon.home)
+    const rows = (await heldOn(shed.daemon, shed.daemon.home))?.rows
     const pressed = await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!)
     const after = runOf(await readRoles(shed), "builder")?.models.now
     await startUnder(shed.daemon, "builder", shed.shed)
     const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.model) === "lamp-small"))
     await shed.daemon.stop()
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), LARGE_NOW] as never)
+    expect(rows).toEqual([{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("model-1", "lamp-small", null)], now: "a value only the settings page shows" }] as never)
     expect(card.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential]).toEqual([ProgramName.spelled("lamp"), { kind: "own" }] as never)
@@ -571,6 +575,44 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect([rewritten.kind, stale, between]).toEqual(["done", refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), LARGE_NOW] as never)
     expect(redrawn.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
+  })
+
+  test("the person changes the builder's map on the card before Change: their maps are written, and the letter says what the builder runs as the Tendy proposed it and as they set it", async () => {
+    const shed = await lampShed()
+    await readRoles(shed)
+    await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const saved = await answerEdited(shed.daemon, shed.daemon.home, ["Change 1 setting"], [{ id: "models.ladders", value: [BUILDER_ON("model-1", "lamp-large", null)] }])
+    const after = runOf(await readRoles(shed), "builder")?.models.now
+    const told = await letterWith(shed.daemon, shed.daemon.home, "you proposed")
+    await shed.daemon.stop()
+    expect([saved.kind, after]).toEqual(["done", LARGE_NOW] as never)
+    expect(told).toContain("- Builder's models: you proposed Lamp small · high effort, they set Lamp large · default effort")
+  })
+
+  test("a card the person only moves on the card's canvas is written where they put it, and the letter says they changed the maps while every role runs as proposed", async () => {
+    const shed = await lampShed()
+    await readRoles(shed)
+    await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const proposed = BUILDER_ON("model-1", "lamp-small", "high") as { readonly cards: readonly Json[] }
+    const placed = { ...proposed, cards: [{ ...(proposed.cards[0] as object), at: { x: 120, y: 40 } }] }
+    const saved = await answerEdited(shed.daemon, shed.daemon.home, ["Change 1 setting"], [{ id: "models.ladders", value: [placed] }])
+    const kept = await shedLadders(shed, 1)
+    const told = await letterWith(shed.daemon, shed.daemon.home, "you proposed")
+    await shed.daemon.stop()
+    expect([saved.kind, kept]).toEqual(["done", [placed]] as never)
+    expect(told).toContain("- Fallbacks: they changed the maps you proposed, and every role runs on what you proposed")
+  })
+
+  test("a head's set of Fallbacks whole waits on the card as the canvas's maps, worded by what each role would run, never refused as a value the card cannot word", async () => {
+    const shed = await lampShed()
+    await readRoles(shed)
+    const proposed = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "models.ladders", value: [BUILDER_ON("small", "lamp-small", null)], was: null }] })
+    const card = await settingsCard(shed.daemon, shed.daemon.home)
+    const rows = (await heldOn(shed.daemon, shed.daemon.home))?.rows
+    await shed.daemon.stop()
+    expect([proposed, card.words, rows]).toEqual([done("proposed", SETTINGS_PROPOSED), ["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · default effort"], [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("small", "lamp-small", null)], now: "a value only the settings page shows" }]] as never)
   })
 
   test("a model set that would leave the builder unable to start, such as the program's default no account serves, is refused saying why, and nothing is written", async () => {
@@ -608,6 +650,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const proposed = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.accounts", value: moved, was: own }] })
     const before = runOf(await readRoles(shed), "builder")?.accounts.now
     const card = await settingsCard(shed.daemon, shed.daemon.home)
+    const rows = (await heldOn(shed.daemon, shed.daemon.home))?.rows
     const pressed = await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!)
     const after = runOf(await readRoles(shed), "builder")?.accounts
     await startUnder(shed.daemon, "builder", shed.shed)
@@ -616,6 +659,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect(offersNone).toEqual(refused("invalid", "Builder's accounts cannot be stand-in · The machine's own sign-in: stand-in offers none of the builder's models (Lamp large · default effort), it offers nothing, so nothing was changed") as never)
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), own] as never)
     expect(card.words).toEqual(["Change 1 setting in Shed reviews?", "Builder's accounts: lamp · The machine's own sign-in → wick · The machine's own sign-in, running Lamp large · default effort"])
+    expect(rows).toEqual([{ kind: "setting", id: "models.ladders", value: [{ kind: "accounts", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: "account-1", cards: [{ id: "account-1", program: "wick", credential: { kind: "own" }, serves: [LARGE_TARGET], restore: true, at: { x: 0, y: 0 } }], lines: [] }], now: "a value only the settings page shows" }] as never)
     expect([pressed.kind, after?.now, after?.from]).toEqual(["done", moved, "Shed reviews"] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential, launched.at(-1)?.route.model]).toEqual([ProgramName.spelled("wick"), { kind: "own" }, ModelId.spelled("lamp-large")] as never)
   })

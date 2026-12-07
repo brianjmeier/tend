@@ -19,7 +19,7 @@ import { useSettingsPort, useSettingsReaders, type SectionCalls } from "../../se
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { gardenPlaces, PLACE_CALLS_NONE, type GardenPlaces, type PlaceFacts } from "../settings/places"
-import { ByKind, routesPicks } from "./by-kind"
+import { ByKind, routesPicks, standsApart } from "./by-kind"
 
 export type SettingsAt = { readonly readers: SettingsReaders; readonly facts: PlaceFacts; readonly places: GardenPlaces; readonly moved: unknown; readonly here: TendyId | null }
 
@@ -118,7 +118,14 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
     if (state.listing.kind === "reading") return <p className="m-0 py-2 text-meta text-muted">{`Reading ${named.name}'s settings.`}</p>
     if (state.listing.kind === "refused") return <Refused why={state.listing.why} />
     if (listed === null) return <p className="m-0 py-2 break-words text-meta text-muted">{`${named.name} declares no setting ${id}.`}</p>
-    return <ByKind listed={listed} state={state} at={rowAt} picks={picks} />
+    const row = <ByKind listed={listed} state={state} at={rowAt} picks={picks} />
+    if (!standsApart(listed)) return row
+    return (
+      <>
+        <span className="pt-2 text-ui font-semibold text-ink">{listed.setting.label}</span>
+        {row}
+      </>
+    )
   }
   return (
     <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col">

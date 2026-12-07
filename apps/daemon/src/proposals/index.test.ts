@@ -122,7 +122,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
 
   test("a set's rows stand on its question; a Change that edits a row hands the set the person's edits, a Drop hands it none, and the letter says under the question what the person changed", async () => {
     const b = await bench(["Clover"])
-    const set: ProposedSettings = { garden: FERN.id, rows: [{ kind: "setting", id: SettingId.spelled("automations"), value: "on", now: "Off" }, { kind: "worded", line: "Builder's models: Lamp large" }] }
+    const set: ProposedSettings = { garden: FERN.id, rows: [{ kind: "setting", id: SettingId.spelled("automations"), value: "on", now: "Off" }] }
     b.held.push({ ...held("Fern's garden"), set })
     await b.proposals.changed(FERN.id)
     const [ask] = shown(b)

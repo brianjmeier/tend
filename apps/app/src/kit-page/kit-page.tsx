@@ -3,7 +3,7 @@ import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { replyWords } from "../../../../packages/view/src/asks"
-import { archivedFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, settingsFixture, standInName } from "../../../../packages/view/src/fake"
+import { archivedFixture, fallbacksFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, settingsFixture, standInName } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -162,6 +162,10 @@ const yesOrNo = (question: string, yes: string, consequence: string, no: string,
   settings: null,
 })
 
+const modelCard = (id: string, model: string, y: number): Json => ({ id, target: { kind: "model", model }, effort: null, at: { x: 0, y } })
+
+const KIT_PROPOSED_MAPS: Json = [{ kind: "models", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: "model-1", cards: [modelCard("model-1", "lamp-small", 0), modelCard("model-2", "lamp-large", 160)], lines: [{ from: "model-1", on: "security-blocker", to: "model-2" }] }]
+
 const KIT_PROPOSES: Ask = {
   id: AskId.spelled("ask-kit-proposals"),
   from: KIT_HERE,
@@ -184,7 +188,7 @@ const KIT_PROPOSES: Ask = {
         rows: [
           { kind: "setting", id: SettingId.spelled("gate.safety"), value: "yolo", now: "Reviews each call" },
           { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
-          { kind: "worded", line: "Builder's models: Lamp large · default effort → Lamp small · default effort" },
+          { kind: "setting", id: SettingId.spelled("models.ladders"), value: KIT_PROPOSED_MAPS, now: "none" },
         ],
       },
     },
@@ -254,7 +258,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   readArchive: async () => ({ kind: "read", lines: archivedFixture() }),
   restoreTendy: async ({ tendy }) => (did(`restore ${tendy}`), { kind: "done" }),
   forgetTendy: async ({ tendy }) => (did(`delete ${tendy} forever`), { kind: "done" }),
-  readSettings: async ({ garden }) => ({ kind: "read", listed: settingsFixture(garden) }),
+  readSettings: async ({ garden }) => ({ kind: "read", listed: [...settingsFixture(garden), fallbacksFixture([])] }),
   changeSettings: async ({ garden, changes }) => (did(`change ${changes.map((one) => one.id).join(", ")} in ${garden}`), { kind: "done" }),
 })
 

@@ -17,11 +17,10 @@ export const ownWordsCodec = words<OwnWords>(["none", "shown", "masked", "each o
 export type ProposedRow =
   | { readonly kind: "setting"; readonly id: SettingId; readonly value: Json; readonly now: string }
   | { readonly kind: "secret"; readonly id: SettingId; readonly label: string; readonly why: string | null }
-  | { readonly kind: "worded"; readonly line: string }
 
 export type ProposedSettings = { readonly garden: TendyId; readonly rows: readonly ProposedRow[] }
 
-export const proposedSettings = struct<ProposedSettings>({ garden: TendyId, rows: list(union<ProposedRow>({ setting: { id: SettingId, value: json, now: text }, secret: { id: SettingId, label: text, why: nullable(text) }, worded: { line: text } })) })
+export const proposedSettings = struct<ProposedSettings>({ garden: TendyId, rows: list(union<ProposedRow>({ setting: { id: SettingId, value: json, now: text }, secret: { id: SettingId, label: text, why: nullable(text) } })) })
 
 export type SettingEdit = { readonly id: SettingId; readonly value: Json }
 

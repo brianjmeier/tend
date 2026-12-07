@@ -26,7 +26,7 @@ export const picksRead = (machine: string, read: Read<Pickable>): Picks => {
 
 export type RunsOptions = {
   readonly roles: () => readonly Offer[]
-  readonly served: (garden: TendyId, role: RoleId) => Serving
+  readonly served: (garden: TendyId, role: RoleId, items: readonly FallbackItem[]) => Serving
   readonly nextStart: (garden: TendyId, role: RoleId, items: readonly FallbackItem[]) => NextStart
   readonly maps: (garden: TendyId) => readonly FallbackItem[]
   readonly own: (garden: TendyId) => readonly Json[]
@@ -50,6 +50,8 @@ const NOTHING_CHANGED = ", so nothing was changed"
 export type Composed = { readonly kind: "composed"; readonly own: Json; readonly lines: readonly Worded[] } | { readonly kind: "refused"; readonly why: string }
 
 export type Worded = { readonly label: string; readonly now: string; readonly was: string; readonly tries: string | null }
+
+export type Said = { readonly label: string; readonly words: string }
 
 type Trying = { readonly kind: "tries"; readonly words: string | null } | { readonly kind: "refused"; readonly why: string }
 
@@ -115,8 +117,10 @@ export const roleRuns = (options: RunsOptions) => {
     return silent === undefined || silent.picks.kind !== "unanswered" ? null : silent.picks.why
   }
 
+  const servedNow = (garden: TendyId, role: RoleId): Serving => options.served(garden, role, options.maps(garden))
+
   const nowOf = (garden: TendyId, role: RoleId, part: RunPart): Json => {
-    const served = options.served(garden, role)
+    const served = servedNow(garden, role)
     return part === "models" ? modelsNow(served.models) : accountsNow(served.accounts)
   }
 
@@ -126,7 +130,7 @@ export const roleRuns = (options: RunsOptions) => {
     const offered = await offeredIn(garden)
     const runs = options.roles().map((role) => {
       const id = RoleId.spelled(role.id)
-      const served = options.served(garden, id)
+      const served = servedNow(garden, id)
       const partOf = (decl: RunDecl, map: FallbackItem | null) => {
         const now = nowOf(garden, id, decl.part)
         return { id: `roles.${role.id}.${decl.part}`, label: labelOf(id, decl.part), now, words: wordsOf(offered, decl.part, now), from: fromOf(garden, map), critical: decl.critical === null ? null : decl.critical.why }
@@ -173,7 +177,7 @@ export const roleRuns = (options: RunsOptions) => {
   }
 
   const modelsRefusal = (offered: readonly Offered[], garden: TendyId, role: RoleId, picks: readonly ModelPick[]): string | null => {
-    const accounts = accountsNow(options.served(garden, role).accounts)
+    const accounts = accountsNow(servedNow(garden, role).accounts)
     const programs = [...new Set(accounts.map((one) => one.program))]
     const label = labelOf(role, "models")
     const silent = unansweredFor(garden, offered, programs)
@@ -209,7 +213,7 @@ export const roleRuns = (options: RunsOptions) => {
   }
 
   const currentPicks = (garden: TendyId, role: RoleId): readonly ModelPick[] => {
-    const now = modelsNow(options.served(garden, role).models)
+    const now = modelsNow(servedNow(garden, role).models)
     return now.length === 0 ? [{ model: null, effort: null }] : now
   }
 
@@ -230,7 +234,7 @@ export const roleRuns = (options: RunsOptions) => {
 
   const triesOf = (offered: readonly Offered[], garden: TendyId, role: RoleId, after: readonly FallbackItem[], picks: readonly ModelPick[]): Trying => {
     const roleWords = roleWordsOf(role)
-    const cards = options.served(garden, role).accounts?.cards ?? []
+    const cards = servedNow(garden, role).accounts?.cards ?? []
     const wanted = picks.map(targetOf)
     const servesAny = (card: AccountsMap["cards"][number]): boolean => card.serves.some((target) => wanted.some((one) => JSON.stringify(one) === JSON.stringify(target)))
     const servesWords = (card: AccountsMap["cards"][number]): string => `${accountWords(offered, card)} serves ${card.serves.map((target) => targetWords(offered, target)).join(" and ")}`
@@ -285,7 +289,7 @@ export const roleRuns = (options: RunsOptions) => {
   }
 
   const accountsMapOf = (offered: readonly Offered[], garden: TendyId, name: LadderName, role: RoleId, picks: readonly AccountPick[]): AccountsMap => {
-    const served = options.served(garden, role)
+    const served = servedNow(garden, role)
     const ids = picks.map((_, at) => `account-${at + 1}`)
     const targets = (pick: AccountPick) => runnableOn(offered, pick.program, currentPicks(garden, role)).map(targetOf)
     const earlier = (pick: AccountPick) => served.accounts?.cards.find((card) => card.program === pick.program && sameCredential(card.credential as PickedCredential, pick.account)) ?? null
@@ -304,6 +308,11 @@ export const roleRuns = (options: RunsOptions) => {
     return map.cards.map((card) => `${accountWords(offered, card as { readonly program: ProgramName; readonly credential: PickedCredential })}, running ${modelsWords(offered, models.filter((pick) => card.serves.some((target) => JSON.stringify(target) === JSON.stringify(targetOf(pick)))))}`).join(", then ")
   }
 
+  const itemsWith = (garden: TendyId, own: readonly Json[]): readonly FallbackItem[] => {
+    const ownMaps = laddersIn(options.own(garden))
+    return [...laddersIn(own), ...options.maps(garden).filter((one) => !ownMaps.some((kept) => sameMap(kept, one)))]
+  }
+
   const compose = async (garden: TendyId, changes: readonly RunChange[], moved: (label: string) => string): Promise<Composed> => {
     const offered = await offeredIn(garden)
     const own = options.own(garden)
@@ -313,8 +322,6 @@ export const roleRuns = (options: RunsOptions) => {
       const which = stuck.form === "older" ? `fallback map ${stuck.at} in an older form` : `fallback map ${stuck.at}, which does not read`
       return { kind: "refused", why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again${NOTHING_CHANGED}` }
     }
-    const ownMaps = laddersIn(own)
-    const inherited = options.maps(garden).filter((one) => !ownMaps.some((kept) => sameMap(kept, one)))
     let maps = own
     const lines: Worded[] = []
     for (const change of changes) {
@@ -330,7 +337,7 @@ export const roleRuns = (options: RunsOptions) => {
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, part, change.role)
         maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, part, roleName), change.role, picks)]
-        const trying = triesOf(offered, garden, change.role, [...laddersIn(maps), ...inherited], picks)
+        const trying = triesOf(offered, garden, change.role, itemsWith(garden, maps), picks)
         if (trying.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}` }
         lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), tries: trying.words })
       } else {
@@ -352,7 +359,20 @@ export const roleRuns = (options: RunsOptions) => {
     return changes.map((change) => ({ label: labelOf(change.role, change.decl.part), now: wordsOf(offered, change.decl.part, change.value), was: wordsOf(offered, change.decl.part, change.was), tries: null }))
   }
 
-  return { read, compose, worded }
+  const under = async (garden: TendyId, own: Json): Promise<readonly Said[]> => {
+    const offered = await offeredIn(garden)
+    const items = itemsWith(garden, Array.isArray(own) ? own : [])
+    return options.roles().flatMap((role) => {
+      const id = RoleId.spelled(role.id)
+      const served = options.served(garden, id, items)
+      return [
+        { label: labelOf(id, "models"), words: modelsWords(offered, modelsNow(served.models)) },
+        { label: labelOf(id, "accounts"), words: accountsWords(offered, accountsNow(served.accounts)) },
+      ]
+    })
+  }
+
+  return { read, compose, worded, under }
 }
 
 export type RoleRuns = ReturnType<typeof roleRuns>

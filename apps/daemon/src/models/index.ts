@@ -118,7 +118,7 @@ export type Models = {
   pinned(tendy: TendyId): Pinned | null
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
   serving(garden: TendyId, role: RoleId): LadderName | null
-  served(garden: TendyId, role: RoleId): Serving
+  served(garden: TendyId, role: RoleId, items: readonly FallbackItem[]): Serving
   nextStart(garden: TendyId, role: RoleId, items: readonly FallbackItem[]): NextStart
   startsOn(garden: TendyId, role: RoleId): StartsOn
   moved(tendy: TendyId, from: Route, to: Route, why: Why, wanted: Wanted | null): Promise<void>
@@ -479,7 +479,7 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "runs", map: start.map, program: start.route.program }
   }
 
-  const served = (garden: TendyId, role: RoleId): Serving => servingOf(maps(garden), role, gardensAround(garden), fenceOf(role))
+  const served = (garden: TendyId, role: RoleId, items: readonly FallbackItem[]): Serving => servingOf(items, role, gardensAround(garden), fenceOf(role))
 
   const nextStart = (garden: TendyId, role: RoleId, items: readonly FallbackItem[]): NextStart => {
     const start = startOf(garden, role, null, items)
@@ -489,7 +489,7 @@ export const models = (options: ModelsOptions): Models => {
     return pair === null ? { kind: "cannot", why: `no Accounts map serves ${words.role(role)}` } : { kind: "on", order: orderOf(walkOf(pair, fenceOf(role), () => true), null) }
   }
 
-  const serving = (garden: TendyId, role: RoleId): LadderName | null => served(garden, role).accounts?.name ?? null
+  const serving = (garden: TendyId, role: RoleId): LadderName | null => served(garden, role, maps(garden)).accounts?.name ?? null
 
   const landingAfter = (tendy: TendyId, was: Landing | null, from: Route, to: Route, why: Why): Landing | null => {
     const reason: LandingReason = why.kind === "left" ? REASONS[why.refusal.kind] : "asAsked"

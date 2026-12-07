@@ -46,6 +46,8 @@ const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as 
 
 type Checked = { readonly kind: "checked"; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
+type Shown = { readonly kind: "shown"; readonly changes: readonly ProposedChange[] } | { readonly kind: "refused"; readonly answer: Answer }
+
 export type Changing = {
   read(changer: Changer, garden: TendyId): Promise<Answer>
   change(changer: Changer, input: SettingsChange): Promise<Answer>
@@ -233,9 +235,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return valueWords(shown.control, settings.written(shown.id, read === null ? null : (read.chosen ?? read.default)), names) ?? UNSAID
   }
 
-  const lineFor = (input: SettingsChange, change: SettingChange, withNow: boolean, names: Names): Line => {
+  const runsLines = async (garden: TendyId, from: Json, to: Json): Promise<readonly { readonly label: string; readonly from: string; readonly to: string }[]> => {
+    const [before, after] = await Promise.all([options.runs.under(garden, from), options.runs.under(garden, to)])
+    return after.flatMap((one) => {
+      const was = before.find((other) => other.label === one.label)
+      return was === undefined || was.words === one.words ? [] : [{ label: one.label, from: was.words, to: one.words }]
+    })
+  }
+
+  const mapsLine = async (garden: TendyId, shown: SettingShown, value: Json): Promise<string> => {
+    const runs = await runsLines(garden, settings.own(garden, shown.id), value)
+    return runs.length === 0 ? `${shown.label}: the maps change, and every role runs as now` : runs.map((one) => `${one.label}: ${fromTo(one.from, one.to)}`).join("; ")
+  }
+
+  const lineFor = async (input: SettingsChange, change: SettingChange, withNow: boolean, names: Names): Promise<Line> => {
     const shown = settings.declared(change.id)
     if (shown === null) return { kind: "unworded", label: String(change.id) }
+    if (shown.control.kind === "fallbacks") return { kind: "line", line: await mapsLine(input.garden, shown, change.value) }
     const now = withNow ? nowOf(input.garden, shown, names) : null
     const line = lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), now, names)
     if (line !== null) return { kind: "line", line }
@@ -244,14 +260,14 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const labelOf = (id: SettingId): string => settings.declared(id)?.label ?? String(id)
 
-  const linesOf = (input: SettingsChange, withNow: boolean, worded: readonly Worded[]): Lines => {
+  const linesOf = async (input: SettingsChange, withNow: boolean, worded: readonly Worded[]): Promise<Lines> => {
     const names = namesOf(options.offered())
     const runs = input.changes.map((change) => (isSecretChange(change) ? null : runOf(change)))
     const runLine = (at: number): Line | null => {
       const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
       return run === undefined ? null : { kind: "line", line: `${run.label}: ${fromTo(withNow ? run.was : null, run.now)}${run.tries === null ? "" : `; ${run.tries}`}` }
     }
-    const each = input.changes.map((change, at): Line => (isSecretChange(change) ? { kind: "line", line: `${labelOf(change.id)}: ${SECRET_TYPED}` } : (runLine(at) ?? lineFor(input, change, withNow, names))))
+    const each = await Promise.all(input.changes.map((change, at): Line | Promise<Line> => (isSecretChange(change) ? { kind: "line", line: `${labelOf(change.id)}: ${SECRET_TYPED}` } : (runLine(at) ?? lineFor(input, change, withNow, names)))))
     const unworded = each.find((one) => one.kind === "unworded")
     if (unworded?.kind === "unworded") return unworded
     return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
@@ -261,7 +277,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind !== "tendy") return settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
-    const lines = linesOf(input, true, checked.runs)
+    const lines = await linesOf(input, true, checked.runs)
     if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
     const earlier = heldOf(changer.tendy)
     await hold(changer.tendy, input)
@@ -293,28 +309,42 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const notKept = new Map<string, string>()
 
-  const rowsOf = (input: SettingsChange, lines: Lines): readonly ProposedRow[] => {
-    const names = namesOf(options.offered())
-    return input.changes.map((change, at): ProposedRow => {
-      if (isSecretChange(change)) return { kind: "secret", id: change.id, label: labelOf(change.id), why: notKept.get(change.secret) ?? null }
-      if (runOf(change) === null) return { kind: "setting", id: change.id, value: shownValue(change), now: rowNow(input.garden, change, names) }
-      return { kind: "worded", line: lines.kind === "lines" ? (lines.lines[at] ?? String(change.id)) : String(change.id) }
-    })
+  const shownOf = async (input: SettingsChange): Promise<Shown> => {
+    const runs = valuesOf(input.changes).flatMap((change) => runOf(change) ?? [])
+    if (runs.length === 0) return { kind: "shown", changes: input.changes }
+    const composed = await options.runs.compose(input.garden, runs, (label) => movedWords({ kind: "proposed" }, label))
+    if (composed.kind === "refused") return { kind: "refused", answer: refused("invalid", composed.why) }
+    const fallbacks: SettingChange = { id: MODELS_LADDERS, value: composed.own, was: settings.own(input.garden, MODELS_LADDERS) }
+    const first = input.changes.findIndex((change) => !isSecretChange(change) && runOf(change) !== null)
+    return { kind: "shown", changes: input.changes.flatMap((change, at) => (isSecretChange(change) || runOf(change) === null ? [change] : at === first ? [fallbacks] : [])) }
   }
 
-  const proposedOf = (input: SettingsChange, edit: SettingEdit): Json => valuesOf(input.changes).find((change) => change.id === edit.id)?.value ?? null
-
-  const edited = (input: SettingsChange, edits: readonly SettingEdit[]): readonly SettingEdit[] => edits.filter((edit) => JSON.stringify(edit.value) !== JSON.stringify(proposedOf(input, edit)))
-
-  const changedLines = (input: SettingsChange, edits: readonly SettingEdit[]): readonly string[] => {
+  const rowsOf = (garden: TendyId, changes: readonly ProposedChange[]): readonly ProposedRow[] => {
     const names = namesOf(options.offered())
-    const each = edited(input, edits).map((edit) => {
-      const shown = settings.declared(edit.id)
-      if (shown === null) return `- ${edit.id}`
-      const words = (value: Json): string => proposedWords(shown, value === null ? null : settings.written(edit.id, value), names) ?? UNSAID
-      return `- ${shown.label}: you proposed ${words(proposedOf(input, edit))}, they set ${words(edit.value)}`
-    })
-    return each.length === 0 ? [] : [CHANGED_BY_THE_PERSON, ...each]
+    return changes.map((change): ProposedRow => (isSecretChange(change) ? { kind: "secret", id: change.id, label: labelOf(change.id), why: notKept.get(change.secret) ?? null } : { kind: "setting", id: change.id, value: shownValue(change), now: rowNow(garden, change, names) }))
+  }
+
+  const proposedOf = (values: readonly SettingChange[], edit: SettingEdit): Json => values.find((change) => change.id === edit.id)?.value ?? null
+
+  const edited = (values: readonly SettingChange[], edits: readonly SettingEdit[]): readonly SettingEdit[] => edits.filter((edit) => JSON.stringify(edit.value) !== JSON.stringify(proposedOf(values, edit)))
+
+  const mapsChanged = async (garden: TendyId, shown: SettingShown, proposed: Json, set: Json): Promise<readonly string[]> => {
+    const runs = await runsLines(garden, proposed, set)
+    return runs.length === 0 ? [`- ${shown.label}: they changed the maps you proposed, and every role runs on what you proposed`] : runs.map((one) => `- ${one.label}: you proposed ${one.from}, they set ${one.to}`)
+  }
+
+  const changedLines = async (garden: TendyId, values: readonly SettingChange[], edits: readonly SettingEdit[]): Promise<readonly string[]> => {
+    const names = namesOf(options.offered())
+    const each = await Promise.all(
+      edited(values, edits).map(async (edit): Promise<readonly string[]> => {
+        const shown = settings.declared(edit.id)
+        if (shown === null) return [`- ${edit.id}`]
+        if (shown.control.kind === "fallbacks") return mapsChanged(garden, shown, proposedOf(values, edit), edit.value)
+        const words = (value: Json): string => proposedWords(shown, value === null ? null : settings.written(edit.id, value), names) ?? UNSAID
+        return [`- ${shown.label}: you proposed ${words(proposedOf(values, edit))}, they set ${words(edit.value)}`]
+      }),
+    )
+    return each.length === 0 ? [] : [CHANGED_BY_THE_PERSON, ...each.flat()]
   }
 
   const editedSet = (input: SettingsChange, edits: readonly SettingEdit[]): SettingsChange => ({
@@ -356,7 +386,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       forgotten(secrets, "dropped")
       return { kind: "decided", said: [] }
     }
-    const values = valuesOf(input.changes)
+    const shown = await shownOf(input)
+    if (shown.kind === "refused") return decidedBy(shown.answer)
+    const values = valuesOf(shown.changes)
     const valueEdits = edits.filter((edit) => values.some((change) => change.id === edit.id))
     if (values.length > 0) {
       const written = await change({ kind: "proposed" }, editedSet({ ...input, changes: values }, valueEdits))
@@ -372,13 +404,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       notKept.set(change.secret, why)
     }
     await hold(tendy, unkept.size === 0 ? null : { garden: input.garden, changes: secrets.filter((change) => unkept.has(change.id)) })
-    return { kind: "decided", said: [...changedLines(input, valueEdits), ...secretLines(secrets, leftOut, unkept)] }
+    return { kind: "decided", said: [...(await changedLines(input.garden, values, valueEdits)), ...secretLines(secrets, leftOut, unkept)] }
   }
 
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
     const input = heldOf(tendy)
     if (input === null) return []
-    const lines = await shownLines(input)
+    const [lines, shown] = await Promise.all([shownLines(input), shownOf(input)])
     const many = settingsCounted(input.changes.length)
     return [
       {
@@ -386,7 +418,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
         tells: true,
-        settings: { garden: input.garden, rows: rowsOf(input, lines) },
+        settings: shown.kind === "shown" ? { garden: input.garden, rows: rowsOf(input.garden, shown.changes) } : null,
         decide: (yes, edits) => decided(tendy, input, yes, edits),
       },
     ]

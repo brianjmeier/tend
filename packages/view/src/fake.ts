@@ -526,6 +526,20 @@ const SAFETY_CHOICES = [
   { value: "yolo", words: "Lets every call through" },
 ]
 
+const FALLBACKS_LIST = { kind: "list", titledBy: "name", shows: [], starts: { name: "" }, fields: [] } as const
+
+export const fallbacksFixture = (value: Json): ListedSetting => ({
+  setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "fallbacks", list: FALLBACKS_LIST }, value },
+  heading: "Tend",
+  chosen: false,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: "it spends your seats and names your accounts",
+  aboveValue: value,
+  default: [],
+  items: [],
+})
+
 export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
   const home = garden === "home"
   const chosenAtHome = { kind: "chosen", at: JUNIPER } as const

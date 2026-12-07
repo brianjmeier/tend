@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent } from "react"
 
 import { askerWords, heldWords, leftOf, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
-import { glyphOf, tagOf, useAnswering, type Answering, type HeldDrawing } from "./answering"
+import { glyphOf, inHeldRows, tagOf, useAnswering, type Answering, type HeldDrawing } from "./answering"
 import { ClearPress } from "./clear-all"
 import { OptionWords, QuestionWords } from "./question-words"
 import { AskStanding } from "./standing"
@@ -132,7 +132,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.metaKey || event.ctrlKey || event.altKey || inHeldRows(event.target)) return
     if (event.key === "Enter" && tagOf(event.target) !== "BUTTON" && tagOf(event.target) !== "TEXTAREA") {
       const here = cursor === null ? undefined : spots.find((spot) => spot.question === cursor.question && spot.option === cursor.option)
       event.preventDefault()

@@ -167,11 +167,9 @@ export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {},
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
 
-export type HeldRow = Exclude<ProposedRow, { readonly kind: "worded" }>
+const isProposed = (row: ProposedRow, value: Json): boolean => (row.kind === "secret" ? value !== null : JSON.stringify(value) === JSON.stringify(row.value))
 
-const isProposed = (row: HeldRow, value: Json): boolean => (row.kind === "secret" ? value !== null : JSON.stringify(value) === JSON.stringify(row.value))
-
-export const heldTo = (chosen: Chosen, row: HeldRow, value: Json): Chosen => {
+export const heldTo = (chosen: Chosen, row: ProposedRow, value: Json): Chosen => {
   const rest = chosen.edits.filter((edit) => edit.id !== row.id)
   return { ...chosen, edits: isProposed(row, value) ? rest : [...rest, { id: row.id, value }] }
 }
@@ -185,9 +183,9 @@ export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
   return edit === undefined ? row.value : edit.value
 }
 
-const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): HeldRow | undefined => settings?.rows.find((row): row is HeldRow => row.kind !== "worded" && row.id === edit.id)
+const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): ProposedRow | undefined => settings?.rows.find((row) => row.id === edit.id)
 
-const sameProposal = (row: HeldRow, proposed: HeldRow): boolean => (row.kind === "setting" && proposed.kind === "setting" ? JSON.stringify(row.value) === JSON.stringify(proposed.value) : row.kind === proposed.kind)
+const sameProposal = (row: ProposedRow, proposed: ProposedRow): boolean => (row.kind === "setting" && proposed.kind === "setting" ? JSON.stringify(row.value) === JSON.stringify(proposed.value) : row.kind === proposed.kind)
 
 export const editsKept = (was: readonly Chosen[], before: readonly AskQuestionView[], now: AskQuestionView): readonly SettingEdit[] => {
   const settings = now.settings

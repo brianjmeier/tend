@@ -767,7 +767,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
-      served: (garden, role) => choices.served(garden, role),
+      served: (garden, role, items) => choices.served(garden, role, items),
       nextStart: (garden, role, items) => choices.nextStart(garden, role, items),
       maps: laddersFor,
       own: (garden) => {

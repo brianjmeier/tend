@@ -22,7 +22,7 @@ const runsOver = (stored: readonly Json[]) => {
   const maps = () => laddersIn(stored as Json)
   return roleRuns({
     roles: () => [{ id: "builder", name: "Builder" }],
-    served: (_, role) => servingOf(maps(), role, [GARDEN], ANYTHING),
+    served: (_, role, items) => servingOf(items, role, [GARDEN], ANYTHING),
     nextStart: () => ({ kind: "on", order: [{ program: LAMP.name, credential: { kind: "own" }, model: null, effort: null }] }),
     maps,
     own: () => stored,
