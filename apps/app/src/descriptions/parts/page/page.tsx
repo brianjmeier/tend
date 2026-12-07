@@ -1,6 +1,6 @@
 import { Page } from "../../../../../../packages/kit/src/parts/page/page"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
-import { CanvasShown, RENDERS } from "../../region-kinds/regions"
+import { CanvasShown, RENDERS, UNFRAMED } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -24,7 +24,7 @@ function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
   const look = useCardLook(shown.region.id)
   const name = cardNameOf(shown, useDrawingNamer())
   return (
-    <Card tendy={live.here} about={regionAbout(shown.region.id, name)} name={name} proposals={[]} erases={shownErased(shown)} as="section" look={cx("flex w-auto min-w-0 flex-col", look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
+    <Card tendy={live.here} about={regionAbout(shown.region.id, name)} name={name} proposals={[]} erases={shownErased(shown)} as="section" look={cx("flex flex-col", UNFRAMED, look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
       <Drawing shown={shown} />
     </Card>
   )

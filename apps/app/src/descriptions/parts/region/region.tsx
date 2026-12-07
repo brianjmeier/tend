@@ -2,7 +2,7 @@ import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import { isComponent, regionWords, type Erased } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
-import { FRAMES, WIDTHS, type Width } from "../../region-kinds/regions"
+import { FRAMES, UNFRAMED, WIDTHS, type Width } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -20,8 +20,6 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
 }
 
 const widthOf = (component: string): Width => (isComponent(component) ? WIDTHS[component] : "reading")
-
-const UNFRAMED = "w-auto min-w-0"
 
 const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canvas" && shown.view.view.drawn === null
 

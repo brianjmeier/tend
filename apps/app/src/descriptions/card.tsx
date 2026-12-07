@@ -102,6 +102,8 @@ const placesNow = (shape: CardShape, arranges: boolean, seat: CanvasSeat | null)
   return erases === null || seat === null ? null : placedCardOf(erases)
 }
 
+export const PLACED_READING = "data-placed:w-[min(720px,100%)] data-placed:min-w-min"
+
 const STILL_BAR: Point = { x: 0, y: 0 }
 
 const NUDGE_PX = 8

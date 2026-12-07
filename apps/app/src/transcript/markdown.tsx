@@ -218,8 +218,8 @@ const TRIMMED = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
 
 const LOOK: Readonly<Record<DrawnIn, string>> = {
   row: MARKDOWN_LOOK,
-  page: cx(MARKDOWN_LOOK, TRIMMED),
-  card: cx("min-w-0 max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal", TRIMMED),
+  page: cx(MARKDOWN_LOOK, "self-stretch", TRIMMED),
+  card: cx("min-w-0 self-stretch max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal", TRIMMED),
 }
 
 export function MarkdownBlockShown({ block, index, drawnIn }: { readonly block: MarkdownBlock; readonly index: number; readonly drawnIn: DrawnIn }) {

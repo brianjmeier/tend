@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 
-import { cameraOf, cameraKey, reachOf, COLUMN_PX, firstCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
+import { cameraOf, cameraKey, reachOf, COLUMN_PX, firstCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, ZOOM_SIZES, zoomStepOf, type Camera, type Kept } from "./camera"
 import type { Size } from "../../../kit/measure"
 import { writeKept } from "../../../composer/stash"
 
@@ -99,4 +99,9 @@ test("what the canvas fits reaches the farthest card, even one wider than the bo
   const column = { width: 680, height: 900 }
   expect([reachOf(column, []), reachOf(column, [{ x: 0, y: 0, width: 600, height: 300 }]), reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }])]).toEqual([column, column, { width: 1100, height: 1240 }])
   expect(firstCamera(reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]), { width: 900, height: 700 }).scale).toBe((900 - 48) / 1100)
+})
+
+test("Fit goes no smaller than the smallest size a zoom press reaches, so after a Fit the zoom-out press says it is at the end and zoom-in steps up from there", () => {
+  const fitted = firstCamera({ width: 1234, height: 400 }, { width: 330, height: 700 })
+  expect([fitted.scale, zoomStepOf(fitted, "out"), zoomStepOf(fitted, "in")]).toEqual([ZOOM_SIZES[0] / 100, { kind: "end", percent: ZOOM_SIZES[0] }, { kind: "to", percent: ZOOM_SIZES[1] }])
 })

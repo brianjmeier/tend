@@ -76,7 +76,7 @@ const fitAcross = (extent: Size, pane: Size): number => (extent.width > 0 ? (pan
 
 export const reachOf = (world: Size, cards: readonly Box[]): Size => ({ width: Math.max(world.width, ...cards.map((card) => card.x + card.width)), height: Math.max(world.height, ...cards.map((card) => card.y + card.height)) })
 
-export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: zoomed(Math.min(FIT_ZOOM_MAX, fitAcross(extent, pane))), x: MARGIN_PX, y: MARGIN_PX })
+export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX), x: MARGIN_PX, y: MARGIN_PX })
 
 export const COLUMN_PX = 720
 

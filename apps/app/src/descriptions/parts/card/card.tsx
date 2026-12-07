@@ -6,15 +6,15 @@ import { FOCUS_RING } from "../../../kit/primitives"
 import { Card } from "../../../../../../packages/kit/src/parts/card/card"
 import { Title } from "../../../../../../packages/kit/src/parts/title/title"
 import { drawn } from "../drawing"
-import { Card as Selectable } from "../../card"
+import { Card as Selectable, PLACED_READING } from "../../card"
 import { useLive } from "../../live"
 import { noteNameOf } from "../../../../../../packages/tend/src/describe"
 
-const FACE = "relative flex min-w-0 flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card"
+const FACE = "flex min-w-0 flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card"
 
 export function CardFace({ stop, children }: { readonly stop: boolean; readonly children: ReactNode }) {
   return (
-    <article data-kit-card="" data-stop={stop ? "" : undefined} tabIndex={stop ? 0 : undefined} className={cx(FACE, stop ? cx(FOCUS_RING, "hover:border-line-strong") : "")}>
+    <article data-kit-card="" data-stop={stop ? "" : undefined} tabIndex={stop ? 0 : undefined} className={cx("relative", FACE, stop ? cx(FOCUS_RING, "hover:border-line-strong") : "")}>
       {children}
     </article>
   )
@@ -25,7 +25,7 @@ export const DrawnCard = drawn(Card, ({ props, held }) => <CardFace stop={false}
 function Note({ name, title, children }: { readonly name: string; readonly title: string; readonly children: ReactNode }) {
   const live = useLive()
   return (
-    <Selectable tendy={live.here} about={{ kind: "part", name }} name={title} proposals={[]} erases={{ kind: "note", name }} as="article" look={FACE} marks={{ "data-kit-card": "", "data-note": name }}>
+    <Selectable tendy={live.here} about={{ kind: "part", name }} name={title} proposals={[]} erases={{ kind: "note", name }} as="article" look={cx(FACE, PLACED_READING)} marks={{ "data-kit-card": "", "data-note": name }}>
       {children}
     </Selectable>
   )
