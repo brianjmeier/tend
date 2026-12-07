@@ -9,7 +9,7 @@ import type { ReadCarried } from "../../../settings/carrying"
 import type { Garden } from "../../../settings/gardens"
 import type { GardenRowAt } from "../../../settings/row-at"
 import type { ReadMachinePicks } from "../../../settings/machine-picks"
-import type { GardenAt, SettingsReaders } from "../../../settings/readers"
+import { askedChangeOf, type GardenAt, type SettingsReaders } from "../../../settings/readers"
 import type { StartsRead } from "../../../settings/safety-row"
 import type { ReadStarts } from "../../../settings/starting"
 import type { ReadHosts } from "../../../settings/use-hosts"
@@ -92,7 +92,11 @@ export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: Sett
   const keep = async (picked: Picked): Promise<void> => {
     const listing = readers.store.held(facts.home).listing
     const ladders = listing.kind === "read" ? listing.listed.find((one) => one.setting.control.kind === "fallbacks") : undefined
-    if (ladders !== undefined) await readers.store.save(readers.sourceOf(atOf(facts.home)), ladders.setting, reviewerLadders(ladders.setting.value, picked))
+    if (ladders === undefined) return
+    const next = reviewerLadders(ladders.setting.value, picked)
+    if (!(await readers.asks(async () => askedChangeOf(ladders, HOME_NAME, next)))) return
+    const told = await readers.store.save(readers.sourceOf(atOf(facts.home)), ladders.setting, next)
+    if (told !== null) readers.store.note(facts.home, ladders.setting.id, told)
   }
   const choices = [{ value: facts.home, label: HOME_NAME }, ...facts.gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
   const rowAtOf = (garden: TendyId): GardenRowAt => {

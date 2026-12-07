@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
+import { fallbacksFixture, fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
 import { boardOf, drawnSettings } from "../../../../test-support/settings-page"
@@ -104,4 +104,47 @@ test("a SettingsPage on a board opens at its top and scrolls the board to no sec
   cleanup()
   const page = await act(async () => drawnSettings(fixture(), { call: client.call, opensOn: MOSS, appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
   expect([onBoard, page.scroll.revealed.map((one) => one.dataset["settingsSection"]).at(-1)]).toEqual([0, "gardens"])
+})
+
+const FERN = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
+
+const unreviewed = () =>
+  fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered([...settingsFixture("home"), fallbacksFixture([])]),
+      "tendies.settings": ({ tendy }) => answered([...settingsFixture(tendy), fallbacksFixture([])]),
+      "tendies.picks": () => answered({ entries: [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [FERN], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }], ladders: [] }),
+      "models.startsOn": () => answered({ kind: "unserved" }),
+      "settings.change": () => answered({ kind: "done", done: {} }),
+    },
+  })
+
+const pickedReviewer = async (view: ReturnType<typeof onMoss>["view"]): Promise<void> => {
+  const choose = await waitFor(() => view.getByRole("button", { name: "Choose what the reviewer runs on" }))
+  await act(async () => void fireEvent.click(choose))
+  const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
+  await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: "Fern Large" })))
+}
+
+test("on a board, picking what the reviewer runs on asks first naming Fallbacks and Home, and Cancel writes nothing to Home's Fallbacks", async () => {
+  const client = unreviewed()
+  const { view } = onMoss(SAFETY_ROW, client)
+  await pickedReviewer(view)
+  const asking = await waitFor(() => view.getByRole("alertdialog"))
+  const title = asking.getAttribute("aria-label")
+  await act(async () => void fireEvent.click(within(asking).getByRole("button", { name: "Cancel" })))
+  expect([title, asking.textContent?.includes("It spends your seats and names your accounts."), view.queryByRole("alertdialog"), asked(client, "settings.change")]).toEqual(["Change Fallbacks in Home?", true, null, []])
+})
+
+test("on a board, Change on that ask writes the reviewer's map to Home's Fallbacks", async () => {
+  const client = unreviewed()
+  const { view } = onMoss(SAFETY_ROW, client)
+  await pickedReviewer(view)
+  const asking = await waitFor(() => view.getByRole("alertdialog"))
+  await act(async () => void fireEvent.click(within(asking).getByRole("button", { name: "Change" })))
+  await act(async () => {})
+  expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: "models.ladders", value: ["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer" })), was: null }] }])
 })

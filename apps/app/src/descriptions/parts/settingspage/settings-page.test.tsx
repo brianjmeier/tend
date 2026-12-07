@@ -422,6 +422,16 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     expect(shown.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("models.ladders"), path: [], value: ["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } })) }])
   })
 
+  test("a pick the daemon refuses says why on Home's Fallbacks", async () => {
+    const shown = daemon([SAFETY, LADDERS_DECLARED], (choice) => (choice.id === "models.ladders" ? refusedWrite("the map names an account Home does not hold") : null), ALWAYS, servedWhen(() => false), NOT_SERVED)
+    await openHome(shown.client)
+    await press(await within(row("gate.safety")).findByRole("button", { name: "Choose what the reviewer runs on" }))
+    const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
+    await press(within(picker).getByRole("option", { name: /^Pi/ }))
+    await press(within(picker).getByRole("option", { name: "Fern Large" }))
+    await waitFor(() => expect(row("models.ladders").textContent).toContain("the map names an account Home does not hold"))
+  })
+
   test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
     await openHome(daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => true), NOT_SERVED).client)
     await act(async () => {})
