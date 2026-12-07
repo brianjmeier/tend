@@ -149,7 +149,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
   }
 
   const startedAs = async (pair: Severable, role: string, parent: TendyId, machine: string): Promise<TendyId> => {
-    const started = startedBy(await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" } }))
+    const started = startedBy(await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     if (started === null) throw new Error(`no ${role} was started on ${machine}`)
     await listedOn(pair.home, started)
     return started
@@ -1404,7 +1404,7 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
       return stateOf(daemon, tendy)
     }, (state) => state === "idle")
     const ready = await readying
-    const fenced = [await sayTo(daemon, tendy, "one more shelf"), whyOfBody((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body)]
+    const fenced = [await sayTo(daemon, tendy, "one more shelf"), whyOfBody((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body)]
     hold.close()
     const after = await until(() => sayTo(daemon, tendy, "after the hold"), (said) => said === "done")
     const swapped = await Promise.race([daemon.swapped.then(() => "stopping"), Bun.sleep(50).then(() => "standing")])

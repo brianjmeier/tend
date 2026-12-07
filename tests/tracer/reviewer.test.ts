@@ -111,7 +111,7 @@ const ran = async (root: string): Promise<Seen> => {
     const home = (await linesOf(first)).find((tendy) => tendy.parent === null)!.id
     await first.rpc("settings.write", { tendy: home, id: "safety-rules.rules", path: [], value: [rules] })
     await first.rpc("settings.write", { tendy: home, id: "repository", path: [], value: remote })
-    const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer)
+    const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
     await first.waits.until("the Builder's answer to its brief", async () => agentWords(await rowsOf(first, builder)), (said) => said.includes("I heard: keep the shelf"))

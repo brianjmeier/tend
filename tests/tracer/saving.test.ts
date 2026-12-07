@@ -192,7 +192,7 @@ const told = async (root: string): Promise<Seen> => {
     for (let reads = 0; reads < 400 && stateOf(await yours()) === "loading"; reads += 1) await Bun.sleep(25)
 
     const startOf = async (role: string): Promise<string> => {
-      const answer = (await send("POST", "/v1/rpc/tendies.start", credential, { role: RoleId.spelled(role), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer
+      const answer = (await send("POST", "/v1/rpc/tendies.start", credential, { role: RoleId.spelled(role), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
       const started = startedBy(answer)
       if (started === null) throw new Error(`tendies.start did not start a ${role}: ${JSON.stringify(answer)}`)
       return started

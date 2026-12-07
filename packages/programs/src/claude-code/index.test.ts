@@ -444,7 +444,7 @@ describe("a turn Claude Code starts on its own once a background command it left
   test("is a turn: it starts at Claude Code's first words, a prompt waits while it runs, and it ends at its result", async () => {
     const bench = await rested()
     for (const frame of woken("WOKEN")) await said(bench, frame)
-    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["background", "turn-started"])
     expect(await bench.running.deliver(prompt("too soon"))).toEqual({ kind: "busy" })
     await said(bench, RESULT)
     expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual(["turn-ended"])
@@ -475,7 +475,7 @@ describe("a turn Claude Code starts on its own once a background command it left
     expect(await stopping).toEqual({ kind: "accepted" })
     expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
     for (const frame of woken("WOKEN")) await said(bench, frame)
-    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["background", "turn-started"])
     await said(bench, RESULT)
     expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual(["turn-ended"])
   })
@@ -501,7 +501,7 @@ describe("a turn Claude Code starts on its own once a background command it left
     await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
     expect(await stopping).toEqual({ kind: "accepted" })
     for (const frame of woken("WOKEN")) await said(bench, frame)
-    expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+    expect(await kindsUntil(bench, "turn-started")).toEqual(["background", "turn-started"])
     expect(await bench.running.deliver(steer("and this"))).toEqual({ kind: "taken" })
   })
 

@@ -405,7 +405,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
   test("the app starts a Builder with a brief: its transcript holds the person's words and the program's answer, with no tendies.say", async () => {
     const daemon = await started("yolo")
     daemon.program.play([{ kind: "say", text: "the shelf is next" }])
-    const answer = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "build the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" } })
+    const answer = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "build the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const tendy = startedBy(answer.body as Answer)!
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     await daemon.stop()
@@ -1111,7 +1111,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
   test("with nothing listed a start is refused in words that say what to choose, Home's Tendy rests and answers in them, and once both are written the start is accepted with no restart", async () => {
     const daemon = await unprogrammed()
     const home = await homeOf(daemon)
-    const refused = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body
+    const refused = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body
     const toHome = (await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })).body
     const hosting = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: home })).body as { readonly alive: boolean; readonly runsOn: Json }
     const launchedBefore = daemon.program.launches().length
@@ -1265,7 +1265,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       { kind: "models", name: "stand-in", applies: { kind: "everything" }, start: "opus", cards: [{ id: "opus", target: { kind: "model", model: "opus-x" }, effort: null, at: { x: 0, y: 0 } }], lines: [] },
     ]
     const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "models.ladders", path: [], value: asksOpus })
-    const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })
+    const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     await daemon.stop()
     expect([kindOfBody(written.body), (start.body as { refusal: { why: string } }).refusal.why]).toEqual(["done", 'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card Claude Code · The machine\'s own sign-in, or change the Models map, under Fallbacks.'])
   })
@@ -1879,7 +1879,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
     const looked = JSON.parse(await note("look")) as Json
     const listed = (await linesOf(daemon)).find((one) => one.id === helper)
     const words = "aide is a helper keep starts for the Tendies it supervises, so a Tendy or the person never starts it"
-    const byPerson = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "aide", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body
+    const byPerson = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "aide", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body
     const leadSafety = async (value: Safety) => rpc(daemon, "settings.write", daemon.app, { tendy: lead, id: "gate.safety", path: [], value })
     await leadSafety("yolo")
     const byTendy = (await rpc(daemon, "tools.call", token, { call: "crew.start", input: { role: "aide", brief: "Help keep.", place: "inside" } })).body

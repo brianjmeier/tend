@@ -34,7 +34,7 @@ const listOf = (answer: Answer, name: string): readonly Json[] => {
 }
 
 const inside = async (g: Garden, parent: Tend, name: string): Promise<Tend> => {
-  const started = await parent.start({ role: "builder", parent: actsFor(parent.caller), name, brief: `work as ${name}`, machine: null, route: null, once: null, reads: { kind: "tip" } })
+  const started = await parent.start({ role: "builder", parent: actsFor(parent.caller), name, brief: `work as ${name}`, machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
   const id = startedBy(started)
   if (id === null) throw new Error(whyOf(started))
   return g.tendOf(id)

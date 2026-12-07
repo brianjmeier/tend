@@ -766,9 +766,9 @@ describe("turn events", () => {
       await settle()
     }
     expect(b.told.filter((event) => event.kind === "ended")).toEqual([
-      { kind: "ended", of: "work", how: "itself", on: ON_FAKE },
-      { kind: "ended", of: "work", how: "stopped", on: ON_FAKE },
-      { kind: "ended", of: "work", how: "stopped", on: ON_FAKE },
+      { kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "person" }, after: "nothing" },
+      { kind: "ended", of: "work", how: "stopped", on: ON_FAKE, begun: { kind: "person" }, after: "nothing" },
+      { kind: "ended", of: "work", how: "stopped", on: ON_FAKE, begun: { kind: "person" }, after: "nothing" },
     ])
   })
 
@@ -1919,6 +1919,68 @@ const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): v
   return { running, feed: (event) => { queue.push(event); for (const woken of wakes.splice(0)) woken() } }
 }
 
+describe("a turn's end tells who began it and what follows it", () => {
+  const ended = (told: readonly TurnEvent[]) => told.flatMap((event) => (event.kind === "ended" ? [{ begun: event.begun, after: event.after }] : []))
+
+  const turnOf = async (fed: ReturnType<typeof fedRunning>): Promise<void> => {
+    fed.feed({ kind: "turn-started" })
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+  }
+
+  test("a turn begun by the person, by a Tendy's mail, by Tend or by the program itself is told so when it ends, and nothing follows it", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    for (const delivery of [person("put jam on the shelf"), mail("the shelf is yours"), wake("Tend wakes you")]) {
+      await conversation.deliver(delivery)
+      await turnOf(fed)
+    }
+    await turnOf(fed)
+    expect(ended(b.told)).toEqual([
+      { begun: PERSON, after: "nothing" },
+      { begun: PEER, after: "nothing" },
+      { begun: TEND_HAND, after: "nothing" },
+      { begun: { kind: "program" }, after: "nothing" },
+    ])
+  })
+
+  test("a turn that ends with words waiting for the next is told as followed by them", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await conversation.deliver(person("put jam on the shelf"))
+    fed.feed({ kind: "turn-started" })
+    await settle()
+    await conversation.deliver(mail("and the honey"))
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    expect(ended(b.told)).toEqual([{ begun: PERSON, after: "queued" }])
+  })
+
+  test("background work the program runs is told as it starts and stops, a turn that ends while it runs is followed by it, and the program's exit tells it is over", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await conversation.deliver(person("watch the oven"))
+    fed.feed({ kind: "turn-started" })
+    fed.feed({ kind: "background", work: "running" })
+    fed.feed({ kind: "background", work: "running" })
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    fed.feed({ kind: "exited", code: 0 })
+    await settle()
+    await settle()
+    expect(b.told.flatMap((event) => (event.kind === "background" ? [event.work] : event.kind === "ended" ? [event.after] : []))).toEqual(["running", "background", "none"])
+  })
+})
+
 describe("a compaction, a switch and a start over are rows of their own", () => {
   test("when the program says its context was reset, a compaction row is written where the compaction was, with no summary said", async () => {
     const b = bench(NONE, null)
@@ -2117,7 +2179,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work", how: "itself", on: ON_FAKE }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE }]])
+    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "person" }, after: "nothing" }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "program" }, after: "nothing" }]])
   })
 
   test("after a compaction that failed, a turn the program begins by itself ends as work", async () => {
@@ -2129,7 +2191,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "compacting" }, { kind: "compaction-failed" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE }])
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "program" }, after: "nothing" }])
   })
 
   test("a turn the program begins by itself, with no compaction asked, ends as work, and so does a compaction the program runs inside a turn of work", async () => {
@@ -2140,7 +2202,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE }])
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "program" }, after: "nothing" }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "program" }, after: "nothing" }])
   })
 })
 

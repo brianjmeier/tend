@@ -121,6 +121,7 @@ import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing, type Reader } from "./place"
 import { readsIn, readsKey, readsPart } from "./reads"
+import { finishingIn, finishingKey, finishingPart, firstRound, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -184,6 +185,8 @@ export type Tendies = {
   reloaded(): Promise<void>
   missed(tendy: TendyId): readonly Missed[]
   keepMissed(tendy: TendyId, missed: readonly Missed[]): Promise<void>
+  finishing(tendy: TendyId): Finishing | "none"
+  keepFinishing(tendy: TendyId, finishing: Finishing): Promise<void>
   pressed(tendy: TendyId): readonly PressKept[]
   keepPressed(tendy: TendyId, press: PressKept): Promise<void>
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
@@ -422,7 +425,7 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), forkedFromKey(tendy), ...listenerParts(doc, tendy)]
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), forkedFromKey(tendy), finishingKey(tendy), ...listenerParts(doc, tendy)]
 
 const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -901,7 +904,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const listed = await inTurn(async () => {
       const written = launching.get(entry.id)!
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const]), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(start.tells === "starter" && by.kind === "tendy" ? [finishingPart(entry.id, firstRound(by.tendy))] : []), ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const]), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
       const latest = launching.get(entry.id)!
       records.set(entry.id, latest)
       order.push(entry.id)
@@ -1046,6 +1049,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const keepMissed = async (tendy: TendyId, missed: readonly Missed[]): Promise<void> => {
     if (!isLive(live(tendy)) || ending.has(tendy)) return
     await writer.commit(() => missedWith(tendy, missed))
+  }
+
+  const keepFinishing = async (tendy: TendyId, finishing: Finishing): Promise<void> => {
+    if (!isLive(live(tendy)) || ending.has(tendy)) return
+    await writer.commit(() => new Map([finishingPart(tendy, finishing)]))
   }
 
   const keepPressed = async (tendy: TendyId, press: PressKept): Promise<void> => {
@@ -1525,7 +1533,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       gave = await givenUp(entry)
       await forget(tendy)
       uncall(forkIn(writer.doc(), tendy), tendy)
-      await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null], [missedKey(tendy), null], [forkKey(tendy), null], [readsKey(tendy), null]]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null], [missedKey(tendy), null], [forkKey(tendy), null], [readsKey(tendy), null], [finishingKey(tendy), null]]))
       const { kind: _live, worktree: _held, id, name, role, parent, startedAt, turns, result, proposedName, standing, generation, ...life } = entry
       await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: gave === null ? null : givenOf(gave), life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, standing, deletion: null, generation })
     } catch (error) {
@@ -2544,6 +2552,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     handedTo: (tendy) => handedIn(writer.doc(), tendy),
     missed: (tendy) => missedIn(writer.doc(), tendy),
     keepMissed,
+    finishing: (tendy) => finishingIn(writer.doc(), tendy),
+    keepFinishing,
     pressed: (tendy) => pressedIn(writer.doc(), tendy),
     keepPressed,
     say,

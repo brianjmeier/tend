@@ -277,7 +277,7 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
 - Slice 2: a start names its reading (`TendyStart.reads`, required); an agent's `garden.start` reads the tip and may not pin.
 - Slice 3: `pr.review` learns where the Reviewer's checkout stands through one SDK read beside `moveReading`: `tend.readingOf(tendy): ReadingAt`, open to the Tendy itself and the one above it. The daemon's pin stays the one record; the job record holds no commit.
 - Slice 3: `pr.review`'s `body` and `comments` are required inputs, and every caller passes them.
-- Slice 3: the reminder to an idle Reviewer that has not posted runs on pr's existing `watching` look (every 15 minutes): one mail, then one ask to the person, and nothing once a review is posted.
+- ~~Slice 3: the reminder to an idle Reviewer that has not posted runs on pr's existing `watching` look (every 15 minutes): one mail, then one ask to the person, and nothing once a review is posted.~~ Replaced by slice R.
 - Order: slice 3 cannot land alone (the shipped Reviewer's users in slices 5–8 still start it as a handed part). Slices 3–8 are built on the branch in order, one or more commits each, and land on main together once the whole suite is green. No temporary bridges. Slices 9 and 10 land on their own after.
 
 

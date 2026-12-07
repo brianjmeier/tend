@@ -1,6 +1,9 @@
 import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
+  type After,
   type AskAnswer,
+  type BackgroundWork,
+  type Begun,
   type AskedId,
   type AskTaken,
   type Capabilities,
@@ -282,6 +285,7 @@ const overAtEnd = (rows: readonly Row[]): number | null => rows[rows.reduce((las
 type Live = {
   readonly stops: number
   readonly of: TurnOf
+  readonly begun: Begun
   aborted: boolean
   interrupted: boolean
   seen: boolean
@@ -340,6 +344,8 @@ type Switching = { readonly to: Route; readonly handover: Handover; readonly ans
 type Writing = { readonly words: string[]; readonly done: (written: Written) => void }
 
 const STOPPED_WRITING: Written = { kind: "stopped" }
+
+const BY_THE_PROGRAM: Begun = { kind: "program" }
 
 type Parts = {
   readonly world: Pick<World, "files" | "clock">
@@ -444,6 +450,18 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let shownQueue = queuedText([])
   let inTurn = new Set<SayId>()
   let afterTurn = new Set<SayId>()
+  let background: BackgroundWork = "none"
+
+  const afterNow = (): After => {
+    if (queue.length > 0) return "queued"
+    return background === "running" ? "background" : "nothing"
+  }
+
+  const backgroundIs = (work: BackgroundWork): void => {
+    if (background === work) return
+    background = work
+    tell(tendy, { kind: "background", work })
+  }
 
   const took = (delivery: Delivery, mode: Mode): void => {
     if (delivery.id === null) return
@@ -591,7 +609,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       closing = false
     }
     if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null)
-    if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: live.aborted || gone ? "stopped" : "itself", on })
+    if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: live.aborted || gone ? "stopped" : "itself", on, begun: live.begun, after: afterNow() })
     await dispatch()
   }
 
@@ -820,7 +838,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     fyis = fyis.filter((one) => !reading.includes(one))
     took(delivery, "prompt")
     owner.started = delivery.words
-    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
+    const live: Live = { stops: since, of: "work", begun: delivery.by, aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
     compactionAsked = false
     turn = live
     tell(tendy, { kind: "started" })
@@ -933,7 +951,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const started = async (): Promise<void> => {
     if (turn === null) {
-      turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, interrupted: false, seen: false, unanswered: null, grace: null, given: null }
+      turn = { stops, of: compactionAsked ? "compaction" : "work", begun: BY_THE_PROGRAM, aborted: false, interrupted: false, seen: false, unanswered: null, grace: null, given: null }
       compactionAsked = false
       await write([OPENED])
       tell(tendy, { kind: "started" })
@@ -945,7 +963,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const minded = (event: ProgramEvent): boolean => {
     const over = event.kind === "context-reset" || event.kind === "compaction-failed" || (compacting && (event.kind === "turn-ended" || event.kind === "exited"))
-    if (event.kind === "exited") gone = true
+    if (event.kind === "exited") {
+      gone = true
+      backgroundIs("none")
+    }
+    if (event.kind === "background") backgroundIs(event.work)
     if (event.kind === "compaction-failed") compactionAsked = false
     if (event.kind === "compacting") {
       compacting = true
@@ -1351,7 +1373,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         quiet()
         if (live !== null) {
           ungrace(live)
-          tell(tendy, { kind: "ended", of: live.of, how: "stopped", on })
+          tell(tendy, { kind: "ended", of: live.of, how: "stopped", on, begun: live.begun, after: afterNow() })
         }
       }).catch(noted)
     },

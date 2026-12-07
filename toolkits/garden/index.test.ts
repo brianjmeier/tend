@@ -13,7 +13,7 @@ const BARE = { listens: [], settings: [], secrets: [], board: "board.garden", he
 
 const role = (id: string, tools: readonly string[]) => defineRole({ ...BARE, id, tools, skills: [] })
 
-const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.end", "garden.rename", "garden.move", "garden.answerMove", "garden.order", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
+const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.forkedFrom", "garden.peers", "garden.leaveResult", "garden.result", "garden.end", "garden.rename", "garden.move", "garden.answerMove", "garden.order", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository", "garden.machines"]
 
 const HELPER_IS_FOR = "You are a Helper: you hold the ladder for the Tendy that started you."
 
@@ -50,14 +50,14 @@ describe("a base toolkit", () => {
     expect(gardenToolkit.skills.map((skill) => [String(skill.name), skill.body.endsWith(`\n\n${SPEAKING.body}`)])).toEqual([["speaking-as-tendy", true]])
   })
 
-  test("a role that picks nothing holds all seventeen of its tools, garden.machines and those Tend derives among them, and one that picks garden.start does not load", () => {
+  test("a role that picks nothing holds all nineteen of its tools, garden.machines and those Tend derives among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its own tools are about, fork, forkedFrom, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start, order from tendies.order, move from tendies.move and answerMove from tendies.answerMove", () => {
+  test("its own tools are about, fork, forkedFrom, peers, leaveResult, result, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, forkedFrom, peers, result, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start, order from tendies.order, move from tendies.move and answerMove from tendies.answerMove", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls, PROCEDURES["tendies.order"].tool.calls, PROCEDURES["tendies.move"].tool.calls, PROCEDURES["tendies.answerMove"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "forkedFrom", "peers", "repositories"], true, ["garden.start", "garden.startOnce"], ["garden.order"], ["garden.move"], ["garden.answerMove"]])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls, PROCEDURES["tendies.order"].tool.calls, PROCEDURES["tendies.move"].tool.calls, PROCEDURES["tendies.answerMove"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "leaveResult", "peers", "proposeDeletion", "rename", "repositories", "result"], ["about", "archived", "forkedFrom", "peers", "repositories", "result"], true, ["garden.start", "garden.startOnce"], ["garden.order"], ["garden.move"], ["garden.answerMove"]])
   })
 })
 
@@ -201,7 +201,7 @@ describe("garden.start", () => {
     const builder = g.wear("builder")
     const answer = await builder.call("garden.start", inside(builder, "helper", "read the failing test"))
     const started = g.record().starts
-    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "read the failing test", place: "inside", once: null }])
+    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "read the failing test", place: "inside", once: null, tells: "starter" }])
     expect(answer).toEqual(done("started", started[0]!.tendy))
     expect(parentOf(g, started[0]!.tendy)).toBe(tendyOf(builder))
   })
@@ -211,7 +211,7 @@ describe("garden.start", () => {
     const builder = g.wear("builder")
     const answer = await builder.call("garden.start", beside(builder, "helper", "review the change"))
     const started = g.record().starts
-    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "review the change", place: "beside", once: null }])
+    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "review the change", place: "beside", once: null, tells: "starter" }])
     expect(answer).toEqual(done("started", started[0]!.tendy))
     expect([parentOf(g, started[0]!.tendy), parentOf(g, tendyOf(builder))]).toEqual([g.home, g.home])
   })
@@ -304,7 +304,7 @@ describe("garden.start", () => {
     const builder = g.wear("builder")
     const unnamed = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null })
     const unnamedOnce = await builder.call("garden.startOnce", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null, once: "jam" })
-    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, once: null, reads: { kind: "tip" } })
+    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     expect([whyOf(unnamed), whyOf(unnamedOnce), byCode.kind, g.record().starts.length]).toEqual([NAMED_BY_A_TENDY, NAMED_BY_A_TENDY, "done", 1])
   })
 
@@ -652,5 +652,42 @@ describe("a garden's repository, among those the machine holds", () => {
   test("on a machine that holds none, garden.repositories says so", async () => {
     const { tend } = await startedInside(planted())
     expect(read(await tend.call("garden.repositories", {}))).toEqual({ held: [], works: null, from: "none" })
+  })
+})
+
+describe("a result", () => {
+  const atOf = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
+
+  test("garden.leaveResult leaves the caller's own and names its id; garden.peers lists each one's whole result, words included; garden.result reads it by id or name", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const peer = g.wear("bare")
+    const at = atOf(builder)
+    const left = await builder.call("garden.leaveResult", { outcome: "approved", words: "Two tests added." })
+    const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
+    const whole = { id, outcome: "approved", words: "Two tests added.", at }
+    expect([typeof id, left]).toEqual(["string", done("left", { id, outcome: "approved", at })])
+    const listed = await peer.call("garden.peers", {})
+    expect(listed.kind === "done" ? (listed.done.peers as readonly { readonly result: Json }[]).map((one) => one.result) : null).toEqual([null, whole])
+    expect([await peer.call("garden.result", { of: tendyOf(builder) }), await peer.call("garden.result", { of: "sprout 1" }), await builder.call("garden.result", { of: "sprout 2" })]).toEqual([
+      done("result", whole),
+      done("result", whole),
+      done("none", "sprout 2 has left no result"),
+    ])
+  })
+
+  test("every role holds both, the garden toolkit being every Tendy's: garden.leaveResult takes an outcome and words and names no Tendy, and garden.result takes the one input of and only reads", async () => {
+    const g = planted()
+    const bare = g.wear("bare")
+    const tools = gardenToolkit.tools as unknown as Readonly<Record<string, { readonly input: Readonly<Record<string, unknown>>; readonly onlyReads: boolean }>>
+    expect([Object.keys(tools["leaveResult"]!.input), Object.keys(tools["result"]!.input), tools["result"]!.onlyReads]).toEqual([["outcome", "words"], ["of"], true])
+    expect([kindOf(await bare.call("garden.leaveResult", { outcome: "approved", words: "ok", tendy: g.home })), kindOf(await bare.call("garden.leaveResult", { outcome: "done", words: "" }))]).toEqual(["invalid", "done"])
+  })
+
+  test("their words say the Tendy that started you is woken by your result once, and others read it", () => {
+    const tools = gardenToolkit.tools as unknown as Readonly<Record<string, { readonly says: string }>>
+    expect(tools["leaveResult"]!.says.startsWith("Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result.")).toBe(true)
+    expect(["your own", "outcome", "40", "words", "replaces"].filter((words) => !tools["leaveResult"]!.says.includes(words))).toEqual([])
+    expect(["garden.peers", "only reads"].filter((words) => !tools["result"]!.says.includes(words))).toEqual([])
   })
 })

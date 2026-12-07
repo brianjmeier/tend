@@ -11,7 +11,7 @@ import reviewer from "../../roles/safety-reviewer/index"
 
 const MINUTE = 60_000
 
-const builder = defineRole({ id: "builder", tools: ["tendy.result"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const planted = (): Garden => {
   const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, boardToolkit], roles: [reviewer, builder] })

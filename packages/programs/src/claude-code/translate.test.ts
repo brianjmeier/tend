@@ -93,6 +93,15 @@ describe("a Claude Code line becomes the program's events", () => {
     expect(translate(HOOK_STARTED)).toEqual([])
   })
 
+  test("background work running, ambient watchers included, says running, and none left says none", () => {
+    const tasks = (listed: readonly object[]) => line({ type: "system", subtype: "background_tasks_changed", tasks: listed, session_id: CONVERSATION })
+    expect([translate(tasks([{ id: "b1", kind: "bash", status: "running" }])), translate(tasks([{ id: "m1", kind: "monitor", ambient: true }])), translate(tasks([]))]).toEqual([
+      [{ kind: "background", work: "running" }],
+      [{ kind: "background", work: "running" }],
+      [{ kind: "background", work: "none" }],
+    ])
+  })
+
   test("the person's words replayed start the turn; other user words do not", () => {
     expect(translate(REPLAY)).toEqual([{ kind: "turn-started" }])
     expect(translate(INTERRUPTED)).toEqual([])

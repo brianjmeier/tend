@@ -69,8 +69,6 @@ const PICKS = [
   "tendy.listen",
   "tendy.unlisten",
   "tendy.listeners",
-  "tendy.leaveResult",
-  "tendy.result",
   "tendy.proposeName",
   "tendy.standing",
   "tendy.compact",
@@ -141,11 +139,11 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([...fixer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
-  test("it picks tendy.leaveResult and tendy.result; its fixing skill says to leave its result when the round is done, fixed or nothing to change, with the link, the head and what changed, and nothing of whose result to read", () => {
+  test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its fixing skill says to leave its result when the round is done, fixed or nothing to change, with the link, the head and what changed, and nothing of whose result to read", () => {
     const words = fixer.skills.map((skill) => skill.body).join("\n").toLowerCase()
-    expect(["tendy.leaveResult", "tendy.result"].filter((call) => !fixer.tools.includes(call as never))).toEqual([])
-    expect([said().includes("taking it puts your worktree on its branch."), said().includes("Your result's outcome is `fixed` or `nothing to change`."), said().includes("leave your result with `tendy.leaveResult`: in its words the link, the head commit and what you changed.")]).toEqual([true, true, true])
-    expect(["tendy.result", "reviewer", "approved", "what happens next"].filter((word) => words.includes(word))).toEqual([])
+    expect(["garden.leaveResult", "garden.result"].filter((call) => fixer.tools.includes(call as never))).toEqual([])
+    expect([said().includes("taking it puts your worktree on its branch."), said().includes("Your result's outcome is `fixed` or `nothing to change`."), said().includes("leave your result with `garden.leaveResult`: in its words the link, the head commit and what you changed.")]).toEqual([true, true, true])
+    expect(["garden.result", "reviewer", "approved", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
   test("it picks no merge rule, gate it sets or lifts, review, merge, draft, claim or board proposal", () => {
@@ -879,7 +877,7 @@ const CRASH = defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null
-        if (input.started) await tend.start({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" } })
+        if (input.started) await tend.start({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
         await tend.store.put(KEY, { holder: me, reader: null, starting: tend.world.clock.now(), told: [] })
         return done("crashed", KEY)
       },

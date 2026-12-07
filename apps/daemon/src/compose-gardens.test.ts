@@ -929,7 +929,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
   test("not chosen, a start is refused naming the garden's board; a value that is not a remote is refused before it is kept, and empty text clears, so Home has none chosen", async () => {
     const daemon = await keeperDaemon(null)
     const home = await homeOf(daemon)
-    const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "keeper", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })
+    const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "keeper", parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const typo = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: "the shelf" })
     const cleared = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: "" })
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
@@ -1374,7 +1374,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const lead = await startOn(pair.home, root, "local", "yolo")
     await listedOn(pair.far(), lead)
     const name = await nameOn(pair.home, lead)
-    const fromDevbox = async (): Promise<Answer> => await rpcAnswer(pair.far(), "tendies.start", pair.far().app, { name: null, role: "keeper", parent: lead, brief: "", machine: "devbox", route: null, once: null, reads: { kind: "tip" } })
+    const fromDevbox = async (): Promise<Answer> => await rpcAnswer(pair.far(), "tendies.start", pair.far().app, { name: null, role: "keeper", parent: lead, brief: "", machine: "devbox", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const unchosen = await fromDevbox()
     const bare = await bareRemote(await scratch(), "remote.git")
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "repository", path: [], value: `file://${bare}` })
@@ -1391,10 +1391,10 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const pair = await linkedPair("yolo")
     const root = await homeOf(pair.home)
     await listedOn(pair.far(), root)
-    const start = { name: null, role: "builder", parent: root, brief: "", machine: "locl", route: null, once: null, reads: { kind: "tip" } }
+    const start = { name: null, role: "builder", parent: root, brief: "", machine: "locl", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }
     const unlinked = (await rpc(pair.far(), "tendies.start", pair.far().app, start)).body
     await pair.home.stop()
-    const down = await leaping(pair.clock, rpcAnswer(pair.far(), "tendies.start", pair.far().app, { ...start, machine: "local", route: null, once: null, reads: { kind: "tip" } }))
+    const down = await leaping(pair.clock, rpcAnswer(pair.far(), "tendies.start", pair.far().app, { ...start, machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stopFar()
     expect(unlinked).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["local", "devbox"] }, why: "Tend links no machine locl, so no Tendy is started there" } })
@@ -1656,7 +1656,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
   test("a start over leaves a note in the transcript; the next words launch with no conversation to continue and with the brief, and the launch after that continues the new conversation", async () => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
-    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "build the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer)!
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "build the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "on it" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
@@ -1680,7 +1680,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
   const overOn = async (): Promise<{ readonly daemon: Daemon; readonly tendy: TendyId; readonly before: readonly TranscriptRow[] }> => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
-    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer)!
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "planting" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
@@ -1707,7 +1707,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const under = await scratch()
     const first = await openedOn(under)
     const home = await homeOf(first)
-    const tendy = startedBy((await rpc(first, "tendies.start", first.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer)!
+    const tendy = startedBy((await rpc(first, "tendies.start", first.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     first.program.play([{ kind: "say", text: "planting" }])
     await rpc(first, "tendies.say", first.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
     await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "agent"))
@@ -1727,7 +1727,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
     await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "stand-in-two", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: true }] })
-    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: picked, once: null, reads: { kind: "tip" } })).body as Answer)!
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: picked, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "planting" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
@@ -1794,7 +1794,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
   test("words that wait to go into the new conversation keep a start over from being brought back, in words true of what waits", async () => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
-    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer)!
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "planting" }, { kind: "pause" }, { kind: "say", text: "planted" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
     await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "working")

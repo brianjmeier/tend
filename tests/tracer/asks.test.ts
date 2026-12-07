@@ -119,7 +119,7 @@ const ran = async (root: string): Promise<Seen> => {
     const home = ((await first.rpc("tendies.list", {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     await first.rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: remote })
     await first.rpc("settings.write", { tendy: home.id, id: "safety-rules.rules", path: [], value: [rules] })
-    const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer)
+    const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
     await appeared(first, `${worktree}/token`)

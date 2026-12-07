@@ -289,6 +289,7 @@ export type ProgramEvent =
   | { readonly kind: "widget"; readonly key: string; readonly placement: WidgetPlacement; readonly lines: readonly string[] | null }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
+  | { readonly kind: "background"; readonly work: BackgroundWork }
   | { readonly kind: "exited"; readonly code: number | null }
   | { readonly kind: "asked"; readonly asked: Asked }
   | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
@@ -434,9 +435,16 @@ export type TurnOf = "work" | "compaction"
 
 export type TurnEnding = "itself" | "stopped"
 
+export type Begun = Hand | { readonly kind: "program" }
+
+export type After = "nothing" | "queued" | "background"
+
+export type BackgroundWork = "none" | "running"
+
 export type TurnEvent =
   | { readonly kind: "started" }
-  | { readonly kind: "ended"; readonly of: TurnOf; readonly how: TurnEnding; readonly on: Route }
+  | { readonly kind: "ended"; readonly of: TurnOf; readonly how: TurnEnding; readonly on: Route; readonly begun: Begun; readonly after: After }
+  | { readonly kind: "background"; readonly work: BackgroundWork }
   | { readonly kind: "person-said"; readonly how: "typed" | "pressed" }
   | { readonly kind: "words-held" }
   | { readonly kind: "stalled"; readonly silentForMs: number }

@@ -112,7 +112,7 @@ const held = async (root: string): Promise<Seen> => {
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const started = async (role: string): Promise<TendyId> => {
-      const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled(role), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer
+      const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled(role), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
       const tendy = startedBy(answer)
       if (tendy === null) throw new Error(`tendies.start did not start a ${role}: ${JSON.stringify(answer)}`)
       return tendy

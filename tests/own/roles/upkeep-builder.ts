@@ -4,7 +4,7 @@ const ROLE_WORDS = "Your brief says which ticket you build and how: read it whol
 
 export default defineRole({
   id: "upkeep-builder",
-  tools: ["push.push", "tendy.leaveResult"],
+  tools: ["push.push"],
   listens: [],
   skills: [{ name: "building-a-ticket", description: "How you build a ticket of Tend's backlog. Read it before you start.", body: ROLE_WORDS }],
   settings: [],

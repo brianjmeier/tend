@@ -549,7 +549,7 @@ describe("the fake turn events", () => {
 
     const switched = turns.switch(TENDY, route("provider-b:small"), CONVERSATION_HANDED)
     expect(await settled(switched)).toBe(false)
-    turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: route("provider-a:large") })
+    turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: route("provider-a:large"), begun: { kind: "person" }, after: "nothing" })
 
     expect(await switched).toBeNull()
     expect((await heard).map((one) => one.event.kind)).toEqual(["started", "ended", "switched"])

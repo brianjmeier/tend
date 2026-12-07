@@ -38,9 +38,9 @@ const pr = defineToolkit({
   ended: async () => {},
 })
 
-const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const builderOnly = defineRole({ id: "builder", tools: ["tendy.result"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const builderOnly = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
@@ -121,16 +121,16 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     homed(g)
     const beside = g.wear("builder")
     const besideId = beside.caller.who.kind === "tendy" ? beside.caller.who.tendy : ("" as TendyId)
-    const reads = [await tend.call("garden.peers", {}), await tend.call("tendy.result", { of: id }), await tend.call("tendy.result", { of: besideId })]
+    const reads = [await tend.call("garden.peers", {}), await tend.call("garden.result", { of: id }), await tend.call("garden.result", { of: besideId })]
     expect([reads.map((answer) => answer.kind), g.record().mails.length, g.record().starts.length]).toEqual([["done", "done", "done"], 0, 0])
-    const check = await held(g, () => tend.call("tendy.result", { of: g.home }))
+    const check = await held(g, () => tend.call("garden.result", { of: g.home }))
     expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
   })
 
   test("a read in reach that a check rule names still goes to a reviewer, while the reads no rule names need none", async () => {
     const { g, tend, id } = planted()
     await ruled(g, tend, { tend: { tend: { check: ["garden.peers *"] } } })
-    expect([(await tend.call("tendy.result", { of: id })).kind, g.record().starts.length]).toEqual(["done", 0])
+    expect([(await tend.call("garden.result", { of: id })).kind, g.record().starts.length]).toEqual(["done", 0])
     const check = await held(g, () => tend.call("garden.peers", {}))
     expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
   })
@@ -191,7 +191,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
   })
 
-  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its seventeen tools: it answers checks and runs nothing else", async () => {
+  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its nineteen tools: it answers checks and runs nothing else", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))
@@ -203,6 +203,8 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       ["garden.fork", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }],
       ["garden.forkedFrom", { page: "first" }],
       ["garden.peers", {}],
+      ["garden.leaveResult", { outcome: "done", words: "checked" }],
+      ["garden.result", { of: "anyone" }],
       ["garden.end", { of: "anyone", why: "tidy" }],
       ["garden.rename", { of: "anyone", name: "shelf" }],
       ["garden.move", { tendy: "t-anyone", parent: "t-home" }],
@@ -217,14 +219,14 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     ]
     const answers: string[] = []
     for (const [call, input] of calls) answers.push(whyOf(await own.call(call, input)))
-    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([17, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
+    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([19, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
   })
 
   test("with no HOME, Safety cannot tell where Tend's data folder is: every call a Tendy makes is refused in words naming HOME, a read and one left to a reviewer too, and no reviewer starts", async () => {
     const { g, tend, id } = planted()
     g.choose("safety-rules.rules", LEFT_OPEN)
-    const answers = [await tend.call(VIEW, {}), await tend.call("tendy.result", { of: id }), await tend.call("pr.requestReview", { reviewers: ["someone"] })]
-    expect([answers.map(whyOf), g.record().starts.length]).toEqual([[VIEW, "tendy.result", "pr.requestReview"].map((call) => `safety-rules refused ${call}: ${NEEDS_HOME}`), 0])
+    const answers = [await tend.call(VIEW, {}), await tend.call("garden.result", { of: id }), await tend.call("pr.requestReview", { reviewers: ["someone"] })]
+    expect([answers.map(whyOf), g.record().starts.length]).toEqual([[VIEW, "garden.result", "pr.requestReview"].map((call) => `safety-rules refused ${call}: ${NEEDS_HOME}`), 0])
   })
 
   test("pr.requestReview is a call like any other: the rules leave it to the reviewer, which allows it with no words from the person, and the call runs without seeing why", async () => {
@@ -277,7 +279,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       components: {},
       ended: async () => {},
     })
-    const keeper = defineRole({ id: "builder", tools: [VIEW, "pr.tidy", "pr.keepRules", "tendy.result"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const keeper = defineRole({ id: "builder", tools: [VIEW, "pr.tidy", "pr.keepRules"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, keeps], roles: [reviewer, keeper] })
     const tend = g.wear("builder")
     await ruled(g, tend, LEFT_OPEN)
@@ -305,7 +307,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
 describe("a command a Builder's listener runs is judged by Safety as in a turn (PLUG-24)", () => {
   const LINE = "make build"
   const running = (outcomes: Answer[]) =>
-    defineRole({ id: "builder", tools: ["tendy.result"], listens: [{ id: "builds", every: 60_000, when: async () => true, then: async (own: Tend) => {
+    defineRole({ id: "builder", tools: [], listens: [{ id: "builds", every: 60_000, when: async () => true, then: async (own: Tend) => {
       outcomes.push(await own.run(LINE))
       return { kind: "settled" as const }
     } }], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })

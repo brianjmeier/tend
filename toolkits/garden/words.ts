@@ -32,7 +32,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "result",
-    says: "What a Tendy leaves when its work is finished, with `tendy.leaveResult`: an outcome and a few words. It wakes nobody; it is read in `garden.peers` and `tendy.result`.",
+    says: "What a Tendy leaves with `garden.leaveResult` when its work is finished: an outcome and a few words. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.",
   },
   {
     word: "memory",

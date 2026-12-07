@@ -79,6 +79,14 @@ describe("the texts a Tendy reads about Tend", () => {
     expect([said.includes("The person asks the same way"), said.includes("may answer for either side"), said.includes("nobody is asked"), said.includes("lapses"), PROCEDURES["tendies.move"].tool.says.includes("Nothing moves until both agree"), PROCEDURES["tendies.answerMove"].tool.says.includes(`at most ${WHY_AT_MOST} characters`)]).toEqual([true, true, true, false, true, true])
   })
 
+  test("the result word says the Tendy that started one is woken by its result once, and garden.start says a starter is woken once, so it ends its turn rather than wait in it", () => {
+    expect(WORDS.find((one) => one.word === "result")?.says).toBe("What a Tendy leaves with `garden.leaveResult` when its work is finished: an outcome and a few words. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.")
+    expect([
+      PROCEDURES["tendies.start"].tool.says.includes("You are woken once when it finishes: by the result it leaves, or by word that it went idle twice without one. So end your turn rather than wait in it; `garden.peers` shows its state meanwhile."),
+      PROCEDURES["tendies.start"].tool.says.includes("You are not woken"),
+    ]).toEqual([true, false])
+  })
+
   test("no two words of the glossary share a name, whatever its case", () => {
     const keys = WORDS.map((one) => one.word.toLowerCase())
     expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([])

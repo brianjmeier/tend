@@ -27,7 +27,7 @@ describe("an account listing from a machine one build apart", () => {
 describe("the procedures the acceptance run drives", () => {
   test("a Tendy is started with a role under a parent Tendy on a machine, and it answers as every call does: done names the Tendy it started", () => {
     const start = PROCEDURES["tendies.start"]
-    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox", route: null, once: null, reads: { kind: "tip" } }))).toBe(true)
+    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))).toBe(true)
     expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go." }))).toBe(false)
     expect(decodes(decodeWith(start.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
     const done = decodeWith(start.answer, { kind: "done", done: { started: "t-1" } })
@@ -39,7 +39,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a start carries a name the person gave or null for Tend to pick one, and a start without the field is refused", () => {
     const start = PROCEDURES["tendies.start"].input
-    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac", route: null, once: null, reads: { kind: "tip" } }
+    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }
     expect([
       decodeWith(start, { ...given, name: "checkout speed" }),
       decodeWith(start, { ...given, name: null }),
@@ -52,7 +52,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a start names the reading it reads: the tip, or a commit it keeps; one that names none, or a pin that names no commit, is refused", () => {
     const start = PROCEDURES["tendies.start"].input
-    const given = { role: "reviewer", parent: "t-home", name: null, brief: "Read it.", machine: null, route: null, once: null }
+    const given = { role: "reviewer", parent: "t-home", name: null, brief: "Read it.", machine: null, route: null, once: null, tells: "starter" }
     const pinned = { kind: "commit", commit: "a".repeat(40), from: { kind: "remote", refs: ["refs/pull/7/head", "refs/heads/main"] } }
     expect([decodes(decodeWith(start, given)), decodeWith(start, { ...given, reads: { kind: "tip" } }), decodeWith(start, { ...given, reads: pinned }), decodes(decodeWith(start, { ...given, reads: { kind: "commit", commit: "main", from: { kind: "clone" } } }))]).toEqual([
       false,
@@ -60,6 +60,12 @@ describe("the procedures the acceptance run drives", () => {
       { kind: "decoded", value: { ...given, reads: pinned } as never },
       false,
     ])
+  })
+
+  test("a start names who its result tells: its starter or nobody; one that names neither is refused", () => {
+    const start = PROCEDURES["tendies.start"].input
+    const { tells: _tells, ...given } = { role: "builder", parent: "t-home", name: null, brief: "Build it.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }
+    expect([decodes(decodeWith(start, { ...given, tells: "starter" })), decodes(decodeWith(start, { ...given, tells: "nobody" })), decodes(decodeWith(start, given)), decodes(decodeWith(start, { ...given, tells: "parent" }))]).toEqual([true, true, false, false])
   })
 
   test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {

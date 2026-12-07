@@ -12,12 +12,6 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => tend.takeRole(input.role),
     },
-    leaveResult: {
-      says: "Leaves your own result, never another Tendy's, and tells nobody: whoever reads it learns it from garden.peers and tendy.result. outcome is a short label of 1 to 40 characters on one line that the reader branches on, such as approved, changes wanted or done; words say the rest, up to 4,000 characters. A new result replaces the one before under a new id that the answer names, and nothing clears it.",
-      input: { outcome: "string", words: "string" },
-      onlyReads: false,
-      call: async (tend, input) => tend.leaveResult(input.outcome, input.words),
-    },
     proposeName: {
       says: "Proposes a name for your own garden, never another's. It waits as one question on your proposals card, where the person picks Rename or Keep the name, and their answer reaches you as a letter: proposing renames nothing by itself. A name is 1 to 64 characters that no other Tendy here goes by, and a new proposal replaces the one before.",
       input: { name: "string" },
@@ -29,12 +23,6 @@ export default defineToolkit({
       input: { line: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.stand(input.line),
-    },
-    result: {
-      says: "Reads the whole result a Tendy left (its id, outcome, words and when) or says none was left. of is an id or a name: your own, or one garden.peers lists for you. It only reads.",
-      input: { of: "string" },
-      onlyReads: true,
-      call: async (tend, input) => tend.resultOf(input.of),
     },
     compact: {
       says: "Compacts your own conversation when this turn ends: use it after you finish a piece of work and before a long next one, then end your turn. keep is what you need afterwards (what is done, where it is kept, what comes next), and Tend hands it back to you once the compaction is over.",

@@ -34,7 +34,7 @@ const bench = (minutes: () => number | null) => {
 describe("idle Tendies are released", () => {
   test("a Tendy whose turn ended is released once it has rested the chosen minutes on the clock, and not a moment before", async () => {
     const b = bench(() => 15)
-    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "nothing" })
     await settle()
     b.fake.clock.advance(15 * MINUTE_MS - 1)
     await settle()
@@ -47,7 +47,7 @@ describe("idle Tendies are released", () => {
 
   test("words, a new turn or a question in between start the rest over", async () => {
     const b = bench(() => 5)
-    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "nothing" })
     await settle()
     b.fake.clock.advance(4 * MINUTE_MS)
     b.turns.send(TENDY, { kind: "started" })
@@ -55,7 +55,7 @@ describe("idle Tendies are released", () => {
     b.fake.clock.advance(10 * MINUTE_MS)
     await settle()
     const busy = [...b.released]
-    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "nothing" })
     await settle()
     b.fake.clock.advance(5 * MINUTE_MS)
     await settle()
@@ -66,10 +66,44 @@ describe("idle Tendies are released", () => {
   test("never releases when the setting is never, nor when it was changed to never after the turn ended", async () => {
     let minutes: number | null = 5
     const b = bench(() => minutes)
-    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "nothing" })
     await settle()
     minutes = null
     b.fake.clock.advance(60 * MINUTE_MS)
+    await settle()
+    expect(b.released).toEqual([])
+    await b.stop()
+  })
+
+  test("a turn that ends while background work runs is not released; the work ending with no turn open starts the rest, and work starting again stops it", async () => {
+    const b = bench(() => 5)
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "background" })
+    await settle()
+    b.fake.clock.advance(10 * MINUTE_MS)
+    await settle()
+    const running = [...b.released]
+    b.turns.send(TENDY, { kind: "background", work: "none" })
+    await settle()
+    b.fake.clock.advance(4 * MINUTE_MS)
+    b.turns.send(TENDY, { kind: "background", work: "running" })
+    await settle()
+    b.fake.clock.advance(10 * MINUTE_MS)
+    await settle()
+    const restarted = [...b.released]
+    b.turns.send(TENDY, { kind: "background", work: "none" })
+    await settle()
+    b.fake.clock.advance(5 * MINUTE_MS)
+    await settle()
+    expect([running, restarted, b.released]).toEqual([[], [], [TENDY]])
+    await b.stop()
+  })
+
+  test("background work ending while a turn is open starts no rest", async () => {
+    const b = bench(() => 5)
+    b.turns.send(TENDY, { kind: "started" })
+    b.turns.send(TENDY, { kind: "background", work: "none" })
+    await settle()
+    b.fake.clock.advance(10 * MINUTE_MS)
     await settle()
     expect(b.released).toEqual([])
     await b.stop()

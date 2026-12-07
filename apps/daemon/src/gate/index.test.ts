@@ -285,7 +285,7 @@ describe("gate", () => {
     await flush()
     const later: (string | undefined)[] = []
     for (let turn = 1; turn <= 3; turn += 1) {
-      turns.send(FIXER, { kind: "ended", of: "work", how: "stopped", on: { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null } })
+      turns.send(FIXER, { kind: "ended", of: "work", how: "stopped", on: { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }, begun: { kind: "person" }, after: "nothing" })
       await flush()
       const one = await kept.judge(by(FIXER, merge), null)
       await flush()

@@ -29,6 +29,7 @@ const compaction = (frame: Fields): readonly ProgramEvent[] => {
 const system = (frame: Fields): readonly ProgramEvent[] => {
   const conversation = textOf(frame.session_id)
   if (frame.subtype === "commands_changed") return listedCommands(frame.commands)
+  if (frame.subtype === "background_tasks_changed") return [{ kind: "background", work: listOf(frame.tasks).length > 0 ? "running" : "none" }]
   if (frame.subtype !== "init" || conversation === null) return compaction(frame)
   return [{ kind: "resumable", token: resumeToken(conversation) }, ...listedCommands(frame.slash_commands)]
 }

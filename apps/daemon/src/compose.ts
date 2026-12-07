@@ -67,6 +67,8 @@ import { codeHolding, rosterLookup } from "./runtime/ports"
 import { callsOf, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
+import { finishing } from "./finishing/index"
+import { writtenBy } from "./runtime/written"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { phonePageOf } from "./phone/pages"
 import { eraser } from "../../../packages/tend/src/erase"
@@ -632,6 +634,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   routed = following
   const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by), report })
+  const finished = finishing({
+    turns: talks.events,
+    roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
+    busy: (tendy) => roster.state(tendy).kind !== "idle" || writtenBy(writer.doc(), tendy).length > 0,
+    kept: (tendy) => roster.finishing(tendy),
+    keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
+    send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
+    own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+    report,
+  })
   const releaser = releasing({
     world,
     turns: talks.events,
@@ -645,6 +657,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
     releaser.follow(unrouting.signal).catch((error: unknown) => report("releasing idle Tendies", error)),
     owed.follow(unrouting.signal).catch((error: unknown) => report("telling Tendies of calls their work owes", error)),
+    finished.follow(unrouting.signal).catch((error: unknown) => report("telling starters how the Tendies they started finished", error)),
     roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined)
   const running = callRuntime({
@@ -672,7 +685,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
     homeUnheard: (garden) => gating.started(garden),
     startIn: async (by, made, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, made, null), signal))),
-    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" } }, starter),
+    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),
@@ -682,7 +695,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     startable: () => roster.startable(),
     opensRole: (tendy) => roster.opensRole(tendy),
-    leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
+    leaveResult: async (tendy, outcome, words) => {
+      const left = await roster.leaveResult(tendy, outcome, words)
+      if (left.kind === "done") finished.resulted(tendy)
+      return left
+    },
     proposeName: (tendy, name) => roster.proposeName(tendy, name),
     stand: async (tendy, line) => roster.stand(tendy, line),
     compactItself: (tendy, keep) => roster.compactItself(tendy, keep),

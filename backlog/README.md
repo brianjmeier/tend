@@ -122,7 +122,7 @@ How a Tendy and the person reach each other: asks, answers, mail, words that wak
 | [ASK-01 — A letter from Tend shows a raw ask id and a UTC time](asks-and-messages/issues/01-a-letter-from-tend-shows-a-raw-ask-id-and-a-utc-time.md) | bug | needs-triage |
 | [ASK-02 — A role says when to leave words that wake nobody](asks-and-messages/issues/02-a-role-says-when-to-leave-words-that-wake-nobody.md) | improvement | needs-triage |
 | [ASK-03 — A Tendy is told something without being woken, and reads it when it next wakes](asks-and-messages/issues/03-a-tendy-is-told-something-without-being-woken-and-reads-it-when-it-next-wakes.md) | feature | needs-triage |
-| [ASK-04 — Who joins the results when a Tendy sent out several helpers](asks-and-messages/issues/04-who-joins-the-results-when-a-tendy-sent-out-several-helpers.md) | feature | needs-triage |
+| [ASK-04 — Who joins the results when a Tendy sent out several helpers](asks-and-messages/issues/04-who-joins-the-results-when-a-tendy-sent-out-several-helpers.md) | feature | done |
 | [ASK-13 — Every option takes words, and an answer shows as one card, not message rows](asks-and-messages/issues/13-every-option-takes-words-and-an-answer-is-one-card.md) | feature | done |
 | [ASK-14 — Many choices are answered on one card: deletions, settings, board proposals](asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md) | feature | done |
 | [ASK-15 — A toolkit says what a Tendy waits on](asks-and-messages/issues/15-a-toolkit-says-what-a-tendy-waits-on.md) | feature | needs-triage |

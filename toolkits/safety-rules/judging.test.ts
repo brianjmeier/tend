@@ -70,22 +70,22 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   ["another program call", programCall("edit", "/work/tend/a.ts"), "shared-rules"],
   ["a Claude Code subagent", programCall("other", null, "Agent"), "shared-rules"],
   ["another tool call", toolCall("pr.view", { pr: 12 }), "shared-rules"],
-  ["its own result", toolCall("tendy.result", { of: "t-7" }), "reads-in-reach"],
-  ["the result of a peer beside it, by name", toolCall("tendy.result", { of: "reviewer" }), "reads-in-reach"],
-  ["the result of a Tendy below it", toolCall("tendy.result", { of: "below" }), "reads-in-reach"],
+  ["its own result", toolCall("garden.result", { of: "t-7" }), "reads-in-reach"],
+  ["the result of a peer beside it, by name", toolCall("garden.result", { of: "reviewer" }), "reads-in-reach"],
+  ["the result of a Tendy below it", toolCall("garden.result", { of: "below" }), "reads-in-reach"],
   ["its peers", toolCall("garden.peers", {}), "reads-in-reach"],
   ["its listeners", toolCall("tendy.listeners", {}), "reads-in-reach"],
   ["its own ended Tendies", toolCall("garden.archived", {}), "reads-in-reach"],
   ["a value of its garden or a garden above it", toolCall("values.read", { name: "merge-hold" }), "reads-in-reach"],
   ["an end of one of its own", toolCall("garden.end", { of: "below", why: "done" }), "shared-rules"],
   ["a proposed deletion of one of its own", toolCall("garden.proposeDeletion", { of: "below", why: "done" }), "shared-rules"],
-  ["the result of a Tendy out of reach", toolCall("tendy.result", { of: "stranger" }), "shared-rules"],
-  ["the result of a Tendy below a peer", toolCall("tendy.result", { of: "t-80" }), "shared-rules"],
-  ["the result of a Tendy its helper is", toolCall("tendy.result", { of: "t-9" }), "shared-rules"],
-  ["a result by a name that resolves to no Tendy", toolCall("tendy.result", { of: "nobody" }), "shared-rules"],
-  ["a result by a name two Tendies go by", toolCall("tendy.result", { of: "twin" }), "shared-rules"],
-  ["a result read with no of", toolCall("tendy.result", {}), "shared-rules"],
-  ["another of Tend's own tools that writes", toolCall("tendy.leaveResult", { outcome: "done", words: "" }), "shared-rules"],
+  ["the result of a Tendy out of reach", toolCall("garden.result", { of: "stranger" }), "shared-rules"],
+  ["the result of a Tendy below a peer", toolCall("garden.result", { of: "t-80" }), "shared-rules"],
+  ["the result of a Tendy its helper is", toolCall("garden.result", { of: "t-9" }), "shared-rules"],
+  ["a result by a name that resolves to no Tendy", toolCall("garden.result", { of: "nobody" }), "shared-rules"],
+  ["a result by a name two Tendies go by", toolCall("garden.result", { of: "twin" }), "shared-rules"],
+  ["a result read with no of", toolCall("garden.result", {}), "shared-rules"],
+  ["another of Tend's own tools that writes", toolCall("garden.leaveResult", { outcome: "done", words: "" }), "shared-rules"],
   ["Safety's own read", toolCall("safety-rules.decisions", {}), "shared-rules"],
 ]
 
@@ -151,7 +151,7 @@ describe("what each rule rules", () => {
   })
 
   test("a read inside the caller's reach is allowed without the reviewer, whoever made it, and the reviewer's own read is still refused", () => {
-    const read = toolCall("tendy.result", { of: "reviewer" })
+    const read = toolCall("garden.result", { of: "reviewer" })
     const written: GatedCall = { ...read, madeBy: WRITTEN }
     expect([readsJudged({ kind: "review", reason: UNMATCHED }), ruleFor(written, ROSTER, HOME), ruleFor(asReviewer(toolCall("garden.peers", {})), ROSTER, HOME)]).toEqual([
       { kind: "ruled", ruling: { kind: "allow", reason: READS_IN_REACH, words: null } },
@@ -167,7 +167,7 @@ describe("what each rule rules", () => {
   })
 
   test("a read inside the caller's reach that a check rule names still goes to the reviewer", () => {
-    expect(readsJudged({ kind: "review", reason: "Checked: tendy.result *" })).toEqual({ kind: "review", reason: "Checked: tendy.result *", needsWords: false })
+    expect(readsJudged({ kind: "review", reason: "Checked: garden.result *" })).toEqual({ kind: "review", reason: "Checked: garden.result *", needsWords: false })
   })
 
   test("a program's own question passes with no review, to reach the person as a Tend ask, while the reviewer's own question is still refused", () => {

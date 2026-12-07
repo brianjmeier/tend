@@ -193,7 +193,7 @@ export const upkeepPair = async (repoOf: RepoOf) => {
     const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), repoOf, "yolo", "dialing", place)
     await rpc(pair.home, "settings.writeHere", pair.home.app, { id: "code.own", path: [], value: yours })
     const root = await homeOf(pair.home)
-    const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: root, brief: "", machine: "devbox", route: null, once: null, reads: { kind: "tip" } })
+    const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: root, brief: "", machine: "devbox", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const far = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
     await minutesUntil(pair.clock, async () => [...(await linesOf(pair.home)), ...(await linesOf(pair.far()))], (lines) => lines.filter((one) => one.id === far).length === 2)
     await chosen(pair.home, far, "yolo")
@@ -276,7 +276,7 @@ export const keeperBench = async (automations: "on" | "off") => {
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: automations })
     await minutesUntil(pair.clock, async () => JSON.stringify((await rpc(pair.home, "code.yours", pair.home.app, { machine: "local" })).body), (seen) => seen.includes('"upkeep"'))
     const keeperOn = async (parent: TendyId) => {
-      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })
+      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
       const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
       const token = lastToken(pair.home)
       return { tendy, token, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
@@ -374,7 +374,7 @@ export const builderBench = async (automations: "on" | "off", lamps: readonly La
     const listed = role === "with the Builder's role" ? '"upkeep-builder"' : '"upkeep"'
     await minutesUntil(pair.clock, async () => JSON.stringify((await rpc(pair.home, "code.yours", pair.home.app, { machine: "local" })).body), (seen) => seen.includes(listed))
     const keeperOn = async () => {
-      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })
+      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
       const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
       const token = lastToken(pair.home)
       return { tendy, token, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }

@@ -43,9 +43,9 @@ const settle = async (): Promise<void> => {
 
 const ON: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }
 
-const ENDED_BY_ITSELF: TurnEvent = { kind: "ended", of: "work", how: "itself", on: ON }
+const ENDED_BY_ITSELF: TurnEvent = { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "nothing" }
 
-const ENDED_STOPPED: TurnEvent = { kind: "ended", of: "work", how: "stopped", on: ON }
+const ENDED_STOPPED: TurnEvent = { kind: "ended", of: "work", how: "stopped", on: ON, begun: { kind: "person" }, after: "nothing" }
 
 const bench = () => {
   const fake = fakeWorld(FAKE_START)

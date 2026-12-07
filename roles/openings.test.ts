@@ -28,7 +28,7 @@ const GARDENER = [
 const BUILDER = [
   "You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.",
   "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. Ask the person with `messages.ask` only what you cannot find out yourself.",
-  "When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat.",
+  "When you finish or cannot go on, leave your result with `garden.leaveResult`, never only in this chat.",
   "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says.",
   [
     "Your other skills, each to open at the moment named here, since your program's list may show their names alone:",

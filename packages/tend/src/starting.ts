@@ -11,7 +11,7 @@ import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place, type Tend } from "./tend"
 export const NAMED_BY_A_TENDY = "name is what the person will know the new Tendy by: give the project or the piece of work it is for, not null"
 
 export const startsByTheTool = (port: (tend: Tend, input: TendyStart) => Promise<Answer>): Toolkit =>
-  derivedAsking("tendies.start", "Garden", "anyRole", startAsk, (tend, asked) => (asked.name === null ? Promise.resolve(refused("invalid", NAMED_BY_A_TENDY)) : port(tend, { ...asked, reads: TIP })))
+  derivedAsking("tendies.start", "Garden", "anyRole", startAsk, (tend, asked) => (asked.name === null ? Promise.resolve(refused("invalid", NAMED_BY_A_TENDY)) : port(tend, { ...asked, reads: TIP, tells: "starter" })))
 
 export type Briefed = (role: RoleId, brief: string, parent: TendyId) => Answer | null
 
@@ -27,6 +27,10 @@ export const tendyStartRefusal = (roster: Roster, code: Pick<Code, "role">, by: 
 export const onceRefusal = (input: TendyStart): Answer | null => (input.once !== null && input.once.trim() === "" ? refused("invalid", "a start made once needs a key: a word of your own that names this one start") : null)
 
 export const handedParentRefusal = (by: TendyId, input: TendyStart): Answer | null => (input.parent === by ? null : refused("invalid", `a start that hands parts starts inside your own garden, under your own id ${by}; ${input.parent} is not it`))
+
+export const HELPER_TELLS_NOBODY = "a helper tells nobody when it finishes: start it with tells nobody, and read what it leaves in your own code"
+
+export const helperTellsRefusal = (input: TendyStart): Answer | null => (input.tells === "nobody" ? null : refused("invalid", HELPER_TELLS_NOBODY))
 
 export const helperParentRefusal = (toolkit: ToolkitId, owner: TendyId, input: TendyStart): Answer | null => (input.parent === owner ? null : refused("invalid", `a helper of ${toolkit} starts inside the garden ${toolkit} keeps, under ${owner}; ${input.parent} is not it`))
 

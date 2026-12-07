@@ -28,6 +28,7 @@ import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
+import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
 import { skillDescription } from "../../../packages/tend/src/role"
 import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
@@ -522,7 +523,7 @@ export default defineRole({
   }
 
   const startOn = async (pair: Pair, role: string, machine: string): Promise<TendyId> => {
-    const answer = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent: await homeOf(pair.home), brief: "", machine, route: null, once: null, reads: { kind: "tip" } })
+    const answer = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent: await homeOf(pair.home), brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const started = startedBy(answer)
     if (started === null) throw new Error(JSON.stringify(answer))
     await listedOn(pair.home, started)
@@ -964,8 +965,8 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const LOOK_EVERY_MS = 90_000
-  const PICKS = `"shelf.put", "tendy.listen", "tendy.leaveResult", "tendy.result", "messages.mail"]`
-  const CHASE = "Your turn ended with no result: leave one with tendy.leaveResult."
+  const PICKS = `"shelf.put", "tendy.listen", "messages.mail"]`
+  const CHASE = "Your turn ended with no result: leave one with garden.leaveResult."
   const CAME_BACK = "The review came back"
 
   const resultCode = async (): Promise<string> => {
@@ -1049,7 +1050,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
         await tend.store.put("chased", true)
         return tend.call("messages.mail", { to: "${peer}", body: "${CHASE}" })
       }
-      const read = await tend.call("tendy.result", { of: "${peer}" })
+      const read = await tend.call("garden.result", { of: "${peer}" })
       await tend.store.put("handled", seen.at)
       if (read.kind !== "done" || read.done.result === undefined) return read
       return tend.mail(tend.caller.who.tendy, "${CAME_BACK} " + read.done.result.outcome + ": " + read.done.result.words)
@@ -1065,14 +1066,14 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
 
   const idleOn = (daemon: Daemon, tendy: TendyId): Promise<readonly TendyLine[]> => until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === tendy)?.state.kind === "idle")
 
-  test("the peer leaves a result in its turn and tells nobody; the Builder's listener sees it rest with a result newer than the one it kept, reads the words and wakes the Builder once, and not again on the next looks", async () => {
+  test("the peer leaves a result in its turn, and Tend mails the Builder that started it the outcome and words once; the Builder's listener sees it rest with a result newer than the one it kept, reads the words and wakes the Builder once, and not again on the next looks", async () => {
     const sources = sourcesCounted()
     const moved: number[] = []
     const clock = movesWatched(manualClock(FAKE_START), sources, moved)
     const daemon = await openedOn(await resultCode(), await scratch(), clock, sources)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
-    daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Reviewed." }])
+    daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Reviewed." }])
     const peer = await peerBeside(daemon, token)
     const rested = await idleOn(daemon, peer)
     const added = await tool(daemon, token, "tendy.listen", watching(peer, LOOK_EVERY_MS))
@@ -1085,9 +1086,58 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
     await daemon.stop()
-    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([doneAll({ listening: "review-back", firstLook: expect.any(String) }), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
+    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([doneAll({ listening: "review-back", firstLook: expect.any(String) }), "approved", [{ kind: "tool", tool: "garden.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
     expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
-    expect([later, toBuilder.length, chased, moved]).toEqual([woken, 1, [], []])
+    expect([later, toBuilder.map((row) => (row.kind === "mail" ? row.words : row.kind)), chased, moved]).toEqual([woken, [finishedWords("Review the shelf", "approved", "The shelf holds; the jam lid is tight."), ...woken], [], []])
+  })
+
+  const startChild = async (daemon: Daemon, token: string, parent: TendyId, name: string): Promise<TendyId> => {
+    const started = startedBy(await tool(daemon, token, "garden.start", { role: "builder", parent, name, brief: `${name}: advise.`, machine: null, route: null, once: null }))
+    if (started === null) throw new Error(`${name} was not started`)
+    await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.some((text) => text.includes(`${name}: advise.`)))
+    return started
+  }
+
+  const deliveredWith = (daemon: Daemon, words: string): Promise<readonly string[]> => until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes(words)), (texts) => texts.length > 0)
+
+  test("a Tendy started inside with garden.start leaves a result and goes idle, and its starter's conversation starts a turn from Tend's mail saying how it finished", async () => {
+    const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    const parent = await startUnder(daemon, "builder", await homeOf(daemon))
+    daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Proposal ready." }])
+    const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Advisor A")
+    await idleOn(daemon, child)
+    const finished = finishedWords("Advisor A", "approved", "The shelf holds; the jam lid is tight.")
+    const woke = await deliveredWith(daemon, finished)
+    const toParent = await lettersTo(daemon, parent, finished)
+    await daemon.stop()
+    expect([woke.length, toParent.length]).toEqual([1, 1])
+  })
+
+  test("a Tendy started inside that goes idle with no result is reminded once, and when it goes idle again its starter is told", async () => {
+    const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    const parent = await startUnder(daemon, "builder", await homeOf(daemon))
+    const parentName = (await linesOf(daemon)).find((one) => one.id === parent)!.name
+    const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Advisor B")
+    const reminded = await deliveredWith(daemon, idleReminder(parentName))
+    const told = await deliveredWith(daemon, idleTwiceWords("Advisor B"))
+    const toChild = await lettersTo(daemon, child, idleReminder(parentName))
+    await daemon.stop()
+    expect([reminded.length, told.length, toChild.length]).toEqual([1, 1, 1])
+  })
+
+  test("a Tendy started beside its starter wakes that starter with its result, not the head of the garden they stand in", async () => {
+    const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    const home = await homeOf(daemon)
+    const builder = await startUnder(daemon, "builder", home)
+    daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Reviewed." }])
+    const peer = await peerBeside(daemon, tendyToken(daemon, 0))
+    await idleOn(daemon, peer)
+    const finished = finishedWords("Review the shelf", "approved", "The shelf holds; the jam lid is tight.")
+    await deliveredWith(daemon, finished)
+    const toBuilder = await lettersTo(daemon, builder, finished)
+    const toHome = await lettersTo(daemon, home, finished)
+    await daemon.stop()
+    expect([toBuilder.length, toHome.length]).toEqual([1, 0])
   })
 
   test("the peer's turn ends with no result: the listener mails it through messages.mail, the letter wakes it, and the result it then leaves wakes the Builder", async () => {
@@ -1099,7 +1149,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const token = tendyToken(daemon, 0)
     const peer = await peerBeside(daemon, token)
     const rested = await idleOn(daemon, peer)
-    daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Left one." }])
+    daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Left one." }])
     await tool(daemon, token, "tendy.listen", watching(peer, LOOK_EVERY_MS))
     await lookedOnce(clock, sources, LOOK_EVERY_MS)
     await settled(async () => ({ toPeer: await lettersTo(daemon, peer, CHASE), peer: (await linesOf(daemon)).find((one) => one.id === peer), running: sources.running() }), (seen) => seen.toPeer.length >= 1 && seen.peer?.result !== null && seen.peer?.state.kind === "idle" && seen.running === 0, "the peer did not wake, leave a result and rest")
@@ -1119,28 +1169,28 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const first = await openedOn(code, under, clock, sourcesCounted())
     const home = await homeOf(first)
     const builder = await startUnder(first, "builder", home)
-    const left = await tool(first, tendyToken(first, 0), "tendy.leaveResult", { outcome: "done", words: "Shelf built." })
+    const left = await tool(first, tendyToken(first, 0), "garden.leaveResult", { outcome: "done", words: "Shelf built." })
     const at = new Date(clock.now()).toISOString()
     await first.stop()
     const second = await openedOn(code, under, clock, sourcesCounted())
     const line = (await linesOf(second)).find((one) => one.id === builder)
     const peer = await startUnder(second, "builder", home)
-    const read = await tool(second, tendyToken(second, 0), "tendy.result", { of: builder })
+    const read = await tool(second, tendyToken(second, 0), "garden.result", { of: builder })
     await second.stop()
     const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
     expect([typeof id, left, line?.result, line?.state.kind]).toEqual(["string", done("left", { id, outcome: "done", at }), { id, outcome: "done", at }, "idle"] as never)
     expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false] as never)
   })
 
-  test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by tendy.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {
+  test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by garden.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {
     const pair = await linkedPairOn(await resultCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox", "yolo")
     await listedOn(pair.home, far)
-    const left = await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "tendy.leaveResult", input: { outcome: "approved", words: "Built on devbox." } })
+    const left = await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "garden.leaveResult", input: { outcome: "approved", words: "Built on devbox." } })
     const listed = (await until(() => linesOf(pair.home), (seen) => seen.find((one) => one.id === far)?.result !== null)).find((one) => one.id === far)
     const near = await startUnder(pair.home, "builder", home)
-    const read = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "tendy.result", input: { of: far } })
+    const read = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "garden.result", input: { of: far } })
     const peers = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "garden.peers", input: {} })
     const turnsBefore = listed?.turns
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "and the jars", id: sayOf("and the jars"), goes: "now", files: [] })
@@ -1374,7 +1424,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const daemon = await looping("yolo")
     const opened = await openAs(daemon)
     const link = opened.kind === "done" ? String(opened.done.url) : ""
-    const left = await act(daemon, HOLDS_PULL_REQUESTS, "tendy.leaveResult", { outcome: "done", words: `${link} at ${PR_HEAD.slice(0, 7)}: the shelf holds jars.` })
+    const left = await act(daemon, HOLDS_PULL_REQUESTS, "garden.leaveResult", { outcome: "done", words: `${link} at ${PR_HEAD.slice(0, 7)}: the shelf holds jars.` })
     const again = await openAs(daemon)
     const line = (await linesOf(daemon)).find((one) => one.id === daemon.head)
     await daemon.stop()
@@ -1517,7 +1567,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await stepped(daemon.clock, async () => daemon.program.launches().filter((plan) => plan.skills.some((one) => String(one.name) === "pull-requests")).length, (seen) => seen >= 2, LOOK_MS / STEP_MS)
     const opened = await act(daemon, HOLDS_HANDING_IN, "pr.open", OPENING)
     if (opened.kind !== "done") throw new Error(JSON.stringify(opened))
-    await act(daemon, HOLDS_HANDING_IN, "tendy.leaveResult", { outcome: "done", words: `${PR_LINK} at abc1234: the shelf holds jars.` })
+    await act(daemon, HOLDS_HANDING_IN, "garden.leaveResult", { outcome: "done", words: `${PR_LINK} at abc1234: the shelf holds jars.` })
     await act(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { words: `${PR_LINK} at abc1234: the shelf holds jars.`, pullRequest: PR_LINK })
     await reviewerStarted(daemon)
     await act(daemon, AS_REVIEWER, "review.work", {})
@@ -2251,7 +2301,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
   test("a start under a name another Tendy goes by starts nothing and says why", async () => {
     const daemon = await buildersAtHome()
     const taken = await nameOn(daemon, daemon.builder)
-    const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: taken, role: "builder", parent: daemon.home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body
+    const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: taken, role: "builder", parent: daemon.home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body
     const lines = await linesOf(daemon)
     await daemon.stop()
     expect([answer, lines.length]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${taken} is taken by ${taken}: type a name no other Tendy here goes by.` } }, 2])

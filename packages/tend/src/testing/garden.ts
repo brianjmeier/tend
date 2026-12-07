@@ -1,6 +1,7 @@
 import {
   AUTOMATIONS_OPTIONS,
   type TendyStart,
+  type Tells,
   pageToldRefusal,
   type Automations,
   BOARD_COMPONENTS,
@@ -108,7 +109,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, onceRefusal, startsByTheTool, tendyStartRefusal } from "../starting"
+import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, helperTellsRefusal, onceRefusal, startsByTheTool, tendyStartRefusal } from "../starting"
 import { derivedIn, derivedToolkit } from "../derived"
 import { chooseThere, machinesHeld } from "../machines"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, heldToolFor, type ToolFound, unfilledRefusal, unfilledWords } from "../holding"
@@ -188,7 +189,7 @@ const breakKey = (what: Breakable): string => (typeof what === "string" ? what :
 
 const NEVER_BROKEN = (): boolean => false
 export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
-export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
+export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null; readonly tells: Tells }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
 export type Closed = { readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
 export type Pushed = { readonly by: Hand; readonly push: Push }
@@ -725,7 +726,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined && once !== null) return startedAgain(once, first, asked, !archive.has(first.tendy))
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, noRoleWords(role, startable()))
-    const helper = helperRefusal(tend.caller, role)
+    const helper = helperRefusal(tend.caller, role) ?? (tend.caller.kind === "supervisor" ? helperTellsRefusal(input) : null)
     if (helper !== null) return helper
     const unfilled = unfilledRefusal(code, roleOf(role), partsHanded(handing))
     if (unfilled !== null) return unfilled
@@ -738,7 +739,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const tendy = plant(role, parent, helping, tidied, input.machine)
     if (input.reads.kind === "commit") pins.set(tendy, input.reads)
     if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
-    const started: Started = { by, tendy, role, brief, place, once }
+    const started: Started = { by, tendy, role, brief, place, once, tells: input.tells }
     kept.starts.push(started)
     if (handing !== null && handing.from === "conversation" && by.kind === "tendy") heldForTurn(by.tendy, tendy, brief)
     else words.brief(tendy, brief)
@@ -1231,7 +1232,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     start: async (tend, input, handing) => startFrom(tend, input, handing),
     fork: async (tend, _by, role, brief, place, name) => {
-      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, once: null, reads: { kind: "tip" } }, null)
+      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "starter" }, null)
       if (started.kind === "done") kept.forks.push(started.done.started as TendyId)
       return started
     },

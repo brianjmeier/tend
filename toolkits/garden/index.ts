@@ -108,6 +108,18 @@ export default defineToolkit({
       onlyReads: true,
       call: async (tend, input) => tend.forkedFrom(input.page),
     },
+    leaveResult: {
+      says: "Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result. outcome is a short label of 1 to 40 characters on one line that the reader branches on, such as approved, changes wanted or done; words say the rest, up to 4,000 characters. A new result replaces the one before under a new id that the answer names, and nothing clears it.",
+      input: { outcome: "string", words: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.leaveResult(input.outcome, input.words),
+    },
+    result: {
+      says: "Reads the whole result a Tendy left (its id, outcome, words and when) or says none was left. of is an id or a name: your own, or one garden.peers lists for you. It only reads.",
+      input: { of: "string" },
+      onlyReads: true,
+      call: async (tend, input) => tend.resultOf(input.of),
+    },
     peers: {
       says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
       input: {},

@@ -26,13 +26,20 @@ export type Releasing = {
   forget(tendy: TendyId): void
 }
 
-const SETTLES: readonly TurnEvent["kind"][] = ["ended", "switched"]
-
 const STIRS: readonly TurnEvent["kind"][] = ["started", "person-said", "working", "compacting", "asked", "model-refused"]
 
 export const releasing = ({ world, turns, minutesOf, release, report }: ReleasingOptions): Releasing => {
   const { clock } = world
   const armed = new Map<TendyId, unknown>()
+  const open = new Set<TendyId>()
+
+  const settles = (tendy: TendyId, event: TurnEvent): boolean => {
+    if (event.kind === "ended") return event.after === "nothing"
+    if (event.kind === "background") return event.work === "none" && !open.has(tendy)
+    return event.kind === "switched"
+  }
+
+  const stirs = (event: TurnEvent): boolean => STIRS.includes(event.kind) || (event.kind === "background" && event.work === "running")
 
   const clear = (tendy: TendyId): void => {
     const timer = armed.get(tendy)
@@ -66,8 +73,10 @@ export const releasing = ({ world, turns, minutesOf, release, report }: Releasin
         for (const tendy of [...armed.keys()]) clear(tendy)
       }, { once: true })
       for await (const { tendy, event } of turns.subscribe(signal)) {
-        if (SETTLES.includes(event.kind)) settled(tendy)
-        if (STIRS.includes(event.kind)) clear(tendy)
+        if (event.kind === "started") open.add(tendy)
+        if (event.kind === "ended") open.delete(tendy)
+        if (settles(tendy, event)) settled(tendy)
+        if (stirs(event)) clear(tendy)
       }
     },
     forget: clear,

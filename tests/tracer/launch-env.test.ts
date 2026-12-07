@@ -34,7 +34,7 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const builder = startedBy((await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })) as Answer)
+    const builder = startedBy((await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer)
     if (builder === null) throw new Error("tendies.start did not start a builder")
     await rpc("tendies.say", { tendy: builder, words: `run \`printf '%s' "$${NAMED_BY_NO_CODE}"\``, id: "say-1", goes: "now", files: [] })
     return await waits.until(

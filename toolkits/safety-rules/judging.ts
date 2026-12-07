@@ -21,7 +21,7 @@ export const READS_IN_REACH = "A Tendy reads its own result, peers, listeners an
 
 const READS_OWN_REACH: readonly string[] = ["garden.peers", "garden.archived", "tendy.listeners", "values.read"]
 
-const RESULT = "tendy.result"
+const RESULT = "garden.result"
 
 export type Judged = { readonly kind: "ruled"; readonly ruling: Settle } | { readonly kind: "review"; readonly reason: string; readonly needsWords: boolean }
 

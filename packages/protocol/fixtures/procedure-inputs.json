@@ -247,7 +247,8 @@
     "once": null,
     "reads": {
       "kind": "tip"
-    }
+    },
+    "tells": "nobody"
   },
   "tendies.startHome": {
     "machine": "mac"

@@ -42,7 +42,7 @@ const builderOf = async (running: Running, under: string): Promise<{ readonly id
   const roster = (await running.send("POST", "/v1/rpc/tendies.list", running.app, {})).body as readonly TendyLine[]
   const home = roster.find((tendy) => tendy.parent === null)!
   await running.send("POST", "/v1/rpc/settings.write", running.app, { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-  const answer = (await running.send("POST", "/v1/rpc/tendies.start", running.app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer
+  const answer = (await running.send("POST", "/v1/rpc/tendies.start", running.app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
   const started = startedBy(answer)
   if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
   const tokenFile = `${under}/work/${started}/token`

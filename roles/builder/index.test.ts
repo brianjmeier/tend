@@ -126,16 +126,16 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.tools.includes(CallName.spelled("tendy.compact"))).toBe(true)
   })
 
-  test("it picks tendy.leaveResult and tendy.result; its skills say to leave its own result when its pull request is open and again when every finding is answered, and nothing of whose result to read or what follows", () => {
+  test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its skills say to leave its own result when its pull request is open and again when every finding is answered, and nothing of whose result to read or what follows", () => {
     const said = (name: string): string => (builder.skills.find((skill) => skill.name === name)?.body ?? "").replace(/\s+/g, " ")
     const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
-    expect(["tendy.leaveResult", "tendy.result"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
-    expect(said("pull-requests")).toContain("Open it with `pr.open` and leave your result with `tendy.leaveResult`: the outcome `done`, and in its words the link, the head commit and what the change does.")
-    expect(said("fixing")).toContain("When every finding is answered, leave your result with `tendy.leaveResult`: in its words the link, the head commit and what you changed.")
+    expect(["garden.leaveResult", "garden.result"].filter((call) => builder.tools.includes(call as never))).toEqual([])
+    expect(said("pull-requests")).toContain("Open it with `pr.open` and leave your result with `garden.leaveResult`: the outcome `done`, and in its words the link, the head commit and what the change does.")
+    expect(said("fixing")).toContain("When every finding is answered, leave your result with `garden.leaveResult`: in its words the link, the head commit and what you changed.")
     expect(said("fixing")).toContain("Answer each where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
     expect(said("fixing")).toContain("A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change.")
     expect(said("fixing")).toContain("Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.")
-    expect(["tendy.result", "reviewer", "fixer", "approved", "changes wanted", "what happens next"].filter((word) => words.includes(word))).toEqual([])
+    expect(["garden.result", "reviewer", "fixer", "approved", "changes wanted", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
   test("its words never name a review: nothing in the Builder's own file says its work is reviewed", () => {

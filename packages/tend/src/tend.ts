@@ -155,7 +155,7 @@ export type ReadingHere = ReadingAt | { readonly kind: "refused"; readonly why: 
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
 export type StartAsked = Omit<TendyStart, "role"> & { readonly role: string }
 
-export type HandedStartAsked = StartAsked & { readonly from: StartFrom }
+export type HandedStartAsked = Omit<StartAsked, "tells"> & { readonly from: StartFrom }
 
 export type Tend = {
   readonly caller: Caller
@@ -548,7 +548,7 @@ export const openTend = (opening: Opening): Opened => {
       }),
     start: (input) => act(() => startDecoded(input, (asked) => host.start(tend, asked, null))),
     startForked: (role, brief, place, name) => (ownGarden === null ? Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY)) : named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, ownGarden, id, brief, place, name))))),
-    startHanded: ({ from, ...given }, parts) => fromRefusal(from) ?? act(() => startDecoded(given, (asked) => (asked.once !== null && parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : partsOf(parts, (named) => handing((own) => host.start(tend, asked, { toolkit: own, parts: named, from })))))),
+    startHanded: ({ from, ...given }, parts) => fromRefusal(from) ?? act(() => startDecoded({ ...given, tells: "nobody" }, (asked) => (asked.once !== null && parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : partsOf(parts, (named) => handing((own) => host.start(tend, asked, { toolkit: own, parts: named, from })))))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own, by) => host.hand(tend, by, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own, by) => host.takeBack(tend, by, own, tendy, named))),
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),
