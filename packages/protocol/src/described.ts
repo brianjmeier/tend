@@ -7,6 +7,12 @@ export const described = union<Described>({ none: {}, described: { text, kit: wh
 
 export const NOT_DESCRIBED: Described = { kind: "none" }
 
+export const NOTE_PARTS: readonly string[] = ["Table", "Graph", "Board", "Explain"]
+
+const calls = NOTE_PARTS.map((part) => `${part}(...)`)
+
+export const NOTE_PART_CALLS = `${calls.slice(0, -1).join(", ")} and ${calls.at(-1)}`
+
 export type SetValue = string | number | boolean | readonly string[]
 
 export type PressDone = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: SetValue } | { readonly kind: "set secret" }
