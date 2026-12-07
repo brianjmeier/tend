@@ -58,18 +58,26 @@ const probed = async (under: string, args: readonly string[]): Promise<Ran> => {
   return { code, out: out.trim().split("\n") }
 }
 
+const spawned = async (cmd: readonly string[], env: Readonly<Record<string, string | undefined>>): Promise<{ readonly exitCode: number; readonly stderr: string }> => {
+  const child = Bun.spawn([...cmd], { cwd: REPO, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const [stderr, exitCode] = await Promise.all([new Response(child.stderr).text(), child.exited])
+  return { exitCode, stderr }
+}
+
 beforeAll(async () => {
   root = await realpath(await mkdtemp("/tmp/tgw-"))
-  const page = Bun.spawnSync([process.execPath, "run", "build:page"], { cwd: REPO, env: { ...DAEMON_ENV, NODE_ENV: "production" }, stdout: "pipe", stderr: "pipe" })
-  if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr.toString()}`)
   const world = realWorld()
-  const built = await pack(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true })
+  const [page, built, example] = await Promise.all([
+    spawned([process.execPath, "run", "build:page"], { ...DAEMON_ENV, NODE_ENV: "production" }),
+    pack(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true }),
+    spawned(["cargo", "build", "--locked", "--example", "door", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`], process.env),
+  ])
+  if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr}`)
   if (built.kind === "refused") throw new Error(built.why)
+  if (example.exitCode !== 0) throw new Error(`the bridge's probe did not build: ${example.stderr}`)
   packed = await packApp(world, built, { repo: REPO, target: HOST.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
   if (packed.kind === "refused") throw new Error(packed.why)
   app = packed.app
-  const example = Bun.spawnSync(["cargo", "build", "--locked", "--example", "door", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
-  if (example.exitCode !== 0) throw new Error(`the bridge's probe did not build: ${example.stderr.toString()}`)
 }, 600_000)
 
 afterAll(async () => {

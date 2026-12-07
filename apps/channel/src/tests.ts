@@ -17,11 +17,13 @@ const SOURCE = SOURCE_FOLDERS.map((folder) => `${folder}/`)
 
 const folders = (paths: readonly string[]): readonly string[] => paths.map((path) => `./${path}`)
 
+const TEST_FLAGS = ["--parallel=8", "--no-isolate", "--timings=.cache/tend/test-timings.json", "--update-timings"] as const
+
 export const TEST_GROUPS: readonly TestGroup[] = [
   { name: "types", roots: [...SOURCE, "tooling/", "tsconfig.json", "package.json", "bun.lock"], args: ["run", "check-types"] },
   { name: "checks", roots: [...SOURCE, "tooling/", "tsconfig.json", "package.json"], args: ["run", "check-deps"] },
-  { name: "app", roots: [...APP_TESTS, "package.json", "bun.lock"], args: ["test", ...folders(APP_TESTS)] },
-  { name: "daemon", roots: [...DAEMON_TESTS, "package.json", "bun.lock"], args: ["test", ...folders(DAEMON_TESTS)] },
+  { name: "app", roots: [...APP_TESTS, "package.json", "bun.lock"], args: ["test", ...TEST_FLAGS, ...folders(APP_TESTS)] },
+  { name: "daemon", roots: [...DAEMON_TESTS, "package.json", "bun.lock"], args: ["test", ...TEST_FLAGS, ...folders(DAEMON_TESTS)] },
 ]
 
 export const receiptPath = (repo: string, digest: string): string => `${repo}/${RECEIPTS}/${digest}.json`

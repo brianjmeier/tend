@@ -55,6 +55,7 @@ export type SourceText = { readonly path: string; readonly text: string }
 type Use = { readonly pattern: string; readonly line: number }
 
 const runtimesMade = (source: SourceText): Use[] => {
+  if (!source.text.includes(OWN_RUNTIME)) return []
   const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
   const fromRuntime = syntax.statements.filter((statement): statement is ts.ImportDeclaration =>
     ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)
@@ -252,7 +253,10 @@ const delegatedHandlers = (source: SourceText, name: string): Set<string> => {
   return installed
 }
 
+const ERROR_MODEL_HINT = /\b(void|close|retire|stop)\b/
+
 const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Bootstrap } => {
+  if (!isBootstrap(source.path) && !ERROR_MODEL_HINT.test(source.text)) return { sites: [] }
   const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
   const sites: Site[] = []
   const line = (node: ts.Node) => syntax.getLineAndCharacterOfPosition(node.getStart(syntax)).line + 1
@@ -378,17 +382,17 @@ export const checkErrorModel = (
 }
 
 export const collectDaemonSources = async (): Promise<SourceText[]> => {
-  const files: string[] = []
-  const walk = async (directory: string): Promise<void> => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) continue
+  const walk = async (directory: string): Promise<readonly string[]> => {
+    const entries = await readdir(directory, { withFileTypes: true })
+    const nested = await Promise.all(entries.map(async (entry): Promise<readonly string[]> => {
+      if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) return []
       const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) await walk(path)
-      else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) files.push(path)
-    }
+      if (entry.isDirectory()) return walk(path)
+      return /\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support") ? [path] : []
+    }))
+    return nested.flat()
   }
-  for (const tree of DAEMON_TREES) await walk(resolve(root, tree.source))
-  files.sort()
+  const files = (await Promise.all(DAEMON_TREES.map((tree) => walk(resolve(root, tree.source))))).flat().sort()
   return Promise.all(files.map(async (file) => ({ path: relative(root, file), text: await readFile(file, "utf8") })))
 }
 

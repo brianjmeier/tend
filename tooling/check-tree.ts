@@ -3,8 +3,6 @@ import { isBuiltin } from "node:module"
 import { dirname, relative, resolve } from "node:path"
 import ts from "typescript"
 
-import { importsOf } from "./check-boundaries"
-
 export type TreeEntry = { readonly name: string; readonly kind: "file" | "directory" | "link" }
 
 export type TreeFiles = {
@@ -49,7 +47,7 @@ const HTML_SINK = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInner
 const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//
 
 const sinksOf = (name: string, text: string): readonly string[] => {
-  if (!CODE.test(name) || !PAGE_CODE.some((folder) => name.startsWith(`${folder}/`)) || FRAMING.includes(name) || TESTING.test(name)) return []
+  if (!CODE.test(name) || !PAGE_CODE.some((folder) => name.startsWith(`${folder}/`)) || FRAMING.includes(name) || TESTING.test(name) || !HTML_SINK.test(text)) return []
   return text.split("\n").flatMap((line, index) => {
     const sink = HTML_SINK.exec(line)
     return sink === null ? [] : [`${name}:${index + 1}: writes HTML through ${sink[1]}: only ${FRAMING.join(" and ")} hold an HTML sink`]
@@ -64,10 +62,12 @@ const oldNameIn = (text: string): string | null => {
 
 const oldNameSaid = (name: string, text: string): readonly string[] => {
   const named = oldNameIn(name)
-  const lines = text.split("\n").flatMap((line, index) => {
-    const said = oldNameIn(line)
-    return said === null ? [] : [{ line: index + 1, said }]
-  })
+  const lines = oldNameIn(text) === null
+    ? []
+    : text.split("\n").flatMap((line, index) => {
+        const said = oldNameIn(line)
+        return said === null ? [] : [{ line: index + 1, said }]
+      })
   const [first] = lines
   return [
     ...(named === null ? [] : [`${name}: its name says "${named}", the product's old name`]),
@@ -105,35 +105,47 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
   const inside = (path: string): boolean => folders.some((folder) => under(path, folder)) && !apart.some((folder) => under(path, folder))
   const found: string[] = []
   const violations: string[] = []
-  const walk = async (directory: string, into: string[]): Promise<void> => {
+  const walk = async (directory: string): Promise<{ readonly paths: readonly string[]; readonly linkViolations: readonly string[] }> => {
     const entries = [...(await files.list(directory))]
       .filter((entry) => !SKIPPED.has(entry.name) && ![...apart, ...generated].includes(resolve(directory, entry.name)))
       .sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of entries) {
+    const parts = await Promise.all(entries.map(async (entry) => {
       const path = resolve(directory, entry.name)
-      if (entry.kind === "link") violations.push(`${relative(root, path)}: is a link; ${TREE} hold only their own files`)
-      else if (entry.kind === "directory") await walk(path, into)
-      else into.push(path)
-    }
+      if (entry.kind === "link") return { paths: [] as readonly string[], linkViolations: [`${relative(root, path)}: is a link; ${TREE} hold only their own files`] }
+      if (entry.kind === "directory") return walk(path)
+      return { paths: [path], linkViolations: [] as readonly string[] }
+    }))
+    return { paths: parts.flatMap((part) => part.paths), linkViolations: parts.flatMap((part) => part.linkViolations) }
   }
-  let held = 0
-  for (const folder of folders) {
+  const walked = await Promise.all(folders.map(async (folder) => {
     try {
-      await walk(folder, found)
-      held += 1
+      return await walk(folder)
     } catch (error) {
       if (!isMissing(error)) throw error
+      return null
+    }
+  }))
+  let held = 0
+  for (const part of walked) {
+    if (part !== null) {
+      held += 1
+      found.push(...part.paths)
+      violations.push(...part.linkViolations)
     }
   }
   if (held === 0) return { kind: "missing", why: `${root}: holds none of ${TREE}` }
   if (!found.some((path) => CODE.test(path))) return { kind: "missing", why: `${root}: ${TREE} hold no TypeScript to check` }
 
-  const manifest = JSON.parse(await files.read(resolve(root, "package.json"))) as Record<string, Record<string, string> | undefined>
+  const [manifestText, rootSettingsText, readFound] = await Promise.all([
+    files.read(resolve(root, "package.json")),
+    files.read(resolve(root, ROOT_SETTINGS)),
+    Promise.all(found.map(async (path) => [path, await files.read(path)] as const)),
+  ])
+  const manifest = JSON.parse(manifestText) as Record<string, Record<string, string> | undefined>
   violations.push(...untrusted(manifest))
   const installed = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})])
   const names: string[] = []
-  const texts = new Map<string, string>()
-  for (const path of found) texts.set(path, await files.read(path))
+  const texts = new Map<string, string>(readFound)
 
   const settingsOf = (path: string, text: string): Record<string, unknown> => {
     const parsed = ts.parseConfigFileTextToJson(path, text)
@@ -141,7 +153,7 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
     return (parsed.config ?? {}) as Record<string, unknown>
   }
   const rootSettings = resolve(root, ROOT_SETTINGS)
-  const mappedNames = ((settingsOf(rootSettings, await files.read(rootSettings)).compilerOptions ?? {}) as { paths?: Record<string, unknown> }).paths ?? {}
+  const mappedNames = ((settingsOf(rootSettings, rootSettingsText).compilerOptions ?? {}) as { paths?: Record<string, unknown> }).paths ?? {}
   names.push(...Object.keys(mappedNames))
   for (const [name, targets] of Object.entries(mappedNames)) {
     for (const target of [targets].flat().filter((value): value is string => typeof value === "string")) {
@@ -173,27 +185,33 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
   for (const path of found) {
     const name = relative(root, path)
     const text = texts.get(path)!
-    const said = text.split("\n").flatMap((line, index) => (SAYS_OLD_WORD.test(line) ? [index + 1] : []))
     if (SAYS_OLD_WORD.test(name)) violations.push(`${name}: its name says "${OLD_WORD}"`)
-    if (said.length > 0) violations.push(`${name}:${said[0]}: says "${OLD_WORD}"${said.length > 1 ? ` (${said.length} lines)` : ""}`)
+    if (SAYS_OLD_WORD.test(text)) {
+      const said = text.split("\n").flatMap((line, index) => (SAYS_OLD_WORD.test(line) ? [index + 1] : []))
+      if (said.length > 0) violations.push(`${name}:${said[0]}: says "${OLD_WORD}"${said.length > 1 ? ` (${said.length} lines)` : ""}`)
+    }
     violations.push(...sinksOf(name, text))
-    const imports = CODE.test(path) ? importsOf(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)) : []
-    for (const { specifier } of imports) {
+    const imports = CODE.test(path) ? ts.preProcessFile(text, true, true).importedFiles : []
+    for (const { fileName: specifier } of imports) {
       const why = refusal(path, specifier)
       if (why !== undefined) violations.push(`${name}: ${why}`)
     }
   }
-  const alsoNamed: string[] = []
-  for (const folder of OLD_NAME_FOLDERS) {
+  const alsoWalked = await Promise.all(OLD_NAME_FOLDERS.map(async (folder) => {
     try {
-      await walk(resolve(root, folder), alsoNamed)
+      return (await walk(resolve(root, folder))).paths
     } catch (error) {
       if (!isMissing(error)) throw error
+      return [] as readonly string[]
     }
-  }
+  }))
+  const alsoNamed = alsoWalked.flat()
   const exempt = new Set(SAYS_OLD_NAME.map((path) => resolve(root, path)))
-  for (const path of [...found, ...alsoNamed].filter((one) => !exempt.has(one))) violations.push(...oldNameSaid(relative(root, path), texts.get(path) ?? (await files.read(path))))
-  for (const name of OLD_NAME_FILES) violations.push(...oldNameSaid(name, await files.read(resolve(root, name))))
+  const alsoRead = await Promise.all(alsoNamed.filter((one) => !exempt.has(one) && !texts.has(one)).map(async (path) => [path, await files.read(path)] as const))
+  for (const [path, text] of alsoRead) texts.set(path, text)
+  for (const path of [...found, ...alsoNamed].filter((one) => !exempt.has(one))) violations.push(...oldNameSaid(relative(root, path), texts.get(path)!))
+  const oldNameFilesTexts = await Promise.all(OLD_NAME_FILES.map(async (name) => [name, name === "package.json" ? manifestText : await files.read(resolve(root, name))] as const))
+  for (const [name, text] of oldNameFilesTexts) violations.push(...oldNameSaid(name, text))
   return { kind: "checked", files: found.length, violations }
 }
 

@@ -138,9 +138,14 @@ beforeAll(async () => {
   const planned = await planOf(world, { repo: REPO, out: `${root}/one`, bun: process.execPath, dirty: true })
   if (planned.kind === "refused") throw new Error(planned.why)
   const { plan } = planned
-  first = await built(world, macOnly(plan, `${root}/one`, plan.build))
-  again = await built(world, macOnly(plan, `${root}/two`, plan.build))
-  other = await built(world, macOnly(plan, `${root}/other`, BuildId.spelled(`${plan.build}-other`)))
+  const [one, two, another] = await Promise.all([
+    built(world, macOnly(plan, `${root}/one`, plan.build)),
+    built(world, macOnly(plan, `${root}/two`, plan.build)),
+    built(world, macOnly(plan, `${root}/other`, BuildId.spelled(`${plan.build}-other`))),
+  ])
+  first = one
+  again = two
+  other = another
 }, 300_000)
 
 afterAll(async () => {

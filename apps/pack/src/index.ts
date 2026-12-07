@@ -106,13 +106,14 @@ export type Carried = { readonly kind: "carried"; readonly paths: readonly strin
 export type SdkDigest = { readonly kind: "digest"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
 
 export const filesUnder = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
-  const found: string[] = []
-  for (const path of await files.list(folder)) {
-    const kind = (await files.kind(path)).kind
-    if (kind === "folder") found.push(...(await filesUnder(files, path, keep)))
-    if (kind === "file" && keep(path)) found.push(path)
-  }
-  return found
+  const nested = await Promise.all(
+    (await files.list(folder)).map(async (path): Promise<readonly string[]> => {
+      const kind = (await files.kind(path)).kind
+      if (kind === "folder") return filesUnder(files, path, keep)
+      return kind === "file" && keep(path) ? [path] : []
+    }),
+  )
+  return nested.flat()
 }
 
 const filesIn = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> =>
@@ -138,10 +139,11 @@ export const sdkFilesIn = async (files: Files, root: string): Promise<Carried> =
 }
 
 const digestOf = async (files: Files, root: string, paths: readonly string[]): Promise<string> => {
+  const read = await Promise.all(paths.map((path) => files.read(`${root}/${path}`)))
   const hasher = new Bun.CryptoHasher("sha256")
-  for (const path of paths) {
-    const bytes = await files.read(`${root}/${path}`)
-    hasher.update(`${path}\n${bytes.length}\n`).update(bytes)
+  for (let at = 0; at < paths.length; at += 1) {
+    const bytes = read[at]!
+    hasher.update(`${paths[at]!}\n${bytes.length}\n`).update(bytes)
   }
   return hasher.digest("hex")
 }
@@ -242,31 +244,37 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
   const { build, at, compiles, copies } = plan
   await world.files.remove(at)
   await world.files.createDirAll(at)
+  const [compileResults] = await Promise.all([
+    Promise.all(compiles.map(async ({ folder, command }) => ({ folder, output: await world.processes.run(command, null) }))),
+    Promise.all(copies.map(async (copy) => world.files.writeAtomic(copy.to, await world.files.read(copy.from)))),
+  ])
   const written: string[] = []
   const compiled: string[] = []
   const failed: Failed[] = []
-  for (const { folder, command } of compiles) {
-    const output = await world.processes.run(command, null)
+  for (const { folder, output } of compileResults) {
     if (succeeded(output)) {
       written.push(`${at}/${folder}/${PROGRAM}`)
       compiled.push(folder)
     } else failed.push({ folder, why: outputWords(output) })
   }
-  for (const copy of copies) {
-    await world.files.writeAtomic(copy.to, await world.files.read(copy.from))
-    written.push(copy.to)
-  }
+  for (const copy of copies) written.push(copy.to)
   const code = copies.map((copy) => copy.to.slice(at.length + 1))
+  const archiveResults = await Promise.all(
+    compiled.map(async (system): Promise<{ readonly kind: "ok"; readonly archive: Archive } | { readonly kind: "failed"; readonly entry: Failed }> => {
+      try {
+        const bytes = await daemonArchive(world.files, at, system, PROGRAM, code)
+        const path = `${at}/${archiveName(system)}`
+        await world.files.writeAtomic(path, bytes)
+        return { kind: "ok", archive: { system, ...(await shippedOf(world.files, at, path)) } }
+      } catch (error) {
+        return { kind: "failed", entry: { folder: system, why: `its archive was not made: ${thrownWords(error)}` } }
+      }
+    }),
+  )
   const archives: Archive[] = []
-  for (const system of compiled) {
-    try {
-      const bytes = await daemonArchive(world.files, at, system, PROGRAM, code)
-      const path = `${at}/${archiveName(system)}`
-      await world.files.writeAtomic(path, bytes)
-      archives.push({ system, ...(await shippedOf(world.files, at, path)) })
-    } catch (error) {
-      failed.push({ folder: system, why: `its archive was not made: ${thrownWords(error)}` })
-    }
+  for (const result of archiveResults) {
+    if (result.kind === "ok") archives.push(result.archive)
+    else failed.push(result.entry)
   }
   const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
   const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }

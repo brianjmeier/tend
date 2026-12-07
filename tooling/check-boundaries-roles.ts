@@ -157,7 +157,9 @@ const baseToolkits = async (files: RoleFilesystem, root: string): Promise<readon
   const sources = (await Promise.all(TOOLKIT_ROOTS.map((folder) => sourcesUnder(files, resolve(root, folder))))).flat()
   const found = await Promise.all(
     sources.map(async (file): Promise<readonly string[]> => {
-      const syntax = ts.createSourceFile(file, await files.readFile(file, "utf8"), ts.ScriptTarget.Latest, true)
+      const text = await files.readFile(file, "utf8")
+      if (!text.includes("defineToolkit")) return []
+      const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false)
       const ids: string[] = []
       const visit = (node: ts.Node): void => {
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "defineToolkit" && node.arguments[0] !== undefined && ts.isObjectLiteralExpression(node.arguments[0])) {

@@ -489,7 +489,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
 export const repoContract = (adapter: string, make: () => Promise<RepoSubject>): void => {
   describe(`${adapter} repo`, () => {
     for (const [clause, check] of Object.entries(repoClauses)) {
-      test(clause, async () => { await check(await make()) }, WAIT_MS)
+      test.concurrent(clause, async () => { await check(await make()) }, WAIT_MS)
     }
   })
 }

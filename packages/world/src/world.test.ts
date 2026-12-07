@@ -160,12 +160,14 @@ const holdingChild = (lockFile: string, cwd: string): Command => ({
 const ROOT = join(import.meta.dir, "../../..")
 
 const walksTheHeap = async (): Promise<readonly string[]> => {
-  const found: string[] = []
+  const paths: string[] = []
   for await (const path of new Bun.Glob("{apps,packages,roles,tools,tests}/**/*.{ts,tsx}").scan({ cwd: ROOT })) {
-    const text = await Bun.file(join(ROOT, path)).text()
-    if (join(ROOT, path) !== import.meta.path && /bun:jsc|heapStats/.test(text)) found.push(path)
+    if (join(ROOT, path) !== import.meta.path) paths.push(path)
   }
-  return found
+  const hits = await Promise.all(
+    paths.map(async (path) => (/bun:jsc|heapStats/.test(await Bun.file(join(ROOT, path)).text()) ? path : null)),
+  )
+  return hits.filter((path): path is string => path !== null)
 }
 
 describe("the real heap gauge reads in constant time (R-708)", () => {
@@ -276,7 +278,7 @@ describe("real adapters, beyond the shared contract", () => {
       for await (const chunk of response.body!) got.push(new TextDecoder().decode(chunk).trim())
       return got
     })().catch((error: unknown) => [`broke: ${String(error)}`])
-    await Bun.sleep(15_000)
+    await Bun.sleep(11_000)
     later.resolve()
     const got = await reading
     await listening.listener.close()

@@ -513,7 +513,7 @@ export const checkProgram = (subject: ProgramSubject): Promise<void> =>
 export const programContract = (adapter: string, make: () => ProgramSubject): void => {
   describe(`${adapter} keeps the program port`, () => {
     for (const [name, clause] of Object.entries(programClauses)) {
-      test(name, () => within(make(), clause), WAIT_MS * 2)
+      test.concurrent(name, () => within(make(), clause), WAIT_MS * 2)
     }
   })
 }

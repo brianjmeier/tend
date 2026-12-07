@@ -27,10 +27,11 @@ const CAREFUL = ModelId.spelled("careful")
 type Draw = { readonly below: (n: number) => number; readonly pick: <T>(from: readonly T[]) => T; readonly coin: () => boolean }
 
 const drawing = (random: Random): Draw => {
+  const bytes = new Uint8Array(4)
+  const view = new DataView(bytes.buffer)
   const below = (n: number): number => {
-    const bytes = new Uint8Array(4)
     random.fill(bytes)
-    return new DataView(bytes.buffer).getUint32(0, true) % n
+    return view.getUint32(0, true) % n
   }
   return { below, pick: (from) => from[below(from.length)]!, coin: () => below(2) === 0 }
 }
@@ -62,7 +63,27 @@ const ladderOf = (draw: Draw): Ladder => {
 
 const routed = (decision: Decision): unknown => (decision.kind === "move" ? { kind: "move", to: decision.to, why: decision.why } : decision)
 
-const stamp = (offsetMinutes: number): At => new Date(NOW_MS + offsetMinutes * 60_000).toISOString() as At
+const STAMPS = new Map<number, At>()
+const stamp = (offsetMinutes: number): At => {
+  let kept = STAMPS.get(offsetMinutes)
+  if (kept === undefined) {
+    kept = new Date(NOW_MS + offsetMinutes * 60_000).toISOString() as At
+    STAMPS.set(offsetMinutes, kept)
+  }
+  return kept
+}
+
+const sameDecision = (was: ReturnType<typeof decideOnLadder>, now: Decision): boolean => {
+  if (was.kind !== now.kind) return false
+  if (was.kind === "stay" && now.kind === "stay") return true
+  if (was.kind === "hold" && now.kind === "hold") {
+    return was.until === now.until || (was.until !== null && now.until !== null && was.until.at === now.until.at && was.until.end === now.until.end)
+  }
+  if (was.kind === "move" && now.kind === "move") {
+    return sameRoute(was.to, now.to) && was.why.kind === now.why.kind && JSON.stringify(was.why) === JSON.stringify(now.why)
+  }
+  return JSON.stringify(was) === JSON.stringify(routed(now))
+}
 
 const ledgerOf = (draw: Draw): Ledger => {
   const marks: Mark[] = CREDENTIALS.flatMap(([program, credential]) => {
@@ -139,8 +160,8 @@ describe.each(READINGS)("%s, every standing held, as 0.1.7 read every wake", (_,
       const unusable = walk.accounts.cards.some((card) => !card.usable && sameAccount(card, accountOf(standing.route))) || old.rungs.every((rung) => !sameAccount(accountOf(rung), accountOf(standing.route))) !== offLadder
       const aside = unusable || (offLadder && (event.kind === "warned" || (event.kind === "refused" && event.refusal.kind === "content-refused")))
       const was = decideOnLadder(standing, event, old, ledger)
-      const now = routed(decide(standing, event, walk, ledger))
-      if (!aside && JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, ladder, fence, standing, event, ledger, was, now })
+      const decided = decide(standing, event, walk, ledger)
+      if (!aside && !sameDecision(was, decided)) differ.push({ at, ladder, fence, standing, event, ledger, was, now: routed(decided) })
     }
     expect(differ).toEqual([])
   })
@@ -168,8 +189,7 @@ describe("a ladder walked step by step as a fallback map, every standing held, a
         const ledger = ledgerOf(draw)
         const was = decideOnLadder(standing, event, old, ledger)
         const decided = decide(standing, event, walk, ledger)
-        const now = routed(decided)
-        if (JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, step, ladder, fence, standing, event, ledger, was, now })
+        if (!sameDecision(was, decided)) differ.push({ at, step, ladder, fence, standing, event, ledger, was, now: routed(decided) })
         if (was.kind === "move" && decided.kind === "move") {
           const from: Standing = standing
           const warnedOff = was.why.kind === "warned" ? accountOf(from.route) : stillWarnedOff(from.warnedOff, was.to)

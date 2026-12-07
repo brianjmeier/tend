@@ -228,18 +228,19 @@ const told = async (root: string): Promise<Seen> => {
     await writeFile(`${lamp}/index.test.ts`, LAMP_TEST)
     const leaked = await whereOnce((seen) => seen.namesThisGarden.length > 0)
     await writeFile(`${lamp}/index.ts`, LAMP("", "true"))
-    const typed = await shell(here.typeCheck, root)
-    const tested = await shell(here.test, root)
+    const [typed, tested, onBun, examplesTyped, examplesTested] = await Promise.all([
+      shell(here.typeCheck, root),
+      shell(here.test, root),
+      shell(testLine("bun", here.folder), root),
+      shell(here.examples.typeCheck, root),
+      shell(here.examples.test, root),
+    ])
     await writeFile(`${lamp}/index.ts`, LAMP("", "undeclaredLight"))
     const mistyped = await shell(here.typeCheck, root)
     await writeFile(`${lamp}/index.ts`, LAMP("", "false"))
     const expectedWrong = await shell(here.test, root)
     await writeFile(`${lamp}/index.ts`, LAMP("", "true"))
-    const onBun = await shell(testLine("bun", here.folder), root)
     const saved = await whereOnce((seen) => loadedWith(seen.state, "Lamp") && seen.namesThisGarden.length === 0)
-
-    const examplesTyped = await shell(here.examples.typeCheck, root)
-    const examplesTested = await shell(here.examples.test, root)
 
     const proposed = (await send("POST", "/v1/rpc/boards.propose", credential, { board: { kind: "tendy", tendy: saver }, edit: { kind: "add", region: NOTES } })).body
     if ((proposed as { readonly kind: string }).kind !== "proposed") throw new Error(`the region was not proposed: ${JSON.stringify(proposed)}`)

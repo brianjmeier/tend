@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -131,25 +131,32 @@ const commitIn = async (at: string, name: string): Promise<string> => {
   return benchGit(["rev-parse", "HEAD"], at)
 }
 
+const TEMPLATE_BARE = join(ROOT, "template", "shed.git")
+const TEMPLATE_WORK = join(ROOT, "template", "work", "shed")
+await benchGit(["init", "--quiet", "--bare", "--initial-branch=main", "--", TEMPLATE_BARE], "/")
+await benchGit(["--git-dir", TEMPLATE_BARE, "config", "http.receivepack", "true"], "/")
+const templateSeed = join(ROOT, "template", "seed")
+await benchGit(["clone", "--quiet", "--", TEMPLATE_BARE, templateSeed], "/")
+await commitIn(templateSeed, "README")
+await benchGit(["push", "--quiet", "origin", "HEAD:refs/heads/main"], templateSeed)
+await benchGit(["switch", "--quiet", "-c", "fix-gate"], templateSeed)
+await commitIn(templateSeed, "GATE")
+await benchGit(["push", "--quiet", "origin", "fix-gate"], templateSeed)
+await benchGit(["clone", "--quiet", "--branch", "main", "--", TEMPLATE_BARE, TEMPLATE_WORK], "/")
+await benchGit(["switch", "--quiet", "-c", "moss-wip"], TEMPLATE_WORK)
+await commitIn(TEMPLATE_WORK, "WIP")
+
 const shed = async (origin: (address: string) => string): Promise<Shed> => {
-  made += 1
-  const bare = join(SERVED, `o${made}`, "shed.git")
-  const folder = join(ROOT, `${made}`, "work", "shed")
-  await benchGit(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], "/")
-  await benchGit(["--git-dir", bare, "config", "http.receivepack", "true"], "/")
-  const seed = join(ROOT, `${made}`, "seed")
-  await benchGit(["clone", "--quiet", "--", bare, seed], "/")
-  await commitIn(seed, "README")
-  await benchGit(["push", "--quiet", "origin", "HEAD:refs/heads/main"], seed)
-  await benchGit(["switch", "--quiet", "-c", "fix-gate"], seed)
-  await commitIn(seed, "GATE")
-  await benchGit(["push", "--quiet", "origin", "fix-gate"], seed)
-  await benchGit(["clone", "--quiet", "--branch", "main", "--", bare, folder], "/")
-  await benchGit(["switch", "--quiet", "-c", "moss-wip"], folder)
-  await commitIn(folder, "WIP")
-  const address = `${WEB}/o${made}/shed.git`
+  const n = (made += 1)
+  const bare = join(SERVED, `o${n}`, "shed.git")
+  const folder = join(ROOT, `${n}`, "work", "shed")
+  await Promise.all([
+    mkdir(join(SERVED, `o${n}`), { recursive: true }).then(() => cp(TEMPLATE_BARE, bare, { recursive: true })),
+    mkdir(join(ROOT, `${n}`, "work"), { recursive: true }).then(() => cp(TEMPLATE_WORK, folder, { recursive: true })),
+  ])
+  const address = `${WEB}/o${n}/shed.git`
   await benchGit(["remote", "set-url", "origin", origin(address)], folder)
-  return { bare, address: parseRemote(address) as Remote, folder: parseRemote(folder) as Remote, under: join(ROOT, `${made}`, "tend"), base: join(ROOT, `${made}`, "trees") }
+  return { bare, address: parseRemote(address) as Remote, folder: parseRemote(folder) as Remote, under: join(ROOT, `${n}`, "tend"), base: join(ROOT, `${n}`, "trees") }
 }
 
 const answered = <A extends { readonly kind: string }, K extends A["kind"]>(answer: A, kind: K): Extract<A, { readonly kind: K }> => {
@@ -376,10 +383,12 @@ describe("a folder that is a checkout of a GitHub repository", () => {
 })
 
 describe("a clone fetched only when the remote, as asked, already has one", () => {
-  const pushedTo = async (): Promise<string> => commitIn(join(ROOT, `${made}`, "seed"), `LATER-${made}`).then(async (commit) => {
-    await benchGit(["push", "--quiet", "origin", "HEAD:refs/heads/main"], join(ROOT, `${made}`, "seed"))
+  const pushedTo = async (got: Shed): Promise<string> => {
+    const parent = await tipOf(got.bare, "main")
+    const commit = await benchGit(["--git-dir", got.bare, "commit-tree", `${parent}^{tree}`, "-p", parent, "-m", "later"], "/")
+    await benchGit(["--git-dir", got.bare, "update-ref", "refs/heads/main", commit], "/")
     return commit
-  })
+  }
   const mainIn = (dir: RepoDir): Promise<string> => benchGit(["--git-dir", dir.path, "rev-parse", "refs/remotes/origin/main"], "/")
   const fetchedBy = async (repo: Repo, remote: Remote): Promise<{ readonly answer: string; readonly started: number }> => {
     const seen = { started: 0 }
@@ -391,7 +400,7 @@ describe("a clone fetched only when the remote, as asked, already has one", () =
     const made = await shed((address) => address)
     const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
     const dir = await ensured(repo, made.folder)
-    const pushed = await pushedTo()
+    const pushed = await pushedTo(made)
     const before = await mainIn(dir)
     expect([await fetchedBy(repo, made.folder), before === pushed, await mainIn(dir)]).toEqual([{ answer: "fetched", started: 1 }, false, pushed])
   })
@@ -401,7 +410,7 @@ describe("a clone fetched only when the remote, as asked, already has one", () =
     const typed = parseRemote(made.address.replace("http://", "http://moss@")) as Remote
     const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
     const dir = await ensured(repo, typed)
-    const pushed = await pushedTo()
+    const pushed = await pushedTo(made)
     expect([await fetchedBy(repo, typed), await mainIn(dir)]).toEqual([{ answer: "fetched", started: 1 }, pushed])
   })
 

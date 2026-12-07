@@ -109,7 +109,7 @@ type Due = { readonly at: number; readonly handle: unknown }
 
 const commandWords = (cmd: Command): string => [cmd.program, ...cmd.args].join(" ")
 
-const loopTurned = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
+const loopTurned = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
 export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number): Resting => {
   const open = new Map<number, string>()

@@ -3,31 +3,16 @@ import { lines } from "../../../packages/programs/src/lines"
 import { ADAPTERS, doorOf } from "../../../packages/programs/src/adapters"
 import { KINDS } from "../../../packages/programs/src/entries"
 import { realWorld } from "../../../packages/world/src/real"
+import { TAKE_OVER_MS } from "../../daemon/src/machines/take-over"
 import { holderLine } from "../../daemon/src/state/holder"
 import { hook } from "./hook"
 import { handOver } from "./lane"
 import { relay } from "./relay"
 import { IF_FREE, startApart } from "./start"
-import { stopHere, type Signals, type StopHow } from "./stop"
+import { REAL_SIGNALS, stopHere, type StopHow } from "./stop"
 
 const TOKEN = "TEND_TENDY_TOKEN"
 const USAGE = `usage: tend-daemon helper mcp --socket <path> | tend-daemon helper hook --socket <path> --kind <kind> | tend-daemon helper lane --socket <path> <${LANES.join("|")}> | tend-daemon helper start --log <path> [--if-free <state folder>] -- <daemon command…> | tend-daemon helper stop --state <folder> (--ask | --kill <pid>)`
-
-const signalled = (pid: number, signal: NodeJS.Signals): void => {
-  try {
-    process.kill(pid, signal)
-  } catch (error) {
-    if ((error as { readonly code?: string }).code !== "ESRCH") throw error
-  }
-}
-
-const SIGNALS: Signals = {
-  ask: (pid) => signalled(pid, "SIGTERM"),
-  kill: (pid) => {
-    signalled(-pid, "SIGKILL")
-    signalled(pid, "SIGKILL")
-  },
-}
 
 const howOf = (words: readonly string[]): StopHow | null => {
   if (words.length === 1 && words[0] === "--ask") return { kind: "ask" }
@@ -86,7 +71,7 @@ export const runHelper = async (args: readonly string[]): Promise<void> => {
     const how = howOf(told)
     if (flag !== "--state" || state === undefined || how === null) refuse(USAGE)
     else {
-      const said = await stopHere(world, state, how, SIGNALS, holderLine({ pid: process.pid, words: `the tend helper's stop with pid ${process.pid}` }))
+      const said = await stopHere(world, state, how, REAL_SIGNALS, holderLine({ pid: process.pid, words: `the tend helper's stop with pid ${process.pid}` }), TAKE_OVER_MS)
       await written(process.stdout, said.stdout)
       await written(process.stderr, said.stderr)
       process.exit(said.code)

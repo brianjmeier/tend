@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -73,16 +73,20 @@ type Served = {
   readonly bench: Bench
 }
 
+const TEMPLATE_BARE = join(ROOT, "template.git")
+await benchGit(["init", "--quiet", "--bare", "--initial-branch=main", "--", TEMPLATE_BARE], ROOT)
+const templateBlob = await sh(["--git-dir", TEMPLATE_BARE, "hash-object", "-w", "--stdin"], ROOT, "hours\n")
+const templateTree = await sh(["--git-dir", TEMPLATE_BARE, "mktree"], ROOT, `100644 blob ${templateBlob}\tREADME\n`)
+const templateFirst = await benchGit(["--git-dir", TEMPLATE_BARE, "commit-tree", templateTree, "-m", "first"], ROOT)
+await benchGit(["--git-dir", TEMPLATE_BARE, "update-ref", "refs/heads/main", templateFirst], ROOT)
+
 const serve = async (): Promise<Served> => {
   made += 1
   const folder = join(ROOT, `${made}`)
   const bare = join(folder, "remote.git")
   const away = join(folder, "remote.away")
-  await benchGit(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], ROOT)
-  const blob = await sh(["--git-dir", bare, "hash-object", "-w", "--stdin"], folder, "hours\n")
-  const tree = await sh(["--git-dir", bare, "mktree"], folder, `100644 blob ${blob}\tREADME\n`)
-  const first = await benchGit(["--git-dir", bare, "commit-tree", tree, "-m", "first"], folder)
-  await benchGit(["--git-dir", bare, "update-ref", "refs/heads/main", first], folder)
+  await mkdir(folder, { recursive: true })
+  await cp(TEMPLATE_BARE, bare, { recursive: true })
   let counter = 0
   const next = (): number => {
     counter += 1
@@ -151,7 +155,7 @@ repoContract("real git", async () => {
   return { repo: served.repo, bench: served.bench }
 })
 
-describe("the git repo", () => {
+describe.concurrent("the git repo", () => {
   test("keeps one full clone per remote, never shallow, and fetches what the remote gained on a later ensure", async () => {
     const { repo, remote, bench, under } = await ready()
     const dir = await ensured(repo, remote)
@@ -560,7 +564,7 @@ describe("the git repo", () => {
   })
 })
 
-describe("a landing on a folder with a checkout of its own", () => {
+describe.concurrent("a landing on a folder with a checkout of its own", () => {
   const pictureOf = async (folder: string): Promise<string> =>
     [
       await benchGit(["for-each-ref"], folder),

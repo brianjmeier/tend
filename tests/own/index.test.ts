@@ -26,7 +26,7 @@ afterAll(async () => {
   await Promise.all(scratches.map((folder) => rm(folder, { recursive: true, force: true })))
 })
 
-const loaded = async (): Promise<Code> => {
+const loadOnce = async (): Promise<Code> => {
   const builds = await mkdtemp(join(tmpdir(), "tend-own-"))
   scratches.push(builds)
   const stop = new AbortController()
@@ -34,6 +34,13 @@ const loaded = async (): Promise<Code> => {
   stop.abort()
   if (answer.kind === "refused") throw new Error(answer.why)
   return answer.code
+}
+
+let cached: Promise<Code> | null = null
+
+const loaded = (): Promise<Code> => {
+  if (cached === null) cached = loadOnce()
+  return cached
 }
 
 describe("tests/own, a folder laid out as yours, loaded the way a daemon loads it", () => {

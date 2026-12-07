@@ -122,6 +122,7 @@ const PROGRAM_FREE_ROOTS = ["apps/daemon/src/conversations/", "apps/daemon/src/s
 const programWordsIn = (text: string): readonly string[] => [...new Set([...text.matchAll(PROGRAM_VOCABULARY)].map((match) => match[1]!))]
 
 const CLOUDFLARE_GLOBAL = /^(WebSocketPair|HTMLRewriter|caches|DurableObject\w*)$/
+const CLOUDFLARE_GLOBAL_TEXT = /\b(WebSocketPair|HTMLRewriter|caches|DurableObject\w*)\b/
 
 const isMemberName = (node: ts.Node): boolean => {
   const { parent } = node
@@ -145,30 +146,39 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const sources: string[] = []
   const skipped = (name: string) => name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(name)
   const isSource = (name: string, path: string) => /\.(ts|tsx)$/.test(name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(name) && !path.includes("test-support")
-  const visit = async (directory: string, entries: readonly Dirent[], into: string[]): Promise<void> => {
-    for (const entry of entries.filter((one) => !skipped(one.name))) {
-      const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) await visit(path, await files.readdir(path, { withFileTypes: true }), into)
-      else if (isSource(entry.name, path)) into.push(path)
-    }
+  const visit = async (directory: string, entries: readonly Dirent[]): Promise<readonly string[]> => {
+    const nested = await Promise.all(
+      entries.filter((one) => !skipped(one.name)).map(async (entry): Promise<readonly string[]> => {
+        const path = resolve(directory, entry.name)
+        if (entry.isDirectory()) return visit(path, await files.readdir(path, { withFileTypes: true }))
+        return isSource(entry.name, path) ? [path] : []
+      }),
+    )
+    return nested.flat()
   }
-  const walkRoot = async (name: string, into: string[]): Promise<boolean> => {
+  const walkRoot = async (name: string): Promise<{ readonly exists: boolean; readonly paths: readonly string[] }> => {
     const directory = resolve(root, name)
     let entries: Dirent[]
     try {
       entries = await files.readdir(directory, { withFileTypes: true })
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { exists: false, paths: [] }
       throw error
     }
-    await visit(directory, entries, into)
-    return true
+    return { exists: true, paths: await visit(directory, entries) }
   }
-  const runtimeOnly: string[] = []
-  const [hasApps, hasPackages] = await Promise.all([
-    ...["apps", "packages"].map((name) => walkRoot(name, sources)),
-    ...["examples", "tooling"].map((name) => walkRoot(name, runtimeOnly)),
+  const [appsWalk, packagesWalk, examplesWalk, toolingWalk, carried, roleViolationsPromise] = await Promise.all([
+    walkRoot("apps"),
+    walkRoot("packages"),
+    walkRoot("examples"),
+    walkRoot("tooling"),
+    renderCarriedIn(root, files),
+    Promise.resolve().then(() => checkRoles(root, files)),
   ])
+  const hasApps = appsWalk.exists
+  const hasPackages = packagesWalk.exists
+  sources.push(...appsWalk.paths, ...packagesWalk.paths)
+  const runtimeOnly = [...examplesWalk.paths, ...toolingWalk.paths]
   if (!hasApps && !hasPackages) return { missing: `${root}: no apps/ or packages/ tree to check`, violations: [], modules: 0 }
   if (sources.length + runtimeOnly.length === 0) return { missing: `${root}: no source modules found under apps/, packages/, examples/ or tooling/`, violations: [], modules: 0 }
   const sourceSet = new Set(sources)
@@ -194,17 +204,19 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const namesTheAdapter = (specifier: string) => /(^|\/)apps\/relay\/src\/(worker|alarm)(\.ts)?$/.test(specifier)
   const violations: string[] = []
   const graph = new Map<string, string[]>()
-  const carried = await renderCarriedIn(root, files)
   const crossed: Record<RenderRule, Set<string>> = { drawings: new Set(), host: new Set() }
   const spoken: string[] = []
-  for (const file of [...sources, ...runtimeOnly]) {
+  const allFiles = [...sources, ...runtimeOnly]
+  const readAll = await Promise.all(allFiles.map(async (file) => [file, await files.readFile(file, "utf8")] as const))
+  for (const [file, text] of readAll) {
     const name = relative(root, file)
-    const text = await files.readFile(file, "utf8")
     const words = PROGRAM_FREE_ROOTS.some((prefix) => name.startsWith(prefix)) ? programWordsIn(text) : []
     if (words.length > 0) spoken.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
-    const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+    const needsCloudflare = !cloudflareAdapter.includes(name) && CLOUDFLARE_GLOBAL_TEXT.test(text)
+    const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, needsCloudflare)
     const edges: string[] = []
-    const reexported = new Set(reexportsOf(syntax))
+    const needsReexports = name.startsWith(DESCRIPTIONS) && !name.startsWith(`${DESCRIPTIONS}parts/`)
+    const reexported = needsReexports ? new Set(reexportsOf(syntax)) : new Set<string>()
     const check = (specifier: string, typeOnly: boolean) => {
       if (name.startsWith("packages/kit/") && isReact(specifier)) violations.push(`${name}: the kit is read without React, and this imports ${specifier}`)
       if (isOpenUi(specifier) && !readsOpenUi(name)) violations.push(`${name}: ${openUiAlone} ${specifier}`)
@@ -234,7 +246,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (targetName.startsWith("packages/gardens/") && /^(apps\/daemon|packages\/(protocol|tend|kit|boards))\//.test(name)) violations.push(`${name}: only the renderer draws the garden views, and this imports ${targetName}`)
     }
     for (const { specifier, typeOnly } of importsOf(syntax)) check(specifier, typeOnly)
-    if (!cloudflareAdapter.includes(name)) for (const { word, line } of cloudflareGlobalsIn(syntax)) violations.push(`${name}:${line}: uses ${word}, a Cloudflare global only ${theAdapter} may use`)
+    if (needsCloudflare) for (const { word, line } of cloudflareGlobalsIn(syntax)) violations.push(`${name}:${line}: uses ${word}, a Cloudflare global only ${theAdapter} may use`)
     if (sourceSet.has(file)) graph.set(file, edges)
   }
   violations.push(...spoken)
@@ -255,7 +267,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     trail.pop(); active.delete(file); complete.add(file)
   }
   for (const source of sources) visitGraph(source)
-  violations.push(...(await checkRoles(root, files)))
+  violations.push(...roleViolationsPromise)
   return { violations, modules: sources.length + runtimeOnly.length }
 }
 

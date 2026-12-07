@@ -37,31 +37,38 @@ type Joined = { readonly served: Served; readonly alone: Served; readonly folder
 
 type Attempt = { readonly kind: "joined"; readonly joined: Joined } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
 
-const SKIPPED = /^(\.|node_modules$)/
+const SKIPPED = /^(\.|node_modules$|target$|dist$)/
+
+const READ_BATCH = 64
 
 export const codeFilesIn = async (files: World["files"], folder: string): Promise<readonly string[]> => {
-  const found: string[] = []
-  const look = async (path: string): Promise<void> => {
-    const kind = SKIPPED.test(nameOf(path)) ? "skipped" : (await files.kind(path)).kind
-    if (kind === "folder") await walk(path)
-    if (kind === "file" || kind === "symlink") found.push(path)
+  const walk = async (at: string): Promise<readonly string[]> => {
+    const listed = await files.list(at).catch(() => [] as readonly string[])
+    const nested = await Promise.all(
+      listed.map(async (path): Promise<readonly string[]> => {
+        if (SKIPPED.test(nameOf(path))) return []
+        const kind = await files.kind(path).then((one) => one.kind, () => "missing" as const)
+        if (kind === "folder") return walk(path)
+        return kind === "file" || kind === "symlink" ? [path] : []
+      }),
+    )
+    return nested.flat()
   }
-  const walk = async (at: string): Promise<void> => {
-    for (const path of await files.list(at)) await look(path).catch(() => {})
-  }
-  await walk(folder).catch(() => {})
-  return found
+  return walk(folder)
 }
 
 const fingerprintOf = async (files: World["files"], folder: string, before: Fingerprint): Promise<Fingerprint> => {
   const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
+  const paths = await codeFilesIn(files, folder)
   const read = async (path: string): Promise<void> => {
     const stamp = await files.stamp(path)
     if (stamp === null) return
     const was = before.get(path)
     found.set(path, was !== undefined && was.stamp === stamp ? was : { stamp, hash: Bun.hash(await files.read(path)) })
   }
-  for (const path of await codeFilesIn(files, folder)) await read(path).catch(() => {})
+  for (let start = 0; start < paths.length; start += READ_BATCH) {
+    await Promise.all(paths.slice(start, start + READ_BATCH).map((path) => read(path).catch(() => {})))
+  }
   return found
 }
 
@@ -82,7 +89,8 @@ const watched = async (files: World["files"], folder: Folder, before: Fingerprin
 
 const fingerprintIn = async (files: World["files"], folders: readonly string[], before: Fingerprint): Promise<Fingerprint> => {
   const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
-  for (const folder of foldersOf(folders)) for (const [path, one] of await watched(files, folder, before)) found.set(path, one)
+  const parts = await Promise.all(foldersOf(folders).map((folder) => watched(files, folder, before)))
+  for (const part of parts) for (const [path, one] of part) found.set(path, one)
   return found
 }
 
@@ -224,11 +232,11 @@ const settled = async (files: World["files"], build: Build, asking: () => Promis
 
 export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, asking: () => Promise<readonly string[]>, provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
   const settling = await settled(world.files, build, asking, provided, signal)
-  let asked = settling.paths
-  let seen = await fingerprintIn(world.files, asked, new Map())
   const first = settling.tried
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
+  let asked = settling.paths
+  let seen = await fingerprintIn(world.files, asked, new Map())
   let current = first.joined.served
   let alone = first.joined.alone
   let running = asked

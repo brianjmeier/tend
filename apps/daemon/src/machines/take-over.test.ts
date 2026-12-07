@@ -25,7 +25,7 @@ const taking = (fake: FakeWorld, asked: number[], logged: string[], stops: (pid:
   takeOver(opening(fake), (pid) => {
     asked.push(pid)
     stops(pid)
-  }, (entry) => logged.push(entry.words), fake.clock)
+  }, (entry) => logged.push(entry.words), fake.clock, TAKE_OVER_MS)
 
 const passing = async (fake: FakeWorld, ms: number, over: Promise<TakenOver>): Promise<TakenOver> => {
   let answer: TakenOver | null = null

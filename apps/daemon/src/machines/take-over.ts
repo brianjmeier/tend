@@ -16,8 +16,8 @@ export type TakenOver = Exclude<Opened, Held> | StillHeld
 
 type Asked = { readonly holder: Holder; readonly at: number }
 
-export const takeOver = async <Taken extends { readonly kind: string }>(open: () => Promise<Taken | Held>, askToStop: (pid: number) => void, log: (entry: Entry) => void, clock: Clock): Promise<Exclude<Taken, Held> | StillHeld> => {
-  const until = clock.now() + TAKE_OVER_MS
+export const takeOver = async <Taken extends { readonly kind: string }>(open: () => Promise<Taken | Held>, askToStop: (pid: number) => void, log: (entry: Entry) => void, clock: Clock, waitMs: number): Promise<Exclude<Taken, Held> | StillHeld> => {
+  const until = clock.now() + waitMs
   const asked = new Set<number>()
   let last: Asked | null = null
   let opened = await open()
@@ -40,5 +40,5 @@ const letGoWords = (ms: number): string => (ms < 1_000 ? "let go at once" : `let
 
 export const openHere = (here: ThisMachine, open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened | TakenOver> => {
   if (here.kind === "dialing") return open()
-  return takeOver(open, here.askToStop, log, clock)
+  return takeOver(open, here.askToStop, log, clock, TAKE_OVER_MS)
 }
