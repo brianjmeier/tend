@@ -120,12 +120,13 @@ describe("saving.where answers where what is saved goes on this machine, and the
     await writeFile(`${folder}/test`, "")
     await writeFile(`${root}/-x/test`, "")
     try {
+      const ls = Bun.which("ls") ?? "/bin/ls"
       const ran = async (line: string): Promise<readonly [string, number]> => {
-        const child = Bun.spawn(["/bin/sh", "-c", `${line}; pwd`], { cwd: root, env: { PATH: "/usr/bin:/bin" }, stdout: "pipe", stderr: "pipe" })
+        const child = Bun.spawn(["/bin/sh", "-c", `${line}; pwd`], { cwd: root, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, stdout: "pipe", stderr: "pipe" })
         return Promise.all([new Response(child.stdout).text(), child.exited])
       }
       const there = await realpath(root)
-      expect([await ran(testLine("/bin/ls", folder)), await ran(testLine("/bin/ls", "-x"))]).toEqual([
+      expect([await ran(testLine(ls, folder)), await ran(testLine(ls, "-x"))]).toEqual([
         [`test\n${there}\n`, 0],
         [`test\n${there}\n`, 0],
       ])

@@ -23,7 +23,7 @@ let home: Home | null = null
 let tendy = ""
 
 const processes = (): readonly Seen[] =>
-  Bun.spawnSync(["/bin/ps", "-ax", "-o", "pid=,pgid=,command="]).stdout.toString().split("\n").flatMap((line) => {
+  Bun.spawnSync([Bun.which("ps") ?? "/bin/ps", "-ax", "-o", "pid=,pgid=,command="]).stdout.toString().split("\n").flatMap((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
     return found === null ? [] : [{ pid: Number(found[1]), pgid: Number(found[2]), command: found[3] ?? "" }]
   })

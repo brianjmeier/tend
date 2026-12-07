@@ -14,6 +14,15 @@ const ended = (stdout: string) => ({ kind: "ends", output: { exit: { kind: "code
 
 const FAKE_PROGRAMS: Programs = { echo: "/bin/echo", env: "/usr/bin/env", sleep: "/bin/sleep", cat: "/bin/cat", sh: "/bin/sh", missing: "/no/such/program" }
 
+const REAL_PROGRAMS: Programs = {
+  echo: Bun.which("echo") ?? "/bin/echo",
+  env: Bun.which("env") ?? "/usr/bin/env",
+  sleep: Bun.which("sleep") ?? "/bin/sleep",
+  cat: Bun.which("cat") ?? "/bin/cat",
+  sh: Bun.which("sh") ?? "/bin/sh",
+  missing: "/no/such/program",
+}
+
 timeContract("fake", () => {
   const clock = manualClock(FAKE_START)
   return { clock, pass: async (ms) => { clock.advance(ms) } }
@@ -128,7 +137,7 @@ cryptographyContract("real", () => real.crypto)
 envContract("real", () => ({ env: real.env, set: ["TEND_WORLD_SET", "set"], unset: "TEND_WORLD_UNSET" }))
 processesContract("real", async () => {
   const cwd = await scratch()
-  return { processes: real.processes, cwd, programs: { ...FAKE_PROGRAMS, missing: join(cwd, "no-such-program") } }
+  return { processes: real.processes, cwd, programs: { ...REAL_PROGRAMS, missing: join(cwd, "no-such-program") } }
 })
 filesContract("real", async () => ({ files: real.files, root: await scratch() }))
 httpContract("real", () => ({ http: real.http, base: `http://127.0.0.1:${server.port}`, unreachable: "http://127.0.0.1:1" }))
@@ -219,7 +228,7 @@ describe("real adapters, beyond the shared contract", () => {
 
   test("a run hands its program the input it was given", async () => {
     const cwd = await scratch()
-    const fed = await real.processes.run({ ...command("/bin/cat", [], cwd), stdin: encoded("fed\n") }, null)
+    const fed = await real.processes.run({ ...command(REAL_PROGRAMS.cat, [], cwd), stdin: encoded("fed\n") }, null)
     expect(new TextDecoder().decode(fed.stdout)).toBe("fed\n")
   })
 

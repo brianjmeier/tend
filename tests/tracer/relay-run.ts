@@ -25,7 +25,7 @@ const firstLine = async (stream: ReadableStream<Uint8Array>): Promise<string> =>
 }
 
 export const relayRun = async (line: string, port: number, cwd: string): Promise<RelayRun> => {
-  const shell = Bun.spawn(["/bin/sh", "-c", line], { cwd, env: { PATH: BARE_PATH, HOME: cwd }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const shell = Bun.spawn(["/bin/sh", "-c", `exec /usr/bin/env ${line}`], { cwd, env: { PATH: BARE_PATH, HOME: cwd }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const errors = new Response(shell.stderr).text()
   try {
     const said = await Promise.race([firstLine(shell.stdout), Bun.sleep(SAYS_MS).then(() => "it said nothing in time")])

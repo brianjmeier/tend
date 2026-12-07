@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -20,7 +20,7 @@ const OUT = join(ROOT, "out-bin")
 const HANG = join(ROOT, "hang-bin")
 const WHERE = "Moss's bench"
 const SECRET = "bench-secret-only"
-const ON_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+const ON_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
 let made = 0
 
 const BENCH_ENV: readonly (readonly [string, string])[] = [
@@ -242,7 +242,10 @@ describe("a folder that is a checkout of a GitHub repository", () => {
 
   test("with no gh on the PATH git runs with, the fault says gh is missing there", async () => {
     const made = await shed((address) => address)
-    const repo = gitRepo(world, made.under, () => [["PATH", "/usr/bin:/bin"]], ORIGINS, WHERE)
+    const gitOnly = join(ROOT, "git-only")
+    await mkdir(gitOnly, { recursive: true })
+    await symlink(Bun.which("git", { PATH: ON_PATH })!, join(gitOnly, "git"))
+    const repo = gitRepo(world, made.under, () => [["PATH", gitOnly]], ORIGINS, WHERE)
     const fault = await repo.ensure(made.folder, null)
 
     expect(fault).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "missing", where: WHERE })

@@ -24,7 +24,7 @@ const world = realWorld()
 const decoder = new TextDecoder()
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-upkeep-")))
 const FERN = TendyId.spelled("t-fern")
-const PATH: readonly (readonly [string, string])[] = [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]]
+const PATH: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]]
 const NOW = Date.parse("2026-01-10T09:00:00Z")
 
 afterAll(async () => {

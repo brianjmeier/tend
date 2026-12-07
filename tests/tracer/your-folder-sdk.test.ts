@@ -3,7 +3,7 @@ import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeF
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { daemonCompile, headOf, sdkDigest, sdkFilesIn, TARGETS, TSC } from "../../apps/pack/src/index"
+import { daemonCompile, headOf, hostTarget, sdkDigest, sdkFilesIn, TSC } from "../../apps/pack/src/index"
 import { POINTER_TEXT } from "../../apps/daemon/src/loader/sdk"
 import { lines } from "../../packages/programs/src/lines"
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install"
@@ -92,7 +92,7 @@ const told = async (root: string): Promise<Seen> => {
   const digested = await sdkDigest(files, REPO)
   if (carried.kind === "refused" || digested.kind === "refused") throw new Error("the tree's SDK is not whole")
   for (const path of carried.paths) await files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))
-  const target = TARGETS.find((one) => one.folder === (process.platform === "darwin" ? "macos-arm64" : "linux-x64"))!.target
+  const target = hostTarget(process.platform, process.arch)!.target
   const env: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? ""], ["HOME", root]]
   const head = await headOf(realWorld().processes, env, REPO)
   if (head.kind === "refused") throw new Error(head.why)
@@ -125,7 +125,7 @@ const told = async (root: string): Promise<Seen> => {
     const listed = (await readdir(own, { recursive: true })).filter((path) => !path.startsWith(".tend/sdk/")).sort()
     const pointer = await readFile(`${own}/tsconfig.json`, "utf8")
     const link = await readlink(`${own}/.tend/sdk`)
-    const gitEnv = { PATH: "/usr/bin:/bin", HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }
+    const gitEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }
     await ran(["git", "init", "-q"], own, gitEnv)
     const git = (await ran(["git", "status", "--porcelain", "--ignored"], own, gitEnv)).said
     await rm(`${own}/.git`, { recursive: true, force: true })

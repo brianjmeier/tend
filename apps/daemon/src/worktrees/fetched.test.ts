@@ -19,7 +19,7 @@ const decoder = new TextDecoder()
 const encoder = new TextEncoder()
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-fetched-")))
 const fern = TendyId.spelled("t-fern")
-const PATH: readonly (readonly [string, string])[] = [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]]
+const PATH: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]]
 
 afterAll(async () => {
   await rm(ROOT, { recursive: true, force: true })

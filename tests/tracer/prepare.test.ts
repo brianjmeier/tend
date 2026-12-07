@@ -5,9 +5,10 @@ import { resolve } from "node:path"
 
 import { encodeIndex } from "../../apps/daemon/src/state/disk"
 import { openWriter, parsePartKey, type PartKey } from "../../apps/daemon/src/state/index"
-import { pack, PROGRAM, type Packed } from "../../apps/pack/src/index"
+import { hostTarget, pack, PROGRAM, type Packed } from "../../apps/pack/src/index"
 import { realWorld } from "../../packages/world/src/real"
 
+const HOST = hostTarget(process.platform, process.arch)!
 const REPO = resolve(import.meta.dir, "../..")
 const PATH = process.env.PATH ?? "/usr/bin:/bin"
 
@@ -32,7 +33,7 @@ describe("the compiled tend-daemon --prepare (from apps/daemon/src/bootstrap/dae
   let packed: Packed
   const prepared = (under: string): Ran => {
     if (packed.kind !== "packed") throw new Error(packed.why)
-    const ran = Bun.spawnSync([`${packed.at}/macos-arm64/${PROGRAM}`, "--prepare", "--under", under], { env: { PATH, HOME: `${root}/home`, TMPDIR: `${root}/tmp` }, stdout: "pipe", stderr: "pipe" })
+    const ran = Bun.spawnSync([`${packed.at}/${HOST.folder}/${PROGRAM}`, "--prepare", "--under", under], { env: { PATH, HOME: `${root}/home`, TMPDIR: `${root}/tmp` }, stdout: "pipe", stderr: "pipe" })
     return { code: ran.exitCode, out: ran.stdout.toString().trim(), err: ran.stderr.toString().trim() }
   }
 

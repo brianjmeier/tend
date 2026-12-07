@@ -531,7 +531,7 @@ test("a Tendy that ends takes its terminals with it, and they are read as closed
 
 test("the shipped runtime carries real PTY input, output and resize through a terminal", async () => {
   const shell = command("/bin/sh", ["-c", "stty size; printf 'READY\\n'; read value; stty size; printf 'VALUE:%s\\n' \"$value\"; read finish"], "/")
-  const host = terminals({ scope: runtime.scope("serve"), launch: async () => ({ kind: "launch", command: { ...shell, env: [["PATH", "/usr/bin:/bin"]] } }), start: realWorld().processes.terminal, timers: manualClock(FAKE_START), report: () => {} })
+  const host = terminals({ scope: runtime.scope("serve"), launch: async () => ({ kind: "launch", command: { ...shell, env: [["PATH", process.env.PATH ?? "/usr/bin:/bin"]] } }), start: realWorld().processes.terminal, timers: manualClock(FAKE_START), report: () => {} })
   let text = ""
   const until = async (expected: string): Promise<void> => {
     while (!text.includes(expected)) {

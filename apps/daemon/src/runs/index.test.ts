@@ -567,7 +567,7 @@ describe("runs", () => {
     const sleeper: Program = {
       ...fakeProgram("claude-code", ProgramName.spelled("sleeper"), NONE, world),
       launch: async (plan, signal) => {
-        const started = await world.processes.group(command("/bin/sleep", ["600"], plan.cwd))
+        const started = await world.processes.group(command(Bun.which("sleep") ?? "/bin/sleep", ["600"], plan.cwd))
         if (started.kind !== "started") return { kind: "missing", why: started.kind }
         groups.push(started.group)
         const ended = new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }))

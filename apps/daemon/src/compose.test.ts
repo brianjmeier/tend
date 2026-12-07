@@ -1291,19 +1291,19 @@ describe("where the daemon may run", () => {
   test("a daemon told a folder of the installed Tend is refused and writes nothing; one told dev.tend's folder starts and listens on daemon.sock", async () => {
     const home = await shortHome()
     const folders = await installedTend(home)
-    const composedFor = async (under: string): Promise<Composed> => {
+    const composedFor = async (under: string, worktrees = `${under}/worktrees`): Promise<Composed> => {
       const runtime = createDaemonRuntime()
       const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, realWorld())
-      const composed = await compose({ world: realWorld(), mcpSecretCarrier: NO_SECRET_CARRIED, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(realWorld()).diagnostics })
+      const composed = await compose({ world: realWorld(), mcpSecretCarrier: NO_SECRET_CARRIED, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(realWorld()).diagnostics })
       await runtime.dispose()
       return composed
     }
-    const refusedOnes = await Promise.all([...folders.map((folder) => `${folder}/daemon`), "relative/folder"].map(composedFor))
+    const refusedOnes = await Promise.all([...folders.map((folder) => `${folder}/daemon`), "relative/folder"].map((under) => composedFor(under)))
     const written = await Promise.all(folders.map((folder) => readdir(folder)))
-    const own = placedFor(home, process.platform === "darwin" ? "macos" : "other").dataDir
-    const started = await composedFor(own)
+    const own = placedFor(home, process.platform === "darwin" ? "macos" : "other")
+    const started = await composedFor(own.dataDir, own.worktrees)
     const { swapped: _swapped, ...startedAs } = running(started)
-    expect([refusedOnes.map((one) => one.kind), written, startedAs]).toEqual([["refused", "refused", "refused", "refused", "refused"], [[], [], [], []], { kind: "running", socket: `${own}/daemon.sock`, credential: `${own}/credentials/app` }])
+    expect([refusedOnes.map((one) => one.kind), written, startedAs]).toEqual([["refused", "refused", "refused", "refused", "refused"], [[], [], [], []], { kind: "running", socket: own.socket, credential: `${own.dataDir}/credentials/app` }])
   })
 
   const composedUnder = async (under: string): Promise<{ readonly composed: Composed; stop(): Promise<void> }> => {
@@ -3304,7 +3304,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     pair.far().program.play([{ kind: "say", text: "heard you on devbox" }])
     const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "hello devbox", id: sayOf("hello devbox"), goes: "now", files: [] })
     const rows = await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent"))
-    const state = await rpc(pair.home, "tendies.state", pair.home.app, { tendy: far })
+    const state = await until(() => rpc(pair.home, "tendies.state", pair.home.app, { tendy: far }), (seen) => (seen.body as { kind: string }).kind === "idle")
     const hosting = await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })
     const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "yolo" })
     const throughHome = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
@@ -6742,7 +6742,7 @@ export default defineRole({
 
 const READER = KEEPER.replace('id: "keeper"', 'id: "reader"').replace('tools: ["push.push", "push.squash"]', "tools: []").replace('worksIn: { kind: "worktree" }', 'worksIn: { kind: "reading" }')
 
-const GIT_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+const GIT_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
 
 const GIT_ENV: readonly (readonly [string, string])[] = [
   ["PATH", GIT_PATH],
@@ -13157,7 +13157,7 @@ const SIGN_IN_PAGE = "https://sign-in.example.test/oauth/authorize?code=true&sta
 
 const signingIn = (then: string): string => `#!/bin/sh
 [ "$1 $2" = "auth login" ] || { echo "unexpected: $*"; exit 64; }
-printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > '
+( printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > ' )
 ${then}
 `
 
@@ -13393,7 +13393,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
 })
 
 const shellEnv = (home: string, machine: string, shell: string | null) => {
-  const vars: Readonly<Record<string, string>> = { PATH: "/usr/bin:/bin", HOME: home, ENV: "/dev/null", TERM: "dumb", TEND_ONLY_ON: machine, ...(shell === null ? {} : { SHELL: shell }) }
+  const vars: Readonly<Record<string, string>> = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, ENV: "/dev/null", TERM: "dumb", TEND_ONLY_ON: machine, ...(shell === null ? {} : { SHELL: shell }) }
   return { vars: () => vars, var: (name: string) => vars[name] ?? null }
 }
 

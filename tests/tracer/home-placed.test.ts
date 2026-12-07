@@ -124,7 +124,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopDialing()
-  const left = Bun.spawnSync(["/bin/ps", "-ax", "-o", "pgid=,command="]).stdout.toString().split("\n").flatMap((one) => {
+  const left = Bun.spawnSync([Bun.which("ps") ?? "/bin/ps", "-ax", "-o", "pgid=,command="]).stdout.toString().split("\n").flatMap((one) => {
     const found = /^\s*(\d+)\s+(.*)$/.exec(one)
     return found !== null && found[2]!.includes(root) ? [Number(found[1])] : []
   })

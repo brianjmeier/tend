@@ -14,7 +14,7 @@ const ALIAS = "devbox-host"
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
 const GIT_ENV = {
-  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+  PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_AUTHOR_NAME: "Bench",
@@ -121,7 +121,7 @@ const ran = async (root: string): Promise<Seen> => {
   } finally {
     daemon.kill("SIGTERM")
     await daemon.exited
-    const left = Bun.spawnSync(["/bin/ps", "-ax", "-o", "pgid=,command="]).stdout.toString().split("\n").flatMap((one) => {
+    const left = Bun.spawnSync([Bun.which("ps") ?? "/bin/ps", "-ax", "-o", "pgid=,command="]).stdout.toString().split("\n").flatMap((one) => {
       const found = /^\s*(\d+)\s+(.*)$/.exec(one)
       return found !== null && found[2]!.includes(root) ? [Number(found[1])] : []
     })

@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "n
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { archiveName, built, planOf, PROGRAM as TEND, type Packed, type Plan } from "../../apps/pack/src/index"
+import { archiveName, built, hostTarget, planOf, PROGRAM as TEND, type Packed, type Plan } from "../../apps/pack/src/index"
 import { standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { lines } from "../../packages/programs/src/lines"
 import { BuildId, startedBy, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
@@ -15,7 +15,9 @@ const REPO = resolve(import.meta.dir, "../..")
 const ALIAS = "devbox-host"
 const LOOK_MS = 50
 const WAIT_MS = 60_000
-const SYSTEM = "macos-arm64"
+const SYSTEM = hostTarget(process.platform, process.arch)!.folder
+const PS = Bun.which("ps") ?? "/bin/ps"
+const SYS_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin"
 
 type Seen = { readonly pid: number; readonly pgid: number; readonly command: string }
 
@@ -29,7 +31,7 @@ let other: Packed = { kind: "refused", why: "not built" }
 let home: Home | null = null
 
 const processes = (): readonly Seen[] =>
-  Bun.spawnSync(["/bin/ps", "-ax", "-o", "pid=,pgid=,command="]).stdout.toString().split("\n").flatMap((line) => {
+  Bun.spawnSync([PS, "-ax", "-o", "pid=,pgid=,command="]).stdout.toString().split("\n").flatMap((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
     return found === null ? [] : [{ pid: Number(found[1]), pgid: Number(found[2]), command: found[3] ?? "" }]
   })
@@ -67,7 +69,7 @@ const startHome = async (packed: Extract<Packed, { readonly kind: "packed" }>, u
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",
-    env: { PATH: `${root}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: `${root}/near`, TMPDIR: tmpdir() },
+    env: { PATH: `${root}/bin:${SYS_PATH}`, HOME: `${root}/near`, TMPDIR: tmpdir() },
   })
   const said = await lines(daemon.stdout).next()
   if (said.done || !said.value.includes(installUnder(under).socket)) throw new Error(`Home did not say it listens: ${said.value ?? "it ended"}`)
@@ -105,7 +107,7 @@ const linkedOn = (build: string) => (one: MachineLink | null): boolean => one?.l
 const placeOf = (build: string): ReturnType<typeof programPlace> => programPlace(farHome, build)
 
 const git = async (args: readonly string[], cwd: string): Promise<void> => {
-  const env = { PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Bench", GIT_AUTHOR_EMAIL: "bench@example.invalid", GIT_COMMITTER_NAME: "Bench", GIT_COMMITTER_EMAIL: "bench@example.invalid" }
+  const env = { PATH: SYS_PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Bench", GIT_AUTHOR_EMAIL: "bench@example.invalid", GIT_COMMITTER_NAME: "Bench", GIT_COMMITTER_EMAIL: "bench@example.invalid" }
   const child = Bun.spawn(["git", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env, stdin: "ignore", stdout: "ignore", stderr: "pipe" })
   const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
   if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${err}`)
@@ -176,7 +178,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
     expect([linked?.link.kind, linked?.build, linked?.start]).toEqual(["connected", packed.manifest.build, { kind: "steady" }])
     expect([await exists(place.program), (await readFile(`${place.folder}/placed`, "utf8")).trim(), (await readdir(place.root)).sort()]).toEqual([true, archive.sha256, ["daemon.log", packed.manifest.build].sort()])
     const daemons = farDaemons()
-    const farData = installForHome(farHome, "macos")
+    const farData = installForHome(farHome, process.platform === "darwin" ? "macos" : "other")
     expect(daemons.map((one) => one.command.startsWith(`${place.program} --under ${farData.kind === "placed" ? farData.install.dataDir : ""} --worktrees ${farData.kind === "placed" ? farData.install.worktrees : ""} --code ${place.code}`))).toEqual([true])
     farPid = daemons[0]?.pid ?? 0
   }, 120_000)

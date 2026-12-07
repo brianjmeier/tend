@@ -21,7 +21,7 @@ afterAll(async () => {
 })
 
 const BENCH_ENV: readonly (readonly [string, string])[] = [
-  ["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"],
+  ["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"],
   ["GIT_CONFIG_NOSYSTEM", "1"],
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
   ["GIT_AUTHOR_NAME", "Bench"],
@@ -609,12 +609,13 @@ describe("a landing whose push went through", () => {
   })
 })
 
-const REACH = [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]] as const
+const REACH = [["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]] as const
+const PS = Bun.which("ps") ?? "/bin/ps"
 
 const gitsUnder = async (folder: string): Promise<string[]> => {
   for (let tries = 0; tries < 100; tries += 1) {
-    const listed = await world.processes.run({ program: "/bin/ps", args: ["-Ao", "pid=,command="], cwd: "/", env: [], stdin: new Uint8Array() }, null)
-    const lines = decoder.decode(listed.stdout).split("\n").filter((line) => line.includes(folder) && !line.includes("/bin/ps"))
+    const listed = await world.processes.run({ program: PS, args: ["-Ao", "pid=,command="], cwd: "/", env: [], stdin: new Uint8Array() }, null)
+    const lines = decoder.decode(listed.stdout).split("\n").filter((line) => line.includes(folder) && !line.includes(PS))
     if (lines.length === 0) return []
     if (tries === 99) return lines
   }

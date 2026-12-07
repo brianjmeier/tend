@@ -13,7 +13,7 @@ const WHY = "Archived from its row's menu."
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
 const GIT_ENV = {
-  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+  PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_AUTHOR_NAME: "Bench",

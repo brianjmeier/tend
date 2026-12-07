@@ -2,12 +2,15 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import { appName, packApp, PLACE, SHIPS, type AppPacked } from "../../apps/pack/src/app"
-import { pack, PROGRAM } from "../../apps/pack/src/index"
+import { appBundleName, BUILD_FILE, packApp, PLACE, SHIPS, type AppPacked } from "../../apps/pack/src/app"
+import { hostTarget, pack, PROGRAM } from "../../apps/pack/src/index"
 import { lines } from "../../packages/programs/src/lines"
-import { installUnder } from "../../packages/world/src/install"
+import { daemonPlace, installUnder } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
 import { DAEMON_ENV } from "./daemon"
+
+const HOST = hostTarget(process.platform, process.arch)!
+const IS_MAC = HOST.folder === "macos-arm64"
 
 const REPO = resolve(import.meta.dir, "../..")
 const PROBE = `${REPO}/.cache/cargo/debug/examples/door`
@@ -29,8 +32,10 @@ const settled = async (folder: string): Promise<readonly string[]> => {
 }
 
 const started = async (under: string): Promise<ReturnType<typeof Bun.spawn>> => {
-  const contents = `${app}/Contents`
-  const daemon = Bun.spawn([`${contents}/MacOS/${PROGRAM}`, "--under", under, "--code", `${contents}/Resources/code`, "--ships", `${contents}/Resources/${SHIPS}`], { cwd: root, env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const layout = IS_MAC
+    ? { daemon: `${app}/Contents/MacOS/${PROGRAM}`, code: `${app}/Contents/Resources/code`, ships: `${app}/Contents/Resources/${SHIPS}` }
+    : { daemon: `${app}/bin/${PROGRAM}`, code: `${app}/share/tend/code`, ships: `${app}/share/tend/${SHIPS}` }
+  const daemon = Bun.spawn([layout.daemon, "--under", under, "--code", layout.code, "--ships", layout.ships], { cwd: root, env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   daemons.push(daemon)
   const first = await lines(daemon.stdout as ReadableStream<Uint8Array>).next()
   if (first.done || !first.value.includes(installUnder(under).socket)) throw new Error(`the packed daemon did not say it listens: ${first.done ? "it ended" : first.value}`)
@@ -42,8 +47,10 @@ const stopped = async (daemon: ReturnType<typeof Bun.spawn>): Promise<number> =>
   return daemon.exited
 }
 
+const placePath = (): string => (IS_MAC ? `${app}/Contents/Resources/${PLACE}` : `${app}/share/tend/${PLACE}`)
+
 const probe = (under: string, args: readonly string[]): ReturnType<typeof Bun.spawn> =>
-  Bun.spawn([PROBE, `${app}/Contents/Resources/${PLACE}`, under, ...args], { cwd: root, env: { PATH: "/usr/bin:/bin" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  Bun.spawn([PROBE, placePath(), under, ...args], { cwd: root, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
 
 const probed = async (under: string, args: readonly string[]): Promise<Ran> => {
   const child = probe(under, args)
@@ -58,7 +65,7 @@ beforeAll(async () => {
   const world = realWorld()
   const built = await pack(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true })
   if (built.kind === "refused") throw new Error(built.why)
-  packed = await packApp(world, built, { repo: REPO, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
+  packed = await packApp(world, built, { repo: REPO, target: HOST.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
   if (packed.kind === "refused") throw new Error(packed.why)
   app = packed.app
   const example = Bun.spawnSync(["cargo", "build", "--locked", "--example", "door", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
@@ -72,11 +79,16 @@ afterAll(async () => {
 })
 
 describe("the packed app's daemon, reached by the shell's bridge with no window", () => {
-  test("the app is the packed build's, and signed so codesign verifies it deep and strict", async () => {
-    expect(app.endsWith(`/${appName({ name: "Tend", identifier: "dev.tend.window" })}`)).toBe(true)
-    const verified = Bun.spawnSync(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], { stdout: "pipe", stderr: "pipe" })
-    expect([verified.exitCode, verified.stderr.toString()]).toEqual([0, ""])
-    expect(JSON.parse(await readFile(`${app}/Contents/Resources/${PLACE}`, "utf8"))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
+  test("the app is the packed build's, carries its place file, and verifies on macOS", async () => {
+    expect(app.endsWith(`/${appBundleName({ name: "Tend", identifier: "dev.tend.window" }, HOST.folder)}`)).toBe(true)
+    if (IS_MAC) {
+      const verified = Bun.spawnSync(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], { stdout: "pipe", stderr: "pipe" })
+      expect([verified.exitCode, verified.stderr.toString()]).toEqual([0, ""])
+    } else {
+      const meta = JSON.parse(await readFile(`${app}/share/tend/${BUILD_FILE}`, "utf8")) as { readonly identifier: string; readonly build: string }
+      expect([meta.identifier, meta.build.length > 0]).toEqual(["dev.tend.window", true])
+    }
+    expect(JSON.parse(await readFile(placePath(), "utf8"))).toEqual(daemonPlace(IS_MAC ? "macos" : "other"))
   })
 
   test("a call and the data stream go through the bridge; the stream ends when the daemon stops, a stopped daemon is unreachable, and the stream is read again once it is started again", async () => {

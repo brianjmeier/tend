@@ -3,7 +3,7 @@ import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { daemonCompile, headOf, sdkDigest, sdkFilesIn, shippedFilesIn, TARGETS } from "../../apps/pack/src/index"
+import { daemonCompile, headOf, hostTarget, sdkDigest, sdkFilesIn, shippedFilesIn } from "../../apps/pack/src/index"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage } from "../../packages/protocol/src/index"
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install"
@@ -165,7 +165,7 @@ const told = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   const program = `${root}/program`
   const digest = await appCode(code)
-  const target = TARGETS.find((one) => one.folder === (process.platform === "darwin" ? "macos-arm64" : "linux-x64"))!.target
+  const target = hostTarget(process.platform, process.arch)!.target
   const env: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? ""], ["HOME", root]]
   const head = await headOf(realWorld().processes, env, REPO)
   if (head.kind === "refused") throw new Error(head.why)

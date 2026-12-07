@@ -24,7 +24,7 @@ afterAll(async () => {
 })
 
 const ENV: readonly (readonly [string, string])[] = [
-  ["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"],
+  ["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"],
   ["GIT_CONFIG_NOSYSTEM", "1"],
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
   ["GIT_AUTHOR_NAME", "Bench"],
@@ -50,7 +50,7 @@ const served = async (): Promise<{ readonly remote: Remote; readonly bare: strin
   const first = await git(["--git-dir", bare, "commit-tree", tree, "-m", "first"], ROOT, "")
   await git(["--git-dir", bare, "update-ref", "refs/heads/main", first], ROOT, "")
   const root = join(ROOT, "tendies")
-  const made = worktrees(gitRepo(world, join(ROOT, "tend"), () => [["PATH", "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]], GITHUB, "the bench machine"), world.files, root)
+  const made = worktrees(gitRepo(world, join(ROOT, "tend"), () => [["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]], GITHUB, "the bench machine"), world.files, root)
   if ("kind" in made) throw new Error(made.why)
   return { remote: parseRemote(`file://${bare}`) as Remote, bare, kept: made, root }
 }

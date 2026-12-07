@@ -97,7 +97,7 @@ test("a real terminal's command runs in its terminal's foreground group beneath 
         tcgetpgrp: { args: [FFIType.i32], returns: FFIType.i32 },
       });
       const observation = (kind, value) => {
-        const size = Bun.spawnSync(["/bin/stty", "size"], { stdin: "inherit", stdout: "pipe", stderr: "pipe", timeout: 1_000 });
+        const size = Bun.spawnSync([${JSON.stringify(Bun.which("stty") ?? "/bin/stty")}, "size"], { stdin: "inherit", stdout: "pipe", stderr: "pipe", timeout: 1_000 });
         if (size.exitCode !== 0) throw new Error("Could not read PTY dimensions: " + size.stderr.toString());
         const [rows, cols] = size.stdout.toString().trim().split(" ").filter(Boolean).map(Number);
         return { kind, value, pid: process.pid, group: libc.symbols.getpgrp(),
@@ -117,7 +117,7 @@ test("a real terminal's command runs in its terminal's foreground group beneath 
       });
       emit("ready");
     `
-  const terminal = await started(realTerminal(wallTimers, NONCES())(withEnv(command(process.execPath, ["-e", program], await scratch()), [["PATH", "/usr/bin:/bin"]]), { rows: 24, cols: 80 }, {
+  const terminal = await started(realTerminal(wallTimers, NONCES())(withEnv(command(process.execPath, ["-e", program], await scratch()), [["PATH", process.env.PATH ?? "/usr/bin:/bin"]]), { rows: 24, cols: 80 }, {
     data: (bytes) => {
       try {
         const chunk = decoder.decode(bytes, { stream: true })
@@ -172,7 +172,7 @@ test("a real child ignoring TERM and hangup is killed with its leader after five
       setInterval(() => {}, 1000);
       console.log("READY:" + process.pid);
     `
-  const terminal = await started(realTerminal(clock, NONCES())(withEnv(command(process.execPath, ["-e", program], directory), [["PATH", "/usr/bin:/bin"], ["TEND_TERM_MARKER", marker]]), { rows: 24, cols: 80 }, {
+  const terminal = await started(realTerminal(clock, NONCES())(withEnv(command(process.execPath, ["-e", program], directory), [["PATH", process.env.PATH ?? "/usr/bin:/bin"], ["TEND_TERM_MARKER", marker]]), { rows: 24, cols: 80 }, {
     data: (bytes) => {
       output += new TextDecoder().decode(bytes)
       const found = /READY:(\d+)/.exec(output)
@@ -208,7 +208,7 @@ test("a login shell in a terminal is ended by a stop's hangup with no time passi
   let output = ""
   const shown = Promise.withResolvers<void>()
   const clock = manualClock(FAKE_START)
-  const terminal = await started(realTerminal(clock, NONCES())(withEnv(command("/bin/sh", ["-l"], home), [["PATH", "/usr/bin:/bin"], ["HOME", home], ["ENV", "/dev/null"], ["TERM", "xterm-256color"]]), { rows: 24, cols: 80 }, {
+  const terminal = await started(realTerminal(clock, NONCES())(withEnv(command("/bin/sh", ["-l"], home), [["PATH", process.env.PATH ?? "/usr/bin:/bin"], ["HOME", home], ["ENV", "/dev/null"], ["TERM", "xterm-256color"]]), { rows: 24, cols: 80 }, {
     data: (bytes) => {
       output += new TextDecoder().decode(bytes)
       if (/SHELL:\d+/.test(output)) shown.resolve()
@@ -240,7 +240,7 @@ test("when the daemon dies, its terminal's command gets the terminal's hangup an
   const daemon = Bun.spawn([process.execPath, "-e", `
     import { realTerminal, realWorld } from ${JSON.stringify(join(import.meta.dir, "real"))};
     await realTerminal(realWorld().clock, () => "nonce")(
-      { program: "/bin/sh", args: ["-c", "echo READY:$$; exec sleep 60"], cwd: "/", env: [["PATH", "/usr/bin:/bin"]], stdin: new Uint8Array() },
+      { program: "/bin/sh", args: ["-c", "echo READY:$$; exec sleep 60"], cwd: "/", env: [["PATH", ${JSON.stringify(process.env.PATH ?? "/usr/bin:/bin")}]], stdin: new Uint8Array() },
       { rows: 24, cols: 80 },
       { data: (bytes) => process.stdout.write(bytes), end: () => {} },
     );

@@ -64,7 +64,7 @@ const skillsAt = async (work: string, names: readonly string[]): Promise<readonl
 }
 
 const git = async (args: readonly string[], cwd: string): Promise<void> => {
-  const env = { PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Bench", GIT_AUTHOR_EMAIL: "bench@example.invalid", GIT_COMMITTER_NAME: "Bench", GIT_COMMITTER_EMAIL: "bench@example.invalid" }
+  const env = { PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Bench", GIT_AUTHOR_EMAIL: "bench@example.invalid", GIT_COMMITTER_NAME: "Bench", GIT_COMMITTER_EMAIL: "bench@example.invalid" }
   const child = Bun.spawn(["git", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env, stdin: "ignore", stdout: "ignore", stderr: "pipe" })
   const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
   if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${err}`)

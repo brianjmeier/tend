@@ -3,7 +3,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, write
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { pack, PROGRAM, type Packed } from "../../apps/pack/src/index"
+import { hostTarget, pack, PROGRAM, type Packed } from "../../apps/pack/src/index"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
@@ -14,7 +14,9 @@ import { freePort, relayRun, type RelayRun } from "./relay-run"
 
 const REPO = resolve(import.meta.dir, "../..")
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
-const PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+const PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+const HOST = hostTarget(process.platform, process.arch)!
+const elfMachine = (bytes: Uint8Array): number => (bytes.length >= 20 && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46 ? bytes[18]! | (bytes[19]! << 8) : 0)
 const READS = 400
 const HEARD = "the isolate called tendy.listeners"
 
@@ -31,7 +33,8 @@ type Seen = {
   readonly letters: readonly string[]
   readonly exit: number
   readonly left: readonly string[]
-  readonly linux: { readonly bytes: number; readonly sha256: string; readonly kind: string }
+  readonly linux: { readonly bytes: number; readonly sha256: string; readonly machine: number }
+  readonly linuxArm64: { readonly bytes: number; readonly sha256: string; readonly machine: number }
   readonly runsRelay: string
   readonly relay: RelayRun
   readonly relayPort: number
@@ -88,7 +91,7 @@ const placed = async (root: string, packed: Packed): Promise<string> => {
   if (packed.kind === "refused") throw new Error(packed.why)
   const work = `${root}/work`
   await mkdir(work, { recursive: true })
-  await cp(`${packed.at}/macos-arm64/${PROGRAM}`, `${work}/${PROGRAM}`)
+  await cp(`${packed.at}/${HOST.folder}/${PROGRAM}`, `${work}/${PROGRAM}`)
   await chmod(`${work}/${PROGRAM}`, 0o755)
   await cp(`${packed.at}/code`, `${work}/code`, { recursive: true })
   const bundled = await Bun.build({ entrypoints: [STAND_IN], target: "bun", outdir: work, naming: "stand-in.js" })
@@ -146,6 +149,7 @@ const ran = async (root: string): Promise<Seen> => {
     daemon.kill("SIGTERM")
     const exit = await daemon.exited
     const linux = packed.kind === "packed" ? await readFile(`${packed.at}/linux-x64/${PROGRAM}`) : new Uint8Array()
+    const linuxArm64 = packed.kind === "packed" ? await readFile(`${packed.at}/linux-arm64/${PROGRAM}`) : new Uint8Array()
     return {
       packed,
       work,
@@ -159,7 +163,8 @@ const ran = async (root: string): Promise<Seen> => {
       letters: heard,
       exit,
       left: await settledProcesses(root),
-      linux: { bytes: linux.length, sha256: sha256Of(linux), kind: Bun.spawnSync(["file", "-b", `${packed.kind === "packed" ? packed.at : ""}/linux-x64/${PROGRAM}`]).stdout.toString() },
+      linux: { bytes: linux.length, sha256: sha256Of(linux), machine: elfMachine(linux) },
+      linuxArm64: { bytes: linuxArm64.length, sha256: sha256Of(linuxArm64), machine: elfMachine(linuxArm64) },
       runsRelay,
       relay,
       relayPort,
@@ -186,7 +191,7 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     const packed = seen.packed
     expect(packed.kind === "packed" ? [packed.failed, packed.manifest.build.endsWith("-dirty")] : packed).toEqual([[], true])
     const paths = packed.kind === "packed" ? packed.manifest.files.map((one) => one.path) : []
-    expect([paths.includes(`macos-arm64/${PROGRAM}`), paths.includes(`linux-x64/${PROGRAM}`), paths.some((path) => path.endsWith(".test.ts") && !path.startsWith("code/tests/own/")), paths.includes("code/roles/builder/index.ts"), paths.includes("code/tests/own/toolkits/notes/index.test.ts")]).toEqual([true, true, false, true, true])
+    expect([paths.includes(`macos-arm64/${PROGRAM}`), paths.includes(`linux-x64/${PROGRAM}`), paths.includes(`linux-arm64/${PROGRAM}`), paths.some((path) => path.endsWith(".test.ts") && !path.startsWith("code/tests/own/")), paths.includes("code/roles/builder/index.ts"), paths.includes("code/tests/own/toolkits/notes/index.test.ts")]).toEqual([true, true, true, false, true, true])
   })
 
   test("it listens, and builds and loads every role and tool of the real code folder", () => {
@@ -216,9 +221,11 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     expect([seen.exit, seen.left]).toEqual([0, []])
   })
 
-  test("the Linux file is an x86-64 ELF, and its manifest line names its size and sha256", () => {
-    const line = seen.packed.kind === "packed" ? seen.packed.manifest.files.find((one) => one.path === `linux-x64/${PROGRAM}`) : null
-    expect(line).toEqual({ path: `linux-x64/${PROGRAM}`, bytes: seen.linux.bytes, sha256: seen.linux.sha256 })
-    expect(seen.linux.kind).toContain("ELF 64-bit LSB executable, x86-64")
+  test("the Linux files are x86-64 and aarch64 ELFs, and their manifest lines name their sizes and sha256s", () => {
+    const x64 = seen.packed.kind === "packed" ? seen.packed.manifest.files.find((one) => one.path === `linux-x64/${PROGRAM}`) : null
+    const arm64 = seen.packed.kind === "packed" ? seen.packed.manifest.files.find((one) => one.path === `linux-arm64/${PROGRAM}`) : null
+    expect(x64).toEqual({ path: `linux-x64/${PROGRAM}`, bytes: seen.linux.bytes, sha256: seen.linux.sha256 })
+    expect(arm64).toEqual({ path: `linux-arm64/${PROGRAM}`, bytes: seen.linuxArm64.bytes, sha256: seen.linuxArm64.sha256 })
+    expect([seen.linux.machine, seen.linuxArm64.machine]).toEqual([0x3e, 0xb7])
   })
 })

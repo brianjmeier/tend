@@ -46,7 +46,7 @@ const echoing = async (ends: FarEnds): Promise<void> => {
 }
 
 const lingering = (): string[] => {
-  const listed = Bun.spawnSync(["/bin/ps", "-ax", "-o", "command="]).stdout.toString()
+  const listed = Bun.spawnSync([Bun.which("ps") ?? "/bin/ps", "-ax", "-o", "command="]).stdout.toString()
   return listed.split("\n").filter((line) => folder !== "" && line.includes(folder))
 }
 
