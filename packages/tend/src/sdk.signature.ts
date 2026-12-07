@@ -143,4 +143,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["othersAboutWords", 17],
   ["NOTE_PART_CALLS", 18],
   ["CANVAS_REGION", 19],
+  ["filledSince", 20],
 ]
