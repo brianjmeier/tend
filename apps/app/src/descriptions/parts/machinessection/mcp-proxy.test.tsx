@@ -15,7 +15,8 @@ import { recordedPresses } from "../../../../test-support/descriptions/seen-live
 import { portsFor, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { LANDED_LABEL } from "../../../settings/mcp-proxy"
-import { drawnSettings, openedOn, settingsData, type Opened } from "../../../../test-support/settings-page"
+import { boardOf, drawnSettings, openedOn, settingsData, type Opened } from "../../../../test-support/settings-page"
+import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -407,4 +408,16 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     expect([serverRow("notes").textContent?.includes("secret"), within(serverRow("notes")).queryByRole("button", { name: /client secret/ })]).toEqual([false, null])
   })
+})
+
+test("on a board, a server's Sign in asks first naming the server and the machine, and begins nothing until Change is pressed", async () => {
+  const shown = daemon([NOTES], "answers")
+  const { view } = await act(async () => drawnOnBoard('root = Stack("stack", [MachinesSection()])', MAC, HOME, shown.client.call, boardOf(shown.client.call, HOME, RESTING_APPEARANCE, null)))
+  await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+  await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
+  const asking = view.getByRole("alertdialog")
+  const before = shown.called("mcpProxy.signIn.begin")
+  await press(within(asking).getByRole("button", { name: "Change" }))
+  await waitFor(() => expect(shown.called("mcpProxy.signIn.begin")).toEqual([{ machine: "mac", server: "notes" }]))
+  expect([asking.getAttribute("aria-label"), asking.textContent?.includes("Every Tendy on This machine reaches the server as you."), before]).toEqual(["Sign in to notes on This machine?", true, []])
 })

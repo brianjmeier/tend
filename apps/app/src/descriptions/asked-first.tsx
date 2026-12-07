@@ -11,12 +11,10 @@ type Pending = { readonly change: AskedChange; readonly why: string; readonly se
 
 const OWN_HIDING = { hidden: false, hide: () => {} }
 
-const titleOf = (change: AskedChange): string => (change.to === null ? `Change ${change.label} in ${change.where}?` : `Change ${change.label} in ${change.where} to ${change.to}?`)
-
 const sentence = (why: string): string => `${why.charAt(0).toUpperCase()}${why.slice(1)}.`
 
 function Asking({ change, why, onAnswer }: { readonly change: AskedChange; readonly why: string; readonly onAnswer: (go: boolean) => void }) {
-  const title = titleOf(change)
+  const title = change.title
   return (
     <Hides.Provider value={OWN_HIDING}>
       <Cover name={title} role="alertdialog" into="[role=alertdialog]" surface="m-auto w-full max-w-[420px] gap-1.5 p-5" onClose={() => onAnswer(false)}>

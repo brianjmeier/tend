@@ -2,6 +2,7 @@ import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updates
 import { SettingsCard } from "../../../settings/group"
 import { UpdateSettings } from "../../../updates/update-settings"
 import type { UpdatesPort } from "../../../updates/updates"
+import { useSettingsReaders } from "../../settings-port"
 import { drawn } from "../drawing"
 import { InSettings } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
@@ -9,7 +10,7 @@ import { SettingsSection } from "../settingspage/settingspage"
 function Updates({ port }: { readonly port: UpdatesPort }) {
   return (
     <SettingsCard>
-      <UpdateSettings port={port} />
+      <UpdateSettings port={port} asks={useSettingsReaders().asks} />
     </SettingsCard>
   )
 }

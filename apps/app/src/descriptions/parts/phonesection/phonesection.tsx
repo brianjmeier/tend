@@ -16,16 +16,18 @@ import { SettingsSection } from "../settingspage/settingspage"
 
 const askedOn = (listing: readonly ListedSetting[] | Refused | Waits, id: string, where: string, value: Json): AskedChange => {
   const outcome = outcomeOf(listing)
-  if (outcome.kind !== "answer") return { label: id, where, to: null, why: outcome.why.replace(/\.$/, "") }
+  if (outcome.kind !== "answer") return { title: `Change ${id} in ${where}?`, why: outcome.why.replace(/\.$/, "") }
   const listed = outcome.answer.find((one) => one.setting.id === id)
-  return listed === undefined ? { label: id, where, to: null, why: null } : askedChangeOf(listed, where, value)
+  return listed === undefined ? { title: `Change ${id} in ${where}?`, why: null } : askedChangeOf(listed, where, value)
 }
+
+const PAIRED_REACHES = "a paired phone reaches your Tendies"
 
 function Phone({ sections, machine, now }: { readonly sections: SectionCalls; readonly machine: Choice<string>; readonly now: number }) {
   const { copy } = useWords()
   const { asks } = useSettingsReaders()
   const calls = useMemo(() => sections.phone(machine.value, copy), [sections, machine.value, copy])
-  const asked: AskedFirst = (id, value) => asks(async () => askedOn(await sections.settingsOn(machine.value).read(), id, machine.label, value))
+  const asked: AskedFirst = (press) => asks(async () => (press.kind === "pair" ? { title: `Pair a phone with ${machine.label}?`, why: PAIRED_REACHES } : askedOn(await sections.settingsOn(machine.value).read(), press.id, machine.label, press.value)))
   return <PhoneSettings calls={calls} asked={asked} machine={machine.value} now={now} />
 }
 

@@ -289,7 +289,9 @@ function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readon
   )
 }
 
-export type AskedFirst = (id: string, value: Json) => Promise<boolean>
+export type PhonePress = { readonly kind: "setting"; readonly id: string; readonly value: Json } | { readonly kind: "pair" }
+
+export type AskedFirst = (press: PhonePress) => Promise<boolean>
 
 export function PhoneSection({ calls, asked, machine, now }: { readonly calls: PhoneCalls; readonly asked: AskedFirst; readonly machine: string; readonly now: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
@@ -301,19 +303,20 @@ export function PhoneSection({ calls, asked, machine, now }: { readonly calls: P
     await reread()
   }
   const pair = async (): Promise<void> => {
+    if (!(await asked({ kind: "pair" }))) return
     const outcome = outcomeOf(await calls.pair())
     setWhy(outcome.kind === "answer" ? null : outcome.why)
     await reread()
   }
   const saveRelay = async (relay: string): Promise<string | null> => {
-    if (!(await asked(PHONE_RELAY_SETTING, relay))) return null
+    if (!(await asked({ kind: "setting", id: PHONE_RELAY_SETTING, value: relay }))) return null
     const refused = noticeOf(await calls.write(PHONE_RELAY_SETTING, relay))
     await reread()
     return refused
   }
   const flip = async (on: boolean): Promise<void> => {
     const value = on ? "on" : "off"
-    if (await asked(PHONE_ON_SETTING, value)) await act(() => calls.write(PHONE_ON_SETTING, value))
+    if (await asked({ kind: "setting", id: PHONE_ON_SETTING, value })) await act(() => calls.write(PHONE_ON_SETTING, value))
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (

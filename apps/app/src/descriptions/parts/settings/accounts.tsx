@@ -15,6 +15,7 @@ import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress } from "../../../kit/records"
 import { useAccounts } from "./use-accounts"
 import { SignInPanel, SignInPress, useSignIn, type SignInWhere } from "../../../settings/sign-in"
+import type { AsksFirst } from "../../../settings/readers"
 
 export type AccountCalls = {
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>
@@ -178,13 +179,17 @@ export type AccountsWhere = SignInWhere
 const placeName = (where: AccountsWhere): string => (where.kind === "here" ? "This machine" : where.name)
 
 
-type Act = (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null>
+type Act = (title: string, call: () => Promise<Answer | Refused | Waits>) => Promise<string | null>
 
-type Signs = { readonly shown: string; readonly signsIn: SignsIn; readonly underWay: readonly SignInUnderWay[]; readonly where: AccountsWhere }
+type Asked = (title: string) => Promise<boolean>
+
+const placeIn = (where: AccountsWhere): string => (where.kind === "here" ? "this machine" : where.name)
+
+type Signs = { readonly shown: string; readonly signsIn: SignsIn; readonly underWay: readonly SignInUnderWay[]; readonly where: AccountsWhere; readonly asked: Asked }
 
 function Account({ row, program, signs, clock, calls, act, reread }: { readonly row: AccountRow; readonly program: ProgramName; readonly signs: Signs; readonly clock: Clock; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
   const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block pb-1 text-meta text-amber [overflow-wrap:anywhere]" />
-  if (row.kind === "tag") return <TagAccount row={row} program={program} spent={spent} calls={calls} act={act} />
+  if (row.kind === "tag") return <TagAccount row={row} program={program} signs={signs} spent={spent} calls={calls} act={act} />
   const underWay = signs.underWay.find((one) => sameSignIn(one.account, signInAccountOf(row))) ?? null
   return <SignableAccount row={row} program={program} signs={signs} underWay={underWay} spent={spent} calls={calls} act={act} reread={reread} />
 }
@@ -198,7 +203,10 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
   const { signing, begin, finish, cancel } = useSignIn({ begin: () => calls.signIn(program, account), finish: calls.finishSignIn, status: calls.signInStatus, cancel: calls.cancelSignIn }, underWay, { kind: "own", signedIn: reread })
   const mayBeOut = offersSignIn(row)
   const resting = signing.kind === "idle" || signing.kind === "refused"
-  const press = signs.signsIn === "here" && mayBeOut && resting ? <SignInPress onPress={() => void begin()} /> : null
+  const signIn = async (): Promise<void> => {
+    if (await signs.asked(`Sign in to ${signs.shown} on ${placeIn(signs.where)}?`)) await begin()
+  }
+  const press = signs.signsIn === "here" && mayBeOut && resting ? <SignInPress onPress={() => void signIn()} /> : null
   const updateFirst = signs.signsIn === "afterUpdate" && mayBeOut ? <UpdateFirst where={signs.where} /> : null
   const panel = <SignInPanel shown={signs.shown} signing={signing} where={signs.where} onFinish={(started, code) => void finish(started, code)} onStartOver={() => void begin()} onCancel={() => void cancel()} />
   const under = spent === null && signing.kind === "idle" && updateFirst === null ? null : (
@@ -223,7 +231,7 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
         <>
           {signedOutBy(row.spent) ? null : <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
           {press}
-          <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
+          <RemovePress name={row.name} onRemove={() => void act(`Remove ${row.name} from ${signs.shown} on ${placeIn(signs.where)}?`, () => calls.remove(program, row.name))} />
         </>
       }
       under={under}
@@ -231,10 +239,12 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
   )
 }
 
-function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract<AccountRow, { readonly kind: "tag" }>; readonly program: ProgramName; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act }) {
+function TagAccount({ row, program, signs, spent, calls, act }: { readonly row: Extract<AccountRow, { readonly kind: "tag" }>; readonly program: ProgramName; readonly signs: Signs; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act }) {
   const [scheduling, setScheduling] = useState(false)
   const scheduled = async (reset: DailyReset | null): Promise<void> => {
-    if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
+    const named = `${row.name} of ${signs.shown} on ${placeIn(signs.where)}`
+    const title = reset === null ? `Stop resetting ${named} daily?` : `Reset ${named} daily at ${reset.at} ${reset.zone}?`
+    if ((await act(title, () => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
   }
   return (
     <RecordLine busy={false}
@@ -247,7 +257,7 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
           <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
             <Said words={resetWords(row.reset)} className="" />
           </Press>
-          <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
+          <RemovePress name={row.name} onRemove={() => void act(`Remove ${row.name} from ${signs.shown} on ${placeIn(signs.where)}?`, () => calls.remove(program, row.name))} />
         </>
       }
       under={
@@ -262,10 +272,12 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
   )
 }
 
-function Program({ accounts, where, clock, calls, reread }: { readonly accounts: ProgramAccounts; readonly where: AccountsWhere; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void> }) {
+function Program({ accounts, where, clock, calls, reread, asks }: { readonly accounts: ProgramAccounts; readonly where: AccountsWhere; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void>; readonly asks: AsksFirst }) {
   const [why, setWhy] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const act = async (call: () => Promise<Answer | Refused | Waits>): Promise<string | null> => {
+  const asked: Asked = (title) => asks(async () => ({ title, why: `every garden on ${placeIn(where)} may spend its accounts` }))
+  const act = async (title: string, call: () => Promise<Answer | Refused | Waits>): Promise<string | null> => {
+    if (!(await asked(title))) return null
     const refused = noticeOf(await call())
     setWhy(refused)
     await reread()
@@ -287,7 +299,7 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
           </>
         }
         rows={accounts.accounts.map((row) => (
-          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} signs={{ shown, signsIn: accounts.signsIn, underWay: accounts.underWay, where }} clock={clock} calls={calls} act={act} reread={reread} />
+          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} signs={{ shown, signsIn: accounts.signsIn, underWay: accounts.underWay, where, asked }} clock={clock} calls={calls} act={act} reread={reread} />
         ))}
         empty="No account is added yet."
       />
@@ -297,6 +309,7 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
           program={shown}
           kind={CREDENTIAL_WORDS[takes]}
           onAdd={async (name) => {
+            if (!(await asked(`Add ${name} to ${shown} on ${placeIn(where)}?`))) return null
             const refused = noticeOf(await calls.add(program, name))
             if (refused === null) await reread()
             return refused
@@ -311,7 +324,7 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
   )
 }
 
-export function AccountsSection({ calls, machine, where, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
+export function AccountsSection({ calls, machine, where, now, viewer, asks }: { readonly calls: AccountCalls; readonly machine: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock; readonly asks: AsksFirst }) {
   const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>
@@ -322,7 +335,7 @@ export function AccountsSection({ calls, machine, where, now, viewer }: { readon
         </p>
       ) : null}
       {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program here takes an account yet. Add one that does, such as Claude Code, under Programs, and its accounts show here.</p> : null}
-      {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} where={where} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
+      {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} where={where} clock={{ now, viewer }} calls={calls} reread={read} asks={asks} />) : null}
     </section>
   )
 }

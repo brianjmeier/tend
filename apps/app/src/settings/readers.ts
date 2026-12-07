@@ -20,9 +20,16 @@ export type SettingsSource = {
 
 export type KeepSecret = (id: SettingId, value: string) => Promise<string | null>
 
-export type AskedChange = { readonly label: string; readonly where: string; readonly to: string | null; readonly why: string | null }
+export type AskedChange = { readonly title: string; readonly why: string | null }
 
 export type AsksFirst = (change: () => Promise<AskedChange>) => Promise<boolean>
+
+export const WRITES_AT_ONCE: AsksFirst = async () => true
+
+export const reaching = (asks: AsksFirst, why: string): AsksFirst => (changeOf) => asks(async () => {
+  const change = await changeOf()
+  return { title: change.title, why: change.why ?? why }
+})
 
 const toWords = (listed: ListedSetting, value: Json): string | null => {
   const control = plainOf(listed.setting.control)
@@ -31,13 +38,19 @@ const toWords = (listed: ListedSetting, value: Json): string | null => {
   return typeof value === "string" && value !== "" ? value : null
 }
 
-export const askedChangeOf = (listed: ListedSetting, where: string, value: Json): AskedChange => ({ label: listed.setting.label, where, to: toWords(listed, value), why: listed.critical })
+const changeTitle = (label: string, where: string, to: string | null): string => (to === null ? `Change ${label} in ${where}?` : `Change ${label} in ${where} to ${to}?`)
+
+export const askedChangeOf = (listed: ListedSetting, where: string, value: Json): AskedChange => ({ title: changeTitle(listed.setting.label, where, toWords(listed, value)), why: listed.critical })
+
+const listedIn = (listing: Listing, setting: Setting): ListedSetting | null => (listing.kind === "read" ? (listing.listed.find((one) => one.setting.id === setting.id) ?? null) : null)
 
 const askedIn = (listing: Listing, setting: Setting, where: string, edit: Edit): AskedChange => {
-  const listed = listing.kind === "read" ? (listing.listed.find((one) => one.setting.id === setting.id) ?? null) : null
-  if (listed === null) return { label: setting.label, where, to: null, why: null }
+  const listed = listedIn(listing, setting)
+  if (listed === null) return { title: changeTitle(setting.label, where, null), why: null }
   return askedChangeOf(listed, where, edit.kind === "value" ? edit.value : listed.aboveValue)
 }
+
+const replacedIn = (listing: Listing, setting: Setting, where: string): AskedChange => ({ title: `Replace ${setting.label} in ${where}?`, why: listedIn(listing, setting)?.critical ?? null })
 
 export type SettingsStore = {
   readonly held: (key: string) => Held
@@ -159,8 +172,9 @@ export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unk
   return {
     ...held,
     write: (setting, edit) => asked(setting, edit, () => store.write(source, setting, edit)),
+    writeConfirmed: (setting, edit) => store.write(source, setting, edit),
     save: (setting, value) => asked(setting, { kind: "value", value }, () => store.save(source, setting, value)),
-    replaceSecret: (setting, value) => store.replaceSecret(source, setting, value, keep),
+    replaceSecret: async (setting, value) => (await asks(async () => replacedIn(held.listing, setting, source.name))) && store.replaceSecret(source, setting, value, keep),
     refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),
   }
 }

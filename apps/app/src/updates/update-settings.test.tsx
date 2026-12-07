@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { manualClock } from "../../../../packages/world/src/fake"
 import { BUILDS_EVERY_MS, BuildsGate, UpdateSettings, UpdateSlot } from "./update-settings"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates"
+import { WRITES_AT_ONCE } from "../settings/readers"
 
 afterEach(cleanup)
 
@@ -63,7 +64,7 @@ const pressOf = (view: ReturnType<typeof render>, name: string): HTMLButtonEleme
 
 test("each state reads as its words beside one press that carries a glyph", async () => {
   const world = fixture(staged)
-  const view = render(<UpdateSettings port={world.port} />)
+  const view = render(<UpdateSettings port={world.port} asks={WRITES_AT_ONCE} />)
   await view.findByText("alpha.86 ready")
   expect(view.getByText("0.0.1-alpha.86+cccccccccccc")).toBeTruthy()
   pressOf(view, "Refresh to install")
@@ -92,7 +93,7 @@ test("pressing Refresh to install calls the port's install once with the staged 
     world.calls.push(`install:${token}`)
     return install.promise
   }
-  const view = render(<UpdateSettings port={world.port} />)
+  const view = render(<UpdateSettings port={world.port} asks={WRITES_AT_ONCE} />)
   await view.findByText("alpha.86 ready")
   const press = pressOf(view, "Refresh to install")
   fireEvent.click(press)
@@ -107,7 +108,7 @@ test("pressing Refresh to install calls the port's install once with the staged 
 
 test("Retry asks the shell to prepare again, and a refused press says why", async () => {
   const world = fixture({ ...idle, phase: "failed", token: null, message: "Could not prepare alpha.86: The prepared download changed on disk." })
-  const view = render(<UpdateSettings port={world.port} />)
+  const view = render(<UpdateSettings port={world.port} asks={WRITES_AT_ONCE} />)
   fireEvent.click(await view.findByRole("button", { name: "Retry" }))
   await waitFor(() => expect(world.calls).toEqual(["retry"]))
   world.emit({ ...staged, revision: 12 })
@@ -120,7 +121,7 @@ test("Retry asks the shell to prepare again, and a refused press says why", asyn
 
 test("the panel names the kept previous build, with no press to go back to it", async () => {
   const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
-  const view = render(<UpdateSettings port={world.port} />)
+  const view = render(<UpdateSettings port={world.port} asks={WRITES_AT_ONCE} />)
   await view.findByText("alpha.85 is kept: bun run rollback:local")
   expect(view.getByText("alpha.86 is running")).toBeTruthy()
   expect(view.queryByRole("button")).toBeNull()
@@ -131,7 +132,7 @@ test("the board's slot shows the row's words and stays empty while nothing waits
   const view = render(
     <>
       <UpdateSlot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} />
+      <UpdateSettings port={world.port} asks={WRITES_AT_ONCE} />
     </>,
   )
   await waitFor(() => expect(view.getAllByText("alpha.86 ready")).toHaveLength(2))
@@ -147,7 +148,7 @@ test("a build on its way shows its progress in the settings row and nothing on t
   const view = render(
     <>
       <UpdateSlot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} />
+      <UpdateSettings port={world.port} asks={WRITES_AT_ONCE} />
     </>,
   )
   await view.findByText("Downloading alpha.86: 2.1 of 5.3 MB")
@@ -197,7 +198,7 @@ test("a late subscription is released after unmount", async () => {
   const world = fixture(idle)
   const subscribed = Promise.withResolvers<() => void>()
   let disposed = false
-  const late = render(<UpdateSettings port={{ ...world.port, subscribe: () => subscribed.promise }} />)
+  const late = render(<UpdateSettings port={{ ...world.port, subscribe: () => subscribed.promise }} asks={WRITES_AT_ONCE} />)
   late.unmount()
   subscribed.resolve(() => {
     disposed = true

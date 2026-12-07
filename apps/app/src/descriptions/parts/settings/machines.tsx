@@ -18,6 +18,7 @@ import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { PHONE_SETTINGS } from "../../../settings/phone-section"
 import type { MachineRowAt } from "../../../settings/row-at"
 import { MARK, ROW } from "../../../settings/row"
+import { reaching, type AsksFirst } from "../../../settings/readers"
 import { useDeclared, type DeclaredState } from "../../../settings/use-declared"
 import { HandedFolder, YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "../../../settings/your-folder"
 import type { ViewerClock } from "../../../transcript/turn-time"
@@ -43,12 +44,14 @@ const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANC
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
-type Owned = { readonly at: MachineRowAt; readonly asked: AskedOn; readonly linking: LinkingPlace; readonly away: string | null }
+type Owned = { readonly at: MachineRowAt; readonly asked: AskedOn; readonly linking: LinkingPlace; readonly away: string | null; readonly asks: AsksFirst }
+
+const everyGardenOn = (asks: AsksFirst, name: string): AsksFirst => reaching(asks, `it changes ${name} for every garden on it`)
 
 const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
   const { at, asked } = owned
   const id = listed.setting.id
-  if (id === MCP_PROXY_SERVERS && asked.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={asked.mcpProxy.calls} at={at} />
+  if (id === MCP_PROXY_SERVERS && asked.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={asked.mcpProxy.calls} at={at} asks={owned.asks} />
   if (id === MACHINES_LINKED && owned.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} at={at} linking={owned.linking} />
   if (listed.setting.control.kind === "secret" && owned.away !== null) return <SecretAway listed={listed} at={at} machine={owned.away} />
   const row = plainIn(state, at)(listed)
@@ -64,7 +67,7 @@ const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
 function MachineSettings({ sections, owned }: { readonly sections: SectionCalls; readonly owned: Owned }) {
   const here = sections.settingsHere
   const read = useCallback(async () => withoutShownApart(await here.read()), [here])
-  const declared = useDeclared(sections.keepSecret, here.write, THIS_MACHINE, read, useSettingsReaders().asks)
+  const declared = useDeclared(sections.keepSecret, here.write, THIS_MACHINE, read, everyGardenOn(owned.asks, "this machine"))
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
@@ -77,13 +80,13 @@ function MachineSettings({ sections, owned }: { readonly sections: SectionCalls;
 function LinkedMachine({ sections, links, ours, machine, owned, facts }: { readonly sections: SectionCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly owned: Owned; readonly facts: DaemonFacts }) {
   const on = useMemo(() => sections.settingsOn(machine.value), [sections, machine.value])
   const read = useCallback(async () => withoutShownApart(await on.read()), [on])
-  const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, useSettingsReaders().asks)
+  const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, everyGardenOn(owned.asks, machine.label))
   const signsIn = useReach().offered.signInMachines
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
       <Group name={machine.label}>
-        <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
-        <MoveHome moves={sections.homeMoves} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
+        <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} asks={owned.asks} />
+        <MoveHome moves={sections.homeMoves} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} asks={owned.asks} />
         {settings.listing.kind === "refused" ? (
           <div aria-label={machine.label} data-machine-waiting={machine.value}>
             <div className={ROW}>
@@ -131,6 +134,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
       return asked
     }
   }, [sections, here])
+  const { asks } = useSettingsReaders()
   const ownedOf = (name: string, asked: AskedOn, words: string, linking: LinkingPlace, away: string | null): Owned => ({
     at: {
       here: { kind: "machine" },
@@ -143,6 +147,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
     asked,
     linking,
     away,
+    asks,
   })
   const linkedOwned = (machine: Choice<string>): Owned => ownedOf(machine.label, askedOn(machine.value), `kept on ${machine.label}`, { kind: "away", machine: machine.label }, machine.label)
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
@@ -157,7 +162,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
       )}
       {here === null || !movesHere(homeHere, here) ? null : (
         <Group name={HOME_NAME}>
-          <MoveHome moves={sections.homeMoves} machine={here} name={placeWordsOf(here)} home={homeHere} />
+          <MoveHome moves={sections.homeMoves} machine={here} name={placeWordsOf(here)} home={homeHere} asks={asks} />
         </Group>
       )}
       <MachineSettings sections={sections} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />

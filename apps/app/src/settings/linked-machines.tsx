@@ -139,7 +139,7 @@ export function LinkedMachineRows({ listed, state, at, linking }: { readonly lis
 
   const remove = (row: LinkedRow): void => {
     setRemoving(null)
-    state.write(setting, { kind: "value", value: linkedWithout(value, row.machine) })
+    state.writeConfirmed(setting, { kind: "value", value: linkedWithout(value, row.machine) })
   }
 
   const items: readonly MenuItem[] = [...view.offers.map((offer) => offerItem(offer, choose)), ...view.notes.map((words): MenuItem => ({ kind: "note", label: words }))]

@@ -15,7 +15,7 @@ function Held({ onAsks }: { readonly onAsks: (asks: AsksFirst) => void }) {
   return <>{asking}</>
 }
 
-const critical = (label: string) => async (): Promise<AskedChange> => ({ label, where: "Home", to: null, why: "it matters" })
+const critical = (label: string) => async (): Promise<AskedChange> => ({ title: `Change ${label} in Home?`, why: "it matters" })
 
 test("an ask that a newer ask replaces, and one left open when its board goes, each settle as not changed", async () => {
   const given: AsksFirst[] = []
