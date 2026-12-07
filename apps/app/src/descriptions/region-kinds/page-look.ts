@@ -1,4 +1,4 @@
-import { inkProperty, PAGE_FONTS, PAGE_INKS, PAGE_TONES, PAGE_TYPES, QUIET_CLASS, toneClass, toneProperty, TONE_PARTS, typeProperty, type PageFont, type PageInk, type PageTone, type PageType, type TonePart } from "../../../../../packages/protocol/src/index"
+import { inkProperty, PAGE_FONTS, PAGE_INKS, PAGE_TONES, PAGE_TYPES, QUIET_CLASS, toneClass, toneProperty, TONE_PARTS, typeProperty, typeVariable, type PageFont, type PageInk, type PageTone, type PageType, type TonePart } from "../../../../../packages/protocol/src/index"
 import type { Face } from "../../settings/appearance"
 import { COLUMN_PX } from "../parts/conversation/camera"
 
@@ -26,8 +26,6 @@ const properties = (read: TokenOf): string =>
     ...[...PAGE_TYPES, ...PAGE_FONTS].map((type) => `${typeProperty(type)}:${read(TYPE_TOKENS[type])}`),
   ].join(";")
 
-const type = (named: PageType | PageFont): string => `var(${typeProperty(named)})`
-
 const toneRules = (tone: PageTone): string => {
   const of = (part: TonePart): string => `var(${toneProperty(tone, part)})`
   return `.${toneClass(tone)}{background-color:${of("fill")};border-color:${of("edge")};color:${of("ink")};fill:${of("fill")};stroke:${of("edge")}}svg text.${toneClass(tone)}{fill:${of("ink")};stroke:none}`
@@ -40,12 +38,12 @@ export const pageLook = (face: Face, read: TokenOf): string => {
   return [
     `:root{color-scheme:${face};${properties(read)}}`,
     "*,*::before,*::after{box-sizing:border-box}",
-    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${type("sans")};font-size:${type("prose")};line-height:1.55;overflow-wrap:break-word;max-width:${COLUMN_PX}px}`,
-    `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${type("heading")}}h2,h3{font-size:${type("subheading")}}h4,h5,h6{font-size:${type("prose")}}`,
+    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${typeVariable("sans")};font-size:${typeVariable("prose")};line-height:1.55;overflow-wrap:break-word;max-width:${COLUMN_PX}px}`,
+    `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${typeVariable("heading")}}h2,h3{font-size:${typeVariable("subheading")}}h4,h5,h6{font-size:${typeVariable("prose")}}`,
     "p,ul,ol,dl,table,pre,blockquote,details{margin:.5em 0}ul,ol{padding-left:22px}",
     `small,figcaption,.${QUIET_CLASS}{color:${quiet}}`,
     `a{color:${read(OWN.link)}}`,
-    `code,kbd,pre{font-family:${type("mono")};font-size:${type("meta")}}code{background:${read(OWN.raised)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.raised)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
+    `code,kbd,pre{font-family:${typeVariable("mono")};font-size:${typeVariable("meta")}}code{background:${read(OWN.raised)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.raised)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
     `table{border-collapse:collapse;max-width:100%}th,td{border:1px solid ${line};padding:4px 8px;text-align:left;vertical-align:top}th{background:${read(OWN.raised)}}`,
     `blockquote{margin-left:0;padding-left:10px;color:${quiet}}hr{border:0;border-top:1px solid ${line}}`,
     `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{height:auto}svg{color:${ink}}svg text{fill:currentColor}`,

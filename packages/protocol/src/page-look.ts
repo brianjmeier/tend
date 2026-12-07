@@ -28,6 +28,8 @@ export const inkProperty = (ink: PageInk): string => `--${ink}`
 
 export const typeProperty = (type: PageType | PageFont): string => `--${type}`
 
+export const typeVariable = (type: PageType | PageFont): string => `var(${typeProperty(type)})`
+
 export const PAGE_CLASSES: readonly string[] = [...PAGE_TONES.map(toneClass), QUIET_CLASS]
 
 export const PAGE_SHOWING_WORDS = 200
@@ -46,9 +48,9 @@ const INK_VARIABLES = listed([...PAGE_INKS.map((ink) => `var(${inkProperty(ink)}
 
 export const PAGE_COLOURS = `Tend colours the page so it reads in light and dark: write ${TONE_CLASSES} on a box, a chip, a table cell or an svg shape (a tone stands on an element that says its state in words, so a page has no legend), and ${INK_VARIABLES} (any tone for good) in a style; currentColor, transparent, inherit and none pass, and a colour written out, as #hex, rgb(), hsl() or a named colour, is refused`
 
-const TYPE_VARIABLES = listed(PAGE_TYPES.map((type) => `var(${typeProperty(type)})`))
+const TYPE_VARIABLES = listed(PAGE_TYPES.map(typeVariable))
 
-const FONT_VARIABLES = listed(PAGE_FONTS.map((font) => `var(${typeProperty(font)})`))
+const FONT_VARIABLES = listed(PAGE_FONTS.map(typeVariable))
 
 export const PAGE_TYPE = `Tend sets the page's type: headings, small and code carry its sizes, a style writes ${TYPE_VARIABLES} as a font-size and ${FONT_VARIABLES} as a font-family, font takes only inherit, so size and family are set apart, and a class is a tone, class="${QUIET_CLASS}" for quieter words, or one the page's own <style> defines; a font-size or font-family written out, any other font, and a class nothing on the page defines, are refused`
 
