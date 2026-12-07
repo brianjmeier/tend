@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Press } from "../kit/primitives"
 import type { AskedChange, AsksFirst } from "../settings/readers"
+import { ConfirmCover } from "./parts/confirm/confirm"
 import { Hides } from "./parts/overlay/covering"
-import { Cover } from "./place"
 
 export type CriticalPresses = "asks first" | "writes at once"
 
@@ -14,23 +14,20 @@ const OWN_HIDING = { hidden: false, hide: () => {} }
 const sentence = (why: string): string => `${why.charAt(0).toUpperCase()}${why.slice(1)}.`
 
 function Asking({ change, why, onAnswer }: { readonly change: AskedChange; readonly why: string; readonly onAnswer: (go: boolean) => void }) {
-  const title = change.title
   return (
     <Hides.Provider value={OWN_HIDING}>
-      <Cover name={title} role="alertdialog" into="[role=alertdialog]" surface="m-auto w-full max-w-[420px] gap-1.5 p-5" onClose={() => onAnswer(false)}>
-        <h2 className="m-0 text-page-heading font-semibold text-ink">{title}</h2>
-        <p className="m-0 text-ui text-muted">
-          {sentence(why)}
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Press kind="primary" icon="check" onClick={() => onAnswer(true)}>
-            Change
-          </Press>
-          <Press kind="quiet" icon="x" onClick={() => onAnswer(false)}>
-            Cancel
-          </Press>
-        </div>
-      </Cover>
+      <ConfirmCover title={change.title} says={sentence(why)} onClose={() => onAnswer(false)}>
+        {() => (
+          <>
+            <Press kind="primary" icon="check" onClick={() => onAnswer(true)}>
+              Change
+            </Press>
+            <Press kind="quiet" icon="x" onClick={() => onAnswer(false)}>
+              Cancel
+            </Press>
+          </>
+        )}
+      </ConfirmCover>
     </Hides.Provider>
   )
 }

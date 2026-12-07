@@ -327,9 +327,14 @@ const secretsBody = (ask: Ask, secrets: SecretsFor, handles: readonly string[]):
     "You never see what they typed. Each handle is held for an hour, and until Tend starts again; nothing is kept until the person picks Change on your proposals card.",
   ].join("\n")
 
-const typedOf = (ask: Ask, replies: readonly AskReply[]): readonly string[] | string => {
+const countRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => {
   const count = ask.questions.length
-  if (replies.length !== count) return `${ask.id} asks ${count} question${count === 1 ? "" : "s"}, so it takes ${count} answer${count === 1 ? "" : "s"}, not ${replies.length}`
+  return replies.length === count ? null : `${ask.id} asks ${count} question${count === 1 ? "" : "s"}, so it takes ${count} answer${count === 1 ? "" : "s"}, not ${replies.length}`
+}
+
+const typedOf = (ask: Ask, replies: readonly AskReply[]): readonly string[] | string => {
+  const wrong = countRefusal(ask, replies)
+  if (wrong !== null) return wrong
   const blank = ask.questions.find((_, at) => {
     const reply = replies[at]!
     return reply.kind !== "words" || reply.words.trim() === ""
@@ -414,10 +419,10 @@ const pickRefusal = (one: Question, reply: AskReply): string | null => {
 }
 
 const pickedOf = (ask: Ask, replies: readonly AskReply[]): readonly Picked[] | string => {
-  const count = ask.questions.length
-  if (replies.length !== count) return `${ask.id} asks ${count} question${count === 1 ? "" : "s"}, so it takes ${count} answer${count === 1 ? "" : "s"}, not ${replies.length}`
-  const wrong = ask.questions.map((one, at) => pickRefusal(one, replies[at]!)).find((why) => why !== null)
-  return wrong ?? replies.filter(isPicked)
+  const wrong = countRefusal(ask, replies)
+  if (wrong !== null) return wrong
+  const unpicked = ask.questions.map((one, at) => pickRefusal(one, replies[at]!)).find((why) => why !== null)
+  return unpicked ?? replies.filter(isPicked)
 }
 
 const pickedLabels = (reply: KeptReply | undefined): Picked | null => (reply !== undefined && isPicked(reply) && reply.labels.length > 0 ? reply : null)
