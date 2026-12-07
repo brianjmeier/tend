@@ -133,7 +133,7 @@ const askOnce = async (tend: Tend, mine: Mine, kept: Loop): Promise<Answer> => {
 }
 
 const reviewed = async (tend: Tend, mine: Mine, pull: PullRequest, before: string | null): Promise<Answer> => {
-  const started = await tend.call("pr.startReviewer", { owner: pull.owner, repo: pull.repo, number: pull.number, role: REVIEWER_ROLE })
+  const started = await tend.call("pr.startReviewer", { owner: pull.owner, repo: pull.repo, number: pull.number, role: REVIEWER_ROLE, more: "", once: null })
   const reviewer = valueOf(started, "started", text)
   if (reviewer.kind !== "value") return started
   if (!(await changed(tend, mine.key, (now) => ({ ...now, reviewer: reviewer.value, rounds: now.rounds + 1, pull, warned: null })))) {

@@ -4,7 +4,7 @@ import type { Json } from "tend"
 
 import { handFacts, ok, person } from "../../../../toolkits/github/fixtures"
 import { boardOf, GROUPS, type Standing } from "./board"
-import { idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
+import { idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
 import { reasonWords } from "./hold"
 import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
 
@@ -109,7 +109,7 @@ const boardRead = (g: ReturnType<typeof plantedOn>["g"], garden: string): Board 
 
 describe("the board of the Lookout's garden", () => {
   test("is published for the Lookout's garden, and with Auto Review off the person's press asks for a review that the next look starts, once", async () => {
-    const { g, head: lead, look, starts } = plantedOn(false, DESK)
+    const { g, head: lead, look, lookStarting, starts } = plantedOn(false, DESK)
     await look([opened(7, 1, KIM)])
     await g.advance(LOOKED)
     const before = boardRead(g, idOf(lead))
@@ -120,7 +120,7 @@ describe("the board of the Lookout's garden", () => {
     await g.advance(LOOKED)
     const asked = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.word, row.press])
     const startedBefore = starts().length
-    await look([opened(7, 1, KIM)])
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
     await g.advance(LOOKED)
     const after = boardRead(g, idOf(lead))
@@ -138,17 +138,16 @@ describe("the board of the Lookout's garden", () => {
   })
 
   test("a held approval shows in the band with no press, and a pull request that closed leaves the board", async () => {
-    const { g, head: lead, look, starts } = plantedOn(true, DESK)
-    await look([opened(7, 1, KIM)])
+    const { g, head: lead, look, lookStarting, starts } = plantedOn(true, DESK)
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
     const reviewer = starts()[0]?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started")
     const as = g.tendOf(reviewer)
-    await read(g, as, 1)
     await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", "https://api.github.com/repos/o/r/issues/7/comments", ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    await as.call("review.post", { verdict: "approve", words: "Fine once the order is written." })
+    await as.call("reviewers.post", { verdict: "approve", words: "Fine once the order is written." })
     await look([opened(7, 1, KIM)])
     await g.advance(LOOKED)
     const held = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.tags.map((tag) => tag.word), row.press, row.also, row.opens])

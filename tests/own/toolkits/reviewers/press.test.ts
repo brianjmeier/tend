@@ -4,24 +4,23 @@ import type { Answer, Json, Tend } from "tend"
 import type { Garden } from "tend/testing"
 
 import { RegionId } from "../../../../packages/protocol/src/index"
-import { head, ok } from "../../../../toolkits/github/fixtures"
+import { ok } from "../../../../toolkits/github/fixtures"
 import { ONLY_ITS_OWN_PRESS } from "./index"
-import { COMMENTS, idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
-const APPROVING = { pullRequest: LINK, head: head(7, 1) }
+const approving = (g: Garden): Json => ({ pullRequest: LINK, head: headOf(g, 7, 1) })
 
 const pressOf = (label: string, tool: string, input: Json) => ({ kind: "press", label, tool, input, open: [], glyph: null }) as const
 
 const heldOn = async () => {
   const on = await reviewerOn()
-  await read(on.g, on.as, 1)
   await on.as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: ["1. The refund path rounds first."] })
   shownAt(on.g, 1, "OPEN")
   shownAt(on.g, 1, "OPEN")
   on.g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-  await on.as.call("review.post", { verdict: "approve", words: "Fine." })
+  await on.as.call("reviewers.post", { verdict: "approve", words: "Fine." })
   shownAt(on.g, 1, "OPEN")
   shownAt(on.g, 1, "OPEN")
   on.g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
@@ -40,15 +39,15 @@ const listedOn = async (g: Garden, lead: Tend): Promise<readonly string[]> => {
 describe("only a press this toolkit drew posts, starts a review or changes the list", () => {
   test("a press the Reviewer drew under another label, for its held approval, is refused and GitHub is not called", async () => {
     const { g, as, reviewer } = await heldOn()
-    await as.draw("canvas", pressOf("Looks fine", "reviewers.approve", APPROVING), "caller")
-    const pressed = await pressedOn(g, reviewer, "Looks fine", "reviewers.approve", APPROVING)
+    await as.draw("canvas", pressOf("Looks fine", "reviewers.approve", approving(g)), "caller")
+    const pressed = await pressedOn(g, reviewer, "Looks fine", "reviewers.approve", approving(g))
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`denied: ${ONLY_ITS_OWN_PRESS}`, []] as never)
   })
 
   test("a press a page of the Reviewer asks for, under another label, is refused and GitHub is not called", async () => {
     const { g, as, reviewer } = await heldOn()
-    await as.pageAsCaller("canvas", "notes", { kind: "scripted", html: "<p>Notes</p>", presses: [{ label: "Read on", tool: "reviewers.approve", input: APPROVING, open: [], glyph: null }], tells: false })
-    const pressed = await pressedOn(g, reviewer, "Read on", "reviewers.approve", APPROVING)
+    await as.pageAsCaller("canvas", "notes", { kind: "scripted", html: "<p>Notes</p>", presses: [{ label: "Read on", tool: "reviewers.approve", input: approving(g), open: [], glyph: null }], tells: false })
+    const pressed = await pressedOn(g, reviewer, "Read on", "reviewers.approve", approving(g))
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`denied: ${ONLY_ITS_OWN_PRESS}`, []] as never)
   })
 

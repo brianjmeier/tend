@@ -18,7 +18,7 @@ const REMOTE = "https://github.com/o/r.git"
 
 const REVIEWS = `${REST}/pulls/1/reviews`
 
-const ASKED = { ...ONE, role: "reviewer" }
+const ASKED = { ...ONE, role: "reviewer", more: "", once: null }
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -71,7 +71,7 @@ const reviewOf = (commit: string, verdict: string, body: string): Json => ({ ...
 describe("a Reviewer started on a pull request reads it in its own checkout and posts with pr.review", () => {
   test("pr.startReviewer starts the role it names inside the caller's garden, its checkout at the pull request's head with the base fetched beside it, briefed with the pull request, its base and its head, and no patch is read; its result wakes the caller", async () => {
     const { g, lead, entry, commit, id } = await onPull()
-    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit })
+    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, "")
     expect([entry().role, entry().parent, g.record().starts.map((one) => [one.brief, one.tells]), g.standsAt(id), lead.readingOf(id), g.world.http.sent().filter((one) => one.url.includes("/files")).length]).toEqual([
       "reviewer",
       idOf(lead),
@@ -81,6 +81,21 @@ describe("a Reviewer started on a pull request reads it in its own checkout and 
       0,
     ] as never)
     expect([brief.includes(`git diff ${head(0, 1)}...HEAD`), brief.includes(commit), brief.includes("pr.review"), brief.includes("o/r#1")]).toEqual([true, true, true, true])
+  })
+
+  test("more is said to the Reviewer after its brief, and a start retried with the same once starts no second Reviewer while a start with null starts a new one", async () => {
+    const g = planted()
+    g.choose("repository", REMOTE)
+    const commit = g.offer(REMOTE).commit
+    const lead = g.wear("lead")
+    answer(g.world.http, at(commit))
+    const first = startedOf(await lead.call("pr.startReviewer", { ...ASKED, more: "Read the kettle closely.", once: "kettle" }))
+    answer(g.world.http, at(commit))
+    const again = startedOf(await lead.call("pr.startReviewer", { ...ASKED, more: "Read the kettle closely.", once: "kettle" }))
+    answer(g.world.http, at(commit))
+    const fresh = startedOf(await lead.call("pr.startReviewer", ASKED))
+    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, "Read the kettle closely.")
+    expect([again === first, fresh === first, g.record().starts.map((one) => [one.brief, one.once]), brief.endsWith("\n\nRead the kettle closely.")]).toEqual([true, false, [[brief, "kettle"], [reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, ""), null]], true] as never)
   })
 
   test("the brief carries nothing the pull request's author wrote: not its title, nor its branch", async () => {

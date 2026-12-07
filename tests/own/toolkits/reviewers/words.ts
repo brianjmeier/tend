@@ -1,21 +1,24 @@
-const READ_AND_POST = "Read it with `review.work`, and post your review with `review.post`."
+const POST_HERE = "Post your review with `reviewers.post`, never with pr.review yourself: it holds back what this garden waits on, and posts the rest with pr.review for you."
 
-const firstBrief = (link: string, posted: string | null): string =>
-  posted === null ? `Review the pull request ${link}. ${READ_AND_POST}` : `Review the pull request ${link} again: the last review of it was posted at \`${posted.slice(0, 7)}\`, so read most closely what changed since then. ${READ_AND_POST}`
+const sinceWords = (posted: string): string => `The last review of it was posted at \`${posted.slice(0, 7)}\`, so read most closely what changed since then.`
 
-export const briefOf = (link: string, posted: string | null, closer: boolean): string => (closer ? `${firstBrief(link, posted)} ${CLOSER_LOOK}` : firstBrief(link, posted))
+export const briefOf = (posted: string | null, closer: boolean): string => [...(posted === null ? [] : [sinceWords(posted)]), ...(closer ? [CLOSER_LOOK] : []), POST_HERE].join(" ")
 
-export const changedLetter = "The pull request you review has a new head. Read it again with `review.work`, and post your review of it with `review.post`."
+export const changedLetter = "The pull request you review has a new head. Your next `reviewers.post` puts your checkout there and posts nothing: read the change again there, then post your review of it."
 
 export const CLOSED_ENDS = "the pull request it reviewed is merged or closed"
 
-export const HEAD_MOVED = "the pull request's head moved since you read it, or you have not read it, so this review is not posted: read it with `review.work`, then post your review of it with `review.post`"
+const shortOf = (commit: string): string => `\`${commit.slice(0, 7)}\``
 
-export const NOTHING_HANDED = "no pull request is handed to you to review"
+export const headMovedWords = (now: string): string => `nothing was posted: the pull request's head moved to ${shortOf(now)}, and your checkout now stands there; read the change again, check each of your findings again, and post your review of that commit with \`reviewers.post\``
+
+export const unmovedWords = (now: string, why: string): string => `nothing was posted: the pull request's head moved to ${shortOf(now)}, and your checkout could not be put there: ${why}`
+
+export const NOTHING_HANDED = "no pull request is yours to review: a Reviewer here is started on one by the Lookout of its garden"
 
 export const NOT_OPEN = "the pull request you review is merged or closed, so nothing is posted"
 
-export const NOT_A_TENDY = "a review of a pull request opened by somebody else is read and posted by the Reviewer it was handed to"
+export const NOT_A_TENDY = "a review of a pull request opened by somebody else is read and posted by the Reviewer started on it"
 
 export const UNKEPT = "the Reviewers toolkit could not keep what it did, so nothing changed: it looks again on its next look"
 
@@ -34,11 +37,11 @@ export const failingLine = (checks: readonly string[], head: string): string => 
 
 export const heldLine = (head: string): string => `I reviewed this pull request at \`${head.slice(0, 7)}\`, and I'll post the review once a person has read it: nothing is needed from you until then.`
 
-export const HOLD_TAKEN = "Your hold is kept at the head you read. Now post \"approve\" with `review.post`: it is kept for the person instead of posted."
+export const HOLD_TAKEN = "Your hold is kept at the head you read. Now post \"approve\" with `reviewers.post`: it is kept for the person instead of posted."
 
-export const APPROVAL_KEPT = 'Your approval is kept for the person and not posted. If the person tells you what must change, post "ask for changes" with `review.post`.'
+export const APPROVAL_KEPT = 'Your approval is kept for the person and not posted. If the person tells you what must change, post "ask for changes" with `reviewers.post`.'
 
-export const NO_REASON = "a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise post \"approve\" with `review.post`"
+export const NO_REASON = "a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise post \"approve\" with `reviewers.post`"
 
 export const ONLY_THE_PERSON = "only the person posts a held approval, with its press on the board of the Reviewer that held it"
 
@@ -67,7 +70,7 @@ export const waitsWords = (why: string): string => `${why}, so this is not poste
 
 export const waitLetter = (why: string): string => `The pull request you review waits: ${why}. Do not post now; you are told when it can be reviewed again.`
 
-export const CLEAR_LETTER = "The pull request you review can be reviewed again at its head. Read it with `review.work`, and post your review of it with `review.post`."
+export const CLEAR_LETTER = "The pull request you review can be reviewed again. Post your review of it with `reviewers.post`."
 
 export const AUTO_OFF = "Auto Review is off, so this is not posted. It can be posted once Auto Review is on again."
 
@@ -84,7 +87,7 @@ export const failingWhy = (checks: readonly string[], head: string): string => {
   return `the checks ${listed(checks)} fail at ${at}`
 }
 
-export const ASKED_AGAIN_LETTER = "The author of the pull request you review asked for another review at the same head. Read it again with `review.work`, and post your review of it with `review.post`."
+export const ASKED_AGAIN_LETTER = "The author of the pull request you review asked for another review at the same head. Read it again in your checkout, and post your review of it with `reviewers.post`."
 
 export const POST_ASKS = { question: "Post this approval?", says: "It is posted on GitHub under your name, at the commit that was read." }
 
@@ -179,15 +182,15 @@ export const DRAFT_HELD = "your review of this head is held for the person, so n
 
 export const draftHeldWords = (why: string): string => `Your review is kept for the person and not posted: ${why}. Nothing more is needed from you now.`
 
-export const checkerBrief = (link: string): string => `Check each finding of a review of ${link} before it posts. Read them one at a time with \`pr.unread\`, and judge each with \`pr.judge\`.`
+export const checkerBrief = (link: string): string => `Check each finding of a review of ${link} before it posts. Read them one at a time with \`reviewers.unread\`, and judge each with \`reviewers.judge\`.`
 
-export const NOTHING_TO_CHECK = "no review's findings are handed to you to check"
+export const NOTHING_TO_CHECK = "no review's findings are yours to check"
 
-export const notShownWords = (finding: string, shown: string | null): string => `${quoted(finding)} is not the finding pr.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown}`}: judge only that one, and read the next with pr.unread`
+export const notShownWords = (finding: string, shown: string | null): string => `${quoted(finding)} is not the finding reviewers.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown}`}: judge only that one, and read the next with reviewers.unread`
 
 export const ONE_SENTENCE = "a verdict says why in one sentence on one line, of at most 300 characters"
 
-export const CHECKED_ENDS = "every finding it was handed is judged"
+export const CHECKER_FIRST = "its checker ends first"
 
 export const CHECKING_OVER = "the review whose findings it checked is posted, held or gone"
 
@@ -195,12 +198,12 @@ export const allDroppedLetter = (link: string, reasons: readonly { readonly find
   [
     `Your request for changes on ${link} was not posted: the lines each finding cites did not bear it out as work for the author.`,
     ...reasons.map((one) => `- ${one.finding}\n  ${one.why}`),
-    'If nothing must change, post "approve" with `review.post`. If something must, post "ask for changes" again, each finding citing the line that shows it; findings posted again at this head wait for the person.',
+    'If nothing must change, post "approve" with `reviewers.post`. If something must, post "ask for changes" again, each finding citing the line that shows it; findings posted again at this head wait for the person.',
   ].join("\n")
 
 export const notPostedLetter = (link: string, why: string): string => `Your checked review of ${link} was not posted: ${why}.`
 
-const READER_UNSTARTED = "its findings could not be handed to be checked"
+const READER_UNSTARTED = "no Tendy could be started to check its findings"
 
 export const unstartedWhy = (why: string): string => `${READER_UNSTARTED}: ${why}`
 

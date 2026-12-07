@@ -227,7 +227,7 @@ export const checkRoles = async (root: string, files: RoleFilesystem): Promise<r
       const raw = node.getText(kept.syntax)
       const start = node.getStart(kept.syntax)
       const unpicked = [...raw.matchAll(CALL_NAMED)].map((found) => ({ call: `${found[1]}.${found[2]}`, at: found.index ?? 0 })).filter(({ call }) => !held(call)).map(({ call, at }) => `${name}:${lineAt(kept.syntax, start + at)}: ${unpickedWords(call)}`)
-      const naming = others.flatMap((other) => [...raw.matchAll(new RegExp(`(?<![\\w-])${other.replace(/[-]/g, "\\-")}s?(?![\\w-])`, "gi"))].map((found) => `${name}:${lineAt(kept.syntax, start + (found.index ?? 0))}: names the role ${other}: ${ROLE_NAMES_NO_ROLE}`))
+      const naming = others.flatMap((other) => [...raw.matchAll(new RegExp(`(?<![\\w-])${other.replace(/[-]/g, "\\-")}s?(?![\\w-]|\\.\\w)`, "gi"))].map((found) => `${name}:${lineAt(kept.syntax, start + (found.index ?? 0))}: names the role ${other}: ${ROLE_NAMES_NO_ROLE}`))
       return [...unpicked, ...naming]
     })
   }

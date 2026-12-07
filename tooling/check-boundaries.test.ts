@@ -428,6 +428,16 @@ test("a role's words that name another role fail the check at each line, in any 
   ].sort())
 })
 
+test("a role's words that name a tool of a toolkit spelled as another role's plural name the tool, not the role, and pass", async () => {
+  const root = await tree({
+    ...anApp,
+    "toolkits/reviewers/index.ts": `export const parts = {}\n`,
+    "roles/watcher/index.ts": roleFile("watcher", ["reviewers.post"], "Post with \\`reviewers.post\\`. The Reviewers wait."),
+    "roles/reviewer/index.ts": roleFile("reviewer", [], "Read the change."),
+  })
+  expect((await check(root)).violations).toEqual(["roles/watcher/index.ts:3: names the role reviewer: a role's words name no other role: what it hands on and who receives it is a toolkit's to say"])
+})
+
 const roleSaying = (id: string, head: string, body: string) =>
   `import { defineRole } from "tend"\n${head}\nexport default defineRole({\n  id: "${id}",\n  tools: [],\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: ${body} }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: [],\n  worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false,\n})\n`
 

@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test"
 
 import type { Answer, Json } from "tend"
 
-import { head, ok } from "../../../../toolkits/github/fixtures"
+import { ok } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { RegionId } from "../../../../packages/protocol/src/index"
-import { asksForChanges, BOT, COMMENTS, idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
-import { briefOf, CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
+import { asksForChanges, BOT, COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
 
 const BASIL = { __typename: "User", login: "basil" }
 
@@ -19,7 +19,7 @@ const rowsOf = (g: ReturnType<typeof plantedOn>["g"], garden: string): readonly 
 
 const seen = async () => {
   const planting = plantedOn(true, "reviewers.desk")
-  await planting.look([opened(7, 1, KIM), opened(8, 1, BASIL), opened(9, 1, BOT)])
+  await planting.lookStarting([opened(7, 1, KIM), opened(8, 1, BASIL), opened(9, 1, BOT)], [opened(7, 1, KIM), opened(8, 1, BASIL)])
   return { ...planting, lead: idOf(planting.head) }
 }
 
@@ -90,14 +90,13 @@ describe("the list of authors who get the closer look", () => {
     const { g, head: lead, starts } = await seen()
     await lead.call("reviewers.addAuthor", { author: "kim-okafor" })
     await lead.call("reviewers.removeAuthor", { author: "kim-okafor" })
-    const reviewer = starts().find((one) => one.brief === briefOf(LINK, null, false))?.tendy
+    const reviewer = starts().find((one) => one.brief.includes("o/r#7"))?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started for #7")
     const as = g.tendOf(reviewer)
-    await read(g, as, 1)
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    const approved = await as.call("review.post", { verdict: "approve", words: "Reads well." })
+    const approved = await as.call("reviewers.post", { verdict: "approve", words: "Reads well." })
     expect([approved.kind, reviewsSent(g)]).toEqual(["done", []] as never)
   })
 
@@ -132,28 +131,27 @@ describe("the list of authors who get the closer look", () => {
   test("an added author's approval is held by code with no hold called, the author is told once, and a request for changes still posts", async () => {
     const { g, head: lead, starts } = await seen()
     await lead.call("reviewers.addAuthor", { author: "kim-okafor" })
-    const reviewer = starts().find((one) => one.brief === briefOf(LINK, null, false))?.tendy
+    const reviewer = starts().find((one) => one.brief.includes("o/r#7"))?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started for #7")
     const as = g.tendOf(reviewer)
-    await read(g, as, 1)
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    const approved = await as.call("review.post", { verdict: "approve", words: "Reads well." })
+    const approved = await as.call("reviewers.post", { verdict: "approve", words: "Reads well." })
     const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 name the ticket.")
     const card = g.record().draws.filter((one) => one.on === reviewer).at(0)?.view
     const said = g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => (JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body)
-    expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("Author on your list")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [commented(heldLine(head(7, 1)))], true] as never)
+    expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("Author on your list")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [commented(heldLine(headOf(g, 7, 1)))], true] as never)
   })
 
   test("an added author's next Reviewer is briefed with the closer look", async () => {
-    const { g, head: lead, look, starts } = await seen()
+    const { g, head: lead, lookStarting, starts } = await seen()
     await lead.call("reviewers.addAuthor", { author: "basil" })
-    const first = starts().find((one) => one.brief.includes("/pull/8"))?.tendy
+    const first = starts().find((one) => one.brief.includes("o/r#8"))?.tendy
     if (first === undefined) throw new Error("no Reviewer started for #8")
     await g.leave(first, { kind: "tendy", tendy: g.home })
-    await look([opened(7, 1, KIM), opened(8, 2, BASIL)])
-    const brief = starts().filter((one) => one.brief.includes("/pull/8")).at(-1)?.brief ?? ""
-    expect([brief.includes(CLOSER_LOOK), starts().filter((one) => one.brief.includes("/pull/7")).every((one) => !one.brief.includes(CLOSER_LOOK))]).toEqual([true, true])
+    await lookStarting([opened(7, 1, KIM), opened(8, 2, BASIL)], [opened(8, 2, BASIL)])
+    const brief = starts().filter((one) => one.brief.includes("o/r#8")).at(-1)?.brief ?? ""
+    expect([brief.includes(CLOSER_LOOK), starts().filter((one) => one.brief.includes("o/r#7")).every((one) => !one.brief.includes(CLOSER_LOOK))]).toEqual([true, true])
   })
 })

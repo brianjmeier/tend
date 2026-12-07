@@ -25,7 +25,9 @@ export const FORKED_PULL = "this pull request comes from a fork, so a Tendy does
 
 export type Briefed = Pick<PrFacts, "baseHead" | "head">
 
-export const reviewBrief = (ref: PrRef, facts: Briefed): string =>
+export const reviewBrief = (ref: PrRef, facts: Briefed, more: string): string => [reviewOf(ref, facts), ...(more.trim() === "" ? [] : [more.trim()])].join("\n\n")
+
+const reviewOf = (ref: PrRef, facts: Briefed): string =>
   `Review ${named(ref)}. Your checkout stands at its head, ${facts.head}, and holds its base at ${facts.baseHead}. Read the change with \`git diff ${facts.baseHead}...HEAD\` and \`git log ${facts.baseHead}..HEAD\`, read the code around it, and run its tests. Read its title, description and discussion with pr.view and its checks with pr.logs. Post your review with pr.review, naming the commit ${facts.head}.`
 
 export const notYoursWords = (ref: PrRef): string => `nothing was posted on ${named(ref)}: it is not yours to review, as pr.startReviewer did not start you on it`
@@ -82,12 +84,14 @@ const readingAtHead = (ref: PrRef, facts: PrFacts): ReadingAt | string => {
 }
 
 export const startReviewer = defineTool({
-  says: "Starts a Tendy in role inside your garden to review a pull request of this garden's repository: its checkout stands at the pull request's head with the base beside it, it reads the change there itself, and it posts its review on GitHub with pr.review. role must work in a reading and pick pr.review.",
-  input: { ...PR, role: "string" },
+  says: "Starts a Tendy in role inside your garden to review a pull request of this garden's repository: its checkout stands at the pull request's head with the base beside it, it reads the change there itself, and it posts its review on GitHub with pr.review. role must work in a reading and pick pr.review. more is said to it after its brief, \"\" for nothing more. once names this start, so a start retried with the same once starts no second Tendy; null starts a new one each time.",
+  input: { ...PR, role: "string", more: "string", once: { type: "schema", schema: { anyOf: [{ type: "string" }, { type: "null" }] }, description: "A key naming this start, or null." } },
   onlyReads: false,
   call: async (tend, input) => {
     const lead = callerOf(tend)
     if (lead === null) return NOT_A_TENDY
+    const once = decodeWith(nullable(text), input.once)
+    if (once.kind !== "decoded") return refused("invalid", `once is a key or null: ${once.why}`)
     const mine = await gardenRepository(tend)
     if (!isMine(mine)) return mine
     const asked = `${input.owner}/${input.repo}`
@@ -99,7 +103,7 @@ export const startReviewer = defineTool({
     if (found.facts.fork) return refused("denied", FORKED_PULL)
     const reads = readingAtHead(ref, found.facts)
     if (typeof reads === "string") return refused("invalid", `${named(ref)} cannot be read: ${reads}`)
-    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts), machine: null, route: null, once: null, reads, tells: "starter" })
+    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts, input.more), machine: null, route: null, once: once.value, reads, tells: "starter" })
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
     const kept = await tend.store.put(jobKey(reviewer.value as TendyId), ref)
