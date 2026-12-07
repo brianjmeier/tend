@@ -102,6 +102,7 @@ const judged = (question) => new Promise((answer) => {
     settle(blocked(\`the gate did not answer within \${PATIENCE_MS / 1000} s\`))
   }, PATIENCE_MS)
   try {
+    accessSync(HOOK.command, constants.X_OK)
     child = spawn(HOOK.command, HOOK.args, { stdio: ["pipe", "pipe", "pipe"] })
     child.stdout.on("data", (chunk) => { said += chunk })
     child.stderr.on("data", (chunk) => { complained += chunk })
@@ -119,6 +120,7 @@ export const addOn = (server: string, mcp: McpServer, hook: Hook, guidance: stri
   const reach = { command: mcp.command, args: mcp.args, env: Object.keys(mcp.env) }
   return [
     `import { spawn } from "node:child_process"`,
+    `import { accessSync, constants } from "node:fs"`,
     "",
     `const SERVER = ${JSON.stringify(server)}`,
     `const MCP = ${JSON.stringify(reach)}`,

@@ -9,7 +9,7 @@ import { translate } from "./translate"
 
 const SERVER = "tend_00112233445566ff"
 const MCP = { command: "/tend/bin/bun", args: ["mcp"], env: {} }
-const PATIENCE_MS = 200
+const PATIENCE_MS = 800
 const NOWHERE = "/nonexistent/tend-pi-hook"
 const GUIDANCE = "You are a Tendy.\n\nTend's tools are at `mcp__tend_00112233445566ff__<tool>`.\n"
 

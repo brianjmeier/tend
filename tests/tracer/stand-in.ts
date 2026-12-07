@@ -135,8 +135,12 @@ const ranHook = async (hook: Hooked, stdin: string): Promise<Judged> => {
   } catch (error) {
     return failed(hook, `PreToolUse hook could not start: ${String(error)}`)
   }
-  child.stdin.write(stdin)
-  void child.stdin.end()
+  try {
+    child.stdin.write(stdin)
+    void child.stdin.end()
+  } catch {
+    return failed(hook, "PreToolUse hook ended before reading input")
+  }
   const timer = setTimeout(() => child.kill(), hook.timeoutMs)
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   clearTimeout(timer)
@@ -176,18 +180,30 @@ const connect = async (config: string): Promise<Server | null> => {
   }
   const waiting = new Map<number, (answer: Fields) => void>()
   let ids = 0
+  let closed = false
+  const endAll = (): void => {
+    closed = true
+    for (const settle of waiting.values()) settle({ error: { message: "Tend's MCP server ended" } })
+    waiting.clear()
+  }
   void (async () => {
     for await (const line of lines(child.stdout)) {
       const answer = fieldsOf(JSON.parse(line))
       if (typeof answer.id === "number") waiting.get(answer.id)?.(answer)
     }
-    for (const settle of waiting.values()) settle({ error: { message: "Tend's MCP server ended" } })
-  })().catch(() => null)
+    endAll()
+  })().catch(endAll)
   const call = (method: string, params: Fields): Promise<Fields> => {
+    if (closed) return Promise.resolve({ error: { message: "Tend's MCP server ended" } })
     ids += 1
     const id = ids
     const answered = new Promise<Fields>((resolve) => { waiting.set(id, resolve) })
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
+    try {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
+    } catch {
+      waiting.delete(id)
+      return Promise.resolve({ error: { message: "Tend's MCP server ended" } })
+    }
     return answered
   }
   const started = await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stand-in", version: "0" } })

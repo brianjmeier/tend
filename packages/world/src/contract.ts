@@ -258,7 +258,7 @@ export type Programs = {
   readonly missing: string
 }
 
-export const NOISY = "head -c 70000 /dev/zero | tr '\\000' e >&2; printf 'last words' >&2; echo done"
+export const NOISY = "s=e; for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do s=\"$s$s\"; done; printf '%slast words' \"$s\" >&2; echo done"
 
 export type ProcessesSubject = {
   readonly processes: Processes

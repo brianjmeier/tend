@@ -384,7 +384,7 @@ describe("what a launch writes", () => {
     expect(bench.args.join("\n")).not.toContain(SECRET)
     const source = new TextDecoder().decode(await bench.w.files.read("/runs/run-1/tend.ts"))
     expect(source).not.toContain(SECRET)
-    expect(source.match(/^import .*$/gm)).toEqual(['import { spawn } from "node:child_process"'])
+    expect(source.match(/^import .*$/gm)).toEqual(['import { spawn } from "node:child_process"', 'import { accessSync, constants } from "node:fs"'])
     expect(source).not.toContain("registerTool")
     expect(bench.env.TEND_TENDY_TOKEN).toBe(SECRET)
   })

@@ -1,9 +1,9 @@
 import { dlopen, FFIType } from "bun:ffi"
 import { spawn, type ChildProcess } from "node:child_process"
-import { constants as fileConstants } from "node:fs"
+import { accessSync, constants as fileConstants, statSync } from "node:fs"
 import { chmod, link, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, symlink, unlink, type FileHandle } from "node:fs/promises"
 import { constants as systemConstants, uptime } from "node:os"
-import { basename, dirname, join } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import type { Readable } from "node:stream"
 
 import {
@@ -119,6 +119,45 @@ const faultOf = async (cmd: Command, error: unknown): Promise<SpawnFault> => {
   return { kind: "other", why: `${program}: ${String(error)}` }
 }
 
+const pathVarOf = (cmd: Command): string | undefined => {
+  let found: string | undefined
+  for (const [name, value] of cmd.env) if (name === "PATH") found = value
+  return found
+}
+
+const preflightSpawn = (cmd: Command): SpawnFault | null => {
+  try {
+    if (!statSync(cmd.cwd).isDirectory()) return { kind: "other", why: `the folder ${cmd.cwd} it was to start in does not exist` }
+  } catch (error) {
+    if (isPathMissing(error)) return { kind: "other", why: `the folder ${cmd.cwd} it was to start in does not exist` }
+  }
+  const program = cmd.program
+  if (program.includes("/")) {
+    const target = resolve(cmd.cwd, program)
+    try {
+      const info = statSync(target)
+      if (info.isDirectory()) return { kind: "denied", program }
+      accessSync(target, fileConstants.X_OK)
+      return null
+    } catch (error) {
+      const code = errorCode(error)
+      if (code === "ENOENT" || code === "ENOTDIR") return { kind: "not-found", program }
+      if (code === "EACCES") return { kind: "denied", program }
+      return { kind: "other", why: `${program}: ${String(error)}` }
+    }
+  }
+  const pathVar = pathVarOf(cmd)
+  const found = pathVar === undefined ? Bun.which(program, { cwd: cmd.cwd }) : Bun.which(program, { cwd: cmd.cwd, PATH: pathVar })
+  if (found === null) return { kind: "not-found", program }
+  return null
+}
+
+const faultWords = (fault: SpawnFault): string => {
+  if (fault.kind === "not-found") return `${fault.program}: ENOENT`
+  if (fault.kind === "denied") return `${fault.program}: EACCES`
+  return fault.why
+}
+
 const exitOf = (code: number | null, signal: NodeJS.Signals | null): Exit => {
   if (code !== null) return { kind: "code", code }
   if (signal !== null) return { kind: "signal", signal: systemConstants.signals[signal] }
@@ -197,6 +236,8 @@ const notStarted = (why: string): Output => ({ exit: { kind: "not-started", why 
 
 export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
   if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+  const fault = preflightSpawn(cmd)
+  if (fault !== null) return Promise.resolve(notStarted(faultWords(fault)))
   const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"], detached: true })
   const exit = exited(child)
   const stdout = collected(child.stdout)
@@ -340,6 +381,8 @@ export const realTerminal =
 
 const realProcesses = (boot: number): Processes => {
   const start = async (cmd: Command, piped: boolean): Promise<{ readonly kind: "started"; readonly child: ChildProcess; readonly group: Group } | SpawnFault> => {
+    const fault = preflightSpawn(cmd)
+    if (fault !== null) return fault
     const stdio = piped ? (["pipe", "pipe", "pipe"] as const) : (["ignore", "ignore", "ignore"] as const)
     const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: [...stdio], detached: true })
     const exit = exited(child)
@@ -626,7 +669,7 @@ const realFiles = (): Files => {
   }
 }
 
-const UNREACHABLE = new Set(["ConnectionRefused", "ECONNREFUSED", "FailedToOpenSocket", "UnableToConnect", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"])
+const UNREACHABLE = new Set(["ConnectionRefused", "ECONNREFUSED", "ENOENT", "FailedToOpenSocket", "UnableToConnect", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"])
 
 const realHttp: Http = {
   send: async (request, signal): Promise<HttpAnswer> => {
