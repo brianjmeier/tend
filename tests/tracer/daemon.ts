@@ -123,7 +123,7 @@ export const hearing = <T>(cut: AbortSignal): Hearing<T> => {
 
 type Placed = { readonly name: string; readonly machine: string; readonly executable: string }
 
-export type Listing = { readonly kind: "claude-code" | "pi" | "codex" | "opencode" } & Placed
+export type Listing = { readonly kind: "claude-code" | "pi" | "opencode" } & Placed
 
 export type Ladder = { readonly name: string; readonly programs: readonly string[]; readonly serves: readonly string[] }
 

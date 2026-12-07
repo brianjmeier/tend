@@ -89,7 +89,6 @@ export const limitOf = (window: string): LimitKind => LIMIT_PATTERNS.find(([patt
 
 export const LIMITS_REPORTED = {
   "claude-code": ["five-hour", "weekly", "usage"],
-  codex: ["five-hour", "weekly", "usage"],
   pi: ["budget", "usage"],
   opencode: [],
 } as const satisfies Readonly<Record<string, readonly LimitKind[]>>

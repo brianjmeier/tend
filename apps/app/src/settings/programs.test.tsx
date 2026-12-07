@@ -10,7 +10,7 @@ import { answered, fakeClient, type FakeClient, type Frame } from "../../../../p
 import { Effort, ModelId, ProgramName, RoleId, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { PROGRAMS_LIST } from "../../../../packages/programs/src/entries"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { FOUR_KINDS, markBeside, markOf, PLAIN } from "../../test-support/program-marks"
+import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
 import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
@@ -48,12 +48,12 @@ const FOUND: Readonly<Record<string, Json>> = {
   local: [
     { kind: "found", adapter: "claude-code", called: "Claude Code", path: "/opt/claude" },
     { kind: "missing", adapter: "pi", called: "Pi" },
-    { kind: "missing", adapter: "codex", called: "Codex" },
+    { kind: "missing", adapter: "opencode", called: "OpenCode" },
   ],
   devbox: [
     { kind: "missing", adapter: "claude-code", called: "Claude Code" },
     { kind: "found", adapter: "pi", called: "Pi", path: "/far/pi" },
-    { kind: "missing", adapter: "codex", called: "Codex" },
+    { kind: "missing", adapter: "opencode", called: "OpenCode" },
   ],
 }
 
@@ -188,10 +188,10 @@ describe("Settings › Programs", () => {
     expect([...offers().querySelectorAll("[data-offer]")].map((one) => [one.getAttribute("data-offer"), one.querySelector("[data-offer-said]")!.textContent])).toEqual([
       ["local:claude-code", "Claude Code the machine you sit at · /opt/claude"],
       ["local:pi", "Pi not found on the machine you sit at"],
-      ["local:codex", "Codex not found on the machine you sit at"],
+      ["local:opencode", "OpenCode not found on the machine you sit at"],
       ["devbox:claude-code", "Claude Code not found on devbox"],
       ["devbox:pi", "Pi devbox · /far/pi"],
-      ["devbox:codex", "Codex not found on devbox"],
+      ["devbox:opencode", "OpenCode not found on devbox"],
     ])
     expect(offer("local:claude-code").querySelector("[data-offer-kept]")!.textContent).toBe("Added")
     expect(within(offers()).getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["Add Pi on devbox", "Add one by its path", "Cancel"])
@@ -246,12 +246,12 @@ describe("Settings › Programs", () => {
     const shown = daemon({ programs: [], ladders: [] }, NOBODY)
     await adding(shown)
     await pick("Machine", "devbox")
-    await pick("Kind", "Codex")
-    await waitFor(() => expect(notes("executable")).toBe("devbox has no Codex on its path: type where it is."))
-    expect(notes("kind")).toBe("devbox was not found to have Codex: it stays chosen, and its path is typed.")
+    await pick("Kind", "OpenCode")
+    await waitFor(() => expect(notes("executable")).toBe("devbox has no OpenCode on its path: type where it is."))
+    expect(notes("kind")).toBe("devbox was not found to have OpenCode: it stays chosen, and its path is typed.")
     await pick("Machine", "the machine you sit at")
-    await waitFor(() => expect(notes("executable")).toBe("the machine you sit at has no Codex on its path: type where it is."))
-    expect([within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind")]).toEqual(["Codex", "the machine you sit at was not found to have Codex: it stays chosen, and its path is typed."])
+    await waitFor(() => expect(notes("executable")).toBe("the machine you sit at has no OpenCode on its path: type where it is."))
+    expect([within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind")]).toEqual(["OpenCode", "the machine you sit at was not found to have OpenCode: it stays chosen, and its path is typed."])
     await pick("Kind", "Claude Code")
     await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/opt/claude"))
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })
@@ -310,7 +310,7 @@ describe("Settings › Programs", () => {
     const name = within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement
     await waitFor(() => expect(name.value).toBe("claude-code"))
     fireEvent.change(name, { target: { value: "mine" } })
-    await pick("Kind", "Codex")
+    await pick("Kind", "OpenCode")
     expect(name.value).toBe("mine")
   })
 
@@ -321,7 +321,7 @@ describe("Settings › Programs", () => {
     await pick("Kind", "Claude Code")
     const path = within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement
     await waitFor(() => expect(path.value).toBe("/opt/claude"))
-    await pick("Kind", "Codex")
+    await pick("Kind", "OpenCode")
     expect(path.value).toBe("")
     await pick("Kind", "Claude Code")
     await waitFor(() => expect(path.value).toBe("/opt/claude"))
@@ -435,7 +435,6 @@ describe("Settings › Fallbacks", () => {
 })
 
 describe("Settings › Programs draws each program's mark", () => {
-  const CODEX = { name: "my-codex", kind: "codex", machine: "local", executable: "/opt/codex", on: true }
   const OPEN = { name: "oc", kind: "opencode", machine: "local", executable: "/opt/opencode", on: true }
   const MINE = { name: "mine", kind: "my-own-agent", machine: "local", executable: "/opt/mine", on: true }
 
@@ -443,9 +442,9 @@ describe("Settings › Programs draws each program's mark", () => {
   const form = (): HTMLElement => document.querySelector('[role="group"][aria-label="New program"]') as HTMLElement
 
   test("each kept program's row draws the mark of its kind before its name, and a kind Tend has no mark for the plain glyph", async () => {
-    const { client } = daemon({ programs: [CLAUDE, CODEX, PI, OPEN, MINE], ladders: [] }, NOBODY)
+    const { client } = daemon({ programs: [CLAUDE, PI, OPEN, MINE], ladders: [] }, NOBODY)
     await opened(client)
-    expect(["claude", "my-codex", "work-pi", "oc", "mine"].map((name) => markBeside(programRow(name)))).toEqual([...FOUR_KINDS.map(markOf), PLAIN])
+    expect(["claude", "work-pi", "oc", "mine"].map((name) => markBeside(programRow(name)))).toEqual([...THREE_KINDS.map(markOf), PLAIN])
     expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" })).toBeDefined()
   })
 
@@ -468,7 +467,7 @@ describe("Settings › Programs draws each program's mark", () => {
     await opened(client)
     await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
     await waitFor(() => expect(offers().querySelector('[data-offer="devbox:pi"]')).not.toBeNull())
-    expect([...offers().querySelectorAll("[data-offer]")].map((one) => markBeside(one.querySelector("[data-offer-said]")!))).toEqual([markOf("claude-code"), markOf("pi"), markOf("codex"), markOf("claude-code"), markOf("pi"), markOf("codex")])
+    expect([...offers().querySelectorAll("[data-offer]")].map((one) => markBeside(one.querySelector("[data-offer-said]")!))).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("claude-code"), markOf("pi"), markOf("opencode")])
   })
 
   test("the kind of a program added by its path is chosen from a menu whose rows and press draw each kind's mark", async () => {
@@ -491,10 +490,10 @@ describe("Settings › Programs draws each program's mark", () => {
     })
     const rows = await waitFor(() => {
       const shown = [...document.querySelectorAll("[role=menuitem]")]
-      expect(shown.map((one) => one.textContent)).toEqual(["Claude Code", "Pi", "Codex"])
+      expect(shown.map((one) => one.textContent)).toEqual(["Claude Code", "Pi", "OpenCode"])
       return shown
     })
-    expect(rows.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("codex")])
+    expect(rows.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode")])
     await act(async () => {
       fireEvent.click(rows[1]!)
       await frame()

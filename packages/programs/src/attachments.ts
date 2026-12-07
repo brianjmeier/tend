@@ -39,5 +39,3 @@ export const splitInline = (attachments: readonly Attachment[], limits: TurnLimi
 }
 
 export const wordsWithImages = (text: string, images: number): string => (text === "" && images > 0 ? NO_WORDS : text)
-
-export const CODEX_LIMITS: TurnLimits = { attachments: 8, images: 8 }

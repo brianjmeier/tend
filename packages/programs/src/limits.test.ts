@@ -7,7 +7,6 @@ const LIMITS_REPORTED: Readonly<Record<AdapterKind, readonly LimitKind[]>> = REP
 
 const SAID: Readonly<Record<keyof typeof LIMITS_REPORTED, readonly string[]>> = {
   "claude-code": ["five_hour", "seven_day", "seven_day_opus", "usage"],
-  codex: ["5_hour", "7_day", "primary", "secondary"],
   pi: ["budget"],
   opencode: [],
 }

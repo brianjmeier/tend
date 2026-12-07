@@ -23,7 +23,7 @@ import { TOAST_MS } from "./kit/refusal"
 import { FOCUS_RING } from "./kit/primitives"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
-import { FOUR_KINDS, markBeside, markOf } from "../test-support/program-marks"
+import { markBeside, markOf, THREE_KINDS } from "../test-support/program-marks"
 import { DESK_SCREENS, MAC } from "../test-support/screens"
 import { bubbleOpened } from "../test-support/page"
 import { answersBodies } from "../test-support/pages"
@@ -1563,7 +1563,7 @@ describe("the garden shell on the daemon's data", () => {
       const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Home and gardens."
       const safetyQuestion = () => body().findByRole("heading", { name: SAFETY_QUESTION })
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
-      const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", pi: "Pi" }
+      const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", opencode: "OpenCode", pi: "Pi" }
       const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: CALLED[adapter] ?? adapter, path })
       const missing = (adapter: string) => ({ kind: "missing", adapter, called: adapter })
       const programRows = () => [...document.querySelectorAll("[data-program]")].map((row) => [row.getAttribute("data-program"), row.textContent])
@@ -1574,18 +1574,18 @@ describe("the garden shell on the daemon's data", () => {
       }
 
       test("on the machine you sit at: each found program by name, machine and path, none chosen for the person, and the line about settings", async () => {
-        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude"), missing("pi"), missing("codex"), found("opencode", "/opt/bin/opencode")]) } })
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude"), missing("pi"), found("opencode", "/opt/bin/opencode")]) } })
         await startedThen(client, homeOn("local"))
         await waitFor(() => expect(programRows()).toEqual([["local:claude-code", "Claude Code on this machine/usr/local/bin/claudeAdd"], ["local:opencode", "OpenCode on this machine/opt/bin/opencodeAdd"]]))
         expect([inputsOf(client.calls, "machines.programs"), inputsOf(client.calls, "settings.write"), body().getByText("Programs can be added later in settings.").tagName]).toEqual([[{ machine: "local" }], [], "P"])
       })
 
       test("each found program is drawn with the mark of its kind before its name", async () => {
-        const all = [found("claude-code", "/c"), found("codex", "/x"), found("pi", "/p"), found("opencode", "/o")]
+        const all = [found("claude-code", "/c"), found("pi", "/p"), found("opencode", "/o")]
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered(all) } })
         await startedThen(client, homeOn("local"))
-        await waitFor(() => expect(document.querySelectorAll("[data-program]").length).toBe(4))
-        expect([...document.querySelectorAll("[data-program]")].map(markBeside)).toEqual(FOUR_KINDS.map(markOf))
+        await waitFor(() => expect(document.querySelectorAll("[data-program]").length).toBe(3))
+        expect([...document.querySelectorAll("[data-program]")].map(markBeside)).toEqual(THREE_KINDS.map(markOf))
         expect(body().getByRole("button", { name: "Add Pi on this machine" })).toBeDefined()
       })
 

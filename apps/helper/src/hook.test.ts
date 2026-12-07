@@ -200,21 +200,18 @@ describe("the hook job as a process", () => {
     return { code, stdout, stderr }
   }
 
-  test("exits 2, blocking the call, when no daemon listens, for Claude Code, for Pi, for Codex and for OpenCode, and names no program it does not speak for", async () => {
+  test("exits 2, blocking the call, when no daemon listens, for Claude Code, for Pi and for OpenCode, and names no program it does not speak for", async () => {
     const nowhere = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "claude-code"], { TEND_TENDY_TOKEN: TOKEN }, said("Bash", { command: "ls" }))
     expect([nowhere.code, nowhere.stdout]).toEqual([2, ""])
     expect(nowhere.stderr).toContain("could not be reached")
     const pi = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "pi"], { TEND_TENDY_TOKEN: TOKEN }, piSaid("bash", { command: "ls" }))
     expect(pi.code).toBe(2)
     expect(JSON.parse(pi.stdout).reason).toContain("could not be reached")
-    const codex = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "codex"], { TEND_TENDY_TOKEN: TOKEN }, JSON.stringify({ tool: "shell", input: { command: "ls" }, cwd: "/work" }))
-    expect([codex.code, JSON.parse(codex.stdout).decision]).toEqual([2, "decline"])
-    expect(JSON.parse(codex.stdout).reason).toContain("could not be reached")
     const opencode = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "opencode"], { TEND_TENDY_TOKEN: TOKEN }, JSON.stringify({ tool: "ls", kind: "execute", input: { command: "ls" }, cwd: "/work" }))
     expect([opencode.code, JSON.parse(opencode.stdout).decision]).toEqual([2, "reject"])
     expect(JSON.parse(opencode.stdout).reason).toContain("could not be reached")
     const unknown = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "made-up"], { TEND_TENDY_TOKEN: TOKEN }, "")
-    expect([unknown.code, unknown.stderr]).toEqual([2, "tend helper: the hook speaks for claude-code, pi, codex, opencode, not made-up\n"])
+    expect([unknown.code, unknown.stderr]).toEqual([2, "tend helper: the hook speaks for claude-code, pi, opencode, not made-up\n"])
     expect((await run(["hook", "--socket", installUnder("/nonexistent").socket], { TEND_TENDY_TOKEN: TOKEN }, "")).code).toBe(2)
   })
 })

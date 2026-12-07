@@ -62,7 +62,7 @@ exec "${process.execPath}" "${standIn}" "$@"
 `
 
 const RAN_IN = (root: string): string => `#!/bin/sh
-printf '%s\\n' "$PWD" >> "${root}/codex-ran-in"
+printf '%s\\n' "$PWD" >> "${root}/opencode-ran-in"
 exit 1
 `
 
@@ -73,7 +73,7 @@ type Seen = {
   readonly builder: readonly TranscriptRow[]
   readonly piReader: readonly TranscriptRow[]
   readonly piReaderArgs: readonly string[]
-  readonly codexInWork: readonly string[]
+  readonly opencodeInWork: readonly string[]
   readonly readerArgs: readonly string[]
   readonly builderArgs: readonly string[]
   readonly turncoat: { readonly before: readonly string[]; readonly working: WorkState; readonly after: readonly string[]; readonly state: WorkState }
@@ -96,8 +96,8 @@ const held = async (root: string): Promise<Seen> => {
   await writeFile(`${code}/roles/turncoat.ts`, readerRole("turncoat", "all"))
   await writeFile(program, PROGRAM)
   await writeFile(`${root}/pi`, launcher(PI_STAND_IN))
-  await writeFile(`${root}/codex`, RAN_IN(root))
-  for (const one of [program, `${root}/pi`, `${root}/codex`]) await chmod(one, 0o755)
+  await writeFile(`${root}/opencode`, RAN_IN(root))
+  for (const one of [program, `${root}/pi`, `${root}/opencode`]) await chmod(one, 0o755)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
@@ -106,8 +106,8 @@ const held = async (root: string): Promise<Seen> => {
     const app = await readFile(`${under}/credentials/app`, "utf8")
     const claude = standingIn(program, ["local"])
     await programmed(socket, app, {
-      programs: [...claude.programs, { name: "codex", kind: "codex", machine: "local", executable: `${root}/codex` }, { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` }],
-      ladders: [{ name: "pi-readers", programs: ["codex", "pi"], serves: ["pi-reader"] }, ...claude.ladders],
+      programs: [...claude.programs, { name: "opencode", kind: "opencode", machine: "local", executable: `${root}/opencode` }, { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` }],
+      ladders: [{ name: "pi-readers", programs: ["opencode", "pi"], serves: ["pi-reader"] }, ...claude.ladders],
     })
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
@@ -149,7 +149,7 @@ const held = async (root: string): Promise<Seen> => {
       builder: await rows(builder),
       piReader: await rows(piReader),
       piReaderArgs: await argsOf(piReader),
-      codexInWork: (await readFile(`${root}/codex-ran-in`, "utf8").catch(() => "")).split("\n").filter((folder) => folder.startsWith(`${under}/work/`)),
+      opencodeInWork: (await readFile(`${root}/opencode-ran-in`, "utf8").catch(() => "")).split("\n").filter((folder) => folder.startsWith(`${under}/work/`)),
       readerArgs: await argsOf(reader),
       builderArgs: await argsOf(builder),
       turncoat: { before, working, after: relaunched, state },
@@ -204,7 +204,7 @@ describe("the tracer: a role that holds none of its program's own tools", () => 
   })
 
   test("a ladder whose first rung is a program that cannot hold none starts it on the next rung that can, on Pi without Pi's built-in tools or any extension but Tend's add-on and Pi's mcp, with its skill's words and no skill folder", () => {
-    expect([seen.codexInWork, seen.piReaderArgs.includes("--no-builtin-tools") && seen.piReaderArgs.includes("--no-extensions"), after(seen.piReaderArgs, "--extension").slice(1), after(seen.piReaderArgs, "--skill"), said(seen.piReader), seen.made.piHidden]).toEqual([
+    expect([seen.opencodeInWork, seen.piReaderArgs.includes("--no-builtin-tools") && seen.piReaderArgs.includes("--no-extensions"), after(seen.piReaderArgs, "--extension").slice(1), after(seen.piReaderArgs, "--skill"), said(seen.piReader), seen.made.piHidden]).toEqual([
       [],
       true,
       ["builtin:mcp"],

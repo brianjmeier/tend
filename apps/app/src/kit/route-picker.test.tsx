@@ -6,7 +6,7 @@ import { useRef, useState } from "react"
 
 import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
-import { FOUR_KINDS, markBeside, markOf, PLAIN } from "../../test-support/program-marks"
+import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
 import { FROM_OPENER, fromPress, modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
 
 afterEach(cleanup)
@@ -660,7 +660,6 @@ describe("the rail draws each program's mark", () => {
   const MARKED: Pickable = {
     entries: [
       { ...entry("claude-code-devbox", true, listed([OPUS])), kind: "claude-code" },
-      { ...entry("codex", true, null), kind: "codex" },
       { ...entry("pi", true, null), kind: "pi" },
       { ...entry("opencode", true, null), kind: "opencode" },
       { ...entry("my-own", true, null), kind: "my-own-agent" },
@@ -672,8 +671,8 @@ describe("the rail draws each program's mark", () => {
   test("each program by the mark of its kind, the plain glyph for a kind Tend has no mark for, read and hovered by its name", () => {
     const { column } = shown(READ(MARKED), picked("claude-code-devbox", null, null), "none")
     const rows = within(column("Programs")).getAllByRole("option")
-    expect(rows.map(markBeside)).toEqual([...FOUR_KINDS.map(markOf), PLAIN])
-    expect(rows.map((one) => one.getAttribute("title"))).toEqual(["claude-code-devbox", "codex", "pi", "opencode", "my-own"])
+    expect(rows.map(markBeside)).toEqual([...THREE_KINDS.map(markOf), PLAIN])
+    expect(rows.map((one) => one.getAttribute("title"))).toEqual(["claude-code-devbox", "pi", "opencode", "my-own"])
   })
 })
 

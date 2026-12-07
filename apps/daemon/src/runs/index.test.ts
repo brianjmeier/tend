@@ -132,7 +132,7 @@ describe("runs", () => {
   test("a role that holds none of its program's own tools is launched with a plan that says so on a program that can hold none, and refused, launching nothing, on one that cannot, at its start and on a move", async () => {
     const fake = fakeWorld(FAKE_START)
     const holding = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
-    const loose = fakeProgram("codex", ProgramName.spelled("loose"), NONE, fake.world)
+    const loose = fakeProgram("opencode", ProgramName.spelled("loose"), NONE, fake.world)
     const LOOSE: Route = { ...STAND_IN, program: loose.name }
     const { runtime, kept, answers } = listing(fake.world, [holding, loose], [fakeEntry(holding, HERE), fakeEntry(loose, HERE)], true)
     answers.set(BUILDER, "none")

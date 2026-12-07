@@ -10,5 +10,5 @@ export const ListField = part({
   props: z.object({ name: words, values: z.array(words), offers: z.array(words), does: Do.ref }),
   controls: { does: sets(namedBy("name"), "list") },
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex", "OpenCode"], @Do("Let Tendies run only on the programs the person picked."))])', narrow: true },
+  sample: { text: 'root = Stack("stack", [ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "OpenCode"], @Do("Let Tendies run only on the programs the person picked."))])', narrow: true },
 })

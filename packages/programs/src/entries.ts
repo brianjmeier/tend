@@ -20,7 +20,7 @@ const machine: Decoder<MachineId> = {
 
 const LISTED: Decoder<Listed> = struct({ name: ProgramName, machine, executable: text, on: flag })
 
-export const KINDS = ["claude-code", "pi", "codex", "opencode"] as const
+export const KINDS = ["claude-code", "pi", "opencode"] as const
 
 export const PROGRAMS_LIST: ListControl = {
   kind: "list",

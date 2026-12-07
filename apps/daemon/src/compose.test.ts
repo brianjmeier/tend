@@ -1633,7 +1633,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: Programs cannot take that value: its list field cannot write it.",
       "refused invalid: Programs cannot take that value: item 1's Turned on: its toggle field cannot write it.",
-      'refused invalid: Programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, codex and opencode only.',
+      'refused invalid: Programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi and opencode only.',
       "refused invalid: Programs cannot take that value: item 1's Path: a program's path is named from the root, like /usr/local/bin/pi, and bin/mine does not start at /.",
       "refused invalid: Programs cannot take that value: two programs are named mine: give each its own name.",
       'refused invalid: Programs cannot take that value: program 1 does not read: value carries an unknown key "passes".',
@@ -1911,20 +1911,19 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(home.body).toMatchObject({ displayName: homeName, role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })
 
-  test("tendies.hosting lists the garden's programs by name and kind as its programs setting keeps them now, for each of the four adapters", async () => {
+  test("tendies.hosting lists the garden's programs by name and kind as its programs setting keeps them now, for each of the three adapters", async () => {
     const daemon = await onModels(modeled)
     const tendy = await startBuilder(daemon)
     const home = await homeOf(daemon)
     const kept = (more: readonly { readonly name: string; readonly kind: string }[]): Json => [...(STAND_IN_PROGRAMS as readonly Json[]), ...more.map((one) => ({ ...one, machine: "local", executable: "/programs/stand-in", on: false }))]
-    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: kept([{ name: "work-codex", kind: "codex" }, { name: "work-pi", kind: "pi" }, { name: "work-opencode", kind: "opencode" }]) })
-    const four = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programs: Json }
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: kept([{ name: "work-pi", kind: "pi" }, { name: "work-opencode", kind: "opencode" }]) })
+    const three = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programs: Json }
     await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: kept([{ name: "work-pi", kind: "pi" }]) })
     const fewer = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programs: Json }
     await daemon.stop()
-    expect(four.programs).toEqual([
+    expect(three.programs).toEqual([
       { name: "stand-in", kind: "claude-code", shown: "Claude Code" },
       { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" },
-      { name: "work-codex", kind: "codex", shown: "Codex" },
       { name: "work-pi", kind: "pi", shown: "Pi" },
       { name: "work-opencode", kind: "opencode", shown: "OpenCode" },
     ])
@@ -12088,7 +12087,7 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
     await writeFile(`${home}/.ssh/config`, "Host devbox studio\n  HostName 10.0.0.2\nHost *\nInclude work.conf\n")
     await writeFile(`${home}/.ssh/work.conf`, "Host lab\n")
     await programAt(`${near}/claude`, 0o755)
-    await programAt(`${far}/codex`, 0o755)
+    await programAt(`${far}/opencode`, 0o755)
     await programAt(`${far}/pi`, 0o644)
     const shaped: Shaped = { reads: [], home, bins: { near, far } }
     shaping.world = (world, machine) => {
@@ -12200,14 +12199,12 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
       expect(here.body).toEqual([
         { kind: "found", adapter: "claude-code", called: "Claude Code", path: `${shaped.bins.near}/claude` },
         { kind: "missing", adapter: "pi", called: "Pi" },
-        { kind: "missing", adapter: "codex", called: "Codex" },
         { kind: "missing", adapter: "opencode", called: "OpenCode" },
       ])
       expect(there.body).toEqual([
         { kind: "missing", adapter: "claude-code", called: "Claude Code" },
         { kind: "missing", adapter: "pi", called: "Pi" },
-        { kind: "found", adapter: "codex", called: "Codex", path: `${shaped.bins.far}/codex` },
-        { kind: "missing", adapter: "opencode", called: "OpenCode" },
+        { kind: "found", adapter: "opencode", called: "OpenCode", path: `${shaped.bins.far}/opencode` },
       ])
       expect([nowhere.status, (nowhere.body as { readonly error: { readonly why: string } }).error.why]).toEqual([404, "Tend links no machine attic, so machines.programs is not asked there"])
     } finally {

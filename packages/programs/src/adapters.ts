@@ -3,15 +3,11 @@ import type { Files, World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
 import { TAKES as CLAUDE_CODE_TAKES } from "./claude-code/launch"
 import { WHO as CLAUDE_CODE } from "./claude-code/models"
-import { WHO as CODEX } from "./codex/models"
 import { WHO as OPENCODE } from "./opencode/models"
 import { WHO as PI } from "./pi/models"
-import { TAKES as CODEX_TAKES } from "./codex/launch"
 import { TAKES as OPENCODE_TAKES } from "./opencode/launch"
 import { TAKES as PI_TAKES } from "./pi/launch"
 import * as claudeCodeHook from "./claude-code/hook"
-import { codex } from "./codex/index"
-import * as codexHook from "./codex/hook"
 import { KINDS, shownNameOf, type ProgramEntry } from "./entries"
 import type { AdapterKind, HookDoor, Program, Takes } from "./index"
 import { opencode } from "./opencode/index"
@@ -45,13 +41,6 @@ export const ADAPTERS: Adapters = {
     command: "pi",
     called: PI,
     takes: PI_TAKES,
-  },
-  codex: {
-    make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes }),
-    door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
-    command: "codex",
-    called: CODEX,
-    takes: CODEX_TAKES,
   },
   opencode: {
     make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable }),

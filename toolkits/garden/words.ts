@@ -68,7 +68,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "program",
-    says: "The agent program a Tendy runs on, such as Claude Code, Pi, Codex or OpenCode, with an account, a model and an effort. The person chooses them: for each role on a garden's fallback maps, or pinned for one Tendy. No tool changes what you run on. A Tendy you start runs on what its garden chooses, unless `garden.start` names a route among the programs the person kept and turned on in that garden.",
+    says: "The agent program a Tendy runs on, such as Claude Code, Pi or OpenCode, with an account, a model and an effort. The person chooses them: for each role on a garden's fallback maps, or pinned for one Tendy. No tool changes what you run on. A Tendy you start runs on what its garden chooses, unless `garden.start` names a route among the programs the person kept and turned on in that garden.",
   },
   {
     word: "fallback",

@@ -4,7 +4,7 @@ export const MODULES = {
   runtime: ["runtime", "registry", "loader", "admission", "gate", "listeners", "isolate"],
   tendies: ["tendies", "runs", "worktrees", "files"],
   conversations: ["turns", "mail", "asks"],
-  programs: ["pi", "claude-code", "codex", "opencode", "models"],
+  programs: ["pi", "claude-code", "opencode", "models"],
   link: ["serve", "helper", "link", "machines", "phone-gateway"],
   gardens: ["gardens", "boards", "settings", "comments", "workflows"],
   app: ["tokens", "view-model", "catalogue", "board", "face", "shell", "regions", "asks", "transcript", "composer", "palette", "settings"],

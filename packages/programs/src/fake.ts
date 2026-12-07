@@ -434,7 +434,6 @@ export const fakeEntry = (program: Pick<Program, "name" | "kind">, machine: Mach
 export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters => ({
   "claude-code": { ...ADAPTERS["claude-code"], make: (_made, entry) => made(entry) },
   pi: { ...ADAPTERS.pi, make: (_made, entry) => made(entry) },
-  codex: { ...ADAPTERS.codex, make: (_made, entry) => made(entry) },
   opencode: { ...ADAPTERS.opencode, make: (_made, entry) => made(entry) },
 })
 

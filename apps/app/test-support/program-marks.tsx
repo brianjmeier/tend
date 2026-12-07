@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { ProgramMark } from "../src/kit/program-mark"
 
-export const FOUR_KINDS = ["claude-code", "codex", "pi", "opencode"] as const
+export const THREE_KINDS = ["claude-code", "pi", "opencode"] as const
 
 const shapesIn = (markup: string): string => [...markup.matchAll(/ d="([^"]+)"/g)].map((found) => found[1]).join("|")
 

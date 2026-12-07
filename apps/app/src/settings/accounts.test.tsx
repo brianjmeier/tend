@@ -276,19 +276,18 @@ describe("a machine's accounts draw each program's mark", () => {
   test("each program's part is headed by its name with the mark of its kind, and a kind Tend has no mark for the plain glyph", async () => {
     const listed: readonly ProgramAccounts[] = [
       ...STARTING,
-      { program: ProgramName.spelled("codex"), shown: "Codex", adapter: "codex", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
       { program: ProgramName.spelled("mine"), shown: "mine", adapter: "my-own-agent", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
     ]
     await shown({ ...kept(STARTING, NO_SIGN_IN).calls, list: async () => listed })
-    const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)
-    expect(heads.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("codex"), PLAIN])
+    const heads = ["claude-code", "work-pi", "opencode", "mine"].map((name) => program(name).firstElementChild!)
+    expect(heads.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), PLAIN])
     expect(within(program("work-pi")).getByText("Pi")).toBeDefined()
   })
 })
 
 const PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
-const DEVICE_PAGE = "https://sign-in.example.test/codex/device"
-const CODEX = ProgramName.spelled("work-codex")
+const DEVICE_PAGE = "https://sign-in.example.test/device"
+const DEVICE = ProgramName.spelled("work-device")
 const SIGNED_OUT: AccountSpent = { window: "signed_out", until: null, reason: null }
 
 const SIGNING_IN: readonly ProgramAccounts[] = [
@@ -306,7 +305,7 @@ const SIGNING_IN: readonly ProgramAccounts[] = [
     ],
   },
   { program: PI, shown: "Pi", adapter: "pi", takes: "tag", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: SIGNED_OUT }, { kind: "tag", name: "team", reset: null, spent: SIGNED_OUT }] },
-  { program: CODEX, shown: "Codex", adapter: "codex", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-codex/box", state: "signedOut", spent: null }] },
+  { program: DEVICE, shown: "Device", adapter: "device-agent", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-device/box", state: "signedOut", spent: null }] },
 ]
 
 const rowOf = (program: string, name: string): HTMLElement => document.querySelector(`[data-account-row="${program}/${name}"]`) as HTMLElement
@@ -325,7 +324,7 @@ const waited = async (clock: ManualClock): Promise<void> => act(async () => cloc
 describe("an account signs in from its row (from AccountSettings.tsx)", () => {
   test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key tag and a program with no sign-in offer none", async () => {
     await shown(kept(SIGNING_IN, NO_SIGN_IN).calls)
-    const offered = [["claude-code", "own"], ["claude-code", "night"], ["claude-code", "day"], ["claude-code", "dusk"], ["work-pi", "own"], ["work-pi", "team"], ["work-codex", "own"], ["work-codex", "box"]].map(([program, name]) => signInPress(program!, name!) !== null)
+    const offered = [["claude-code", "own"], ["claude-code", "night"], ["claude-code", "day"], ["claude-code", "dusk"], ["work-pi", "own"], ["work-pi", "team"], ["work-device", "own"], ["work-device", "box"]].map(([program, name]) => signInPress(program!, name!) !== null)
     expect(offered).toEqual([true, true, false, true, false, false, false, true])
     expect(signInPress("claude-code", "night")?.querySelector("svg")).not.toBeNull()
   })
@@ -381,18 +380,18 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect(before).toEqual([null, null])
   })
 
-  test("Codex shows the code to enter on its page and no field, and the row reads signed in once the program finishes", async () => {
+  test("a device-code program shows the code to enter on its page and no field, and the row reads signed in once the program finishes", async () => {
     let finished = false
-    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "shown", code: "ABCD-12345" }), finish: () => refusal("invalid", "Codex finishes on its own."), status: (change) => (finished ? signedInNow(change, CODEX, "box") : { kind: "waiting" }) })
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "shown", code: "ABCD-12345" }), finish: () => refusal("invalid", "Device finishes on its own."), status: (change) => (finished ? signedInNow(change, DEVICE, "box") : { kind: "waiting" }) })
     const clock = manualClock(0)
     await shownOn(fake.calls, clock)
-    await press(signInPress("work-codex", "box")!)
-    const panel = within(rowOf("work-codex", "box"))
+    await press(signInPress("work-device", "box")!)
+    const panel = within(rowOf("work-device", "box"))
     const said = panel.getByText(/Enter the code/).textContent
     expect([said, panel.queryByRole("textbox"), panel.queryByLabelText("Code from the sign-in page"), panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")]).toEqual(["Enter the code ABCD-12345 on that page; this row reads signed in once you have.", null, null, DEVICE_PAGE])
     finished = true
     await waited(clock)
-    await waitFor(() => expect(rowsOf("work-codex")[1]).toBe("box | /tend/homes/work-codex/box | signed in"))
+    await waitFor(() => expect(rowsOf("work-device")[1]).toBe("box | /tend/homes/work-device/box | signed in"))
     expect(panel.queryByRole("link")).toBeNull()
   })
 

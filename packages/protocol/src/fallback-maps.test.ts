@@ -131,7 +131,7 @@ describe("what a usage limit's window reads as", () => {
 
 describe("the usage limits a program reports, by its kind", () => {
   test("are its adapter's, and a kind Tend has no adapter for reports none", () => {
-    expect(["claude-code", "codex", "pi", "opencode", "my-own-agent", "constructor"].map(limitsReportedBy)).toEqual([["five-hour", "weekly", "usage"], ["five-hour", "weekly", "usage"], ["budget", "usage"], [], [], []])
+    expect(["claude-code", "pi", "opencode", "my-own-agent", "constructor"].map(limitsReportedBy)).toEqual([["five-hour", "weekly", "usage"], ["budget", "usage"], [], [], []])
   })
 })
 

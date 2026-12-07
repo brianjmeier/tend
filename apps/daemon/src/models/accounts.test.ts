@@ -13,7 +13,6 @@ import { ANYTHING, models } from "./index"
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
 const OPENCODE = ProgramName.spelled("opencode")
-const CODEX = ProgramName.spelled("codex")
 const HOMES = "/tend/homes"
 
 const ENTRIES: readonly ProgramEntry[] = [
@@ -22,14 +21,14 @@ const ENTRIES: readonly ProgramEntry[] = [
   { kind: "opencode", name: OPENCODE, machine: localMachine(), executable: "/bin/opencode", on: false },
 ]
 
-const bench = async (entries: readonly ProgramEntry[]) => {
+const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
   const fake = fakeWorld(FAKE_START)
   fake.env.set("HOME", "/Users/person")
   const opened = await openWriter(fake.world, "/state", "the accounts test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardensAround: (garden) => [garden], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => [], listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   let keys = 0
-  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => entries, adapters: ADAPTERS, models: choices, scope: createDaemonRuntime().scope("programs"), report: () => {}, key: () => `k-${(keys += 1)}` })
+  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => entries, adapters, models: choices, scope: createDaemonRuntime().scope("programs"), report: () => {}, key: () => `k-${(keys += 1)}` })
   return { fake, models: choices, accounts: kept, writer: opened.writer }
 }
 
@@ -148,8 +147,7 @@ describe("a machine's accounts", () => {
 
 const MERGED = 'exec "$0" "$@" 2>&1'
 const PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
-const DEVICE_PAGE = "https://sign-in.example.test/codex/device"
-const WITH_CODEX: readonly ProgramEntry[] = [...ENTRIES, { kind: "codex", name: CODEX, machine: localMachine(), executable: "/bin/codex", on: true }]
+const DEVICE_PAGE = "https://sign-in.example.test/device"
 
 const printed = (program: PipedProgram, text: string): Promise<void> => program.says.write(new TextEncoder().encode(text))
 
@@ -186,12 +184,14 @@ describe("an account's sign-in", () => {
     expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", spent: null })
   })
 
-  test("Codex shows its code for the page and finishes on its own: a code handed to it is refused, and its status reads signed in once it ends well", async () => {
-    const { fake, accounts: kept } = await bench(WITH_CODEX)
-    await installed(fake, "/bin/codex")
-    await kept.add(CODEX, "work")
-    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "/bin/codex", "login", "--device-auth"], { kind: "runs" })
-    const begun = kept.signIn(CODEX, { kind: "home", name: "work" })
+  test("a device-code sign-in shows its code for the page and finishes on its own: a code handed to it is refused, and its status reads signed in once it ends well", async () => {
+    const claude = ADAPTERS["claude-code"]
+    const takes = claude.takes.kind === "home" ? { kind: "home" as const, home: { ...claude.takes.home, signIn: { login: ["login", "--device-auth"], device: true } } } : claude.takes
+    const { fake, accounts: kept } = await bench(ENTRIES, { ...ADAPTERS, "claude-code": { ...claude, takes } })
+    await installed(fake, "/bin/claude")
+    await kept.add(CLAUDE, "work")
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "/bin/claude", "login", "--device-auth"], { kind: "runs" })
+    const begun = kept.signIn(CLAUDE, { kind: "home", name: "work" })
     const program = await fake.processes.piped()
     await printed(program, `Follow these steps to sign in:\n\n1. Open this link in your browser\n   ${DEVICE_PAGE}\n\n2. Enter this one-time code (expires in 15 minutes)\n   ABCD-12345\n`)
     const started = await begun
@@ -200,7 +200,7 @@ describe("an account's sign-in", () => {
     fake.processes.end(program.group, { kind: "code", code: 0 })
     await turned()
     expect(started).toEqual({ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: DEVICE_PAGE }, code: { kind: "shown", code: "ABCD-12345" } } } as never)
-    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "Codex finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { kind: "answered", value: { step: 1, status: { kind: "signedIn" } } }] as never)
+    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "Claude Code finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { kind: "answered", value: { step: 1, status: { kind: "signedIn" } } }] as never)
   })
 
   test("a program that takes key tags, one that takes no accounts, one this machine does not list, and one not installed where its entry says offer no sign-in, in words", async () => {
