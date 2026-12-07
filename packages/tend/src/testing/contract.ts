@@ -2225,6 +2225,17 @@ export const gardens = (make: MakeBench): void => {
       expect([asked, leadAsked, refusing, parentOf(fern), heard, kindOf(again), ownWords(again).startsWith("Moss refused this move at "), ownWords(again).endsWith(": Moss has no room; ask again once Moss's garden changes"), changed]).toEqual([queued("Moss to agree", "tendy"), false, done("move", "refused"), me, true, "denied", true, true, queued("Moss to agree", "tendy")])
     })
 
+    test("the person's move refused by a head leaves the refuser's words on the moved Tendy's row, where the person reads them; a Tendy's own refused move asks nothing of the person", async () => {
+      const b = await make([], [role])
+      const { lead, fern, moss, sedge, answer } = await planted(b)
+      await b.press("garden.move", { tendy: fern, parent: moss, why: WHY })
+      await answer(moss, fern, "refuse", "Moss has no room")
+      await lead.call("garden.move", { tendy: sedge, parent: moss, why: WHY })
+      await answer(moss, sedge, "refuse", "Moss is full")
+      const onRow = (tendy: TendyId): readonly string[] => b.asks().filter((ask) => ask.from === tendy).map((ask) => ask.context)
+      expect([holds(onRow(fern), "Moss refused moving Fern", "Moss has no room"), onRow(sedge)]).toEqual([true, []])
+    })
+
     test("a head still asked when the move settles reads that its ask is void; the head that refused and the moved Tendy do not", async () => {
       const b = await make([], [role])
       const { lead, me, fern, moss, sedge, answer } = await planted(b)
@@ -2276,17 +2287,18 @@ export const gardens = (make: MakeBench): void => {
     const LAMP = toolkit("lamp", { light: { says: "Lights the lamp.", input: {}, onlyReads: true, call: async () => done("lit", true) } }, [])
     const CARRIED = `${ROLES_CARRY_TITLE} (critical): its default, then from Moss's garden`
 
-    test("a move that changes a critical setting names the change in Moss's ask before the lead's reason, lands once Moss agrees, and Home's Tendy is told for the person; a move that changes nothing tells Home nothing", async () => {
+    test("a move that changes a critical setting names the change in Moss's ask before the lead's reason, lands once Moss agrees, and the person reads it on Fern's row; a move that changes nothing asks nothing of the person", async () => {
       const b = await make([LAMP], [role])
       const { lead, me, fern, moss, sedge, rush, answer } = await planted(b)
       await b.carry(moss, "planner", "lamp")
       await lead.call("garden.move", { tendy: sedge, parent: rush, why: "Rush plants the sedge" })
       await answer(rush, sedge, "agree", "yes")
-      const quiet = holds(await b.fyis(b.home), "Sedge moved")
+      const onRow = (tendy: TendyId): readonly string[] => b.asks().filter((ask) => ask.from === tendy).map((ask) => ask.context)
+      const quiet = onRow(sedge).length
       await lead.call("garden.move", { tendy: fern, parent: moss, why: WHY })
       const ask = (await b.letters(moss)).find((one) => one.includes(`"${WHY}"`)) ?? ""
       const landed = await answer(moss, fern, "agree", "Moss has room")
-      expect([quiet, ask.includes(CARRIED) && ask.indexOf(CARRIED) < ask.indexOf(`"${WHY}"`), landed, holds(await b.fyis(b.home), "Fern moved", `"${WHY}"`, CARRIED), holds(await b.letters(me), "Fern moved", CARRIED)]).toEqual([false, true, done("move", "landed"), true, true])
+      expect([quiet, ask.includes(CARRIED) && ask.indexOf(CARRIED) < ask.indexOf(`"${WHY}"`), landed, holds(onRow(fern), "Fern moved", `"${WHY}"`, CARRIED), holds(await b.letters(me), "Fern moved", CARRIED)]).toEqual([0, true, done("move", "landed"), true, true])
     })
 
     test("a critical setting that changes after the ask makes the agreed move stale: nothing moves, and the lead reads why", async () => {

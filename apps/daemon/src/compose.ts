@@ -574,6 +574,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
     fyi: (to, body) => letters.fyi(TEND_HAND, to, body),
+    raise: async (tendy, trouble) => (asking === null ? refused("unreachable", "the asks are not open yet") : asking.raiseAs(tendy, trouble, "reminder")),
     report,
     life: life.signal,
   })

@@ -10283,7 +10283,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     expect([answer.kind === "refused" && answer.refusal.kind.kind, answer.kind === "refused" && answer.refusal.why.split("\n\n")[0], role, toldWords]).toEqual(["denied", "safety-review refused tendy.takeRole: A Builder stays a Builder today.", "builder", []])
   })
 
-  test("a Builder whose garden has Safety review each call moves the Tendy it started into its other Tendy's garden, which lets every call through, once that garden agrees; Safety's change is named, and the Builder reads it when the move lands", async () => {
+  test("a Builder whose garden has Safety review each call moves the Tendy it started into its other Tendy's garden, which lets every call through, once that garden agrees; Safety's change is named, the Builder reads it when the move lands, and the person reads it on the moved Tendy's row", async () => {
     const daemon = await opened()
     const home = await homeOf(daemon)
     const builder = await startUnder(daemon, "builder", home)
@@ -10301,11 +10301,10 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const benchAgrees = kindOfBody((await rpc(daemon, "tendies.answerMove", daemon.app, { tendy: shelf, head: bench, answer: "agree", words: "the bench has room" })).body)
     const moved = (await linesOf(daemon)).find((one) => one.id === shelf)?.parent
     const heard = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("Check the second shelf moved")), (seen) => seen.length > 0)
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "anything new?", id: sayOf("anything new?"), goes: "now", files: [] })
-    const homeHeard = await until(async () => (await mailRows(daemon, home)).flatMap((row) => (row.kind === "mail" && row.words.includes("Check the second shelf moved") ? [row.words] : [])), (seen) => seen.length > 0)
+    const onRow = (await until(() => firstData(daemon), (seen) => seen.data.asks.some((one) => one.from === shelf))).data.asks.filter((one) => one.from === shelf).map((one) => one.context)
     await daemon.stop()
     expect([byBuilder, benchAgrees, moved, heard[0]?.includes("Safety (critical): reviews each call, then lets every call through")]).toEqual([queued("Sand the bench to agree", "tendy"), "done", bench, true])
-    expect(homeHeard.map((words) => words.includes("Safety (critical): reviews each call, then lets every call through"))).toEqual([true])
+    expect(onRow.map((words) => words.includes("Safety (critical): reviews each call, then lets every call through"))).toEqual([true])
   })
 
   test("a Builder on devbox asking for the Fixer's role by its own call takes it on devbox: Home shows the new role, and its next turn there calls what a Fixer picks", async () => {

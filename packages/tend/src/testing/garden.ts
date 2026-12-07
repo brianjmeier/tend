@@ -843,6 +843,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.fyis.push({ id, by: { kind: "tend" }, to, body })
       return done("fyi", id)
     },
+    raise: async (tendy, trouble) => raiseAs(tendy, trouble, "reminder"),
     report: (what, error) => {
       throw new Error(`${what}: ${String(error)}`)
     },

@@ -2,6 +2,7 @@ import { stampOf, type Clock, type Ids } from "../../world/src/index"
 import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
+import type { Trouble } from "./owing"
 import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
 import { asItsTendy, type ItsTendyWords } from "./tend"
 import type { Toolkit } from "./toolkit"
@@ -18,6 +19,7 @@ export type MovePorts = {
   readonly write: (book: MoveBook) => Promise<void>
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
   readonly fyi: (to: TendyId, body: string) => Promise<Answer>
+  readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
   readonly report: (what: string, error: unknown) => void
   readonly life: AbortSignal
 }
@@ -30,7 +32,10 @@ export type Moves = {
 
 type Turned<T> = { readonly answer: T; readonly told: readonly Told[] }
 
-type Told = { readonly kind: "mail"; readonly from: Hand; readonly to: TendyId; readonly words: string; readonly key: string } | { readonly kind: "fyi"; readonly to: TendyId; readonly words: string }
+type Told =
+  | { readonly kind: "mail"; readonly from: Hand; readonly to: TendyId; readonly words: string; readonly key: string }
+  | { readonly kind: "fyi"; readonly to: TendyId; readonly words: string }
+  | { readonly kind: "person"; readonly to: TendyId; readonly trouble: Trouble }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -59,6 +64,16 @@ const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: Te
   if (outcome.kind === "ended") return `The move of ${move.name} ${move.about}, ${asked}, is over: ${named(outcome.tendy)} has ended. Nothing moved.`
   return `The move of ${move.name} ${move.about}, ${asked}, was agreed, but the gardens changed before it landed: ${outcome.why}. Nothing moved: ask again if it still holds.`
 }
+
+const noticeOf = (move: MoveWaiting, words: string, now: number): Trouble => ({
+  key: `${move.id}-settled`,
+  holdsUp: null,
+  context: words,
+  questions: [{ question: `The move of ${move.name} is settled.`, options: [{ label: "Noted", consequence: "The notice clears.", lean: true, whole: null }], several: false }],
+  wait: { kind: "nothing" },
+  answerBy: stampOf(now + DAY_MS),
+  field: { kind: "choice" },
+})
 
 const askWords = (move: MoveWaiting, head: TendyId, named: (tendy: TendyId) => string): string =>
   [
@@ -105,18 +120,19 @@ export const agreedMoves = (ports: MovePorts): Moves => {
 
   const tell = async (told: readonly Told[]): Promise<void> => {
     for (const one of told) {
-      const answer = one.kind === "fyi" ? await ports.fyi(one.to, one.words) : await ports.mail(one.from, one.to, one.words, one.key)
+      const answer = one.kind === "fyi" ? await ports.fyi(one.to, one.words) : one.kind === "person" ? await ports.raise(one.to, one.trouble) : await ports.mail(one.from, one.to, one.words, one.key)
       if (answer.kind === "refused") report(`telling ${named(one.to)} of a move`, new Error(answer.refusal.why))
     }
   }
 
   const told = (move: MoveWaiting, outcome: MoveOutcome, words: string): readonly Told[] => {
     const mover = move.by.kind === "tendy" ? move.by.tendy : null
-    const home = outcome.kind === "landed" && move.changes.some((one) => one.critical) ? ports.roster().entries.filter((entry) => entry.parent === null).map((entry) => entry.id) : []
-    const others = [...new Set([move.from, move.to, move.tendy, ...home])].filter((one) => one !== mover && ports.ended(one) === null)
+    const forPerson = move.by.kind === "person" || (outcome.kind === "landed" && move.changes.some((one) => one.critical))
+    const toPerson: readonly Told[] = forPerson && ports.ended(move.tendy) === null ? [{ kind: "person", to: move.tendy, trouble: noticeOf(move, words, clock.now()) }] : []
+    const others = [...new Set([move.from, move.to, move.tendy])].filter((one) => one !== mover && ports.ended(one) === null)
     const toMover: readonly Told[] = mover === null || ports.ended(mover) !== null ? [] : [{ kind: "mail", from: TEND_HAND, to: mover, words, key: `${move.id}-settled` }]
     const unanswered = outcome.kind === "landed" || outcome.kind === "stale" ? [] : move.waiting.filter((head) => outcome.kind !== "refused" || head !== outcome.by)
-    return [...toMover, ...others.map((to): Told => ({ kind: "fyi", to, words: unanswered.includes(to) ? `${words}\n\n${VOID_WORDS}` : words }))]
+    return [...toMover, ...others.map((to): Told => ({ kind: "fyi", to, words: unanswered.includes(to) ? `${words}\n\n${VOID_WORDS}` : words })), ...toPerson]
   }
 
   const settled = async (book: MoveBook, move: MoveWaiting, outcome: MoveOutcome): Promise<readonly Told[]> => {
