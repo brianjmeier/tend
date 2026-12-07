@@ -5,13 +5,15 @@ import { garden } from "tend/testing"
 
 import builder from "../../roles/builder/index"
 import fixer from "../../roles/fixer/index"
+import gardener from "../../roles/gardener/index"
 import board from "../board/index"
 import pr from "../pr/index"
 import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
+import { ANSWER_WITHIN_MS, ASK_AFTER_MS, SPARED_MS } from "./room"
 import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
-const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep"]
+const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep", "databases.using"]
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -408,7 +410,7 @@ describe("the build", () => {
       await tend.call("databases.lease", { needs: "db" })
     }
     await look(g, BUILD_LOOK_MS)
-    expect(leaseOf(await tends[2]!.call("databases.lease", { needs: "db" }))).toEqual({ kind: "building", needs: "db", waits: { running: 2, kept: 0, most: 2 } })
+    expect(leaseOf(await tends[2]!.call("databases.lease", { needs: "db" }))).toEqual({ kind: "building", needs: "db", waits: { running: 2, kept: 0, ahead: 0, most: 2 } })
     await look(g, BUILD_LOOK_MS)
     expect(stateOf(await tends[2]!.call("databases.held", {}))).toBe("building")
     expect(g.world.processes.ran().some((one) => one.args.includes(workdirOf(ids[2]!)))).toBe(false)
@@ -832,7 +834,7 @@ describe("databases.releaseFor", () => {
   test("a Tendy is refused it, even for its own, and its database is kept: its own release is databases.release", async () => {
     const { tend, tendy } = await readyOne("db")
     const answer = await tend.call("databases.releaseFor", { tendy })
-    expect([kindOf(answer), why(answer), stateOf(await tend.call("databases.held", {}))]).toEqual(["denied", "databases.releaseFor is the person's Release press on a database's row; a Tendy gives its own back with databases.release", "ready"])
+    expect([kindOf(answer), why(answer), stateOf(await tend.call("databases.held", {}))]).toEqual(["denied", "databases.releaseFor is the person's Release press on a database's row, or the Gardener's answer for a Tendy in its garden; a Tendy gives its own back with databases.release", "ready"])
   })
 
   test("naming a Tendy that holds no database answers none, and naming none on the roster is refused", async () => {
@@ -998,6 +1000,117 @@ describe("what a machine lacks", () => {
     await look(g, IDLE_LOOK_MS)
     const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string }
     expect([row.word, row.tone]).toEqual(["the Supabase program supabase-elsewhere is not installed on mac, or databases.cli names the wrong program, so no database can be built there", "warn"])
+  })
+})
+
+describe("making room", () => {
+  const nameOf = (g: Planted, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)!.name
+
+  const full = async () => {
+    const g = planted([role("builder"), gardener])
+    const holder = g.wear("builder")
+    const holderId = await placed(g, holder, PROJECT)
+    notUpOnce(g, holderId)
+    await holder.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    g.choose("databases.maxRunning", 1)
+    const waiting = g.wear("builder")
+    const waiterId = await placed(g, waiting, PROJECT)
+    await waiting.call("databases.lease", { needs: "db" })
+    return { g, holder, holderId, waiting, waiterId }
+  }
+
+  const asked = async (g: Planted) => look(g, ASK_AFTER_MS + IDLE_LOOK_MS)
+
+  test("room that opens goes to the Tendy that waited longest, not the one that asked last", async () => {
+    const { g, holder, waiting, waiterId } = await full()
+    await look(g, IDLE_LOOK_MS)
+    const later = g.wear("builder")
+    await placed(g, later, PROJECT)
+    await later.call("databases.lease", { needs: "db" })
+    const behind = leaseOf(await later.call("databases.held", {}))
+    await holder.call("databases.release", {})
+    notUpOnce(g, waiterId)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    expect([behind, stateOf(await waiting.call("databases.held", {})), stateOf(await later.call("databases.held", {}))]).toEqual([
+      { kind: "building", needs: "db", waits: { running: 1, kept: 0, ahead: 1, most: 1 } },
+      "ready",
+      "building",
+    ])
+  })
+
+  test("nobody is asked before the wait is long enough, and then the holder is asked once, its work first", async () => {
+    const { g, holderId, waiterId } = await full()
+    const before = mailsTo(g, holderId).length
+    await look(g, ASK_AFTER_MS - IDLE_LOOK_MS)
+    const early = mailsTo(g, holderId).length
+    await asked(g)
+    await look(g, IDLE_LOOK_MS * 3)
+    const letters = mailsTo(g, holderId).slice(before)
+    expect([early - before, letters.length]).toEqual([0, 1])
+    expect(letters[0]).toContain(`${nameOf(g, waiterId)} is waiting for a database`)
+    expect(letters[0]).toContain("Only give it back if you are done with it: your work comes first.")
+    expect(letters[0]).toContain(`${nameOf(g, g.home)} is asked instead`)
+  })
+
+  test("a holder that gives it back makes room for the waiter", async () => {
+    const { g, holder, waiting, waiterId } = await full()
+    await asked(g)
+    await holder.call("databases.release", {})
+    notUpOnce(g, waiterId)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await waiting.call("databases.held", {}))).toBe("ready")
+  })
+
+  test("a holder that still uses it keeps it, is not asked again for a while, and the waiter is told to ask the person", async () => {
+    const { g, holder, holderId, waiterId } = await full()
+    await asked(g)
+    const said = await holder.call("databases.using", { tendy: holderId })
+    const holderMails = mailsTo(g, holderId).length
+    const waiterMails = mailsTo(g, waiterId).length
+    await look(g, IDLE_LOOK_MS * 2)
+    const told = mailsTo(g, waiterId).slice(waiterMails)
+    await look(g, SPARED_MS - IDLE_LOOK_MS * 4)
+    expect([said, stateOf(await holder.call("databases.held", {})), mailsTo(g, holderId).length - holderMails, told.length]).toEqual([{ kind: "done", done: { tendy: holderId, sparedFor: SPARED_MS } }, "ready", 0, 1])
+    expect(told[0]).toContain("Ask the person with messages.ask")
+    expect(told[0]).toContain(`${nameOf(g, holderId)}: no database activity for`)
+  })
+
+  test("a holder that does not answer is asked of its Gardener, who can give it back for it, and nothing is taken before", async () => {
+    const { g, holder, holderId, waiting, waiterId } = await full()
+    await asked(g)
+    const gardenerMails = mailsTo(g, g.home).length
+    await look(g, ANSWER_WITHIN_MS)
+    const toGardener = mailsTo(g, g.home).slice(gardenerMails)
+    const untaken = stateOf(await holder.call("databases.held", {}))
+    const released = await g.tendOf(g.home).call("databases.releaseFor", { tendy: holderId })
+    notUpOnce(g, waiterId)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    expect([toGardener.length, untaken, stateOf(released), stateOf(await waiting.call("databases.held", {}))]).toEqual([1, "ready", "leaving", "ready"])
+    expect(toGardener[0]).toContain(`${nameOf(g, holderId)}, in your garden, did not answer`)
+  })
+
+  test("silence from the holder and its Gardener keeps the database, and the waiter is told to ask the person", async () => {
+    const { g, holder, waiterId } = await full()
+    await asked(g)
+    const waiterMails = mailsTo(g, waiterId).length
+    await look(g, ANSWER_WITHIN_MS * 2 + IDLE_LOOK_MS * 2)
+    const told = mailsTo(g, waiterId).slice(waiterMails)
+    expect([stateOf(await holder.call("databases.held", {})), told.length]).toEqual(["ready", 1])
+  })
+
+  test("a kept database is never asked for, and a Tendy outside the holder and its Gardener cannot answer for it", async () => {
+    const { g, holder, holderId, waiting, waiterId } = await full()
+    const sibling = await waiting.call("databases.using", { tendy: holderId })
+    const releasing = await waiting.call("databases.releaseFor", { tendy: holderId })
+    await holder.call("databases.keep", { tendy: holderId, kept: true })
+    const holderMails = mailsTo(g, holderId).length
+    await asked(g)
+    expect([kindOf(sibling), kindOf(releasing), mailsTo(g, holderId).length - holderMails, mailsTo(g, waiterId).some((one) => one.includes(`${nameOf(g, holderId)}: kept by the person`))]).toEqual(["denied", "denied", 0, true])
   })
 })
 

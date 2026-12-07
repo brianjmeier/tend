@@ -7,11 +7,13 @@ export type Built = { readonly digest: string; readonly needs: Needs; readonly s
 export type Checkout = { readonly envFile: string | null; readonly seeded: readonly string[] | null }
 
 export type State =
-  | { readonly kind: "asked"; readonly building: boolean }
+  | { readonly kind: "asked"; readonly building: boolean; readonly since: number; readonly toldStuck: boolean }
   | { readonly kind: "ready"; readonly connect: Connect; readonly counted: number | null }
   | { readonly kind: "stopped"; readonly unusedFor: number }
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "leaving" }
+
+export type Asking = { readonly who: "holder" | "gardener"; readonly at: number }
 
 export type Lease = {
   readonly tendy: string
@@ -22,13 +24,17 @@ export type Lease = {
   readonly workdir: string
   readonly envFile: string | null
   readonly usedAt: number
+  readonly touchedAt: number
   readonly kept: boolean
+  readonly asking: Asking | null
+  readonly askedTimes: number
+  readonly sparedUntil: number
   readonly state: State
 }
 
 export type Leases = { readonly [tendy: string]: Lease }
 
-export type Waits = { readonly running: number; readonly kept: number; readonly most: number }
+export type Waits = { readonly running: number; readonly kept: number; readonly ahead: number; readonly most: number }
 
 export type Held =
   | { readonly kind: "none" }
@@ -60,7 +66,7 @@ const connectCodec: Decoder<Connect> = {
 }
 
 const state = kinded<State>({
-  asked: struct({ kind: words(["asked"]), building: { decode: (value, where, refuse) => (typeof value === "boolean" ? value : refuse(`${where} must be true or false`)) } }),
+  asked: struct({ kind: words(["asked"]), building: flag, since: whole, toldStuck: flag }),
   ready: struct({ kind: words(["ready"]), connect: connectCodec, counted: nullable(whole) }),
   stopped: struct({ kind: words(["stopped"]), unusedFor: whole }),
   failed: struct({ kind: words(["failed"]), why: text }),
@@ -76,11 +82,20 @@ const leaseStruct = struct<Lease>({
   workdir: text,
   envFile: nullable(text),
   usedAt: whole,
+  touchedAt: whole,
   kept: flag,
+  asking: nullable(struct<Asking>({ who: words(["holder", "gardener"]), at: whole })),
+  askedTimes: whole,
+  sparedUntil: whole,
   state,
 })
 
-const lease: Decoder<Lease> = { decode: (value, where, refuse) => leaseStruct.decode(isRecord(value) && !Object.hasOwn(value, "kept") ? { ...value, kept: false } : value, where, refuse) }
+const withAskedSince = (state: Json, usedAt: Json): Json => (isRecord(state) && state.kind === "asked" ? { since: usedAt, toldStuck: false, ...state } : state)
+
+const filledIn = (value: Json): Json =>
+  isRecord(value) ? { kept: false, touchedAt: value.usedAt ?? null, asking: null, askedTimes: 0, sparedUntil: 0, ...value, state: withAskedSince(value.state ?? null, value.usedAt ?? null) } : value
+
+const lease: Decoder<Lease> = { decode: (value, where, refuse) => leaseStruct.decode(filledIn(value as Json), where, refuse) }
 
 export const leasesOf = (kept: Json | null): Leases => decodedOr(dict(text, lease), kept, {})
 
@@ -92,6 +107,16 @@ export const isRunning = (held: Lease): boolean => held.state.kind === "ready" |
 
 export const runningBesides = (leases: Leases, tendy: string): number => Object.values(leases).filter((one) => one.tendy !== tendy && isRunning(one)).length
 
+export const isWaiting = (held: Lease): held is Lease & { readonly state: Extract<State, { readonly kind: "asked" }> } => held.state.kind === "asked" && !held.state.building
+
+const sinceOf = (held: Lease): number => (held.state.kind === "asked" ? held.state.since : Number.MAX_SAFE_INTEGER)
+
+const isAheadOf = (one: Lease, held: Lease): boolean => sinceOf(one) < sinceOf(held) || (sinceOf(one) === sinceOf(held) && one.tendy < held.tendy)
+
+export const aheadOf = (leases: Leases, held: Lease): number => Object.values(leases).filter((one) => one.tendy !== held.tendy && isWaiting(one) && isAheadOf(one, held)).length
+
+export const hasRoom = (leases: Leases, held: Lease, most: number): boolean => runningBesides(leases, held.tendy) + aheadOf(leases, held) < most
+
 export const freeBlock = (leases: Leases, tendy: string, tried: readonly number[]): number | null => {
   const held = new Set(Object.values(leases).flatMap((one) => (one.tendy === tendy || one.block === null ? [] : [one.block])))
   const free = Array.from({ length: BLOCKS }, (_, block) => block).find((block) => !held.has(block) && !tried.includes(block))
@@ -101,14 +126,15 @@ export const freeBlock = (leases: Leases, tendy: string, tried: readonly number[
 export const sameBuild = (built: Built | null, held: Lease): boolean => built !== null && built.digest === held.wanted && built.needs === held.needs
 
 export const asked = (before: Lease | null, ask: Ask): Lease => {
-  const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, kept: false, state: { kind: "asked", building: false } }
+  const waiting: State = { kind: "asked", building: false, since: ask.at, toldStuck: false }
+  const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, touchedAt: ask.at, kept: false, asking: null, askedTimes: 0, sparedUntil: 0, state: waiting }
   if (before === null) return fresh
   if (before.state.kind === "failed" || before.state.kind === "leaving") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
-  if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, state: { kind: "asked", building: false } }
+  if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, touchedAt: ask.at, asking: null, state: waiting }
   if (same) return before
-  const building = before.state.kind === "asked" && before.state.building
-  return { ...before, needs: ask.needs, wanted: ask.wanted, usedAt: ask.at, state: { kind: "asked", building } }
+  const state: State = before.state.kind === "asked" ? before.state : waiting
+  return { ...before, needs: ask.needs, wanted: ask.wanted, usedAt: ask.at, state }
 }
 
 export const heldOf = (held: Lease | null, leases: Leases, most: number): Held => {
@@ -120,8 +146,11 @@ export const heldOf = (held: Lease | null, leases: Leases, most: number): Held =
   if (state.kind === "leaving") return { kind: "leaving", needs: held.needs }
   const running = runningBesides(leases, held.tendy)
   const kept = Object.values(leases).filter((one) => one.tendy !== held.tendy && isRunning(one) && one.kept).length
-  return { kind: "building", needs: held.needs, waits: !state.building && running >= most ? { running, kept, most } : null }
+  const ahead = aheadOf(leases, held)
+  return { kind: "building", needs: held.needs, waits: !state.building && running + ahead >= most ? { running, kept, ahead, most } : null }
 }
+
+export const nextToAsk = (candidates: readonly Lease[]): Lease | null => [...candidates].sort((left, right) => left.touchedAt - right.touchedAt || left.tendy.localeCompare(right.tendy))[0] ?? null
 
 const HOUR = 3_600_000
 
@@ -131,7 +160,8 @@ export const durationWords = (ms: number): string => (ms >= HOUR ? `${Math.round
 
 const waitsWords = (waits: Waits): string => {
   const running = `waiting for room: ${waits.running} of ${waits.most} are running`
-  return waits.kept === 0 ? running : `${running}, ${waits.kept} of them kept`
+  const kept = waits.kept === 0 ? running : `${running}, ${waits.kept} of them kept`
+  return waits.ahead === 0 ? kept : `${kept}, ${waits.ahead} waiting ahead of it`
 }
 
 export const heldWords = (held: Held): string => {
