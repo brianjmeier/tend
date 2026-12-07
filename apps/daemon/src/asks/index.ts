@@ -6,6 +6,7 @@ import {
   type MailAbout,
   ask as askCodec,
   raisedInName,
+  sameJson,
   orJoined,
   AskId,
   askKeptOf,
@@ -439,7 +440,7 @@ const plainReply = (reply: AskReply): Reply => (reply.kind === "words" ? reply :
 
 const spokenReply = (reply: AskReply): Reply => (reply.kind !== "words" && reply.words.trim() !== "" ? { kind: "words", words: `${reply.labels.join(", ")}: ${reply.words}` } : plainReply(reply))
 
-export const statedSame = (ask: Ask, raised: Stated): boolean => ask.context === raised.context && JSON.stringify(ask.questions) === JSON.stringify(raised.questions.map(statedQuestion))
+export const statedSame = (ask: Ask, raised: Stated): boolean => ask.context === raised.context && sameJson(ask.questions as unknown as Json, raised.questions.map(statedQuestion) as unknown as Json)
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const { world, writer, lookup, mail, hold, picked, resume, holdsPage, pageWords, program, programAsks, touched, inName, report, life } = options
