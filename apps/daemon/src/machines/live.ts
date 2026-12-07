@@ -1,4 +1,4 @@
-import { decodeWith, liveAsk, liveLines, type Hand, type Json, type LiveAsk, type LiveLine, type Since, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, liveAsk, liveLines, PERSON, type Json, type LiveAsk, type LiveLine, type Since, type TendyId } from "../../../../packages/protocol/src/index"
 import type { LiveFollow } from "../serve/index"
 import type { Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -7,8 +7,6 @@ import type { Procedure } from "./far"
 import type { Host } from "./route"
 
 export const FAR_LIVE = "tendies.live"
-
-const PERSON: Hand = { kind: "person" }
 
 export type LiveOptions = {
   readonly local: (tendy: TendyId) => LiveNext | null

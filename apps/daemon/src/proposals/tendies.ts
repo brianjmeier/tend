@@ -1,9 +1,7 @@
-import type { Hand } from "../../../../packages/protocol/src/index"
+import { PERSON } from "../../../../packages/protocol/src/index"
 import { staysWords } from "../../../../packages/view/src/fill"
 import type { Tendies } from "../tendies/index"
 import type { Source } from "./index"
-
-const PERSON: Hand = { kind: "person" }
 
 export const deletionsProposed =
   (roster: Pick<Tendies, "archived" | "forget" | "dropDeletion">): Source =>

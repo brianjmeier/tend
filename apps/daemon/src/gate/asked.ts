@@ -1,4 +1,4 @@
-import { isRecord, type Answer, type Ask, type AskId, type CheckId, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, type Answer, type Ask, type AskId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Trouble } from "../../../../packages/tend/src/owing"
 import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
@@ -20,8 +20,6 @@ const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE]
 const RESTARTED = "Tend restarted since this call was refused, so it cannot be allowed from here: Refuse this ask, and the Tendy's next try will ask again."
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
-
-const PERSON: Hand = { kind: "person" }
 
 type Raised = { readonly ask: AskId; readonly check: CheckId; readonly tendy: TendyId; readonly key: string; readonly call: GatedCall }
 

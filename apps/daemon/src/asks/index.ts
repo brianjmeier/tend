@@ -45,6 +45,7 @@ import {
   type AskReply,
   type At,
   type Decoder,
+  PERSON,
   type Hand,
   type Json,
   type KeptReply,
@@ -221,8 +222,6 @@ const keptAsk: Decoder<Ask> = {
 const partCodec = filledSince({ raisedBy: "code" }, struct<Part>({ n: whole, asker: text, ask: keptAsk, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: keptState }))
 
 const PREFIX = "asks/"
-
-const PERSON: Hand = { kind: "person" }
 
 const SEEN = "asks-seen/"
 

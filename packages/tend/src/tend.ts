@@ -93,22 +93,26 @@ export const unseenCommentWords = (tendy: TendyId): string => `${tendy} is no Te
 
 export const COMMENTS_BY_A_TENDY = "a comment is left by a Tendy or by the person, never by a toolkit's own code"
 
-export const PRESS_COMMENTS_AS_ITS_TENDY = "a press comments, replies or resolves only as the Tendy that drew it, and no Tendy drew this one, so nothing was left: the person comments on the card itself"
+const PRESS_COMMENTS_AS_ITS_TENDY = "a press comments, replies or resolves only as the Tendy that drew it, and no Tendy drew this one, so nothing was left: the person comments on the card itself"
 
 export type ItsTendyWords = { readonly byToolkit: string; readonly undrawn: string }
 
-export const asItsTendy = async (tend: Tend, words: ItsTendyWords, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
-  if (tend.caller.kind === "tendy") return act(tend.caller.who)
-  if (tend.caller.kind !== "person") return refused("denied", words.byToolkit)
-  if (tend.madeBy.kind !== "pressed") return act(tend.caller.who)
-  const drawnBy = tend.madeBy.pressed.drawnBy
-  return drawnBy.kind === "tendy" ? act({ kind: "tendy", tendy: drawnBy.tendy }) : refused("denied", words.undrawn)
+type ItsHand = { readonly kind: "hand"; readonly hand: Hand } | { readonly kind: "refused"; readonly why: keyof ItsTendyWords }
+
+const itsHand = (caller: Caller, madeBy: MadeBy): ItsHand => {
+  if (caller.kind === "tendy") return { kind: "hand", hand: caller.who }
+  if (caller.kind !== "person") return { kind: "refused", why: "byToolkit" }
+  if (madeBy.kind !== "pressed") return { kind: "hand", hand: caller.who }
+  const drawnBy = madeBy.pressed.drawnBy
+  return drawnBy.kind === "tendy" ? { kind: "hand", hand: { kind: "tendy", tendy: drawnBy.tendy } } : { kind: "refused", why: "undrawn" }
 }
 
-export const COMMENTING: ItsTendyWords = { byToolkit: COMMENTS_BY_A_TENDY, undrawn: PRESS_COMMENTS_AS_ITS_TENDY }
+export const asItsTendy = async (tend: Tend, words: ItsTendyWords, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
+  const its = itsHand(tend.caller, tend.madeBy)
+  return its.kind === "hand" ? act(its.hand) : refused("denied", words[its.why])
+}
 
-export const commentWithin = (roster: Roster, tend: Tend, letter: Letter, deliver: (by: Hand) => Promise<Answer>): Promise<Answer> =>
-  asItsTendy(tend, COMMENTING, async (by) => (reaches(roster, by, letter.to) ? deliver(by) : refused("denied", unseenCommentWords(letter.to))))
+const COMMENTING: ItsTendyWords = { byToolkit: COMMENTS_BY_A_TENDY, undrawn: PRESS_COMMENTS_AS_ITS_TENDY }
 
 export const unseenCallsWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its calls are not read: name one garden.peers lists, or yourself`
 
@@ -129,6 +133,8 @@ export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } 
 
 export type PublishedSource = { readonly source: string; readonly toolkit: string; readonly shape: Shape; readonly params: readonly string[] }
 export type DrawnWords = "own" | "caller"
+
+export type ThreadsRead = { readonly reader: Hand; readonly threads: readonly Thread[] }
 
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -199,7 +205,7 @@ export type Tend = {
   comment(to: TendyId, about: Json, body: string): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
-  threads(): readonly Thread[]
+  threads(): ThreadsRead
   board(tendy: TendyId): BoardRead
   sources(): readonly PublishedSource[]
   code(): Promise<CodeHere>
@@ -269,10 +275,10 @@ export type Host = {
   erase(tendy: TendyId, card: Erased): Promise<Answer>
   place(tendy: TendyId, place: CardPlace): Promise<Answer>
   described(tendy: TendyId): Described
-  comment(tend: Tend, letter: Letter): Promise<Answer>
-  reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
-  resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
-  threads(tend: Tend): readonly Thread[]
+  comment(by: Hand, letter: Letter): Promise<Answer>
+  reply(by: Hand, thread: ThreadId, body: string): Promise<Answer>
+  resolve(by: Hand, thread: ThreadId, resolved: boolean): Promise<Answer>
+  threads(tendy: TendyId): readonly Thread[]
   board(tend: Tend, tendy: TendyId): BoardRead
   sources(tend: Tend): readonly PublishedSource[]
   code(tend: Tend): Promise<CodeHere>
@@ -462,7 +468,7 @@ export const openTend = (opening: Opening): Opened => {
     const why = inItsOwnNameRefusal(caller, madeBy)
     return why === null ? verb() : Promise.resolve(refused("denied", why))
   }
-  const asItsTendy = (otherwise: Answer, verb: (by: TendyId) => Promise<Answer>): Promise<Answer> => act(() => (caller.kind === "tendy" ? verb(caller.who.tendy) : Promise.resolve(otherwise)))
+  const byATendy = (otherwise: Answer, verb: (by: TendyId) => Promise<Answer>): Promise<Answer> => act(() => (caller.kind === "tendy" ? verb(caller.who.tendy) : Promise.resolve(otherwise)))
   const notThePerson = (words: string, verb: () => Promise<Answer>): Promise<Answer> => (caller.kind === "person" ? Promise.resolve(refused("invalid", words)) : verb())
   const named = (name: string | null | undefined, verb: () => Promise<Answer>): Promise<Answer> => (typeof name === "string" || name === null ? verb() : Promise.resolve(refused("invalid", NAMED_AFTER_THE_PLACE)))
 
@@ -500,7 +506,7 @@ export const openTend = (opening: Opening): Opened => {
     })
   const leaving = (outcome: string, words: string): Promise<Answer> => {
     const why = resultRefusal(outcome, words)
-    return why === null ? asItsTendy(refused("denied", RESULT_LEFT_BY_ITS_TENDY), (by) => host.leaveResult(tend, by, outcome, words)) : Promise.resolve(refused("invalid", why))
+    return why === null ? byATendy(refused("denied", RESULT_LEFT_BY_ITS_TENDY), (by) => host.leaveResult(tend, by, outcome, words)) : Promise.resolve(refused("invalid", why))
   }
   const reading = (ref: TendyRef): Promise<Answer> => {
     const seen = inReach(host.roster(tend), caller.who)
@@ -538,10 +544,10 @@ export const openTend = (opening: Opening): Opened => {
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
-    repositories: () => asItsTendy(refused("denied", REPOSITORY_BY_A_TENDY), (by) => host.repositories(tend, by)),
+    repositories: () => byATendy(refused("denied", REPOSITORY_BY_A_TENDY), (by) => host.repositories(tend, by)),
     chooseRepository: (garden, repository) => {
       const chosen = garden === "own" ? ownGarden : garden
-      return chosen === null ? Promise.resolve(refused("denied", REPOSITORY_BY_A_TENDY)) : asItsTendy(refused("denied", REPOSITORY_BY_A_TENDY), (by) => host.chooseRepository(tend, by, chosen, repository))
+      return chosen === null ? Promise.resolve(refused("denied", REPOSITORY_BY_A_TENDY)) : byATendy(refused("denied", REPOSITORY_BY_A_TENDY), (by) => host.chooseRepository(tend, by, chosen, repository))
     },
     proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
@@ -549,13 +555,13 @@ export const openTend = (opening: Opening): Opened => {
       const paged = pageOf(page)
       return paged.kind === "refused" ? Promise.resolve(paged.answer) : act(async () => aboveAnswer(await host.above(tend, paged.at)))
     },
-    takeRole: (role) => spelled(RoleId, role, (id) => asItsTendy(refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (by) => host.takeRole(tend, by, id))),
-    changeRole: (tendy, role) => spelled(RoleId, role, (id) => asItsTendy(refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (by) => host.changeRole(tend, by, tendy, id))),
+    takeRole: (role) => spelled(RoleId, role, (id) => byATendy(refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (by) => host.takeRole(tend, by, id))),
+    changeRole: (tendy, role) => spelled(RoleId, role, (id) => byATendy(refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (by) => host.changeRole(tend, by, tendy, id))),
     leaveResult: leaving,
     resultOf: reading,
-    proposeName: (name) => asItsTendy(refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (by) => host.proposeName(tend, by, name)),
-    stand: (line) => asItsTendy(refused("denied", STANDING_SET_BY_ITS_TENDY), (by) => host.stand(tend, by, line)),
-    compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : asItsTendy(refused("denied", COMPACTED_BY_ITS_TENDY), (by) => host.compact(tend, by, keep))),
+    proposeName: (name) => byATendy(refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (by) => host.proposeName(tend, by, name)),
+    stand: (line) => byATendy(refused("denied", STANDING_SET_BY_ITS_TENDY), (by) => host.stand(tend, by, line)),
+    compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : byATendy(refused("denied", COMPACTED_BY_ITS_TENDY), (by) => host.compact(tend, by, keep))),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
     trouble: (trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, caller.who.tendy, trouble))),
@@ -591,11 +597,17 @@ export const openTend = (opening: Opening): Opened => {
     description: () => (byItsTendy === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(byItsTendy))),
     comment: (to, about, body) => {
       const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })
-      return read.kind === "decoded" ? act(() => host.comment(tend, read.value)) : Promise.resolve(refused("invalid", `a comment is not made of this: ${read.why}`))
+      if (read.kind !== "decoded") return Promise.resolve(refused("invalid", `a comment is not made of this: ${read.why}`))
+      const letter = read.value
+      return act(() => asItsTendy(tend, COMMENTING, async (by) => (reaches(host.roster(tend), by, letter.to) ? host.comment(by, letter) : refused("denied", unseenCommentWords(letter.to)))))
     },
-    reply: (thread, body) => act(() => host.reply(tend, thread, body)),
-    resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
-    threads: () => host.threads(tend),
+    reply: (thread, body) => act(() => asItsTendy(tend, COMMENTING, (by) => host.reply(by, thread, body))),
+    resolve: (thread, resolved) => act(() => asItsTendy(tend, COMMENTING, (by) => host.resolve(by, thread, resolved))),
+    threads: () => {
+      const its = itsHand(caller, madeBy)
+      if (its.kind === "refused") return { reader: caller.who, threads: [] }
+      return { reader: its.hand, threads: its.hand.kind === "tendy" ? host.threads(its.hand.tendy) : [] }
+    },
     board: (tendy) => host.board(tend, tendy),
     sources: () => host.sources(tend),
     code: () => host.code(tend),
@@ -609,8 +621,8 @@ export const openTend = (opening: Opening): Opened => {
     listen: (listener) => notThePerson(PERSON_LISTENS_TO_NOTHING, () => listening(listener)),
     unlisten: (id) => notThePerson(PERSON_LISTENS_TO_NOTHING, () => spelled(ListenerId, id, (listener) => host.unlisten(tend, listener))),
     listeners: () => host.listeners(tend),
-    push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => asItsTendy(refused("invalid", noWorktreeWords(caller.kind)), (by) => host.push(tend, by, push))),
-    squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => asItsTendy(refused("invalid", noWorktreeWords(caller.kind)), (by) => host.squash(tend, by, base, message))),
+    push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) => host.push(tend, by, push))),
+    squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) => host.squash(tend, by, base, message))),
     land: () => notThePerson(PERSON_LANDS_NOTHING, () => (byItsTendy === null ? Promise.resolve(refused("invalid", LANDED_BY_ITS_TENDY)) : act(() => host.land(tend, byItsTendy)))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),

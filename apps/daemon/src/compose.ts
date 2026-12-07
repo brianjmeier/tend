@@ -1,4 +1,4 @@
-import { TEND_HAND, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -202,7 +202,6 @@ export const gatedOf = (call: ProgramCall): Read => {
   return { kind: "gated", gated: { kind: "command", line: call.subject, cwd: call.cwd } }
 }
 
-const PERSON: Hand = { kind: "person" }
 
 const keptDraft = (tendy: TendyId): Done => doneOf("kept", tendy)
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, markSelector, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
+import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, markSelector, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, threadActRefusal, toldOfReply, withReply, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
 import { decodeWith } from "./decode"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { PROCEDURES } from "./procedures"
@@ -439,6 +439,34 @@ describe("what a reply may be", () => {
     const full = { ...open, replies: Array.from({ length: REPLIES_KEPT }, () => ({ from: { kind: "person" } as const, body: "again", at: open.at })) }
     expect(replyRefusal({ ...full, replies: full.replies.slice(1) }, "last")).toBeNull()
     expect(replyRefusal(full, "too many")).toBe(`thread th-1 holds ${REPLIES_KEPT} replies, the most a thread holds`)
+  })
+})
+
+describe("who answers a thread, and who hears of it", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const named = (tendy: TendyId): string => (tendy === WREN ? "Wren" : "Fern")
+  const opened = { ...threadOf("th-1", onPage(PLAN, "Is this right?")), from: { kind: "tendy", tendy: FERN } } as const
+  const LATER = "2026-11-16T10:00:00.000Z"
+
+  test("the person and both Tendies in it answer it; another Tendy is refused, and nobody answers once its Tendy has ended", () => {
+    expect([threadActRefusal(opened, { kind: "person" }, "Wren", false), threadActRefusal(opened, { kind: "tendy", tendy: WREN }, "Wren", false), threadActRefusal(opened, { kind: "tendy", tendy: FERN }, "Wren", false)]).toEqual([null, null, null])
+    expect(threadActRefusal(opened, { kind: "tendy", tendy: TendyId.spelled("t-moss") }, "Wren", false)).toEqual({ kind: { kind: "denied" }, why: othersThreadWords(opened, "Wren") })
+    expect(threadActRefusal(opened, { kind: "person" }, "Wren", true)).toEqual({ kind: { kind: "gone" }, why: "Wren has ended, so its threads are closed to replies and resolves" })
+  })
+
+  test("a reply is added, the person's same words twice are kept once, and a refused reply says why", () => {
+    const once = withReply(opened, { kind: "person" }, "Yes.", LATER)
+    expect(typeof once === "string" ? once : once.replies).toEqual([{ from: { kind: "person" }, body: "Yes.", at: LATER }])
+    expect(typeof once === "string" ? once : withReply(once, { kind: "person" }, "Yes.", LATER)).toBe(once)
+    expect(withReply(opened, { kind: "tendy", tendy: WREN }, "", LATER)).toBe("a reply says something: its body is blank")
+  })
+
+  test("each Tendy in the thread but the one replying is told, the opener reading it as the other's", () => {
+    expect(toldOfReply(opened, { kind: "person" }, "Yes.", NAMED, named).map((one) => [one.to, one.words.split("\n")[0]])).toEqual([
+      [WREN, 'The person replied on thread th-1 of your page "plan", which began: "Is this right?"'],
+      [FERN, 'The person replied on thread th-1 of Wren\'s page "plan", which began: "Is this right?"'],
+    ])
+    expect(toldOfReply(opened, { kind: "tendy", tendy: WREN }, "Yes.", NAMED, named).map((one) => [one.to, one.words.split("\n")[0]])).toEqual([[FERN, 'Wren replied on thread th-1 of Wren\'s page "plan", which began: "Is this right?"']])
   })
 })
 

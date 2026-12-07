@@ -31,6 +31,7 @@ export const hand = union<Hand>({
 })
 
 export const TEND_HAND: Hand = { kind: "tend" }
+export const PERSON: Hand = { kind: "person" }
 
 export const handKey = (hand: Hand): string => (hand.kind === "tendy" ? `tendy:${hand.tendy}` : hand.kind)
 

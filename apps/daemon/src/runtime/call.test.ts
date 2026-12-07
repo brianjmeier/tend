@@ -180,7 +180,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
       reply: { says: "Replies on a thread.", input: { thread: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(ThreadId.spelled(input.thread), "fixed") },
       resolve: { says: "Resolves or reopens a thread.", input: { thread: "string", resolved: "boolean" }, onlyReads: false, call: async (tend, input) => tend.resolve(ThreadId.spelled(input.thread), input.resolved) },
-      threads: { says: "Reads the caller's threads.", input: {}, onlyReads: true, call: async (tend) => done("threads", tend.threads().map((one) => one.id)) },
+      threads: { says: "Reads the caller's threads.", input: {}, onlyReads: true, call: async (tend) => done("threads", tend.threads().threads.map((one) => one.id)) },
     },
     listens: [],
     publishes: {},
@@ -1261,7 +1261,7 @@ describe("a Tendy answers comments on its pages", () => {
     const b = await bench(asIs)
     const pressed = await b.calls.press(BUILDER, "probe.reply", { thread: "th-1" }, null)
     const read = await b.calls.press(BUILDER, "probe.threads", {}, null)
-    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.reply")), { kind: "caller" }), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads()])
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.reply")), { kind: "caller" }), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads().threads])
     expect([pressed, read, tool]).toEqual([done("replied", "th-1"), done("threads", []), [refused("denied", COMMENTS_BY_A_TENDY), []]])
     expect(b.c.events).toEqual(["reply the person th-1 fixed"])
   })

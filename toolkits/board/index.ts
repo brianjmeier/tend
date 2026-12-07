@@ -292,8 +292,8 @@ export default defineToolkit({
       onlyReads: true,
       call: async (tend) => {
         const roster = tend.roster()
-        const me = tend.caller.who
-        const open = tend.threads().filter((one) => one.resolved === null)
+        const { reader: me, threads } = tend.threads()
+        const open = threads.filter((one) => one.resolved === null)
         const aboutOf = (one: (typeof open)[number]): string => (me.kind === "tendy" && one.tendy !== me.tendy ? othersAboutWords(one.about, handName(roster, { kind: "tendy", tendy: one.tendy })) : commentAboutWords(one.about))
         return done(
           "threads",

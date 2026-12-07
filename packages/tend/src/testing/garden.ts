@@ -29,10 +29,11 @@ import {
   kindRefusal,
   letterRefusal,
   letterWords,
+  commenterWords,
   inThread,
-  letterFromWords,
+  threadActRefusal,
   toldOfReply,
-  othersThreadWords,
+  withReply,
   regionNameOf,
   titleOf,
   askKeptOf,
@@ -46,8 +47,6 @@ import {
   readsOf,
   boardShownOf,
   type BoardShown,
-  replyRefusal,
-  replyWords,
   sourceKey,
   ThreadId,
   tidiedName,
@@ -160,7 +159,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, notHeldWords, nobodyRuled, notPinnedWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, hear, notHeldWords, nobodyRuled, notPinnedWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -1373,29 +1372,29 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       boards.set(by, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)
     },
-    comment: (tend, letter) => commentWithin(roster.roster(), tend, letter, (by) => commentAs(by, letter, `tool-${mint()}`)),
-    reply: (tend, id, body) => asItsTendy(tend, COMMENTING, async (by) => {
+    comment: (by, letter) => commentAs(by, letter, `tool-${mint()}`),
+    reply: async (by, id, body) => {
       const found = threadFor(by, id)
       if (found.kind === "refused") return found.answer
-      const wrong = replyRefusal(found.thread, body)
-      if (wrong !== null) return refused("invalid", wrong)
-      kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
-      const owner = found.thread.tendy
-      toldOfReply(found.thread, by).forEach((tendy) => kept.mails.push({ by: { kind: "tend" }, to: tendy, body: replyWords(found.thread, body, namingOf(owner), handWords(by), tendy === owner ? "your" : `${entryOf(owner).name}'s`) }))
+      const next = withReply(found.thread, by, body, at())
+      if (typeof next === "string") return refused("invalid", next)
+      if (next === found.thread) return done("replied", id)
+      kept.threads[kept.threads.indexOf(found.thread)] = next
+      toldOfReply(found.thread, by, body, namingOf(found.thread.tendy), nameOf).forEach(({ to, words }) => kept.mails.push({ by: { kind: "tend" }, to, body: words }))
       return done("replied", id)
-    }),
-    resolve: (tend, id, resolved) => asItsTendy(tend, COMMENTING, async (by) => {
+    },
+    resolve: async (by, id, resolved) => {
       const found = threadFor(by, id)
       if (found.kind === "refused") return found.answer
       const answer = done(resolved ? "resolved" : "reopened", id)
       if ((found.thread.resolved !== null) === resolved) return answer
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by, at: at() } : null }
       return answer
-    }),
+    },
     board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: shownRegions(boardOf(tendy)) } : { kind: "refused", why: unseenBoardWords(tendy) }),
     sources: () => publishedSources(toolkits.values()),
     code: async () => codeHere.now,
-    threads: (tend) => { const who = tend.caller.who; return kept.threads.filter((one) => who.kind === "tendy" && inThread(one, who.tendy)) },
+    threads: (tendy) => kept.threads.filter((one) => inThread(one, { kind: "tendy", tendy })),
     listen: async (tend, listener) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "only a Tendy adds a listener; a toolkit or a role declares its own")
@@ -1532,8 +1531,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const threadFor = (by: Hand, id: ThreadId): Found => {
     const thread = kept.threads.find((one) => one.id === id)
     if (thread === undefined) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(id, kept.threads.map((one) => one.id)) }, `no comment thread ${id} is kept`) }
-    const own = by.kind === "person" || (by.kind === "tendy" && inThread(thread, by.tendy))
-    return own ? { kind: "thread", thread } : { kind: "refused", answer: refused("denied", othersThreadWords(thread, entryOf(thread.tendy).name)) }
+    const refusing = threadActRefusal(thread, by, nameOf(thread.tendy), roster.live(thread.tendy) !== null)
+    return refusing === null ? { kind: "thread", thread } : { kind: "refused", answer: { kind: "refused", refusal: refusing } }
   }
 
   const regionName = (tendy: TendyId, page: PageId): string => {
@@ -1546,7 +1545,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return raised === undefined ? null : askKeptOf(raised, openAsks.has(ask))
   }
 
-  const handWords = (by: Hand): string => letterFromWords(by, { person: "The person", tendy: (tendy) => entryOf(tendy).name })
+  const nameOf = (tendy: TendyId): string => getTendy(roster.roster(), tendy)?.name ?? tendy
 
   const namingOf = (tendy: TendyId): CardNaming => ({ page: (page) => regionName(tendy, page), region: (region) => titleOf(shownRegions(boardOf(tendy)), region), ask: askedHere })
 
@@ -1560,7 +1559,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), handWords(by)) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), commenterWords(by, nameOf)) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer

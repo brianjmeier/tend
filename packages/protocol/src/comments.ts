@@ -1,5 +1,5 @@
 import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
-import { hand, type Hand } from "./answer"
+import { hand, PERSON, type Hand, type Refusal } from "./answer"
 import { andJoined } from "./prose"
 import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
@@ -62,8 +62,6 @@ const shapedNow = (value: Record<string, unknown>): Record<string, unknown> => {
 const keptBefore = <T>(codec: Decoder<T>): Decoder<T> => ({
   decode: (value, where, refuse) => codec.decode(isRecord(value) ? shapedNow(value) : value, where, refuse),
 })
-
-const PERSON: Hand = { kind: "person" }
 
 const threadNow = keptBefore(struct<Thread>({
   id: ThreadId,
@@ -295,9 +293,30 @@ export const othersAboutWords = (about: CommentAbout, name: string): string => a
 
 export const othersThreadWords = (thread: Thread, name: string): string => `thread ${thread.id} is on ${othersAboutWords(thread.about, name)}: only the person and ${name} answer or close it`
 
-export const inThread = (thread: Thread, tendy: TendyId): boolean => thread.tendy === tendy || (thread.from.kind === "tendy" && thread.from.tendy === tendy)
+export const inThread = (thread: Thread, by: Hand): boolean => by.kind === "person" || (by.kind === "tendy" && (thread.tendy === by.tendy || (thread.from.kind === "tendy" && thread.from.tendy === by.tendy)))
 
-export const toldOfReply = (thread: Thread, by: Hand): readonly TendyId[] => [thread.tendy, ...(thread.from.kind === "tendy" ? [thread.from.tendy] : [])].filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
+export const threadActRefusal = (thread: Thread, by: Hand, name: string, ended: boolean): Refusal | null => {
+  if (!inThread(thread, by)) return { kind: { kind: "denied" }, why: othersThreadWords(thread, name) }
+  return ended ? { kind: { kind: "gone" }, why: `${name} has ended, so its threads are closed to replies and resolves` } : null
+}
+
+export const withReply = (thread: Thread, by: Hand, body: string, at: At): Thread | string => {
+  const last = thread.replies.at(-1)
+  if (by.kind === "person" && last !== undefined && last.from.kind === "person" && last.body === body) return thread
+  return replyRefusal(thread, body) ?? { ...thread, replies: [...thread.replies, { from: by, body, at }] }
+}
+
+export const commenterWords = (by: Hand, nameOf: (tendy: TendyId) => string): string => {
+  if (by.kind === "tendy") return nameOf(by.tendy)
+  return by.kind === "person" ? "The person" : "Tend"
+}
+
+export type ReplyLetter = { readonly to: TendyId; readonly words: string }
+
+export const toldOfReply = (thread: Thread, by: Hand, body: string, naming: CardNaming, nameOf: (tendy: TendyId) => string): readonly ReplyLetter[] =>
+  [thread.tendy, ...(thread.from.kind === "tendy" ? [thread.from.tendy] : [])]
+    .filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
+    .map((to) => ({ to, words: replyWords(thread, body, naming, commenterWords(by, nameOf), to === thread.tendy ? "your" : `${nameOf(thread.tendy)}'s`) }))
 
 export const letterWords = (threads: readonly Thread[], naming: CardNaming, by: string): string => {
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]
