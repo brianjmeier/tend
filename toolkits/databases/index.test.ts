@@ -838,6 +838,24 @@ describe("databases.releaseFor", () => {
     expect([kindOf(answer), why(answer), stateOf(await tend.call("databases.held", {}))]).toEqual(["denied", "databases.releaseFor is the person's Release press on a database's row, or the Gardener's answer for a Tendy in its garden; a Tendy gives its own back with databases.release", "ready"])
   })
 
+  test("a press a Tendy drew acts as that Tendy: its Release, Keep and Still using on a database outside its garden are refused and the database stays as it was, while the row's own Release still releases it", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    const drawer = g.wear("builder")
+    const presses: readonly { readonly label: string; readonly tool: string; readonly input: Json }[] = [
+      { label: "Release", tool: "databases.releaseFor", input: { tendy } },
+      { label: "Keep", tool: "databases.keep", input: { tendy, kept: true } },
+      { label: "Still using", tool: "databases.using", input: { tendy } },
+    ]
+    await drawer.draw("canvas" as never, { kind: "stack", items: presses.map((one) => ({ kind: "press", ...one, open: [], glyph: null })) }, "own")
+    const pressed: string[] = []
+    for (const [at, one] of presses.entries()) pressed.push(kindOf(await g.pressOn(idOf(drawer), { region: "canvas" as never, at, ...one })))
+    await look(g, IDLE_LOOK_MS)
+    const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly also: { readonly label: string } }
+    expect([pressed, stateOf(await tend.call("databases.held", {})), row.also.label]).toEqual([["denied", "denied", "denied"], "ready", "Keep"])
+    const released = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
+    expect(stateOf(released)).toBe("leaving")
+  })
+
   test("naming a Tendy that holds no database answers none, and naming none on the roster is refused", async () => {
     const { g, tendy } = await withBuilder(PROJECT)
     const person = g.press(g.home)
