@@ -92,13 +92,17 @@ const refusingWhy = (asked: MoveAsked): WordsAsked => ({ title: `Refuse moving $
 
 type Asking = { readonly kind: "move"; readonly row: TendyRowView; readonly parent: Choice<TendyId> } | { readonly kind: "refuse"; readonly head: TendyId; readonly asked: MoveAsked }
 
-function AskedOf({ head, asked, seen, onRefuse }: { readonly head: TendyId; readonly asked: MoveAsked; readonly seen: Seen; readonly onRefuse: (asking: Asking) => void }) {
+const indentOf = (depth: number): number => 8 + Math.max(0, depth - 1) * STEP
+
+const BESIDE_MARK = 22
+
+function AskedOf({ head, depth, asked, seen, onRefuse }: { readonly head: TendyId; readonly depth: number; readonly asked: MoveAsked; readonly seen: Seen; readonly onRefuse: (asking: Asking) => void }) {
   const moving = `${asked.name} from ${asked.from} into ${asked.into}`
   return (
-    <div role="group" aria-label={`Move ${moving}?`} className="flex w-full min-w-0 items-start gap-1 pl-[22px] text-meta font-normal text-muted" onClick={keep} onKeyDown={keep}>
+    <div role="group" aria-label={asked.question} style={{ paddingLeft: `${indentOf(depth) + BESIDE_MARK}px` }} className="flex w-full min-w-0 items-start gap-1 pb-2 pr-1 text-meta">
       <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
-        <span>{`Move ${moving}?`}</span>
-        <span>{asked.why}</span>
+        <span className="text-ink">{asked.question}</span>
+        <span className="text-muted">{asked.why}</span>
         {asked.changes.map((change) => (
           <span key={change} className="text-warning-text">
             {change}
@@ -130,9 +134,9 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
-  const ground = "text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
-  const chosen = "bg-selected font-semibold"
+  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : here ? "bg-selected" : held ? "" : "hover:bg-hover"
   return (
+    <>
     <div
       role="treeitem"
       aria-level={depth + 1}
@@ -143,8 +147,8 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       data-garden={row.id}
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
-      style={{ paddingLeft: `${8 + Math.max(0, depth - 1) * STEP}px` }}
-      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none flex-wrap items-center gap-x-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "font-semibold", ground, here && chosen, held && "opacity-50", into && "outline-2 outline-accent")}
+      style={{ paddingLeft: `${indentOf(depth)}px` }}
+      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 pr-1 text-left text-ui text-ink", (depth === 1 || here) && "font-semibold", ground, held ? "opacity-50" : "focus-visible:outline-2 focus-visible:outline-focus")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -188,10 +192,11 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           <RowMenu row={row} box={20} spot={sideSpot(row.id)} />
         </span>
       )}
-      {row.moves.asked.map((asked) => (
-        <AskedOf key={asked.tendy} head={row.id} asked={asked} seen={seen} onRefuse={onAsk} />
-      ))}
     </div>
+      {row.moves.asked.map((asked) => (
+        <AskedOf key={asked.tendy} head={row.id} depth={depth} asked={asked} seen={seen} onRefuse={onAsk} />
+      ))}
+    </>
   )
 }
 

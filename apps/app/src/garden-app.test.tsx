@@ -1172,7 +1172,7 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mounted({ stream: [{ ...fixture(), moves: [move] }] })
     await waitFor(() => gardenLine(MOSS))
     await act(async () => {
-      fireEvent.click(within(within(gardenLine(MOSS)).getByRole("group", { name: "Move Willow from Moss into Fern?" })).getByRole("button", { name: "Agree to move Willow from Moss into Fern" }))
+      fireEvent.click(within(within(gardenLine(MOSS).closest('[role="tree"]') as HTMLElement).getByRole("group", { name: "Let Willow go to Fern?" })).getByRole("button", { name: "Agree to move Willow from Moss into Fern" }))
       await frame()
     })
     expect(callsTo(client, "tendies.answerMove")).toEqual([{ tendy: TendyId.spelled("t-dusk-otter"), head: MOSS, answer: "agree", words: "" }])

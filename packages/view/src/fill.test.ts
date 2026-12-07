@@ -705,21 +705,21 @@ describe("where a row may move", () => {
     expect([row.moves.up, row.moves.down]).toEqual([null, null])
   })
 
-  test("a move waiting on its Gardeners says on the moved row where it goes and who it waits on, and each Gardener still asked is offered the question", () => {
+  test("a move waiting on its Gardeners says on the moved row where it goes and who it waits on, and each Gardener still asked is asked from its own side: the one it leaves lets it go, the one it joins takes it in", () => {
     const asked = { ...data, moves: [waitingMove(DUSK_OTTER, "Willow", MOSS, FERN, [MOSS, FERN]), waitingMove(EMBER, "Poppy", FERN, JUNIPER, [JUNIPER])] }
     const all = everyRow(viewOf(filled(asked, HOME), "gardens", "tendies").tendies)
     const moves = (id: TendyId) => all.find((one) => one.id === id)!.moves
     expect([moves(DUSK_OTTER).moving, moves(EMBER).moving, moves(QUIET_HERON).moving]).toEqual(["moving into Fern, waiting on Moss and Fern", "moving into Home, waiting on Home", null])
-    const willow = { tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern", why: 'the person wrote: "the work belongs there"', changes: [] }
-    expect([moves(MOSS).asked, moves(FERN).asked, moves(DUSK_OTTER).asked]).toEqual([[willow], [willow], []])
-    expect(gardenTreeOf(asked, FIXTURE_NOW)!.home.moves.asked).toEqual([{ tendy: EMBER, name: "Poppy", from: "Fern", into: "Home", why: 'the person wrote: "the work belongs there"', changes: [] }])
+    const willow = { tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern", why: "The person: the work belongs there", changes: [] }
+    expect([moves(MOSS).asked, moves(FERN).asked, moves(DUSK_OTTER).asked]).toEqual([[{ ...willow, question: "Let Willow go to Fern?" }], [{ ...willow, question: "Take Willow in from Moss?" }], []])
+    expect(gardenTreeOf(asked, FIXTURE_NOW)!.home.moves.asked).toEqual([{ tendy: EMBER, name: "Poppy", from: "Fern", into: "Home", question: "Take Poppy in from Fern?", why: "The person: the work belongs there", changes: [] }])
   })
 
   test("a Gardener asked a move that changes Safety reads that change and the asker's reason on its row, as an agent Gardener's mail does", () => {
     const safety = { id: "gate.safety", label: "Safety", critical: true, was: "reviewing", becomes: "yolo" }
     const asked = { ...data, moves: [{ ...waitingMove(DUSK_OTTER, "Willow", MOSS, FERN, [FERN]), changes: [safety] }] }
     const fern = everyRow(viewOf(filled(asked, HOME), "gardens", "tendies").tendies).find((one) => one.id === FERN)!
-    expect(fern.moves.asked.map((one) => [one.why, one.changes])).toEqual([['the person wrote: "the work belongs there"', ["Safety (critical): reviewing, then yolo"]]])
+    expect(fern.moves.asked.map((one) => [one.why, one.changes])).toEqual([["The person: the work belongs there", ["Safety (critical): reviewing, then yolo"]]])
   })
 
   test("a row is offered the Tendies beside it to be placed among, and a row on another machine or a helper none", () => {

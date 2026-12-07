@@ -214,7 +214,13 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     return move === undefined ? null : `moving into ${gardenNamed(move.to)}, waiting on ${andJoined(move.waiting.map(gardenNamed))}`
   }
   const movesAskedOf = (tendy: Tendy): readonly MoveAsked[] =>
-    data.moves.filter((move) => move.waiting.includes(tendy.id)).map((move) => ({ tendy: move.tendy, name: move.name, from: gardenNamed(move.from), into: gardenNamed(move.to), why: `${move.asker} wrote: "${move.why}"`, changes: move.changes.map(movedSettingLine) }))
+    data.moves
+      .filter((move) => move.waiting.includes(tendy.id))
+      .map((move) => {
+        const [from, into] = [gardenNamed(move.from), gardenNamed(move.to)]
+        const question = move.from === tendy.id ? `Let ${move.name} go to ${into}?` : `Take ${move.name} in from ${from}?`
+        return { tendy: move.tendy, name: move.name, from, into, question, why: `${capital(move.asker)}: ${move.why}`, changes: move.changes.map(movedSettingLine) }
+      })
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
     const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) }

@@ -42,12 +42,15 @@ const focusedNow = (): HTMLElement | null => {
 
 export const useOpener = (): HTMLElement | null => useState(focusedNow)[0]
 
+const ringedAs = (focusVisible: boolean): FocusOptions & { readonly focusVisible: boolean } => ({ focusVisible })
+
 export const useReturnsFocus = (opener: HTMLElement | null, returnsFocus: () => boolean): void => {
   const returning = useRef(returnsFocus)
   returning.current = returnsFocus
+  const [ringed] = useState(() => opener?.matches(":focus-visible") ?? false)
   useEffect(
     () => () => {
-      if (returning.current() && opener !== null && opener.isConnected) opener.focus()
+      if (returning.current() && opener !== null && opener.isConnected) opener.focus(ringedAs(ringed))
     },
     [],
   )

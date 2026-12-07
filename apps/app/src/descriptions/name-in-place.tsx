@@ -71,6 +71,7 @@ function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: Te
         className={cx("min-w-0 max-w-full shrink-0 select-text rounded-press border border-line-strong bg-card px-1 font-[inherit] text-[length:inherit] text-ink [field-sizing:content]", FOCUS_RING)}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKeyDown}
+        onPointerDown={stopped}
         onClick={stopped}
         onDoubleClick={stopped}
         onBlur={(event) => {
