@@ -28,7 +28,7 @@ import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, writtenText, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
 import type { Diagnostics } from "../diagnostics/index"
-import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held } from "./held"
+import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held, type PutBack } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
 import { lastEdge, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Edge, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
@@ -285,7 +285,18 @@ type Live = {
   seen: boolean
   unanswered: Returned | null
   grace: unknown
-  readonly given: Delivery | null
+  readonly given: Given | null
+}
+
+type Given = { readonly delivery: Delivery; readonly fyis: readonly Delivery[]; readonly notice: Notice; readonly again: boolean }
+
+const sameWords = (one: Delivery, other: Delivery): boolean => one.id === other.id && one.kind === other.kind && one.words === other.words && sameHand(one.by, other.by)
+
+const fromSomeone = (delivery: Delivery): boolean => isPerson(delivery) || delivery.letter !== null
+
+const joined = (said: readonly (string | null)[]): string | null => {
+  const kept = said.filter((one) => one !== null)
+  return kept.length === 0 ? null : kept.join("\n\n")
 }
 
 type Draining = { readonly kind: "waiting"; readonly grace: unknown } | { readonly kind: "ending" }
@@ -405,6 +416,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let givenBack: Delivery[] = []
   let stopped = false
   let notice: Notice = NO_NOTICE
+  let putBack: PutBack | null = null
   let kept = ""
   let turn: Live | null = null
   let draining: Draining | null = null
@@ -476,7 +488,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const keep = async (): Promise<void> => {
     showQueue()
-    const now = { stopped, words: [...unread.filter((delivery) => !isAnFyi(delivery)).map(handedBeforeRestart), ...queue], notice, keep: armed, fyis: [...unread.filter(isAnFyi), ...fyis] }
+    const now = { stopped, words: [...unread.filter((delivery) => !isAnFyi(delivery)).map(handedBeforeRestart), ...queue], notice, keep: armed, fyis: [...unread.filter(isAnFyi), ...fyis], putBack }
     const text = heldText(now)
     if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
@@ -549,7 +561,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     turn = null
     const verdictOwed = live?.aborted === true && live.interrupted && !gone
     if (!verdictOwed && (live?.aborted === true || gone)) unreadBack()
-    if (live !== null && live.given !== null && gone && !live.seen && !live.aborted) queue = [live.given, ...queue]
+    const unstarted = live !== null && gone && !live.seen && !live.aborted ? live.given : null
+    if (unstarted !== null && !unstarted.again && fromSomeone(unstarted.delivery)) {
+      queue = [unstarted.delivery, ...queue]
+      putBack = { words: unstarted.delivery, fyis: unstarted.fyis, notice: unstarted.notice }
+    }
     if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread()
     if (live !== null) {
       inTurn = afterTurn
@@ -781,11 +797,14 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   const begin = async (delivery: Delivery, since: number): Promise<Delivered> => {
     const told = notice
     const reading = fyis
-    const lead = told.handOff === null ? [] : [await handedOff(told.handOff, delivery.id)]
-    const shown = delivery.id !== null && saidAlready(await owner.transcript.last(SAYS_KEPT), delivery.id)
+    const before = putBack
+    const again = before !== null && sameWords(before.words, delivery)
+    const handOff = told.handOff ?? before?.notice.handOff ?? null
+    const lead = handOff === null ? [] : [await handedOff(handOff, again ? delivery.id : null)]
     const readied = await ready(tendy)
+    const rode = before === null ? [] : [...(before.notice.words === null ? [] : [before.notice.words]), ...before.fyis.map((one) => one.words)]
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
-    const text = [...lead, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
+    const text = [...lead, ...rode, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
     const answer = await given(text, delivery.files, "prompt")
     if (answer.kind === "busy") {
       queue.unshift(delivery)
@@ -793,16 +812,17 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     }
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
+    putBack = null
     fyis = fyis.filter((one) => !reading.includes(one))
     took(delivery, "prompt")
     owner.started = delivery.words
-    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: delivery }
+    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(before?.fyis ?? []), ...reading], notice: { handOff, words: joined([before?.notice.words ?? null, told.words]) }, again } }
     compactionAsked = false
     turn = live
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
-    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(shown ? [] : [said(delivery)])])
+    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(again ? [] : [said(delivery)])])
     if (since < stops && !live.aborted) interrupt(live)
     await restIfStoppedAndOver()
     return STARTED
@@ -1139,6 +1159,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     fyis = [...taken.fyis]
     stopped = taken.stopped
     notice = taken.notice
+    putBack = taken.putBack
     armed = taken.keep
     kept = heldText(taken)
     loaded = true

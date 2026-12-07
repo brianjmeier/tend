@@ -1477,7 +1477,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
     const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, letter: null, pressed })
-    const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || runs.launching(entry.id) !== null)
+    const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (delivered.refusal.kind.kind === "gone" && runs.launching(entry.id) !== null))
     return { kind: replaced ? "replaced" : "said", answer: answered(entry, delivered) }
   }
 

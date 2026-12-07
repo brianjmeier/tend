@@ -268,6 +268,7 @@ export const runs = (options: RunsOptions): Runs => {
       let exit: RunEnd = { kind: "exited", code: null }
       let turned = false
       const reopening = Promise.withResolvers<void>()
+      const reopens = (): boolean => plan.resume !== null && !turned && !ending.aborted && exit.kind === "exited"
       const finished = Promise.withResolvers<void>()
       over.set(id, finished.promise)
       enders.set(id, (why) => {
@@ -279,7 +280,7 @@ export const runs = (options: RunsOptions): Runs => {
         if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
         if (event.kind === "exited" && exit.kind === "exited") exit = { kind: "exited", code: event.code }
         if (event.kind === "turn-started") turned = true
-        if (event.kind === "exited" && plan.resume !== null && !turned && !ending.aborted) starting.set(tendy, reopening.promise)
+        if (event.kind === "exited" && reopens()) starting.set(tendy, reopening.promise)
       }
       const inner = launched.running
       const watched: Running = {
@@ -318,7 +319,7 @@ export const runs = (options: RunsOptions): Runs => {
         over.delete(id)
         finished.resolve()
       }
-      if (plan.resume !== null && !signal.aborted && exit.kind === "exited" && !turned) await reopenAfter(program, built, plan.route.program, leftFrom)
+      if (reopens()) await reopenAfter(program, built, plan.route.program, leftFrom)
       if (starting.get(tendy) === reopening.promise) starting.delete(tendy)
       reopening.resolve()
     })

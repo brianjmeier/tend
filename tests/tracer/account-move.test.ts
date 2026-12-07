@@ -81,6 +81,11 @@ describe("a Claude Code Tendy moved between two accounts whose resume fails, on 
   test("each move starts a new conversation with a note, and the words said after each are answered there", () => {
     const said = rows.flatMap((row) => (row.kind === "person" ? [row.words] : []))
     const moves = rows.flatMap((row) => (row.kind === "switched" ? ["moved"] : row.kind === "note" && row.words === REOPENED ? ["reopened"] : []))
-    expect([said, moves]).toEqual([["hello", "on b", "back on a"], ["moved", "reopened", "moved", "reopened"]])
+    const answered = rows.flatMap((row) => {
+      if (row.kind === "note" && row.words === REOPENED) return ["reopened"]
+      if (row.kind !== "agent") return []
+      return [["back on a", "on b", "hello"].find((words) => row.words.endsWith(words)) ?? row.words]
+    })
+    expect([said, moves, answered]).toEqual([["hello", "on b", "back on a"], ["moved", "reopened", "moved", "reopened"], ["hello", "reopened", "on b", "reopened", "back on a"]])
   })
 })

@@ -3,9 +3,11 @@ import { FileError, type Files } from "../../../../packages/world/src/index"
 import { NO_NOTICE, notice, type Notice } from "./hand-off"
 import type { Delivery, LetterRow } from "./index"
 
-export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: Notice; readonly keep: string | null; readonly fyis: readonly Delivery[] }
+export type PutBack = { readonly words: Delivery; readonly fyis: readonly Delivery[]; readonly notice: Notice }
 
-export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE, keep: null, fyis: [] }
+export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: Notice; readonly keep: string | null; readonly fyis: readonly Delivery[]; readonly putBack: PutBack | null }
+
+export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE, keep: null, fyis: [], putBack: null }
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
 
@@ -13,9 +15,11 @@ const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["k
 
 const delivery: Decoder<Delivery> = { decode: (value, where, refuse) => fields.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: null } : value, where, refuse) }
 
-const heldNow = struct<Held>({ stopped: flag, words: list(delivery), notice, keep: nullable(text), fyis: list(delivery) })
+const putBack = struct<PutBack>({ words: delivery, fyis: list(delivery), notice })
 
-const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis"> = { keep: null, fyis: [] }
+const heldNow = struct<Held>({ stopped: flag, words: list(delivery), notice, keep: nullable(text), fyis: list(delivery), putBack: nullable(putBack) })
+
+const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis" | "putBack"> = { keep: null, fyis: [], putBack: null }
 
 const held: Decoder<Held> = { decode: (value, where, refuse) => heldNow.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse) }
 

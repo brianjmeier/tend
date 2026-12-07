@@ -1679,6 +1679,86 @@ describe("a message steered into a live run", () => {
     expect([kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept, modes(later), rows.flatMap((row) => (row.kind === "person" || row.kind === "agent" ? [row.words] : []))]).toEqual([["put jam on the shelf"], [["prompt", "put jam on the shelf"]], ["put jam on the shelf", "jam is on"]])
   })
 
+  const diesUnread = async (conversation: Conversation, fed: ReturnType<typeof fedRunning>, delivery: Delivery): Promise<void> => {
+    expect(await conversation.deliver(delivery)).toEqual({ kind: "started" })
+    fed.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+  }
+
+  const heldWords = async (b: Bench): Promise<readonly string[]> => {
+    const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
+    return kept.kind === "read" ? kept.held.words.map((one) => one.words) : [kept.why]
+  }
+
+  test("Tend's own ask for a hand-off that a program dies before starting is not put back in line", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    const written = conversation.handOffTurn("write your hand-off")
+    await settle()
+    fed.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+    expect([await written, await heldWords(b)]).toEqual([{ kind: "wrote", words: "" }, []])
+  })
+
+  test("the notice and the FYIs a turn carried go again with its words when its program dies before starting it, and none of their rows is written twice", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await conversation.notify("the board moved")
+    await conversation.fyi({ by: PEER, words: "FYI from peer (t-peer):\n\npears are low", kind: "fyi", id: SayId.spelled("fyi-pears"), goes: "now", files: [], letter: { words: "pears are low", about: { kind: "fyi" } }, pressed: null })
+    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"))
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    later.play([{ kind: "say", text: "jam is on" }])
+    const after = b.again()
+    const reopened = after.open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await reopened.carry()
+    for (let turn = 0; turn < 20 && (later.deliveries().length === 0 || reopened.state().kind !== "idle"); turn += 1) await settle()
+    const rows = (await after.pages(BUILDER).page(null)).rows.map((one) => one.row)
+    expect(modes(later)).toEqual([["prompt", "the board moved\n\nFYI from peer (t-peer):\n\npears are low\n\nput jam on the shelf"]])
+    expect(rows.flatMap((row) => (row.kind === "person" || row.kind === "agent" || row.kind === "mail" ? [row.words] : []))).toEqual(["the board moved", "pears are low", "put jam on the shelf", "jam is on"])
+  })
+
+  test("words put back after a failed reopen are not handed to the new conversation as history as well as asked", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"))
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    later.play([{ kind: "say", text: "jam is on" }])
+    const after = b.again()
+    const reopened = after.open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await b.w.world.files.createDirAll("/tend/runs/reopened")
+    await after.handOff(BUILDER, { kind: "unreopened", on: ProgramName.spelled("fake"), why: "it ended before its first turn" }, "/tend/runs/reopened")
+    await reopened.carry()
+    for (let turn = 0; turn < 20 && later.deliveries().length === 0; turn += 1) await settle()
+    const prompt = later.deliveries()[0]?.text ?? ""
+    expect([prompt.includes("The person: put jam on the shelf"), prompt.endsWith("\n\nput jam on the shelf")]).toEqual([false, true])
+  })
+
+  test("words put back once are not put back again when the next program also dies before starting them", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"))
+    const once = await heldWords(b)
+    const again = fedRunning()
+    const reopened = b.again().open(BUILDER, again.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await reopened.carry()
+    again.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+    expect([once, await heldWords(b)]).toEqual([["put jam on the shelf"], []])
+  })
+
   test("kept on disk while it steers, so a daemon started anew puts it first in line and runs it first", async () => {
     const { b, stop } = await steeredInto()
     stop.abort()
@@ -2219,7 +2299,7 @@ describe("words the person says after the run", () => {
 
   test("are kept as words said after in what a conversation holds, so a daemon started anew still waits with them", async () => {
     const b = bench(NONE, null)
-    const kept = { stopped: false, words: [sayAfter("then the honey", "say-honey"), say("and the jam", "say-jam")], notice: NO_NOTICE, keep: null, fyis: [] }
+    const kept = { stopped: false, words: [sayAfter("then the honey", "say-honey"), say("and the jam", "say-jam")], notice: NO_NOTICE, keep: null, fyis: [], putBack: null }
     await writeHeld(b.w.world.files, "/tend/held.json", kept)
     expect(await readHeld(b.w.world.files, "/tend/held.json")).toEqual({ kind: "read", held: kept })
   })
@@ -2227,12 +2307,12 @@ describe("words the person says after the run", () => {
   test("a line a press said is held with its press, and words held before presses were kept read as no press's", async () => {
     const b = bench(NONE, null)
     const pressed = { label: "Approve", tool: "messages.mail", input: {}, region: RegionId.spelled("canvas"), drawnBy: { kind: "unknown" } as const, at: "2026-01-05T09:00:00.000Z" }
-    const kept = { stopped: true, words: [{ ...sayAfter("ship it", "say-ship"), pressed }], notice: NO_NOTICE, keep: null, fyis: [] }
+    const kept = { stopped: true, words: [{ ...sayAfter("ship it", "say-ship"), pressed }], notice: NO_NOTICE, keep: null, fyis: [], putBack: null }
     await writeHeld(b.w.world.files, "/tend/held.json", kept)
     const fromPress = await readHeld(b.w.world.files, "/tend/held.json")
     const { pressed: _dropped, ...before } = sayAfter("then the honey", "say-honey")
     await b.w.world.files.writePrivate("/tend/held.json", new TextEncoder().encode(JSON.stringify({ stopped: false, words: [before], notice: NO_NOTICE })))
-    expect([fromPress, await readHeld(b.w.world.files, "/tend/held.json")]).toEqual([{ kind: "read", held: kept }, { kind: "read", held: { stopped: false, words: [sayAfter("then the honey", "say-honey")], notice: NO_NOTICE, keep: null, fyis: [] } }])
+    expect([fromPress, await readHeld(b.w.world.files, "/tend/held.json")]).toEqual([{ kind: "read", held: kept }, { kind: "read", held: { stopped: false, words: [sayAfter("then the honey", "say-honey")], notice: NO_NOTICE, keep: null, fyis: [], putBack: null } }])
   })
 })
 
@@ -2777,7 +2857,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     await opened.conversation.stop(PERSON)
     await opened.conversation.deliver(mail("held"))
     await opened.conversation.rest(PERSON)
-    await writeHeld(waiting.w.world.files, `${UNDER}/${BUILDER}/held.json`, { stopped: true, words: [mail("held")], notice: NO_NOTICE, keep: null, fyis: [] })
+    await writeHeld(waiting.w.world.files, `${UNDER}/${BUILDER}/held.json`, { stopped: true, words: [mail("held")], notice: NO_NOTICE, keep: null, fyis: [], putBack: null })
     const restarted = waiting.again()
     expect([resting, await restarted.goBack(BUILDER, opened.second, ENDED)]).toEqual([{ kind: "wentBack", words: "two" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_WORDS_WAIT } }])
   })
