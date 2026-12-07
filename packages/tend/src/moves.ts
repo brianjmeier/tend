@@ -11,9 +11,9 @@ export type MovePorts = {
   readonly ids: Ids
   readonly roster: () => Roster
   readonly ended: (tendy: TendyId) => string | null
-  readonly movable: (by: Hand, moving: Moving) => Answer | null
+  readonly movable: (moving: Moving) => Answer | null
   readonly changes: (from: TendyId, to: TendyId) => readonly MovedSetting[]
-  readonly adopt: (by: Hand, moving: Moving) => Promise<Answer>
+  readonly adopt: (moving: Moving) => Promise<Answer>
   readonly read: () => MoveBook
   readonly write: (book: MoveBook) => Promise<void>
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
@@ -163,7 +163,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
 
   const ask = (by: Hand, moving: Moving): Promise<Answer> =>
     turned(async (): Promise<Turned<Answer>> => {
-      const refusing = ports.movable(by, moving)
+      const refusing = ports.movable(moving)
       if (refusing !== null) return { answer: refusing, told: [] }
       const entry = getTendy(ports.roster(), moving.tendy)
       if (entry === null || entry.parent === null) return { answer: refused("gone", `${moving.tendy} is not on the roster`), told: [] }
@@ -223,10 +223,10 @@ export const agreedMoves = (ports: MovePorts): Moves => {
         return { answer: done("move", "waiting"), told: [] }
       }
       const moving = { tendy: move.tendy, parent: move.to, why: move.why }
-      const refusing = ports.movable(move.by, moving)
+      const refusing = ports.movable(moving)
       const changed = refusing !== null && refusing.kind === "refused" ? refusing.refusal.why : changedSince(move)
       if (changed !== null) return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: changed }) }
-      const landed = await ports.adopt(move.by, moving)
+      const landed = await ports.adopt(moving)
       if (landed.kind === "refused") return { answer: done("move", "stale"), told: await settled(book, move, { kind: "stale", why: landed.refusal.why }) }
       return { answer: done("move", "landed"), told: await settled(book, move, { kind: "landed" }) }
     })

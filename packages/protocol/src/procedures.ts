@@ -182,7 +182,7 @@ export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
 export type Moving = { readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
 export const moving = struct<Moving>({ tendy: TendyId, parent: TendyId, why: text })
 
-const MOVE_SAYS = "Asks to move a Tendy, with every Tendy in its garden, to grow in another garden, for the organisation's reason you give. tendy is its id; parent is the id of the Tendy whose garden it joins, you or a Tendy in your garden; why is one line. The Tendy whose garden it leaves and the Tendy whose garden it joins each agree or refuse, and a side you head is agreed by your asking. Nothing moves until both agree, and a move nobody answers within a day lapses. You are told how it ends. Its worktree stays checked out where it is, and nothing is started or ended."
+const MOVE_SAYS = "Asks to move a Tendy, with every Tendy in its garden, to grow in another garden, for the organisation's reason you give. tendy is the id of any Tendy on this machine; parent is the id of the Tendy whose garden it joins, Home's Tendy or any Tendy outside the moved one's own garden; why is one line. The Tendy whose garden it leaves and the Tendy whose garden it joins each agree or refuse, and a side you head is agreed by your asking. Nothing moves until both agree, and a move nobody answers within a day lapses. You are told how it ends. Its worktree stays checked out where it is, and nothing is started or ended."
 
 export type MoveAnswer = "agree" | "refuse"
 const moveAnswer: Schemed<MoveAnswer> = { ...words<MoveAnswer>(["agree", "refuse"]), schema: { type: "string", enum: ["agree", "refuse"] } }

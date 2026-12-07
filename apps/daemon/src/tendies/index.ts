@@ -202,8 +202,8 @@ export type Tendies = {
   opensRole(tendy: TendyId): boolean
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
-  movable(by: Hand, growing: Growing): Answer | null
-  adopt(growing: Growing, by: Hand): Promise<Answer>
+  movable(growing: Growing): Answer | null
+  adopt(growing: Growing): Promise<Answer>
   order(ordering: Ordering): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -2016,25 +2016,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return far === null ? null : { name: far.name, machine: far.machine, helping: far.helping, ended: false }
   }
 
-  const placeRefusal = (entry: Live, parent: TendyId, by: Hand): Refused | null => {
-    const refusing = moveRefusal({ by, tendy: entry, parent, here: machine, seatOf, live: alive() })
+  const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
+    const refusing = moveRefusal({ tendy: entry, parent, here: machine, seatOf, live: alive() })
     return refusing === null ? null : refusedWith(refusing.kind, refusing.why)
   }
 
-  const movable = (by: Hand, { tendy, parent }: Growing): Answer | null => {
+  const movable = ({ tendy, parent }: Growing): Answer | null => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
-    const unreached = outOfReach(entry, by, "moved")
-    if (unreached !== null) return refused("denied", unreached)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
-    return placeRefusal(entry, parent, by)
+    return placeRefusal(entry, parent)
   }
 
-  const adopt = (growing: Growing, by: Hand): Promise<Answer> =>
+  const adopt = (growing: Growing): Promise<Answer> =>
     inTurn(async () => {
-      const refusing = movable(by, growing)
+      const refusing = movable(growing)
       if (refusing !== null) return refusing
       const was = live(growing.tendy)
       if (!isLive(was)) return was

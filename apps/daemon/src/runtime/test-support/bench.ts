@@ -307,9 +307,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     ids: world.ids,
     roster: roster.roster,
     ended: (tendy) => roster.archived().find((one) => one.id === tendy)?.name ?? null,
-    movable: (by, moving) => roster.movable(by, moving),
+    movable: (moving) => roster.movable(moving),
     changes: moveChanges(settings, roster.roster, safety),
-    adopt: (by, moving) => roster.adopt(moving, by),
+    adopt: (moving) => roster.adopt(moving),
     ...movesKept(writer),
     mail: (from, to, body, key) => send(from, to, body, key, ABOUT_NOTHING),
     fyi: (to, body) => {

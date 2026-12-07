@@ -24,7 +24,6 @@ export type Seat = { readonly name: string; readonly machine: string; readonly h
 export type MoveRefusal = { readonly kind: "invalid" | "gone" | "denied" | { readonly kind: "unknown"; readonly closest: readonly string[] }; readonly why: string }
 
 export type MoveAsked = {
-  readonly by: Hand
   readonly tendy: { readonly id: TendyId; readonly name: string }
   readonly parent: TendyId
   readonly here: string
@@ -32,8 +31,8 @@ export type MoveAsked = {
   readonly live: readonly { readonly id: TendyId; readonly parent: TendyId | null }[]
 }
 
-export const moveRefusal = ({ by, tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
-  const where = by.kind === "tendy" ? `give ${tendy.name} yourself or another Tendy in your garden` : `give ${tendy.name} Home or a Tendy outside its own garden`
+export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
+  const where = `give ${tendy.name} Home or a Tendy outside its own garden`
   if (parent === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot grow in itself: ${where}` }
   const seat = seatOf(parent)
   if (seat === null) return { kind: { kind: "unknown", closest: closest(parent, live.map((one) => one.id)) }, why: `${tendy.name} was given a parent ${here} has never seen: ${where}` }
@@ -42,7 +41,6 @@ export const moveRefusal = ({ by, tendy, parent, here, seatOf, live }: MoveAsked
   if (seat.ended) return { kind: "gone", why: `${seat.name} has ended: ${where}` }
   if (seat.helping !== null) return { kind: "invalid", why: `${seat.name} is a helper of ${seat.helping}, and a helper has no Tendies under it: ${where}` }
   if (growsFrom(parentOf, parent, tendy.id)) return { kind: "invalid", why: `${seat.name} grows inside ${tendy.name}'s garden: ${where}` }
-  if (by.kind === "tendy" && !growsFrom(parentOf, parent, by.tendy)) return { kind: "denied", why: `${seat.name} grows outside your garden: the person moves ${tendy.name} there with "Grows in"` }
   return null
 }
 

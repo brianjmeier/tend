@@ -793,18 +793,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("name", name)
   }
 
-  const movable = (who: Hand, { tendy, parent }: Moving): Answer | null => {
+  const movable = ({ tendy, parent }: Moving): Answer | null => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
-    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", reachWords(entry, "moved"))
-    const refusing = moveRefusal({ by: who, tendy: entry, parent, here: HOST, seatOf: seatOf(HOST), live: roster.roster().entries })
+    const refusing = moveRefusal({ tendy: entry, parent, here: HOST, seatOf: seatOf(HOST), live: roster.roster().entries })
     return refusing === null ? null : refused(refusing.kind, refusing.why)
   }
 
-  const adopt = async (who: Hand, moving: Moving): Promise<Answer> => {
-    const refusing = movable(who, moving)
+  const adopt = async (moving: Moving): Promise<Answer> => {
+    const refusing = movable(moving)
     if (refusing !== null) return refusing
     roster.put({ ...entryOf(moving.tendy), parent: moving.parent })
     roster.arrange([...roster.roster().entries.map((entry) => entry.id).filter((id) => id !== moving.tendy), moving.tendy])
