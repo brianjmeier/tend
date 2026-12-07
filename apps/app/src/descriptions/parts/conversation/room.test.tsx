@@ -99,6 +99,23 @@ test("with the conversation open, the canvas opens on a page wider than the room
   expect([opening, cameraOf(view)]).toEqual([{ x: 24, y: 24, scale: Math.round(((1440 - BUBBLE_AT_1440 - 16 - 48) / 1400) * 1000) / 1000 }, opening])
 })
 
+test("a Graph on the board takes its shape from the room Fit uses: across in the whole pane, down in the room beside the open conversation", () => {
+  const chain = ["cut", "tests", "review", "page", "demo", "land"]
+  const board = [
+    'root = Stack("stack", [Conversation("Talk", [work])])',
+    `work = Graph("Chain", [${chain.join(", ")}], [${chain.slice(1).map((id, at) => `["${chain[at]}", "${id}", ""]`).join(", ")}])`,
+    ...chain.map((id) => `${id} = ["${id}", "${id}", "", "", ""]`),
+  ].join("\n")
+  const { view, scroll } = drawnOf(1024, 700, fixture(), board)
+  const placed = scroll.placeOf
+  scroll.placeOf = (element) => (element.hasAttribute("data-node") ? { width: 150, height: 48 } : placed(element))
+  act(() => scroll.resize())
+  const shapeOf = () => view.container.querySelector("[data-graph-room]")!.getAttribute("data-direction")
+  const folded = shapeOf()
+  opened(view)
+  expect([folded, shapeOf()]).toEqual(["across", "down"])
+})
+
 test("on a phone the open conversation is a sheet below, so the room keeps the whole width", () => {
   const { view } = drawnOn(380, 700)
   opened(view)

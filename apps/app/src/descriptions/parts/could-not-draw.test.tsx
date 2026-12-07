@@ -13,8 +13,9 @@ import { keyedAfter, troublesOf, TroublesIn } from "../could-not-draw"
 import { KIT_DRAWN } from "../drawn"
 import { drawn, drawnFrame, DrawnFrom } from "./drawing"
 import { PressesIn } from "../presses"
-import { CanvasSeatContext, type CanvasSeat } from "../selection"
+import { CanvasSeatContext } from "../selection"
 import { pressPort, UNSCRIPTED } from "../../../test-support/descriptions/ports"
+import { seatWith } from "../../../test-support/descriptions/seat"
 import type { Act } from "../acts"
 import { OnTheMac, renderOnTheMac } from "../../../test-support/reach"
 
@@ -170,7 +171,7 @@ test("a screen reader hears a failure once: the line is an alert on its first sh
 
 test("Try again is at least 40 px tall on touch wherever the line is drawn: the kit's touch height off the canvas, and on a canvas at half zoom its presses are drawn twice as tall so they show the same", () => {
   const { drawnAt } = brokenBadge()
-  const seat: CanvasSeat = { layer: null, placed: null, at: () => ({ x: 0, y: 0 }), placeOf: () => null, sheet: null, strip: null, scale: 0.5, barOf: () => null, besideOf: () => null, composerOf: () => null, bring: () => {}, bringAbove: () => {}, bringBeside: () => {}, makeRoom: () => {}, roomFor: () => {}, ask: () => () => {}, land: () => {}, stay: () => {} }
+  const seat = seatWith({ layer: null, room: { width: 1200, height: 800 }, scale: 0.5 })
   const off = render(drawnAt(ONE, {}))
   const offPress = off.getByRole("button", { name: "Try again" })
   const offScale = offPress.closest<HTMLElement>("[data-could-not-draw-presses]")?.style.getPropertyValue("--unscale")

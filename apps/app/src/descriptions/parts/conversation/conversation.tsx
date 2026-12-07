@@ -74,7 +74,9 @@ const NOTHING_MEASURED_YET: Measured = { cards: [], held: [], asks: [], covered:
 
 type Beside = (pane: Size) => number
 
-const fitOf = (extent: Size, pane: Size, beside: Beside): Camera => firstCamera(extent, { ...pane, width: pane.width - beside(pane) })
+const roomOf = (pane: Size, beside: Beside): Size => ({ ...pane, width: pane.width - beside(pane) })
+
+const fitOf = (extent: Size, pane: Size, beside: Beside): Camera => firstCamera(extent, roomOf(pane, beside))
 
 const shownBy = ({ kept, moved, extent, pane }: Viewed, beside: Beside): Camera => {
   if (moved !== null) return moved
@@ -554,6 +556,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const seat: CanvasSeat = {
     layer,
+    room: roomOf(pane, talk),
     placed: placedLayer,
     placeOf: (owner, card) => {
       const kept = tendyIn(live.data, owner)?.board.places.find((one) => samePlaced(one.card, card))
@@ -682,7 +685,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       onClickCapture={clicked}
       onClick={grounded}
     >
-      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>[data-regions-part]:has([data-wide])]:max-w-none">
+      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>

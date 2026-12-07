@@ -135,7 +135,7 @@ const banded = (given: ToLay): Laid => {
   const columnOf = (id: string): number => keys.indexOf(keyOf(id))
   const laneOf = (id: string): number => given.lanes.findIndex((lane) => lane.name === given.nodes.find((node) => node.id === id)!.lane)
   const stacks = given.lanes.map((lane) => keys.map((key) => given.nodes.filter((node) => node.lane === lane.name && keyOf(node.id) === key).sort((one, other) => axes.across(dagreAt.get(one.id)!) - axes.across(dagreAt.get(other.id)!))))
-  const thickness = stacks.map((lane) => 2 * SPACE.pad + Math.max(0, ...lane.map((stack) => sum(stack.map(axes.breadth)) + SPACE.nodes * Math.max(0, stack.length - 1))))
+  const thickness = stacks.map((lane, at) => Math.max(2 * SPACE.band + axes.breadth(given.lanes[at]!), 2 * SPACE.pad + Math.max(0, ...lane.map((stack) => sum(stack.map(axes.breadth)) + SPACE.nodes * Math.max(0, stack.length - 1)))))
   const legs: readonly Leg[] = given.edges.map((edge, index) => {
     const [from, to] = [columnOf(edge.from), columnOf(edge.to)]
     const forward = to > from
@@ -205,7 +205,9 @@ const banded = (given: ToLay): Laid => {
       ? [start, axes.at(first, axes.across(start)), axes.at(first, axes.across(end)), end]
       : [start, axes.at(first, axes.across(start)), axes.at(first, bend), axes.at(last, bend), axes.at(last, axes.across(end)), end]
     const [from, to] = gapSpan(leg.gaps[0]!)
-    return { points: distinct(points), label: given.edges[leg.index]!.label.width === 0 ? null : axes.at((from + to) / 2, (axes.across(start) + bend) / 2) }
+    const words = given.edges[leg.index]!.label
+    const half = axes.length(words) / 2
+    return { points: distinct(points), label: words.width === 0 ? null : axes.at(Math.min(Math.max(first, from + half), to - half), (axes.across(start) + bend) / 2) }
   })
   const bands = given.lanes.map((lane, at) => ({ name: lane.name, ...axes.box(0, bandStart[at]!, length, thickness[at]!), label: axes.at(SPACE.band, bandStart[at]! + SPACE.band) }))
   const whole = axes.box(0, 0, length, breadth)

@@ -72,6 +72,7 @@ export const useSelection = (): Selection => {
 
 export type CanvasSeat = {
   readonly layer: HTMLElement | null
+  readonly room: Size
   readonly placed: HTMLElement | null
   readonly at: (card: HTMLElement) => { readonly x: number; readonly y: number }
   readonly placeOf: (tendy: TendyId, card: PlacedCard) => { readonly x: number; readonly y: number } | null

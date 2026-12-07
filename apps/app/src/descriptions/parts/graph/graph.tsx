@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
-import { useScroll, useSizeOf } from "../../../transcript/scroll"
+import { useScroll } from "../../../transcript/scroll"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive, type Live } from "../../live"
@@ -185,8 +185,7 @@ export function GraphShown({ name, head, graph }: { readonly name: string; reado
   const down = useMemo(() => laidOut(toLay(graph, measured, "down")), [graph, measured])
   const column = useMemo(() => columned(toLay(graph, measured, "down")), [graph, measured])
   const seat = useCanvasSeat()
-  const pane = useSizeOf(seat?.layer ?? null, scroll.place)
-  const fit = seat === null ? fitted(width, across, down, column) : shaped(pane, across, down)
+  const fit = seat === null ? fitted(width, across, down, column) : shaped(seat.room, across, down)
   const laid = { across, down, column }[fit.direction]
   const drawing: Drawing = fit.direction === "column" ? "words" : "lines"
   return (

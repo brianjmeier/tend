@@ -214,6 +214,38 @@ describe("the Graph's layout", () => {
     expect(laid.nodes.filter((node) => overlap(node, { x: words[0]!.x - 45, y: words[0]!.y - 9, width: 90, height: 18 })).map((node) => node.id)).toEqual([])
   })
 
+  test("down with lanes, a lane's name wider than its boxes gets a column as wide as the name, so no name runs into another lane", () => {
+    const given: ToLay = { ...LANED, direction: "down", lanes: LANED.lanes.map((lane) => (lane.name === "Birch" ? { ...lane, width: 300 } : lane)) }
+    const laid = laidOut(given)
+    const names = namesOf(given, laid)
+    expect([bandsOver(laid), laid.bands.flatMap((band, index) => laid.bands.filter((other) => other !== band && overlap(names[index]!, other)).map((other) => `${band.name}'s name over ${other.name}`))]).toEqual([[], []])
+  })
+
+  test("an edge's words stand on its own line, nearer to it than to any other, across and down, when edges from one box run side by side to several lanes", () => {
+    const given: ToLay = {
+      direction: "across",
+      nodes: [
+        ["mail", "Inbox"],
+        ["team", "Labels"],
+        ["billing", "Labels"],
+        ["trip", "Labels"],
+        ["file", "Rules"],
+      ].map(([id, lane]) => ({ id: id!, ...BOX, lane: lane! })),
+      edges: [
+        ["mail", "team", 40],
+        ["mail", "billing", 52],
+        ["mail", "trip", 36],
+        ["team", "file", 0],
+        ["billing", "file", 0],
+      ].map(([from, to, width]) => ({ from: from as string, to: to as string, label: width === 0 ? NO_LABEL : { width: width as number, height: 18 } })),
+      lanes: ["Inbox", "Labels", "Rules"].map((name) => ({ name, width: 50, height: 18 })),
+    }
+    const away = (point: Point, from: Point, to: Point): number => Math.min(...along(from, to).map((on) => Math.hypot(on.x - point.x, on.y - point.y)))
+    const nearest = (laid: Laid, point: Point): number => laid.edges.map((edge, index) => ({ index, by: Math.min(...edge.points.slice(1).map((to, step) => away(point, edge.points[step]!, to))) })).sort((one, other) => one.by - other.by)[0]!.index
+    const astray = (laid: Laid): readonly string[] => laid.edges.flatMap((edge, index) => (edge.label === null || nearest(laid, edge.label) === index ? [] : [`the words of edge ${index} stand on edge ${nearest(laid, edge.label)}`]))
+    expect([given, { ...given, direction: "down" as const }, WORK, { ...WORK, direction: "down" as const }].map((one) => astray(laidOut(one)))).toEqual([[], [], [], []])
+  })
+
   test("forty boxes and eighty edges lay out with no edge through a box and no box over another", () => {
     const ids = Array.from({ length: 40 }, (_, index) => `n${index}`)
     const joins = Array.from({ length: 80 }, (_, index) => [`n${index % 40}`, `n${(index * 7 + 3) % 40}`] as const).filter(([from, to]) => from !== to)

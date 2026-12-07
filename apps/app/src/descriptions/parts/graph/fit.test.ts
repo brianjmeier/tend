@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { ACROSS_FROM, fitted, shaped, SMALLEST } from "./fit"
+import { ACROSS_FROM, fitted, LEAN, shaped, SMALLEST } from "./fit"
 
 const ACROSS = { width: 1000, height: 300 }
 
@@ -43,4 +43,13 @@ test("on a canvas, the graph is drawn whole in the shape the pane shows biggest,
     { direction: "across", scale: 1, scrolls: false },
     { direction: "across", scale: 1, scrolls: false },
   ])
+})
+
+test("on a canvas, a pane wider than tall draws the graph across unless down shows it bigger by more than the lean, and a taller pane takes whichever shows it bigger", () => {
+  const wide = { width: 1200, height: 800 }
+  const tall = { width: 800, height: 1200 }
+  const across = { width: 2000, height: 700 }
+  const nearly = { width: 656, height: (800 / (1200 / 2000)) * 0.99 }
+  const clearly = { width: 656, height: 800 / ((1200 / 2000) * LEAN) - 1 }
+  expect([shaped(wide, across, nearly).direction, shaped(wide, across, clearly).direction, shaped(tall, { width: 1300, height: 700 }, { width: 700, height: 1200 }).direction]).toEqual(["across", "down", "down"])
 })
