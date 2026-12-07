@@ -8,7 +8,6 @@ import { Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
-import type { AsksFirst } from "./readers"
 import { ROW } from "./row"
 
 export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly on: string } | { readonly kind: "moving" | "took"; readonly from: string; readonly to: string }
@@ -115,9 +114,7 @@ export const homeMovesOf = (call: Call): HomeMoves => ({
   stop: (choice) => call("tendies.stopMove", { choice }),
 })
 
-const HOME_HOLDS = "Home holds every garden"
-
-export function MoveHome({ moves, machine, name, home, asks }: { readonly moves: HomeMoves; readonly machine: string; readonly name: string; readonly home: HomeIs; readonly asks: AsksFirst }) {
+export function MoveHome({ moves, machine, name, home }: { readonly moves: HomeMoves; readonly machine: string; readonly name: string; readonly home: HomeIs }) {
   const [moving, setMoving] = useState<Moving>(RESTING)
   const [told, setTold] = useState<Notice | null>(null)
 
@@ -135,10 +132,6 @@ export function MoveHome({ moves, machine, name, home, asks }: { readonly moves:
     const answered = await moves.stop(choice)
     setTold(stopToldOf(answered, name, kept))
     setMoving(stoppedTo(answered))
-  }
-
-  const askedFirst = async (title: string, choice: MoveChoice, kept: string): Promise<void> => {
-    if (await asks(async () => ({ title, why: HOME_HOLDS }))) await stopped(choice, kept)
   }
 
   if (home.kind === "unheard") return null
@@ -159,7 +152,7 @@ export function MoveHome({ moves, machine, name, home, asks }: { readonly moves:
           {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name)}</span> : null}
         </span>
         {waits && !took && choosing ? (
-          <Press kind="quiet" icon="square" onClick={() => void askedFirst(`Stop moving Home to ${name}?`, "ask", keptUnansweredWords(name))}>
+          <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>
             Stop the move
           </Press>
         ) : null}
@@ -179,7 +172,7 @@ export function MoveHome({ moves, machine, name, home, asks }: { readonly moves:
       ) : null}
       {took && choosing ? (
         <div className="flex flex-wrap justify-end gap-2 pb-2">
-          <Press kind="quiet" icon="check" onClick={() => void askedFirst(`Leave Home on ${name}?`, "leave", keptTakenWords(name))}>
+          <Press kind="quiet" icon="check" onClick={() => void stopped("leave", keptTakenWords(name))}>
             {`Leave Home on ${name}`}
           </Press>
           <Press kind="quiet" icon="undo" onClick={() => setMoving({ kind: "keeping", after: "took" })}>

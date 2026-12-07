@@ -89,12 +89,8 @@ const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap
   ...state,
   edits: new Map(state.edits).set(id as SettingId, held.edit),
   notes,
-  write: async (_setting, edit) => {
-    held.onEdit(edit)
-    return null
-  },
-  writeConfirmed: async (_setting, edit) => {
-    held.onEdit(edit)
+  write: async (_setting, written) => {
+    held.onEdit(written.kind === "confirmed" ? written.edit : written)
     return null
   },
   save: async (_setting, value) => {

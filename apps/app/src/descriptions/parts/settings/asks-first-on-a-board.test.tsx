@@ -58,6 +58,8 @@ const daemon = () =>
       "settings.listOn": () => answered([]),
       "accounts.list": () => answered([PI]),
       "accounts.remove": () => answered({ kind: "done", done: {} }),
+      "accounts.add": () => answered({ kind: "done", done: {} }),
+      "accounts.schedule": () => answered({ kind: "done", done: {} }),
       "code.yours": () => answered({ kind: "unnamed", from: "here" }),
       "phone.state": () => answered({ on: true, relay: "https://relay.example", line: { kind: "up" }, devices: [], pairing: null, ended: null, runsRelay: "bun relay" }),
       "phone.pair": () => answered({ code: "ABCD2345", link: "tend://pair?code=ABCD2345", ends: "2026-11-23T10:10:00.000Z" }),
@@ -125,6 +127,27 @@ test("on a board, Remove on an account asks first naming the account, its progra
   expect([asking.getAttribute("aria-label"), before]).toEqual(["Remove team from Pi on this machine?", []])
 })
 
+test("on a board, Cancel on adding an account keeps the form open with the name typed, and adds nothing", async () => {
+  const client = daemon()
+  const { view } = await onBoard(client, "SignInsSection", null)
+  await press(await waitFor(() => view.getByRole("button", { name: "Add key tag" })))
+  fireEvent.change(view.getByRole("textbox", { name: "New Pi key tag name" }), { target: { value: "night" } })
+  await press(view.getByRole("button", { name: "Add" }))
+  const title = (await askedTitle(view)).getAttribute("aria-label")
+  await press(within(view.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
+  expect([title, (view.getByRole("textbox", { name: "New Pi key tag name" }) as HTMLInputElement).value, asked(client, "accounts.add")]).toEqual(["Add night to Pi on this machine?", "night", []])
+})
+
+test("on a board, Cancel on a daily reset keeps its editor open, and schedules nothing", async () => {
+  const client = daemon()
+  const { view } = await onBoard(client, "SignInsSection", null)
+  await press(await waitFor(() => view.getByRole("button", { name: "Set daily reset" })))
+  const editor = view.container.querySelector<HTMLElement>("[data-account-schedule]")!
+  await press(within(editor).getByRole("button", { name: "Save" }))
+  await press(within(await askedTitle(view)).getByRole("button", { name: "Cancel" }))
+  expect([view.container.querySelector("[data-account-schedule]") !== null, asked(client, "accounts.schedule")]).toEqual([true, []])
+})
+
 test("on a board, Refresh to install asks first and Cancel installs nothing", async () => {
   const client = daemon()
   const installed: string[] = []
@@ -170,7 +193,7 @@ test("on a board, Pair a phone asks first naming the machine, and makes no code 
   const before = asked(client, "phone.pair")
   await press(within(asking).getByRole("button", { name: "Change" }))
   await waitFor(() => expect(asked(client, "phone.pair")).toEqual([{ machine: "mac" }]))
-  expect([asking.getAttribute("aria-label"), before]).toEqual(["Pair a phone with mac?", []])
+  expect([asking.getAttribute("aria-label"), before]).toEqual(["Pair a phone with this machine?", []])
 })
 
 test("on the Settings page, Replace, Remove, a machine's setting and Refresh to install each write at once, with no ask", async () => {

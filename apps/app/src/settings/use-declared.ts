@@ -3,6 +3,7 @@ import { useState } from "react"
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import type { Answer, Json, ListedSetting, Setting, SettingId } from "../../../../packages/protocol/src/index"
 import { changeAnswerOf, settingsAnswerOf } from "../answers"
+import type { Confirmed } from "../kit/confirm"
 import type { Notice } from "../kit/refusal"
 import { noticeOf } from "../outcome"
 import type { Edit, Edits } from "./edits"
@@ -14,12 +15,13 @@ export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Wai
 
 export type WriteSetting = (id: SettingId, value: Json | null, was: Json) => Promise<Answer | Refused | Waits>
 
+export type Written = Edit | { readonly kind: "confirmed"; readonly edit: Edit; readonly by: Confirmed }
+
 export type DeclaredState = {
   readonly listing: Listing
   readonly edits: Edits
   readonly notes: ReadonlyMap<SettingId, Notice>
-  readonly write: (setting: Setting, edit: Edit) => Promise<Notice | null>
-  readonly writeConfirmed: (setting: Setting, edit: Edit) => Promise<Notice | null>
+  readonly write: (setting: Setting, written: Written) => Promise<Notice | null>
   readonly save: (setting: Setting, value: Json) => Promise<Notice | null>
   readonly replaceSecret: (setting: Setting, value: string) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void

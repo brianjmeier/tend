@@ -8,7 +8,6 @@ import { cx, Icon } from "../kit/icons"
 import { IconButton, Press, pressClass, StateDot } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
-import type { AsksFirst } from "./readers"
 import type { DeclaredState } from "./use-declared"
 import { offersOf, type RowAt } from "./row-at"
 import { FieldSaid, ItemEntry, NO_EXTRA, NOTHING_FIXED, toolsRead, type Fixed, type ItemExtra } from "./item-entry"
@@ -219,7 +218,7 @@ function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly r
 
 const emptyWords: Readonly<Record<"read" | "reading" | "refused", string | null>> = { read: "No server is added yet.", reading: "Reading the servers.", refused: null }
 
-export function McpProxyRows({ listed, state, calls, at, asks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly at: RowAt; readonly asks: AsksFirst }) {
+export function McpProxyRows({ listed, state, calls, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly at: RowAt }) {
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
@@ -240,9 +239,7 @@ export function McpProxyRows({ listed, state, calls, at, asks }: { readonly list
     setNotice(why === null ? null : { words: why, tone: "error" })
     return why !== null
   }
-  const asked = (title: string): Promise<boolean> => asks(async () => ({ title, why: `every Tendy on ${at.name} reaches the server as you` }))
   const begin = async (server: string): Promise<void> => {
-    if (!(await asked(`Sign in to ${server} on ${at.name}?`))) return
     setBusy(server)
     const outcome = outcomeOf(await calls.begin(server))
     setBusy(null)
@@ -259,7 +256,6 @@ export function McpProxyRows({ listed, state, calls, at, asks }: { readonly list
     await read()
   }
   const signOut = async (server: string): Promise<void> => {
-    if (!(await asked(`Sign out of ${server} on ${at.name}?`))) return
     setBusy(server)
     failed(noticeOf(await calls.signOut(server)))
     setBusy(null)
@@ -324,7 +320,7 @@ export function McpProxyRows({ listed, state, calls, at, asks }: { readonly list
                 <span className={cx(MARK, "break-words")}>{row.url}</span>
                 {row.pinned.length === 0 ? null : <span className={cx(MARK, "break-words")}>{`pinned ${row.pinned.join(", ")}`}</span>}
                 {row.signIn.kind === "brought" ? <span className={cx(MARK, "break-words")}>{`client ${row.signIn.clientId}, lands on ${row.signIn.callback}`}</span> : null}
-                {row.secret.kind === "unasked" ? null : <SecretLine secret={row.secret} onKeep={async (typed) => ((await asked(`Keep the client secret of ${row.name} on ${at.name}?`)) ? keep(row.name, typed) : null)} />}
+                {row.secret.kind === "unasked" ? null : <SecretLine secret={row.secret} onKeep={(typed) => keep(row.name, typed)} />}
                 {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
                 {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, NO_EXTRA, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
               </>

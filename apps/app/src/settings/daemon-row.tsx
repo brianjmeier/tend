@@ -12,7 +12,6 @@ import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { linkOn, type MachineLinks } from "../use-machine-links"
 import type { HomeIs } from "./move-home"
-import type { AsksFirst } from "./readers"
 import { Note } from "./note"
 import { ROW } from "./row"
 import { useMachineSignIn, type MachineSignInCalls, type SignInOffer } from "../reach/sign-in"
@@ -131,7 +130,7 @@ export const useBuildOn = (daemon: DaemonCalls, machine: string | null): BuildId
   return build
 }
 
-type DaemonRowProps = { readonly daemon: DaemonCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null; readonly asks: AsksFirst }
+type DaemonRowProps = { readonly daemon: DaemonCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null }
 
 const NOT_OFFERED: SignInOffer = { press: null, panel: null, said: null }
 
@@ -142,12 +141,10 @@ export function DaemonRow(props: DaemonRowProps) {
 }
 
 function SigningIn(props: DaemonRowProps & { readonly calls: MachineSignInCalls }) {
-  return <Row {...props} offering={useMachineSignIn(props.calls, props.name, props.asks)} />
+  return <Row {...props} offering={useMachineSignIn(props.calls, props.name)} />
 }
 
-const runsOn = (name: string): string => `every garden on ${name} runs on this daemon`
-
-function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, asks, offering }: DaemonRowProps & { readonly offering: SignInOffer }) {
+function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, offering }: DaemonRowProps & { readonly offering: SignInOffer }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
@@ -161,14 +158,10 @@ function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, a
     await links.read()
   }
 
-  const askedFirst = async (verb: DaemonPress): Promise<void> => {
-    if (await asks(async () => ({ title: `${LOOK[verb].label} ${name}'s daemon?`, why: runsOn(name) }))) await pressed(verb)
-  }
-
   const press = (verb: DaemonPress): void => {
     if (verb === "stop") setAsking({ kind: "stop" })
     else if (verb === "forceStop" && link?.start.kind === "stillHeld") setAsking({ kind: "forceStop", pid: link.start.pid })
-    else void askedFirst(verb)
+    else void pressed(verb)
   }
 
   const view = daemonView(name, entry, link, ours, now, viewer)

@@ -5,6 +5,12 @@ import { Icon } from "./icons"
 import { useCover } from "./use-overlay-focus"
 import { Press, pressClass, type PressKind } from "./primitives"
 
+declare const ANSWERED: unique symbol
+
+export type Confirmed = { readonly [ANSWERED]: true }
+
+const CONFIRMED = {} as Confirmed
+
 export function Confirm({
   title,
   children,
@@ -19,7 +25,7 @@ export function Confirm({
   readonly verb: string
   readonly icon: IconName
   readonly press: Extract<PressKind, "primary" | "danger">
-  readonly onConfirm: (() => void) | null
+  readonly onConfirm: ((confirmed: Confirmed) => void) | null
   readonly onCancel: () => void
 }) {
   const cover = useCover("input, button", onCancel)
@@ -33,7 +39,7 @@ export function Confirm({
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
-          onConfirm?.()
+          onConfirm?.(CONFIRMED)
         }}
       >
         <div className="text-pane-title font-semibold text-ink">{title}</div>

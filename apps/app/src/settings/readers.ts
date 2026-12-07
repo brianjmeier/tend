@@ -24,8 +24,6 @@ export type AskedChange = { readonly title: string; readonly why: string | null 
 
 export type AsksFirst = (change: () => Promise<AskedChange>) => Promise<boolean>
 
-export const WRITES_AT_ONCE: AsksFirst = async () => true
-
 export const reaching = (asks: AsksFirst, why: string): AsksFirst => (changeOf) => asks(async () => {
   const change = await changeOf()
   return { title: change.title, why: change.why ?? why }
@@ -171,8 +169,7 @@ export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unk
   const asked = async (setting: Setting, edit: Edit, send: () => Promise<Notice | null>): Promise<Notice | null> => ((await asks(async () => askedIn(held.listing, setting, source.name, edit))) ? send() : null)
   return {
     ...held,
-    write: (setting, edit) => asked(setting, edit, () => store.write(source, setting, edit)),
-    writeConfirmed: (setting, edit) => store.write(source, setting, edit),
+    write: (setting, written) => (written.kind === "confirmed" ? store.write(source, setting, written.edit) : asked(setting, written, () => store.write(source, setting, written))),
     save: (setting, value) => asked(setting, { kind: "value", value }, () => store.save(source, setting, value)),
     replaceSecret: async (setting, value) => (await asks(async () => replacedIn(held.listing, setting, source.name))) && store.replaceSecret(source, setting, value, keep),
     refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),

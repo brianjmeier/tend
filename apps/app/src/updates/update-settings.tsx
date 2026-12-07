@@ -4,7 +4,6 @@ import type { Clock } from "../../../../packages/world/src/index"
 import { StandingBanner } from "../kit/banner"
 import { Icon } from "../kit/icons"
 import { EmptyState, pressClass } from "../kit/primitives"
-import { WRITES_AT_ONCE, type AsksFirst } from "../settings/readers"
 import { buildsShown, keptLineOf, progressOf, updateLineOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
 import { useBuildStanding } from "./use-build-standing"
 import { useUpdateSnapshot } from "./use-update-snapshot"
@@ -24,20 +23,17 @@ const workOf = (port: UpdatesPort, press: UpdatePress): Promise<UpdateSnapshot> 
   }
 }
 
-const ASKED: Readonly<Record<UpdatePress["act"], string>> = { install: "Install the new build of Tend?", switchNow: "Switch Tend to the new build now?", retry: "Retry the update of Tend?" }
-
-const EVERY_GARDEN_RESTARTS = "Tend restarts for every garden on this machine"
-
-function UpdatePressButton({ port, press, accept, fail, asks }: { readonly port: UpdatesPort; readonly press: UpdatePress; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void; readonly asks: AsksFirst }) {
+function UpdatePressButton({ port, press, accept, fail }: { readonly port: UpdatesPort; readonly press: UpdatePress; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }) {
   const [pending, setPending] = useState(false)
-  const run = async (): Promise<void> => {
+  const run = (): void => {
     if (pending) return
     setPending(true)
-    if (await asks(async () => ({ title: ASKED[press.act], why: EVERY_GARDEN_RESTARTS }))) await workOf(port, press).then(accept, fail)
-    setPending(false)
+    void workOf(port, press)
+      .then(accept, fail)
+      .finally(() => setPending(false))
   }
   return (
-    <button type="button" className={pressClass("quiet")} aria-busy={pending} disabled={pending} onClick={() => void run()}>
+    <button type="button" className={pressClass("quiet")} aria-busy={pending} disabled={pending} onClick={run}>
       <Icon name={press.icon} size={14} />
       {press.label}
     </button>
@@ -57,7 +53,7 @@ export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; reado
   return (
     <div role="status" aria-label="Update" data-update-slot="" className="flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-paper-deep px-3 py-1 text-ui text-ink">
       {shown === null ? null : <span className="min-w-0 break-words">{shown.words}</span>}
-      {shown === null || shown.press === null ? null : <UpdatePressButton port={port} press={shown.press} accept={accept} fail={fail} asks={WRITES_AT_ONCE} />}
+      {shown === null || shown.press === null ? null : <UpdatePressButton port={port} press={shown.press} accept={accept} fail={fail} />}
       {failure === null ? null : (
         <span role="alert" className="min-w-0 break-words text-muted">
           {failure}
@@ -67,7 +63,7 @@ export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; reado
   )
 }
 
-export function UpdateSettings({ port, asks }: { readonly port: UpdatesPort; readonly asks: AsksFirst }) {
+export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
   const kept = snapshot === null ? null : keptLineOf(snapshot)
@@ -80,7 +76,7 @@ export function UpdateSettings({ port, asks }: { readonly port: UpdatesPort; rea
           {line === null ? "" : line.words}
           {progress === null ? null : <span className="block text-muted">{progress}</span>}
         </span>
-        {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} asks={asks} />}
+        {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (
         <div data-update-kept="" className="flex min-h-[34px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1">

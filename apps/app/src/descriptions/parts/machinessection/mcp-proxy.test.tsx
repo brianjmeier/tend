@@ -402,6 +402,17 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(within(serverRow("chat")).getByText("client secret kept")).toBeDefined())
   })
 
+  test("on a board, Cancel on keeping a client secret keeps its field open with what was typed, and keeps nothing", async () => {
+    const shown = daemon([CHAT], "answers")
+    const { view } = await act(async () => drawnOnBoard('root = Stack("stack", [MachinesSection()])', MAC, HOME, shown.client.call, boardOf(shown.client.call, HOME, RESTING_APPEARANCE, null)))
+    await waitFor(() => expect(serverRow("chat")).not.toBeNull())
+    await press(within(serverRow("chat")).getByRole("button", { name: "Keep the client secret" }))
+    await act(async () => void fireEvent.change(within(serverRow("chat")).getByLabelText("Client secret"), { target: { value: CHAT_SECRET } }))
+    await press(within(serverRow("chat")).getByRole("button", { name: "Keep the secret" }))
+    await press(within(await waitFor(() => view.getByRole("alertdialog"))).getByRole("button", { name: "Cancel" }))
+    expect([(within(serverRow("chat")).getByLabelText("Client secret") as HTMLInputElement).value, shown.called("mcpProxy.client.keep"), view.queryByRole("alertdialog")]).toEqual([CHAT_SECRET, [], null])
+  })
+
   test("a server that registers itself says nothing of a client's secret", async () => {
     const shown = daemon([NOTES], "answers")
     await opened(shown.client)
@@ -419,5 +430,5 @@ test("on a board, a server's Sign in asks first naming the server and the machin
   const before = shown.called("mcpProxy.signIn.begin")
   await press(within(asking).getByRole("button", { name: "Change" }))
   await waitFor(() => expect(shown.called("mcpProxy.signIn.begin")).toEqual([{ machine: "mac", server: "notes" }]))
-  expect([asking.getAttribute("aria-label"), asking.textContent?.includes("Every Tendy on This machine reaches the server as you."), before]).toEqual(["Sign in to notes on This machine?", true, []])
+  expect([asking.getAttribute("aria-label"), asking.textContent?.includes("Every Tendy on this machine reaches the server as you."), before]).toEqual(["Sign in to notes on this machine?", true, []])
 })

@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { SettingId, type Json, type ListedSetting, type MachineEntry, type MachineLink } from "../../../../packages/protocol/src/index"
 import { linkedMachinesOf, linkedNamed, linkedWithout, nameTaken, unlinkLines, type HostOffer, type HostsRead, type LinkedRow, type LinkedSeen, type LinkStage } from "../../../../packages/view/src/set-up"
-import { Confirm } from "../kit/confirm"
+import { Confirm, type Confirmed } from "../kit/confirm"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
@@ -137,9 +137,9 @@ export function LinkedMachineRows({ listed, state, at, linking }: { readonly lis
     else setNaming({ host: offer.host, why: offer.taken })
   }
 
-  const remove = (row: LinkedRow): void => {
+  const remove = (row: LinkedRow, by: Confirmed): void => {
     setRemoving(null)
-    state.writeConfirmed(setting, { kind: "value", value: linkedWithout(value, row.machine) })
+    state.write(setting, { kind: "confirmed", edit: { kind: "value", value: linkedWithout(value, row.machine) }, by })
   }
 
   const items: readonly MenuItem[] = [...view.offers.map((offer) => offerItem(offer, choose)), ...view.notes.map((words): MenuItem => ({ kind: "note", label: words }))]
@@ -168,7 +168,7 @@ export function LinkedMachineRows({ listed, state, at, linking }: { readonly lis
       {naming === null ? null : <NameField key={naming.host} naming={naming} onLink={(name) => named(name, naming.host)} onCancel={() => setNaming(null)} />}
       <Note notice={state.notes.get(setting.id) ?? null} />
       {removing === null ? null : (
-        <Confirm title={`Remove ${removing.machine}?`} verb={`Remove ${removing.machine}`} icon="x" press="danger" onConfirm={() => remove(removing)} onCancel={() => setRemoving(null)}>
+        <Confirm title={`Remove ${removing.machine}?`} verb={`Remove ${removing.machine}`} icon="x" press="danger" onConfirm={(by) => remove(removing, by)} onCancel={() => setRemoving(null)}>
           {unlinkLines(removing).map((line) => (
             <p key={line} className="m-0 pb-1">
               {line}

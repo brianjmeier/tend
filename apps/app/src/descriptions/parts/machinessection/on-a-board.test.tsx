@@ -86,7 +86,7 @@ test("on a board, saving the phone's relay asks first naming the relay, this mac
   const asking = await waitFor(() => view.getByRole("alertdialog"))
   const title = asking.getAttribute("aria-label")
   await act(async () => void fireEvent.click(within(asking).getByRole("button", { name: "Cancel" })))
-  expect([title, view.queryByRole("alertdialog"), asked(client, "settings.writeOn")]).toEqual([`Change The relay's address in mac to ${RELAY}?`, null, []])
+  expect([title, view.queryByRole("alertdialog"), asked(client, "settings.writeOn")]).toEqual([`Change The relay's address in this machine to ${RELAY}?`, null, []])
 })
 
 test("your folder's box, while off screen, asks its machine once and no more, and asks on every beat from when it shows", async () => {

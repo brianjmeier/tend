@@ -12,7 +12,6 @@ import { TimersContext } from "../kit/timers"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { AccountsSection, spentWords, type AccountCalls } from "../descriptions/parts/settings/accounts"
-import { WRITES_AT_ONCE } from "../settings/readers"
 
 const handed: string[] = []
 
@@ -129,7 +128,7 @@ const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
     render(
       <WordsContext.Provider value={WORDS}>
         <TimersContext.Provider value={clock}>
-          <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} asks={WRITES_AT_ONCE} />
+          <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
         </TimersContext.Provider>
       </WordsContext.Provider>,
     ),
@@ -268,7 +267,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
 
   test("a list the machine does not answer says why", async () => {
     const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
-    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} asks={WRITES_AT_ONCE} />))
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
   })
 })
@@ -453,7 +452,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
       render(
         <WordsContext.Provider value={WORDS}>
           <TimersContext.Provider value={manualClock(0)}>
-            <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} asks={WRITES_AT_ONCE} />
+            <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
           </TimersContext.Provider>
         </WordsContext.Provider>,
       ),

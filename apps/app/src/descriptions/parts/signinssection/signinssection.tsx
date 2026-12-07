@@ -3,7 +3,7 @@ import { useMemo } from "react"
 import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection"
 import { Group } from "../../../settings/group"
 import type { ViewerClock } from "../../../transcript/turn-time"
-import { useSettingsReaders, type SectionCalls } from "../../settings-port"
+import type { SectionCalls } from "../../settings-port"
 import { drawn } from "../drawing"
 import { AccountsSection, type AccountsWhere } from "../settings/accounts"
 import { everyMachineOf, InSettings } from "../settings/opened"
@@ -11,7 +11,7 @@ import { SettingsSection } from "../settingspage/settingspage"
 
 function Accounts({ sections, machine, where, now, viewer }: { readonly sections: SectionCalls; readonly machine: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
   const calls = useMemo(() => sections.accounts(machine), [sections, machine])
-  return <AccountsSection calls={calls} machine={machine} where={where} now={now} viewer={viewer} asks={useSettingsReaders().asks} />
+  return <AccountsSection calls={calls} machine={machine} where={where} now={now} viewer={viewer} />
 }
 
 export const DrawnSignInsSection = drawn(SignInsSection, () => (
