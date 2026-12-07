@@ -22,7 +22,7 @@
     "test:shell": "bun run build:page && cargo test --manifest-path native/shell/Cargo.toml",
     "test:seal": "bun run build:page && bun run build:seal && bun run tooling/check-built.ts .cache/seal/framing.js && cargo test --manifest-path native/shell/Cargo.toml --test seal --test kept",
     "check:shell": "bun run build:page && cargo clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings",
-    "check-types": "tsc --project tsconfig.json --noEmit",
+    "check-types": "tsc-rs --project tsconfig.json --noEmit",
     "check-deps": "bun run check-runtime && bun run check-tree",
     "check-tree": "bun run tooling/check-tree.ts && bun run tooling/check-boundaries.ts",
     "check-runtime": "bun run tooling/check-runtime-ownership.ts"
@@ -55,6 +55,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "happy-dom": "^20.10.6",
+    "tsc-rs": "0.8.0",
     "typescript": "5.9.3",
     "vite": "^8.1.4"
   }

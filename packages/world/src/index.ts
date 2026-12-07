@@ -67,7 +67,7 @@ export type KeyPair = {
 }
 
 export type Sealer = {
-  seal(nonce: Uint8Array, plain: Uint8Array): Promise<Uint8Array>
+  seal(nonce: Uint8Array, plain: Uint8Array): Promise<Uint8Array<ArrayBuffer>>
   open(nonce: Uint8Array, sealed: Uint8Array): Promise<Uint8Array | null>
 }
 
@@ -401,7 +401,7 @@ export type LineHeard = {
 }
 
 export type Line = {
-  send(message: string | Uint8Array): boolean
+  send(message: string | Uint8Array<ArrayBuffer>): boolean
   close(code: number, reason: string): void
 }
 

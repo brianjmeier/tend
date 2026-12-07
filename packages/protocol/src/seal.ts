@@ -26,7 +26,7 @@ const CHUNK_HEADER_BYTES = 1 + 4
 
 export type Seal = {
   readonly session: string
-  seal(plain: Uint8Array): Promise<Uint8Array>
+  seal(plain: Uint8Array): Promise<Uint8Array<ArrayBuffer>>
   open(sealed: Uint8Array): Promise<Uint8Array>
 }
 
@@ -67,7 +67,7 @@ class SealOpenBroken extends SealBroken {
   }
 }
 
-const concat = (...parts: readonly Uint8Array[]): Uint8Array => {
+const concat = (...parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> => {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
   let at = 0
   for (const part of parts) {
@@ -188,7 +188,7 @@ export const daemonSeal = async (crypto: Cryptography, key: KeyPair, hello: Uint
 }
 
 export type PhoneHello = {
-  readonly hello: Uint8Array
+  readonly hello: Uint8Array<ArrayBuffer>
   finish(welcome: Uint8Array): Promise<Seal>
 }
 

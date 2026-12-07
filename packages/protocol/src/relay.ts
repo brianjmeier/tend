@@ -177,7 +177,7 @@ export const ackBatcher = (acknowledge: (bytes: number) => void): ((bytes: numbe
   }
 }
 
-export const encodeChunk = (id: number, data: Uint8Array): Uint8Array => {
+export const encodeChunk = (id: number, data: Uint8Array): Uint8Array<ArrayBuffer> => {
   const frame = new Uint8Array(ROUTE_CHUNK_HEADER_BYTES + data.length)
   new DataView(frame.buffer).setUint32(0, id)
   frame.set(data, ROUTE_CHUNK_HEADER_BYTES)

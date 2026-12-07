@@ -13,7 +13,7 @@ export type SealedClient = {
   prove(device: KeyPair, signedFor: string): Promise<Verdict>
   request(method: "GET" | "POST", path: string, body: unknown): Promise<Answered>
   firstLines(method: "GET" | "POST", path: string, body: unknown, count: number): Promise<readonly string[]>
-  sendRaw(sealed: Uint8Array): void
+  sendRaw(sealed: Uint8Array<ArrayBuffer>): void
   session(): string | null
   sendPlain(plain: Uint8Array): void
   plainSent(): readonly number[]
@@ -23,7 +23,7 @@ export type SealedClient = {
   challenge(): Promise<string>
   sendPieces(id: number, bytes: Uint8Array): void
   settled(): Promise<void>
-  sentFrames(): readonly Uint8Array[]
+  sentFrames(): readonly Uint8Array<ArrayBuffer>[]
   readonly closed: Promise<{ readonly code: number; readonly reason: string }>
   close(): void
 }
@@ -50,7 +50,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const welcomed = Promise.withResolvers<Seal>()
   const closed = Promise.withResolvers<{ readonly code: number; readonly reason: string }>()
   const waiting = new Map<number, Waiting>()
-  const frames: Uint8Array[] = []
+  const frames: Uint8Array<ArrayBuffer>[] = []
   const sentLengths: number[] = []
   const heardLengths: number[] = []
   const challenged = Promise.withResolvers<string>()

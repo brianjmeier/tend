@@ -36,7 +36,7 @@ const toldBy = async (act: (side: Answering) => Promise<void>): Promise<readonly
   return said
 }
 
-const rawPipe = async (side: Answering): Promise<{ send(bytes: Uint8Array): void; readonly closed: Promise<number> }> => {
+const rawPipe = async (side: Answering): Promise<{ send(bytes: Uint8Array<ArrayBuffer>): void; readonly closed: Promise<number> }> => {
   const closed = Promise.withResolvers<number>()
   const dialled = await side.fake.lines.dial(pipeAddressOf(side.pipes()), { text: () => {}, bytes: () => {}, closed: (code) => closed.resolve(code) })
   if (dialled.kind !== "open") throw new Error(`the pipe did not open: ${dialled.why}`)
@@ -63,7 +63,7 @@ const pairedSays = async (side: Answering, say: (client: SealedClient) => void):
   await client.closed
 }
 
-const offCurve = (hello: Uint8Array): Uint8Array => {
+const offCurve = (hello: Uint8Array): Uint8Array<ArrayBuffer> => {
   const changed = hello.slice()
   changed[65] = (changed[65] ?? 0) ^ 1
   return changed
