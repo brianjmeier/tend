@@ -4,7 +4,7 @@ import { askerWords, leftOf, NOTHING_CHOSEN, type Chosen } from "../../../../pac
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
 import { glyphOf, tagOf, useAnswering, type Answering } from "./answering"
 import { ClearPress } from "./clear-all"
-import { QuestionWords } from "./question-words"
+import { OptionWords, QuestionWords } from "./question-words"
 import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
@@ -87,13 +87,13 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
                     {option.consequence}
                   </p>
                 ) : null}
-                <QuestionWords at={at} question={question} chosen={chosen} held={held} place={{ kind: "option", label: option.label }} answering={answering} />
+                <OptionWords at={at} question={question} chosen={chosen} held={held} label={option.label} answering={answering} />
               </div>
             )
           })}
         </div>
       )}
-      <QuestionWords at={at} question={question} chosen={chosen} held={held} place={{ kind: "question", className: "col-span-full mt-1 w-full" }} answering={answering} />
+      <QuestionWords at={at} question={question} chosen={chosen} held={held} className="col-span-full mt-1 w-full" answering={answering} />
     </div>
   )
 }

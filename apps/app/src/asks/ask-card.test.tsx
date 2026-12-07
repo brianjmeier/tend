@@ -113,6 +113,31 @@ test("a card whose questions moved keeps the words under each option with its ow
   expect([keepField(0).value, keepField(1).value]).toEqual(["", "Clover is still read"])
 })
 
+test("a card whose question was reworded in place keeps the words being typed and the words under each option", () => {
+  const shown: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }
+  const view = render(<AskCard ask={shown} onAct={() => {}} opens={false} />)
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "only for writes" } })
+  view.rerender(<AskCard ask={{ ...shown, version: 4, questions: shown.questions.map((one) => ({ ...one, words: `${one.words} (reworded)` })) }} onAct={() => {}} opens={false} />)
+  const typed = (view.getByRole("textbox") as HTMLInputElement).value
+  cleanup()
+  const under: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
+  const other = render(<AskCard ask={under} onAct={() => {}} opens={false} />)
+  fireEvent.change(other.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "half for free" } })
+  other.rerender(<AskCard ask={{ ...under, version: 4, questions: under.questions.map((one) => ({ ...one, words: `${one.words} (reworded)` })) }} onAct={() => {}} opens={false} />)
+  expect([typed, (other.getByRole("textbox", { name: "Your words on Per plan" }) as HTMLTextAreaElement).value]).toEqual(["only for writes", "half for free"])
+})
+
+test("two questions worded alike each keep their own words when the card changes", () => {
+  const deleting = { key: "delete", words: "Delete it for good?", options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const }
+  const card: AskView = { ...CARD, sendsOnPick: false, questions: [deleting, { ...deleting, key: "delete-2" }] }
+  const view = render(<AskCard ask={card} onAct={() => {}} opens={false} />)
+  const keepField = (at: number) => within(view.container.querySelectorAll<HTMLElement>("[data-ask-question]")[at]!).getByRole("textbox", { name: "Your words on Keep" }) as HTMLTextAreaElement
+  fireEvent.change(keepField(0), { target: { value: "the first is still read" } })
+  fireEvent.change(keepField(1), { target: { value: "the second is still read" } })
+  view.rerender(<AskCard ask={{ ...card, version: 4 }} onAct={() => {}} opens={false} />)
+  expect([keepField(0).value, keepField(1).value]).toEqual(["the first is still read", "the second is still read"])
+})
+
 test("a card's field for a person's own words draws the app's one focus ring and nothing takes it off", () => {
   const view = render(<AskCard ask={{ ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }} onAct={() => {}} opens={false} />)
   expect(ringOf(view.getByRole("textbox"))).toEqual([[], false])

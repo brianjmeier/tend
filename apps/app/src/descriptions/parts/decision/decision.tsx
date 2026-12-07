@@ -6,7 +6,7 @@ import { answeredWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../pa
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, tagOf, useAnswering, type Answering } from "../../../asks/answering"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
-import { QuestionWords } from "../../../asks/question-words"
+import { OptionWords, QuestionWords } from "../../../asks/question-words"
 import { AskStanding } from "../../../asks/standing"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
@@ -73,13 +73,13 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
                   {option.consequence === "" ? null : <span className="text-meta text-muted">{option.consequence}</span>}
                   {option.lean ? <span className="text-meta text-faint">{view.who.name} would take this one.</span> : null}
                 </button>
-                <QuestionWords at={at} question={question} chosen={chosen} held={held} place={{ kind: "option", label: option.label }} answering={answering} />
+                <OptionWords at={at} question={question} chosen={chosen} held={held} label={option.label} answering={answering} />
               </div>
             )
           })}
         </div>
       )}
-      <QuestionWords at={at} question={question} chosen={chosen} held={held} place={{ kind: "question", className: "w-full" }} answering={answering} />
+      <QuestionWords at={at} question={question} chosen={chosen} held={held} className="w-full" answering={answering} />
     </div>
   )
 }

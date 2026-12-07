@@ -103,6 +103,7 @@ type Bench = {
   readonly choices: Models
   readonly talks: Conversations
   readonly forgotten: readonly TendyId[]
+  readonly proposed: readonly TendyId[]
   readonly repinned: readonly TendyId[]
   readonly trees: Worktrees
   readonly asked: readonly (readonly [TendyId, SettingId])[]
@@ -292,6 +293,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: setup.machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits, on) => { kept.open(tendy, running, able, limits, on) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none"), noSignIn: async () => null })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const forgotten: TendyId[] = []
+  const proposed: TendyId[] = []
   const repinned: TendyId[] = []
   const asked: (readonly [TendyId, SettingId])[] = []
   const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>()
@@ -343,7 +345,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     readings: () => [],
     keptPrograms: () => [setup.name, ...setup.listed].map((name) => ({ name, kind: program.kind, shown: String(name) })),
     fenced: () => null,
-    proposed: () => {},
+    proposed: (tendy) => void proposed.push(tendy),
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`)
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -359,7 +361,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, holds, dismissed, asides, touches: () => touches, rows, stop, forkRead: () => reading.resolve() } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, proposed, repinned, trees, asked, waits, holds, dismissed, asides, touches: () => touches, rows, stop, forkRead: () => reading.resolve() } }
 }
 
 const rootless = async (fake: FakeWorld, setup: Setup): Promise<Bench> => {
@@ -4175,6 +4177,21 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     await b.stop()
     expect(answer).toEqual(doneAll({ ended: tendy }))
   })
+})
+
+test("whose proposals changed is said when a deletion is proposed, dropped, and when a Tendy proposed for deletion is forgotten", async () => {
+  const b = await bench(fakeWorld(FAKE_START))
+  const root = b.roster.root()!
+  const [dropped, forgotten] = [await builderUnder(b, root), await builderUnder(b, root)]
+  for (const tendy of [dropped, forgotten]) {
+    await b.roster.end(tendy, PERSON, "the shelf is built")
+    await b.roster.proposeDeletion(tendy, { kind: "tendy", tendy: root }, "nothing in it is needed again")
+  }
+  const proposing = [...b.proposed]
+  await b.roster.dropDeletion(dropped, PERSON)
+  await b.roster.forget(forgotten, PERSON)
+  await b.stop()
+  expect([proposing, b.proposed.slice(proposing.length)]).toEqual([[root, root], [root, root]])
 })
 
 describe("a restore and a forget of a Tendy that grew under a Tendy on the other machine", () => {

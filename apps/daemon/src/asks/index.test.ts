@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { AskId, pickedReply, RegionId, RoleId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -60,14 +61,18 @@ const programs = (): Programs => {
   const takes: AskTaken[] = []
   const queue: TendyTurnEvent[] = []
   const wakes: (() => void)[] = []
+  const held = new Map<string, Asked>()
   return {
     handed,
     takes,
     answer: async (tendy, asked, answer) => {
       handed.push({ tendy, asked, answer })
-      return takes.shift() ?? { kind: "taken" }
+      const open = held.get(asked)
+      const wrong = open === undefined ? null : answerRefusal(open, answer)
+      return takes.shift() ?? (wrong === null ? { kind: "taken" } : { kind: "refused", why: wrong })
     },
     feed: (tendy, event) => {
+      if (event.kind === "asked") held.set(event.asked.id, event.asked)
       queue.push({ tendy: tendy.id, event })
       wakes.splice(0).forEach((wake) => wake())
     },
@@ -798,6 +803,13 @@ describe("a question a Tendy's program asks", () => {
     expect(b.asks.open().flatMap((ask) => ask.questions.map((one) => one.ownWords))).toEqual(["each option"])
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "after the backup ends")] })
     expect(b.programs.handed).toEqual([{ tendy: FERN.id, asked: "toolu_under", answer: { kind: "replies", replies: [{ kind: "words", words: "Nightly: after the backup ends" }] } }])
+  })
+
+  test("words under an option of a question that takes its options alone are refused by the program, and the ask stays open", async () => {
+    const b = await bench(recording().send)
+    const id = await fromProgram(b, FERN, programAsked("toolu_alone", null))
+    const under = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Yes", "only today"), pickedReply("Unit", ""), { kind: "words", words: "t" }] })
+    expect([under, b.asks.open().map((ask) => ask.id)]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: '"Go on?" takes one of its options, not your own words' } }, [id]])
   })
 
   test("a refusal from the program is the answer's refusal and the ask stays open; a program that no longer waits settles it in its words", async () => {

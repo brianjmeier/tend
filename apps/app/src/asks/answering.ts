@@ -12,9 +12,21 @@ export const glyphOf = (on: boolean, several: boolean, sends: boolean): "send" |
   return several ? "square" : "circle"
 }
 
-const carriedOver = (seen: AskView, was: readonly Chosen[], question: AskQuestionView): Chosen => {
-  const at = seen.questions.findIndex((one) => one.words === question.words && one.ownWords === question.ownWords)
-  const kept = at === -1 ? undefined : was[at]
+const sameQuestion = (one: AskQuestionView, other: AskQuestionView): boolean => one.words === other.words && one.ownWords === other.ownWords
+
+const carriedFrom = (seen: AskView, ask: AskView, at: number): number => {
+  const question = ask.questions[at]!
+  const before = seen.questions[at]
+  if (before !== undefined && sameQuestion(before, question)) return at
+  const moved = seen.questions.findIndex((one) => sameQuestion(one, question))
+  if (moved !== -1) return moved
+  const reworded = before !== undefined && before.ownWords === question.ownWords && !ask.questions.some((one) => sameQuestion(one, before))
+  return reworded ? at : -1
+}
+
+const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: number): Chosen => {
+  const from = carriedFrom(seen, ask, at)
+  const kept = from === -1 ? undefined : was[from]
   return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions }
 }
 
@@ -46,7 +58,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   }
   if (seen.version !== ask.version) {
     setSeen(ask)
-    setChosen((was) => ask.questions.map((question) => carriedOver(seen, was, question)))
+    setChosen((was) => ask.questions.map((_, at) => carriedOver(seen, ask, was, at)))
     free()
   }
   useWaitEnds(ask.waitsFor, free)
