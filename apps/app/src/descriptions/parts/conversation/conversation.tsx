@@ -686,7 +686,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       onClickCapture={clicked}
       onClick={grounded}
     >
-      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>*>*]:max-w-[720px] [&>*>[data-tendies-more]]:order-1 [&>*>[data-regions-part]:has([data-wide])]:max-w-none">
+      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-[720px] [&>*>[data-tendies-more]]:order-1 [&>*>[data-regions-part]:has([data-wide])]:max-w-none">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>

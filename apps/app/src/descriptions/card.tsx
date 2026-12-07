@@ -451,7 +451,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-selected={ringed ? "" : undefined}
         data-placed={placedOn === null ? undefined : ""}
         tabIndex={0}
-        className={cx(shape.look, "rounded-card", placedOn === null ? "relative" : "absolute w-[min(720px,100%)]! has-[[data-wide]]:w-full! has-[[data-wide]]:max-w-none!", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
+        className={cx(shape.look, "rounded-card", placedOn === null ? "relative" : "absolute", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
         style={standingStyle(placedOn === null ? null : standsAt, carried)}
         {...shape.marks}
         onFocus={(event) => {

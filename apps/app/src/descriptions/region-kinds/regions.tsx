@@ -818,7 +818,7 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
 
 const CARD_FACE = "box-content flex flex-col gap-2 rounded-card border border-line bg-card p-3"
 
-export const CARD = cx(CARD_FACE, "w-auto min-w-0 max-w-[min(720px,calc(100%-26px))]")
+export const CARD = cx(CARD_FACE, "w-[min(720px,calc(100%-26px))] min-w-0")
 
 export type Width = "reading" | "its columns" | "its page"
 

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
-import { TendyId, type BoundRegion, type Json } from "../../../../../../packages/protocol/src/index"
+import { RegionId, TendyId, type BoundRegion, type Json } from "../../../../../../packages/protocol/src/index"
 import { fixture, FIXTURE_NOW, LEASES, LEASES_VALUE } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
@@ -434,6 +434,13 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
       "calc(4 * var(--container-column) + 3 * 0.625rem)",
       ["min-w-(--wants)", "phone:min-w-0", "phone:max-w-full"],
     ])
+  })
+
+  test("placed on a garden's canvas, the region's card keeps the width it has in the column: it fits its columns, and nothing caps or stretches it", () => {
+    const columns = titledColumns(tickets({ Todo: 1, "In progress": 1, "In review": 1, Done: 1 }), "Shed tickets")
+    const placed = { ...columns, tendies: columns.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, places: [{ card: { kind: "region" as const, region: RegionId.spelled("databases") }, x: 40, y: 0 }] } } : tendy)) }
+    const card = drawnLive('root = Stack("stack", [Conversation("Talk", [Regions()])])', placed).view.container.querySelector<HTMLElement>('[data-component="bound-columns"]')!
+    expect([card.closest("[data-placed-layer]") !== null, card.className.split(" ").filter((one) => /^(w|min-w|max-w|has-\[\[data-wide\]\]:\w+)-/.test(one) || one.endsWith("!"))]).toEqual([true, ["w-fit", "min-w-[calc(100%-26px)]"]])
   })
 
   test("off a canvas the columns ask for no width of their own, so they stack when narrow", () => {

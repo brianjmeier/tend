@@ -84,7 +84,7 @@ test("the canvas takes all the room left under it, to the pane's foot, and follo
 test("an ask on the canvas is at most 720 px wide whatever else the column holds, and the column is as wide as the room", () => {
   const { view } = drawnOf(1000, fixture(), 'root = Stack("stack", [Conversation("Talk", [Asks("inside")])])')
   const column = view.container.querySelector<HTMLElement>("[data-board-column]")!
-  expect([column.style.width, column.classList.contains("w-max"), column.classList.contains("[&>*>*]:max-w-[720px]")]).toEqual(["952px", false, true])
+  expect([column.style.width, column.classList.contains("w-max"), column.classList.contains("[&>:where(:not([data-placed-layer]))>*]:max-w-[720px]")]).toEqual(["952px", false, true])
 })
 
 test("a description with no Conversation, as Home's, draws no canvas", () => {
