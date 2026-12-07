@@ -184,9 +184,10 @@ test("on touch, the name of an item in a list setting is a press a finger can hi
   expect(name.className.split(" ")).toContain("touch:min-h-11")
 })
 
-test("the Fallbacks canvas in a SettingRow on a board is drawn to the room its row is given, not the window's: a canvas when the row is wide in a narrow window, sentences when it is narrow in a wide one", async () => {
+test("the Fallbacks canvas in a SettingRow on a board is titled by its label and drawn to the room its row is given, not the window's: a canvas when the row is wide in a narrow window, sentences when it is narrow in a wide one", async () => {
   const wide = await drawnOpen('root = Stack("stack", [SettingRow("home", "models.ladders")])', holding(() => answered({ kind: "done", done: {} })).call, { window: 300, row: 900 })
   await waitFor(() => expect(wide.container.querySelector('[data-fallback-map="room"]')).not.toBeNull())
+  expect(within(wide.container.querySelector<HTMLElement>('[data-setting-row="models.ladders"]')!).queryByText("Fallbacks")).not.toBeNull()
   const drawnWideIs = wide.container.querySelector("[data-canvas]") !== null
   cleanup()
   const narrow = await drawnOpen('root = Stack("stack", [SettingRow("home", "models.ladders")])', holding(() => answered({ kind: "done", done: {} })).call, { window: 900, row: 300 })

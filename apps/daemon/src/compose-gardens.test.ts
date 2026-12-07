@@ -491,7 +491,13 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
 
 const BUILDER_ON = (id: string, model: string, effort: string | null): Json => ({ kind: "models", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: id, cards: [{ id, target: { kind: "model", model }, effort, at: { x: 0, y: 0 } }], lines: [] })
 
+const FIXER_ON = (model: string): Json => ({ kind: "models", name: "Fixer", applies: { kind: "roles", roles: ["fixer"] }, start: "f", cards: [{ id: "f", target: { kind: "model", model }, effort: null, at: { x: 0, y: 0 } }], lines: [] })
+
+const writeShed = async (shed: Shed, value: Json): Promise<string> => (await rpcAnswer(shed.daemon, "settings.write", shed.daemon.app, { tendy: shed.shed, id: "models.ladders", path: [], value })).kind
+
 const shedLadders = async (shed: Shed, own: number): Promise<readonly Json[]> => ((listedOf((await rpcAnswer(shed.daemon, "tendies.settings", shed.daemon.app, { tendy: shed.shed })) as unknown as Json).find(([id]) => id === "models.ladders")?.[1] ?? []) as readonly Json[]).slice(0, own)
+
+const SHOWN_CHANGED_WORDS = "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"
 
 describe("a garden's head sets which program and model a role runs on, with settings.read and settings.change", () => {
   test("settings.read shows each role's models and accounts in the words the settings page uses, where each comes from, and the programs and models this machine offers", async () => {
@@ -613,6 +619,40 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const rows = (await heldOn(shed.daemon, shed.daemon.home))?.rows
     await shed.daemon.stop()
     expect([proposed, card.words, rows]).toEqual([done("proposed", SETTINGS_PROPOSED), ["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · default effort"], [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("small", "lamp-small", null)], now: "a value only the settings page shows" }]] as never)
+  })
+
+  test("an answer after the person changed another map the garden holds itself writes nothing and states the card again with their map beside the Tendy's, and Change on that card writes both", async () => {
+    const shed = await lampShed()
+    const kept = await writeShed(shed, [FIXER_ON("lamp-large")])
+    await readRoles(shed)
+    await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
+    const shown = await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const edited = await writeShed(shed, [FIXER_ON("lamp-small")])
+    const stale = await answerCard(shed.daemon, shed.daemon.home, ["Change 1 setting"])
+    const restated = await heldUntil(shed.daemon, shed.daemon.home, (seen) => JSON.stringify(seen) !== JSON.stringify(shown))
+    const saved = await answerCard(shed.daemon, shed.daemon.home, ["Change 1 setting"])
+    const written = await shedLadders(shed, 2)
+    await shed.daemon.stop()
+    expect([kept, edited, stale, saved.kind]).toEqual(["done", "done", refused("invalid", SHOWN_CHANGED_WORDS), "done"] as never)
+    expect(restated?.rows.map((row) => (row.kind === "setting" ? row.value : null))).toEqual([[FIXER_ON("lamp-small"), BUILDER_ON("model-1", "lamp-small", "high")]])
+    expect(written).toEqual([FIXER_ON("lamp-small"), BUILDER_ON("model-1", "lamp-small", "high")])
+  })
+
+  test("an answer after the person changed the builder's models the Tendy read writes nothing, the card states it again in words alone, and its Change is refused as moved while the person's maps stand", async () => {
+    const shed = await lampShed()
+    await writeShed(shed, [FIXER_ON("lamp-large")])
+    await readRoles(shed)
+    await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    await writeShed(shed, [FIXER_ON("lamp-small"), BUILDER_ON("mine", "lamp-large", "high")])
+    const first = await answerCard(shed.daemon, shed.daemon.home, ["Change 1 setting"])
+    const restated = await until(() => proposalsOf(shed.daemon, shed.daemon.home), (ask) => ask !== null && ask.questions[0]?.settings === null)
+    const second = await answerCard(shed.daemon, shed.daemon.home, ["Change 1 setting"])
+    const written = await shedLadders(shed, 2)
+    await shed.daemon.stop()
+    expect([first, second]).toEqual([refused("invalid", SHOWN_CHANGED_WORDS), refused("invalid", "Builder's models changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
+    expect(restated?.questions[0]?.question.split("\n")[0]).toBe("Change 1 setting in Shed reviews?")
+    expect(written).toEqual([FIXER_ON("lamp-small"), BUILDER_ON("mine", "lamp-large", "high")])
   })
 
   test("a model set that would leave the builder unable to start, such as the program's default no account serves, is refused saying why, and nothing is written", async () => {

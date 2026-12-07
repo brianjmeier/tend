@@ -11,14 +11,12 @@ import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
 import { drawn } from "../drawing"
-import { ByKind, PlainRow, routesPicks } from "../settingrow/by-kind"
+import { ByKind, PlainRow, routesPicks, standsApart } from "../settingrow/by-kind"
 import { FromLive, gardenNamed, Refused, useRouted, type SettingsAt } from "../settingrow/settingrow"
 
 export type Shows = (typeof GARDEN_SHOWS)[number]
 
 export type RowOf = (listed: ListedSetting) => ReactNode
-
-const apart = (listed: ListedSetting): boolean => listed.setting.control.kind === "fallbacks"
 
 export function SettingGroups({ settings, name, tendIs, row }: { readonly settings: DeclaredState; readonly name: string; readonly tendIs: string; readonly row: RowOf }) {
   const { listing } = settings
@@ -32,12 +30,12 @@ export function SettingGroups({ settings, name, tendIs, row }: { readonly settin
           <section aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
             <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
             <SettingsCard>
-              {group.listed.filter((listed) => !apart(listed)).map((listed) => (
+              {group.listed.filter((listed) => !standsApart(listed)).map((listed) => (
                 <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
               ))}
             </SettingsCard>
           </section>
-          {group.listed.filter(apart).map((listed) => (
+          {group.listed.filter(standsApart).map((listed) => (
             <Group key={listed.setting.id} name={listed.setting.label}>
               {row(listed)}
             </Group>
