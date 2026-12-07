@@ -483,3 +483,12 @@ Elsewhere:
 - Security, slice 3: `pr.startReviewer` refuses a pull request from a fork (isCrossRepository), in words saying it is reviewed by hand. The Reviewer's brief carries only `owner/repo#number`, the head commit and the base commit: no title or other text the author writes; the Reviewer reads those with `pr.view`.
 - Upkeep, slice 6: its stored records' route (`runsOn`) is read whether or not it carries `credential` (a record written with it made every `upkeep.report` fail: "value.kept[0].latest.facts.runsOn carries an unknown key credential"). Red test first, from a record shaped like that one.
 - Build order for the group: R, then 5, 6, 7, 8 (3 and 4 are committed; R edits 3 as written above). The group lands together.
+
+### Decided for slices 7 and 8 (7 Dec, Brian)
+
+- Slice 7 follow-up: an approved review-loop Builder takes the Fixer role again, as before slice 7, so it keeps getting the stock Fixer's letters (checks fail, conflicts) until merge. The loop Builder is still started fresh from its brief (no fork).
+- Slice 7 follow-up: a call cancelled because the daemon is stopping answers `unreachable` (try again), never `gone`. Red test first in `packages/tend/src/run.test.ts`, and a review-loop test that a daemon stop mid-check settles nothing.
+- Slice 8, Reviewers keeps its pre-post checks: its own reading role `lookout-reviewer`, started through `pr.startReviewer {role}`, posts with `reviewers.post` / `reviewers.hold`, which run every check and then call `pr.review` as the Reviewer. The role also picks `pr.review` (a tool's nested call is admitted against the caller's role); its skill says to post only through `reviewers.post`. Reviewers' own brief words (the closer look for listed authors, the last posted head) reach the Reviewer through `pr.startReviewer`, which takes them as a required input (`more: string`, `""` for none).
+- Slice 8, the draft checker stays: `reviewers.unread` / `reviewers.judge` on drafts, a `draft-checker` role with the `checking` skill, started by the Reviewer with `tells: "nobody"`. The Reviewer's `checked` listener posts the result and ends the checker.
+- Slice 8: ending a Reviewer ends its checker first, in Reviewers' code.
+- Slice 8: `pr.startReviewer` takes a required `once` (a key, or null), so a retried start never gives two Reviewers.
