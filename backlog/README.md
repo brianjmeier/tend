@@ -125,6 +125,7 @@ How a Tendy and the person reach each other: asks, answers, mail, words that wak
 | [ASK-04 — Who joins the results when a Tendy sent out several helpers](asks-and-messages/issues/04-who-joins-the-results-when-a-tendy-sent-out-several-helpers.md) | feature | needs-triage |
 | [ASK-13 — Every option takes words, and an answer shows as one card, not message rows](asks-and-messages/issues/13-every-option-takes-words-and-an-answer-is-one-card.md) | feature | done |
 | [ASK-14 — Many choices are answered on one card: deletions, settings, board proposals](asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md) | feature | done |
+| [ASK-15 — A toolkit says what a Tendy waits on](asks-and-messages/issues/15-a-toolkit-says-what-a-tendy-waits-on.md) | feature | needs-triage |
 
 **Then**
 

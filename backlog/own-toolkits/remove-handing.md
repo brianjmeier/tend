@@ -279,3 +279,202 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
 - Slice 3: `pr.review`'s `body` and `comments` are required inputs, and every caller passes them.
 - Slice 3: the reminder to an idle Reviewer that has not posted runs on pr's existing `watching` look (every 15 minutes): one mail, then one ask to the person, and nothing once a review is posted.
 - Order: slice 3 cannot land alone (the shipped Reviewer's users in slices 5–8 still start it as a handed part). Slices 3–8 are built on the branch in order, one or more commits each, and land on main together once the whole suite is green. No temporary bridges. Slices 9 and 10 land on their own after.
+
+
+## Slice R and its edits (7 Dec)
+
+# Slice R: a started Tendy's result reaches the Tendy that started it
+
+Text to append to section 5 of `backlog/own-toolkits/remove-handing.md`, followed by the edits it implies for the other slices.
+
+---
+
+**R. A finished Tendy wakes the Tendy that started it.** Build it on `brian/handed-not-its-tendy` after slice 4 and before slice 5. It lands with slices 3–8. It answers the 7 Dec rulings 1–6, replaces the reminder slice 3 put in `watching`, and replaces the reminder slice 5 planned for the advisor.
+
+**Who is in scope: the starter says so, in code.**
+- `TendyStart` gains a required `tells: "starter" | "nobody"`. It works like `reads`:
+  - `StartAsk` omits it. `garden.start` and `garden.fork` always set `"starter"`. `tendies.start` from the app or a press always sets `"nobody"`.
+  - A toolkit's `tend.start` names it. A supervisor helper that names `"starter"` is refused as invalid. `startHanded` omits it and sets `"nobody"`.
+- When a Tendy starts a Tendy with `"starter"`, the roster writes the part `finishing/<tendy>`. **The scope is whether that part exists.** No field is added to `Live`, and old records need no decoding.
+- The Tendy woken is the one that called the start. For a start "beside", that is the starter, not `parent`: ruling 1 calls the starter its parent. Mail goes only to the starter, so a grandchild never wakes its grandparent.
+- **Toolkit choices:**
+
+  | Start | `tells` |
+  |---|---|
+  | `pr.startReviewer` | `"starter"` |
+  | `pr.read` (Reader) | `"nobody"`: pr's look owns its hand-back |
+  | orphan Fixer | `"nobody"` |
+  | safety-rules helpers | `"nobody"` |
+  | follow-ups, upkeep, review-loop, step-back | decided in their slices below |
+
+**The part.**
+```ts
+type Round = { readonly n: number; readonly state: "open" | "reminded" | "closed" }
+type Finishing = { readonly starter: TendyId; readonly round: Round; readonly told: ResultId | "none" }
+```
+`finishing/<tendy>` joins `keptFor` (`tendies/index.ts:425`) and the clear at `:1528`. It survives a restart.
+
+**What turns tell.** In `packages/programs/src/index.ts` `TurnEvent`:
+- `ended` gains `begun: Hand | {kind:"program"}`.
+  - The value comes from the `Live` record, set in `begin()` from `delivery.by`. A turn the program starts itself (`turns/index.ts:914`) is `{kind:"program"}`.
+  - Words steered into an open turn do not change `begun`.
+- `ended` also gains `after: "nothing" | "queued" | "background"`. Turns decides it at the moment it tells `ended`: a non-empty queue gives `"queued"`, otherwise a running background level gives `"background"`.
+- New event `{kind:"background"; work:"none" | "running"}`, told whenever the level changes.
+- Turns resets the level to `"none"` on exit and on launch, and tells that reset if the level was `"running"`.
+- **Claude Code:** `ProgramEvent` gains `{kind:"background"; work}`. `system()` maps `background_tasks_changed` to `"running"` when `tasks` is non-empty, ambient tasks included: ambient watchers such as Monitor wake the session too. No other adapter emits the event.
+
+**The rule.** The new module `apps/daemon/src/finishing/index.ts` sits beside `owing`. It judges a Tendy that has a part on four occasions:
+- `ended` with `of:"work"`;
+- `background: none` while no turn is open;
+- once per Tendy at `follow` start (the boot sweep);
+- when the result changes.
+
+Each judgement runs these steps in order:
+
+1. **Stopped** (`how:"stopped"`): close the round and mail nothing. The person took over. A result left later is still passed on.
+2. **Reopen.** If the turn was begun by mail from the starter and the round is `closed`, the round becomes `{n+1, open}`. The starter gave it more work.
+3. **Result path.** This step runs whatever the waits are.
+   - If the Tendy's result id is not `told`, mail the starter `"<name> finished: <outcome>: <words>"` with key `finishing/<tendy>/result/<id>`. Then keep `told: id` and close the round.
+   - If the starter is not live, keep it as told and mail nothing.
+4. **A turn the person began** (`begun.kind === "person"`): stop here.
+5. **Waiting.** Stop here if any of these holds:
+   - `after !== "nothing"` (mail queued, or background work running);
+   - `busy(tendy)`: its state is not `idle` (this covers asks, `held`, a turn routing still owes, forks and moving), or it has a listener it set itself (`writtenBy`);
+   - one of its children with a part has a round that is not `closed`, or that child's state is not `idle`. For a child on another machine: `shortcut: counted as waiting while its listed state is not idle; upgrade when far listings carry the round.`
+6. **Idle path.**
+   - Round `open`: mail the Tendy `IDLE_REMINDER` with key `…/<n>/reminder`, then set the round to `reminded`.
+   - Round `reminded`: mail the starter `"<name> went idle twice without a result"` with key `…/<n>/idle`, then set the round to `closed`.
+   - Round `closed`: nothing.
+   - If the starter is not live: close the round and mail nothing.
+
+**How mail is sent.**
+- Mail goes through `letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING)`, which dedupes by key (`mail/index.ts:259-300`). The part is kept after the send is answered `done` or `waits`.
+- A crash between sending and keeping therefore resends under the same key, which is deduped. A crash before sending loses nothing.
+- Sends run outside the `for await` loop, owned by the scope (`ownTask`), as `owing` does at `:53-58`. A far link that answers `waits` never stalls judging.
+
+**Ports.**
+```ts
+type FinishingOptions = {
+  turns: Pick<TurnEvents, "subscribe">
+  roster: () => Roster
+  busy: (tendy: TendyId) => boolean
+  kept: (tendy: TendyId) => Finishing | "none"
+  keep: (tendy: TendyId, finishing: Finishing) => Promise<void>
+  send: (to: TendyId, words: string, key: string) => Promise<Answer>
+  own: OwnTask
+  report: Report
+}
+```
+
+**Wiring and release.**
+- In compose, build `finishing` next to `owing` (`compose.ts:651`) and follow it in the same `Promise.all` (`:664`).
+- `release.ts` arms on `ended` with `after:"nothing"` and on `background: none` with no turn open. A `background: running` event clears the armed timer. An idle release can then never kill background work.
+
+**Base tools (ruling 3).** `tendy.leaveResult` and `tendy.result` move into the `garden` toolkit, which is already base, as `garden.leaveResult` and `garden.result` (owner question 1).
+- Delete the picks in `roles/builder/index.ts:85-86`, `roles/fixer/index.ts:254-255` and `tests/own/roles/upkeep-builder.ts:7`.
+- Rename the references with one `sed` pass, including `toolkits/safety-rules/judging.ts:24`, then review the diff.
+
+**Words agents read.**
+- `IDLE_REMINDER`: "Your turn ended with no result, and nothing you started is still running. When your work is finished, leave your result with garden.leaveResult: <starter>, who started you, is woken by it."
+- `START_SAYS` (`procedures.ts:156`): replace "You are not woken when it finishes: `garden.peers` shows its state and the result it leaves." with "You are woken once when it finishes: by the result it leaves, or by word that it went idle twice without one. So end your turn rather than wait in it; `garden.peers` shows its state meanwhile."
+- Glossary result entry (`toolkits/garden/words.ts:35`): "What a Tendy leaves with `garden.leaveResult` when its work is finished: an outcome and a few words. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`."
+- `garden.leaveResult` says: "Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result." The rest stays as today: an outcome of 1 to 40 characters, words up to 4,000, and a new result replaces the old one under a new id.
+- Rename the contract test at `packages/tend/src/testing/contract.ts:1408` to "a Tendy leaves a result: the answer names the id Tend gave it, its roster entry carries the whole result, and a peer reads the same". Its assertions stay. The fake host has no turns, so the wake is tested in the daemon.
+- Ticket `backlog/asks-and-messages/issues/04-…`:
+  - set `Status: done`;
+  - replace "What" with "Ruled 7 Dec: a result wakes the Tendy that started it, once; a Tendy that goes idle without one is reminded once, then its starter is told";
+  - add `Landed:` when it lands.
+
+**Red tests first.**
+
+`apps/daemon/src/finishing/index.test.ts` uses `fakeTurnEvents`, a hand-built roster and in-memory parts, through `FinishingOptions` only, as `owing/index.test.ts` does. Each test runs in milliseconds.
+1. A result followed by a turn end mails the starter once, keyed. A second end with the same id mails nothing.
+2. A result is mailed even while `after:"background"` and `busy`.
+3. With no result: the first idle mails the reminder to the Tendy, the second mails "went idle twice" to the starter, and the third mails nothing.
+4. `after:"queued"`, `after:"background"` or `busy` means the idle path does nothing. Then `background: none` with no turn open judges it.
+5. A child whose round is open keeps its starter waiting. Once the child is told, the starter's next end is judged.
+6. A grandchild's result mails its own starter only.
+7. A Tendy without a part is never mailed.
+8. A stopped end closes the round and mails nothing. A later result is still mailed.
+9. A turn begun by the person does not count toward the idle path, but its result is mailed.
+10. A turn begun by the starter's mail after `closed` opens round n+1 and is reminded again.
+11. When the starter is not live, nothing is mailed and the round closes.
+12. Boot sweep: an idle Tendy with an untold result is mailed. A send whose part was not kept is resent under the same key and is deduped.
+13. A send answered `waits` does not stall judging of other Tendies.
+14. Compaction ends are not judged.
+
+Elsewhere:
+- **`turns/index.test.ts`:**
+  - `ended` carries `begun` from the delivery (person, a Tendy, Tend's hand, the program);
+  - `after:"queued"` when the queue is non-empty;
+  - the level resets to `none` on exit and that reset is told.
+- **`release.test.ts`:** an `ended` with `after:"background"` does not arm; `background: none` arms.
+- **`claude-code/index.test.ts`:**
+  - a non-empty `background_tasks_changed` gives `running`, ambient included;
+  - an empty one gives `none`.
+- **`runtime/index.test.ts` / roster:**
+  - `garden.start` writes the part;
+  - a toolkit start with `"nobody"` writes none;
+  - a supervisor start with `"starter"` is refused.
+- **`compose.test.ts`:** port the red parts of `/tmp/wake-check/compose-scratch.test.ts`:
+  - a `garden.start` child leaves a result, and its starter's conversation starts a turn from the mail;
+  - a "beside" start wakes its starter, not the garden head.
+- The `tendy` and `garden` tests move with the two tools.
+
+**The check that proves it:** compose test 1 is red on main and green here. `check-types`, `check-deps` and `bun run test` are green, and no test runs over 2 s.
+
+---
+
+## Edits to the other slices
+
+**Slice 3 (committed): replace the reminder.**
+- In `toolkits/pr/reviewing.ts`, delete `owedReviews`, `owedTrouble`, `remindOne`, `remindOwed`, `REVIEW_OWED`, `Reminded` and `postedKey`. Only `owedReviews` and `endReviewing` read `postedKey`, so `endReviewing` now checks the Reviewer's result instead.
+- The job record becomes `{owner, repo, number}`. `struct` is exact, but slices 3–8 land together, so no stored record carries `reminded`.
+- `toolkits/pr/watch.ts`: `Watched` drops `owed`.
+- `pr.startReviewer` passes `tells:"starter"`.
+- After `pr.review` posts, it runs `tend.leaveResult(verdict, url)` as the Reviewer.
+- Delete `reviewing.test.ts` 211 and 215. Red test: a posted review leaves `verdict: url` as the Reviewer's result.
+- In the 7 Dec "Decided during the build" list, strike the line about the reminder running on `watching`.
+
+**Slice 5 (step-back): no reminder of its own.**
+- The advisor starts with `tend.start({…, tells:"starter"})` as the lead, through step-back's listener.
+- It hands back with `garden.leaveResult` (its proposal as the words).
+- Step-back's listener reads that result and raises the proposal trouble from it.
+- The advisor's own step-back tool, and the part, go. The general rule reminds it (owner question 4).
+- Rewrite or delete `step-back/index.test.ts:311`.
+
+**Slice 6 (Upkeep):**
+- Upkeep's starts pass `tells:"nobody"`, because the keeper's code reads the results.
+- `upkeep-builder` drops its `tendy.leaveResult` pick.
+
+**Slice 7 (review-loop):**
+- The loop Reviewer starts through `pr.startReviewer` as the Builder, so the Builder is its starter and is woken by its result.
+- The loop's verdict mail and its reminder (tests 438 and 453) are deleted in favour of that wake, unless the loop's listener needs the verdict in code.
+
+**Slice 8 (reviewers):**
+- `pull-reviewer` starts through `pr.startReviewer` (`"starter"`), so the lead is woken by its result.
+- The checker starts through `pr.read` (`"nobody"`).
+- Any other start in the toolkit names `tells` explicitly.
+
+**Slice 9:**
+- `owing` is still deleted. `finishing` is the follower that remains.
+- Also delete the `following.owes` check in the compose release callback.
+- Add `tells` to the `GONE`/SDK 18 notes as a new required `TendyStart` field. Brian's folder repository updates its `tend.start` calls in the same push.
+
+**Slice 10:** the glossary in `backlog/gardens/README.md` gains: "Result: what a Tendy leaves when its work is finished; it wakes the Tendy that started it once."
+
+---
+
+### Decided for slice R (7 Dec, Brian)
+
+- The two base tools move into the `garden` toolkit as `garden.leaveResult` and `garden.result` (owner question 1, option a).
+- Turns the person began do not count toward "idle twice".
+- Waits the daemon cannot see (a gate lift, a database lease, a peer's reply) are accepted: at most one false reminder and one starter wake per round. A ticket is filed for a toolkit `awaits` declaration, built when it shows up in use.
+- The step-back advisor leaves its proposal as its result; its own tool and part go.
+- Claude Code's `ScheduleWakeup`, `CronCreate` and `/loop` are not seen as waiting: `shortcut: crons are not seen as waiting; upgrade to a Stop hook when a Tendy is seen using them`.
+
+### Also in the group (7 Dec)
+
+- Security, slice 3: `pr.startReviewer` refuses a pull request from a fork (isCrossRepository), in words saying it is reviewed by hand. The Reviewer's brief carries only `owner/repo#number`, the head commit and the base commit: no title or other text the author writes; the Reviewer reads those with `pr.view`.
+- Upkeep, slice 6: its stored records' route (`runsOn`) is read whether or not it carries `credential` (a record written with it made every `upkeep.report` fail: "value.kept[0].latest.facts.runsOn carries an unknown key credential"). Red test first, from a record shaped like that one.
+- Build order for the group: R, then 5, 6, 7, 8 (3 and 4 are committed; R edits 3 as written above). The group lands together.
