@@ -23,6 +23,7 @@ export type RunsOptions = {
   readonly helper: Helper
   readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits, on: Route) => void
   readonly fresh: (tendy: TendyId, why: HandOffWhy, folder: string) => Promise<void>
+  readonly carry: (tendy: TendyId) => void
   readonly answer: (tendy: TendyId) => ProgramTools
   readonly noSignIn: (route: Route) => Promise<string | null>
 }
@@ -51,6 +52,7 @@ export type Runs = {
   launch(launching: Launching): Promise<Launched>
   replace(tendy: TendyId, to: Route, handover: Handover): Promise<Launched>
   live(tendy: TendyId): RunRecord | null
+  launching(tendy: TendyId): Promise<void> | null
   end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
   all(): readonly RunRecord[]
@@ -115,11 +117,11 @@ export const workFolder = (files: Pick<Files, "createDirAll">, under: string) =>
   }
 
 export const runs = (options: RunsOptions): Runs => {
-  const { world, adapters, here, entries, scope, report, under, socket, helper, opened, fresh, answer } = options
+  const { world, adapters, here, entries, scope, report, under, socket, helper, opened, fresh, carry, answer } = options
   const workIn = workFolder(world.files, under)
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
-  const starting = new Set<TendyId>()
+  const starting = new Map<TendyId, Promise<void>>()
   const enders = new Map<RunId, (why: RunEnd) => void>()
   const over = new Map<RunId, Promise<void>>()
 
@@ -174,11 +176,13 @@ export const runs = (options: RunsOptions): Runs => {
 
   const held = async (tendy: TendyId, work: () => Promise<Launched>): Promise<Launched> => {
     if (!scope.accepting) return { kind: "refused", why: "the daemon is stopping" }
-    starting.add(tendy)
+    const done = Promise.withResolvers<void>()
+    starting.set(tendy, done.promise)
     try {
       return await work()
     } finally {
       starting.delete(tendy)
+      done.resolve()
     }
   }
 
@@ -243,6 +247,7 @@ export const runs = (options: RunsOptions): Runs => {
     void held(built.tendy, () => reopened(program, built, on, leftFrom, "it ended before its first turn"))
       .then((launched) => {
         if (launched.kind === "refused") report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, new Error(launched.why))
+        else carry(built.tendy)
       })
       .catch((error: unknown) => report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, error))
   }
@@ -321,6 +326,7 @@ export const runs = (options: RunsOptions): Runs => {
     launch,
     replace,
     live,
+    launching: (tendy) => starting.get(tendy) ?? null,
     end: async (tendy, by) => {
       const run = live(tendy)
       if (run === null) return

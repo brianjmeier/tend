@@ -40,6 +40,7 @@ const listing = (world: World, programs: readonly Program[], listed: readonly Pr
   const reported: string[] = []
   const handed: Running[] = []
   const owed: Owed[] = []
+  const carried: { readonly tendy: TendyId; readonly owedBefore: number }[] = []
   const answers = new Map<TendyId, ProgramTools>()
   const read = async (running: Running): Promise<void> => {
     for await (const event of running.events()) seen.push(event)
@@ -62,10 +63,13 @@ const listing = (world: World, programs: readonly Program[], listed: readonly Pr
     fresh: async (tendy, why, folder) => {
       owed.push({ tendy, why, folder })
     },
+    carry: (tendy) => {
+      carried.push({ tendy, owedBefore: owed.length })
+    },
     answer: (tendy) => answers.get(tendy) ?? "all",
     noSignIn: async () => null,
   })
-  return { runtime, kept, seen, reported, handed, owed, answers }
+  return { runtime, kept, seen, reported, handed, owed, carried, answers }
 }
 
 const settle = async (until: () => boolean): Promise<void> => {
@@ -388,7 +392,7 @@ describe("runs", () => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
-    }, fresh: async (tendy, why, folder) => { owed.push({ tendy, why, folder }) }, answer: () => "all", noSignIn: async () => null })
+    }, fresh: async (tendy, why, folder) => { owed.push({ tendy, why, folder }) }, carry: () => {}, answer: () => "all", noSignIn: async () => null })
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "new" })
     await settle(() => kept.live(BUILDER)?.token !== null)
     const before = kept.live(BUILDER)!
@@ -559,6 +563,28 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("the fresh conversation a failed reopen starts is carried once its hand-off is owed, so the words that waited for it go", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const inner = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const dying = (plan: LaunchPlan): Running => ({
+      deliver: async () => ({ kind: "gone" }),
+      stop: async () => ({ kind: "nothing-running" }),
+      answer: async () => ({ kind: "not-waiting", why: "stand-in asks nothing" }),
+      compact: async () => ({ kind: "gone" }),
+      events: async function* () {
+        yield { kind: "launched", launched: { guidance: "", toolsAt: "", mcp: plan.mcp, hook: plan.hook } }
+        yield { kind: "exited", code: 1 }
+      },
+    })
+    const program: Program = { ...inner, launch: async (plan, signal) => (plan.resume !== null ? { kind: "running", running: dying(plan) } : inner.launch(plan, signal)) }
+    const { runtime, kept, carried } = composed(fake.world, program, true)
+    const first = await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: HELD_ON_STAND_IN("lost"), history: "kept" })
+    if (first.kind !== "launched") throw new Error(first.why)
+    await settle(() => carried.length > 0)
+    expect(carried).toEqual([{ tendy: BUILDER, owedBefore: 1 }])
+    await runtime.dispose()
+  })
+
   test("a program in its own process group is ended with the daemon (R-637)", async () => {
     const world = realWorld()
     const under = await mkdtemp(join(tmpdir(), "tend-runs-"))
@@ -591,7 +617,7 @@ describe("runs", () => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
-    }, fresh: async () => {}, answer: () => "all", noSignIn: async () => null })
+    }, fresh: async () => {}, carry: () => {}, answer: () => "all", noSignIn: async () => null })
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: { ...STAND_IN, program: ProgramName.spelled("sleeper") }, home: { ...STAND_IN, program: ProgramName.spelled("sleeper") }, resume: null, history: "new" })
     const pgid = groups[0]!.id.pgid
     const aliveBefore = (() => {

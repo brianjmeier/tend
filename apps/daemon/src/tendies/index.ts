@@ -134,7 +134,7 @@ export type TendiesOptions = {
   readonly registry: () => Registry
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
-  readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
+  readonly runs: Pick<Runs, "launch" | "end" | "live" | "launching" | "all" | "forks" | "accepting">
   readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
@@ -1447,6 +1447,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (mark.kind === "arriving") return { kind: "asleep", why: homeArrivingWords(mark.from) }
     const forkOf = forkIn(writer.doc(), entry.id)
     if (forkOf !== null) return { kind: "asleep", why: forkWaitingWords(entry.name, starterName(forkOf)) }
+    const launching = runs.launching(entry.id)
+    if (launching !== null) await launching
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
     return relaunch(entry, "kept")
   }

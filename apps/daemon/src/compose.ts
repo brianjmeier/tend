@@ -443,6 +443,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       talks.open(tendy, running, can, limits, on)
     },
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
+    carry: (tendy) => void talks.of(tendy)?.carry().catch((error: unknown) => report(`carrying ${tendy} on after a new conversation`, error)),
     answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
     noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
   })
