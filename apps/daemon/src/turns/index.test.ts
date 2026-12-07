@@ -10,7 +10,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
+import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -1740,6 +1740,70 @@ describe("a message steered into a live run", () => {
     for (let turn = 0; turn < 20 && later.deliveries().length === 0; turn += 1) await settle()
     const prompt = later.deliveries()[0]?.text ?? ""
     expect([prompt.includes("The person: put jam on the shelf"), prompt.endsWith("\n\nput jam on the shelf")]).toEqual([false, true])
+  })
+
+  const PEARS_LOW: Delivery = { by: PEER, words: "FYI from peer (t-peer):\n\npears are low", kind: "fyi", id: SayId.spelled("fyi-pears"), goes: "now", files: [], letter: { words: "pears are low", about: { kind: "fyi" } }, pressed: null }
+
+  test("a Continue pressed while a put-back letter waits behind a stop takes none of what the letter carried, and the letter's row is written once", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await conversation.fyi(PEARS_LOW)
+    await diesUnread(conversation, fed, letter("stock the jam", "say-letter"))
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    later.play([{ kind: "say", text: "carrying on" }])
+    const after = b.again()
+    const reopened = after.open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await reopened.stop(PERSON)
+    await reopened.carryOn("Carry on.")
+    for (let turn = 0; turn < 20 && reopened.state().kind !== "idle"; turn += 1) await settle()
+    later.play([{ kind: "say", text: "jam stocked" }])
+    for (let turn = 0; turn < 20 && (later.deliveries().length < 2 || reopened.state().kind !== "idle"); turn += 1) await settle()
+    const rows = (await after.pages(BUILDER).page(null)).rows.map((one) => one.row)
+    expect(modes(later)).toEqual([["prompt", "Carry on."], ["prompt", "FYI from peer (t-peer):\n\npears are low\n\nMail from peer (t-peer):\n\nstock the jam"]])
+    expect(rows.filter((row) => row.kind === "mail" && row.words === "stock the jam").length).toBe(1)
+  })
+
+  test("going back to an earlier message forgets what put-back words that were then withdrawn carried", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await conversation.fyi(PEARS_LOW)
+    await diesUnread(conversation, fed, say("one", "s-1"))
+    const after = b.again()
+    const reopened = after.open(BUILDER, fedRunning().running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    const withdrawn = await reopened.withdraw(SayId.spelled("s-1"))
+    const one = (await after.pages(BUILDER).page(null)).rows.find((row) => row.row.kind === "person" && row.row.words === "one")!.n
+    const gone = await after.goBack(BUILDER, one, async () => null)
+    const next = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    next.play([{ kind: "say", text: "two it is" }])
+    const third = b.again().open(BUILDER, (await launched(next)).running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await third.deliver(say("two", "s-2"))
+    for (let turn = 0; turn < 20 && next.deliveries().length === 0; turn += 1) await settle()
+    expect([withdrawn.kind, gone.kind, modes(next)]).toEqual(["taken", "wentBack", [["prompt", "two"]]])
+  })
+
+  test("words that a second program also dies before starting are dropped with a note saying Tend could not get them to a program", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"))
+    const again = fedRunning()
+    const after = b.again()
+    const reopened = after.open(BUILDER, again.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await reopened.carry()
+    again.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+    const rows = (await after.pages(BUILDER).page(null)).rows.map((one) => one.row)
+    expect(rows.filter((row) => row.kind === "note")).toEqual([{ kind: "note", words: NEVER_READ, detail: "put jam on the shelf" }])
   })
 
   test("words put back once are not put back again when the next program also dies before starting them", async () => {

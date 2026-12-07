@@ -242,6 +242,8 @@ const FYI_GONE: Withdrawn = { kind: "refused", refusal: { kind: { kind: "invalid
 
 const UNREADABLE_HELD = "What this conversation held could not be read."
 
+export const NEVER_READ = "Tend could not get these words to a program: it ended twice before reading them."
+
 
 const compacted = (summary: string | null): Kept => {
   if (summary === null) return { row: { kind: "compacted", summary: { kind: "unsaid" } }, wholes: [] }
@@ -581,7 +583,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     try {
       await move(left)
       if (live !== null) {
-        const closed = [...(live.aborted ? [STOPPED_NOTE] : []), ...edgeAfter(live)]
+        const lost: readonly TurnRow[] = unstarted?.again === true ? [{ kind: "note", words: NEVER_READ, detail: unstarted.delivery.words }] : []
+        const closed = [...(live.aborted ? [STOPPED_NOTE] : []), ...lost, ...edgeAfter(live)]
         if (closed.length > 0) await write(closed)
       }
     } finally {
@@ -799,10 +802,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const reading = fyis
     const before = putBack
     const again = before !== null && sameWords(before.words, delivery)
-    const handOff = told.handOff ?? before?.notice.handOff ?? null
+    const carried = before !== null && (again || !queue.some((one) => sameWords(before.words, one))) ? before : null
+    const handOff = told.handOff ?? carried?.notice.handOff ?? null
     const lead = handOff === null ? [] : [await handedOff(handOff, again ? delivery.id : null)]
     const readied = await ready(tendy)
-    const rode = before === null ? [] : [...(before.notice.words === null ? [] : [before.notice.words]), ...before.fyis.map((one) => one.words)]
+    const rode = carried === null ? [] : [...(carried.notice.words === null ? [] : [carried.notice.words]), ...carried.fyis.map((one) => one.words)]
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
     const text = [...lead, ...rode, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
     const answer = await given(text, delivery.files, "prompt")
@@ -812,11 +816,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     }
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
-    putBack = null
+    if (carried !== null) putBack = null
     fyis = fyis.filter((one) => !reading.includes(one))
     took(delivery, "prompt")
     owner.started = delivery.words
-    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(before?.fyis ?? []), ...reading], notice: { handOff, words: joined([before?.notice.words ?? null, told.words]) }, again } }
+    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
     compactionAsked = false
     turn = live
     tell(tendy, { kind: "started" })
@@ -1468,9 +1472,9 @@ export const conversations = (
     })
   }
 
-  const unarmed = async (tendy: TendyId): Promise<void> => {
+  const forgetCarried = async (tendy: TendyId): Promise<void> => {
     const read = await readHeld(world.files, heldAt(tendy))
-    if (read.kind === "read" && read.held.keep !== null) await writeHeld(world.files, heldAt(tendy), { ...read.held, keep: null })
+    if (read.kind === "read" && (read.held.keep !== null || read.held.putBack !== null)) await writeHeld(world.files, heldAt(tendy), { ...read.held, keep: null, putBack: null })
   }
 
   const pointWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
@@ -1554,7 +1558,7 @@ export const conversations = (
       owner.widgets = []
       owner.warning = null
       return written(tendy, async (kept) => {
-        await unarmed(tendy)
+        await forgetCarried(tendy)
         await kept.dropWholes()
         return kept.append([STARTED_OVER])
       })
@@ -1593,7 +1597,7 @@ export const conversations = (
       const refusal = await ended()
       if (refusal !== null) return { kind: "refused", refusal }
       await written(tendy, async (kept) => {
-        await unarmed(tendy)
+        await forgetCarried(tendy)
         return kept.append([markerOf(row)])
       })
       const owner = ownerOf(tendy)
