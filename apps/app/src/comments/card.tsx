@@ -128,7 +128,7 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
           const first = [...threadsHere.map((one) => one.about), ...draftsHere.map((one) => one.about)][0] ?? about
           return (
             <div key={spot} data-comment-on={spot} className="absolute right-1.5 top-1.5 z-[1]" style={top === undefined ? undefined : { top }}>
-              <Dotted spot={spot} place="relative" bar={card.bar} on={`on ${commentWhere(spot === CARD_SPOT ? { ...of, on: WHOLE } : first, name)}`} marks={marksOf(threadsHere, draftsHere)} threads={threadsHere} open={boxed === spot} onToggle={() => setBoxed(boxed === spot ? null : spot)} onClose={() => setBoxed(null)}>
+              <Dotted spot={spot} place="relative" bar={card.bar} where={commentWhere(spot === CARD_SPOT ? { ...of, on: WHOLE } : first, name)} marks={marksOf(threadsHere, draftsHere)} threads={threadsHere} open={boxed === spot} onToggle={() => setBoxed(boxed === spot ? null : spot)} onClose={() => setBoxed(null)}>
                 {shownOf(threadsHere, draftsHere)}
               </Dotted>
             </div>

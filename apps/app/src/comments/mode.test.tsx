@@ -62,7 +62,16 @@ test("in the mode one press on a block opens its composer at once, and after Add
   fireEvent.click(blocks(board)[2]!)
   const second = composer(board) !== null
   add(board, "Half to even, or half up?")
-  expect([first, second, on(board), unsentLine(board).includes("2 comments to send")]).toEqual([true, true, "true", true])
+  expect([first, second, on(board), unsentLine(board).includes("2 to send")]).toEqual([true, true, "true", true])
+})
+
+test("in the mode the words a comment is on are washed while it is written, and the wash goes once it is added", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!.querySelector<HTMLElement>("[data-comment-target]")!)
+  const writing = document.querySelectorAll("[data-comment-wash]").length
+  add(board, "Say which review.")
+  expect([writing, document.querySelectorAll("[data-comment-wash]").length]).toEqual([1, 0])
 })
 
 test("a press on another card while words are typed keeps them as a draft on what they were about, and opens the next composer", async () => {
@@ -72,7 +81,7 @@ test("a press on another card while words are typed keeps them as a draft on wha
   const first = composer(board)?.textContent?.includes("Working here")
   typeIn(board, "Is the second one still needed?")
   fireEvent.click(page(board))
-  expect([first, composer(board) !== null, composer(board)?.textContent?.includes("Working here"), unsentLine(board).includes("1 comment to send")]).toEqual([true, true, false, true])
+  expect([first, composer(board) !== null, composer(board)?.textContent?.includes("Working here"), unsentLine(board).includes("1 to send")]).toEqual([true, true, false, true])
 })
 
 test("Esc in the composer closes it and keeps the words as a draft; the next Esc leaves the mode", async () => {
@@ -81,7 +90,7 @@ test("Esc in the composer closes it and keeps the words as a draft; the next Esc
   fireEvent.click(blocks(board)[1]!)
   typeIn(board, "Say which review.")
   fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
-  const closed = [composer(board), on(board), unsentLine(board).includes("1 comment to send")]
+  const closed = [composer(board), on(board), unsentLine(board).includes("1 to send")]
   fireEvent.keyDown(document.body, { key: "Escape" })
   expect([closed, on(board)]).toEqual([[null, "true", true], "false"])
 })
@@ -112,7 +121,7 @@ test("in the mode no card is ringed and no card bar is drawn over a card's title
   expect([inMode, on(board), page(board).hasAttribute("data-selected")]).toEqual([[true, [0, 0]], "false", true])
 })
 
-test("on a board too narrow for the panel, the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
+test("on a desktop board the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
   const board = await boardWith(fixture(), WILLOW, { zoom: { x: 12, y: 854, width: 300, height: 34 }, canvas: { x: 24, y: 24, width: 600, height: 600 } }, 700)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(blocks(board)[1]!)
@@ -139,7 +148,7 @@ test("in the mode a press on the next block of the same page while words are typ
   fireEvent.click(blocks(board)[1]!.querySelector("[data-comment-target]")!)
   typeIn(board, "Say which review.")
   fireEvent.click(blocks(board)[2]!.querySelector("[data-comment-target]")!)
-  expect([composer(board) !== null, unsentLine(board).includes("1 comment to send")]).toEqual([true, true])
+  expect([composer(board) !== null, unsentLine(board).includes("1 to send")]).toEqual([true, true])
 })
 
 test("in the mode a press beside an open comment closes it and keeps its typed words as a draft", async () => {
@@ -148,7 +157,7 @@ test("in the mode a press beside an open comment closes it and keeps its typed w
   fireEvent.click(blocks(board)[1]!.querySelector("[data-comment-target]")!)
   typeIn(board, "Say which review.")
   fireEvent.click(ground(board))
-  expect([composer(board), unsentLine(board).includes("1 comment to send")]).toEqual([null, true])
+  expect([composer(board), unsentLine(board).includes("1 to send")]).toEqual([null, true])
 })
 
 test("a new comment's box is its composer alone: one Close, and no count of comments it does not hold", async () => {
@@ -168,7 +177,7 @@ test("on a phone a card's comment opens over the dimmed backdrop, and a tap on i
   const dimmed = board.view.container.querySelector<HTMLElement>("[data-scrim]")
   const was = dimmed !== null
   fireEvent.click(dimmed ?? ground(board))
-  expect([was, composer(board) === null, board.view.container.querySelector("[data-scrim]") === null, unsentLine(board).includes("1 comment to send")]).toEqual([true, true, true, true])
+  expect([was, composer(board) === null, board.view.container.querySelector("[data-scrim]") === null, unsentLine(board).includes("1 to send")]).toEqual([true, true, true, true])
 })
 
 test("in the mode a card that takes the focus back after Esc keeps its rounded corners, so its focus ring follows the card's shape", async () => {

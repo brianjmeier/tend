@@ -7,7 +7,7 @@ import { PageId, TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { CommentsGiven } from "../../test-support/comments"
-import { FOCUS_RING } from "../kit/primitives"
+import { FIELD_LINE_FOCUS, FOCUS_RING } from "../kit/primitives"
 import { Composer } from "./composer"
 
 afterEach(() => {
@@ -23,13 +23,13 @@ const ringOf = (phone: boolean): readonly string[] => {
     </CommentsGiven>,
   )
   const field = view.getByRole("textbox", { name: "Comment" })
-  const ring = FOCUS_RING.split(" ").filter((one) => field.classList.contains(one))
+  const ring = [...FIELD_LINE_FOCUS.split(" "), ...FOCUS_RING.split(" ")].filter((one) => field.classList.contains(one))
   cleanup()
   return ring
 }
 
-test("the comment field draws the app's one focus ring, on a wide screen and on a phone alike", () => {
-  expect([ringOf(false), ringOf(true)]).toEqual([FOCUS_RING.split(" "), FOCUS_RING.split(" ")])
+test("the focused comment field shows a thin accent line on its rounded corners, never the thick outline, on a wide screen and on a phone alike", () => {
+  expect([ringOf(false), ringOf(true)]).toEqual([FIELD_LINE_FOCUS.split(" "), FIELD_LINE_FOCUS.split(" ")])
 })
 
 const REED = TendyId.spelled("t-reed")

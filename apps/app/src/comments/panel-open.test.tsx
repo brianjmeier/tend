@@ -6,7 +6,7 @@ import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
-import { boardWith } from "../../test-support/comment-board"
+import { boardWith, listOpened } from "../../test-support/comment-board"
 
 afterEach(cleanup)
 
@@ -44,7 +44,7 @@ const rowOf = (board: Board, id: string): HTMLElement => panel(board).querySelec
 
 const opened = async (wide: number): Promise<Board> => {
   const board = await boardWith(data(), WILLOW, {}, wide)
-  fireEvent.keyDown(document.body, { key: "n" })
+  listOpened(board.view.container)
   return board
 }
 
@@ -65,6 +65,21 @@ test("a sent row unfolds where it stands: the place line once, his words whole, 
       ["Willow", "Linked under the heading."],
     ],
     2,
+    null,
+  ])
+})
+
+test("the list files open threads under Open, never under Sent, and each row names who opened it", async () => {
+  const theirs = { ...threadOn("th-theirs", "half to even", "Is half to even right here?", [], null), from: { kind: "tendy" as const, tendy: WILLOW } }
+  const board = await boardWith({ ...data(), threads: [ASKED, theirs] }, WILLOW, {}, 1440)
+  listOpened(board.view.container)
+  const open = within(panel(board)).getByRole("region", { name: "Open" })
+  const by = [...open.querySelectorAll("[data-panel-row]")].map((row) => [row.getAttribute("data-panel-row"), row.querySelector("[data-panel-by]")?.textContent])
+  expect([by, within(panel(board)).queryByRole("region", { name: "Sent" })]).toEqual([
+    [
+      ["th-asked", "You"],
+      ["th-theirs", "Willow"],
+    ],
     null,
   ])
 })
@@ -100,7 +115,7 @@ test("with the panel shown, a thread's pin opens it in the panel and never in a 
 
 test("a resolved row opens in place, says who resolved it and when, and offers Reopen", async () => {
   const board = await opened(1440)
-  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  fireEvent.click(within(panel(board)).getByRole("button", { name: /^Show \d+ resolved$/ }))
   press(board, "th-closed")
   const row = rowOf(board, "th-closed")
   expect([row.textContent?.includes("Resolved by you at"), within(row).queryByRole("button", { name: "Reopen" }) !== null, within(row).queryByRole("textbox", { name: "Reply" })]).toEqual([true, true, null])
@@ -137,6 +152,7 @@ const blocks = (board: Board): readonly HTMLElement[] => [...board.view.containe
 
 const drafted = async (): Promise<{ readonly board: Board; readonly id: string }> => {
   const board = await opened(1440)
+  fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(blocks(board)[1]!)
   const field = within(document.querySelector<HTMLElement>("[data-composer]")!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(field, { target: { value: "Name the bank." } })
@@ -174,7 +190,8 @@ test("pressing a draft's words edits it too; Cancel leaves the words as they wer
 test("a draft being edited in the panel is not drawn in its box on the board; a press on Edit in the panel closes the board's editor of that draft, keeping what was typed there, and the panel edits those words", async () => {
   const { board, id } = await drafted()
   fireEvent.click(within(panel(board)).getByRole("button", { name: "Close comments" }))
-  fireEvent.click(within(board.view.container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comment list/ }))
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  fireEvent.click(within(board.view.container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comments/ }))
   const pin = (): HTMLElement => document.querySelector<HTMLElement>(`[data-comment-pin="${id}"]`)!
   const boxed = () => document.querySelector(`[data-dot-thread] [data-draft="${id}"]`)
   fireEvent.click(pin())
@@ -196,7 +213,7 @@ test("Delete under an open thread, sent or resolved, deletes it without asking f
   const board = await opened(1440)
   press(board, "th-second")
   fireEvent.click(within(rowOf(board, "th-second")).getByRole("button", { name: "Delete this comment" }))
-  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  fireEvent.click(within(panel(board)).getByRole("button", { name: /^Show \d+ resolved$/ }))
   press(board, "th-closed")
   fireEvent.click(within(rowOf(board, "th-closed")).getByRole("button", { name: "Delete this comment" }))
   await waitFor(() => expect(board.called("comments.delete")).toEqual([{ thread: "th-second" }, { thread: "th-closed" }]))
@@ -207,7 +224,7 @@ test("a delete the daemon refuses says why under its thread, with Try again; one
   const waits = threadOn("th-waits", "half to even", "Still here?", [], null)
   const base = data()
   const board = await boardWith({ ...base, threads: [...base.threads, refused, waits], waiting: [{ id: "call-9", procedure: "comments.delete", about: { kind: "kept", what: "thread", id: "th-waits" }, machine: "devbox", at: "2026-11-11T11:28:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] }, WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
+  listOpened(board.view.container)
   press(board, "th-refused")
   fireEvent.click(within(rowOf(board, "th-refused")).getByRole("button", { name: "Delete this comment" }))
   const alert = await waitFor(() => within(rowOf(board, "th-refused")).getByRole("alert"))
@@ -219,7 +236,7 @@ test("a delete the daemon refuses says why under its thread, with Try again; one
 test("Clear resolved stands at the head of the Resolved group, shown with it, and clears that board's resolved comments without asking first", async () => {
   const board = await opened(1440)
   const hidden = within(panel(board)).queryByRole("button", { name: "Clear resolved" })
-  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  fireEvent.click(within(panel(board)).getByRole("button", { name: /^Show \d+ resolved$/ }))
   const group = within(panel(board)).getByRole("region", { name: "Resolved" })
   fireEvent.click(within(group).getByRole("button", { name: "Clear resolved" }))
   await waitFor(() => expect(board.called("comments.clear")).toEqual([{ tendy: WILLOW }]))
@@ -229,15 +246,15 @@ test("Clear resolved stands at the head of the Resolved group, shown with it, an
 test("a clear that waits for its machine says so under the Resolved group", async () => {
   const base = data()
   const board = await boardWith({ ...base, waiting: [{ id: "call-8", procedure: "comments.clear", about: { kind: "tendy", tendy: WILLOW }, machine: "devbox", at: "2026-11-11T11:28:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] }, WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
-  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  listOpened(board.view.container)
+  fireEvent.click(within(panel(board)).getByRole("button", { name: /^Show \d+ resolved$/ }))
   const group = within(panel(board)).getByRole("region", { name: "Resolved" })
   expect(within(group).getByRole("status").textContent).toBe("Clear the resolved comments to Willow waits for the link to devbox.")
 })
 
 test("at phone width a reply field being written stays in view when the keyboard takes the room under the sheet", async () => {
   const board = await boardWith(data(), WILLOW, {}, 390)
-  fireEvent.click(within(board.view.container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comment list/ }))
+  fireEvent.click(within(board.view.container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comments/ }))
   press(board, "th-asked")
   const field = within(rowOf(board, "th-asked")).getByRole("textbox", { name: "Reply" })
   const shown: string[] = []

@@ -327,6 +327,7 @@ export function CommentablePage({
   const closeComposer = (spot: string): void => {
     setComposing(null)
     setBeside((was) => (was === spot ? null : was))
+    if (commenting) card.pick(null)
     backTo(spot)
   }
   const composeOn = (on: On): void => compose({ spot: spotOf(on, elements).spot, on, editing: null })
@@ -445,7 +446,7 @@ export function CommentablePage({
         spot={spot}
         place={place}
         bar={card.bar}
-        on={`on ${onWords(on)}`}
+        where={onWords(on)}
         marks={marksOf(here, drafts.filter((each) => each.spot === spot).map((each) => each.item))}
         threads={here}
         open={beside === spot}

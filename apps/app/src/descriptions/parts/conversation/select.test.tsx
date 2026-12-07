@@ -275,7 +275,7 @@ test("a comment on Working here shows the sentence Moss reads, and one Send send
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   const draft = draftBehindDot(view, card).closest<HTMLElement>("[data-dot-thread]")!
   const line = view.container.querySelector<HTMLElement>("[data-canvas-send] [data-comment-bar]")!
-  expect([(draft.querySelector("[data-draft-state]")?.textContent ?? "").startsWith("Not sent · to Moss"), readsOf(draft), line.textContent?.includes("1 comment to send · to Moss")]).toEqual([true, "On Working here: Is fern still needed?", true])
+  expect([(draft.querySelector("[data-draft-state]")?.textContent ?? "").startsWith("Not sent · to Moss"), readsOf(draft), line.textContent?.includes("1 to send to Moss")]).toEqual([true, "On Working here: Is fern still needed?", true])
   fireEvent.click(within(line).getByRole("button", { name: "Send" }))
   expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: MOSS_GARDEN, comments: [{ about: { kind: "part", name: "Working here", on: { kind: "page" } }, body: "Is fern still needed?" }] }, key: "id-2" }])
 })

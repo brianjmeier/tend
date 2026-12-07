@@ -20,6 +20,7 @@ import { portsFor, SEEN_SEATS, windowFactsOn } from "../../test-support/descript
 import { MOSS_GARDEN, recordedPresses } from "../../test-support/descriptions/seen-live"
 import { answersBodies } from "../../test-support/pages"
 import { fakeScroll } from "../../test-support/scroll"
+import { listOpened as opened } from "../../test-support/comment-board"
 
 afterEach(cleanup)
 
@@ -113,7 +114,7 @@ const dotOf = (view: View, spot: string) => cardOf(view).querySelector<HTMLEleme
 
 const listOpened = (view: View): HTMLElement => {
   fireEvent.click(within(view.container.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" }))
-  return view.container.querySelector<HTMLElement>("[data-comment-panel]")!
+  return opened(view.container)
 }
 
 const rowsIn = (list: HTMLElement): readonly HTMLElement[] => within(list).queryAllByRole("button", { name: /^Open comment/ })
@@ -146,15 +147,30 @@ test("a dot is drawn inside the thing it marks at 100 % and zoomed out: the whol
   expect([atFull, zoomedOut, box !== null && !cardOf(shown.view).contains(box), box?.querySelector('[data-thread="th-words"]') !== null]).toEqual([[true, true], [true, true], true, true])
 })
 
-test("in the mode the panel lists the open comments under Sent; resolved ones leave that group and are hidden until Show resolved", async () => {
+test("a thread's box is headed by the words it is on, said once, not by a count; its reply field asks for a reply, and Delete is a press beside Reply and Resolve", async () => {
+  const shown = await mounted(withThreads([ON_WORDS]), { canvas: { x: 0, y: 0, width: 600, height: 400 }, "dot p:nth-of-type(1)": { x: 560, y: 120, width: 24, height: 24 } })
+  fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
+  const box = shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!
+  const head = box.querySelector<HTMLElement>("[data-dot-head]")!
+  const presses = [...box.querySelectorAll<HTMLElement>("article button")].map((one) => one.getAttribute("aria-label") ?? one.textContent)
+  expect([head.textContent, box.textContent?.split("half to even").length, within(box).getByRole("textbox", { name: "Reply" }).getAttribute("placeholder"), presses, head.classList.contains("sticky")]).toEqual([
+    "On the words “half to even”",
+    2,
+    "Reply…",
+    ["Reply", "Resolve", "Delete this comment"],
+    true,
+  ])
+})
+
+test("the list files the open comments under Open; resolved ones leave that group and are hidden until a press that says how many shows them", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS, DONE]), {})
   const list = listOpened(shown.view)
-  const sent = () => within(list).queryByRole("region", { name: "Sent" })?.querySelectorAll("[data-panel-comment]").length ?? 0
-  const first = [sent(), list.querySelector("[data-resolved-hidden]")?.textContent]
-  fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
+  const sent = () => within(list).queryByRole("region", { name: "Open" })?.querySelectorAll("[data-panel-comment]").length ?? 0
+  const first = [sent(), within(list).queryByRole("switch"), within(list).queryByRole("button", { name: /resolved$/ })?.textContent]
+  fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
   const resolvedRows = within(list).getByRole("region", { name: "Resolved" }).querySelectorAll("[data-panel-comment]").length
   shown.redrawn(withThreads([{ ...WHOLE, resolved: { by: { kind: "person" }, at: "2026-11-11T11:27:00.000Z" } }, ON_WORDS, DONE]))
-  expect([first, resolvedRows, sent()]).toEqual([[2, "1 resolved, hidden"], 1, 1])
+  expect([first, resolvedRows, sent(), within(list).queryByRole("button", { name: "Hide resolved" }) !== null]).toEqual([[2, null, "Show 1 resolved"], 1, 1, true])
 })
 
 test("with no comment on the board the panel says how to leave one", async () => {
@@ -298,7 +314,7 @@ test("the panel quotes the page as written, wraps every line, and names what a r
   const list = listOpened(shown.view)
   const head = rowsIn(list).find((one) => one.textContent!.includes("Words of th-head"))!
   const whole = rowsIn(list).find((one) => one.textContent!.includes("Words of th-whole"))!
-  fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
+  fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
   const resolved = rowsIn(list).find((one) => one.textContent!.includes("Words of th-done"))!
   const placeOf = (row: HTMLElement): string => row.querySelector("[data-panel-words]")!.previousElementSibling!.textContent!
   expect([head.getAttribute("aria-label")!.includes("“Rounding”"), list.querySelectorAll(".truncate").length, placeOf(resolved) === placeOf(whole)]).toEqual([true, 0, true])

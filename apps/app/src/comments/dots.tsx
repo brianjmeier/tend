@@ -12,7 +12,8 @@ import type { Place } from "../shell/tabs"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../transcript/scroll"
 import type { Draft } from "./book"
 import { NumbersContext } from "./numbered"
-import { BoardCommentsContext, BoxedContext, focusKept, type BoardKept, type Commented } from "./context"
+import { BoardCommentsContext, BoxedContext, focusKept, TitledContext, type BoardKept, type Commented } from "./context"
+import { onLine } from "./thread"
 
 const DOT_SEEN_PX = 24
 
@@ -86,12 +87,10 @@ const PANEL = "flex min-h-0 flex-col overflow-y-auto border border-line bg-paper
 
 const SHEET_LOOK = "pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[75%] keyboard:max-h-full flex-col"
 
-const commentsWord = (count: number): string => (count === 1 ? "1 comment" : `${count} comments`)
-
 function CloseRow({ title, onClose }: { readonly title: string; readonly onClose: () => void }) {
   return (
-    <div className="flex flex-none items-center gap-2 py-1">
-      <span className="min-w-0 flex-1 text-meta font-medium text-muted">{title}</span>
+    <div data-dot-head="" className="sticky top-0 z-[1] flex flex-none items-center gap-2 bg-paper py-1">
+      <span className="min-w-0 flex-1 text-meta font-medium text-muted [overflow-wrap:anywhere]">{title}</span>
       <Tip text={CLOSE_WORDS}>
         <button type="button" aria-label={CLOSE_WORDS} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={onClose}>
           <Icon name="x" size={14} />
@@ -144,7 +143,7 @@ const boxFrom = (scroll: Scroll, words: HTMLElement, dot: HTMLElement): Box => {
   return { ...block, x: block.x - from.x, y: block.y - from.y }
 }
 
-function DotThread({ dot, bar, title, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string | null; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
+function DotThread({ dot, bar, title, titled, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string | null; readonly titled: ThreadId | null; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
   const seat = useCanvasSeat()
   const board = useContext(BoardCommentsContext)
   const scroll = useScroll()
@@ -174,9 +173,11 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
   if (seat === null) return null
   const panel = (
     <div ref={setOwn} data-dot-thread="" role="dialog" aria-label={name} tabIndex={-1} className={cx(PANEL, "w-80 max-w-full rounded-card px-2 outline-none")} onKeyDown={escaped(close)}>
-      <div ref={setHeld} data-dot-held="" className="flex flex-none flex-col pb-2">
+      <div ref={setHeld} data-dot-held="" className={cx("flex flex-none flex-col", seat.sheet !== null && "pb-[env(safe-area-inset-bottom)]")}>
         {title === null ? null : <CloseRow title={title} onClose={close} />}
-        <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
+        <BoxedContext.Provider value={true}>
+          <TitledContext.Provider value={titled}>{children}</TitledContext.Provider>
+        </BoxedContext.Provider>
       </div>
     </div>
   )
@@ -218,7 +219,7 @@ const PIN_SEEN = cx("pointer-events-none flex size-6 items-center justify-center
 
 const factsOf = (mark: Mark, unread: boolean): string => [mark.state, ...(mark.replies === 0 ? [] : [mark.replies === 1 ? "1 reply" : `${mark.replies} replies`]), ...(unread ? ["a reply not yet read"] : [])].join(" · ")
 
-export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, onClose, children }: { readonly spot: string; readonly place: string; readonly bar: Size | null; readonly on: string; readonly marks: readonly Mark[]; readonly threads: readonly Thread[]; readonly open: boolean; readonly onToggle: () => void; readonly onClose: () => void; readonly children: ReactNode }) {
+export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle, onClose, children }: { readonly spot: string; readonly place: string; readonly bar: Size | null; readonly where: string; readonly marks: readonly Mark[]; readonly threads: readonly Thread[]; readonly open: boolean; readonly onToggle: () => void; readonly onClose: () => void; readonly children: ReactNode }) {
   const board = useContext(BoardCommentsContext)
   const numbers = useContext(NumbersContext)
   const seat = useCanvasSeat()
@@ -227,6 +228,8 @@ export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, o
   const unreadOf = (mark: Mark): boolean => board !== null && threads.some((thread) => thread.id === mark.id && board.unread(thread))
   const shown = marks.length === 0 ? [NEW_MARK] : marks
   const numberOf = (mark: Mark): number | undefined => (mark === NEW_MARK ? numbers.size + 1 : numbers.get(mark.id))
+  const on = `on ${where}`
+  const alone = marks.length === 1 ? (threads.find((thread) => thread.id === marks[0]!.id) ?? null) : null
   return (
     <>
       <div data-comment-pins={spot} className={cx("flex size-6 flex-none [--pin-step:22px] touch:size-11 touch:[--pin-step:44px]", place)} style={{ transform: `scale(${grow})` }}>
@@ -266,7 +269,7 @@ export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, o
         })}
       </div>
       {open && dot !== null ? (
-        <DotThread dot={dot} bar={bar} title={marks.length === 0 ? null : commentsWord(marks.length)} name={`Comments ${on}`} threads={threads} onClose={onClose}>
+        <DotThread dot={dot} bar={bar} title={marks.length === 0 ? null : alone === null ? `On ${where}` : onLine(alone)} titled={alone?.id ?? null} name={`Comments ${on}`} threads={threads} onClose={onClose}>
           {children}
         </DotThread>
       ) : null}

@@ -3,8 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { commentPlace, onWords, quotedWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
-import { Switch } from "../kit/switch"
+import { FIELD_LINE_FOCUS, FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
 import { counted, isCommit, SendTrouble } from "./composer"
@@ -16,19 +15,11 @@ import { focusKept, useCommenting } from "./context"
 import type { BoardComments, Commented } from "./context"
 import { useNamedCard, type CardFacts } from "./naming"
 import { NumberChip, rowsOf, type Row, type State } from "./numbered"
-import { ThreadShown } from "./thread"
-
-export const PANEL_RESERVE_PX = 312
-
-export const PANEL_WIDE_PX = 300
+import { ThreadShown, whoSaid } from "./thread"
 
 export const PANEL_FLOAT_PX = 360
 
-export const BAR_TALL_PX = 44
-
-export const panelReserveOf = (width: number): number => (width >= PANEL_RESERVE_PX * 2.5 ? PANEL_RESERVE_PX : 0)
-
-export const toSendWords = (count: number): string => (count === 0 ? "Nothing to send" : `${counted(count, "comment")} to send`)
+const toSendWords = (count: number): string => `${counted(count, "comment")} to send`
 
 const sendWords = (count: number): string => (count === 0 ? "Send" : `Send ${count}`)
 
@@ -107,7 +98,7 @@ function DraftField({ number, body, onSave, onClose }: { readonly number: number
         aria-label={`Draft ${number}`}
         rows={2}
         value={words}
-        className={cx("w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch", FOCUS_RING)}
+        className={cx("w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch", FIELD_LINE_FOCUS)}
         onChange={(event) => {
           setWords(event.target.value)
           setEmpty(false)
@@ -196,6 +187,7 @@ function DraftRow({ row, data, held, board }: { readonly row: Row; readonly data
 }
 
 function ThreadRow({ row, thread, place, board, open, onOpen }: { readonly row: Row; readonly thread: Thread; readonly place: string; readonly board: BoardComments; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
+  const who = whoSaid(useCommenting(), thread.from)
   const saw = board.saw
   const read = thread.replies.length
   useEffect(() => {
@@ -204,12 +196,16 @@ function ThreadRow({ row, thread, place, board, open, onOpen }: { readonly row: 
   const label = row.replies > 0 && (open || board.fresh(thread) === 0) ? `${place} · ${repliesWord(row.replies)}` : place
   return (
     <li data-panel-row={row.key} className="flex flex-col gap-1 py-1">
-      <button type="button" data-panel-comment={row.key} aria-expanded={open} aria-label={`${open ? "Close" : "Open"} comment ${row.number}: ${label}`} className={ROW_PRESS} onClick={() => onOpen(!open)}>
+      <button type="button" data-panel-comment={row.key} aria-expanded={open} aria-label={`${open ? "Close" : "Open"} comment ${row.number}: ${who} · ${label}`} className={ROW_PRESS} onClick={() => onOpen(!open)}>
         <span className="mt-0.5">
           <NumberChip number={row.number} state={row.state} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
+          <span className="text-fact text-muted [overflow-wrap:anywhere]">
+            <span data-panel-by="" className="font-medium text-ink">{who}</span>
+            {" · "}
+            <span data-panel-place="">{label}</span>
+          </span>
           {open ? null : <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{firstLine(row.body)}</span>}
           {open ? null : <Fresh thread={thread} board={board} />}
         </span>
@@ -304,7 +300,7 @@ export const goingOf = (drafts: readonly Draft[], held: Held, busy: ReadonlySet<
 
 const toWhom = (drafts: readonly Draft[], tendy: TendyId, whoOf: (tendy: TendyId) => string): string => namesOf([...new Set(drafts.length === 0 ? [tendy] : drafts.map((draft) => draft.tendy))].map(whoOf))
 
-export type Layout = { readonly kind: "side" | "float" | "sheet"; readonly style: CSSProperties }
+export type Layout = { readonly kind: "float" | "sheet"; readonly style: CSSProperties }
 
 export function CommentPanel({ layout, board, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, onBring, onClose }: {
   readonly layout: Layout
@@ -356,7 +352,6 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
     <aside aria-label="Board comments" data-comment-panel={layout.kind} className={cx("pointer-events-auto flex flex-col overflow-hidden border border-line bg-paper text-ink shadow-card", layout.kind === "sheet" ? "absolute inset-x-0 bottom-0 max-h-[75%] rounded-t-card keyboard:max-h-full keyboard:rounded-none" : "absolute rounded-card")} style={layout.style}>
       <div className="flex flex-none items-center gap-2 px-3 py-2">
         <span className="flex-1 text-ui font-medium">Comments</span>
-        <Switch label="Show resolved" on={showResolved} onFlip={onShowResolved} />
         <Tip text="Close comments">
           <button type="button" aria-label="Close comments" className={iconButtonClass(false, "size-6 touch:size-11")} onClick={onClose}>
             <Icon name="x" size={14} />
@@ -366,16 +361,22 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
       <div ref={setList} className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
         {rows.length === 0 ? <p className="m-0 pb-2 text-ui text-muted">Press a card, or the words on a page, to leave a comment. Drafts stay yours until you send them.</p> : null}
         {shown("draft").length > 0 ? <Group title="Drafts" count={shown("draft").length} head={null}>{listOf("draft")}</Group> : null}
-        {shown("sent").length > 0 ? <Group title="Sent" count={shown("sent").length} head={null}>{listOf("sent")}</Group> : null}
+        {shown("sent").length > 0 ? <Group title="Open" count={shown("sent").length} head={null}>{listOf("sent")}</Group> : null}
         {shown("resolved").length > 0 && showResolved ? <Group title="Resolved" count={shown("resolved").length} head={<ClearResolved tendies={[...new Set(shown("resolved").map((row) => row.tendy))]} />}>{listOf("resolved")}</Group> : null}
         {gone.length > 0 ? (
           <Group title="No longer on the board" count={gone.length} head={null}>
             {gone.map(({ row }) => threadRow(row, true))}
           </Group>
         ) : null}
-        {resolved > 0 && !showResolved ? <p data-resolved-hidden={resolved} className="m-0 pt-2 text-fact text-muted">{`${resolved} resolved, hidden`}</p> : null}
+        {resolved > 0 ? (
+          <button type="button" aria-pressed={showResolved} className={cx(pressClass("ghost"), "-ml-2 mt-1")} onClick={() => onShowResolved(!showResolved)}>
+            <Icon name="check" size={14} />
+            {showResolved ? "Hide resolved" : `Show ${resolved} resolved`}
+          </button>
+        ) : null}
       </div>
-      <div className="flex flex-none flex-col gap-2 border-t border-line px-3 py-2">
+      {drafts.length === 0 && !sending ? null : (
+        <div className="flex flex-none flex-col gap-2 border-t border-line px-3 py-2">
         <span data-panel-to="" className="flex items-center gap-1.5 text-meta text-muted">
           <Icon name="send" size={12} />
           {`To ${toWhom(drafts, tendy, (one) => whoOf({ kind: "tendy", tendy: one }))}`}
@@ -390,33 +391,31 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
         {tendies.map((one) => (
           <SendTrouble key={one} tendy={one} />
         ))}
-      </div>
+        </div>
+      )}
     </aside>
   )
 }
 
-const barWords = (going: number, to: string, fresh: number): string => {
-  if (fresh === 0) return `${toSendWords(going)}${to}`
-  return going === 0 ? newWords(fresh) : `${toSendWords(going)}${to} · ${newWords(fresh)}`
-}
+const barWords = (going: number, to: string, fresh: number): string => ["Comments", ...(going === 0 ? [] : [`${going} to send to ${to}`]), ...(fresh === 0 ? [] : [newWords(fresh)])].join(" · ")
 
 export function CommentBar({ tendy, drafts, held, fresh, onList }: { readonly tendy: TendyId; readonly drafts: readonly Draft[]; readonly held: Held; readonly fresh: number; readonly onList: () => void }) {
   const { drafting, whoOf } = useCommenting()
   const going = goingOf(drafts, held, heldIn(drafting.book))
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
-  const to = going.length === 0 ? "" : ` · to ${toWhom(going, tendy, (one) => whoOf({ kind: "tendy", tendy: one }))}`
+  const to = toWhom(going, tendy, (one) => whoOf({ kind: "tendy", tendy: one }))
   return (
     <div className="flex flex-col gap-1">
       {[...new Set(drafts.map((draft) => draft.tendy))].map((one) => (
         <SendTrouble key={one} tendy={one} />
       ))}
-      <div data-comment-bar="" className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-card border border-line bg-paper pr-1 pl-3 shadow-card">
-        <button type="button" aria-label="Comment list" className={cx("m-0 flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-left text-ui text-ink", FOCUS_RING)} onClick={onList}>
+      <div data-comment-bar="" className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-card border border-line bg-paper pr-1 pl-3 shadow-card touch:py-1">
+        <button type="button" className={cx("m-0 flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-left text-ui text-ink", FOCUS_RING)} onClick={onList}>
           <Icon name="list" size={14} />
           {fresh > 0 ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
           <span className="min-w-0 [overflow-wrap:anywhere]">{barWords(going.length, to, fresh)}</span>
         </button>
-        {drafts.length === 0 && fresh > 0 ? null : (
+        {going.length === 0 && !sending ? null : (
           <button type="button" disabled={going.length === 0 || sending} className={pressClass("primary")} onClick={() => drafting.sendThese(going.map((draft) => draft.id))}>
             <Icon name="send" size={14} />
             {sending ? "Sending" : "Send"}

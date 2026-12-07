@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import ts from "typescript"
 
-import { BOX_FOCUS_RING } from "./primitives"
+import { BOX_FOCUS_RING, FIELD_LINE_FOCUS } from "./primitives"
 
 const SOURCE = new URL("../", import.meta.url).pathname
 
@@ -9,7 +9,7 @@ const FIELD_TAGS = new Set(["input", "textarea", "BaseNumberField.Input"])
 
 const OUTLINE_OFF = /\boutline-(none|hidden|0)\b/
 
-type Ring = "its own" | "its box" | "none"
+type Ring = "its own" | "its line" | "its box" | "none"
 
 type Field = { readonly where: string; readonly ring: Ring }
 
@@ -44,6 +44,7 @@ const boxed = (node: ts.Node, file: ts.SourceFile, consts: ReadonlyMap<string, s
 }
 
 const ringOf = (look: string, inBox: boolean): Ring => {
+  if (/\bFIELD_LINE_FOCUS\b/.test(look)) return "its line"
   if (/\bFOCUS_RING\b/.test(look)) return "its own"
   if (inBox) return "its box"
   return "none"
@@ -72,12 +73,21 @@ const fields = async (): Promise<readonly Field[]> => {
   const paths = [...new Bun.Glob("**/*.tsx").scanSync(SOURCE)].filter((path) => !path.includes(".test.")).map((path) => `${SOURCE}${path}`)
   const texts = await Promise.all(paths.map(async (path) => [path, await Bun.file(path).text()] as const))
   const kitField = `${SOURCE}kit/field.ts`
-  const shared = constsOf(parsed(kitField, await Bun.file(kitField).text()))
+  const kitPrimitives = `${SOURCE}kit/primitives.tsx`
+  const shared = new Map([...constsOf(parsed(kitPrimitives, await Bun.file(kitPrimitives).text())), ...constsOf(parsed(kitField, await Bun.file(kitField).text()))])
   return texts.flatMap(([path, text]) => fieldsIn(path, text, shared))
 }
 
 test("a box shows its field's focus by its own one-pixel line turning the accent colour, following its corners, with no outline of its own", () => {
   expect(BOX_FOCUS_RING).toBe("has-[:is(input,textarea):focus-visible]:border-accent")
+})
+
+test("a field standing alone shows focus by its own one-pixel line turning the accent colour on its rounded corners, with no outline; every comment field does", async () => {
+  const found = await fields()
+  expect([FIELD_LINE_FOCUS, [...new Set(found.filter((one) => one.ring === "its line").map((one) => one.where.split(":")[0]))].sort()]).toEqual([
+    "outline-none focus-visible:border-accent",
+    ["comments/composer.tsx", "comments/panel.tsx", "comments/thread.tsx"],
+  ])
 })
 
 const ringed = async (ring: string): Promise<readonly (readonly [string, string])[]> => {

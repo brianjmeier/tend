@@ -112,7 +112,7 @@ const behindDots = (): readonly string[] =>
 const listed = (): HTMLElement => {
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" }))
   const bar = document.querySelector<HTMLElement>("[data-comment-bar]")
-  if (bar !== null) fireEvent.click(within(bar).getByRole("button", { name: "Comment list" }))
+  if (bar !== null) fireEvent.click(within(bar).getByRole("button", { name: /^Comments/ }))
   return document.querySelector<HTMLElement>("[data-comment-panel]")!
 }
 
@@ -150,7 +150,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     keyed("Clear handoff.", "Comment")
     expect(behindDots()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
     fireEvent.click(within(canvas().querySelector("[data-canvas-send]") as HTMLElement).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
+    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")?.textContent).not.toContain("to send"))
     const letters = sent("comments.send") as readonly { readonly letter: { readonly to: string; readonly comments: readonly unknown[] } }[]
     expect(letters.map(({ letter }) => [letter.to, letter.comments.length])).toEqual([[OTTER, 3]])
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", null, [
@@ -166,7 +166,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
     const list = listed()
-    fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
+    fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
     fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
     const opened = document.querySelector<HTMLElement>('[data-thread="th-sent"]')!
     expect(opened.textContent).toContain("Resolved by you at 11:30 AM")
@@ -188,7 +188,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     fireEvent.click(await waitFor(() => willow()))
     await waitFor(() => expect(canvas()?.querySelector("[data-comment-dot]")).not.toBeNull())
     expect(behindDots()).toEqual(["Kept for later."])
-    expect(canvas().querySelector("[data-canvas-send]")?.textContent).toContain("1 comment to send")
+    expect(canvas().querySelector("[data-canvas-send]")?.textContent).toContain("1 to send")
     expect(sent("comments.send")).toEqual([])
   })
 })
@@ -231,13 +231,13 @@ describe("unsent comments are kept on this device through a reload", () => {
   test("a draft on a spot and one on the whole card come back after the page is mounted again, behind the spot's pin with its number, counted in the Send line", async () => {
     const stashes = kept()
     const before = await drafted(stashes)
-    expect(before).toEqual([[], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"])
+    expect(before).toEqual([[], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"])
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
     const back = [behindDots(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
-    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"], "On Invoice preview: Move this up."])
+    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"], "On Invoice preview: Move this up."])
   })
 
   const placedAt = (offsetX: number, words: string) => {
@@ -279,7 +279,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     await openReed()
     const reloaded = pins()
     fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
+    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")?.textContent).not.toContain("to send"))
     const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, from: { kind: "person" }, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
     cleanup()
     mountedWith([], threadsAfter(fixture(), [resolved, made]), stashes, drawn())
@@ -300,7 +300,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     })
     const placed = pins()
     fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
+    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")?.textContent).not.toContain("to send"))
     const letter = (shown.sent("comments.send")[0] as { readonly letter: Letter }).letter
     const made = letter.comments.map((comment, at): Thread => ({ id: ThreadId.spelled(`th-${9 - at}`), tendy: REED, from: { kind: "person" }, about: comment.about, body: comment.body, at: new Date(Date.parse("2026-11-11T11:31:00.000Z") + at).toISOString(), replies: [], resolved: null }))
     cleanup()
@@ -371,11 +371,12 @@ describe("unsent comments are kept on this device through a reload", () => {
     mountedWith([], { ...gone, drawn: gone.drawn.filter((one) => one.by !== REED), pages: gone.pages.filter((one) => one.tendy !== REED) }, stashes, drawn())
     fireEvent.click(await waitFor(() => thistle()))
     await waitFor(() => expect(document.querySelector("[data-conversation]")).not.toBeNull())
-    const away = [[...listed().querySelectorAll("[data-panel-place]")].map((row) => row.textContent), document.querySelector("[data-canvas-send]")?.textContent]
+    const waiting = document.querySelector("[data-canvas-send]")?.textContent
+    const away = [[...listed().querySelectorAll("[data-panel-place]")].map((row) => row.textContent), waiting]
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["On Invoice preview, no longer drawn", "On Invoice preview, no longer drawn"], "2 comments to send · to ThistleSend"], ["Clear handoff."], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"])
+    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["On Invoice preview, no longer drawn", "On Invoice preview, no longer drawn"], "Comments · 2 to send to ThistleSend"], ["Clear handoff."], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"])
   })
 })
 
@@ -548,7 +549,7 @@ describe("a comment on an ask outlives the ask", () => {
     added("Kept.")
     await answerPerPlan()
     await settled()
-    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to send · to LindenSend"])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "Comments · 1 to send to LindenSend"])
   })
 
   test("an answer that waits on a link sends no comment and keeps the one on the ask", async () => {
@@ -557,7 +558,7 @@ describe("a comment on an ask outlives the ask", () => {
     added("Kept.")
     await answerPerPlan()
     await settled()
-    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to send · to LindenSend"])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "Comments · 1 to send to LindenSend"])
   })
 
   test("answering an ask sends the comment added on it after the answer, in the same press", async () => {

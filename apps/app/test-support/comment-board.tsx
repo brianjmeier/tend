@@ -1,5 +1,5 @@
 import { expect } from "bun:test"
-import { act, render, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 
 import { answered, failed, fakeClient } from "../../../packages/client/src/fake"
@@ -55,4 +55,9 @@ export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Reco
     sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
     called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input),
   }
+}
+
+export const listOpened = (container: HTMLElement): HTMLElement => {
+  fireEvent.click(within(container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comments/ }))
+  return container.querySelector<HTMLElement>("[data-comment-panel]")!
 }

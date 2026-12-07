@@ -5,7 +5,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { PageId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
-import { boardWith } from "../../test-support/comment-board"
+import { boardWith, listOpened } from "../../test-support/comment-board"
 
 afterEach(cleanup)
 
@@ -37,18 +37,19 @@ const twoWritten = async (wide: number): Promise<Board> => {
   return board
 }
 
-test("in the mode on a wide board the comments panel docks at the right with its room kept, its drafts numbered, to whom they go, and Send for them all", async () => {
+test("the mode opens no list: the bar names the comments and what waits, and the list opens in the bar's place, so one Send is in sight, with its drafts numbered and to whom they go", async () => {
   const board = await twoWritten(1440)
-  const shown = panel(board)!
+  const before = [panel(board), bar(board)?.querySelector("button")?.textContent]
+  const shown = listOpened(board.view.container)
   const rows = [...shown.querySelectorAll("[data-panel-comment]")].map((row) => [row.querySelector("[data-number]")?.textContent, row.querySelector("[data-panel-words]")?.textContent])
-  const facts = [shown.getAttribute("data-comment-panel"), shown.getAttribute("aria-label"), rows, within(shown).queryByText("2 comments to send") !== null, shown.querySelector("[data-panel-to]")?.textContent?.startsWith("To "), bar(board)]
+  const facts = [shown.getAttribute("data-comment-panel"), shown.getAttribute("aria-label"), rows, within(shown).queryByText("2 comments to send") !== null, shown.querySelector("[data-panel-to]")?.textContent?.startsWith("To "), bar(board), within(board.view.container).getAllByRole("button", { name: /^Send/ }).length]
   fireEvent.click(within(shown).getByRole("button", { name: "Send 2" }))
-  expect([...facts, board.sent().length]).toEqual(["side", "Board comments", [["1", "Say which review."], ["2", "Name the reviewer."]], true, true, null, 1])
+  expect([...before, ...facts, board.sent().length]).toEqual([null, "Comments · 2 to send to Willow", "float", "Board comments", [["1", "Say which review."], ["2", "Name the reviewer."]], true, true, null, 1, 1])
 })
 
 test("a draft held back by its tick stays out of Send, and the count says so", async () => {
   const board = await twoWritten(1440)
-  const shown = panel(board)!
+  const shown = listOpened(board.view.container)
   fireEvent.click(within(shown).getByRole("checkbox", { name: "Send draft 1" }))
   const words = within(shown).getByText("1 comment to send · 1 held back").textContent
   fireEvent.click(within(shown).getByRole("button", { name: "Send 1" }))
@@ -56,25 +57,32 @@ test("a draft held back by its tick stays out of Send, and the count says so", a
   expect([words, letters.map((one) => one.letter.comments.map((comment) => comment.body))]).toEqual(["1 comment to send · 1 held back", [["Name the reviewer."]]])
 })
 
-test("the panel's close leaves the comment mode", async () => {
+test("the list's close brings the bar back and leaves the comment mode as it was", async () => {
   const board = await twoWritten(1440)
+  listOpened(board.view.container)
   fireEvent.click(within(panel(board)!).getByRole("button", { name: "Close comments" }))
-  expect([panel(board), board.view.container.querySelector("[data-conversation]")!.hasAttribute("data-commenting")]).toEqual([null, false])
+  expect([panel(board), bar(board) !== null, board.view.container.querySelector("[data-conversation]")!.hasAttribute("data-commenting")]).toEqual([null, true, true])
 })
 
-test("on a board too narrow for the panel a bar at the foot says what waits and to whom, sends them, and opens the list floating", async () => {
+test("with every reply read and the mode off, the bar still stands while the board holds comments, and with nothing to send it offers no Send", async () => {
+  const board = await boardWith(fixture(), TendyId.spelled("t-moss"), {}, 1440)
+  listOpened(board.view.container)
+  fireEvent.click(within(panel(board)!).getByRole("button", { name: /^Open comment/ }))
+  fireEvent.click(within(panel(board)!).getByRole("button", { name: "Close comments" }))
+  expect([bar(board)?.textContent, within(bar(board)!).queryByRole("button", { name: /^Send/ }), panel(board)]).toEqual(["Comments", null, null])
+})
+
+test("on a narrow board the bar at the foot says what waits and to whom, and opens the list floating", async () => {
   const board = await twoWritten(700)
-  const shownBar = bar(board)!
-  const before = [panel(board), shownBar.textContent?.includes("2 comments to send · to ")]
-  fireEvent.click(within(shownBar).getByRole("button", { name: "Comment list" }))
-  expect([...before, panel(board)?.getAttribute("data-comment-panel")]).toEqual([null, true, "float"])
+  const before = [panel(board), bar(board)!.textContent?.includes("2 to send to ")]
+  expect([...before, listOpened(board.view.container).getAttribute("data-comment-panel")]).toEqual([null, true, "float"])
 })
 
 test("a comment whose page is no longer drawn stays in the panel in its own group, named by the words it was on, and opens there whole to take a reply", async () => {
   const gone = { id: ThreadId.spelled("th-gone-1"), tendy: WILLOW, from: { kind: "person" as const }, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p:nth-of-type(2)", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [{ from: { kind: "tendy" as const, tendy: WILLOW }, body: "Moved to Monday.", at: "2026-11-11T11:23:00.000Z" }], resolved: null }
   const data = fixture()
   const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
+  listOpened(board.view.container)
   const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
   const row = within(group).getByRole("button", { name: /^Open comment 1: / })
   const said = row.querySelector("[data-panel-place]")?.textContent
@@ -86,14 +94,14 @@ test("a comment whose page is no longer drawn stays in the panel in its own grou
 test("with the mode off, a reply not yet seen is said by the bar at the board's foot, and its row in the panel says how many and who replied", async () => {
   const board = await boardWith(fixture(), TendyId.spelled("t-moss"), {}, 700)
   const said = bar(board)?.textContent ?? null
-  fireEvent.click(within(bar(board)!).getByRole("button", { name: /^Comment list/ }))
+  fireEvent.click(within(bar(board)!).getByRole("button", { name: /^Comments/ }))
   const row = panel(board)!.querySelector<HTMLElement>('[data-panel-comment="th-rounding-1"]')!
   expect([said?.includes("1 new reply"), row.querySelector("[data-panel-unread]")?.textContent, row.querySelector("[data-panel-reply]")?.textContent]).toEqual([true, "1 new reply", "Moss replied"])
 })
 
 test("on the phone the list opens as a sheet over a dimmed backdrop, and tapping the backdrop closes it without reaching what is under it", async () => {
   const board = await boardWith(fixture(), TendyId.spelled("t-moss"), {}, 390)
-  fireEvent.click(within(bar(board)!).getByRole("button", { name: /^Comment list/ }))
+  fireEvent.click(within(bar(board)!).getByRole("button", { name: /^Comments/ }))
   const sheet = panel(board)?.getAttribute("data-comment-panel")
   const dimmed = board.view.container.querySelector<HTMLElement>("[data-scrim]")
   const was = dimmed !== null
@@ -105,7 +113,7 @@ test("a comment no longer on the board, opened in the panel, says where it was a
   const gone = { id: ThreadId.spelled("th-gone-1"), tendy: WILLOW, from: { kind: "person" as const }, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p:nth-of-type(2)", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [], resolved: null }
   const data = fixture()
   const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
+  listOpened(board.view.container)
   const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
   fireEvent.click(within(group).getByRole("button", { name: /^Open comment 1: / }))
   const said = (words: string): number => group.textContent?.split(words).length ?? 0
@@ -116,7 +124,7 @@ test("under No longer on the board a comment on a page as a whole is named by it
   const gone = { id: ThreadId.spelled("th-gone-2"), tendy: WILLOW, from: { kind: "person" as const }, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "page" as const } }, body: "Drop this page.", at: "2026-11-11T11:21:00.000Z", replies: [], resolved: null }
   const data = fixture()
   const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
+  listOpened(board.view.container)
   const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
   const place = group.querySelector("[data-panel-place]")?.textContent ?? ""
   expect([place.startsWith("On "), place.includes("no longer")]).toEqual([true, false])
@@ -126,7 +134,7 @@ test("an open thread's Reply field is a press on touch: at least 40 px high", as
   const gone = { id: ThreadId.spelled("th-gone-3"), tendy: WILLOW, from: { kind: "person" as const }, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [], resolved: null }
   const data = fixture()
   const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
+  listOpened(board.view.container)
   const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
   fireEvent.click(within(group).getByRole("button", { name: /^Open comment 1: / }))
   expect(within(group).getByRole("textbox", { name: "Reply" }).classList.contains("touch:min-h-11")).toBe(true)

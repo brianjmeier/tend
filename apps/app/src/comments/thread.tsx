@@ -4,11 +4,12 @@ import { onWords, type Hand, type Thread, type ThreadId } from "../../../../pack
 import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { pressClass, Press } from "../kit/primitives"
+import { FIELD_LINE_FOCUS, iconButtonClass, pressClass, Press } from "../kit/primitives"
+import { Tip } from "../kit/tip"
 import { usePresses } from "../descriptions/presses"
 import { Markdown } from "../transcript/markdown"
 import { instantWords } from "../transcript/turn-time"
-import { BoxedContext, useCommenting, useFramed, type Commenting } from "./context"
+import { BoxedContext, TitledContext, useCommenting, useFramed, type Commenting } from "./context"
 import { BoardCommentsContext } from "./context"
 import { isCommit } from "./composer"
 
@@ -45,7 +46,7 @@ const useAttempt = (thread: ThreadId, done: () => void): Tried => {
 
 export const timeOf = (commenting: Commenting, at: string): string => instantWords(Date.parse(at), commenting.now, commenting.viewer)
 
-const whoSaid = (commenting: Commenting, hand: Hand): string => (hand.kind === "person" ? "You" : commenting.whoOf(hand))
+export const whoSaid = (commenting: Commenting, hand: Hand): string => (hand.kind === "person" ? "You" : commenting.whoOf(hand))
 
 function Said({ hand, at, body }: { readonly hand: Hand; readonly at: string; readonly body: string }) {
   const commenting = useCommenting()
@@ -98,7 +99,9 @@ function ThreadWaits({ thread }: { readonly thread: Thread }) {
   ))
 }
 
-function Going({ going, icon, children, onClick }: { readonly going: boolean; readonly icon: "send" | "check" | "undo" | "trash"; readonly children: ReactNode; readonly onClick: () => void }) {
+const DELETE_WORDS = "Delete this comment"
+
+function Going({ going, icon, children, onClick }: { readonly going: boolean; readonly icon: "send" | "check" | "undo"; readonly children: ReactNode; readonly onClick: () => void }) {
   return (
     <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("quiet")} onClick={onClick}>
       {going ? <Loader /> : <Icon name={icon} size={14} />}
@@ -115,8 +118,9 @@ export const onLine = (thread: Thread): string => {
 export function ThreadShown(shown: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
   const board = useContext(BoardCommentsContext)
   const boxed = useContext(BoxedContext)
+  const titled = useContext(TitledContext)
   if (boxed && board?.inPanel === shown.thread.id) return null
-  return <ThreadWhole {...shown} />
+  return <ThreadWhole {...shown} headed={shown.headed && titled !== shown.thread.id} />
 }
 
 function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
@@ -131,9 +135,11 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
   const resolving = useAttempt(thread.id, () => {})
   const deleting = useAttempt(thread.id, () => {})
   const remove = (
-    <Going going={deleting.going} icon="trash" onClick={() => deleting.run({ kind: "delete" })}>
-      Delete this comment
-    </Going>
+    <Tip text={DELETE_WORDS}>
+      <button type="button" aria-label={DELETE_WORDS} aria-busy={deleting.going || undefined} disabled={deleting.going} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={() => deleting.run({ kind: "delete" })}>
+        {deleting.going ? <Loader /> : <Icon name="trash" size={14} />}
+      </button>
+    </Tip>
   )
   const frame = useFramed("rounded-card border border-line bg-card px-3 py-2")
   const sendReply = (): void => {
@@ -152,9 +158,10 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
         <>
           <textarea
             aria-label="Reply"
+            placeholder="Reply…"
             rows={1}
             value={reply}
-            className="max-h-40 w-full resize-none rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink field-sizing-content touch:min-h-11 touch:text-touch"
+            className={cx("max-h-40 w-full resize-none rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink field-sizing-content touch:min-h-11 touch:text-touch", FIELD_LINE_FOCUS)}
             onChange={(event) => typed(event.target.value)}
             onKeyDown={(event) => {
               if (!isCommit(event)) return

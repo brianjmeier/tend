@@ -25,7 +25,7 @@ import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, DRAGGED_PAST_PX, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
-import { BAR_TALL_PX, CommentBar, CommentPanel, PANEL_FLOAT_PX, PANEL_WIDE_PX, panelReserveOf, useHeldBack, type Layout } from "../../../comments/panel"
+import { CommentBar, CommentPanel, PANEL_FLOAT_PX, useHeldBack, type Layout } from "../../../comments/panel"
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext } from "../../../comments/context"
@@ -128,13 +128,12 @@ const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> =
   left: (open) => ({ left: open.x + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
 }
 
-const panelLayoutOf = (docked: boolean, listed: boolean, phone: boolean, barred: boolean, free: Box, pane: Size): Layout | null => {
-  const right = pane.width - free.x - free.width + EDGE_PX
-  if (docked) return { kind: "side", style: { right, top: free.y + EDGE_PX, width: PANEL_WIDE_PX, height: Math.max(0, free.height - 2 * EDGE_PX) } }
+const panelLayoutOf = (listed: boolean, phone: boolean, free: Box, pane: Size): Layout | null => {
   if (!listed) return null
   if (phone) return { kind: "sheet", style: {} }
-  const bottom = pane.height - free.y - free.height + 2 * EDGE_PX + BAR_TALL_PX
-  return barred ? { kind: "float", style: { right, bottom, width: PANEL_FLOAT_PX, maxWidth: free.width - 2 * EDGE_PX, maxHeight: Math.max(0, free.height - 3 * EDGE_PX - BAR_TALL_PX) } } : null
+  const right = pane.width - free.x - free.width + EDGE_PX
+  const bottom = pane.height - free.y - free.height + EDGE_PX
+  return { kind: "float", style: { right, bottom, width: PANEL_FLOAT_PX, maxWidth: free.width - 2 * EDGE_PX, maxHeight: Math.max(0, free.height - 2 * EDGE_PX) } }
 }
 
 const nameOn = (board: Board | null, region: string, nameOf: DrawingNamer): string | null => {
@@ -465,9 +464,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   useSeenAfter(looked, see)
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
-  const reserve = commenting && !onPhone(pane) && !covers(pane) ? panelReserveOf(free.width) : 0
-  const headed = onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
-  const open = { ...headed, width: Math.max(0, headed.width - reserve) }
+  const open = onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held, talk }
   const goTo = (region: string, from: Camera): void => {
     const card = measured.cards.find((one) => one.region === region)
@@ -644,10 +641,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const mine = [tendy, ...helpersOf(live.data, tendy)]
   const boardDrafts = drafting.book.drafts.filter((draft) => mine.includes(draft.tendy))
   const boardThreads = threads.filter((thread) => mine.includes(thread.tendy))
-  const docked = reserve > 0
   const fresh = boardThreads.reduce((sum, thread) => sum + comments.board.fresh(thread), 0)
-  const barred = !covering && !docked && (commenting || boardDrafts.length > 0 || fresh > 0)
-  const panelLayout = panelLayoutOf(docked, listed, phone, barred, free, pane)
+  const panelLayout = covering ? null : panelLayoutOf(listed, phone, free, pane)
+  const barred = !covering && panelLayout === null && (commenting || boardDrafts.length > 0 || boardThreads.length > 0)
   const listing = panelLayout !== null
   const boardKept = comments.board
   const commentsShown = useMemo(() => ({ ...boardKept, listed: listing }), [boardKept, listing])
@@ -719,7 +715,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
-      {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => (docked ? comment(false) : setListed(false)))}
+      {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => setListed(false))}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
       {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
             <>
