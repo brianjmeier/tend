@@ -21,7 +21,7 @@ import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
-import { NO_SETTINGS, sectionCallsOf, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
+import { NO_SETTINGS, openedFor, sectionCallsOf, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
 import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
@@ -418,7 +418,7 @@ function Shell(props: ShellProps) {
   const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports =>
     portsOf({ window: windowPorts, presses, renaming }, writer, live, toTendy, seated, place, covered, held, listing, settings)
 
-  const boardSettings = (garden: TendyId): SettingsPort => ({ kind: "open", sections, appearance, updates, overlay, opensOn: garden, onShown: () => {}, drawnOn: "board" })
+  const boardSettings = (garden: TendyId): SettingsPort => ({ kind: "open", sections, appearance, updates, overlay, opensAt: "signins", onShown: () => {}, garden, critical: "asks first" })
 
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
@@ -778,7 +778,7 @@ function Shell(props: ShellProps) {
   }
 
   const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
-    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })), drawnOn: "page" })} />
+    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensAt: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })), garden: openedFor(settingsAt.first), critical: "writes at once" })} />
     if (tab.kind === "archive") return shippedOf(ARCHIVE)
     if (tab.kind === "health") return shippedOf(HEALTH)
     if (tab.kind === "kit") return <KitPage />
@@ -981,7 +981,7 @@ function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }))
   const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
-  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensOn: "machines", onShown: () => {}, drawnOn: "page" }
+  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", onShown: () => {}, garden: null, critical: "writes at once" }
   return (
     <>
       <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />

@@ -6,7 +6,7 @@ import { changeAnswerOf, settingsAnswerOf } from "../answers"
 import type { Notice } from "../kit/refusal"
 import { noticeOf } from "../outcome"
 import type { Edit, Edits } from "./edits"
-import { settingsStore, useHeld, type KeepSecret, type SettingsSource } from "./readers"
+import { settingsStore, useHeld, type AsksFirst, type KeepSecret, type SettingsSource } from "./readers"
 
 export type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -29,7 +29,7 @@ export const secretKept =
   async (id, value) =>
     noticeOf(await call("settings.secret", { id, value }))
 
-export const useDeclared = (keep: KeepSecret, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
+export const useDeclared = (keep: KeepSecret, writeSetting: WriteSetting, name: string, readListing: ReadListing, asks: AsksFirst): DeclaredState => {
   const [store] = useState(settingsStore)
   const source: SettingsSource = {
     key: name,
@@ -37,7 +37,7 @@ export const useDeclared = (keep: KeepSecret, writeSetting: WriteSetting, name: 
     read: async () => settingsAnswerOf(await readListing()),
     change: async ({ id, value, was }) => changeAnswerOf(await writeSetting(id, value, was)),
   }
-  return useHeld(store, source, readListing, keep)
+  return useHeld(store, source, readListing, keep, asks)
 }
 
 export const only = (state: DeclaredState, keeps: (listed: ListedSetting) => boolean): DeclaredState =>

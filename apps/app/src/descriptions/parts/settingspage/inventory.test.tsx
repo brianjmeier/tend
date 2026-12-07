@@ -11,7 +11,7 @@ import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../../../test-suppo
 import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-live"
 import { KEY_ROWS } from "../../../shell/keys"
 import { keptAppearance } from "../../../settings/appearance"
-import { sectionCallsOf, type FirstSection } from "../../settings-port"
+import { openedFor, sectionCallsOf, type FirstSection } from "../../settings-port"
 import { SETTINGS } from "../../../shipped/settings"
 
 afterEach(cleanup)
@@ -95,7 +95,7 @@ const daemon = () => {
 
 const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensOn: first, onShown: () => {}, drawnOn: "page" }).view)
+  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
 }
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")

@@ -166,6 +166,18 @@ describe("the frame round the gardens", () => {
     expect([within(row).queryByText("Home") !== null, callsTo(client, "gardens.press")]).toEqual([true, []])
   })
 
+  test("a press on a critical SettingRow on a garden's board asks first over that garden's panel alone, and writes nothing until Change", async () => {
+    const landing = { setting: { id: "pr.landNeedsApproval", path: [], label: "Landing", value: true, control: { kind: "toggle" } }, heading: "Pull requests", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it decides when a pull request lands", aboveValue: true, default: true, items: null }
+    const { client } = mounted({
+      stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: 'root = Stack("stack", [SettingRow("home", "pr.landNeedsApproval")])', kit: KIT_VERSION }] }],
+      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([landing, ...HOME_RUNS]), "settings.change": () => answered({ kind: "done", done: { changed: ["pr.landNeedsApproval"] } }) },
+    })
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("switch", { name: "Landing" }))
+    const asking = await within(frameOf()).findByRole("alertdialog", { name: "Change Landing in Home to Off?" })
+    expect([asking.closest("[data-dimmed]")?.getAttribute("data-dimmed"), callsTo(client, "settings.change")]).toEqual(["garden", []])
+  })
+
   test("a press the daemon refuses says why in the strip", async () => {
     mounted({ stream: [describing()], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not in Moss's description any more." } }) } })
     fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))

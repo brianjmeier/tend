@@ -11,7 +11,7 @@ const asking = () => {
   const asked: Asked[] = []
   const ask: Ask = <K extends keyof Answers>(question: Question<K>) =>
     new Promise<Answers[K]>((resolve) => void asked.push({ question: question as AnyQuestion, answer: (answered) => resolve(answered as Answers[K]) }))
-  return { asked, readers: settingsReaders(() => ask) }
+  return { asked, readers: settingsReaders(() => ask, async () => true) }
 }
 
 const HOME: GardenAt = { id: TendyId.spelled("t-juniper"), name: "Home", home: true }

@@ -72,7 +72,7 @@ const shownWith = async (calls: PhoneCalls, machine = "local") =>
       <WordsContext.Provider value={WORDS}>
         <TimersContext.Provider value={manualClock(NOW)}>
           <VisibilityContext.Provider value={fakeVisibility()}>
-            <PhoneSection calls={calls} machine={machine} now={NOW} />
+            <PhoneSection calls={calls} asked={async () => true} machine={machine} now={NOW} />
           </VisibilityContext.Provider>
         </TimersContext.Provider>
       </WordsContext.Provider>,

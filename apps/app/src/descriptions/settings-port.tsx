@@ -16,15 +16,20 @@ import { secretKept, type ReadListing, type WriteSetting } from "../settings/use
 import { yourFolderOn, type YourFolderPlace } from "../settings/your-folder"
 import type { UpdatesPort } from "../updates/updates"
 import { linksOf, type ReadLinks } from "../use-machine-links"
+import { useAskedFirst, type CriticalPresses } from "./asked-first"
 import { accountCalls, type AccountCalls } from "./parts/settings/accounts"
 import { placeCallsOn, type PlaceCalls } from "./parts/settings/places"
 import { usePresses } from "./presses"
 
-export type NamedSection = "signins" | "secrets" | "gardens" | "machines" | "phone" | "look" | "updates"
+const NAMED_SECTIONS = ["signins", "secrets", "gardens", "machines", "phone", "look", "updates"] as const
+
+export type NamedSection = (typeof NAMED_SECTIONS)[number]
 
 export type FirstSection = NamedSection | TendyId
 
-export type DrawnOn = "page" | "board"
+export const isNamed = (first: FirstSection): first is NamedSection => NAMED_SECTIONS.some((kind) => kind === first)
+
+export const openedFor = (first: FirstSection): TendyId | null => (isNamed(first) ? null : first)
 
 export type MachineSettingsCalls = { readonly read: ReadListing; readonly write: WriteSetting }
 
@@ -70,9 +75,10 @@ export type SettingsPort =
       readonly appearance: Appearances
       readonly updates: UpdatesPort | null
       readonly overlay: OverlaySwitch | null
-      readonly opensOn: FirstSection
+      readonly opensAt: FirstSection
       readonly onShown: (shown: FirstSection) => void
-      readonly drawnOn: DrawnOn
+      readonly garden: TendyId | null
+      readonly critical: CriticalPresses
     }
 
 export const NO_SETTINGS: SettingsPort = { kind: "none" }
@@ -85,10 +91,14 @@ export function SettingsHere({ settings, children }: { readonly settings: Settin
   const { ask } = usePresses()
   const asking = useRef(ask)
   asking.current = ask
-  const [readers] = useState(() => settingsReaders(() => asking.current))
+  const first = useAskedFirst(settings.kind === "open" ? settings.critical : "writes at once")
+  const [readers] = useState(() => settingsReaders(() => asking.current, first.asks))
   return (
     <SettingsGiven.Provider value={settings}>
-      <ReadersGiven.Provider value={readers}>{children}</ReadersGiven.Provider>
+      <ReadersGiven.Provider value={readers}>
+        {children}
+        {first.asking}
+      </ReadersGiven.Provider>
     </SettingsGiven.Provider>
   )
 }

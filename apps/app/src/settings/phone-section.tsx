@@ -289,7 +289,9 @@ function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readon
   )
 }
 
-export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly now: number }) {
+export type AskedFirst = (id: string, value: Json) => Promise<boolean>
+
+export function PhoneSection({ calls, asked, machine, now }: { readonly calls: PhoneCalls; readonly asked: AskedFirst; readonly machine: string; readonly now: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
   const { reading, reread } = usePhone(calls.state, box)
   const [why, setWhy] = useState<string | null>(null)
@@ -304,9 +306,14 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
     await reread()
   }
   const saveRelay = async (relay: string): Promise<string | null> => {
+    if (!(await asked(PHONE_RELAY_SETTING, relay))) return null
     const refused = noticeOf(await calls.write(PHONE_RELAY_SETTING, relay))
     await reread()
     return refused
+  }
+  const flip = async (on: boolean): Promise<void> => {
+    const value = on ? "on" : "off"
+    if (await asked(PHONE_ON_SETTING, value)) await act(() => calls.write(PHONE_ON_SETTING, value))
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
@@ -316,7 +323,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
         <>
           <div className={cx(ROW, "flex-wrap")}>
             <span className={LABEL}>{PHONE_REACHES}</span>
-            <Switch label={PHONE_REACHES} on={view.setting.on} onFlip={(on) => void act(() => calls.write(PHONE_ON_SETTING, on ? "on" : "off"))} />
+            <Switch label={PHONE_REACHES} on={view.setting.on} onFlip={(on) => void flip(on)} />
           </div>
           <Relay written={view.setting.relay} advice={view.relay} copy={calls.copy} onSave={saveRelay} />
         </>

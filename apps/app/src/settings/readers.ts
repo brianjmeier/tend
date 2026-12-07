@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react"
 
-import { whyAlone, type Json, type Setting, type SettingChange, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
+import { plainOf, whyAlone, type Json, type ListedSetting, type Setting, type SettingChange, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { settingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Ask, ChangeAnswer, SettingsAnswer } from "../descriptions/acts"
 import type { Notice } from "../kit/refusal"
@@ -20,6 +20,25 @@ export type SettingsSource = {
 
 export type KeepSecret = (id: SettingId, value: string | null) => Promise<string | null>
 
+export type AskedChange = { readonly label: string; readonly where: string; readonly to: string | null; readonly why: string | null }
+
+export type AsksFirst = (change: () => Promise<AskedChange>) => Promise<boolean>
+
+const toWords = (listed: ListedSetting, value: Json): string | null => {
+  const control = plainOf(listed.setting.control)
+  if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? null
+  if (control.kind === "toggle") return value === true ? "On" : "Off"
+  return typeof value === "string" && value !== "" ? value : null
+}
+
+export const askedChangeOf = (listed: ListedSetting, where: string, value: Json): AskedChange => ({ label: listed.setting.label, where, to: toWords(listed, value), why: listed.critical })
+
+const askedIn = (listing: Listing, setting: Setting, where: string, edit: Edit): AskedChange => {
+  const listed = listing.kind === "read" ? (listing.listed.find((one) => one.setting.id === setting.id) ?? null) : null
+  if (listed === null) return { label: setting.label, where, to: null, why: null }
+  return askedChangeOf(listed, where, edit.kind === "value" ? edit.value : listed.aboveValue)
+}
+
 export type SettingsStore = {
   readonly held: (key: string) => Held
   readonly subscribe: (key: string, heard: () => void) => () => void
@@ -31,7 +50,7 @@ export type SettingsStore = {
   readonly note: (key: string, id: SettingId, notice: Notice | null) => void
 }
 
-export type SettingsReaders = { readonly store: SettingsStore; readonly sourceOf: (at: GardenAt) => SettingsSource }
+export type SettingsReaders = { readonly store: SettingsStore; readonly sourceOf: (at: GardenAt) => SettingsSource; readonly asks: AsksFirst }
 
 type Reader = { held: Held; readonly heard: Set<() => void>; reads: number; moved: { readonly by: unknown } | null }
 
@@ -119,8 +138,9 @@ export const settingsStore = (): SettingsStore => {
   }
 }
 
-export const settingsReaders = (ask: () => Ask): SettingsReaders => ({
+export const settingsReaders = (ask: () => Ask, asks: AsksFirst): SettingsReaders => ({
   store: settingsStore(),
+  asks,
   sourceOf: (at) => ({
     key: at.id,
     name: at.name,
@@ -131,17 +151,18 @@ export const settingsReaders = (ask: () => Ask): SettingsReaders => ({
 
 export const KEPT_UNDER_SECRETS: KeepSecret = async () => "A secret is entered under Secrets in Settings."
 
-export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unknown, keep: KeepSecret): DeclaredState => {
+export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unknown, keep: KeepSecret, asks: AsksFirst): DeclaredState => {
   const subscribe = useCallback((heard: () => void) => store.subscribe(source.key, heard), [store, source.key])
   const held = useSyncExternalStore(subscribe, () => store.held(source.key))
   useEffect(() => store.readFor(source, moved), [store, source.key, source.name, moved])
+  const asked = async (setting: Setting, edit: Edit, send: () => Promise<Notice | null>): Promise<Notice | null> => ((await asks(async () => askedIn(held.listing, setting, source.name, edit))) ? send() : null)
   return {
     ...held,
-    write: (setting, edit) => store.write(source, setting, edit),
-    save: (setting, value) => store.save(source, setting, value),
+    write: (setting, edit) => asked(setting, edit, () => store.write(source, setting, edit)),
+    save: (setting, value) => asked(setting, { kind: "value", value }, () => store.save(source, setting, value)),
     giveSecret: (setting, value) => store.giveSecret(source, setting, value, keep),
     refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),
   }
 }
 
-export const useGardenSettings = (readers: SettingsReaders, at: GardenAt, moved: unknown, keep: KeepSecret): DeclaredState => useHeld(readers.store, readers.sourceOf(at), moved, keep)
+export const useGardenSettings = (readers: SettingsReaders, at: GardenAt, moved: unknown, keep: KeepSecret): DeclaredState => useHeld(readers.store, readers.sourceOf(at), moved, keep, readers.asks)

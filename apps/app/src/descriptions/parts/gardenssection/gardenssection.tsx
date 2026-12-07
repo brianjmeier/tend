@@ -12,20 +12,20 @@ import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { GardenSettingsAt } from "../gardensettings/gardensettings"
 import { InSettings, type Opened } from "../settings/opened"
-import { openedGarden, SettingsSection } from "../settingspage/settingspage"
+import { SettingsSection } from "../settingspage/settingspage"
 import { openBubble } from "../tendy/tendy"
 
 function GardensOpened({ port, at }: Opened) {
   const { data, now } = useLive()
   const presses = usePresses()
   const { stashes } = useWindowPorts()
-  const [opened] = useState(() => openedGarden(port.opensOn, at.facts.home))
+  const [opened] = useState(() => port.garden)
   const onOpen = (tendy: TendyId): void => {
     openBubble(stashes, tendy)
     void presses.send({ kind: "open", subject: { kind: "tendy", tendy } })
   }
   const heard = homeSettingsWords(data, now)
-  const garden = at.facts.gardens.find((one) => one.id === opened) ?? null
+  const garden = opened === null ? null : (at.facts.gardens.find((one) => one.id === opened) ?? null)
   return (
     <SettingsSection kind="gardens">
       <div className="flex min-w-0 flex-col gap-4">

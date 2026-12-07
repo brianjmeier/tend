@@ -16,7 +16,7 @@ import { pressClass } from "../../../kit/primitives"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { GroupHeading, SettingsCard } from "../../../settings/group"
 import { useScroll, type Scroll } from "../../../transcript/scroll"
-import { useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
+import { isNamed, openedFor, useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
 import { drawn, type Given } from "../drawing"
 import { PageHead } from "../head/head"
 import { FromLive } from "../settingrow/settingrow"
@@ -40,13 +40,9 @@ const sectionNamed = (kind: NamedSection): Section => SECTIONS.find((section) =>
 
 const SETTINGS_TITLE = "Settings"
 
-const isNamed = (first: FirstSection): first is NamedSection => SECTION_KINDS.some((kind) => kind === first)
-
 const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
 
 const heldAtOpen = (first: FirstSection): NamedSection | null => (sectionOf(first) === SECTION_KINDS[0] ? null : sectionOf(first))
-
-export const openedGarden = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
 
 const shownOf = (section: NamedSection, garden: TendyId, home: TendyId): FirstSection => (section === "gardens" && garden !== home ? garden : section)
 
@@ -131,7 +127,7 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
   readonly onShown: (shown: FirstSection) => void
   readonly children: ReactNode
 }) {
-  const [opened] = useState(() => openedGarden(first, home))
+  const [opened] = useState(() => openedFor(first) ?? home)
   const reported = useRef<FirstSection>(first)
   const scroll = useScroll()
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -184,7 +180,7 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   return (
     <FromLive>
       {(at) => (
-        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.drawnOn === "page" ? port.opensOn : SECTION_KINDS[0]!} home={at.facts.home} onShown={port.onShown}>
+        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensAt} home={at.facts.home} onShown={port.onShown}>
           {children}
         </SectionedPage>
       )}

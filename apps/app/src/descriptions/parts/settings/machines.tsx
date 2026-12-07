@@ -23,7 +23,7 @@ import { useDeclared, type DeclaredState } from "../../../settings/use-declared"
 import { HandedFolder, YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "../../../settings/your-folder"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
-import type { SectionCalls } from "../../settings-port"
+import { useSettingsReaders, type SectionCalls } from "../../settings-port"
 import { plainIn, SettingGroups, type RowOf } from "../gardensettings/gardensettings"
 
 const ALWAYS = (): boolean => true
@@ -65,7 +65,7 @@ const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
 function MachineSettings({ sections, owned }: { readonly sections: SectionCalls; readonly owned: Owned }) {
   const here = sections.settingsHere
   const read = useCallback(async () => withoutShownApart(await here.read()), [here])
-  const declared = useDeclared(sections.keepSecret, here.write, THIS_MACHINE, read)
+  const declared = useDeclared(sections.keepSecret, here.write, THIS_MACHINE, read, useSettingsReaders().asks)
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
@@ -78,7 +78,7 @@ function MachineSettings({ sections, owned }: { readonly sections: SectionCalls;
 function LinkedMachine({ sections, links, ours, machine, owned, facts }: { readonly sections: SectionCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly owned: Owned; readonly facts: DaemonFacts }) {
   const on = useMemo(() => sections.settingsOn(machine.value), [sections, machine.value])
   const read = useCallback(async () => withoutShownApart(await on.read()), [on])
-  const settings = useDeclared(sections.keepSecret, on.write, machine.label, read)
+  const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, useSettingsReaders().asks)
   const signsIn = useReach().offered.signInMachines
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">

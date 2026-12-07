@@ -6,7 +6,7 @@ import { fixture, FIXTURE_NOW } from "../../../packages/view/src/fake"
 import type { Data } from "../../../packages/view/src/index"
 import { Surface } from "../src/descriptions/description"
 import { GARDEN_IN_VIEW } from "../src/descriptions/live"
-import { sectionCallsOf, type FirstSection, type SettingsPort } from "../src/descriptions/settings-port"
+import { openedFor, sectionCallsOf, type FirstSection, type SettingsPort } from "../src/descriptions/settings-port"
 import { windowOf } from "../src/descriptions/window"
 import type { GardenReach } from "../src/kit/offered"
 import type { Appearances } from "../src/settings/appearance"
@@ -39,9 +39,9 @@ export const settingsData = (home: TendyId, gardens: readonly Planted[], here: s
   }
 }
 
-export const openedOn = (opened: Opened): SettingsPort => ({ kind: "open", sections: sectionCallsOf(opened.call), appearance: opened.appearance, updates: opened.updates, overlay: null, opensOn: opened.opensOn, onShown: opened.onShown, drawnOn: "page" })
+export const openedOn = (opened: Opened): SettingsPort => ({ kind: "open", sections: sectionCallsOf(opened.call), appearance: opened.appearance, updates: opened.updates, overlay: null, opensAt: opened.opensOn, onShown: opened.onShown, garden: openedFor(opened.opensOn), critical: "writes at once" })
 
-export const boardOf = (call: Call, garden: TendyId, appearance: Appearances, updates: UpdatesPort | null): SettingsPort => ({ kind: "open", sections: sectionCallsOf(call), appearance, updates, overlay: null, opensOn: garden, onShown: () => {}, drawnOn: "board" })
+export const boardOf = (call: Call, garden: TendyId, appearance: Appearances, updates: UpdatesPort | null): SettingsPort => ({ kind: "open", sections: sectionCallsOf(call), appearance, updates, overlay: null, opensAt: "signins", onShown: () => {}, garden, critical: "asks first" })
 
 export const drawnSettings = (data: Data, opened: Opened) => drawnShippedCalling(SETTINGS, data, opened.call, openedOn(opened))
 
