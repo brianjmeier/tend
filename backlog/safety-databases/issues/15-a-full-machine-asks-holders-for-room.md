@@ -24,3 +24,15 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 
 ## Comments
 - 2026-12-07: Built from Brian's rulings: always ask the holders; never take without the holder or its Gardener; ask the longest without database activity first; no starving, so aging on both sides.
+- 2026-12-07: An isolated review asked for changes, and these are now fixed.
+  - A waiter whose build look stops (automations off, an old database that cannot be taken down) holds no place in line after a minute (`LIVE_WAIT_MS`).
+  - An ask records the waiter it was for, and lapses when that waiter no longer waits.
+  - The decision is made inside the store write.
+  - No "ask the person" letter is sent while a holder is still being built.
+  - Every role holding the databases tools picks `databases.releaseFor`, so any Gardener can answer.
+- Known, accepted:
+  - The Gardener role now runs the toolkit's listeners: one more 5 s look per Gardener, which joins the cleanup of leases left behind.
+  - A holder that asks again after its worktree changed queues behind older waiters.
+  - An older build reading these leases drops them all, as with `kept` before.
+  - For auth and full stacks, Supabase's own services may always show connections, so quiet time may rarely count. This predates this change, and the idle stop shares it.
+- Open, for Brian: the person is told through the waiting Tendy's agent (a letter telling it to call `messages.ask`), not by an ask raised from code.

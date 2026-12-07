@@ -10,6 +10,7 @@ import board from "../board/index"
 import pr from "../pr/index"
 import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
+import { LIVE_WAIT_MS } from "./lease"
 import { ANSWER_WITHIN_MS, ASK_AFTER_MS, SPARED_MS } from "./room"
 import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
@@ -1023,6 +1024,27 @@ describe("making room", () => {
 
   const asked = async (g: Planted) => look(g, ASK_AFTER_MS + IDLE_LOOK_MS)
 
+  const leased = async (g: Planted) => {
+    const tend = g.wear("builder")
+    const tendy = await placed(g, tend, PROJECT)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    return { tend, tendy }
+  }
+
+  const twoHeld = async () => {
+    const g = planted([role("builder"), gardener])
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    const first = await leased(g)
+    await look(g, IDLE_LOOK_MS)
+    const second = await leased(g)
+    g.choose("databases.maxRunning", 2)
+    return { g, first, second }
+  }
+
+  const askingLetters = (g: Planted, tendy: TendyId): number => mailsTo(g, tendy).filter((one) => one.includes("is waiting for a database")).length
+
   test("room that opens goes to the Tendy that waited longest, not the one that asked last", async () => {
     const { g, holder, waiting, waiterId } = await full()
     await look(g, IDLE_LOOK_MS)
@@ -1111,6 +1133,59 @@ describe("making room", () => {
     const holderMails = mailsTo(g, holderId).length
     await asked(g)
     expect([kindOf(sibling), kindOf(releasing), mailsTo(g, holderId).length - holderMails, mailsTo(g, waiterId).some((one) => one.includes(`${nameOf(g, holderId)}: kept by the person`))]).toEqual(["denied", "denied", 0, true])
+  })
+
+  test("with two holders, the one longest without database activity is asked first, and only it", async () => {
+    const { g, first, second } = await twoHeld()
+    const waiting = g.wear("builder")
+    await placed(g, waiting, PROJECT)
+    await waiting.call("databases.lease", { needs: "db" })
+    await asked(g)
+    expect([askingLetters(g, first.tendy), askingLetters(g, second.tendy)]).toEqual([1, 0])
+  })
+
+  test("a holder asked again after keeping it is spared twice as long", async () => {
+    const { g, holder, holderId } = await full()
+    await asked(g)
+    const once = await holder.call("databases.using", { tendy: holderId })
+    await look(g, SPARED_MS + IDLE_LOOK_MS)
+    const twice = await holder.call("databases.using", { tendy: holderId })
+    expect([once, twice, askingLetters(g, holderId)] as Json).toEqual([{ kind: "done", done: { tendy: holderId, sparedFor: SPARED_MS } }, { kind: "done", done: { tendy: holderId, sparedFor: 2 * SPARED_MS } }, 2])
+  })
+
+  test("an ask left over from a waiter that got its room another way is not carried to the holder's Gardener for the next waiter", async () => {
+    const { g, first, second } = await twoHeld()
+    const waiting = g.wear("builder")
+    const waiterId = await placed(g, waiting, PROJECT)
+    await waiting.call("databases.lease", { needs: "db" })
+    await asked(g)
+    await second.tend.call("databases.release", {})
+    notUpOnce(g, waiterId)
+    await look(g, BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    const served = stateOf(await waiting.call("databases.held", {}))
+    const gardenerMails = mailsTo(g, g.home).length
+    const next = g.wear("builder")
+    await placed(g, next, PROJECT)
+    await next.call("databases.lease", { needs: "db" })
+    await asked(g)
+    expect([served, mailsTo(g, g.home).length - gardenerMails, askingLetters(g, first.tendy)]).toEqual(["ready", 0, 2])
+  })
+
+  test("a waiter ahead whose old database cannot be taken down stops holding back the one behind it within a minute", async () => {
+    const { g, first } = await twoHeld()
+    g.world.processes.scriptArgs("supabase", ["stop", "--no-backup", "--workdir", workdirOf(first.tendy)], ends(1, "", "cannot stop\n"))
+    await writeProject(g, first.tendy, { "migrations/20260101000000_init.sql": "create table orders (id bigint);" })
+    await first.tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    const behind = g.wear("builder")
+    const behindId = await placed(g, behind, PROJECT)
+    await behind.call("databases.lease", { needs: "db" })
+    const held = leaseOf(await behind.call("databases.held", {}))
+    notUpOnce(g, behindId)
+    await look(g, LIVE_WAIT_MS + BUILD_LOOK_MS)
+    await look(g, BUILD_LOOK_MS)
+    expect([held, stateOf(await behind.call("databases.held", {}))]).toEqual([{ kind: "building", needs: "db", waits: { running: 1, kept: 0, ahead: 1, most: 2 } }, "ready"])
   })
 })
 

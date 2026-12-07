@@ -68,7 +68,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { BOARD_COMPONENTS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE_SOURCES, own, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, decodeWith, decodedOr, dict, DRAWN_KINDS, flag, INLINE_BYTES, isRecord, json, kindRefusal, list, nullable, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, placeWordsOf, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, versionOfBuild, union, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
+export { BOARD_COMPONENTS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE_SOURCES, own, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, decodeWith, decodedOr, dict, DRAWN_KINDS, filledSince, flag, INLINE_BYTES, isRecord, json, kindRefusal, list, nullable, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, placeWordsOf, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, versionOfBuild, union, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,

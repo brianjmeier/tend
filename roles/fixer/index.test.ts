@@ -57,6 +57,7 @@ const PICKS = [
   "databases.release",
   "databases.keep",
   "databases.using",
+  "databases.releaseFor",
   "messages.mail",
   "messages.fyi",
   "messages.unfyi",

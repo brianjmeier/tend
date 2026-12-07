@@ -103,7 +103,7 @@ const blockCleared = async (tend: Tend, path: string | null): Promise<string | n
 
 const heldAnswer = async (tend: Tend, tendy: string | null): Promise<Answer> => {
   const leases = await leasesIn(tend)
-  const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole))
+  const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole), tend.world.clock.now())
   return done("lease", held as unknown as Json)
 }
 
@@ -220,10 +220,10 @@ const removed = async (tend: Tend, own: Lease): Promise<Outcome> => {
 
 type Claimed = { readonly lease: Lease; readonly block: number; readonly built: Built }
 
-const claim = (tendy: string, most: number) => (leases: Leases): readonly [Leases, Claimed | null] => {
+const claim = (tendy: string, most: number, at: number) => (leases: Leases): readonly [Leases, Claimed | null] => {
   const now = leases[tendy] ?? null
   if (now === null || now.state.kind !== "asked") return [leases, null]
-  if (!now.state.building && !hasRoom(leases, now, most)) return [leases, null]
+  if (!now.state.building && !hasRoom(leases, now, most, at)) return [withLease(leases, tendy, { ...now, state: { ...now.state, lookedAt: at } }), null]
   const block = now.block ?? freeBlock(leases, tendy, [])
   if (block === null) return [leases, null]
   const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { digest: now.wanted, needs: now.needs, seeded: null }
@@ -292,7 +292,7 @@ const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string
   if (held.state.kind === "leaving") return [withLease(leases, tendy, { ...held, built: up.kind === "up" ? built : left }), { kind: "leaving" }]
   if (held.state.kind !== "asked" || !sameBuild(built, held)) {
     const since = held.state.kind === "asked" ? held.state.since : now
-    return [withLease(leases, tendy, { ...held, built: left, state: { kind: "asked", building: false, since, toldStuck: false } }), { kind: "changed" }]
+    return [withLease(leases, tendy, { ...held, built: left, state: { kind: "asked", building: false, since, lookedAt: now, toldStuck: false } }), { kind: "changed" }]
   }
   if (up.kind === "up") return [withLease(leases, tendy, { ...held, built, usedAt: now, touchedAt: now, asking: null, state: { kind: "ready", connect: up.connect, counted: null } }), { kind: "ready", letter: readyLetter(up.connect, checked.env, built.seeded) }]
   const failure = failureOf(up, place)
@@ -359,7 +359,7 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   const recipe = settingOf(tend, CHECKOUT, recipeDecoder)
   const first = await takenDownFirst(tend, driver, own, recipe)
   if (first !== null) return first
-  const claimed = await change(tend, claim(own.tendy, settingOf(tend, MOST, whole)))
+  const claimed = await change(tend, claim(own.tendy, settingOf(tend, MOST, whole), tend.world.clock.now()))
   if (claimed.kind !== "written" || claimed.value === null) return SETTLED
   const up = await startedUp(tend, driver, claimed.value)
   const wanted = up.kind === "up" && (await stillWanted(tend, claimed.value))
@@ -417,25 +417,29 @@ const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
 
 const toFree = async (tend: Tend): Promise<Lease | null> => {
   const own = await ownLease(tend)
-  if (own === null || !isWaiting(own) || tend.world.clock.now() - own.state.since < ASK_AFTER_MS) return null
+  const now = tend.world.clock.now()
+  if (own === null || !isWaiting(own) || now - own.state.since < ASK_AFTER_MS) return null
   const leases = await leasesIn(tend)
-  return aheadOf(leases, own) === 0 && !hasRoom(leases, own, settingOf(tend, MOST, whole)) ? own : null
+  return aheadOf(leases, own, now) === 0 && !hasRoom(leases, own, settingOf(tend, MOST, whole), now) ? own : null
 }
 
 const gardenerIn = (tend: Tend, tendy: string): string | null => entryOf(tend, tendy)?.parent ?? null
 
-const asks = (step: Step, now: number, idle: number) => (leases: Leases): readonly [Leases, boolean] => {
-  if (step.kind === "wait" || step.kind === "stuck") return [leases, true]
-  const held = leases[step.holder.tendy] ?? null
-  if (held === null || held.state.kind !== "ready" || held.asking?.at !== step.holder.asking?.at) return [leases, false]
-  if (step.kind === "ask-holder") return [withLease(leases, held.tendy, { ...held, asking: { who: "holder", at: now }, askedTimes: held.askedTimes + 1 }), true]
-  if (step.kind === "ask-gardener") return [withLease(leases, held.tendy, { ...held, asking: { who: "gardener", at: now } }), true]
-  return [withLease(leases, held.tendy, { ...held, asking: null, sparedUntil: now + sparedFor(held.askedTimes, idle) }), true]
-}
+type Decided = { readonly step: Step; readonly leases: Leases; readonly waiter: Lease }
 
-const toldStuck = (tendy: string, told: boolean) => (leases: Leases): readonly [Leases, null] => {
-  const own = leases[tendy] ?? null
-  return [own === null || own.state.kind !== "asked" ? leases : withLease(leases, tendy, { ...own, state: { ...own.state, toldStuck: told } }), null]
+const withHolder = (leases: Leases, holder: Lease, change: Partial<Lease>): Leases => withLease(leases, holder.tendy, { ...holder, ...change })
+
+const decided = (tendy: string, now: number, idle: number, gardenerOf: (tendy: string) => string | null) => (leases: Leases): readonly [Leases, Decided | null] => {
+  const waiter = leases[tendy] ?? null
+  if (waiter === null || !isWaiting(waiter)) return [leases, null]
+  const step = stepFor(leases, waiter, now, gardenerOf)
+  const seen = { step, leases, waiter }
+  if (step.kind === "wait") return [leases, seen]
+  if (step.kind === "stuck") return [withLease(leases, tendy, { ...waiter, state: { ...waiter.state, toldStuck: true } }), seen]
+  if (step.kind === "spare") return [withHolder(leases, step.holder, { asking: null, sparedUntil: now + sparedFor(step.holder.askedTimes, idle) }), seen]
+  if (step.kind === "ask-gardener") return [withHolder(leases, step.holder, { asking: { who: "gardener", for: tendy, at: now } }), seen]
+  const asked = withHolder(leases, step.holder, { asking: { who: "holder", for: tendy, at: now }, askedTimes: step.holder.askedTimes + 1 })
+  return [withLease(asked, tendy, { ...waiter, state: { ...waiter.state, toldStuck: false } }), seen]
 }
 
 const mailed = async (tend: Tend, to: string, letter: string): Promise<Outcome> => {
@@ -445,23 +449,15 @@ const mailed = async (tend: Tend, to: string, letter: string): Promise<Outcome> 
 
 const askForRoom = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const now = tend.world.clock.now()
-  const leases = await leasesIn(tend)
-  const waiter = leases[seen.tendy] ?? null
-  if (waiter === null) return SETTLED
-  const step = stepFor(leases, waiter, now, (tendy) => gardenerIn(tend, tendy))
-  if (step.kind === "wait") return SETTLED
+  const idle = settingOf(tend, IDLE, whole)
+  const changed = await change(tend, decided(seen.tendy, now, idle, (tendy) => gardenerIn(tend, tendy)))
+  if (changed.kind !== "written" || changed.value === null) return SETTLED
+  const { step, leases, waiter } = changed.value
   const named = (tendy: string): string => nameIn(tend, tendy)
-  if (step.kind === "stuck") {
-    await change(tend, toldStuck(waiter.tendy, true))
-    return tell(tend, stuckLetter(named, leases, waiter, now))
-  }
-  const changed = await change(tend, asks(step, now, settingOf(tend, IDLE, whole)))
-  if (changed.kind !== "written" || !changed.value) return SETTLED
-  if (step.kind === "spare") return SETTLED
+  if (step.kind === "stuck") return tell(tend, stuckLetter(named, leases, waiter, now))
   if (step.kind === "ask-gardener") return mailed(tend, step.gardener, gardenerLetter(named, waiter, step.holder, now))
-  await change(tend, toldStuck(waiter.tendy, false))
-  const spared = sparedFor(step.holder.askedTimes + 1, settingOf(tend, IDLE, whole))
-  return mailed(tend, step.holder.tendy, holderLetter(named, waiter, step.holder, gardenerIn(tend, step.holder.tendy), now, spared))
+  if (step.kind !== "ask-holder") return SETTLED
+  return mailed(tend, step.holder.tendy, holderLetter(named, waiter, step.holder, gardenerIn(tend, step.holder.tendy), now, sparedFor(step.holder.askedTimes + 1, idle)))
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
@@ -535,7 +531,7 @@ const published = async (tend: Tend): Promise<Json> => {
     .filter((one) => inTree(one.tendy))
     .sort((left, right) => left.tendy.localeCompare(right.tendy))
     .map((one) => {
-      const held = heldOf(one, leases, most)
+      const held = heldOf(one, leases, most, tend.world.clock.now())
       const name = nameIn(tend, one.tendy)
       return {
         id: one.tendy,

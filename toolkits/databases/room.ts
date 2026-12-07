@@ -1,4 +1,4 @@
-import { durationWords, nextToAsk, type Lease, type Leases } from "./lease"
+import { durationWords, isBuilding, isWaiting, nextToAsk, type Lease, type Leases } from "./lease"
 
 const MINUTE = 60_000
 
@@ -19,19 +19,25 @@ export type Step =
 
 const WAIT: Step = { kind: "wait" }
 
-const isAsked = (one: Lease): boolean => one.state.kind === "ready" && one.asking !== null
+const isOpen = (leases: Leases, one: Lease): boolean => {
+  if (one.state.kind !== "ready" || one.asking === null) return false
+  const asker = leases[one.asking.for] ?? null
+  return asker !== null && isWaiting(asker)
+}
 
 export const stepFor = (leases: Leases, waiter: Lease, now: number, gardenerOf: (tendy: string) => string | null): Step => {
-  const open = Object.values(leases).filter(isAsked)
+  const open = Object.values(leases).filter((one) => isOpen(leases, one))
   const unanswered = open.find((one) => one.asking !== null && now - one.asking.at >= ANSWER_WITHIN_MS) ?? null
   if (unanswered !== null) {
     const gardener = unanswered.asking?.who === "holder" ? gardenerOf(unanswered.tendy) : null
     return gardener === null ? { kind: "spare", holder: unanswered } : { kind: "ask-gardener", holder: unanswered, gardener }
   }
   if (open.length > 0) return WAIT
-  const askable = Object.values(leases).filter((one) => one.tendy !== waiter.tendy && one.state.kind === "ready" && !one.kept && one.sparedUntil <= now)
+  const others = Object.values(leases).filter((one) => one.tendy !== waiter.tendy)
+  const askable = others.filter((one) => one.state.kind === "ready" && !one.kept && one.sparedUntil <= now)
   const holder = nextToAsk(askable)
   if (holder !== null) return { kind: "ask-holder", holder }
+  if (others.some(isBuilding)) return WAIT
   return waiter.state.kind === "asked" && !waiter.state.toldStuck ? { kind: "stuck" } : WAIT
 }
 
@@ -54,12 +60,15 @@ export const gardenerLetter = (named: Named, waiter: Lease, holder: Lease, now: 
     `Nothing is taken without an answer: if you do not answer within ${durationWords(ANSWER_WITHIN_MS)}, it is kept.`,
   ].join("\n\n")
 
-const heldLine = (named: Named, one: Lease, now: number): string => `${named(one.tendy)}: ${one.kept ? "kept by the person" : quietWords(one, now)}`
+const heldLine = (named: Named, one: Lease, now: number): string => {
+  if (one.kept) return `${named(one.tendy)}: kept by the person, so it is not asked`
+  return `${named(one.tendy)}: ${quietWords(one, now)}${one.askedTimes > 0 ? `; asked ${one.askedTimes} times and kept it each time` : ""}`
+}
 
 export const stuckLetter = (named: Named, leases: Leases, waiter: Lease, now: number): string => {
   const holders = Object.values(leases).filter((one) => one.tendy !== waiter.tendy && one.state.kind === "ready")
   return [
-    "Every database on this machine is in use: each holder asked said it still needs its own or did not answer, and none is given back without its yes.",
+    "Every database on this machine is in use, and none is given back without its holder's yes. A holder that said it still needs its own, or did not answer, keeps it.",
     `Ask the person with messages.ask whether one can be released for you; they release any database with Release on its row in Databases. Those held now:\n${holders.map((one) => heldLine(named, one, now)).join("\n")}`,
   ].join("\n\n")
 }
