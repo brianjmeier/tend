@@ -14,29 +14,124 @@ const GATED = { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "
 const KEPT = `${tmpdir()}/tend-opencode-stand-in`
 const MODELS = ["stand-in/large", "stand-in/small", "other/echo"]
 const OPTIONS = [{ optionId: "once", kind: "allow_once", name: "Allow once" }, { optionId: "always", kind: "allow_always", name: "Always allow" }, { optionId: "reject", kind: "reject_once", name: "Reject" }]
-const REJECTED = "The user rejected permission to use this specific tool call."
 const ABORTED = "Tool execution aborted"
 
 const refuse = refuserFor("opencode")
+
+type Dialect = {
+  readonly versionLine: string
+  readonly agentVersion: string
+  readonly modelsArgs: string
+  readonly shellTitle: string
+  readonly rejectedText: string
+  completedShell(toolCallId: string, line: string, whole: string, code: number): Fields
+  shelved(server: Server, thing: string, mint: (prefix: string) => string, update: (change: Fields) => void): Promise<string>
+  compacted(update: (change: Fields) => void, spoken: (kind: "agent_message_chunk" | "agent_thought_chunk", words: string) => Promise<void>): Promise<void>
+}
+
+const V1: Dialect = {
+  versionLine: "1.18.31",
+  agentVersion: "1.18.31",
+  modelsArgs: "--pure models",
+  shellTitle: "bash",
+  rejectedText: "The user rejected permission to use this specific tool call.",
+  completedShell: (toolCallId, line, whole, code) => ({
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "completed",
+    title: line,
+    content: [{ type: "content", content: { type: "text", text: whole } }],
+    rawOutput: { output: whole, metadata: { output: whole, exit: code, truncated: false } },
+  }),
+  shelved: async (server, thing, mint, update) => {
+    const toolCallId = mint("call_")
+    const title = `${server.name}_shelf_put`
+    update({ sessionUpdate: "tool_call", toolCallId, title, kind: "other", status: "pending", locations: [], rawInput: {} })
+    update({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress", kind: "other", title, rawInput: { item: thing } })
+    const answer = await server.call("tools/call", { name: "shelf_put", arguments: { item: thing } })
+    const failed = answer.error !== undefined || fieldsOf(answer.result).isError === true
+    const text = JSON.stringify(answer.result ?? answer.error ?? null)
+    update({ sessionUpdate: "tool_call_update", toolCallId, status: failed ? "failed" : "completed", title, content: [{ type: "content", content: { type: "text", text } }], rawOutput: failed ? { error: text } : { output: text } })
+    return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
+  },
+  compacted: async (_update, spoken) => {
+    await spoken("agent_message_chunk", "Summary: the person asked the stand-in to do things.")
+  },
+}
+
+const V2: Dialect = {
+  versionLine: "opencode v2.4.2",
+  agentVersion: "2.4.2",
+  modelsArgs: "models --standalone",
+  shellTitle: "shell",
+  rejectedText: "The user declined this tool call",
+  completedShell: (toolCallId, _line, whole, code) => ({
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: whole } }],
+    rawOutput: { output: whole, metadata: { output: whole, exit: code, truncated: false } },
+  }),
+  shelved: async (server, thing, mint, update) => {
+    const toolCallId = mint("call_")
+    const input = { item: thing }
+    const code = `return await tools.${server.name}.shelf_put(${JSON.stringify(input)});`
+    update({ sessionUpdate: "tool_call", toolCallId, title: "execute", kind: "other", status: "pending", locations: [], rawInput: {} })
+    update({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress", kind: "other", title: "execute", rawInput: { code } })
+    const answer = await server.call("tools/call", { name: "shelf_put", arguments: input })
+    const failed = answer.error !== undefined || fieldsOf(answer.result).isError === true
+    const text = JSON.stringify(answer.result ?? answer.error ?? null)
+    const toolCalls = [{ tool: `${server.name}.shelf_put`, status: failed ? "error" : "completed", input }]
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      status: failed ? "failed" : "completed",
+      content: [{ type: "content", content: { type: "text", text } }],
+      rawOutput: failed ? { error: text, metadata: { toolCalls } } : { output: text, metadata: { toolCalls } },
+    })
+    return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
+  },
+  compacted: async (update) => {
+    const summary = "Summary: the person asked the stand-in to do things."
+    update({ sessionUpdate: "compaction_update", status: "in_progress" })
+    for (const word of summary.split(/(?<= )/)) {
+      update({ sessionUpdate: "compaction_summary_chunk", content: { type: "text", text: word } })
+      await paused()
+    }
+    update({ sessionUpdate: "compaction_update", status: "completed", summary: [{ type: "text", text: summary }] })
+  },
+}
+
+const DIALECTS: Readonly<Record<string, Dialect>> = { "1": V1, "2": V2 }
+
+const dialectOf = (): Dialect => DIALECTS[process.env.OPENCODE_STAND_IN_VERSION ?? "1"] ?? V1
 
 const say = (frame: Fields): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`)
 }
 
+const skillPathsOf = (skills: unknown): readonly string[] => {
+  if (Array.isArray(skills)) return skills.map(String)
+  const paths = fieldsOf(skills).paths
+  return Array.isArray(paths) ? paths.map(String) : []
+}
+
 const configOf = (): Fields => {
   const raw = process.env.OPENCODE_CONFIG_CONTENT ?? refuse("OPENCODE_CONFIG_CONTENT is not set")
   const config = fieldsOf(JSON.parse(raw))
+  if (Object.hasOwn(config, "permissions")) refuse("top-level permissions override is not stripped")
   for (const [key, wanted] of Object.entries(GATED)) if (fieldsOf(config.permission)[key] !== wanted) refuse(`permission.${key} is ${JSON.stringify(wanted)}`)
   const instructions = Array.isArray(config.instructions) ? config.instructions.map(String) : refuse("instructions is a list")
   if (!instructions.some((path) => path.endsWith("/tend-opencode.md") && existsSync(path))) refuse("Tend's guidance is not among the instructions")
-  const paths = Array.isArray(fieldsOf(config.skills).paths) ? (fieldsOf(config.skills).paths as unknown[]).map(String) : []
-  for (const path of paths) if (!existsSync(path)) refuse(`the skills path ${path} is not a folder`)
-  for (const kept of ["agent", "mode"]) {
-    for (const entry of Object.values(fieldsOf(config[kept]))) if (Object.hasOwn(fieldsOf(entry), "permission")) refuse(`an ${kept} keeps its own permissions`)
+  for (const path of skillPathsOf(config.skills)) if (!existsSync(path)) refuse(`the skills path ${path} is not a folder`)
+  for (const kept of ["agent", "agents", "mode"]) {
+    for (const entry of Object.values(fieldsOf(config[kept]))) {
+      const fields = fieldsOf(entry)
+      if (Object.hasOwn(fields, "permission") || Object.hasOwn(fields, "permissions")) refuse(`an ${kept} keeps its own permissions`)
+    }
   }
   return config
 }
-
 
 const connect = (reach: Fields): Promise<Server | null> =>
   mcpServer(
@@ -50,12 +145,18 @@ const connect = (reach: Fields): Promise<Server | null> =>
 const keptPath = (named: string): string => `${KEPT}/${named}`
 
 const main = async (): Promise<void> => {
+  const dialect = dialectOf()
   const argv = process.argv.slice(2)
-  if (argv.join(" ") === "--pure models") {
+  const joined = argv.join(" ")
+  if (joined === "--version") {
+    process.stdout.write(`${dialect.versionLine}\n`)
+    return
+  }
+  if (joined === dialect.modelsArgs) {
     process.stdout.write(`${MODELS.join("\n")}\n`)
     return
   }
-  if (argv.join(" ") !== "acp") refuse(`OpenCode is run as \`acp\` or \`--pure models\` here, not ${JSON.stringify(argv)}`)
+  if (joined !== "acp") refuse(`OpenCode is run as \`acp\`, \`--version\`, or \`${dialect.modelsArgs}\` here, not ${JSON.stringify(argv)}`)
   configOf()
   const asked = new Map<number, (answer: Fields) => void>()
   let asks = -1
@@ -91,7 +192,7 @@ const main = async (): Promise<void> => {
   const ran = async (now: Turn, line: string): Promise<string> => {
     const toolCallId = mint("call_")
     const rawInput = { command: line, description: "Run what was asked", cwd: process.cwd() }
-    update({ sessionUpdate: "tool_call", toolCallId, title: "bash", kind: "execute", status: "pending", locations: [{ path: process.cwd() }], rawInput: { cwd: process.cwd() } })
+    update({ sessionUpdate: "tool_call", toolCallId, title: dialect.shellTitle, kind: "execute", status: "pending", locations: [{ path: process.cwd() }], rawInput: { cwd: process.cwd() } })
     update({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress", kind: "execute", title: line, rawInput })
     const answer = fieldsOf(fieldsOf(await ask("session/request_permission", { sessionId: conversation, toolCall: { toolCallId, title: line, kind: "execute", status: "pending", locations: [], rawInput: { command: line } }, options: OPTIONS })).result).outcome
     if (fieldsOf(answer).outcome === "cancelled" || now.cancelled) {
@@ -99,7 +200,7 @@ const main = async (): Promise<void> => {
       return `I stopped before \`${line}\`.`
     }
     if (fieldsOf(answer).optionId !== "once") {
-      update({ sessionUpdate: "tool_call_update", toolCallId, status: "failed", kind: "execute", title: line, rawInput, content: [{ type: "content", content: { type: "text", text: REJECTED } }], rawOutput: { error: REJECTED } })
+      update({ sessionUpdate: "tool_call_update", toolCallId, status: "failed", kind: "execute", title: line, rawInput, content: [{ type: "content", content: { type: "text", text: dialect.rejectedText } }], rawOutput: { error: dialect.rejectedText } })
       return `I could not run \`${line}\`: Tend's gate declined it.`
     }
     const child = runLine(line)
@@ -115,21 +216,13 @@ const main = async (): Promise<void> => {
     const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
     shell.running = null
     const whole = `${output}${err}`
-    update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", title: line, content: [{ type: "content", content: { type: "text", text: whole } }], rawOutput: { output: whole, metadata: { output: whole, exit: code, truncated: false } } })
+    update(dialect.completedShell(toolCallId, line, whole, code))
     return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
   }
 
   const shelved = async (thing: string): Promise<string> => {
     if (server === null || !server.tools.includes("shelf_put")) return `I have no shelf_put tool, so ${thing} is not on the shelf.`
-    const toolCallId = mint("call_")
-    const title = `${server.name}_shelf_put`
-    update({ sessionUpdate: "tool_call", toolCallId, title, kind: "other", status: "pending", locations: [], rawInput: {} })
-    update({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress", kind: "other", title, rawInput: { item: thing } })
-    const answer = await server.call("tools/call", { name: "shelf_put", arguments: { item: thing } })
-    const failed = answer.error !== undefined || fieldsOf(answer.result).isError === true
-    const text = JSON.stringify(answer.result ?? answer.error ?? null)
-    update({ sessionUpdate: "tool_call_update", toolCallId, status: failed ? "failed" : "completed", title, content: [{ type: "content", content: { type: "text", text } }], rawOutput: failed ? { error: text } : { output: text } })
-    return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
+    return dialect.shelved(server, thing, mint, update)
   }
 
   const lingered = (now: Turn): Promise<void> =>
@@ -142,7 +235,7 @@ const main = async (): Promise<void> => {
     })
 
   const compacted = async (now: Turn): Promise<void> => {
-    await spoken("agent_message_chunk", "Summary: the person asked the stand-in to do things.")
+    await dialect.compacted(update, spoken)
     running = null
     say({ id: now.id, result: { stopReason: "end_turn", usage: { inputTokens: 120, outputTokens: 12, totalTokens: 132 }, _meta: {} } })
   }
@@ -196,11 +289,14 @@ const main = async (): Promise<void> => {
     }
     if (method === "initialize") {
       initialized = true
-      return answer(id, { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [], agentInfo: { name: "OpenCode", version: "1.18.31" } })
+      return answer(id, { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [], agentInfo: { name: "OpenCode", version: dialect.agentVersion } })
     }
     if (!initialized) return fault(id, "not initialized")
     if (method === "session/new" || method === "session/load") return opened(id, method, params)
     if (conversation === null || params.sessionId !== conversation) return fault(id, "no such conversation")
+    if (method === "session/set_config_option") {
+      return answer(id, { configOptions: [] })
+    }
     if (method === "session/prompt") {
       if (running !== null) return fault(id, "a turn is already running")
       running = { id, cancelled: false, wake: () => {} }

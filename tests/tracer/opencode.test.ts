@@ -41,9 +41,9 @@ export default defineToolkit({
 })
 `
 
-const launcher = (standIn: string, root: string): string => `#!/bin/sh
+const launcher = (standIn: string, root: string, version: "1" | "2"): string => `#!/bin/sh
 printf '%s %s\\n' "$*" "$PWD" >> "${root}/launched"
-exec "${process.execPath}" "${standIn}" "$@"
+OPENCODE_STAND_IN_VERSION="${version}" exec "${process.execPath}" "${standIn}" "$@"
 `
 
 type Step = { readonly kind: string; readonly item: string; readonly row: string | null }
@@ -56,10 +56,8 @@ type Seen = {
   readonly keptOut: boolean
 }
 
-let root = ""
 let says = 0
 const nextSay = (): SayId => SayId.spelled(`say-${(says += 1)}`)
-let seen: Seen | null = null
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
@@ -87,7 +85,7 @@ const outputsOf = (got: readonly LiveLine[]): readonly string[] => {
   return changes.flatMap((change) => (change.kind === "grew" && change.item === tool && (change.grown.kind === "output" || change.grown.kind === "replaced") ? [`${change.grown.kind} ${change.grown.text}`] : []))
 }
 
-const ran = async (): Promise<Seen> => {
+const ran = async (root: string, version: "1" | "2"): Promise<Seen> => {
   const under = `${root}/u`
   const code = `${root}/code`
   const socket = installUnder(under).socket
@@ -95,7 +93,7 @@ const ran = async (): Promise<Seen> => {
   await rm(`${code}/toolkits/safety-review.ts`)
   await rm(`${code}/roles/safety-reviewer.ts`)
   await writeFile(`${code}/toolkits/gatekeeper.ts`, GATEKEEPER)
-  await writeFile(`${root}/opencode`, launcher(OPENCODE_STAND_IN, root))
+  await writeFile(`${root}/opencode`, launcher(OPENCODE_STAND_IN, root, version))
   await chmod(`${root}/opencode`, 0o755)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const app = { credential: "" }
@@ -156,43 +154,48 @@ const ran = async (): Promise<Seen> => {
   }
 }
 
-beforeAll(async () => {
-  root = await mkdtemp(`${tmpdir()}/tend-opencode-`)
-  seen = await ran()
-}, 60_000)
+for (const version of ["1", "2"] as const) {
+  describe(`the tracer: a Tendy on OpenCode ${version}.x stand-in, gated by its own permission asks`, () => {
+    let root = ""
+    let seen: Seen | null = null
 
-afterAll(async () => {
-  await rm(root, { recursive: true, force: true })
-})
+    beforeAll(async () => {
+      root = await mkdtemp(`${tmpdir()}/tend-opencode-v${version}-`)
+      seen = await ran(root, version)
+    }, 60_000)
 
-describe("the tracer: a Tendy on OpenCode's stand-in, gated by its own permission asks", () => {
-  test("the Tendy is launched as `opencode acp` in its own work folder", () => {
-    const { builder, launched } = seen!
-    expect(launched.map((line) => [line.split(" ")[0], line.includes(builder)])).toEqual([["acp", true]])
+    afterAll(async () => {
+      await rm(root, { recursive: true, force: true })
+    })
+
+    test("the Tendy is launched as `opencode acp` in its own work folder", () => {
+      const { builder, launched } = seen!
+      expect(launched.map((line) => [line.split(" ")[0], line.includes(builder)])).toEqual([["acp", true]])
+    })
+
+    test("the thinking and the reply grow on the Tendy's line before their rows close, and a command the gate let in shows its arguments and its output as it grows, then whole, before its row", () => {
+      const steps = stepsOf(seen!.growing)
+      expect(lifeOf(steps, "thinking")).toEqual(["opened thinking", "grew words", "closed as thinking"])
+      expect(lifeOf(steps, "message")).toEqual(["opened message", "grew words", "closed as agent"])
+      expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew replaced", "closed as tool"])
+      expect(outputsOf(seen!.growing)).toEqual(["replaced one", "replaced onetwo", "replaced onetwo"])
+    })
+
+    test("a command the gate refuses is rejected, never runs, and closes blocked", () => {
+      expect(seen!.keptOut).toBe(false)
+      const refused = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "run `touch kept-out`")
+      const [thought, tool, said] = seen!.rows.slice(refused + 1, refused + 4)
+      expect(thought?.kind).toBe("thinking")
+      expect(tool?.kind === "tool" ? [tool.tool, tool.outcome] : tool).toEqual(["command", { kind: "blocked", why: "Tend's gate declined OpenCode's ask for it" }])
+      expect(said).toEqual({ kind: "agent", words: "I could not run `touch kept-out`: Tend's gate declined it.", ended: { kind: "whole" } })
+    })
+
+    test("Tend's own tool is reached through the helper during the turn and closes done", () => {
+      const put = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "put jam on the shelf")
+      const after = seen!.rows.slice(put + 1)
+      const tool = after.find((row) => row.kind === "tool")
+      expect(tool?.kind === "tool" ? [tool.tool, tool.outcome] : tool).toEqual(["shelf.put", { kind: "done" }])
+      expect(after.at(-1)).toEqual({ kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } })
+    })
   })
-
-  test("the thinking and the reply grow on the Tendy's line before their rows close, and a command the gate let in shows its arguments and its output as it grows, then whole, before its row", () => {
-    const steps = stepsOf(seen!.growing)
-    expect(lifeOf(steps, "thinking")).toEqual(["opened thinking", "grew words", "closed as thinking"])
-    expect(lifeOf(steps, "message")).toEqual(["opened message", "grew words", "closed as agent"])
-    expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew replaced", "closed as tool"])
-    expect(outputsOf(seen!.growing)).toEqual(["replaced one", "replaced onetwo", "replaced onetwo"])
-  })
-
-  test("a command the gate refuses is rejected, never runs, and closes blocked", () => {
-    expect(seen!.keptOut).toBe(false)
-    const refused = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "run `touch kept-out`")
-    const [thought, tool, said] = seen!.rows.slice(refused + 1, refused + 4)
-    expect(thought?.kind).toBe("thinking")
-    expect(tool?.kind === "tool" ? [tool.tool, tool.outcome] : tool).toEqual(["command", { kind: "blocked", why: "Tend's gate declined OpenCode's ask for it" }])
-    expect(said).toEqual({ kind: "agent", words: "I could not run `touch kept-out`: Tend's gate declined it.", ended: { kind: "whole" } })
-  })
-
-  test("Tend's own tool is reached through the helper during the turn and closes done", () => {
-    const put = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "put jam on the shelf")
-    const after = seen!.rows.slice(put + 1)
-    const tool = after.find((row) => row.kind === "tool")
-    expect(tool?.kind === "tool" ? [tool.tool, tool.outcome] : tool).toEqual(["shelf.put", { kind: "done" }])
-    expect(after.at(-1)).toEqual({ kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } })
-  })
-})
+}

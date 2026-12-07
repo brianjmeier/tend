@@ -8,7 +8,7 @@ export const GATE_SAYS = "Tend's gate"
 type Reading = { readonly call: CallKind | "command"; readonly fields: readonly string[] }
 
 export const CALLS: Readonly<Record<string, Reading>> = {
-  execute: { call: "command", fields: ["command"] },
+  execute: { call: "command", fields: ["command", "cmd"] },
   edit: { call: "edit", fields: ["filePath", "filepath", "path"] },
   read: { call: "read", fields: ["filePath", "filepath", "path"] },
   search: { call: "read", fields: ["path"] },

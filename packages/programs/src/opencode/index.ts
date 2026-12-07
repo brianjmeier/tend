@@ -2,12 +2,11 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
-import { MODELS_CWD } from "../models"
 import { serverName } from "../server"
 import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
 import { ACP, admitted, CONFIG, hookEnv, launchEnv, mcpServers, prepared, toolsAt } from "./launch"
-import { chosenModel, MODELS_ARGS, opencodeModels } from "./models"
+import { chosenModel, opencodeModels } from "./models"
 import type { Answered, Rpc } from "../rpc"
 import { conversation } from "./running"
 import { fieldsOf, type Fields } from "../fields"
@@ -22,7 +21,7 @@ export const CLIENT = { name: "tend", version: "0.1.0" }
 
 export const INITIALIZE = {
   protocolVersion: 1,
-  clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+  clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, session: { compaction: {} } },
   clientInfo: CLIENT,
 }
 
@@ -43,6 +42,22 @@ export const versionOf = (initialized: Fields): string | null => {
   return typeof version === "string" && version !== "" ? version : null
 }
 
+const modelOptionOf = (result: Fields): string | null => {
+  if (!Array.isArray(result.configOptions)) return null
+  const option = result.configOptions.map(fieldsOf).find((entry) => entry.id === "model")
+  return option !== undefined && typeof option.currentValue === "string" ? option.currentValue : null
+}
+
+const alignedModel = async (rpc: Rpc, who: string, conversation: string, result: Fields, wanted: string | null): Promise<Opened> => {
+  if (wanted === null) return { kind: "opened", conversation }
+  const current = modelOptionOf(result)
+  if (current === null || current === wanted) return { kind: "opened", conversation }
+  const switched = got(who, `select model ${wanted}`, await rpc.request("session/set_config_option", { sessionId: conversation, configId: "model", value: wanted }).answered)
+  if (switched.kind === "refused") return missing(`${who} could not use model ${wanted}: ${switched.why}`)
+  if (switched.kind !== "got") return switched
+  return { kind: "opened", conversation }
+}
+
 const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opened> => {
   const hello = got("OpenCode", "start", await rpc.request("initialize", INITIALIZE).answered)
   if (hello.kind === "refused") return missing(`OpenCode would not start: ${hello.why}`)
@@ -55,13 +70,14 @@ const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opene
     const loaded = got(who, `reopen its conversation ${token}`, await rpc.request("session/load", { sessionId: token, cwd: plan.cwd, mcpServers: servers }).answered)
     if (loaded.kind === "refused") return missing(`${who} could not reopen its conversation ${token}: ${loaded.why}`)
     if (loaded.kind !== "got") return loaded
-    return { kind: "opened", conversation: token }
+    return alignedModel(rpc, who, token, loaded.result, plan.route.model)
   }
   const made = got(who, "open a conversation", await rpc.request("session/new", { cwd: plan.cwd, mcpServers: servers }).answered)
   if (made.kind === "refused") return missing(`${who} would not open a conversation: ${made.why}`)
   if (made.kind !== "got") return made
   const id = made.result.sessionId
-  return typeof id === "string" && id !== "" ? { kind: "opened", conversation: id } : missing(`${who} opened a conversation it did not name`)
+  if (typeof id !== "string" || id === "") return missing(`${who} opened a conversation it did not name`)
+  return alignedModel(rpc, who, id, made.result, plan.route.model)
 }
 
 export const opencode = (world: World, options: OpencodeOptions): Program => ({
@@ -99,6 +115,6 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
   ownCall,
   models: (signal) => {
     const daemon = world.env.vars()
-    return opencodeModels(world, { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: onDaemon(daemon), stdin: new Uint8Array() }, chosenModel(daemon[CONFIG] ?? null), signal)
+    return opencodeModels(world, options.executable, onDaemon(daemon), chosenModel(daemon[CONFIG] ?? null), signal)
   },
 })

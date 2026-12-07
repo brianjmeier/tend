@@ -44,8 +44,8 @@ export const personsLayer = (raw: string | null): Layer => {
   }
   if (!isFields(read)) return { kind: "refused", why: `the ${CONFIG} OpenCode is given is not a JSON object, ${REFUSING}` }
   if (read.instructions !== undefined && !strings(read.instructions)) return { kind: "refused", why: `the instructions in the ${CONFIG} OpenCode is given are not a list of strings, ${REFUSING}` }
-  if (read.skills !== undefined && !isFields(read.skills)) return { kind: "refused", why: `the skills in the ${CONFIG} OpenCode is given are not an object, ${REFUSING}` }
-  if (fieldsOf(read.skills).paths !== undefined && !strings(fieldsOf(read.skills).paths)) return { kind: "refused", why: `the skills.paths in the ${CONFIG} OpenCode is given are not a list of strings, ${REFUSING}` }
+  if (read.skills !== undefined && !strings(read.skills) && !isFields(read.skills)) return { kind: "refused", why: `the skills in the ${CONFIG} OpenCode is given are not a list of strings or an object, ${REFUSING}` }
+  if (isFields(read.skills) && read.skills.paths !== undefined && !strings(read.skills.paths)) return { kind: "refused", why: `the skills.paths in the ${CONFIG} OpenCode is given are not a list of strings, ${REFUSING}` }
   return { kind: "layer", layer: read }
 }
 
@@ -53,22 +53,30 @@ const withoutPermissions = (entries: unknown): unknown => {
   if (!isFields(entries)) return entries
   return Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
     if (!isFields(entry)) return [name, entry]
-    const { permission: _permission, ...kept } = entry
+    const { permission: _permission, permissions: _permissions, ...kept } = entry
     return [name, kept]
   }))
 }
 
+const layeredSkills = (plan: LaunchPlan, existing: unknown): Fields => {
+  if (plan.skills.length === 0) return {}
+  if (Array.isArray(existing)) return { skills: [...(existing as readonly string[]), skillsFolder(plan)] }
+  const skills = fieldsOf(existing)
+  return { skills: { ...skills, paths: [...((skills.paths ?? []) as readonly string[]), skillsFolder(plan)] } }
+}
+
 export const layered = (plan: LaunchPlan, person: Fields): Fields => {
-  const instructions = [...((person.instructions ?? []) as readonly string[]), guidanceFile(plan)]
-  const skills = fieldsOf(person.skills)
+  const { permissions: _permissions, ...kept } = person
+  const instructions = [...((kept.instructions ?? []) as readonly string[]), guidanceFile(plan)]
   return {
-    ...person,
+    ...kept,
     instructions,
     ...(plan.route.model === null ? {} : { model: plan.route.model }),
-    ...(plan.skills.length === 0 ? {} : { skills: { ...skills, paths: [...((skills.paths ?? []) as readonly string[]), skillsFolder(plan)] } }),
+    ...layeredSkills(plan, kept.skills),
     permission: GATED_PERMISSIONS,
-    ...(person.agent === undefined ? {} : { agent: withoutPermissions(person.agent) }),
-    ...(person.mode === undefined ? {} : { mode: withoutPermissions(person.mode) }),
+    ...(kept.agent === undefined ? {} : { agent: withoutPermissions(kept.agent) }),
+    ...(kept.agents === undefined ? {} : { agents: withoutPermissions(kept.agents) }),
+    ...(kept.mode === undefined ? {} : { mode: withoutPermissions(kept.mode) }),
   }
 }
 

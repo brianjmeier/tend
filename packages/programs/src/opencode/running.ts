@@ -74,6 +74,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   let gone = false
   let prompting: number | null = null
   let compaction: number | null = null
+  let compactionOutcome: ProgramEvent | null = null
   let summary = ""
   const summarising = new Set<ItemRef>()
   let early: readonly ProgramEvent[] = []
@@ -145,7 +146,11 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const back = cancelAsks("turn-ended")
     if (frame.id === compaction) {
       compaction = null
-      return [...back, frame.error === undefined ? { kind: "context-reset", summary: summary === "" ? null : summary } : { kind: "compaction-failed" }]
+      const outcome = compactionOutcome
+      compactionOutcome = null
+      if (outcome !== null) return [...back, outcome]
+      if (frame.error !== undefined || fieldsOf(frame.result).stopReason === "cancelled") return [...back, { kind: "compaction-failed" }]
+      return [...back, { kind: "context-reset", summary: summary === "" ? null : summary }]
     }
     if (frame.error === undefined) return back
     const message = fieldsOf(frame.error).message
@@ -157,6 +162,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     for (const event of events) {
       if (event.kind === "item-opened" && event.what.kind === "message") summarising.add(event.item)
       if (event.kind === "text-delta" && summarising.has(event.item)) summary += event.text
+      if (event.kind === "context-reset" || event.kind === "compaction-failed") compactionOutcome = event
     }
     return events.filter((event) => event.kind === "commands" || event.kind === "asked")
   }
@@ -234,6 +240,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       const asked = rpc.request("session/prompt", { sessionId: conversation, prompt: [{ type: "text", text: "/compact" }] })
       prompting = asked.id
       compaction = asked.id
+      compactionOutcome = null
       summary = ""
       summarising.clear()
       push([{ kind: "compacting" }])

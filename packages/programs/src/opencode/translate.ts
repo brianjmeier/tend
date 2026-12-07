@@ -8,7 +8,9 @@ export const DECLINED = "Tend's gate declined OpenCode's ask for it"
 
 export const UNNAMED = "unnamed"
 
-const TENDS = /^tend_[0-9a-f]{16}_(.+)$/
+const TENDS = /^tend_[0-9a-f]{16}[._](.+)$/
+
+const CODEMODE_CALL = /\btools\.(tend_[0-9a-f]{16}\.[a-zA-Z0-9_]+)\b/g
 
 export const tendTool = (name: string): string | null => TENDS.exec(name)?.[1] ?? null
 
@@ -35,7 +37,30 @@ const chunk = (update: Fields, kind: "message" | "thinking"): readonly ProgramEv
   return text === "" ? [opened] : [opened, { kind: "text-delta", item, text }]
 }
 
-const commandOf = (update: Fields): string | null => textOf(fieldsOf(update.rawInput).command)
+const commandOf = (update: Fields): string | null => {
+  const input = fieldsOf(update.rawInput)
+  return textOf(input.command) ?? textOf(input.cmd)
+}
+
+const singleCodeCall = (update: Fields): { readonly tool: string; readonly input: Json | null } | null => {
+  const calls = fieldsOf(fieldsOf(update.rawOutput).metadata).toolCalls
+  if (Array.isArray(calls) && calls.length === 1) {
+    const first = fieldsOf(calls[0])
+    const named = textOf(first.tool)
+    const tool = named === null ? null : tendTool(named)
+    if (tool !== null) return { tool, input: isFields(first.input) ? (first.input as Json) : null }
+  }
+  const code = textOf(fieldsOf(update.rawInput).code)
+  if (code === null) return null
+  const found = [...new Set([...code.matchAll(CODEMODE_CALL)].map((match) => tendTool(match[1]!)).filter((one): one is string => one !== null))]
+  return found.length === 1 ? { tool: found[0]!, input: null } : null
+}
+
+const isPendingExecute = (update: Fields): boolean =>
+  update.status === "pending"
+  && update.kind === "other"
+  && textOf(update.title) === "execute"
+  && (!isFields(update.rawInput) || Object.keys(update.rawInput).length === 0)
 
 const whatOf = (update: Fields): ItemKind => {
   const title = textOf(update.title)
@@ -69,13 +94,15 @@ const outputOf = (update: Fields): readonly ProgramEvent[] => {
 
 const outcomeOf = (update: Fields, line: string): ItemOutcome | null => {
   const raw = fieldsOf(update.rawOutput)
+  const meta = fieldsOf(raw.metadata)
   if (update.status === "failed") {
-    if (fieldsOf(raw.metadata).interrupted === true) return { kind: "stopped" }
+    if (meta.interrupted === true) return { kind: "stopped" }
     return { kind: "failed", why: textOf(raw.error) ?? (outputText(update) || `OpenCode says \`${line}\` failed`) }
   }
   if (update.status !== "completed") return null
-  const exit = fieldsOf(raw.metadata).exit
-  return typeof exit === "number" && exit !== 0 ? { kind: "failed", why: `\`${line}\` exited ${exit}` } : { kind: "done" }
+  if (meta.interrupted === true || (meta.exit === null && (outputText(update) ?? "").includes("User aborted the command"))) return { kind: "stopped" }
+  const exit = numberOf(meta.exit) ?? numberOf(meta.exitCode)
+  return exit !== null && exit !== 0 ? { kind: "failed", why: `\`${line}\` exited ${exit}` } : { kind: "done" }
 }
 
 const closed = (update: Fields, line: string): readonly ProgramEvent[] => {
@@ -89,11 +116,11 @@ const toolCall = (update: Fields): readonly ProgramEvent[] => {
   return [{ kind: "item-opened", item: itemRef(update.toolCallId), what }, ...inputOf(update), ...outputOf(update), ...closed(update, lineOf(what))]
 }
 
-const toolCallUpdate = (update: Fields): readonly ProgramEvent[] => {
+const toolCallUpdate = (update: Fields, knownLine: string | null): readonly ProgramEvent[] => {
   if (typeof update.toolCallId !== "string" || update.toolCallId === "") return []
   const command = update.kind === "execute" ? commandOf(update) : null
   const reopened: readonly ProgramEvent[] = command === null ? [] : [{ kind: "item-opened", item: itemRef(update.toolCallId), what: { kind: "command", line: command } }]
-  return [...reopened, ...inputOf(update), ...outputOf(update), ...closed(update, command ?? textOf(update.title) ?? "tool")]
+  return [...reopened, ...inputOf(update), ...outputOf(update), ...closed(update, command ?? textOf(update.title) ?? knownLine ?? "tool")]
 }
 
 const DOLLARS = "USD"
@@ -110,13 +137,25 @@ const used = (update: Fields): readonly ProgramEvent[] => {
   return [{ kind: "facts", facts: [contextFact(tokens, size), ...costs] }]
 }
 
-const updated = (update: Fields): readonly ProgramEvent[] => {
+const compactionOf = (update: Fields): readonly ProgramEvent[] => {
+  const status = textOf(update.status)
+  if (status === "in_progress") return [{ kind: "compacting" }]
+  if (status === "completed") {
+    const text = contentText(update.summary).trim()
+    return [{ kind: "context-reset", summary: text === "" ? null : text }]
+  }
+  if (status === "failed" || status === "cancelled") return [{ kind: "compaction-failed" }]
+  return []
+}
+
+const updated = (update: Fields, knownLine: string | null): readonly ProgramEvent[] => {
   const kind = textOf(update.sessionUpdate) ?? ""
   if (kind === "usage_update") return used(update)
+  if (kind === "compaction_update") return compactionOf(update)
   const words = Object.hasOwn(WORDS, kind) ? WORDS[kind]! : null
   if (words !== null) return chunk(update, words)
   if (kind === "tool_call") return toolCall(update)
-  if (kind === "tool_call_update") return toolCallUpdate(update)
+  if (kind === "tool_call_update") return toolCallUpdate(update, knownLine)
   if (kind === "available_commands_update") return listedCommands(update.availableCommands)
   return []
 }
@@ -128,8 +167,8 @@ const answered = (result: Fields): readonly ProgramEvent[] => {
   return [...used, ...refused, { kind: "turn-ended" }]
 }
 
-const translated = (frame: Fields): readonly ProgramEvent[] => {
-  if (frame.method === "session/update" && !Object.hasOwn(frame, "id")) return updated(fieldsOf(fieldsOf(frame.params).update))
+const translated = (frame: Fields, knownLine: string | null = null): readonly ProgramEvent[] => {
+  if (frame.method === "session/update" && !Object.hasOwn(frame, "id")) return updated(fieldsOf(fieldsOf(frame.params).update), knownLine)
   if (frame.method === undefined && Object.hasOwn(frame, "id") && isFields(frame.result)) return answered(frame.result)
   return []
 }
@@ -150,8 +189,10 @@ const isWords = (what: ItemKind): boolean => what.kind === "message" || what.kin
 
 export const following = (): Follow => {
   const open = new Map<ItemRef, ItemKind>()
+  const deferred = new Map<ItemRef, Fields>()
   const declined = new Set<string>()
   let turn = 0
+  let compactionSummary = ""
 
   const named = (item: ItemRef): ItemRef => (item.startsWith(`${UNNAMED}.`) ? itemRef(`turn-${turn}${item.slice(UNNAMED.length)}`) : item)
 
@@ -168,6 +209,12 @@ export const following = (): Follow => {
       return isWords(what) ? [{ kind: "item-closed", item, outcome: { kind: "done" } }] : []
     })
 
+  const flushedDeferred = (): readonly ProgramEvent[] => {
+    const events = [...deferred.values()].flatMap(toolCall)
+    deferred.clear()
+    return events
+  }
+
   const kept = (event: ProgramEvent): readonly ProgramEvent[] => {
     const fresh = event.kind === "item-opened" && !open.has(event.item)
     const spoken = fresh ? closing(false) : []
@@ -182,19 +229,67 @@ export const following = (): Follow => {
     const events = read.flatMap(kept)
     if (events.some((event) => event.kind === "turn-ended")) {
       open.clear()
+      deferred.clear()
       declined.clear()
     }
     return events
+  }
+
+  const resolveDeferred = (item: ItemRef, update: Fields): readonly ProgramEvent[] => {
+    deferred.delete(item)
+    const code = singleCodeCall(update)
+    const what: ItemKind = code === null ? { kind: "command", line: "execute" } : { kind: "tool", tool: code.tool }
+    const input: readonly ProgramEvent[] = code !== null && code.input !== null ? [{ kind: "tool-input", item, input: code.input }] : inputOf(update)
+    return [{ kind: "item-opened", item, what }, ...input, ...outputOf(update), ...closed(update, lineOf(what))]
+  }
+
+  const readUpdate = (frame: Fields): readonly ProgramEvent[] => {
+    const update = fieldsOf(fieldsOf(frame.params).update)
+    const kind = textOf(update.sessionUpdate) ?? ""
+    if (kind === "compaction_summary_chunk") {
+      compactionSummary += textOf(fieldsOf(update.content).text) ?? ""
+      return []
+    }
+    if (kind === "compaction_update") {
+      const status = textOf(update.status)
+      if (status === "in_progress") compactionSummary = ""
+      if (status === "completed") {
+        const text = contentText(update.summary).trim() || compactionSummary.trim()
+        compactionSummary = ""
+        return [{ kind: "context-reset", summary: text === "" ? null : text }]
+      }
+      if (status === "failed" || status === "cancelled") {
+        compactionSummary = ""
+        return [{ kind: "compaction-failed" }]
+      }
+    }
+    if (kind === "tool_call" && typeof update.toolCallId === "string" && update.toolCallId !== "" && isPendingExecute(update)) {
+      deferred.set(itemRef(update.toolCallId), update)
+      return []
+    }
+    if (kind === "tool_call_update" && typeof update.toolCallId === "string" && update.toolCallId !== "") {
+      const item = itemRef(update.toolCallId)
+      if (deferred.has(item)) return resolveDeferred(item, update)
+      const current = open.get(item)
+      const known = current === undefined ? null : lineOf(current)
+      const code = current?.kind === "tool" ? singleCodeCall(update) : null
+      const base = toolCallUpdate(update, known)
+      if (code === null || code.input === null) return base
+      return [{ kind: "tool-input", item, input: code.input }, ...base]
+    }
+    return translated(frame)
   }
 
   return {
     heard: (line) => {
       const frame = parsed(line)
       if (frame === null) return []
-      const read = translated(frame).map(renamed)
+      const raw = frame.method === "session/update" && !Object.hasOwn(frame, "id") ? readUpdate(frame) : translated(frame)
+      const read = raw.map(renamed)
       const ends = read.some((event) => event.kind === "turn-ended")
+      const flushed = ends ? flushedDeferred() : []
       const left = ends ? closing(fieldsOf(frame.result).stopReason === "cancelled") : []
-      return ended([...left, ...read])
+      return ended([...flushed, ...left, ...read])
     },
     turnStarted: () => {
       turn += 1
@@ -205,6 +300,7 @@ export const following = (): Follow => {
     failedTurn: (why) => {
       const item = itemRef(`turn-${turn}.failed`)
       return ended([
+        ...flushedDeferred(),
         ...closing(false),
         { kind: "item-opened", item, what: { kind: "message" } },
         { kind: "text-delta", item, text: why },

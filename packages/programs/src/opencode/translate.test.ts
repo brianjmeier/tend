@@ -56,6 +56,21 @@ describe("each line OpenCode writes, read alone", () => {
   test("a command that ran and exited non-zero closes failed though OpenCode says completed (hand-written from the tape's completed frame with another exit)", () => {
     const failing = update({ sessionUpdate: "tool_call_update", toolCallId: "call_2", status: "completed", title: "false", content: [{ type: "content", content: { type: "text", text: "" } }], rawOutput: { output: "", metadata: { output: "", exit: 1, truncated: false } } })
     expect(translate(failing).at(-1)).toEqual({ kind: "item-closed", item: itemRef("call_2"), outcome: { kind: "failed", why: "`false` exited 1" } })
+    const exitCode = update({ sessionUpdate: "tool_call_update", toolCallId: "call_2b", status: "completed", title: "false", rawOutput: { output: "", metadata: { exitCode: 7 } } })
+    expect(translate(exitCode).at(-1)).toEqual({ kind: "item-closed", item: itemRef("call_2b"), outcome: { kind: "failed", why: "`false` exited 7" } })
+  })
+
+  test("a 1.x command cut off by a cancel with null exit closes stopped", () => {
+    const aborted = update({ sessionUpdate: "tool_call_update", toolCallId: "call_ab", status: "completed", title: "sleep 30", content: [{ type: "content", content: { type: "text", text: "User aborted the command" } }], rawOutput: { output: "User aborted the command", metadata: { exit: null } } })
+    expect(translate(aborted).at(-1)).toEqual({ kind: "item-closed", item: itemRef("call_ab"), outcome: { kind: "stopped" } })
+  })
+
+  test("2.x compaction updates translate into compacting, context-reset, and compaction-failed", () => {
+    expect(translate(update({ sessionUpdate: "compaction_update", status: "in_progress" }))).toEqual([{ kind: "compacting" }])
+    expect(translate(update({ sessionUpdate: "compaction_update", status: "completed", summary: [{ type: "text", text: "Kept the plan." }] }))).toEqual([{ kind: "context-reset", summary: "Kept the plan." }])
+    expect(translate(update({ sessionUpdate: "compaction_update", status: "completed" }))).toEqual([{ kind: "context-reset", summary: null }])
+    expect(translate(update({ sessionUpdate: "compaction_update", status: "failed" }))).toEqual([{ kind: "compaction-failed" }])
+    expect(translate(update({ sessionUpdate: "compaction_update", status: "cancelled" }))).toEqual([{ kind: "compaction-failed" }])
   })
 
   test("one of Tend's own tools is that tool, named without its server; a tool with no id is nothing (hand-written: the tape calls no MCP tool)", () => {
@@ -162,6 +177,53 @@ describe("the lines followed in the order a Running hears them", () => {
       { kind: "item-closed", item: failed, outcome: { kind: "failed", why: "Internal error: the provider went away" } },
       { kind: "turn-ended" },
     ])
+  })
+
+  test("2.x Code Mode execute calling a single Tend MCP tool defers opening until its tool is known, then opens as that tool", () => {
+    const ref = itemRef("call_cm_1")
+    const pending = update({ sessionUpdate: "tool_call", toolCallId: "call_cm_1", title: "execute", kind: "other", status: "pending", rawInput: {} })
+    const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_cm_1", status: "in_progress", kind: "other", title: "execute", rawInput: { code: 'return await tools.tend_0123456789abcdef.shelf_put({ item: "honey" });' } })
+    const done = update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call_cm_1",
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "put" } }],
+      rawOutput: { output: "put", metadata: { toolCalls: [{ tool: "tend_0123456789abcdef.shelf_put", status: "completed", input: { item: "honey" } }] } },
+    })
+    const events = heard([pending, running, done])
+    expect(events).toEqual([
+      { kind: "item-opened", item: ref, what: { kind: "tool", tool: "shelf_put" } },
+      { kind: "tool-input", item: ref, input: { code: 'return await tools.tend_0123456789abcdef.shelf_put({ item: "honey" });' } },
+      { kind: "tool-input", item: ref, input: { item: "honey" } },
+      { kind: "tool-output", item: ref, output: { kind: "whole", text: "put" } },
+      { kind: "item-closed", item: ref, outcome: { kind: "done" } },
+    ])
+  })
+
+  test("2.x Code Mode execute calling multiple tools stays an execute command", () => {
+    const ref = itemRef("call_cm_2")
+    const pending = update({ sessionUpdate: "tool_call", toolCallId: "call_cm_2", title: "execute", kind: "other", status: "pending", rawInput: {} })
+    const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_cm_2", status: "in_progress", kind: "other", title: "execute", rawInput: { code: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
+    const events = heard([pending, running])
+    expect(events[0]).toEqual({ kind: "item-opened", item: ref, what: { kind: "command", line: "execute" } })
+  })
+
+  test("2.x completed shell update without title keeps the opened command line when reporting non-zero exit", () => {
+    const opened = update({ sessionUpdate: "tool_call", toolCallId: "call_sh", title: "shell", kind: "execute", status: "pending", rawInput: {} })
+    const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_sh", status: "in_progress", kind: "execute", title: "exit 7", rawInput: { command: "exit 7" } })
+    const done = update({ sessionUpdate: "tool_call_update", toolCallId: "call_sh", status: "completed", content: [{ type: "content", content: { type: "text", text: "" } }], rawOutput: { output: "", metadata: { exit: 7 } } })
+    const events = heard([opened, running, done])
+    expect(events.at(-1)).toEqual({ kind: "item-closed", item: itemRef("call_sh"), outcome: { kind: "failed", why: "`exit 7` exited 7" } })
+  })
+
+  test("2.x compaction summary chunks supply the summary when compaction_update completed omits it", () => {
+    const events = heard([
+      update({ sessionUpdate: "compaction_update", status: "in_progress" }),
+      update({ sessionUpdate: "compaction_summary_chunk", content: { type: "text", text: "Kept " } }),
+      update({ sessionUpdate: "compaction_summary_chunk", content: { type: "text", text: "the plan." } }),
+      update({ sessionUpdate: "compaction_update", status: "completed" }),
+    ])
+    expect(events).toEqual([{ kind: "compacting" }, { kind: "context-reset", summary: "Kept the plan." }])
   })
 })
 

@@ -37,6 +37,7 @@ describe("the hook's door for OpenCode", () => {
 
   test("a call OpenCode makes is read by its kind", () => {
     expect(ownCall("execute", { command: "ls" })).toEqual({ kind: "command", line: "ls" })
+    expect(ownCall("execute", { cmd: "pwd" })).toEqual({ kind: "command", line: "pwd" })
     expect(ownCall("fetch", { url: "https://example.com" })).toEqual({ kind: "tool", call: "web", subject: "https://example.com" })
     expect(ownCall("other", { a: 1 })).toEqual({ kind: "tool", call: "other", subject: 'other {"a":1}' })
   })

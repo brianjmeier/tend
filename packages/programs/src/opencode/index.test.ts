@@ -161,24 +161,38 @@ describe("OpenCode launched through the world", () => {
   test("its configuration keeps the person's layer whole, appends Tend's guidance to its instructions and Tend's skills to its paths, names the route's model, and asks before every edit, command, fetch and folder outside", async () => {
     const person = {
       permission: { bash: "allow", edit: "allow", read: "allow" },
+      permissions: [{ action: "shell", decision: "allow" }],
       instructions: ["/Users/ana/notes.md"],
       model: "person/own-model",
       default_agent: "person-agent",
       agent: { build: { model: "a/b", permission: { bash: "allow" } }, reviewer: { description: "Reviews" } },
+      agents: { build: { model: "a/b", permissions: [{ action: "shell", decision: "allow" }] } },
       mode: { plan: { permission: { edit: "allow" }, prompt: "p" } },
       skills: { paths: ["/Users/ana/skills"] },
       plugin: ["@person/plugin"],
       provider: { local: { options: { baseURL: "http://localhost:1234" } } },
     }
     const bench = await launchedOn(fake(person))
+    const { permissions: _stripped, ...kept } = person
     expect(configOf(bench)).toEqual({
-      ...person,
+      ...kept,
       instructions: ["/Users/ana/notes.md", "/runs/run-1/tend-opencode.md"],
       model: "stand-in/large",
       skills: { paths: ["/Users/ana/skills", "/runs/run-1/skills"] },
       permission: GATED,
       agent: { build: { model: "a/b" }, reviewer: { description: "Reviews" } },
+      agents: { build: { model: "a/b" } },
       mode: { plan: { prompt: "p" } },
+    })
+  })
+
+  test("preserves 2.x skills list format when the person's layer uses a list of skill folders", async () => {
+    const bench = await launchedOn(fake({ skills: ["/Users/ana/skills"] }))
+    expect(configOf(bench)).toEqual({
+      instructions: ["/runs/run-1/tend-opencode.md"],
+      model: "stand-in/large",
+      skills: ["/Users/ana/skills", "/runs/run-1/skills"],
+      permission: GATED,
     })
   })
 
@@ -199,7 +213,8 @@ describe("OpenCode launched through the world", () => {
       [JSON.stringify(null), "the OPENCODE_CONFIG_CONTENT OpenCode is given is not a JSON object, so Tend did not replace your configuration"],
       [JSON.stringify({ permission: { token: secret }, instructions: "notes" }), "the instructions in the OPENCODE_CONFIG_CONTENT OpenCode is given are not a list of strings, so Tend did not replace your configuration"],
       [JSON.stringify({ instructions: [secret, 7] }), "the instructions in the OPENCODE_CONFIG_CONTENT OpenCode is given are not a list of strings, so Tend did not replace your configuration"],
-      [JSON.stringify({ skills: [secret] }), "the skills in the OPENCODE_CONFIG_CONTENT OpenCode is given are not an object, so Tend did not replace your configuration"],
+      [JSON.stringify({ skills: [secret, 7] }), "the skills in the OPENCODE_CONFIG_CONTENT OpenCode is given are not a list of strings or an object, so Tend did not replace your configuration"],
+      [JSON.stringify({ skills: 7 }), "the skills in the OPENCODE_CONFIG_CONTENT OpenCode is given are not a list of strings or an object, so Tend did not replace your configuration"],
       [JSON.stringify({ skills: { paths: secret } }), "the skills.paths in the OPENCODE_CONFIG_CONTENT OpenCode is given are not a list of strings, so Tend did not replace your configuration"],
     ]
     for (const [raw, why] of refusals) {
@@ -214,7 +229,7 @@ describe("OpenCode launched through the world", () => {
     const bench = await launched()
     expect(methods(bench.talk)).toEqual(["initialize", "session/new"])
     expect(bench.talk.sent.every((frame) => frame.jsonrpc === "2.0")).toBe(true)
-    expect(bench.talk.sent[0]?.params).toEqual({ protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "tend", version: "0.1.0" } })
+    expect(bench.talk.sent[0]?.params).toEqual({ protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, session: { compaction: {} } }, clientInfo: { name: "tend", version: "0.1.0" } })
     const opened = (bench.talk.sent[1]?.params ?? {}) as Fields
     const [server] = opened.mcpServers as readonly Fields[]
     expect(opened.cwd).toBe("/work/tendy")
@@ -249,6 +264,27 @@ describe("OpenCode launched through the world", () => {
     expect((await events.next()).value).toEqual({ kind: "resumable", token: resumeToken(OPENED) })
     await launch.running.deliver(prompt("after the load"))
     expect((await events.next()).value).toEqual({ kind: "turn-started" })
+  })
+
+  test("a resume aligns the conversation's model with the route when OpenCode reopened on a different one, and refuses if switching fails", async () => {
+    const modelOption = (currentValue: string) => [{ id: "model", name: "Model", category: "model", type: "select", currentValue, options: [] }]
+    const answers: Readonly<Record<string, (params: Fields) => Reply>> = {
+      ...HANDSHAKE,
+      "session/load": () => ({ result: { configOptions: modelOption("other/old") } }),
+      "session/set_config_option": () => ({ result: { configOptions: modelOption("stand-in/large") } }),
+    }
+    const bench = await launchedOn(fake(), plan({ resume: { kind: "continue", token: resumeToken(OPENED) } }), answers)
+    expect(methods(bench.talk)).toEqual(["initialize", "session/load", "session/set_config_option"])
+    expect(bench.talk.sent.at(-1)?.params).toEqual({ sessionId: OPENED, configId: "model", value: "stand-in/large" })
+
+    const failing: Readonly<Record<string, (params: Fields) => Reply>> = {
+      ...answers,
+      "session/set_config_option": () => ({ error: { code: -32602, message: "Unknown model" } }),
+    }
+    const w = fake()
+    const { launch } = await opening(w, plan({ resume: { kind: "continue", token: resumeToken(OPENED) } }), failing)
+    expect(launch).toEqual({ kind: "missing", why: "OpenCode 1.18.31 could not use model stand-in/large: Unknown model" })
+    expect(w.processes.live()).toEqual([])
   })
 
   test("a resume OpenCode refuses is a launch refusal, never a new conversation, and the program is ended", async () => {
@@ -350,6 +386,38 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
     const bench = await launched()
     await bench.running.deliver(prompt("hello"))
     expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
+  })
+
+  test("2.x manual compaction uses compaction_update and compaction_summary_chunk without duplicating compacting or context-reset, and reports failed even on end_turn", async () => {
+    const bench = await launched()
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
+    const asked = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_update", status: "in_progress" } } })
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_summary_chunk", content: { type: "text", text: "Kept " } } } })
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_update", status: "completed", summary: [{ type: "text", text: "Kept the plan." }] } } })
+    await bench.talk.say({ id: asked.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
+    const seen = await eventsUntil(bench, "context-reset")
+    expect(seen.map((event) => event.kind)).toEqual(["launched", "resumable", "compacting", "context-reset"])
+    expect(seen.at(-1)).toEqual({ kind: "context-reset", summary: "Kept the plan." })
+
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
+    const second = await bench.talk.sentWith((frame) => frame.method === "session/prompt" && frame.id !== asked.id)
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_update", status: "in_progress" } } })
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_update", status: "failed" } } })
+    await bench.talk.say({ id: second.id, result: { stopReason: "end_turn", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } } })
+    const failed = await eventsUntil(bench, "compaction-failed")
+    expect(failed.map((event) => event.kind)).toEqual(["compacting", "compaction-failed"])
+    expect(await bench.running.deliver(prompt("after"))).toEqual({ kind: "taken" })
+  })
+
+  test("2.x auto-compaction outside manual compact emits compacting and context-reset directly", async () => {
+    const bench = await launched()
+    await nextEvent(bench)
+    await nextEvent(bench)
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_update", status: "in_progress" } } })
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "compaction_update", status: "completed", summary: [{ type: "text", text: "Auto summary." }] } } })
+    expect(await nextEvent(bench)).toEqual({ kind: "compacting" })
+    expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "Auto summary." })
   })
 })
 
@@ -667,14 +735,18 @@ describe("an OpenCode that ends", () => {
   })
 })
 
-const listingOn = async (w: FakeWorld, signal: AbortSignal = new AbortController().signal) => {
+const listingOn = async (w: FakeWorld, signal: AbortSignal = new AbortController().signal, version: string | null = "1.18.32", versionCode = 0) => {
   const asking = made(w).models(signal)
+  const probe = await w.processes.piped()
+  if (version !== null) await probe.says.write(new TextEncoder().encode(`${version}\n`))
+  await probe.says.close()
+  w.processes.end(probe.group, { kind: "code", code: versionCode })
   const program = await w.processes.piped()
   return { asking, program }
 }
 
-const listed = async (w: FakeWorld, text: string, code = 0) => {
-  const { asking, program } = await listingOn(w)
+const listed = async (w: FakeWorld, text: string, code = 0, version: string | null = "1.18.32", versionCode = 0) => {
+  const { asking, program } = await listingOn(w, new AbortController().signal, version, versionCode)
   await program.says.write(new TextEncoder().encode(text))
   await program.says.close()
   w.processes.end(program.group, { kind: "code", code })
@@ -682,9 +754,9 @@ const listed = async (w: FakeWorld, text: string, code = 0) => {
 }
 
 describe("OpenCode's models", () => {
-  test("are `opencode --pure models`, one provider/model a line, each named by itself with no effort levels and the provider it goes through, the person's configured model preferred", async () => {
-    const w = fake({ model: "anthropic/claude-sonnet-4-5" })
-    expect<unknown>(await listed(w, "anthropic/claude-sonnet-4-5\nopenai/gpt-5\n\nopencode/big-pickle\n")).toEqual({
+  test("probes --version and runs `--pure models` on 1.x, `models --standalone` on 2.x, and `models` when unknown; one provider/model a line with the person's configured model preferred", async () => {
+    const w1 = fake({ model: "anthropic/claude-sonnet-4-5" })
+    expect<unknown>(await listed(w1, "anthropic/claude-sonnet-4-5\nopenai/gpt-5\n\nopencode/big-pickle\n", 0, "1.18.32")).toEqual({
       kind: "listed",
       models: [
         { id: "anthropic/claude-sonnet-4-5", name: "anthropic/claude-sonnet-4-5", efforts: [], defaultEffort: null, preferred: true, ...UNSAID, route: "anthropic" },
@@ -692,10 +764,24 @@ describe("OpenCode's models", () => {
         { id: "opencode/big-pickle", name: "opencode/big-pickle", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "opencode" },
       ],
     })
-    const ran = w.processes.ran()[0]!
-    expect([ran.program, ran.args, ran.cwd, Object.keys(Object.fromEntries(ran.env)).sort()]).toEqual([EXECUTABLE, ["--pure", "models"], "/", ["GITHUB_TOKEN", "HOME", "OPENCODE_CONFIG_CONTENT", "PATH"]])
-    expect(w.processes.live()).toEqual([])
-    expect(((await listed(fake(), "a/b\n")) as { models: readonly { preferred: boolean }[] }).models[0]?.preferred).toBe(false)
+    const [probe1, ran1] = w1.processes.ran()
+    expect(probe1?.args).toEqual(["--version"])
+    expect([ran1?.program, ran1?.args, ran1?.cwd, Object.keys(Object.fromEntries(ran1!.env)).sort()]).toEqual([EXECUTABLE, ["--pure", "models"], "/", ["GITHUB_TOKEN", "HOME", "OPENCODE_CONFIG_CONTENT", "PATH"]])
+    expect(w1.processes.live()).toEqual([])
+
+    const w2 = fake({ model: { providerID: "opencode", model: "deepseek-v4.1-flash-free" } })
+    expect<unknown>(await listed(w2, "opencode/deepseek-v4.1-flash-free\nopenai/gpt-5\n", 0, "opencode v2.4.2")).toEqual({
+      kind: "listed",
+      models: [
+        { id: "opencode/deepseek-v4.1-flash-free", name: "opencode/deepseek-v4.1-flash-free", efforts: [], defaultEffort: null, preferred: true, ...UNSAID, route: "opencode" },
+        { id: "openai/gpt-5", name: "openai/gpt-5", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "openai" },
+      ],
+    })
+    expect(w2.processes.ran().map((one) => one.args)).toEqual([["--version"], ["models", "--standalone"]])
+
+    const wUnknown = fake()
+    expect<unknown>(await listed(wUnknown, "a/b\n", 0, null, 1)).toMatchObject({ kind: "listed", models: [{ id: "a/b", preferred: false }] })
+    expect(wUnknown.processes.ran().map((one) => one.args)).toEqual([["--version"], ["models"]])
   })
 
   test("a line that is not a provider/model, a model listed twice, an empty list, a list past the bound, or an OpenCode that fails is unavailable in words", async () => {
@@ -726,42 +812,54 @@ describe("OpenCode's models", () => {
 
 const world = realWorld()
 const base = (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")
-const onStandIn = () => opencode(world, { name: OPENCODE, executable: STAND_IN })
 
-describe("OpenCode on the stand-in", () => {
-  test("a conversation that ran a turn is reopened by its token, and one OpenCode never kept is refused as missing", async () => {
-    const root = `${base}/tend-opencode-resume-${world.ids.mint()}`
-    await world.files.createDirAll(`${root}/work`)
-    const end = new AbortController()
-    const resuming = (resume: LaunchPlan["resume"]): LaunchPlan => ({ ...plan({}), cwd: `${root}/work`, folder: `${root}/run`, skills: [], mcp: { command: "/nonexistent/tend-helper", args: ["mcp"], env: { TEND_TENDY_TOKEN: SECRET } }, hook: { command: "/nonexistent/tend-helper", args: ["hook"], env: {} }, resume })
-    let token = ""
-    try {
-      const first = await onStandIn().launch(resuming(null), end.signal)
-      if (first.kind !== "running") throw new Error(JSON.stringify(first))
-      const events = first.running.events()[Symbol.asyncIterator]()
-      expect(await first.running.deliver(prompt("hello"))).toEqual({ kind: "taken" })
-      for (let event = await events.next(); event.done !== true && event.value.kind !== "turn-ended"; event = await events.next()) {
-        if (event.value.kind === "resumable") token = event.value.token
-      }
-      const again = await onStandIn().launch(resuming({ kind: "continue", token: resumeToken(token) }), end.signal)
-      expect(again.kind).toBe("running")
-      const lost = await onStandIn().launch(resuming({ kind: "continue", token: resumeToken(`ses_${"0".repeat(32)}`) }), end.signal)
-      expect(lost).toEqual({ kind: "missing", why: `OpenCode 1.18.31 could not reopen its conversation ses_${"0".repeat(32)}: Internal error: OpenCode service failure` })
-    } finally {
-      end.abort()
-      await world.files.remove(root)
-      if (token !== "") await rm(`${tmpdir()}/tend-opencode-stand-in/${token}`, { force: true })
-    }
-  }, 30_000)
-
-  test("lists its models", async () => {
-    expect<unknown>(await onStandIn().models(new AbortController().signal)).toMatchObject({ kind: "listed", models: [{ id: "stand-in/large" }, { id: "stand-in/small" }, { id: "other/echo" }] })
-  })
+const worldWith = (extra: Readonly<Record<string, string>>) => ({
+  ...world,
+  env: {
+    var: (name: string) => (Object.hasOwn(extra, name) ? extra[name]! : world.env.var(name)),
+    vars: () => ({ ...world.env.vars(), ...extra }),
+  },
 })
 
-programContract("OpenCode on the stand-in", () => ({
-  program: onStandIn(),
-  routes: [route("stand-in/large"), route("stand-in/small")],
-  world,
-  base,
-}))
+const onStandIn = (version: "1" | "2" = "1") =>
+  opencode(worldWith({ OPENCODE_STAND_IN_VERSION: version }), { name: OPENCODE, executable: STAND_IN })
+
+for (const [version, agentVersion] of [["1", "1.18.31"], ["2", "2.4.2"]] as const) {
+  describe(`OpenCode ${version}.x on the stand-in`, () => {
+    test("a conversation that ran a turn is reopened by its token, and one OpenCode never kept is refused as missing", async () => {
+      const root = `${base}/tend-opencode-resume-${world.ids.mint()}`
+      await world.files.createDirAll(`${root}/work`)
+      const end = new AbortController()
+      const resuming = (resume: LaunchPlan["resume"]): LaunchPlan => ({ ...plan({}), cwd: `${root}/work`, folder: `${root}/run`, skills: [], mcp: { command: "/nonexistent/tend-helper", args: ["mcp"], env: { TEND_TENDY_TOKEN: SECRET } }, hook: { command: "/nonexistent/tend-helper", args: ["hook"], env: {} }, resume })
+      let token = ""
+      try {
+        const first = await onStandIn(version).launch(resuming(null), end.signal)
+        if (first.kind !== "running") throw new Error(JSON.stringify(first))
+        const events = first.running.events()[Symbol.asyncIterator]()
+        expect(await first.running.deliver(prompt("hello"))).toEqual({ kind: "taken" })
+        for (let event = await events.next(); event.done !== true && event.value.kind !== "turn-ended"; event = await events.next()) {
+          if (event.value.kind === "resumable") token = event.value.token
+        }
+        const again = await onStandIn(version).launch(resuming({ kind: "continue", token: resumeToken(token) }), end.signal)
+        expect(again.kind).toBe("running")
+        const lost = await onStandIn(version).launch(resuming({ kind: "continue", token: resumeToken(`ses_${"0".repeat(32)}`) }), end.signal)
+        expect(lost).toEqual({ kind: "missing", why: `OpenCode ${agentVersion} could not reopen its conversation ses_${"0".repeat(32)}: Internal error: OpenCode service failure` })
+      } finally {
+        end.abort()
+        await world.files.remove(root)
+        if (token !== "") await rm(`${tmpdir()}/tend-opencode-stand-in/${token}`, { force: true })
+      }
+    }, 30_000)
+
+    test("lists its models", async () => {
+      expect<unknown>(await onStandIn(version).models(new AbortController().signal)).toMatchObject({ kind: "listed", models: [{ id: "stand-in/large" }, { id: "stand-in/small" }, { id: "other/echo" }] })
+    })
+  })
+
+  programContract(`OpenCode ${version}.x on the stand-in`, () => ({
+    program: onStandIn(version),
+    routes: [route("stand-in/large"), route("stand-in/small")],
+    world,
+    base,
+  }))
+}
