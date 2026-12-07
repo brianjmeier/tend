@@ -46,7 +46,7 @@ const DECISION_FIELDS: readonly ItemField[] = [
 ]
 const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", shows: [], starts: STARTS, fields: DECISION_FIELDS }, default: [] }
 const SOUND: Declared = { id: "agents.sound", heading: "Agents", label: "Sound", control: { kind: "toggle" }, default: true }
-const LAYOUT: Declared = { id: "agents.layout", heading: "Agents", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
+const CHECKOUT: Declared = { id: "databases.checkout", heading: "Databases", label: "How a checkout is pointed at its database and seeded", control: { kind: "json" }, default: { envFile: "", env: {}, seed: [], seedNeeds: "db", seedRequires: "" } }
 const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", control: { kind: "select", options: [{ value: "slow", words: "Slow" }, { value: "steady", words: "Steady" }, { value: "brisk", words: "Brisk" }, { value: "fast", words: "Fast" }, { value: "racing", words: "Racing" }] }, default: "steady" }
 const RELEASE: Declared = { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: [{ value: "never", words: "Never" }, { value: "5", words: "After 5 minutes idle" }, { value: "15", words: "After 15 minutes idle" }, { value: "30", words: "After 30 minutes idle" }, { value: "60", words: "After 60 minutes idle" }] }, default: "never" }
 const TOKEN: Declared = { id: "github.token", heading: "GitHub", label: "GitHub token", control: { kind: "secret" }, default: null }
@@ -532,21 +532,11 @@ describe("writing, per control", () => {
     expect((field as HTMLInputElement).value).toBe("/srv/other.git")
   })
 
-  test("json is many lines saved with Save, and what does not parse is refused before anything is sent", async () => {
-    const home = atHome([LAYOUT], ALWAYS)
+  test("JSON is never typed by hand: the Databases section draws its checkout as code, read only, with no box to type into", async () => {
+    const home = atHome([CHECKOUT], ALWAYS)
     await openHome(home.client)
-    const area = within(row(LAYOUT.id)).getByRole("textbox", { name: "Layout" })
-    fireEvent.change(area, { target: { value: "{ columns: " } })
-    await act(async () => void fireEvent.blur(area))
-    const leftAlone = home.writes().length
-    await press(within(row(LAYOUT.id)).getByRole("button", { name: "Save" }))
-    expect(within(row(LAYOUT.id)).getByRole("alert").textContent).toStartWith("This is not JSON, so nothing was sent")
-    expect([leftAlone, home.writes()]).toEqual([0, []])
-    fireEvent.change(area, { target: { value: '{ "columns": 3 }' } })
-    await press(within(row(LAYOUT.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(mark(LAYOUT.id)).toBe("set here"))
-    expect(home.writes().map((write) => write.value)).toEqual([{ columns: 3 }])
-    expect(within(row(LAYOUT.id)).queryByRole("alert")).toBeNull()
+    const shown = within(within(document.body).getByRole("region", { name: "Databases" })).getByText(JSON.stringify(CHECKOUT.default)).closest<HTMLElement>("[data-setting]")!
+    expect([shown.dataset["setting"], shown.querySelector("[data-code-line] code")?.textContent, within(shown).queryByRole("textbox"), within(shown).queryByRole("button", { name: "Save" }), home.writes()]).toEqual([CHECKOUT.id, JSON.stringify(CHECKOUT.default), null, null, []])
   })
 
   test("a chosen row offers no way back of its own: choosing the default again writes null and leaves the default shown", async () => {
@@ -1279,24 +1269,18 @@ describe("a list", () => {
     await waitFor(() => expect(sent(shown, before)).toEqual([[{ ...RUN, role: "fixer" }]]))
   })
 
-  test("a field kept as JSON that is not JSON is said under the item, which stays open with what was typed, and nothing is sent; a later good save closes it and clears the words", async () => {
-    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", shows: [], starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
+  test("a field of an item kept as JSON is drawn as its code with no box to type into, and Save sends it as it was", async () => {
+    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", shows: [], starts: { name: "", shape: { columns: 2 } }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
     const shown = atHome([SHAPES], ALWAYS)
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(SHAPES.id)).getByRole("button", { name: "Add" }))
+    const shape = entry(SHAPES.id).querySelector<HTMLElement>('[data-field="shape"]')!
+    const drawn = [shape.querySelector("[data-code-line] code")?.textContent, within(shape).queryByRole("textbox")]
     type(SHAPES.id, "Name", "wide")
-    fireEvent.change(within(entry(SHAPES.id)).getByRole("textbox", { name: "Shape" }), { target: { value: "{ columns: " } })
-    await press(within(row(SHAPES.id)).getByRole("button", { name: "Save" }))
-    expect(within(entry(SHAPES.id)).getByRole("alert").textContent).toStartWith("Shape: This is not JSON, so nothing was sent")
-    expect(within(row(SHAPES.id)).getAllByRole("alert")).toHaveLength(1)
-    expect((within(entry(SHAPES.id)).getByRole("textbox", { name: "Shape" }) as HTMLTextAreaElement).value).toBe("{ columns: ")
-    expect(sent(shown, before)).toEqual([])
-    fireEvent.change(within(entry(SHAPES.id)).getByRole("textbox", { name: "Shape" }), { target: { value: '{ "columns": 3 }' } })
     await press(within(row(SHAPES.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(SHAPES.id).map(([title]) => title)).toEqual(["wide"]))
-    expect([entry(SHAPES.id) === null, within(row(SHAPES.id)).queryByRole("alert") === null]).toEqual([true, true])
-    expect(sent(shown, before)).toEqual([[{ name: "wide", shape: { columns: 3 } }]])
+    expect([drawn, sent(shown, before)]).toEqual([['{"columns":2}', null], [[{ name: "wide", shape: { columns: 2 } }]]])
   })
 
   test("on a phone every press and choice of a Safety rule being added, and the presses down the side, are as tall as the foot's presses", async () => {

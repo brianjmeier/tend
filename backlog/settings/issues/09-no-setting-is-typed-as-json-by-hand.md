@@ -1,5 +1,5 @@
 ID: SET-09
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-12-05
 Project: settings
@@ -32,3 +32,5 @@ Spec: [Settings](../spec.md)
 **Ref**: [SAFE-07](../../safety-databases/issues/07-the-databases-recipe-as-fields.md) gives the recipe real fields later.
 
 ## Comments
+
+- 2026-12-07: built, on SET-07's rebuild over main's proposal ask. A JSON setting's row draws its value as a `CodeLine` through `JsonCode` (`apps/app/src/settings/json-code.tsx`), read only, with its copy press: the `json` branch of `Field` in `apps/app/src/settings/declared.tsx` and the JSON `LongTextField` in `controlOf` (`apps/app/src/settings/item-entry.tsx`) are gone, and with them the item entry's typed texts, `withTexts` and `parsed`, which only JSON used; an item's JSON field is code too and Save sends it as it was. The same row draws on the page, on a board and as a held row of the proposals card's settings question, whose "Now" line says the value as code. `controlWords` (`packages/view/src/setting-words.ts`) says a `json` value or an `mcpTools` field as its JSON code, and `valueWords` says nothing for Fallbacks, which what each role runs says. `unwordedWords` with its refusal is deleted from `apps/daemon/src/settings/change.ts`, and with it `Line`/`Lines`' `unworded` member: a line is a string, and a value with no words reads as one only the settings page shows. So a Tendy's `settings.change` of `databases.checkout` goes up on its proposals card, Change writes it, and the letter says what was proposed and set as JSON code. `settings.read` and the wire's `json` kind are unchanged. Tests: `apps/daemon/src/compose.test.ts` (a critical JSON change goes up on the card as code, Change writes the person's edit, and the letter holds both as JSON code; replaces the unworded refusal test), `apps/daemon/src/settings/change.test.ts` (a critical JSON setting waits, its line and row say it as code; a value with no words still waits), `apps/app/src/descriptions/parts/settingspage/settings-page.test.tsx` (the Databases section draws `databases.checkout` as code with no text box and no Save; an item's JSON field is code and is sent as it was; both replace typing tests), `apps/app/src/descriptions/parts/settingrow/held.test.tsx` (a held `databases.checkout` row shows Now and the proposed value as code, no text box, and Change sends it), `packages/view/src/setting-words.test.ts`. Each under 2 s. Open: no design look was taken on the kit page; real fields for the recipe stay with SAFE-07.

@@ -2,10 +2,8 @@ import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNo
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
-import { chosenIn, executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import { chosenIn, executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
-import { thrownWords } from "../../../../packages/world/src/index"
-import { LongTextField } from "../kit/long-text"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
@@ -14,18 +12,9 @@ import type { Notice } from "../kit/refusal"
 import { Switch } from "../kit/switch"
 import { kindItems, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
 import { ProgramMark } from "../kit/program-mark"
+import { JsonCode } from "./json-code"
 import { Note } from "./note"
 import { outcomeOf } from "../outcome"
-
-type Parsed = { readonly kind: "parsed"; readonly value: Json } | { readonly kind: "broken"; readonly why: string }
-
-export const parsed = (text: string): Parsed => {
-  try {
-    return { kind: "parsed", value: JSON.parse(text) as Json }
-  } catch (error) {
-    return { kind: "broken", why: `This is not JSON, so nothing was sent: ${thrownWords(error)}` }
-  }
-}
 
 export type ItemOffers = FieldPlace & {
   readonly programsOn: (machine: string) => Promise<ProgramsRead>
@@ -68,7 +57,7 @@ const machinesAsked = (fields: readonly ItemField[], item: Json): readonly strin
 
 const serversAsked = (fields: readonly ItemField[], item: Json): readonly string[] => fields.flatMap((field) => (field.control.kind === "mcpTools" ? [textIn(valueAt(item, field.control.server))] : []))
 
-type Drawn = { readonly field: ItemField; readonly item: Json; readonly offers: ItemOffers; readonly programs: ReadonlyMap<string, ProgramsRead>; readonly tools: ReadonlyMap<string, ToolsRead>; readonly text: string | null; readonly onText: (text: string) => void; readonly onChoose: (value: Json) => void }
+type Drawn = { readonly field: ItemField; readonly item: Json; readonly offers: ItemOffers; readonly programs: ReadonlyMap<string, ProgramsRead>; readonly tools: ReadonlyMap<string, ToolsRead>; readonly onChoose: (value: Json) => void }
 
 const machineOf = (drawn: Drawn, path: readonly string[]): MachineRead => {
   const machine = textIn(valueAt(drawn.item, path))
@@ -162,22 +151,11 @@ const controlOf = (drawn: Drawn): ReactNode => {
   if (control.kind === "mcpTools") return <ToolsField drawn={drawn} server={textIn(valueAt(item, control.server))} />
   if (control.kind === "json")
     return (
-      <div className="basis-full">
-        <LongTextField label={field.label} text={drawn.text ?? JSON.stringify(value, null, 2)} json={true} onText={drawn.onText} />
+      <div className="min-w-0 flex-1">
+        <JsonCode value={value} />
       </div>
     )
   return pickedField({ label: field.label, control, value, place: offers, onChoose: drawn.onChoose }) ?? <input type="text" {...TYPED} aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
-}
-
-const withTexts = (item: Json, fields: readonly ItemField[], texts: ReadonlyMap<string, string>): Parsed => {
-  let whole = item
-  for (const field of fields) {
-    const text = texts.get(spot(field.path))
-    const read = text === undefined ? null : parsed(text)
-    if (read?.kind === "broken") return { kind: "broken", why: `${field.label}: ${read.why}` }
-    if (read?.kind === "parsed") whole = itemWith(whole, field.path, read.value)
-  }
-  return { kind: "parsed", value: whole }
 }
 
 const firstField = (group: HTMLElement): HTMLElement | null =>
@@ -229,7 +207,6 @@ export type ItemEntryProps = {
 
 export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, onCancel }: ItemEntryProps) {
   const [item, setItem] = useState<Json>(start)
-  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
   const [notice, setNotice] = useState<Notice | null>(null)
   const [tried, setTried] = useState(false)
   const group = useRef<HTMLDivElement>(null)
@@ -239,9 +216,7 @@ export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, 
   const programs = useReadings(machinesAsked(fields, item), offers.programsOn)
   const tools = useReadings(serversAsked(fields, item), offers.toolsOf)
   const save = async (): Promise<void> => {
-    const whole = withTexts(item, fields, texts)
-    if (whole.kind === "broken") return setNotice({ words: whole.why, tone: "error" })
-    const trimmed = trimmedOf(fields, whole.value)
+    const trimmed = trimmedOf(fields, item)
     setTried(true)
     setNotice(null)
     if (fieldNotesOf(fields, trimmed).size > 0 || extra.refusal(trimmed) !== null) return
@@ -271,11 +246,6 @@ export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, 
           offers,
           programs,
           tools,
-          text: texts.get(spot(field.path)) ?? null,
-          onText: (text) => {
-            setNotice(null)
-            setTexts((was) => new Map(was).set(spot(field.path), text))
-          },
           onChoose: (value) => {
             setNotice(null)
             setItem((was) => chosenIn(fields, was, field.path, value))

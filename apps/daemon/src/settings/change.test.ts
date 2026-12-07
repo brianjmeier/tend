@@ -60,9 +60,9 @@ describe("what settings.read says to a Tendy", () => {
   })
 })
 
-describe("a Tendy's set with a setting the question cannot say in words", () => {
+describe("a Tendy's set with a setting the question says as code or not in words", () => {
   const shownOf = (id: string, label: string, control: Control, critical: string | null): SettingShown => ({ id: SettingId.spelled(id), label, heading: "Tend", control, critical: critical === null ? null : { why: critical }, here: false })
-  const DECLARED = [shownOf("hours.limits", "Limits", { kind: "json" }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
+  const DECLARED = [shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
   const changingOf = (): Changing => {
     const parts = new Map<string, unknown>()
     const options = {
@@ -90,23 +90,25 @@ describe("a Tendy's set with a setting the question cannot say in words", () => 
   }
   const tendy: Changer = { kind: "tendy", tendy: HOME }
 
-  test("waits when the setting is not critical: its line says only the settings page shows the value, and its row is drawn live with what it is now", async () => {
+  test("waits when a value has no words: its line says only the settings page shows the value, and its row is drawn live with what it is now", async () => {
     const changing = changingOf()
-    const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("hours.limits"), value: { daily: 6 }, was: null }, { id: SettingId.spelled("agents.sound"), value: true, was: null }] })
+    const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("hours.limits"), value: "six hours", was: null }, { id: SettingId.spelled("agents.sound"), value: true, was: null }] })
     const [choice] = await changing.choices(HOME)
     expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
     expect([choice?.question, choice?.settings?.rows]).toEqual([
       "Change 2 settings in Home?\nLimits: a new value only the settings page shows\nSound: Off → On",
       [
-        { kind: "setting", id: SettingId.spelled("hours.limits"), value: { daily: 6 }, now: "a value only the settings page shows" },
+        { kind: "setting", id: SettingId.spelled("hours.limits"), value: "six hours", now: "a value only the settings page shows" },
         { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
       ],
     ] as never)
   })
 
-  test("is refused when the setting is critical, and nothing waits", async () => {
+  test("a JSON setting waits though critical, and its line and row say what it is now and what is proposed as its JSON code", async () => {
     const changing = changingOf()
-    const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("databases.checkout"), value: { envFile: ".env" }, was: null }] })
-    expect([asked, await changing.choices(HOME)]).toEqual([refused("invalid", "How a checkout is seeded cannot be said in words on the question the person answers, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page"), []] as never)
+    const checkout = { envFile: ".env" }
+    const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("databases.checkout"), value: checkout, was: null }] })
+    const [choice] = await changing.choices(HOME)
+    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home?\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
   })
 })

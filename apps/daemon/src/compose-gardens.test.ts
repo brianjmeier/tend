@@ -248,14 +248,18 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ])
   })
 
-  test("a critical setting the card cannot say in words, such as JSON, is refused for a Tendy and goes up on no card", async () => {
+  test("a JSON setting a Tendy changes, though critical, goes up on the card as its JSON code, Change writes the person's edit, and the letter says what was proposed and set as its JSON code", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const checkout = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
+    const set = { ...checkout, envFile: ".env.local" }
     const asked = await call("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }, { id: "databases.checkout", value: checkout, was: null }] })
     const card = await settingsCard(daemon, daemon.home)
+    const answered = await answerEdited(daemon, daemon.home, ["Change 2 settings"], [{ id: "databases.checkout", value: set }])
+    const told = await toldOf(daemon, daemon.home, "you proposed")
+    const written = listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: shed }) as unknown as Json).find(([id]) => id === "databases.checkout")
     await daemon.stop()
-    expect(asked).toEqual(refused("invalid", "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs cannot be said in words on the question the person answers, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page") as never)
-    expect(card).toEqual({ words: [], presses: [] })
+    expect([asked.kind, card.words.at(-1)?.endsWith(` → \`${JSON.stringify(checkout)}\``), answered.kind, written]).toEqual(["done", true, "done", ["databases.checkout", set, true]] as never)
+    expect(told).toContain(JSON.stringify(`you proposed \`${JSON.stringify(checkout)}\`, they set \`${JSON.stringify(set)}\``).slice(1, -1))
   })
 
   test("Safety's rules sent in their older object shape are worded on the card as the rows the answer writes, never as none", async () => {

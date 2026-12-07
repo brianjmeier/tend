@@ -208,6 +208,22 @@ test("Safety proposed as reviewing where no reviewer is chosen offers the pick, 
   expect([client.calls.filter((call) => call.name === "settings.change"), view.queryByRole("alertdialog")]).toEqual([[], null])
 })
 
+const CHECKOUT = SettingId.spelled("databases.checkout")
+
+const NO_RECIPE: Json = { envFile: "", env: {}, seed: [], seedNeeds: "db", seedRequires: "" }
+
+const CHECKOUT_LISTED: ListedSetting = { setting: { id: CHECKOUT, path: [], label: "How a checkout is pointed at its database and seeded", control: { kind: "json" }, value: NO_RECIPE }, heading: "Databases", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it names the command run to seed each database", aboveValue: NO_RECIPE, default: NO_RECIPE, items: null }
+
+test("a Tendy's change to a JSON setting stands on the card as code: what it holds now and what is proposed, with no box to type into, and picking Change sends it as proposed", async () => {
+  const proposed = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
+  const ask = proposalsOf(MOSS, [{ kind: "setting", id: CHECKOUT, value: proposed, now: `\`${JSON.stringify(NO_RECIPE)}\`` }])
+  const { view, seen } = onBoard(daemon(settingsFixture("home"), [...settingsFixture(MOSS), CHECKOUT_LISTED]), ask)
+  const row = await heldRow(view, CHECKOUT)
+  const shown = [row.querySelector("[data-code-line] code")?.textContent, within(row).getByText(/^Now /).textContent, within(row).queryByRole("textbox")]
+  await pickChange(view)
+  expect([shown, answersOf(seen)]).toEqual([[JSON.stringify(proposed), `Now \`${JSON.stringify(NO_RECIPE)}\``, null], [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
+})
+
 const LINEAR = SettingId.spelled("tickets.linear.token")
 
 const LINEAR_TYPED: ProposedRow = { kind: "secret", id: LINEAR, label: "Linear API key", why: null }

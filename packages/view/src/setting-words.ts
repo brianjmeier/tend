@@ -34,7 +34,7 @@ const controlWords = (control: Plain | FieldControl, value: Json, names: Names):
   if (control.kind === "component") return names.component(String(value))
   if (control.kind === "duration") return typeof value === "number" ? lengthWords(value) : null
   if (control.kind === "count") return typeof value === "number" ? String(value) : null
-  if (control.kind === "json" || control.kind === "mcpTools") return null
+  if (control.kind === "json" || control.kind === "mcpTools") return asWritten(JSON.stringify(value))
   if (value === "" || value === null) return "none"
   return typeof value === "string" ? asWritten(value) : null
 }
@@ -59,6 +59,7 @@ const itemsWords = (control: ListControl, items: readonly Json[], names: Names):
 const listed = (value: Json): readonly Json[] => (Array.isArray(value) ? value : [])
 
 export const valueWords = (declared: Control, value: Json, names: Names): string | null => {
+  if (declared.kind === "fallbacks") return null
   const control = plainOf(declared)
   if (control.kind !== "list") return controlWords(control, value, names)
   const items = listed(value)

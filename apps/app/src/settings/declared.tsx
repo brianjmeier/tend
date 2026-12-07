@@ -14,7 +14,7 @@ import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
 import { SourceMark, SourceMarkOrNone } from "../kit/source-mark"
-import { LongText } from "../kit/long-text"
+import { JsonCode } from "./json-code"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
@@ -59,7 +59,7 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
 function Field({ listed, control, now, state, at }: { readonly listed: ListedSetting; readonly control: DrawnControl; readonly now: Shown; readonly state: DeclaredState; readonly at: RowAt }): ReactNode {
   const { setting } = listed
   const choose = (value: Json): Promise<Notice | null> => state.write(setting, editOf(listed, value, at.here))
-  if (control.kind === "json") return <LongText label={setting.label} value={JSON.stringify(now.value, null, 2)} json={true} onSave={(text) => void choose(JSON.parse(text) as Json)} onCancel={() => {}} />
+  if (control.kind === "json") return <JsonCode value={now.value} />
   return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(at), onChoose: (value) => void choose(value) }) ?? <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 

@@ -80,19 +80,13 @@ const UNSAID = "a value only the settings page shows"
 
 const UNSAID_NEXT = "a new value only the settings page shows"
 
-type Line = { readonly kind: "line"; readonly line: string } | { readonly kind: "unworded"; readonly label: string }
-
-type Lines = { readonly kind: "lines"; readonly lines: readonly string[] } | { readonly kind: "unworded"; readonly label: string }
-
-const unwordedWords = (label: string): string => `${label} cannot be said in words on the question the person answers, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page`
-
-const fromTo = (now: string | null, next: string): string => (now === null ? next : `${now} → ${next}`)
+const fromTo = (now: string, next: string): string => `${now} → ${next}`
 
 const ABOVE = "as the garden above holds it"
 
 const proposedWords = (shown: SettingShown, value: Json, names: Names): string | null => (value === null ? ABOVE : valueWords(shown.control, value, names))
 
-const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string | null => {
+const lineOf = (shown: SettingShown, value: Json, now: string, names: Names): string | null => {
   const words = proposedWords(shown, value, names)
   return words === null ? null : `${shown.label}: ${fromTo(now, words)}`
 }
@@ -248,37 +242,29 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return runs.length === 0 ? `${shown.label}: the maps change, and every role runs as now` : runs.map((one) => `${one.label}: ${fromTo(one.from, one.to)}`).join("; ")
   }
 
-  const lineFor = async (input: SettingsChange, change: SettingChange, withNow: boolean, names: Names): Promise<Line> => {
+  const lineFor = async (input: SettingsChange, change: SettingChange, names: Names): Promise<string> => {
     const shown = settings.declared(change.id)
-    if (shown === null) return { kind: "unworded", label: String(change.id) }
-    if (shown.control.kind === "fallbacks") return { kind: "line", line: await mapsLine(input.garden, shown, change.value) }
-    const now = withNow ? nowOf(input.garden, shown, names) : null
-    const line = lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), now, names)
-    if (line !== null) return { kind: "line", line }
-    return shown.critical === null ? { kind: "line", line: `${shown.label}: ${UNSAID_NEXT}` } : { kind: "unworded", label: shown.label }
+    if (shown === null) return `${change.id}: ${UNSAID_NEXT}`
+    if (shown.control.kind === "fallbacks") return mapsLine(input.garden, shown, change.value)
+    return lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), nowOf(input.garden, shown, names), names) ?? `${shown.label}: ${UNSAID_NEXT}`
   }
 
   const labelOf = (id: SettingId): string => settings.declared(id)?.label ?? String(id)
 
-  const linesOf = async (input: SettingsChange, withNow: boolean, worded: readonly Worded[]): Promise<Lines> => {
+  const linesOf = (input: SettingsChange, worded: readonly Worded[]): Promise<readonly string[]> => {
     const names = namesOf(options.offered())
     const runs = input.changes.map((change) => (isSecretChange(change) ? null : runOf(change)))
-    const runLine = (at: number): Line | null => {
+    const runLine = (at: number): string | null => {
       const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
-      return run === undefined ? null : { kind: "line", line: `${run.label}: ${fromTo(withNow ? run.was : null, run.now)}${run.tries === null ? "" : `; ${run.tries}`}` }
+      return run === undefined ? null : `${run.label}: ${fromTo(run.was, run.now)}${run.tries === null ? "" : `; ${run.tries}`}`
     }
-    const each = await Promise.all(input.changes.map((change, at): Line | Promise<Line> => (isSecretChange(change) ? { kind: "line", line: `${labelOf(change.id)}: ${SECRET_TYPED}` } : (runLine(at) ?? lineFor(input, change, withNow, names)))))
-    const unworded = each.find((one) => one.kind === "unworded")
-    if (unworded?.kind === "unworded") return unworded
-    return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
+    return Promise.all(input.changes.map((change, at): string | Promise<string> => (isSecretChange(change) ? `${labelOf(change.id)}: ${SECRET_TYPED}` : (runLine(at) ?? lineFor(input, change, names)))))
   }
 
   const changed = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind !== "tendy") return settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
-    const lines = await linesOf(input, true, checked.runs)
-    if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
     const earlier = heldOf(changer.tendy)
     await hold(changer.tendy, input)
     options.handles.bind(handlesOf(input.changes))
@@ -294,10 +280,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return next
   }
 
-  const shownLines = async (input: SettingsChange): Promise<Lines> => {
+  const shownLines = async (input: SettingsChange): Promise<readonly string[]> => {
     const checked = await check({ kind: "page" }, input)
     const worded = checked.kind === "checked" ? checked.runs : await options.runs.worded(input.garden, valuesOf(input.changes).flatMap((one) => runOf(one) ?? []))
-    return linesOf(input, true, worded)
+    return linesOf(input, worded)
   }
 
   const shownValue = (change: SettingChange): Json => (change.value === null ? null : settings.written(change.id, change.value))
@@ -414,7 +400,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const many = settingsCounted(input.changes.length)
     return [
       {
-        question: [`Change ${many} in ${nameOf(input.garden)}?`, ...(lines.kind === "lines" ? lines.lines : [many])].join("\n"),
+        question: [`Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"),
         yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
         tells: true,
