@@ -1,8 +1,7 @@
+import type { Point } from "../kit/pointer-drag"
 import { roomFor, type Edge, type PaneId } from "./layout"
 
 export type Rect = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
-
-export type Point = { readonly x: number; readonly y: number }
 
 export type PaneGeometry = {
   readonly pane: PaneId
@@ -86,4 +85,3 @@ export const sameDropTarget = (a: DropTarget | null, b: DropTarget | null): bool
 export const droppedOutside = (point: Point, viewport: { readonly width: number; readonly height: number }): boolean =>
   point.x < 0 || point.y < 0 || point.x > viewport.width || point.y > viewport.height
 
-export const DRAG_SLOP_PX = 7

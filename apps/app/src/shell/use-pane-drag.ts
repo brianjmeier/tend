@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react"
-
 import type { Subject } from "../../../../packages/protocol/src/index"
-import { dropTargetAt, DRAG_SLOP_PX, droppedOutside, sameDropTarget, type DropTarget, type PaneGeometry, type Point, type Rect } from "./drag-target"
+import { usePointerDrag, type Point, type Pressed } from "../kit/pointer-drag"
+import { dropTargetAt, droppedOutside, sameDropTarget, type DropTarget, type PaneGeometry, type Rect } from "./drag-target"
 import type { PaneId } from "./layout"
 
 export type Dragged = { readonly tab: Subject; readonly key: string; readonly label: string; readonly from: PaneId | null }
@@ -9,8 +8,6 @@ export type Dragged = { readonly tab: Subject; readonly key: string; readonly la
 export type DragDrop = { readonly dragged: Dragged; readonly target: DropTarget | null; readonly outside: boolean }
 
 export type Ghost = { readonly label: string; readonly kind: Subject["kind"]; readonly at: Point }
-
-type Candidate = { readonly pointer: number; readonly dragged: Dragged; readonly start: Point; readonly holder: Element; dragging: boolean }
 
 const rectOf = (element: Element): Rect => {
   const box = element.getBoundingClientRect()
@@ -27,95 +24,25 @@ export const measurePanes = (root: ParentNode): readonly PaneGeometry[] =>
   })
 
 export type PaneDrag = {
-  readonly begin: (event: { readonly button: number; readonly pointerId: number; readonly pointerType: string; readonly clientX: number; readonly clientY: number }, dragged: Dragged, holder: Element) => void
+  readonly begin: (event: Pressed, dragged: Dragged, holder: Element) => void
   readonly ghost: Ghost | null
   readonly target: DropTarget | null
   readonly swallowsClick: () => boolean
 }
 
 export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDrop: (drop: DragDrop) => void): PaneDrag => {
-  const candidate = useRef<Candidate | null>(null)
-  const [ghost, setGhost] = useState<Ghost | null>(null)
-  const [target, setTarget] = useState<DropTarget | null>(null)
-  const targetRef = useRef<DropTarget | null>(null)
-  const dropRef = useRef(onDrop)
-  dropRef.current = onDrop
-  const dropped = useRef(false)
-
-  useEffect(() => {
-    const clear = () => {
-      const held = candidate.current
-      if (held !== null && held.holder.hasPointerCapture(held.pointer)) held.holder.releasePointerCapture(held.pointer)
-      candidate.current = null
-      targetRef.current = null
-      setGhost(null)
-      setTarget(null)
-    }
-    const move = (event: PointerEvent) => {
-      const held = candidate.current
-      if (held === null || event.pointerId !== held.pointer) return
-      if (!held.dragging && Math.hypot(event.clientX - held.start.x, event.clientY - held.start.y) < DRAG_SLOP_PX) return
-      if (!held.dragging) held.holder.setPointerCapture(held.pointer)
-      held.dragging = true
-      event.preventDefault()
-      const at = { x: event.clientX, y: event.clientY }
-      setGhost({ label: held.dragged.label, kind: held.dragged.tab.kind, at })
-      const next = dropTargetAt(at, root.current === null ? [] : measurePanes(root.current), { key: held.dragged.key, from: held.dragged.from })
-      if (sameDropTarget(targetRef.current, next)) return
-      targetRef.current = next
-      setTarget(next)
-    }
-    const finish = (event: PointerEvent) => {
-      const held = candidate.current
-      if (held === null || event.pointerId !== held.pointer) return
-      const landed = targetRef.current
-      clear()
-      if (!held.dragging) return
-      dropped.current = true
-      const outside = droppedOutside({ x: event.clientX, y: event.clientY }, { width: window.innerWidth, height: window.innerHeight })
-      dropRef.current({ dragged: held.dragged, target: outside ? null : landed, outside })
-    }
-    const cancel = (event: PointerEvent) => {
-      if (candidate.current?.pointer === event.pointerId) clear()
-    }
-    const pressed = () => {
-      dropped.current = false
-    }
-    const escape = (event: KeyboardEvent) => {
-      dropped.current = false
-      if (event.key !== "Escape" || candidate.current?.dragging !== true) return
-      event.preventDefault()
-      clear()
-    }
-    window.addEventListener("pointermove", move, { passive: false })
-    window.addEventListener("pointerup", finish)
-    window.addEventListener("pointercancel", cancel)
-    window.addEventListener("lostpointercapture", cancel)
-    window.addEventListener("blur", clear)
-    window.addEventListener("keydown", escape)
-    window.addEventListener("pointerdown", pressed, true)
-    return () => {
-      window.removeEventListener("pointerdown", pressed, true)
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", finish)
-      window.removeEventListener("pointercancel", cancel)
-      window.removeEventListener("lostpointercapture", cancel)
-      window.removeEventListener("blur", clear)
-      window.removeEventListener("keydown", escape)
-    }
-  }, [root])
-
+  const drag = usePointerDrag<Dragged, DropTarget>({
+    targetAt: (at, dragged) => dropTargetAt(at, root.current === null ? [] : measurePanes(root.current), { key: dragged.key, from: dragged.from }),
+    same: sameDropTarget,
+    onDrop: (dragged, target, at) => {
+      const outside = droppedOutside(at, { width: window.innerWidth, height: window.innerHeight })
+      onDrop({ dragged, target: outside ? null : target, outside })
+    },
+  })
   return {
-    begin: (event, dragged, holder) => {
-      if (event.button !== 0 || event.pointerType !== "mouse" || candidate.current !== null) return
-      candidate.current = { pointer: event.pointerId, dragged, start: { x: event.clientX, y: event.clientY }, holder, dragging: false }
-    },
-    ghost,
-    target,
-    swallowsClick: () => {
-      const was = dropped.current
-      dropped.current = false
-      return was
-    },
+    begin: drag.begin,
+    ghost: drag.held === null ? null : { label: drag.held.dragged.label, kind: drag.held.dragged.tab.kind, at: drag.held.at },
+    target: drag.target,
+    swallowsClick: drag.swallowsClick,
   }
 }
