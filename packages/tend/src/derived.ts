@@ -1,5 +1,5 @@
-import { PROCEDURES, type Answer, type InputOf, type ToolProcedureName } from "../../protocol/src/index"
-import { inputSchemaOf, procedureInput } from "./procedure-input"
+import { PROCEDURES, type Answer, type InputOf, type Schemed, type ToolProcedureName } from "../../protocol/src/index"
+import { inputRead, toolSchemaOf } from "./procedure-input"
 import type { Tend } from "./tend"
 import { defineToolkit, type Toolkit } from "./toolkit"
 import type { ToolDeclaration } from "./tool"
@@ -17,14 +17,16 @@ export const isDerived = (toolkit: Toolkit): boolean => DERIVED.has(toolkit)
 
 export const carriedByOf = (toolkit: Toolkit): CarriedBy => DERIVED.get(toolkit) ?? "anyRole"
 
-export const derivedToolkit = <N extends ToolProcedureName>(name: N, toolkitName: string, carriedBy: CarriedBy, port: ProcedurePort<N>): Toolkit => {
+export const derivedToolkit = <N extends ToolProcedureName>(name: N, toolkitName: string, carriedBy: CarriedBy, port: ProcedurePort<N>): Toolkit =>
+  derivedAsking(name, toolkitName, carriedBy, PROCEDURES[name].input as unknown as Schemed<InputOf<N>>, port)
+
+export const derivedAsking = <N extends ToolProcedureName, A>(name: N, toolkitName: string, carriedBy: CarriedBy, asked: Schemed<A>, port: (tend: Tend, asked: A) => Promise<Answer>): Toolkit => {
   const { tool } = PROCEDURES[name]
-  const whole = inputSchemaOf(name)
   const call = (tend: Tend, given: InferToolInput<ToolInputSchema>): Promise<Answer> => {
-    const read = procedureInput(name, given, "this tool")
+    const read = inputRead(asked, given, "this tool")
     return read.kind === "decoded" ? port(tend, read.value) : Promise.resolve(read.answer)
   }
-  const derived: ToolDeclaration<ToolInputSchema> = { says: tool.says, input: whole, onlyReads: tool.onlyReads, call }
+  const derived: ToolDeclaration<ToolInputSchema> = { says: tool.says, input: toolSchemaOf(asked), onlyReads: tool.onlyReads, call }
   const toolkit = defineToolkit({
     id: toolkitIdOf(tool.calls[0]),
     name: toolkitName,

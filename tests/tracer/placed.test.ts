@@ -186,7 +186,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
   test("a Tendy started on devbox through Home runs its stand-in program there and answers", async () => {
     const tendy = await gardener()
     await running().send("settings.write", { tendy, id: "repository", path: [], value: await madeRemote() })
-    const start = async (): Promise<Answer> => (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine: "devbox", route: null, once: null })) as Answer
+    const start = async (): Promise<Answer> => (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine: "devbox", route: null, once: null, reads: { kind: "tip" } })) as Answer
     const answer = await running().waits.until("a Tendy started on devbox", start, (seen) => seen.kind === "done")
     const id = startedBy(answer)
     if (id === null) throw new Error(`no Tendy started on devbox: ${JSON.stringify(answer)}`)

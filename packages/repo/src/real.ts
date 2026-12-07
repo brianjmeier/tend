@@ -573,6 +573,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const pinnedAt = async (clone: string, origin: Remote, pin: ReadingAt, signal: AbortSignal | null): Promise<CommitId | RepoFault> => {
     if (pin.kind === "tip") return (await commitAt(clone, DEFAULT)) ?? refusedBy(`${origin} has no default branch`)
+    if ((await commitAt(clone, pin.commit)) === pin.commit) return pin.commit
     if (pin.from.kind === "remote") {
       const refs = pin.from.refs.map((ref) => `+${ref}:${PINNED}${ref.slice("refs/".length)}`)
       const ran = await git({ kind: "clone", clone }, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", origin, ...refs], signal, [])

@@ -1,8 +1,9 @@
 import type { Answer, Json, TendyId, TendyStart } from "../../protocol/src/index"
 import { done, doneAll, refused } from "./answers"
+import type { ReadingAt } from "../../world/src/index"
 import type { PartName, ToolkitId } from "./ids"
 
-export type Once = { readonly role: string; readonly parent: string; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Json; readonly parts: readonly string[] }
+export type Once = { readonly role: string; readonly parent: string; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Json; readonly reads: ReadingAt; readonly parts: readonly string[] }
 
 export type Before = { readonly role: string; readonly name: string | null; readonly brief: string; readonly parts: readonly string[] }
 
@@ -17,6 +18,7 @@ export const onceOf = (start: TendyStart, here: string, parts: readonly HandedPa
   brief: start.brief,
   machine: start.machine ?? here,
   route: start.route,
+  reads: start.reads,
   parts: parts.map((one) => `${one.toolkit}.${one.part}`).sort(),
 })
 
@@ -36,7 +38,7 @@ const sameAsk = (first: StartedOnce, asked: Once): boolean => {
 
 const takenWords = (key: string, first: StartedOnce, asked: Once): string => {
   const handed = asked.parts.length > 0 || (first.kind === "asked" ? first.asked.parts : first.before.parts).length > 0
-  return `the key ${key} already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine${handed ? ", route and parts handed" : " and route"}`
+  return `the key ${key} already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route${handed ? ", reading and parts handed" : " and reading"}`
 }
 
 const answeredAgain = (key: string, first: StartedOnce, alive: boolean): Answer => (alive ? done("started", first.tendy) : doneAll({ started: first.tendy, ended: endedKeyWords(key) }))

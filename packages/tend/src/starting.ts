@@ -1,16 +1,17 @@
-import type { Answer, RoleId, TendyId, TendyStart } from "../../protocol/src/index"
+import { startAsk, type Answer, type RoleId, type TendyId, type TendyStart } from "../../protocol/src/index"
+import { TIP } from "../../world/src/index"
+import { derivedAsking } from "./derived"
 import { refused } from "./answers"
 import { givenRoleRefusal, type Code } from "./holding"
 import type { ToolkitId } from "./ids"
+import type { Toolkit } from "./toolkit"
 import { getTendy, type Roster } from "./ports"
 import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place, type Tend } from "./tend"
 
 export const NAMED_BY_A_TENDY = "name is what the person will know the new Tendy by: give the project or the piece of work it is for, not null"
 
-export const namedByTheTool =
-  (port: (tend: Tend, input: TendyStart) => Promise<Answer>) =>
-  (tend: Tend, input: TendyStart): Promise<Answer> =>
-    input.name === null ? Promise.resolve(refused("invalid", NAMED_BY_A_TENDY)) : port(tend, input)
+export const startsByTheTool = (port: (tend: Tend, input: TendyStart) => Promise<Answer>): Toolkit =>
+  derivedAsking("tendies.start", "Garden", "anyRole", startAsk, (tend, asked) => (asked.name === null ? Promise.resolve(refused("invalid", NAMED_BY_A_TENDY)) : port(tend, { ...asked, reads: TIP })))
 
 export type Briefed = (role: RoleId, brief: string, parent: TendyId) => Answer | null
 

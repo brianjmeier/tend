@@ -34,7 +34,7 @@ describe("a pin holds a ladder the garden names, or one route picked for the Ten
 
 describe("a start may name its route", () => {
   const start = PROCEDURES["tendies.start"].input
-  const named = { role: "builder", parent: "t-home", name: null, brief: "", machine: "mac", once: null }
+  const named = { role: "builder", parent: "t-home", name: null, brief: "", machine: "mac", once: null, reads: { kind: "tip" } }
 
   test("a start names a picked route or null for the garden's ladder, and one that leaves the route out is refused", () => {
     const { route: _route, ...without } = { ...named, route: null }

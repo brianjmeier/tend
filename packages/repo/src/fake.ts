@@ -121,6 +121,8 @@ export const fakeRepo = (): FakeRepo => {
 
   const placed = (local: Local, pin: ReadingAt): CommitId | RepoFault => {
     if (pin.kind === "tip") return local.fetched.get(DEFAULT) ?? { kind: "refused", why: `${local.remote} has no default branch` }
+    const held = (): boolean => [...local.fetched.values(), ...local.pinned.values(), ...local.branches.values()].some((tip) => line(tip).includes(pin.commit))
+    if (held()) return pin.commit
     if (pin.from.kind === "remote") {
       const reached = upstream(local.remote)
       if (reached === null) return unreachable(local.remote)
@@ -129,8 +131,7 @@ export const fakeRepo = (): FakeRepo => {
         if (tip !== undefined) local.pinned.set(ref, tip)
       }
     }
-    const held = [...local.fetched.values(), ...local.pinned.values(), ...local.branches.values()].some((tip) => line(tip).includes(pin.commit))
-    return held ? pin.commit : { kind: "refused", why: unheldWords(pin.commit, local.remote, pin.from) }
+    return held() ? pin.commit : { kind: "refused", why: unheldWords(pin.commit, local.remote, pin.from) }
   }
 
   return {

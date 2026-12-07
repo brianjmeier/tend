@@ -96,7 +96,7 @@ try {
   const home = (await roster()).find((one) => one.parent === null)!.id
   await send("POST", "/v1/rpc/settings.write", app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
   const started = async (name: string, parent: TendyId): Promise<TendyId> => {
-    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { name, role: RoleId.spelled("gardener"), parent, brief: "", machine: "local", route: null, once: null })).body as Answer
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { name, role: RoleId.spelled("gardener"), parent, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })).body as Answer
     return startedBy(answer) ?? fail(`${name} did not start: ${JSON.stringify(answer)}`)
   }
   const ledger = await started("Ledger", home)

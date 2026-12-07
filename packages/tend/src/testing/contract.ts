@@ -50,7 +50,7 @@ import { fromMissingWords, HANDS_A_PART, nobodyRuled, notPinnedWords, noWorktree
 import { owedContext, owedReminder } from "../owing"
 import { ROLES_CARRY_TITLE } from "../holding"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
-import { TIP, type Branch, type Push, type RefName } from "../../../world/src/index"
+import { TIP, type Branch, type CommitId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
 import type { Taught } from "./fakes"
 import type { Linked } from "./machines"
 import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched"
@@ -1216,13 +1216,15 @@ export const tendies = (make: MakeBench): void => {
       expect([before, once, countOf(peer, tendyOf(lead)), countOf(lead, tendyOf(lead)), countOf(lead, tendyOf(peer))]).toEqual([[0, "idle"], [1, "idle"], [2, "idle"], [2, "idle"], [0, "idle"]])
     })
 
-    test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
+    test("a start made again under its key answers the Tendy its first started and starts none; another brief or another reading under the key is refused", async () => {
       const lead = await wearOn(bench(), "planner")
       const first = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
       const started = lead.roster().entries.length
       expect(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "tip" } })).toEqual(first)
       expect(lead.roster().entries).toHaveLength(started)
       expect(kindOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, once: "week", reads: { kind: "tip" } }))).toBe("invalid")
+      const pinned = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, once: "week", reads: { kind: "commit", commit: "a".repeat(40) as CommitId, from: { kind: "clone" } } })
+      expect([pinned, lead.roster().entries.length]).toEqual([refused("invalid", "the key week already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route and reading"), started])
     })
 
     test("on a machine that holds no repository, a Tendy reads none and choosing one for its own garden is refused naming the person", async () => {
@@ -1644,7 +1646,7 @@ export const places = (make: MakeBench): void => {
       const brief = await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the month.", machine: null, route: null, once: "week", reads: { kind: "tip" } })
       expect([whyOf(other)[0], whyOf(brief)[0]]).toEqual(["invalid", "invalid"])
       expect(whyOf(other)[1]).toBe(whyOf(brief)[1])
-      expect(whyOf(other)[1]).toEndWith("or ask again with the same role, parent, name, brief, machine and route")
+      expect(whyOf(other)[1]).toEndWith("or ask again with the same role, parent, name, brief, machine, route and reading")
       expect(parentIn(lead, startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the day.", machine: null, route: null, once: "day", reads: { kind: "tip" } })))).toBe(tendyOf(lead))
     })
 
@@ -2862,7 +2864,7 @@ export const handing = (make: MakeBench): void => {
       ]
       const worker = startedOf(first)
       expect([reordered, refusals.map(kindOf), workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker })]).toEqual([first, ["invalid", "invalid", "invalid", "invalid"], [worker], done("held", ["ink", "pen"])])
-      expect(refusals.map(ownWords).every((words) => words.startsWith("the key desk-1 already stands for another start") && words.endsWith("machine, route and parts handed"))).toBe(true)
+      expect(refusals.map(ownWords).every((words) => words.startsWith("the key desk-1 already stands for another start") && words.endsWith("machine, route, reading and parts handed"))).toBe(true)
     })
 
     test("a key that started a Tendy holding nothing refuses a handed start under it", async () => {
@@ -2870,7 +2872,7 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const first = await lead.call("shelf.plain", { key: "desk-1" })
       const handedAfter = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
-      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("machine, route and parts handed"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [startedOf(first)]])
+      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("machine, route, reading and parts handed"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [startedOf(first)]])
     })
 
     test("the key is the caller's: another Tendy using the same key starts its own, and two toolkits acting as one Tendy share it, so the other toolkit's parts are other parts", async () => {
@@ -4995,26 +4997,49 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
   })
 }
 
-export type PinningBench = { stand(role: string, remote: string): Promise<Tend>; tendOf(tendy: TendyId): Tend | Promise<Tend> }
+export type PinningBench = { stand(role: string, remote: string): Promise<Tend>; tendOf(tendy: TendyId): Tend | Promise<Tend>; offer(remote: string): Promise<{ readonly commit: CommitId; readonly ref: RefName }>; standsAt(tendy: TendyId): Promise<CommitId | null> }
 
 export type MakePinningBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<PinningBench>
 
 export const pins = (make: MakePinningBench): void => {
   describe("a Tendy's checkout is put at a commit by that Tendy or the Tendy one level above it", () => {
     const SHED = "https://example.com/o/shed.git"
+    const MISSING: ReadingAt = { kind: "commit", commit: "e".repeat(40) as CommitId, from: { kind: "clone" } }
+    const offeredPin = (offered: { readonly commit: CommitId; readonly ref: RefName }): ReadingAt => ({ kind: "commit", commit: offered.commit, from: { kind: "remote", refs: [offered.ref] } })
+    const startOn = (own: Tend, name: string, reads: ReadingAt): Promise<Answer> => own.start({ role: "reader", parent: tendyOf(own), name, brief: "Read the shed.", machine: null, route: null, once: null, reads })
 
     test("its own Tendy and the Tendy above it move it, each answering the commit it stands at, and a Tendy beside it is refused in words that say who may", async () => {
       const b = await make([], [reading("reader", [])])
       const own = await b.stand("reader", SHED)
-      const start = async (name: string): Promise<TendyId> => startedOf(await own.start({ role: "reader", parent: tendyOf(own), name, brief: "Read the shed.", machine: null, route: null, once: null, reads: TIP }))
-      const [fern, moss] = [await start("Fern"), await start("Moss")]
+      const [fern, moss] = [startedOf(await startOn(own, "Fern", TIP)), startedOf(await startOn(own, "Moss", TIP))]
       const itself = await (await b.tendOf(fern)).moveReading(fern, TIP)
       const above = await own.moveReading(fern, TIP)
       const beside = await (await b.tendOf(moss)).moveReading(fern, TIP)
       expect([itself.kind, above, beside]).toEqual(["done", itself, refused("denied", notPinnedWords("Fern"))])
     })
 
-    test("a tool that starts a reader pinned and keeps the job in its toolkit's store finds that job again when the reader calls it, on the daemon that started it", async () => {
+    test("a reader started at a commit its repository offers stands there; a move to a commit the repository lacks is refused and leaves it there, and a move to the tip puts it back on the default branch", async () => {
+      const b = await make([], [reading("reader", [])])
+      const own = await b.stand("reader", SHED)
+      const offered = await b.offer(SHED)
+      const fern = startedOf(await startOn(own, "Fern", offeredPin(offered)))
+      const pinned = await b.standsAt(fern)
+      const lacking = await own.moveReading(fern, MISSING)
+      const kept = await b.standsAt(fern)
+      const tip = await own.moveReading(fern, TIP)
+      expect([pinned, kindOf(lacking), kept, tip.kind, await b.standsAt(fern) === offered.commit]).toEqual([offered.commit, "unreachable", offered.commit, "done", false])
+    })
+
+    test("a start pinned at a commit its repository lacks is refused and starts nothing", async () => {
+      const b = await make([], [reading("reader", [])])
+      const own = await b.stand("reader", SHED)
+      const before = own.roster().entries.length
+      const lacking = await startOn(own, "Fern", MISSING)
+      expect([kindOf(lacking), own.roster().entries.length]).toEqual(["unreachable", before])
+    })
+
+    test("a tool that starts a reader pinned at a commit and keeps the job in its toolkit's store finds that job again when the reader calls it, and the reader stands at that commit", async () => {
+      const pinnedAt: { reads: ReadingAt } = { reads: TIP }
       const jobs = toolkit(
         "job",
         {
@@ -5023,7 +5048,7 @@ export const pins = (make: MakePinningBench): void => {
             input: {},
             onlyReads: false,
             call: async (tend) => {
-              const started = await tend.start({ role: "reader", parent: actsFor(tend.caller), name: "Fern", brief: "Read the shed.", machine: null, route: null, once: null, reads: TIP })
+              const started = await tend.start({ role: "reader", parent: actsFor(tend.caller), name: "Fern", brief: "Read the shed.", machine: null, route: null, once: null, reads: pinnedAt.reads })
               const reader = startedBy(started)
               if (reader !== null) await tend.store.put(`review/${reader}`, { number: 7 })
               return started
@@ -5035,8 +5060,10 @@ export const pins = (make: MakePinningBench): void => {
       )
       const b = await make([jobs], [reading("lead", ["job.start"]), reading("reader", ["job.mine"])])
       const lead = await b.stand("lead", SHED)
+      const offered = await b.offer(SHED)
+      pinnedAt.reads = offeredPin(offered)
       const fern = startedOf(await lead.call("job.start", {}))
-      expect(await (await b.tendOf(fern)).call("job.mine", {})).toEqual(done("job", { number: 7 }))
+      expect([await (await b.tendOf(fern)).call("job.mine", {}), await b.standsAt(fern)]).toEqual([done("job", { number: 7 }), offered.commit])
     })
   })
 }

@@ -77,6 +77,8 @@ contract.pins(async (toolkits, roles) => {
       return g.wear(role)
     },
     tendOf: g.tendOf,
+    offer: async (remote) => g.offer(remote),
+    standsAt: async (tendy) => g.standsAt(tendy),
   }
 })
 contract.ownActs(async (toolkits, roles) => {

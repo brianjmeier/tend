@@ -451,6 +451,23 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("removeWorktree", await repo.removeWorktree(work))
   },
 
+  "a reading pinned by refs on the remote at a commit the clone already holds is put back there with the remote cut off": async (subject) => {
+    const { repo, bench } = subject
+    const at = `${bench.base}/pinned`
+    const [base, pull] = [branch(`${WORK}-base`), ref("refs/pull/8/head")]
+    await bench.advance(base)
+    const head = await bench.offer(pull, base)
+    const dir = await ensured(subject)
+    const pin: ReadingAt = { kind: "commit", commit: head, from: { kind: "remote", refs: [pull, branchRef(base)] } }
+    same("read", await repo.read(dir, at, pin, null), { kind: "placed", commit: head }, "a reading pinned at a pull request's head was not placed there")
+    await bench.touch(at)
+    await bench.cut()
+    same("read", await repo.read(dir, at, pin, null), { kind: "refreshed", commit: head }, "a remote pin whose commit the clone holds was not put back with the remote cut off")
+    same("head", await bench.head(at), { commit: head, changed: false }, "what was written in a pinned reading was not thrown away with the remote cut off")
+    await bench.mend()
+    done("unread", await repo.unread(at, null))
+  },
+
   "a read or an unread handed a cancelled signal throws its reason and leaves the folder as it was": async (subject) => {
     const { repo, bench } = subject
     const at = `${bench.base}/reads`

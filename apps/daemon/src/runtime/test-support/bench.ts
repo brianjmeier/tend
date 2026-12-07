@@ -34,7 +34,7 @@ import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
-import { FROM_UNKNOWN, localMachine, thrownWords } from "../../../../../packages/world/src/index"
+import { FROM_UNKNOWN, localMachine, thrownWords, type Branch, type RefName } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks, type InName } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check, KeptRefusal, Safety } from "../../gate/index"
@@ -187,7 +187,7 @@ type DaemonBench = {
   tell(tendy: TendyId, words: string): Promise<Answer>
   delivered(): readonly string[]
   play(turn: readonly Step[]): void
-} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & Pick<contract.ErasingBench, "filled" | "erase" | "place"> & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench & contract.BranchingBench
+} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & Pick<contract.ErasingBench, "filled" | "erase" | "place"> & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench & contract.BranchingBench & Pick<contract.PinningBench, "offer" | "standsAt">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -228,6 +228,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const cloning = fakeRepo()
   const working = fakeRepo()
   let placed: string | null = null
+  let offered = 0
   const fetching = fetchedRepo(cloning, world.clock)
   const worksHere = (): Works => {
     const repository = chosen.get(REPOSITORY)
@@ -583,6 +584,19 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       working.serve(remote)
       placed = text
       return wear(role)
+    },
+    offer: async (text) => {
+      const remote = parseRemote(text)
+      if (typeof remote !== "string") throw new Error(`${text} is not a remote`)
+      offered += 1
+      const ref = `refs/pull/${offered}/head` as RefName
+      const made = working.offer(remote, ref, "main" as Branch)
+      if (made.kind !== "offered") throw new Error(`the fake repository offered nothing: ${made.kind}`)
+      return { commit: made.commit, ref }
+    },
+    standsAt: async (tendy) => {
+      const at = up.roster.roster().entries.find((one) => one.id === tendy)?.worktree
+      return typeof at === "string" ? (working.reading(at)?.commit ?? null) : null
     },
     commit: async (tend) => {
       const who = tend.caller.who

@@ -87,7 +87,7 @@ const withHome = async (daemon: Daemon): Promise<Daemon> => {
 }
 
 const builderOf = async (daemon: Daemon): Promise<string> => {
-  const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, once: null })) as Answer
+  const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })) as Answer
   if (startedBy(answer) === null) throw new Error(JSON.stringify(answer))
   const launches = daemon.program.launches()
   return launches[launches.length - 1]!.mcp.env[TOKEN_VARIABLE]!
@@ -254,7 +254,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
   test("a refusal names a machine as a person reads it and the reviewer by what it is", async () => {
     const daemon = await reviewing(reviewerMap("off-review", [own("stand-in-off")]))
     const judged = JSON.stringify(await rpc(daemon, "tools.call", await builderOf(daemon), { call: "shelf.put", input: { item: "jam" } }))
-    const picked = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: own("stand-in-far"), once: null })) as Answer
+    const picked = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: own("stand-in-far"), once: null, reads: { kind: "tip" } })) as Answer
     await daemon.stop()
     expect(judged).toContain("No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and stand-in-off is turned off: turn it on under Programs in the garden's settings.")
     expect(picked.kind === "refused" && picked.refusal.why).toBe("Picking Claude Code was refused: Claude Code is listed for oakbank, not for the machine you sit at, where this Tendy runs.")

@@ -105,10 +105,10 @@ import {
   pressesOf,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
-import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push } from "../../../world/src/index"
+import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
+import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, onceRefusal, startsByTheTool, tendyStartRefusal } from "../starting"
 import { derivedIn, derivedToolkit } from "../derived"
 import { chooseThere, machinesHeld } from "../machines"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, heldToolFor, type ToolFound, unfilledRefusal, unfilledWords } from "../holding"
@@ -242,6 +242,8 @@ export type Garden = RoleBook & Holding & {
   commitIn(tendy: TendyId): CommitId
   moveMain(remote: string): CommitId
   mainOf(remote: string): CommitId | null
+  offer(remote: string): { readonly commit: CommitId; readonly ref: RefName }
+  standsAt(tendy: TendyId): CommitId | null
   tendOf(tendy: TendyId): Tend
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
@@ -400,7 +402,7 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
   const daemonBuilt: { from: BuiltFrom } = { from: FROM_UNKNOWN }
-  const starts = derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
+  const starts = startsByTheTool(async (tend, input) => startFrom(tend, input, null))
   const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", async (tend, input) => orderNow(tend, input))
   const toolkits = unique("toolkit", withBoards([orders, ...moveToolkits(() => agreed)].reduce(derivedIn, derivedIn(derivedIn(planted.toolkits, starts), machinesRead)))) as Map<ToolkitId, Toolkit>
@@ -696,8 +698,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const tidied = name === null ? null : tidiedName(name)
     const misnamed = tidied === null ? null : nameRefused(tidied, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
+    const unpinned = pinRefusal(role, parent, tidied ?? "the new Tendy", input.reads)
+    if (unpinned !== null) return unpinned
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
     const tendy = plant(role, parent, helping, tidied, input.machine)
+    if (input.reads.kind === "commit") pins.set(tendy, input.reads.commit)
     if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
@@ -760,6 +765,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     archiveNow(tendy, why, by)
     roster.remove(tendy)
     handed.delete(tendy)
+    pins.delete(tendy)
     forget(tendy)
     kept.ends.push({ tendy, why })
     return [...helpers, { tendy, by }]
@@ -1071,6 +1077,23 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const tip = mains.get(remote) ?? commitOn(null)
     mains.set(remote, tip)
     return tip
+  }
+  const offers = new Map<string, Map<RefName, CommitId>>()
+  const offeredOn = (remote: string): Map<RefName, CommitId> => {
+    const on = offers.get(remote) ?? new Map<RefName, CommitId>()
+    offers.set(remote, on)
+    return on
+  }
+  const pins = new Map<TendyId, CommitId>()
+  const reachedOn = (remote: string, commit: CommitId): boolean =>
+    [mainTip(remote), ...pushedOn(remote).values(), ...offeredOn(remote).values(), ...[...worktrees.values()].filter((one) => one.remote === remote).map((one) => one.head)].some((tip) => lineOf(tip).includes(commit))
+  const unheldWords = (remote: string, commit: CommitId): string => `${commit} is not a commit ${remote} holds`
+  const pinRefusal = (role: RoleId, garden: TendyId, name: string, at: ReadingAt): Answer | null => {
+    if (at.kind === "tip") return null
+    if (code.role(role)?.worksIn.kind !== "reading") return refused("invalid", `${name} reads no checkout of its own, so there is none to put at a commit`)
+    const remote = repositoryAt(garden)
+    if (remote === null) return refused("invalid", `${name} was not started at ${at.commit}, as its garden has no repository`)
+    return reachedOn(remote, at.commit) ? null : refused("unreachable", `${name} was not started, as its checkout of ${remote} could not be put at ${at.commit}: ${unheldWords(remote, at.commit)}`)
   }
   const worktreeName = (tendy: TendyId): string => getTendy(roster.roster(), tendy)?.name ?? tendy
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
@@ -1413,7 +1436,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (moved === null || moved.worktree === null) return refused("invalid", `${worktreeName(tendy)} reads no checkout of its own, so there is none to put at a commit`)
       const remote = repositoryAt(tendy)
       if (remote === null) return refused("invalid", `${moved.name}'s garden has no repository, so there is no checkout to put at a commit`)
-      return done("at", at.kind === "tip" ? mainTip(remote) : at.commit)
+      if (at.kind === "tip") {
+        pins.delete(tendy)
+        return done("at", mainTip(remote))
+      }
+      if (!reachedOn(remote, at.commit)) return refused("unreachable", `${moved.name}'s checkout of ${remote} stays where it was: ${unheldWords(remote, at.commit)}`)
+      pins.set(tendy, at.commit)
+      return done("at", at.commit)
     },
     give: async (tend, _by, path, label) => {
       const bytes = await tend.world.files.size(path)
@@ -1827,6 +1856,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return tip
     },
     mainOf: (remote) => mains.get(remote) ?? null,
+    offer: (remote) => {
+      const on = offeredOn(remote)
+      const commit = commitOn(mainTip(remote))
+      const ref = `refs/pull/${on.size + 1}/head` as RefName
+      on.set(ref, commit)
+      return { commit, ref }
+    },
+    standsAt: (tendy) => {
+      const remote = getTendy(roster.roster(), tendy)?.worktree === null ? null : repositoryAt(tendy)
+      return remote === null ? null : (pins.get(tendy) ?? mainTip(remote))
+    },
     worktreeChanged: (tendy) => {
       const own = worktrees.get(tendy)
       if (own === undefined) throw new Error(`${tendy} has no worktree to change`)

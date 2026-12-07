@@ -34,7 +34,7 @@ const lineAndSummary = async (root: string): Promise<Seen> => {
     const rpc = async (name: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${name}`, app, input)).body
     await programmed(socket, app, standingIn(program, ["local"]))
     const home = ((await rpc("tendies.list", {})) as readonly { readonly id: string; readonly parent: string | null }[]).find((tendy) => tendy.parent === null)!
-    const tendy = startedBy((await rpc("tendies.start", { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null })) as Answer)
+    const tendy = startedBy((await rpc("tendies.start", { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })) as Answer)
     if (tendy === null) throw new Error("tendies.start did not start a Builder")
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const hosting = async (): Promise<TendyHosting> => (await rpc("tendies.hosting", { tendy })) as TendyHosting

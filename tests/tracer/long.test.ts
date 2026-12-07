@@ -39,7 +39,7 @@ const ran = async (): Promise<Seen> => {
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const started = startedBy((await rpc("tendies.start", { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null })) as Answer)
+    const started = startedBy((await rpc("tendies.start", { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" } })) as Answer)
     if (started === null) throw new Error("tendies.start did not start a Builder")
     const page = async (at: Cursor | null): Promise<TranscriptPage> => (await rpc("tendies.transcript", { tendy: started, at })) as TranscriptPage
     const answered = async (words: string): Promise<void> => {

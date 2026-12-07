@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -36,7 +36,7 @@ import {
   actsFor,
 } from "../../../../packages/tend/src/ports"
 import { AUTOMATIONS_OFF, asItsTendy, COMMENTING, awayCallsWords, commentWithin, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, pinnedByWords, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { nowAt, sleep, stampOf, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
+import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Heard, type Safety } from "../gate/index"
@@ -210,13 +210,21 @@ const partsKept = (parts: Json | undefined): readonly string[] | null => {
   return Array.isArray(parts) && parts.every((one) => typeof one === "string") ? (parts as string[]) : null
 }
 
+const readsKept = (reads: Json | undefined): ReadingAt | null => {
+  if (reads === undefined) return TIP
+  const read = decodeWith(readingAt, reads)
+  return read.kind === "decoded" ? read.value : null
+}
+
 const keptOf = (part: Json | null): StartedOnce | null => {
   if (!isRecord(part) || typeof part.tendy !== "string" || typeof part.role !== "string" || typeof part.brief !== "string") return null
   const parts = partsKept(part.parts)
   if (parts === null) return null
   const tendy = part.tendy as TendyId
   if (typeof part.parent !== "string" || typeof part.machine !== "string") return { kind: "before", tendy, before: { role: part.role, name: typeof part.name === "string" ? part.name : null, brief: part.brief, parts } }
-  return { kind: "asked", tendy, asked: { role: part.role, parent: part.parent, name: typeof part.name === "string" ? part.name : null, brief: part.brief, machine: part.machine, route: part.route ?? null, parts } }
+  const reads = readsKept(part.reads)
+  if (reads === null) return null
+  return { kind: "asked", tendy, asked: { role: part.role, parent: part.parent, name: typeof part.name === "string" ? part.name : null, brief: part.brief, machine: part.machine, route: part.route ?? null, reads, parts } }
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {

@@ -308,6 +308,15 @@ describe("garden.start", () => {
     expect([whyOf(unnamed), whyOf(unnamedOnce), byCode.kind, g.record().starts.length]).toEqual([NAMED_BY_A_TENDY, NAMED_BY_A_TENDY, "done", 1])
   })
 
+  test("a Tendy's start reads the tip, and one that names a reading of its own is refused and starts nothing", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const pinned = { kind: "commit", commit: "a".repeat(40), from: { kind: "clone" } }
+    const asked = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), reads: pinned })
+    const tip = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), reads: { kind: "tip" } })
+    expect([kindOf(asked), whyOf(asked).includes("reads"), kindOf(tip), g.record().starts]).toEqual(["invalid", true, "invalid", []])
+  })
+
   test("its words say to name a start for the work it is for", () => {
     expect(PROCEDURES["tendies.start"].tool.says).toContain("name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by.")
   })

@@ -2461,6 +2461,25 @@ describe("a role whose Tendies read the code", () => {
     await b.stop()
   })
 
+  test("a start pinned at a commit is refused and starts nothing for a role that works in a worktree, and for a reader in a garden with no repository", async () => {
+    const building = worktreeSetup()
+    const w = await bench(fakeWorld(FAKE_START), building)
+    choose(building, w.roster.root()!, REMOTE)
+    const built = w.roster.roster().entries.length
+    const builder = await pinnedUnder(w, w.roster.root()!, "build the shelf", pinnedAt(offered(building)))
+    const builders = w.roster.roster().entries.length
+    await w.stop()
+    const reading = readerSetup()
+    const r = await bench(fakeWorld(FAKE_START), reading)
+    const head = offered(reading)
+    const read = r.roster.roster().entries.length
+    const reader = await pinnedUnder(r, r.roster.root()!, "read the shelf", pinnedAt(head))
+
+    expect([kindOf(builder), builders, kindOf(reader), r.roster.roster().entries.length]).toEqual(["invalid", built, "invalid", read])
+    expect([whyOf(builder).endsWith("reads no checkout of its own, so there is none to put at a commit"), whyOf(reader).endsWith(`was not started at ${head}, as its garden has no repository`)]).toEqual([true, true])
+    await r.stop()
+  })
+
   test("ending it gives up the checkout with its folder, and the ended record says it was removed", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)
