@@ -61,7 +61,6 @@ const bench = () => {
       turns,
       roster: () => ({ entries: [entry(LEAD, "lead", null), entry(WORKER, "fern", LEAD)] }),
       holding: holding(() => code, () => [], (one) => handed.get(one.id) ?? []),
-      handedTo: (tendy) => handed.get(tendy) ?? [],
       missed: (tendy) => kept.get(tendy) ?? [],
       keepMissed: async (tendy, missed) => {
         writes.push(missed)
@@ -74,9 +73,6 @@ const bench = () => {
       raise: async (tendy, trouble) => {
         told.push(`${tendy} asked: ${trouble.context}`)
         return queued("the person to answer", { kind: "asks", asks: [] })
-      },
-      note: async (tendy, words) => {
-        told.push(`${tendy} noted: ${words}`)
       },
       report: (what, error) => {
         throw new Error(`${what}: ${String(error)}`)

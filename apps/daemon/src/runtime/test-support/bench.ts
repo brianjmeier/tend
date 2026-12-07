@@ -348,12 +348,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     turns: talks.events,
     roster: roster.roster,
     holding: held,
-    handedTo: (tendy) => roster.handedTo(tendy),
     missed: (tendy) => roster.missed(tendy),
     keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed),
     remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null, ABOUT_NOTHING),
     raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by),
-    note: noted,
     report,
   })
   const owedFollowing = owed.follow(life.signal)

@@ -51,7 +51,7 @@ import type { Startable } from "./role"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerHeld, ListenerSource } from "./work"
 import type { Handing, StartFrom } from "./holding"
-import type { Named, Trouble } from "./owing"
+import type { Trouble } from "./owing"
 import type { Describing } from "./describe"
 import type { Fetched } from "./fetched"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
@@ -178,7 +178,7 @@ export type Tend = {
   compact(keep: string): Promise<Answer>
   ask(raising: Raising): Promise<Answer>
   revise(revision: Revision): Promise<Answer>
-  trouble(tendies: Named, trouble: Trouble): Promise<Answer>
+  trouble(trouble: Trouble): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
@@ -250,7 +250,7 @@ export type Host = {
   compact(tend: Tend, by: TendyId, keep: string): Promise<Answer>
   ask(tend: Tend, raising: Raising): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
-  trouble(tend: Tend, by: TendyId, toolkit: ToolkitId, tendies: Named, trouble: Trouble): Promise<Answer>
+  trouble(tend: Tend, by: TendyId, trouble: Trouble): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
@@ -545,7 +545,7 @@ export const openTend = (opening: Opening): Opened => {
     compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : asItsTendy(refused("denied", COMPACTED_BY_ITS_TENDY), (by) => host.compact(tend, by, keep))),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
-    trouble: (tendies, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, caller.who.tendy, toolkit, tendies, trouble))),
+    trouble: (trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, caller.who.tendy, trouble))),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),

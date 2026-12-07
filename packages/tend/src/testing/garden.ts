@@ -164,7 +164,7 @@ import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
-import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
+import { owedAfter, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, noNoteWords, notesIn, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
@@ -1236,13 +1236,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at())
       return queued("the person to answer the changed question", { kind: "asks", asks: [was.id] })
     },
-    trouble: async (_tend, by, toolkit, tendies, trouble) =>
-      shown(nearest(roster.roster(), handedTo, by, toolkit, tendies), trouble, {
-        raise: async (to, raised) => raiseAs(to, raised, "tendy"),
-        note: async (on, words) => {
-          kept.notes.push({ tendy: on, words })
-        },
-      }),
+    trouble: async (_tend, by, trouble) => raiseAs(by, trouble, "tendy"),
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
       const raiser = openAsks.get(ask)

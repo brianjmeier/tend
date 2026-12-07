@@ -175,7 +175,7 @@ const askOnce = async (owner: Tend, key: string, builder: TendyId, kept: Loop): 
   if (kept.asked) return done("handedIn", NO_MORE_ROUNDS)
   if (!(await changed(owner, key, (now) => ({ ...now, asked: true })))) return KEPT_NOTHING
   const name = getTendy(owner.roster(), builder)?.name ?? builder
-  const raised = await owner.trouble([builder], roundsTrouble(name, owner.world.clock.now()))
+  const raised = await owner.trouble(roundsTrouble(name, owner.world.clock.now()))
   if (raised.kind !== "refused") return done("handedIn", NO_MORE_ROUNDS)
   await changed(owner, key, (now) => ({ ...now, asked: false }))
   return raised
@@ -256,7 +256,7 @@ const notedOnce = async (owner: Tend, found: Kept): Promise<Answer> => {
   if (found.loop.pull !== null || found.loop.noted) return ALREADY
   if (!(await changed(owner, found.key, (now) => ({ ...now, noted: true })))) return KEPT_NOTHING
   const name = getTendy(owner.roster(), found.builder)?.name ?? found.builder
-  const raised = await owner.trouble([found.builder], approvedNoPullTrouble(name, owner.world.clock.now()))
+  const raised = await owner.trouble(approvedNoPullTrouble(name, owner.world.clock.now()))
   if (raised.kind !== "refused") return ALREADY
   await changed(owner, found.key, (now) => ({ ...now, noted: false }))
   return raised
@@ -328,7 +328,7 @@ const warnThen = async (tend: Tend, _seen: unknown, owner: Tend): Promise<Outcom
   if (found === null) return SETTLED
   if (!(await changed(owner, found.key, (now) => ({ ...now, warned: now.rounds })))) return outcomeOf(KEPT_NOTHING)
   const name = getTendy(owner.roster(), found.builder)?.name ?? found.builder
-  const raised = await owner.trouble([found.builder], reviewerGoneTrouble(name, owner.world.clock.now()))
+  const raised = await owner.trouble(reviewerGoneTrouble(name, owner.world.clock.now()))
   if (raised.kind !== "refused") return SETTLED
   await changed(owner, found.key, (now) => ({ ...now, warned: null }))
   return outcomeOf(raised)

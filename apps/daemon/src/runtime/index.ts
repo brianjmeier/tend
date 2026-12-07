@@ -531,7 +531,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     compact: async (_tend, by, keep) => compactItself(by, keep),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
-    trouble: async (_tend, by, toolkit, tendies, trouble) => owing.trouble(by, toolkit, tendies, trouble),
+    trouble: (_tend, by, trouble) => owing.trouble(by, trouble),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),

@@ -649,7 +649,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     names: routeNames,
   })
   routed = following
-  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by), note: (tendy, words) => talks.note(tendy, words), report })
+  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by), report })
   const releaser = releasing({
     world,
     turns: talks.events,

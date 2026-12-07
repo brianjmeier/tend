@@ -1,8 +1,8 @@
 import type { Answer, RaisedAs, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
-import type { Handed, Holding } from "../../../../packages/tend/src/holding"
-import type { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
-import { nearest, owedAfter, shown, type Missed, type Named, type Owed, type Trouble } from "../../../../packages/tend/src/owing"
+import type { Holding } from "../../../../packages/tend/src/holding"
+import type { CallName } from "../../../../packages/tend/src/ids"
+import { owedAfter, type Missed, type Owed, type Trouble } from "../../../../packages/tend/src/owing"
 import { getTendy, type Roster } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -12,25 +12,23 @@ export type OwingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
   readonly roster: () => Roster
   readonly holding: Holding
-  readonly handedTo: (tendy: TendyId) => readonly Handed[]
   readonly missed: (tendy: TendyId) => readonly Missed[]
   readonly keepMissed: (tendy: TendyId, missed: readonly Missed[]) => Promise<void>
   readonly remind: (tendy: TendyId, words: string) => Promise<Answer>
   readonly raise: (tendy: TendyId, trouble: Trouble, by: RaisedAs) => Promise<Answer>
-  readonly note: (tendy: TendyId, words: string) => Promise<void>
   readonly report: Report
 }
 
 export type Owing = {
   made(tendy: TendyId, call: string): void
-  trouble(owner: TendyId, toolkit: ToolkitId, named: Named, trouble: Trouble): Promise<Answer>
+  trouble(owner: TendyId, trouble: Trouble): Promise<Answer>
   follow(signal: AbortSignal): Promise<void>
 }
 
 const sameMissed = (one: readonly Missed[], other: readonly Missed[]): boolean =>
   one.length === other.length && one.every((each, at) => each.call === other[at]?.call && each.missed === other[at]?.missed)
 
-export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMissed, remind, raise, note, report }: OwingOptions): Owing => {
+export const owing = ({ world, turns, roster, holding, missed, keepMissed, remind, raise, report }: OwingOptions): Owing => {
   const made = new Map<TendyId, readonly string[]>()
   const began = new Map<TendyId, readonly CallName[]>()
 
@@ -66,7 +64,7 @@ export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMis
     made: (tendy, call) => {
       made.set(tendy, [...(made.get(tendy) ?? []), call])
     },
-    trouble: (owner, toolkit, named, trouble) => shown(nearest(roster(), handedTo, owner, toolkit, named), trouble, { raise: (tendy, raised) => raise(tendy, raised, "tendy"), note }),
+    trouble: (owner, trouble) => raise(owner, trouble, "tendy"),
     follow: async (signal) => {
       for await (const { tendy, event } of turns.subscribe(signal)) {
         if (event.kind === "started") start(tendy)

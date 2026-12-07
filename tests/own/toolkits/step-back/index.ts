@@ -227,7 +227,7 @@ const released = async (tend: Tend, at: KeptAs<Considering | CarriedOn>): Promis
 
 const asked = async (tend: Tend, me: TendyId, at: KeptAs<Advising>, proposal: string): Promise<Outcome> => {
   const name = getTendy(tend.roster(), me)?.name ?? me
-  const raised = await tend.trouble([me], proposalTrouble(name, at.kept.pull.link, at.kept.rounds, proposal, tend.world.clock.now()))
+  const raised = await tend.trouble(proposalTrouble(name, at.kept.pull.link, at.kept.rounds, proposal, tend.world.clock.now()))
   if (raised.kind === "refused") return outcomeOf(raised)
   return settledBy(await changed(tend, at.key, (now) => (now?.kind === "advising" ? { ...now, asked: true } : null)))
 }

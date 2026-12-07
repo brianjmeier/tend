@@ -193,8 +193,8 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     expect([again.kind, reviewers().length, await work(reviewerOf(1)), mailsTo(reviewerOf(1))]).toEqual(["done", 2, { work: `${LINK} at def5678.`, pullRequest: LINK, round: 2 }, []] as never)
   })
 
-  test("a fourth hand-in whose keep fails raises no question, and the next one raises exactly one", async () => {
-    const { g, start, reviewerOf, handIn, post, asksOf } = loopGarden()
+  test("a fourth hand-in whose keep fails raises no question, and the next one raises exactly one, on the head", async () => {
+    const { g, head, start, reviewerOf, handIn, post, asksOf } = loopGarden()
     const built = await start("Build the shelf.")
     for (const round of [1, 2, 3]) {
       await handIn(built, `Ready, round ${round}.`)
@@ -202,10 +202,10 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     }
     g.breakOnce({ keep: "review-loop" }, 0)
     const fourth = await handIn(built, "Ready, round 4.")
-    const raisedThen = asksOf(built).length
+    const raisedThen = asksOf(head).length
     await handIn(built, "Ready, round 5.")
     await handIn(built, "Ready, round 6.")
-    expect([fourth.kind, raisedThen, asksOf(built).length]).toEqual(["refused", 0, 1] as never)
+    expect([fourth.kind, raisedThen, asksOf(head).length, asksOf(built).length]).toEqual(["refused", 0, 1, 0] as never)
   })
 
   test("a Reviewer gone from the roster is started anew on the next hand-in", async () => {
@@ -217,8 +217,8 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     expect(reviewers().map((one) => one.brief)).toEqual([REVIEW_BRIEF, REVIEW_BRIEF])
   })
 
-  test(`after ${ROUNDS_AT_MOST} rounds no fourth starts: the fourth hand-in tells the Reviewer nothing and raises one question on the Builder, and a fifth raises none`, async () => {
-    const { start, reviewers, reviewerOf, handIn, post, mailsTo, asksOf, entry } = loopGarden()
+  test(`after ${ROUNDS_AT_MOST} rounds no fourth starts: the fourth hand-in tells the Reviewer nothing and raises one question on the head, naming the Builder, and a fifth raises none`, async () => {
+    const { head, start, reviewers, reviewerOf, handIn, post, mailsTo, asksOf, entry } = loopGarden()
     const built = await start("Build the shelf.")
     for (const round of [1, 2, 3]) {
       await handIn(built, `Ready, round ${round}.`)
@@ -226,7 +226,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     }
     const fourth = await handIn(built, "Ready, round 4.")
     await handIn(built, "Ready, round 5.")
-    const raised = asksOf(built)
+    const raised = asksOf(head)
     expect([fourth.kind, reviewers().length, mailsTo(reviewerOf(0)), raised.map((one) => one.context), roundsTrouble(entry(built)!.name, 0).context.includes("review")]).toEqual([
       "done",
       1,
@@ -500,8 +500,8 @@ describe("a Reviewer ends with the work it reviews", () => {
     expect(ended(g)).toEqual([reviewer])
   })
 
-  test("a Reviewer that ends with a review pending raises one question on the Builder, saying what happened and what the person can do; one that ended after posting raises none", async () => {
-    const { g, start, reviewerOf, handIn, post, asksOf, entry } = loopGarden()
+  test("a Reviewer that ends with a review pending raises one question on the head, naming the Builder, saying what happened and what the person can do; one that ended after posting raises none", async () => {
+    const { g, head, start, reviewerOf, handIn, post, asksOf, entry } = loopGarden()
     const pending = await start("Build the shelf.")
     const answered = await start("Build the lamp.")
     await handIn(pending, WORK)
@@ -513,7 +513,7 @@ describe("a Reviewer ends with the work it reviews", () => {
     await g.acted()
     await g.advance(LOOK_MS)
     await g.acted()
-    expect([asksOf(pending).map((one) => one.context), asksOf(answered)]).toEqual([[reviewerGoneTrouble(entry(pending)!.name, 0).context], []] as never)
+    expect([asksOf(head).map((one) => one.context), asksOf(pending), asksOf(answered)]).toEqual([[reviewerGoneTrouble(entry(pending)!.name, 0).context], [], []] as never)
   })
 })
 
@@ -605,11 +605,11 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
     expect([reviewLoop.parts["fixer"]?.listens.map((one) => [one.id, one.every]), READY_LOOK_MS]).toEqual([[["ready", 120_000]], 120_000] as never)
   })
 
-  test("approved work handed in with no pull request asks GitHub nothing, is told so in its letter, and tells the person once, on the Builder, that nothing is marked ready", async () => {
-    const { g, built, look, reads, readied, letters, mailsTo, asksOf, entry } = await readyGarden("The shelf holds jars; it has no pull request.", "none", null)
+  test("approved work handed in with no pull request asks GitHub nothing, is told so in its letter, and tells the person once, on the head, that nothing is marked ready", async () => {
+    const { g, head, built, look, reads, readied, letters, mailsTo, asksOf, entry } = await readyGarden("The shelf holds jars; it has no pull request.", "none", null)
     await look()
     await look()
-    expect([reads(), readied(), letters(), mailsTo(built).at(-1), asksOf(built).map((one) => one.context), g.world.http.sent().length]).toEqual([
+    expect([reads(), readied(), letters(), mailsTo(built).at(-1), asksOf(head).map((one) => one.context), g.world.http.sent().length]).toEqual([
       0,
       [],
       [],
@@ -957,7 +957,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect(g.board(head).proposals).toEqual([])
   })
   test("a Builder whose Reviewer ended reads Reviewer ended, before the person answers and after, with no Reviewer drawn, and so does one whose Reviewer ended before it read the work", async () => {
-    const { g, head, start, reviewerOf, handIn, work, asksOf } = loopGarden()
+    const { g, head, start, reviewerOf, handIn, work, asksOf, entry } = loopGarden()
     const read = await start("Order the seed.")
     const unread = await start("Hang the nets.")
     await handIn(read, WORK)
@@ -967,7 +967,8 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await g.leave(reviewerOf(1), { kind: "person" })
     await g.advance(LOOK_MS)
     const before = [stepOf(flowOf(g, head), read), stepOf(flowOf(g, head), unread)]
-    expect((await g.answer(asksOf(read)[0]!.id, "Go on unreviewed")).kind).toBe("done")
+    const asked = asksOf(head).find((one) => one.context === reviewerGoneTrouble(entry(read)!.name, 0).context)
+    expect((await g.answer(asked!.id, "Go on unreviewed")).kind).toBe("done")
     await g.advance(LOOK_MS)
     const after = flowOf(g, head) as { readonly nodes: readonly Json[]; readonly edges: readonly (readonly Json[])[] }
     expect([before, stepOf(after, read), after.nodes.length, after.edges.map((edge) => edge[2])]).toEqual([["Reviewer ended", "Reviewer ended"], "Reviewer ended", 3, ["started", "started"]] as never)
