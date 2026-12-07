@@ -1,8 +1,7 @@
-import { isRecord, kindRefusal, listOf, replacedWords, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, kindRefusal, listOf, replacedWords, sameJson, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
-import { canonical } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
@@ -29,8 +28,6 @@ export type SettingShown = { readonly id: SettingId; readonly label: string; rea
 export type Chosen = { readonly id: SettingId; readonly value: Json | null; readonly was: Json | null }
 
 export type Moved = (label: string) => string
-
-export const same = (one: Json | null, other: Json | null): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
 
 const opaque: unique symbol = Symbol("declarations")
 
@@ -364,7 +361,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     for (const one of chosen) {
       const placed = placedAt(at, one.id)
       if (placed.kind === "refused") return placed
-      if (!same(ownIn(doc, placed.part.key, one.id, placed.declared), one.was)) return { kind: "refused", answer: refused("invalid", moved(placed.declared.label)) }
+      if (!sameJson(ownIn(doc, placed.part.key, one.id, placed.declared), one.was)) return { kind: "refused", answer: refused("invalid", moved(placed.declared.label)) }
       const choices = parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key))
       const whole = one.value === null ? null : wholeOf(one.id, placed.declared, one.value)
       if (whole !== null && whole.kind === "refused") return whole

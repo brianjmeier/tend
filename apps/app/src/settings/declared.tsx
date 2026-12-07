@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from "react"
 
-import { replacedWords, type DrawnControl, type From, type Json, type ListControl, type ListedSetting, type ListItem, type Setting } from "../../../../packages/protocol/src/index"
+import { replacedWords, sameJson, type DrawnControl, type From, type Json, type ListControl, type ListedSetting, type ListItem, type Setting } from "../../../../packages/protocol/src/index"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { HOME_NAME } from "../../../../packages/view/src/index"
 import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
 import { useScroll } from "../transcript/scroll"
-import { editOf, isHere, ownEdit, same, shown, shownItems, type Shown } from "./edits"
+import { editOf, isHere, ownEdit, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps } from "./fallbacks"
 import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
@@ -147,7 +147,7 @@ const removedWords = (above: From, at: RowAt): string => {
   return `Until they are removed, every call here is refused. Once they are removed, ${after}.`
 }
 
-const unreadable = (listed: ListedSetting): boolean => !Array.isArray(listed.setting.value) && listed.items?.length === 1 && same(listed.items[0]!.value, listed.setting.value)
+const unreadable = (listed: ListedSetting): boolean => !Array.isArray(listed.setting.value) && listed.items?.length === 1 && sameJson(listed.items[0]!.value, listed.setting.value)
 
 export function ListRow({ listed, control, state, at }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly at: RowAt }) {
   const { setting } = listed

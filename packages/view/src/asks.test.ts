@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, type Ask, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
-import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import type { AskQuestionView } from "./index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -207,6 +207,13 @@ describe("the person's changes to a settings question outlast a restate while th
     const fewer = shown("set", "Change 1 setting in Moss?", [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
     const elsewhere: AskQuestionView = { ...SET, settings: { garden: TendyId.spelled("t-fern"), rows: SET.settings!.rows } }
     expect([editsKept([CHANGED], [SET], fewer), editsKept([CHANGED], [SET], elsewhere), editsKept([CHANGED], [SET], DELETION)]).toEqual([[{ id: SOUND, value: false }], [], []])
+  })
+
+  test("a row pressed back to its proposal with its fields in another order is no change", () => {
+    const LADDER = SettingId.spelled("agents.ladder")
+    const row: ProposedRow = { kind: "setting", id: LADDER, value: [{ program: "pi", model: "deepseek" }], now: "Claude Code" }
+    const moved = heldTo(NOTHING_CHOSEN, row, [{ program: "pi", model: "kimi" }])
+    expect(heldTo(moved, row, [{ model: "deepseek", program: "pi" }]).edits).toEqual([])
   })
 })
 

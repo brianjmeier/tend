@@ -1,4 +1,4 @@
-import type { Answer, Json, TendyId, TendyStart } from "../../protocol/src/index"
+import { sameJson, type Answer, type Json, type TendyId, type TendyStart } from "../../protocol/src/index"
 import { done, doneAll, refused } from "./answers"
 import type { ReadingAt } from "../../world/src/index"
 import type { PartName, ToolkitId } from "./ids"
@@ -21,15 +21,6 @@ export const onceOf = (start: TendyStart, here: string, parts: readonly HandedPa
   reads: start.reads,
   parts: parts.map((one) => `${one.toolkit}.${one.part}`).sort(),
 })
-
-const canonical = (value: Json): Json => {
-  if (Array.isArray(value)) return value.map(canonical)
-  if (value === null || typeof value !== "object") return value
-  const record = value as Readonly<Record<string, Json>>
-  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonical(record[key]!)]))
-}
-
-const sameJson = (one: Json, other: Json): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
 
 const sameAsk = (first: StartedOnce, asked: Once): boolean => {
   if (first.kind === "asked") return sameJson(first.asked as unknown as Json, asked as unknown as Json)

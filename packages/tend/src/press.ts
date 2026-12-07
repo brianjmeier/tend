@@ -1,7 +1,7 @@
-import { bindsSource, isToolkitCard, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type Region, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, isToolkitCard, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, sameJson, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type Region, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
-import { canonical, type Caller, type MadeBy } from "./ports"
+import { type Caller, type MadeBy } from "./ports"
 import { isRequiredNode, readToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
 
 export type Sent = { readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
@@ -36,8 +36,6 @@ export const regionPresses = (shown: BoardShown, region: RegionId, drawing: Draw
 
 const AGAIN = "it was drawn again since, so press it again from the board"
 
-const sameInput = (one: Json, other: Json): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
-
 const refusing = (why: string): PressHeld => ({ kind: "refused", answer: refused("invalid", why) })
 
 type Filled = { readonly kind: "filled" } | { readonly kind: "refused"; readonly why: string }
@@ -51,14 +49,14 @@ const filledIn = (press: Press, schema: ToolInputSchema, sent: Json): Filled => 
   if (given === null) return sentOthers
   const unopened = Object.keys(given).find((field) => !Object.hasOwn(fixed, field) && !press.open.includes(field))
   if (unopened !== undefined) return { kind: "refused", why: `"${press.label}" sent "${unopened}", which was not left open: only ${press.open.map((field) => `"${field}"`).join(", ")} may be filled in` }
-  if (!sameInput(filledInput(press, given), sent)) return sentOthers
+  if (!sameJson(filledInput(press, given), sent)) return sentOthers
   const fit = readToolInput(schema, sent)
   return fit.kind === "fits" ? { kind: "filled" } : { kind: "refused", why: `what was filled in for "${press.label}" does not fit ${press.tool}: ${fit.why}` }
 }
 
 const inputHeld = (press: Press, schema: ToolInputSchema, sent: Json): Filled => {
   if (press.open.length > 0) return filledIn(press, schema, sent)
-  if (sameInput(press.input, sent)) return { kind: "filled" }
+  if (sameJson(press.input, sent)) return { kind: "filled" }
   return { kind: "refused", why: `"${press.label}" calls ${press.tool} with the input it was drawn with, and this press sent another: ${NOT_DRAWN}` }
 }
 

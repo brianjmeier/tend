@@ -1,9 +1,9 @@
-import type { Json, ProposedRow, ProposedSettings, TendyId } from "../../../../../../packages/protocol/src/index"
+import { sameJson, type Json, type ProposedRow, type ProposedSettings, type TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Hold } from "../../../asks/answering"
 import { heldOf, isLeftOut, type Chosen } from "../../../../../../packages/view/src/asks"
 import { Press } from "../../../kit/primitives"
 import { JsonCode } from "../../../settings/json-code"
-import { same, type Edit } from "../../../settings/edits"
+import type { Edit } from "../../../settings/edits"
 import { standsApart } from "./by-kind"
 import { FromLive, HeldSettingRow, useListed, type SettingsAt } from "./settingrow"
 
@@ -19,12 +19,12 @@ const editOf = (value: Json): Edit => (value === null ? { kind: "default" } : { 
 
 const valueOf = (edit: Edit, row: SettingRow, above: Json): Json => {
   if (edit.kind === "value") return edit.value
-  return row.value !== null && same(row.value, above) ? row.value : null
+  return row.value !== null && sameJson(row.value, above) ? row.value : null
 }
 
 function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; readonly garden: TendyId; readonly row: SettingRow; readonly value: Json; readonly onHold: Hold }) {
   const listed = useListed(at, garden, row.id)
-  const changed = !same(value, row.value)
+  const changed = !sameJson(value, row.value)
   return (
     <div data-held-row={row.id} data-changed-by-you={changed ? "" : undefined} className="flex min-w-0 flex-col pb-2 [&_[data-setting]>div]:border-b-0">
       <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), onEdit: (edit) => onHold(row, valueOf(edit, row, listed === null ? null : listed.aboveValue)) }} />

@@ -1,17 +1,15 @@
-import type { From, Json, ListedSetting, ListItem, SettingId } from "../../../../packages/protocol/src/index"
+import { sameJson, type From, type Json, type ListedSetting, type ListItem, type SettingId } from "../../../../packages/protocol/src/index"
 
 export type Edit = { readonly kind: "value"; readonly value: Json } | { readonly kind: "default" }
 
 export type Edits = ReadonlyMap<SettingId, Edit>
 
-export const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
-
 export const ownOf = (listed: ListedSetting): Json => {
   if (!listed.chosen) return null
-  return listed.items === null ? listed.setting.value : listed.items.filter((item) => same(item.from, listed.from)).map((item) => item.value)
+  return listed.items === null ? listed.setting.value : listed.items.filter((item) => sameJson(item.from, listed.from)).map((item) => item.value)
 }
 
-const agrees = (edit: Edit, listed: ListedSetting): boolean => (edit.kind === "default" ? !listed.chosen : listed.chosen && same(edit.value, ownOf(listed)))
+const agrees = (edit: Edit, listed: ListedSetting): boolean => (edit.kind === "default" ? !listed.chosen : listed.chosen && sameJson(edit.value, ownOf(listed)))
 
 export const pendingEdits = (edits: Edits, listed: readonly ListedSetting[]): Edits => {
   const kept = [...edits].filter(([id, edit]) => {
@@ -29,7 +27,7 @@ export const shown = (listed: ListedSetting, edit: Edit | undefined, here: From)
   return { value: listed.aboveValue, from: listed.above }
 }
 
-export const editOf = (listed: ListedSetting, value: Json, here: From): Edit => (here.kind === "chosen" && same(value, listed.aboveValue) ? { kind: "default" } : { kind: "value", value })
+export const editOf = (listed: ListedSetting, value: Json, here: From): Edit => (here.kind === "chosen" && sameJson(value, listed.aboveValue) ? { kind: "default" } : { kind: "value", value })
 
 export const ownEdit = (own: readonly Json[]): Edit => (own.length === 0 ? { kind: "default" } : { kind: "value", value: [...own] })
 
@@ -40,7 +38,7 @@ export const shownItems = (listed: ListedSetting, edit: Edit | undefined, here: 
   return [...edit.value.map((value: Json) => ({ value, from: here })), ...above]
 }
 
-export const isHere = (from: From, here: From): boolean => from.kind !== "default" && same(from, here)
+export const isHere = (from: From, here: From): boolean => from.kind !== "default" && sameJson(from, here)
 
 export const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => {
   if (!map.has(key)) return map

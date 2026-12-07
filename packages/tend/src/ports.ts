@@ -1,4 +1,4 @@
-import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Pressed, type Refusal, type RoleId, type RunsOn, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
+import { canonical, type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Pressed, type Refusal, type RoleId, type RunsOn, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./tool-schema"
 import type { Role } from "./role"
@@ -350,17 +350,6 @@ declare const CALL_HASH: unique symbol
 export type CallHash = string & { readonly [CALL_HASH]: true }
 
 export type Repeat = { readonly listener: ListenerId; readonly allowed: CallHash }
-
-export const canonical = (value: Json): Json => {
-  if (Array.isArray(value)) return value.map(canonical)
-  if (value === null || typeof value !== "object") return value
-  const fields = value as { readonly [key: string]: Json }
-  return Object.fromEntries(
-    Object.keys(fields)
-      .sort()
-      .map((name) => [name, canonical(fields[name]!)]),
-  )
-}
 
 export const callHash = (call: CallName, input: Json): CallHash => {
   const hash = new Bun.CryptoHasher("sha256")

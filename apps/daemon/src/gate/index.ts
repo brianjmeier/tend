@@ -1,7 +1,7 @@
-import { TEND_HAND, CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
+import { canonical, TEND_HAND, CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { canonical, gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
 

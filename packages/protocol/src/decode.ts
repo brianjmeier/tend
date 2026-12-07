@@ -1,5 +1,18 @@
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
 
+export const canonical = (value: Json): Json => {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value === null || typeof value !== "object") return value
+  const fields = value as { readonly [key: string]: Json }
+  return Object.fromEntries(
+    Object.keys(fields)
+      .sort()
+      .map((name) => [name, canonical(fields[name]!)]),
+  )
+}
+
+export const sameJson = (one: Json, other: Json): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
+
 export type At = string
 
 export type Refuse = (detail: string) => never

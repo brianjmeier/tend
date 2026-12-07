@@ -1,4 +1,4 @@
-import { keptReplyOf, raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
+import { keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -167,7 +167,7 @@ export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {},
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
 
-const isProposed = (row: ProposedRow, value: Json): boolean => (row.kind === "secret" ? value !== null : JSON.stringify(value) === JSON.stringify(row.value))
+const isProposed = (row: ProposedRow, value: Json): boolean => (row.kind === "secret" ? value !== null : sameJson(value, row.value))
 
 export const heldTo = (chosen: Chosen, row: ProposedRow, value: Json): Chosen => {
   const rest = chosen.edits.filter((edit) => edit.id !== row.id)
@@ -185,7 +185,7 @@ export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
 
 const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): ProposedRow | undefined => settings?.rows.find((row) => row.id === edit.id)
 
-const sameProposal = (row: ProposedRow, proposed: ProposedRow): boolean => (row.kind === "setting" && proposed.kind === "setting" ? JSON.stringify(row.value) === JSON.stringify(proposed.value) : row.kind === proposed.kind)
+const sameProposal = (row: ProposedRow, proposed: ProposedRow): boolean => (row.kind === "setting" && proposed.kind === "setting" ? sameJson(row.value, proposed.value) : row.kind === proposed.kind)
 
 export const editsKept = (was: readonly Chosen[], before: readonly AskQuestionView[], now: AskQuestionView): readonly SettingEdit[] => {
   const settings = now.settings
