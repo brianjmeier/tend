@@ -1365,10 +1365,10 @@ export const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's too
 export const SHED_ROWS = (garden: TendyId): Json => ({
   garden,
   rows: [
-    { kind: "setting", id: "roles.carry", value: [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }, { role: "gardener", toolkit: "review" }] },
-    { kind: "setting", id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }] },
-    { kind: "setting", id: "automations", value: "on" },
-    { kind: "setting", id: "reviewers.autoReview", value: true },
+    { kind: "setting", id: "roles.carry", value: [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }, { role: "gardener", toolkit: "review" }], now: "none" },
+    { kind: "setting", id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }], now: "none" },
+    { kind: "setting", id: "automations", value: "on", now: "Off" },
+    { kind: "setting", id: "reviewers.autoReview", value: true, now: "Off" },
   ],
 })
 export const SETTINGS_PROPOSED =

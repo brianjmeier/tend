@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { AskId, SettingId, TendyId, type Ask } from "../../../../../../packages/protocol/src/index"
+import { AskId, SettingId, TendyId, type Ask, type ListedSetting, type ProposedRow } from "../../../../../../packages/protocol/src/index"
 import { fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
@@ -15,13 +15,21 @@ afterEach(cleanup)
 
 const MOSS = TendyId.spelled("t-moss")
 
+const JUNIPER = TendyId.spelled("t-juniper")
+
 const SOUND = SettingId.spelled("agents.sound")
+
+const SAFETY = SettingId.spelled("gate.safety")
+
+const SHELF = SettingId.spelled("garden.shelf")
 
 const QUESTION = "Change 2 settings in Moss?"
 
-const proposals: Ask = {
+const MODELS_LINE = "Builder's models: Lamp large → Lamp small"
+
+const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Ask => ({
   id: AskId.spelled("ask-proposals"),
-  from: MOSS,
+  from,
   askedBy: "proposal",
   key: "proposals",
   holdsUp: null,
@@ -32,74 +40,125 @@ const proposals: Ask = {
   context: "",
   questions: [
     {
-      question: `${QUESTION}\nSound: Off → On\nBuilder's models: Lamp large → Lamp small`,
+      question: `${QUESTION}\nSound: Off → On\n${MODELS_LINE}`,
       options: [
         { label: "Change 2 settings", consequence: "Each is written as its row stands.", lean: false, whole: null },
         { label: "Drop", consequence: "Nothing is written.", lean: false, whole: null },
       ],
       several: false,
       ownWords: "each option",
-      settings: { garden: MOSS, rows: [{ kind: "setting", id: SOUND, value: true }, { kind: "worded", line: "Builder's models: Lamp large → Lamp small" }] },
+      settings: { garden: from, rows },
     },
   ],
   wait: { kind: "nothing" },
   raisedAt: "2026-11-11T10:50:00Z",
   answerBy: "2026-11-12T10:50:00Z",
   field: { kind: "choice" },
-}
+})
 
-const withProposals = (): Data => {
+const proposals = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }, { kind: "worded", line: MODELS_LINE }])
+
+const withAsk = (ask: Ask): Data => {
   const data = fixture()
-  return { ...data, asks: [proposals, ...data.asks.filter((ask) => ask.from !== MOSS)] }
+  return { ...data, asks: [ask, ...data.asks.filter((one) => one.from !== ask.from)] }
 }
 
-const daemon = () =>
+const SHELF_LISTED: ListedSetting = { setting: { id: SHELF, path: [], label: "Shelf toolkit", control: { kind: "toolkit" }, value: "shelf" }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: "shelf", default: "shelf", items: null }
+
+const LADDERS: ListedSetting = { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [] } }, value: [] }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it changes what every Tendy runs on", aboveValue: [], default: [], items: [] }
+
+const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
+
+const ENTRIES = [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
+
+const daemon = (home: readonly ListedSetting[], garden: readonly ListedSetting[]) =>
   fakeClient({
     live: [],
     reachable: true,
     stream: [],
     script: {
-      "settings.list": () => answered(settingsFixture("home")),
-      "tendies.settings": ({ tendy }) => answered(settingsFixture(tendy)),
+      "settings.list": () => answered(home),
+      "tendies.settings": () => answered(garden),
       "settings.change": () => answered({ kind: "done", done: {} }),
+      "tendies.picks": () => answered({ entries: ENTRIES, ladders: [] }),
     },
   })
 
-const onMoss = (client: ReturnType<typeof daemon>) => drawnOnBoard('root = Stack("stack", [Asks("own")])', withProposals(), MOSS, client.call, boardOf(client.call, MOSS, RESTING_APPEARANCE, null))
+const mossDaemon = () => daemon(settingsFixture("home"), settingsFixture(MOSS))
 
-const heldRow = async (view: ReturnType<typeof onMoss>["view"]): Promise<HTMLElement> =>
+type Client = ReturnType<typeof daemon>
+
+const onBoard = (client: Client, ask: Ask) => drawnOnBoard('root = Stack("stack", [Asks("own")])', withAsk(ask), ask.from, client.call, boardOf(client.call, ask.from, RESTING_APPEARANCE, null))
+
+type View = ReturnType<typeof onBoard>["view"]
+
+const heldRow = async (view: View, id: SettingId): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${SOUND}"]`)
-    if (found === null || within(found).queryByRole("switch") === null) throw new Error("the held row is not drawn yet")
+    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${id}"]`)
+    if (found === null || found.querySelector("[data-setting]") === null) throw new Error("the held row is not drawn yet")
     return found
   })
 
+const soundRow = (view: View) => heldRow(view, SOUND)
+
+const flipSound = async (view: View) => act(async () => void fireEvent.click(within(await soundRow(view)).getByRole("switch", { name: "Sound" })))
+
+const pickChange = async (view: View) => act(async () => void fireEvent.click(view.getByRole("radio", { name: /Change 2 settings/ })))
+
+const answersOf = (seen: ReturnType<typeof onBoard>["seen"]) => seen.acts.filter((one) => one.kind === "answer")
+
 test("a proposals card draws its settings question as live rows holding the proposed values, says what each is now, and shows a row it cannot change as its words", async () => {
-  const client = daemon()
-  const { view } = onMoss(client)
-  const row = await heldRow(view)
+  const { view } = onBoard(mossDaemon(), proposals)
+  const row = await soundRow(view)
   const card = view.container.querySelector<HTMLElement>("[data-question]")!
   expect([within(row).getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), row.textContent?.includes("Now Off"), row.hasAttribute("data-changed-by-you")]).toEqual(["true", true, false])
-  expect([card.textContent?.includes("Sound: Off → On"), card.textContent?.includes("Builder's models: Lamp large → Lamp small")]).toEqual([false, true])
+  expect([card.textContent?.includes("Sound: Off → On"), card.textContent?.includes(MODELS_LINE)]).toEqual([false, true])
+})
+
+test("a held row says what it is now in the question's own words, so a value this window cannot name is said all the same", async () => {
+  const client = daemon(settingsFixture("home"), [...settingsFixture(MOSS), SHELF_LISTED])
+  const { view } = onBoard(client, proposalsOf(MOSS, [{ kind: "setting", id: SHELF, value: "lantern", now: "Shelf" }]))
+  expect((await heldRow(view, SHELF)).textContent?.includes("Now Shelf")).toBe(true)
 })
 
 test("a press on a held row changes only what the answer will carry: nothing is written, and picking Change sends the person's change with it", async () => {
-  const client = daemon()
-  const { view, seen } = onMoss(client)
-  await act(async () => void fireEvent.click(within(await heldRow(view)).getByRole("switch", { name: "Sound" })))
-  const changed = (await heldRow(view)).hasAttribute("data-changed-by-you")
-  await act(async () => void fireEvent.click(view.getByRole("radio", { name: /Change 2 settings/ })))
+  const client = mossDaemon()
+  const { view, seen } = onBoard(client, proposals)
+  await flipSound(view)
+  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you")
+  await pickChange(view)
   const asked = client.calls.filter((call) => call.name === "settings.change")
   expect([changed, asked, view.queryByRole("alertdialog")]).toEqual([true, [], null])
-  expect(seen.acts.filter((one) => one.kind === "answer")).toEqual([{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: SOUND, value: null }] }] }])
+  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: SOUND, value: null }] }] }])
 })
 
 test("a row changed back to what was proposed is no change, and picking Change sends a plain pick", async () => {
-  const client = daemon()
-  const { view, seen } = onMoss(client)
-  await act(async () => void fireEvent.click(within(await heldRow(view)).getByRole("switch", { name: "Sound" })))
-  await act(async () => void fireEvent.click(within(await heldRow(view)).getByRole("switch", { name: "Sound" })))
-  const changed = (await heldRow(view)).hasAttribute("data-changed-by-you")
-  await act(async () => void fireEvent.click(view.getByRole("radio", { name: /Change 2 settings/ })))
-  expect([changed, seen.acts.filter((one) => one.kind === "answer")]).toEqual([false, [{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
+  const { view, seen } = onBoard(mossDaemon(), proposals)
+  await flipSound(view)
+  await flipSound(view)
+  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you")
+  await pickChange(view)
+  expect([changed, answersOf(seen)]).toEqual([false, [{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
+})
+
+test("a row changed back to a proposal that matches the garden above is no change either, and picking Change sends a plain pick", async () => {
+  const ask = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: false, now: "Off" }, { kind: "worded", line: MODELS_LINE }])
+  const { view, seen } = onBoard(mossDaemon(), ask)
+  await flipSound(view)
+  await flipSound(view)
+  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you")
+  await pickChange(view)
+  expect([changed, answersOf(seen)]).toEqual([false, [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
+})
+
+test("Safety proposed as reviewing where no reviewer is chosen offers the pick, but a pick on the card writes nothing and says where a reviewer is chosen", async () => {
+  const client = daemon([...settingsFixture("home"), LADDERS], [])
+  const { view } = onBoard(client, proposalsOf(JUNIPER, [{ kind: "setting", id: SAFETY, value: "reviewing", now: "Reviews each call" }]))
+  const row = await heldRow(view, SAFETY)
+  await act(async () => void fireEvent.click(await within(row).findByRole("button", { name: "Choose what the reviewer runs on" })))
+  const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
+  await act(async () => void fireEvent.click(within(picker).getAllByRole("option", { name: /^Pi/ })[0]!))
+  await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: "Fern Large" })))
+  await waitFor(() => expect(row.textContent?.includes("A reviewer is chosen on the settings page")).toBe(true))
+  expect([client.calls.filter((call) => call.name === "settings.change"), view.queryByRole("alertdialog")]).toEqual([[], null])
 })

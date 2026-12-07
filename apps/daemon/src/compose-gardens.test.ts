@@ -110,8 +110,10 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect([told.includes("[tend answer]"), cardAfter, again.status === 200]).toEqual([true, { words: [], presses: [] }, false] as never)
   })
 
-  test("the head of Shed reviews changes its own Automations, and the question waits on its own proposals card, not Home's", async () => {
-    const { daemon, shed } = await homeTendyIn()
+  test("the head of Shed reviews, started from the reviewers desk, changes its own Automations, and the question waits on its own proposals card, not Home's", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", { garden: shed, changes: [{ id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }], was: null }] })
+    const desk = await pressCard(daemon, daemon.home, (await settingsCard(daemon, daemon.home)).presses[0]!)
     const token = tendyToken(daemon, daemon.program.launches().length - 1)
     const shedCall = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", token, { call: name, input })
     const proposed = await shedCall("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }] })
@@ -120,9 +122,9 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const pressed = card.presses.length === 0 ? null : await pressCard(daemon, shed, card.presses[0]!)
     const after = await shedChosen(daemon, shed)
     await daemon.stop()
-    expect([proposed, atHome]).toEqual([done("proposed", SETTINGS_PROPOSED), null] as never)
+    expect([desk.kind, proposed, atHome]).toEqual(["done", done("proposed", SETTINGS_PROPOSED), null] as never)
     expect([card.words, card.presses.map((one) => one.label), pressed?.kind]).toEqual([["Change 1 setting in Shed reviews?", "Automations: Off → On"], ["Change 1 setting", "Drop"], "done"] as never)
-    expect(after.find(([id]) => id === "automations")).toEqual(["automations", "on", true] as never)
+    expect([after.find(([id]) => id === "automations"), after.find(([id]) => id === "roles.board")]).toEqual([["automations", "on", true], ["roles.board", [{ role: "gardener", component: "reviewers.desk" }], true]] as never)
   })
 
   test("a set with nothing critical in it waits all the same, and a Send with one row the person changed writes their value and the rest as proposed, and tells the Tendy what it proposed and what they set", async () => {

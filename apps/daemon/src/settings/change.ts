@@ -71,6 +71,8 @@ const takesOf = (declared: Control): string => {
 
 const UNSAID = "a value only the settings page shows"
 
+const UNSAID_NEXT = "a new value only the settings page shows"
+
 type Line = { readonly kind: "line"; readonly line: string } | { readonly kind: "unworded"; readonly label: string }
 
 type Lines = { readonly kind: "lines"; readonly lines: readonly string[] } | { readonly kind: "unworded"; readonly label: string }
@@ -170,13 +172,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines })
   }
 
+  const nowOf = (garden: TendyId, shown: SettingShown, names: Names): string => {
+    const read = settings.read(garden, shown.id)
+    return valueWords(shown.control, settings.written(shown.id, read === null ? null : (read.chosen ?? read.default)), names) ?? UNSAID
+  }
+
   const lineFor = (input: SettingsChange, change: SettingChange, withNow: boolean, names: Names): Line => {
     const shown = settings.declared(change.id)
     if (shown === null) return { kind: "unworded", label: String(change.id) }
-    const read = settings.read(input.garden, change.id)
-    const now = withNow ? (valueWords(shown.control, settings.written(change.id, read === null ? null : (read.chosen ?? read.default)), names) ?? UNSAID) : null
+    const now = withNow ? nowOf(input.garden, shown, names) : null
     const line = lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), now, names)
-    return line === null ? { kind: "unworded", label: shown.label } : { kind: "line", line }
+    if (line !== null) return { kind: "line", line }
+    return shown.critical === null ? { kind: "line", line: `${shown.label}: ${UNSAID_NEXT}` } : { kind: "unworded", label: shown.label }
   }
 
   const linesOf = (input: SettingsChange, withNow: boolean, worded: readonly Worded[]): Lines => {
@@ -212,11 +219,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const shownValue = (change: SettingChange): Json => (change.value === null ? null : settings.written(change.id, change.value))
 
-  const rowsOf = (input: SettingsChange, lines: Lines): readonly ProposedRow[] =>
-    input.changes.map((change, at): ProposedRow => {
-      if (runOf(change) === null) return { kind: "setting", id: change.id, value: shownValue(change) }
+  const rowNow = (garden: TendyId, change: SettingChange, names: Names): string => {
+    const shown = settings.declared(change.id)
+    return shown === null ? UNSAID : nowOf(garden, shown, names)
+  }
+
+  const rowsOf = (input: SettingsChange, lines: Lines): readonly ProposedRow[] => {
+    const names = namesOf(options.offered())
+    return input.changes.map((change, at): ProposedRow => {
+      if (runOf(change) === null) return { kind: "setting", id: change.id, value: shownValue(change), now: rowNow(input.garden, change, names) }
       return { kind: "worded", line: lines.kind === "lines" ? (lines.lines[at] ?? String(change.id)) : String(change.id) }
     })
+  }
 
   const proposedOf = (input: SettingsChange, edit: SettingEdit): Json => input.changes.find((change) => change.id === edit.id)?.value ?? null
 

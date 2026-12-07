@@ -369,8 +369,6 @@ const editsRefusal = (one: Question, reply: AskReply | null): string | null => {
 }
 
 const pickRefusal = (one: Question, reply: AskReply): string | null => {
-  const edited = editsRefusal(one, reply)
-  if (edited !== null) return edited
   const [label, ...more] = reply.kind === "picked" || reply.kind === "edited" ? reply.labels : []
   if (label !== undefined && more.length === 0 && one.options.some((option) => option.label === label)) return null
   const given = label === undefined || more.length > 0 ? "Pick one option, with any words of yours under it, to answer" : `${JSON.stringify(label)} is not an answer to`

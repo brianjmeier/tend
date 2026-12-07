@@ -27,7 +27,7 @@ const carriedFrom = (seen: AskView, ask: AskView, at: number): number => {
 const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: number): Chosen => {
   const from = carriedFrom(seen, ask, at)
   const kept = from === -1 ? undefined : was[from]
-  return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions, edits: editsKept(kept, seen.questions[from], ask.questions[at]!) }
+  return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions }
 }
 
 export type Hold = (row: Extract<ProposedRow, { readonly kind: "setting" }>, value: Json) => void
@@ -63,7 +63,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   }
   if (seen.version !== ask.version) {
     setSeen(ask)
-    setChosen((was) => ask.questions.map((_, at) => carriedOver(seen, ask, was, at)))
+    setChosen((was) => ask.questions.map((question, at) => ({ ...carriedOver(seen, ask, was, at), edits: editsKept(was, seen.questions, question) })))
     free()
   }
   useWaitEnds(ask.waitsFor, free)

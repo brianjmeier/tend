@@ -182,8 +182,8 @@ const KIT_PROPOSES: Ask = {
       settings: {
         garden: KIT_MOSS,
         rows: [
-          { kind: "setting", id: SettingId.spelled("gate.safety"), value: "yolo" },
-          { kind: "setting", id: SettingId.spelled("agents.sound"), value: true },
+          { kind: "setting", id: SettingId.spelled("gate.safety"), value: "yolo", now: "Reviews each call" },
+          { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
           { kind: "worded", line: "Builder's models: Lamp large · default effort → Lamp small · default effort" },
         ],
       },

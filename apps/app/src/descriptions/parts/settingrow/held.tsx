@@ -1,38 +1,28 @@
 import type { Json, ProposedRow, ProposedSettings, TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Hold } from "../../../asks/answering"
 import { heldOf, type Chosen } from "../../../../../../packages/view/src/asks"
-import type { Data } from "../../../../../../packages/view/src/index"
-import { valueWords, type Names } from "../../../../../../packages/view/src/setting-words"
-import type { Edit } from "../../../settings/edits"
-import { useLive } from "../../live"
+import { same, type Edit } from "../../../settings/edits"
 import { FromLive, HeldSettingRow, useListed, type SettingsAt } from "./settingrow"
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
 
 const editOf = (value: Json): Edit => (value === null ? { kind: "default" } : { kind: "value", value })
 
-const valueOf = (edit: Edit): Json => (edit.kind === "value" ? edit.value : null)
-
-const namesIn = (data: Data): Names => ({
-  role: (id) => data.roles.find((one) => one.id === id)?.name ?? null,
-  toolkit: (id) => data.tendies.flatMap((one) => one.holds?.toolkits ?? []).find((one) => one.toolkit === id)?.name ?? null,
-  component: () => null,
-})
+const valueOf = (edit: Edit, row: SettingRow, above: Json): Json => {
+  if (edit.kind === "value") return edit.value
+  return row.value !== null && same(row.value, above) ? row.value : null
+}
 
 function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; readonly garden: TendyId; readonly row: SettingRow; readonly value: Json; readonly onHold: Hold }) {
   const listed = useListed(at, garden, row.id)
-  const names = namesIn(useLive().data)
-  const now = listed === null ? null : valueWords(listed.setting.control, listed.setting.value, names)
-  const changed = JSON.stringify(value) !== JSON.stringify(row.value)
+  const changed = !same(value, row.value)
   return (
     <div data-held-row={row.id} data-changed-by-you={changed ? "" : undefined} className="flex min-w-0 flex-col pb-2 [&_[data-setting]>div]:border-b-0">
-      <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), onEdit: (edit) => onHold(row, valueOf(edit)) }} />
-      {now === null && !changed ? null : (
-        <p className="m-0 -mt-1 text-meta text-muted [overflow-wrap:anywhere]">
-          {now === null ? null : `Now ${now}`}
-          {changed ? <span className="font-medium text-accent-text">{now === null ? "Changed by you" : " · changed by you"}</span> : null}
-        </p>
-      )}
+      <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), onEdit: (edit) => onHold(row, valueOf(edit, row, listed === null ? null : listed.aboveValue)) }} />
+      <p className="m-0 -mt-1 text-meta text-muted [overflow-wrap:anywhere]">
+        {`Now ${row.now}`}
+        {changed ? <span className="font-medium text-accent-text"> · changed by you</span> : null}
+      </p>
     </div>
   )
 }

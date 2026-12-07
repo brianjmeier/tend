@@ -81,6 +81,10 @@ export const useRouted = (state: DeclaredState, at: GardenRowAt, routes: boolean
 
 export type Held = { readonly edit: Edit; readonly onEdit: (edit: Edit) => void }
 
+const REVIEWER_ON_THE_PAGE = "A reviewer is chosen on the settings page: this card changes only the settings it proposes."
+
+const heldAt = (at: GardenRowAt, refuse: () => void): GardenRowAt => ({ ...at, garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
+
 const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap<SettingId, Notice>, note: (id: SettingId, notice: Notice) => void): DeclaredState => ({
   ...state,
   edits: new Map(state.edits).set(id as SettingId, held.edit),
@@ -105,8 +109,9 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
   const named = at.places.atOf(garden)
   const live = useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS)
   const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
-  const state = held === null ? live : heldIn(live, id, held, notes, (one, notice) => setNotes(new Map(notes).set(one, notice)))
-  const rowAt = at.places.rowAtOf(garden)
+  const note = (one: SettingId, notice: Notice) => setNotes(new Map(notes).set(one, notice))
+  const state = held === null ? live : heldIn(live, id, held, notes, note)
+  const rowAt = held === null ? at.places.rowAtOf(garden) : heldAt(at.places.rowAtOf(garden), () => note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }))
   const listed = listedIn(state, id)
   const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed))
   const body = (): ReactNode => {

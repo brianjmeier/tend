@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, PageId, RegionId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
-import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, type Ask, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
+import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import type { AskQuestionView } from "./index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
@@ -170,6 +171,42 @@ describe("what the person chose becomes one reply per question", () => {
 
   test("an ask with nothing to pick has no reply to send", () => {
     expect(repliesOf(viewsOf(holding([NOTHING]), WREN)[0]!, [])).toBeNull()
+  })
+})
+
+describe("the person's changes to a settings question outlast a restate while their row still stands", () => {
+  const MOSS = TendyId.spelled("t-moss")
+  const SOUND = SettingId.spelled("agents.sound")
+  const IDLE = SettingId.spelled("agents.idle")
+  const shown = (key: string, words: string, rows: readonly ProposedRow[] | null): AskQuestionView => ({ key, words, options: [], several: false, ownWords: "none", settings: rows === null ? null : { garden: MOSS, rows } })
+  const SET = shown("set", "Change 2 settings in Moss?", [
+    { kind: "setting", id: SOUND, value: true, now: "Off" },
+    { kind: "setting", id: IDLE, value: 10_800_000, now: "2 h" },
+  ])
+  const DELETION = shown("delete", "Delete Fern?", null)
+  const CHANGED = { ...NOTHING_CHOSEN, edits: [{ id: SOUND, value: false }, { id: IDLE, value: 5_400_000 }] }
+
+  test("a question added after the settings question keeps the changes", () => {
+    expect(editsKept([CHANGED], [SET], SET)).toEqual(CHANGED.edits)
+  })
+
+  test("a question added before the settings question moves it down and keeps the changes all the same", () => {
+    expect(editsKept([CHANGED, NOTHING_CHOSEN], [SET, DELETION], SET)).toEqual(CHANGED.edits)
+    expect(editsKept([NOTHING_CHOSEN, CHANGED], [DELETION, SET], SET)).toEqual(CHANGED.edits)
+  })
+
+  test("a newer set that proposes another value for a row drops the person's change to that row, and keeps the rest", () => {
+    const newer = shown("set", "Change 2 settings in Moss?", [
+      { kind: "setting", id: SOUND, value: true, now: "Off" },
+      { kind: "setting", id: IDLE, value: 3_600_000, now: "2 h" },
+    ])
+    expect(editsKept([CHANGED], [SET], newer)).toEqual([{ id: SOUND, value: false }])
+  })
+
+  test("a row the newer set leaves out, or a set for another garden, keeps no change", () => {
+    const fewer = shown("set", "Change 1 setting in Moss?", [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
+    const elsewhere: AskQuestionView = { ...SET, settings: { garden: TendyId.spelled("t-fern"), rows: SET.settings!.rows } }
+    expect([editsKept([CHANGED], [SET], fewer), editsKept([CHANGED], [SET], elsewhere), editsKept([CHANGED], [SET], DELETION)]).toEqual([[{ id: SOUND, value: false }], [], []])
   })
 })
 

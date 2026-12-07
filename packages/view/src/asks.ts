@@ -1,4 +1,4 @@
-import { keptReplyOf, raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
+import { keptReplyOf, raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -179,9 +179,18 @@ export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
   return edit === undefined ? row.value : edit.value
 }
 
-export const editsKept = (was: Chosen, before: AskQuestionView | undefined, now: AskQuestionView): readonly SettingEdit[] => {
-  const rows = now.settings === null || before?.settings?.garden !== now.settings.garden ? [] : now.settings.rows
-  return was.edits.filter((edit) => rows.some((row) => row.kind === "setting" && row.id === edit.id))
+const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): SettingRow | undefined => settings?.rows.find((row): row is SettingRow => row.kind === "setting" && row.id === edit.id)
+
+export const editsKept = (was: readonly Chosen[], before: readonly AskQuestionView[], now: AskQuestionView): readonly SettingEdit[] => {
+  const settings = now.settings
+  if (settings === null) return []
+  const at = before.findIndex((one) => one.settings?.garden === settings.garden)
+  const then = before[at]?.settings ?? null
+  return (was[at]?.edits ?? []).filter((edit) => {
+    const row = proposedIn(settings, edit)
+    const proposed = proposedIn(then, edit)
+    return row !== undefined && proposed !== undefined && JSON.stringify(row.value) === JSON.stringify(proposed.value)
+  })
 }
 
 const pickOf = (labels: readonly string[], words: string, edits: readonly SettingEdit[]): AskReply => (edits.length === 0 ? { kind: "picked", labels, words } : { kind: "edited", labels, words, edits })
