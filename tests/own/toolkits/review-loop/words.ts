@@ -6,50 +6,15 @@ export const UNREADABLE_LOOP = "the review loop could not read what it keeps for
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
-export const REVIEW_BRIEF = "Review the work you are handed. Read it with `review.work`, and post your review with `review.post`."
+export const NOT_A_PULL_REQUEST = "pullRequest is the link of your work's pull request, as https://github.com/<owner>/<repository>/pull/<number>: nothing is handed in"
 
-export const AUTHOR = `When your pull request is open as a draft and your checks have run, hand your work in with \`review-loop.handIn\`: the pull request's link as its pullRequest, or none when the work has none, and in its words the head commit and what the change does.
-
-A review comes back to you as a letter. When it asks for changes, answer each finding, then hand your work in again with \`review-loop.handIn\`.`
-
-export const changedLetter = "The work you review changed. Read it again with `review.work`, and post your review of it with `review.post`."
-
-const quoted = (words: string): string => words.split("\n").map((line) => `> ${line}`).join("\n")
-
-export const changesLetter = (words: string): string => `Your work was reviewed, and changes are asked for:\n\n${quoted(words)}\n\nAnswer each finding, then hand your work in again with \`review-loop.handIn\`.`
-
-export const approvedLetter = (words: string): string => `Your work was reviewed and approved:\n\n${quoted(words)}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`
-
-export const approvedUnpulledLetter = (words: string): string => `Your work was reviewed and approved:\n\n${quoted(words)}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`
-
-export const NOT_A_PULL_REQUEST = "pullRequest is the link of your work's pull request, as https://github.com/<owner>/<repository>/pull/<number>, or the word none when the work has none: nothing is handed in"
-
-export const approvedNoPullTrouble = (name: string, now: number): Trouble => ({
-  key: "approved-no-pull-request",
-  holdsUp: `what is done with ${name}'s approved work`,
-  context: `${name}'s work was reviewed and approved. It was handed in with no pull request, so nothing is marked ready.`,
-  questions: [
-    {
-      question: `What comes next for ${name}'s approved work?`,
-      options: [
-        { label: "Nothing more", consequence: `${name}'s work stays as it is.`, lean: true, whole: null },
-        { label: "I will land it", consequence: "You land the approved work yourself.", lean: false, whole: null },
-      ],
-      several: false,
-    },
-  ],
-  wait: { kind: "assumption", assumption: "Nothing more is done with it." },
-  answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
-})
+export const NOT_IN_A_LOOP = "no review loop started you, so nothing is handed in: a Builder the head of a garden starts with review-loop.start hands its work in"
 
 export const draftLetter = (link: string, why: string): string => `Your pull request ${link} stays a draft: ${why}`
 
-export const CHANGED_SINCE_READ = "the work changed since you read it, or you have not read it, so this review is not posted: read it with `review.work`, then post your review of it with `review.post`"
+export const APPROVED_ALREADY = "this work is approved, and an approval is of the pull request its Reviewer read: nothing more is handed in on it. New work is a new Builder, started by the head of the garden"
 
-export const APPROVED_ALREADY = "this work is approved, and an approval is of the work its Reviewer read: nothing more is handed in on it. New work is a new Builder, started by the head of the garden"
-
-export const handedInWords = "Your work is handed in. The review comes back to you as a letter."
+export const handedInWords = "Your work is handed in, and a Reviewer reads it now. You are woken once it finishes: end your turn rather than wait in it."
 
 export const NO_MORE_ROUNDS = `${ROUNDS_AT_MOST} rounds of review ran on your work, and no more start by themselves: the person is asked what comes next.`
 
@@ -91,9 +56,7 @@ export const roundsTrouble = (name: string, now: number): Trouble => ({
   field: { kind: "choice" },
 })
 
-export const BUILDER_BEGINS = "Each Builder begins when your turn ends, carrying this conversation over where its program can, or fresh from its brief where it cannot: start every Builder you were asked for in this turn, then end it, and do not wait for them or check on them."
-
-export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it may start without your conversation. Asked again with the same key and brief it answers the Builder it started and starts none. ${BUILDER_BEGINS} Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it starts from that brief alone. Asked again with the same key and brief it answers the Builder it started and starts none. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`
 
 export const FLOW_NAME = "Who builds what"
 
@@ -112,6 +75,6 @@ export const PLAN_TO_BUILDERS_BODY = `When the person agrees a plan, start one B
 Each start takes:
 
 - key: that ticket's own name, as its id or a few words, and another ticket takes another key. The same key and brief again starts no second Builder.
-- brief: all the Builder needs to build that ticket alone, since it may start without this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
+- brief: all the Builder needs to build that ticket alone, since it starts from the brief and not from this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
 
-Start every Builder asked for in one turn: each begins when your turn ends. After the starts your part is done. The loop hands each Builder's work to a Reviewer, and an approved Builder wears the Fixer of its pull request. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`
+Start every Builder asked for in one turn. After the starts your part is done. Each Builder hands its work to a Reviewer through the loop, and an approved pull request leaves draft by itself once its checks pass. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`

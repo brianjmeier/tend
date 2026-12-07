@@ -1594,6 +1594,7 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
         github.opened.push({ authorization: request.headers.find(([name]) => name === "authorization")?.[1] ?? null, sent: JSON.parse(new TextDecoder().decode(request.body)) as Opened["sent"] })
         return githubAnswer({ number: 7, html_url: PR_LINK, head: { sha: PR_HEAD } })
       }
+      if (request.method === "POST" && request.url === `${GITHUB_PULLS}/7/reviews`) return githubAnswer({ id: 40, html_url: `${PR_LINK}#pullrequestreview-40` })
       if (request.url !== GITHUB_GRAPHQL) throw new Error(`the composed tests reach no network: ${request.method} ${request.url} has no stand-in`)
       const asked = JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string; readonly variables: Json }
       if (asked.query.includes("pullRequests(headRefName:")) return githubAnswer({ data: lookFor(github, asked.variables as { readonly head: string; readonly headRef: string; readonly baseRef: string }) })

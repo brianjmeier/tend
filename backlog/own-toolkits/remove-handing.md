@@ -279,6 +279,11 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
 - Slice 3: `pr.review`'s `body` and `comments` are required inputs, and every caller passes them.
 - ~~Slice 3: the reminder to an idle Reviewer that has not posted runs on pr's existing `watching` look (every 15 minutes): one mail, then one ask to the person, and nothing once a review is posted.~~ Replaced by slice R.
 - Order: slice 3 cannot land alone (the shipped Reviewer's users in slices 5–8 still start it as a handed part). Slices 3–8 are built on the branch in order, one or more commits each, and land on main together once the whole suite is green. No temporary bridges. Slices 9 and 10 land on their own after.
+- Slice 7: the loop's Builder, role `loop-builder` in `tests/own/roles`, starts from its brief alone with `tend.start`, once by its key, telling its starter. `startForked` takes no key and refuses a program that cannot fork, so the loop has one start, kept by key, on every program.
+- Slice 7: the loop's Reviewer is the stock `reviewer`, started by the Builder through `pr.startReviewer`, so the Builder is its starter and is woken by its verdict. No `loop-reviewer` role: it is the same job. `review-loop.handIn` takes only the pull request's link; work with no pull request is not reviewed.
+- Slice 7: each hand-in starts a new Reviewer at the pull request's head and ends the one before. The listener `reviewed` runs as the Builder, the Reviewer's starter: it keeps the verdict from the Reviewer's result and ends it. `ready` runs as the Builder too, which picks `pr.gates` and `pr.ready`; questions are raised on the Builder.
+- Slice 7: an approved Builder keeps its role, so the stock Fixer's letters about what its pull request owes no longer reach it.
+- Slice 7: a call a tool makes as its caller is that caller's call: with reviewing on, the `pr.startReviewer` a hand-in makes is judged as the Builder's.
 
 
 ## Slice R and its edits (7 Dec)
