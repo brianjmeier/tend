@@ -921,7 +921,7 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   if (repeated.length > 0) found.push({ rule: "steps", said: `${where}: a step press left the bubble at the size it had, through ${sizes.join(", ")}` })
   drawn.remove()
   const handles = scene.handled && face === "light"
-  const handled = handles && named.reach.offered.commentPages ? await handledOn(scene, named, face, where) : NOTHING_HANDLED
+  const handled = handles && !named.touch && named.reach.offered.commentPages ? await handledOn(scene, named, face, where) : NOTHING_HANDLED
   const reopened = handles ? await reopenFound(scene, named, face, where) : NOTHING_HANDLED
   const spotted = handles ? await spotsOn(named, face) : NOTHING_HANDLED
   const fixed = handles && !named.touch ? await fixerOn(named) : { fixers: 0, found: [] }

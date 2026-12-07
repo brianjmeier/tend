@@ -91,14 +91,14 @@ test("with the mode off, a reply not yet seen is said by the bar at the board's 
   expect([said?.includes("1 new reply"), row.querySelector("[data-panel-unread]")?.textContent, row.querySelector("[data-panel-reply]")?.textContent]).toEqual([true, "1 new reply", "Moss replied"])
 })
 
-test("on the phone the list opens as a sheet over the old dimmed backdrop, and a tap on the backdrop leaves it open and reaches nothing under it, as in the old app", async () => {
+test("on the phone the list opens as a sheet over a dimmed backdrop, and tapping the backdrop closes it without reaching what is under it", async () => {
   const board = await boardWith(fixture(), TendyId.spelled("t-moss"), {}, 390)
   fireEvent.click(within(bar(board)!).getByRole("button", { name: /^Comment list/ }))
   const sheet = panel(board)?.getAttribute("data-comment-panel")
   const dimmed = board.view.container.querySelector<HTMLElement>("[data-scrim]")
   const was = dimmed !== null
   fireEvent.click(dimmed ?? document.body)
-  expect([sheet, was, panel(board) !== null, board.view.container.querySelectorAll("[data-selected]").length]).toEqual(["sheet", true, true, 0])
+  expect([sheet, was, panel(board), board.view.container.querySelectorAll("[data-selected]").length]).toEqual(["sheet", true, null, 0])
 })
 
 test("a comment no longer on the board, opened in the panel, says where it was and what was said once each", async () => {

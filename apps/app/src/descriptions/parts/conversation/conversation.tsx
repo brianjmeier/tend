@@ -46,6 +46,8 @@ const scrollsAside = (target: EventTarget | null, toward: number, until: Element
 
 const LEAST_TALL = 420
 
+const LEAST_TALL_TOUCH = 120
+
 const DOT_PX = 18
 
 
@@ -207,7 +209,8 @@ const ZOOM_GLYPH = { in: "plus", out: "minus" } as const
 const ZOOM_END = { in: "largest", out: "smallest" } as const
 
 const FIT_WORDS = "Fit the widest card across the canvas, from the top"
-const ZOOM_WORDED_PX = 240
+const ZOOM_WORDED_PX = 440
+const ZOOM_STEP_MIN_PX = 360
 
 const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
 
@@ -220,8 +223,7 @@ function ZoomPress({ way, camera, onView }: { readonly way: ZoomWay; readonly ca
         type="button"
         aria-label={words}
         aria-disabled={step.kind === "end"}
-        className={iconButtonClass(false, "aria-disabled:cursor-default aria-disabled:hover:bg-transparent")}
-        style={{ width: 24, height: 24 }}
+        className={iconButtonClass(false, "size-6 touch:size-11 aria-disabled:cursor-default aria-disabled:hover:bg-transparent")}
         onClick={() => {
           if (step.kind === "to") onView({ kind: "zoom", percent: step.percent })
         }}
@@ -239,7 +241,7 @@ export const COMMENT_MODE_WORDS = "Comment mode (N)"
 function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (on: boolean) => void }) {
   return (
     <Tip text={COMMENT_MODE_WORDS}>
-      <button type="button" aria-label={COMMENT_MODE_WORDS} aria-pressed={on} className={iconButtonClass(on, "")} style={{ width: 24, height: 24 }} onClick={() => onTurn(!on)}>
+      <button type="button" aria-label={COMMENT_MODE_WORDS} aria-pressed={on} className={iconButtonClass(on, "size-6 touch:size-11")} onClick={() => onTurn(!on)}>
         <Icon name="comment" size={14} />
       </button>
     </Tip>
@@ -247,22 +249,23 @@ function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (o
 }
 
 function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonly onView: (view: BoardView) => void; readonly pane: Size; readonly mode: ReactNode }) {
+  const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-      <ZoomPress way="out" camera={camera} onView={onView} />
+      {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
       <Tip text="Back to 100 %">
-        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
+        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
           {`${percentOf(camera)} %`}
         </button>
       </Tip>
-      <ZoomPress way="in" camera={camera} onView={onView} />
+      {showSteps ? <ZoomPress way="in" camera={camera} onView={onView} /> : null}
       <Tip text={FIT_WORDS}>
         {pane.width < ZOOM_WORDED_PX ? (
-          <button type="button" aria-label={FIT_WORDS} className={iconButtonClass(false, "")} style={{ width: 24, height: 24 }} onClick={() => onView({ kind: "fit" })}>
+          <button type="button" aria-label={FIT_WORDS} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={() => onView({ kind: "fit" })}>
             <Icon name="fit" size={14} />
           </button>
         ) : (
-          <button type="button" aria-label={FIT_WORDS} className={pressClass("quiet")} onClick={() => onView({ kind: "fit" })}>
+          <button type="button" aria-label={FIT_WORDS} className={pressClass("ghost")} onClick={() => onView({ kind: "fit" })}>
             <Icon name="fit" size={14} />
             Fit
           </button>
@@ -660,13 +663,14 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const panel = (layout: Layout, onClose: () => void) => <CommentPanel layout={layout} board={commentsShown} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onBring={bringPin} onClose={onClose} />
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
+  const leastTall = phone ? LEAST_TALL_TOUCH : LEAST_TALL
   return (
     <div
       ref={ground}
       data-conversation=""
       data-commenting={commenting ? "" : undefined}
       tabIndex={-1}
-      style={{ height: room === null ? undefined : Math.max(LEAST_TALL, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
+      style={{ height: room === null ? undefined : Math.max(leastTall, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
         "relative min-w-0 flex-none touch-none overflow-clip outline-none bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] select-none",
         commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",
@@ -704,7 +708,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
           {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} fresh={fresh} onList={() => setListed(!listed)} /> : null}
         </div>
       )}
-      <Zoom camera={camera} onView={view} pane={pane} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />
+      {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />}
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}
@@ -719,7 +723,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
       {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
             <>
-              <Dimmed onTap={null} />
+              <Dimmed onTap={() => setListed(false)} />
               {panel(panelLayout, () => setListed(false))}
             </>,
             sheet,

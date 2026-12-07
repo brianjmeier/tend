@@ -6,6 +6,8 @@ export type Kept = { readonly open: boolean; readonly width: number; readonly he
 
 export type Grip = "corner" | "top" | "side"
 
+export type Mode = "turns" | "split" | "side"
+
 export type Step = { readonly to: Kept; readonly words: string; readonly grows: boolean }
 
 export const INSET_PX = 16
@@ -16,7 +18,11 @@ export const GAP_PX = 8
 
 const COMPOSER_PX = 400
 
-const PHONE_ROOM_BELOW = 520
+const SIDE_ROOM_WIDTH = 600
+
+const SIDE_ROOM_HEIGHT = 360
+
+const SPLIT_ROOM_HEIGHT = 500
 
 const LEAST_STEP_PX = 24
 
@@ -36,9 +42,16 @@ const clamp = (value: number): number => Math.min(1, Math.max(0, value))
 
 export const roomOf = (pane: Size): Size => ({ width: Math.max(0, pane.width - 2 * INSET_PX), height: Math.max(0, pane.height - 2 * INSET_PX - TENDY_PX - GAP_PX) })
 
-export const onPhone = (pane: Size): boolean => roomOf(pane).width < PHONE_ROOM_BELOW
+export const modeOf = (pane: Size): Mode => {
+  const room = roomOf(pane)
+  if (room.width >= SIDE_ROOM_WIDTH && (pane.height === 0 || room.height >= SIDE_ROOM_HEIGHT)) return "side"
+  if (room.height >= SPLIT_ROOM_HEIGHT) return "split"
+  return "turns"
+}
 
-export const coversPane = (kept: Kept, pane: Size): boolean => kept.open && kept.height >= 1 - EVEN && pixelsOf(kept, pane).width >= roomOf(pane).width
+export const onPhone = (pane: Size): boolean => modeOf(pane) !== "side"
+
+export const coversPane = (kept: Kept, pane: Size): boolean => kept.open && kept.height >= 1 - EVEN && (onPhone(pane) || pixelsOf(kept, pane).width >= roomOf(pane).width - 1)
 
 export const shownIn = (kept: Kept, pane: Size): Shown => ({ asks: coversPane(kept, pane) ? "shown" : "left to the garden", transcript: kept.height < EVEN ? "hidden" : "shown" })
 
@@ -46,7 +59,9 @@ type Share = { readonly width: number; readonly height: number }
 
 const stepsIn = (pane: Size): readonly Share[] => {
   const room = roomOf(pane)
-  if (onPhone(pane)) return [{ width: 1, height: 0 }, { width: 1, height: shareOf(pane.height / 2, room.height) }, { width: 1, height: 1 }]
+  const mode = modeOf(pane)
+  if (mode === "turns") return [{ width: 1, height: 0 }, { width: 1, height: 1 }]
+  if (mode === "split") return [{ width: 1, height: 0 }, { width: 1, height: shareOf(pane.height / 2, room.height) }, { width: 1, height: 1 }]
   const composer = clamp(COMPOSER_PX / room.width)
   const reading = clamp(Math.max(COMPOSER_PX, room.width / 3) / room.width)
   return [

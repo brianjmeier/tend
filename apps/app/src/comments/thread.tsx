@@ -154,7 +154,7 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
             aria-label="Reply"
             rows={1}
             value={reply}
-            className="max-h-40 w-full resize-none rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink field-sizing-content touch:min-h-11"
+            className="max-h-40 w-full resize-none rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink field-sizing-content touch:min-h-11 touch:text-touch"
             onChange={(event) => typed(event.target.value)}
             onKeyDown={(event) => {
               if (!isCommit(event)) return

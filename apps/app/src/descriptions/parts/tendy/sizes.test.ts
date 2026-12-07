@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { bubbleKey, CLOSED, coversPane, draggedTo, firstBubbleIn, keptBubbleOf, pixelsOf, roomOf, stepOf, type Kept } from "./sizes"
+import { bubbleKey, CLOSED, coversPane, draggedTo, firstBubbleIn, keptBubbleOf, modeOf, pixelsOf, roomOf, stepOf, type Kept } from "./sizes"
 
 const WIDE = { width: 1180, height: 760 }
 
@@ -49,7 +49,13 @@ test("a size dragged between the steps steps to the first one that holds it whol
   expect(rounded(stepOf({ open: true, width: 0.9, height: 0.2 }, WIDE).to)).toEqual({ open: true, width: 1, height: 1 })
 })
 
-test("on a phone the steps are the composer alone, half the room under the head strip and the whole screen, each the screen's width", () => {
+test("on a compact or landscape phone the bubble takes turns between composer and full screen; on a tall phone or portrait tablet it also steps to a top/bottom split", () => {
+  const COMPACT = { width: 360, height: 500 }
+  expect([modeOf(COMPACT), modeOf({ width: 863, height: 304 }), modeOf(PHONE), modeOf({ width: 572, height: 1120 }), modeOf(WIDE)]).toEqual(["turns", "turns", "split", "split", "side"])
+  expect(steps({ open: true, width: 1, height: 0 }, COMPACT, 2)).toEqual([
+    { open: true, width: 1, height: 1 },
+    { open: true, width: 1, height: 0 },
+  ])
   expect(steps({ open: true, width: 1, height: 0 }, PHONE, 3)).toEqual([
     { open: true, width: 1, height: 0.572 },
     { open: true, width: 1, height: 1 },
@@ -57,11 +63,11 @@ test("on a phone the steps are the composer alone, half the room under the head 
   ])
 })
 
-test("a kept bubble is shares of the room, so the same shares give other pixels on another pane", () => {
+test("a kept bubble is shares of the room, so the same shares give other pixels on another wide pane", () => {
   const kept = { open: true, width: 0.5, height: 0.25 }
-  expect([pixelsOf(kept, WIDE), pixelsOf(kept, { width: 632, height: 400 })]).toEqual([
+  expect([pixelsOf(kept, WIDE), pixelsOf(kept, { width: 780, height: 500 })]).toEqual([
     { width: 574, height: 168 },
-    { width: 400, height: 78 },
+    { width: 400, height: 103 },
   ])
 })
 
@@ -90,15 +96,27 @@ test("what the store holds is read as a bubble only when it is one, and anything
   ]).toEqual([{ open: true, width: 0.5, height: 0.25 }, { open: false, width: 0.5, height: 0.25 }, null, null, null, null])
 })
 
-test("with nothing kept the bubble is open at reading size, and folded on a phone where it would cover the whole board", () => {
-  expect([firstBubbleIn({ width: 1440, height: 900 }), firstBubbleIn({ width: 390, height: 844 }), coversPane({ ...CLOSED, open: true }, { width: 390, height: 844 })]).toEqual([{ ...CLOSED, open: true }, CLOSED, true])
+test("with nothing kept the bubble is open at reading size only on wide panes, and folded on phones, landscape phones and portrait tablets where it would cover the board", () => {
+  expect([
+    firstBubbleIn({ width: 1440, height: 900 }),
+    firstBubbleIn({ width: 932, height: 760 }),
+    firstBubbleIn({ width: 572, height: 1120 }),
+    firstBubbleIn({ width: 863, height: 304 }),
+    firstBubbleIn({ width: 390, height: 844 }),
+    coversPane({ ...CLOSED, open: true }, { width: 390, height: 844 }),
+  ]).toEqual([{ ...CLOSED, open: true }, { ...CLOSED, open: true }, CLOSED, CLOSED, CLOSED, true])
 })
 
-test("on a pane of a two-pane split the step press skips a step that would change the bubble by less than 24 px", () => {
-  const pane = { width: 640, height: 700 }
+test("on a moderately wide pane the step press skips a step that would change the bubble by less than 24 px", () => {
+  const pane = { width: 760, height: 700 }
   const reading = { ...CLOSED, open: true }
   expect([pixelsOf(reading, pane), pixelsOf(stepOf(reading, pane).to, pane)]).toEqual([
     { width: 400, height: 612 },
-    { width: 608, height: 612 },
+    { width: 485, height: 612 },
   ])
+})
+
+test("coversPane stays true on fractional-DPR Android phone panes where rounded width is slightly below room width", () => {
+  const pixel7 = { width: 388.38, height: 740.19 }
+  expect(coversPane({ ...CLOSED, open: true }, pixel7)).toBe(true)
 })

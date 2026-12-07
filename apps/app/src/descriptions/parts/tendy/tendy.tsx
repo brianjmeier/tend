@@ -17,7 +17,7 @@ import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../l
 import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { useKeeping } from "../keeping"
-import { bubbleKey, bubbleStyleOf, CLOSED, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
+import { bubbleKey, bubbleStyleOf, CLOSED, coversPane, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, modeOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -167,12 +167,15 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
     },
   })
   const step = stepOf(kept, pane)
+  const mode = modeOf(pane)
+  const fullTurn = coversPane(kept, pane) && onPhone(pane)
+  const grips = mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : []
   const named = shownNameOf(live.data, planted)
   const foldWords = escapeStops ? `Fold ${named}'s bubble` : withKey(`Fold ${named}'s bubble`, printedFor("out", "none"))
   const words = kept.open ? foldWords : withKey(`Say something to ${named}`, printedFor("talk", "none"))
   return (
     <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
-      <div className="absolute flex flex-col items-end justify-end" style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
+      <div className={cx("absolute flex flex-col items-end justify-end", fullTurn && "keyboard:inset-0! keyboard:gap-0!")} style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
         {kept.open ? (
           <div
             ref={drawnBubble}
@@ -181,16 +184,24 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             aria-modal="false"
             aria-label={`Talking to ${named}`}
             style={bubbleStyleOf(kept, pane)}
-            className="pointer-events-auto relative flex max-h-full min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text"
+            className={cx(
+              "pointer-events-auto relative flex max-h-full min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text",
+              fullTurn && "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
+            )}
             onKeyDown={escaped}
           >
             <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2">
+              {fullTurn ? (
+                <span aria-hidden="true" className="hidden flex-none keyboard:inline-flex">
+                  <Sprite palette={who.palette} size="mark" pose={faceOf(planted.state).pose} ahead={null} />
+                </span>
+              ) : null}
               <Standing tendy={tendy} />
               <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} look="quiet" disabled={false} onPress={() => keep(step.to)} />
               <GlyphPress glyph="fold" words={foldWords} look="quiet" disabled={false} onPress={fold} />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, shownIn(kept, pane))}</div>
-            {(onPhone(pane) ? PHONE_GRIPS : WIDE_GRIPS).map((grip) => (
+            {grips.map((grip) => (
               <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)}>
                 {grip === "top" ? <span data-grab-bar="" aria-hidden="true" className="absolute top-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-line-strong" /> : null}
               </span>
@@ -198,7 +209,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
           </div>
         ) : null}
         <Tip text={words}>
-          <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex-none cursor-pointer rounded-full border-0 bg-transparent p-0", FOCUS_RING)} onClick={toggle}>
+          <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex-none cursor-pointer rounded-full border-0 bg-transparent p-0", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
             <Sprite palette={who.palette} size="seated" pose={faceOf(planted.state).pose} ahead={null} />
             {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-waits ring-2 ring-paper" /> : null}
           </button>

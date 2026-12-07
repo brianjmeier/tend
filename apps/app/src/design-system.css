@@ -566,6 +566,7 @@
 @custom-variant phone (&:is(:root[data-phone] *));
 @custom-variant tablet (&:is(:root[data-tablet] *));
 @custom-variant touch (&:is(:root[data-phone] *, :root[data-tablet] *));
+@custom-variant keyboard (&:is(:root[data-keyboard] *));
 @custom-variant dark (&:is(:root[data-appearance="dark"] *));
 
 @layer base {
@@ -690,6 +691,10 @@
   a:focus-visible {
     @apply outline-2 outline-solid outline-accent outline-offset-2;
   }
+}
+
+:root:is([data-phone], [data-tablet]) body:has([data-shell]) {
+  background-color: var(--color-chrome);
 }
 
 :root:is([data-phone], [data-tablet]) #root {

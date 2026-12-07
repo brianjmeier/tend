@@ -84,7 +84,7 @@ export const useCommented = (key: string, name: string, threads: readonly Thread
 
 const PANEL = "flex min-h-0 flex-col overflow-y-auto border border-line bg-paper shadow-card"
 
-const SHEET_LOOK = "pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[70%] flex-col"
+const SHEET_LOOK = "pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[75%] keyboard:max-h-full flex-col"
 
 const commentsWord = (count: number): string => (count === 1 ? "1 comment" : `${count} comments`)
 
@@ -93,7 +93,7 @@ function CloseRow({ title, onClose }: { readonly title: string; readonly onClose
     <div className="flex flex-none items-center gap-2 py-1">
       <span className="min-w-0 flex-1 text-meta font-medium text-muted">{title}</span>
       <Tip text={CLOSE_WORDS}>
-        <button type="button" aria-label={CLOSE_WORDS} className={iconButtonClass(false, "size-6")} onClick={onClose}>
+        <button type="button" aria-label={CLOSE_WORDS} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </Tip>
@@ -183,7 +183,7 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
   if (seat.sheet !== null)
     return createPortal(
       <>
-        <Dimmed onTap={null} />
+        <Dimmed onTap={close} />
         <div className={cx(SHEET_LOOK, "[&>[data-dot-thread]]:w-full [&>[data-dot-thread]]:rounded-b-none")}>{panel}</div>
       </>,
       seat.sheet,

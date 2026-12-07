@@ -73,7 +73,7 @@ describe("the design system sheet", () => {
 
   test("the width variants and the dark variant use :is(), never :where()", () => {
     const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? []
-    expect(variants).toHaveLength(4)
+    expect(variants).toHaveLength(5)
     variants.forEach((variant) => {
       expect(variant).toContain(":is(")
       expect(variant).not.toContain(":where(")

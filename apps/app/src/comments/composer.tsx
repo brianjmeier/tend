@@ -63,7 +63,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
       <div data-composer-head="" className="flex items-start gap-2">
         <NumberChip number={number} state="draft" />
         <p className="m-0 min-w-0 flex-1 text-meta text-muted [overflow-wrap:anywhere]">{heading}</p>
-        <button type="button" aria-label="Close" className={iconButtonClass(false, "size-6")} onClick={close}>
+        <button type="button" aria-label="Close" className={iconButtonClass(false, "size-6 touch:size-11")} onClick={close}>
           <Icon name="x" size={14} />
         </button>
       </div>
@@ -73,7 +73,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
         placeholder="Leave a comment…"
         rows={2}
         value={words}
-        className={`w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink ${FOCUS_RING}`}
+        className={`w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch ${FOCUS_RING}`}
         onChange={(event) => {
           setWords(event.target.value)
           keep(event.target.value)
@@ -95,7 +95,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
             <button
                 type="button"
                 aria-label="Delete draft"
-                className={iconButtonClass(false, "size-6")}
+                className={iconButtonClass(false, "size-6 touch:size-11")}
                 onClick={() => {
                   drafting.remove(editing.id)
                   onClose()

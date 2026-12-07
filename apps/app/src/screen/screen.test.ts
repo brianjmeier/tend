@@ -32,12 +32,19 @@ describe("the kind of screen", () => {
     expect(marks(root)).toEqual({ phone: "", tablet: undefined })
   })
 
-  test("a tablet upright is shown one pane at a time; turned on its side, the list stands beside", () => {
+  test("a phone turned on its side stays a phone instead of switching to tablet", () => {
+    const root = rootOf()
+    const landscapePhone = { ...PHONE, width: 863, height: 390, seen: { height: 390, top: 0 } }
+    expect(screensOf(controlled(landscapePhone).window, root).now()).toEqual({ kind: "phone", layout: "one" })
+    expect(marks(root)).toEqual({ phone: "", tablet: undefined })
+  })
+
+  test("a tablet upright or on its side uses the permanent sidebar beside one full-width pane", () => {
     const portrait = rootOf()
     expect(screensOf(controlled(TABLET_PORTRAIT).window, portrait).now()).toEqual({ kind: "tablet", layout: "one" })
     expect(marks(portrait)).toEqual({ phone: undefined, tablet: "" })
     const landscape = rootOf()
-    expect(screensOf(controlled(TABLET_LANDSCAPE).window, landscape).now()).toEqual({ kind: "tablet", layout: "beside" })
+    expect(screensOf(controlled(TABLET_LANDSCAPE).window, landscape).now()).toEqual({ kind: "tablet", layout: "one" })
     expect(marks(landscape)).toEqual({ phone: undefined, tablet: "" })
   })
 
@@ -46,18 +53,18 @@ describe("the kind of screen", () => {
     const root = rootOf()
     const screens = screensOf(held.window, root)
     const heard: string[] = []
-    const stop = screens.watch(() => heard.push(screens.now()?.layout ?? "unknown"))
+    const stop = screens.watch(() => heard.push(screens.now()?.kind ?? "unknown"))
     held.measured = TABLET_LANDSCAPE
     held.changed()
     held.changed()
     held.measured = PHONE
     held.changed()
-    expect(heard).toEqual(["beside", "one"])
+    expect(heard).toEqual(["phone"])
     expect(marks(root)).toEqual({ phone: "", tablet: undefined })
     stop()
     held.measured = MAC
     held.changed()
-    expect(heard).toEqual(["beside", "one"])
+    expect(heard).toEqual(["phone"])
     expect(marks(root)).toEqual({ phone: undefined, tablet: undefined })
   })
 
@@ -124,11 +131,13 @@ describe("the part of the screen the page may use", () => {
     expect(root.style.getPropertyValue("--screen-height")).toBe("508px")
     expect(root.style.getPropertyValue("--screen-top")).toBe("12px")
     expect(root.style.getPropertyValue("--screen-bottom")).toBe("0px")
+    expect(root.dataset.keyboard).toBe("")
     expect(held.revealed()).toBe(1)
     held.measured = PHONE
     held.changed()
     expect(root.style.getPropertyValue("--screen-height")).toBe("844px")
     expect(root.style.getPropertyValue("--screen-bottom")).toBe("")
+    expect(root.dataset.keyboard).toBeUndefined()
     expect(held.revealed()).toBe(1)
   })
 

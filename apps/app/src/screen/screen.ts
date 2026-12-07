@@ -35,7 +35,9 @@ export type Screens = {
   readonly stop: () => void
 }
 
-export const PHONE_WIDEST = 699
+export const PHONE_WIDEST = 720
+
+export const PHONE_SHORTEST = 500
 
 export const BESIDE_NARROWEST = 960
 
@@ -44,23 +46,22 @@ const KEYBOARD_LEAST = 120
 const DESKTOP: Screen = { kind: "desktop", layout: "panes" }
 const PHONE: Screen = { kind: "phone", layout: "one" }
 const TABLET: Screen = { kind: "tablet", layout: "one" }
-const TABLET_BESIDE: Screen = { kind: "tablet", layout: "beside" }
 
-const screenOf = ({ width, touch }: Measured): Screen => {
+const screenOf = ({ width, height, touch }: Measured): Screen => {
   if (!touch) return DESKTOP
-  if (width <= PHONE_WIDEST) return PHONE
-  return width >= BESIDE_NARROWEST ? TABLET_BESIDE : TABLET
+  if (width <= PHONE_WIDEST || Math.min(width, height) <= PHONE_SHORTEST) return PHONE
+  return TABLET
 }
 
 const keyboardUp = (measured: Measured): boolean => measured.touch && measured.seen.height < measured.height - KEYBOARD_LEAST
 
 type Room = { readonly across: string | null; readonly down: string | null }
 
-type Marked = Room & { readonly kind: ScreenKind; readonly height: string | null; readonly top: string | null; readonly bottom: string | null }
+type Marked = Room & { readonly kind: ScreenKind; readonly keyboard: boolean; readonly height: string | null; readonly top: string | null; readonly bottom: string | null }
 
 const NO_ROOM: Room = { across: null, down: null }
 
-const UNMARKED: Marked = { kind: "desktop", height: null, top: null, bottom: null, ...NO_ROOM }
+const UNMARKED: Marked = { kind: "desktop", keyboard: false, height: null, top: null, bottom: null, ...NO_ROOM }
 
 const SPACE = [
   ["--screen-height", "height"],
@@ -73,11 +74,15 @@ const SPACE = [
 const roomOf = (lights: LightsSeen): Room => (lights.kind === "none" ? NO_ROOM : { across: `${LIGHTS.clear / PAGE_ZOOM}px`, down: `${(LIGHTS.middle * 2) / PAGE_ZOOM}px` })
 
 const markOf = (screen: Screen, measured: Measured, keyboard: boolean): Marked =>
-  screen.kind === "desktop" ? { ...UNMARKED, ...roomOf(measured.lights) } : { kind: screen.kind, height: `${measured.seen.height}px`, top: `${measured.seen.top}px`, bottom: keyboard ? "0px" : null, ...roomOf(measured.lights) }
+  screen.kind === "desktop" ? { ...UNMARKED, ...roomOf(measured.lights) } : { kind: screen.kind, keyboard, height: `${measured.seen.height}px`, top: `${measured.seen.top}px`, bottom: keyboard ? "0px" : null, ...roomOf(measured.lights) }
 
 const written = (root: HTMLElement, was: Marked, now: Marked): Marked => {
   if (was.kind !== now.kind && was.kind !== "desktop") delete root.dataset[was.kind]
   if (was.kind !== now.kind && now.kind !== "desktop") root.dataset[now.kind] = ""
+  if (was.keyboard !== now.keyboard) {
+    if (now.keyboard) root.dataset.keyboard = ""
+    else delete root.dataset.keyboard
+  }
   SPACE.forEach(([name, key]) => {
     const value = now[key]
     if (value === was[key]) return

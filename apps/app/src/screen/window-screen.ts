@@ -9,11 +9,15 @@ export const UNLIT: Lit = { kind: "unlit" }
 export const windowScreenOf = (view: Window, lit: Lit): ScreenWindow => {
   const coarse = view.matchMedia("(pointer: coarse)")
   let full = false
+  let peak = { width: view.innerWidth, height: view.innerHeight }
   const lightsOver = (): LightsSeen => (lit.kind === "unlit" || full ? NO_LIGHTS : LIGHTS_SHOWN)
   return {
     measure: () => {
       const seen = view.visualViewport
-      return { lights: lightsOver(), width: view.innerWidth, height: view.innerHeight, touch: coarse.matches, settled: view.document.readyState === "complete", seen: { height: seen?.height ?? view.innerHeight, top: seen?.offsetTop ?? 0 } }
+      if (view.innerWidth !== peak.width) peak = { width: view.innerWidth, height: view.innerHeight }
+      else if (view.innerHeight > peak.height) peak = { width: peak.width, height: view.innerHeight }
+      const visibleHeight = Math.min(seen?.height ?? view.innerHeight, view.innerHeight)
+      return { lights: lightsOver(), width: view.innerWidth, height: peak.height, touch: coarse.matches, settled: view.document.readyState === "complete", seen: { height: visibleHeight, top: seen?.offsetTop ?? 0 } }
     },
     onChange: (changed) => {
       const seen = view.visualViewport

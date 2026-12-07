@@ -107,7 +107,7 @@ function DraftField({ number, body, onSave, onClose }: { readonly number: number
         aria-label={`Draft ${number}`}
         rows={2}
         value={words}
-        className={cx("w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11", FOCUS_RING)}
+        className={cx("w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch", FOCUS_RING)}
         onChange={(event) => {
           setWords(event.target.value)
           setEmpty(false)
@@ -174,12 +174,12 @@ function DraftRow({ row, data, held, board }: { readonly row: Row; readonly data
         {editing ? null : (
           <span className="flex flex-none items-center">
             <Tip text={`Edit draft ${row.number}`}>
-              <button type="button" aria-label={`Edit draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={edit}>
+              <button type="button" aria-label={`Edit draft ${row.number}`} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={edit}>
                 <Icon name="pencil" size={12} />
               </button>
             </Tip>
             <Tip text={`Remove draft ${row.number}`}>
-              <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={() => drafting.remove(row.key)}>
+              <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={() => drafting.remove(row.key)}>
                 <Icon name="x" size={12} />
               </button>
             </Tip>
@@ -353,12 +353,12 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
   const count = going.length === 0 && drafts.length > 0 ? "Every draft held back" : `${toSendWords(going.length)}${backs === 0 ? "" : ` · ${backs} held back`}`
   const tendies = [...new Set(drafts.map((draft) => draft.tendy))]
   return (
-    <aside aria-label="Board comments" data-comment-panel={layout.kind} className={cx("pointer-events-auto flex flex-col overflow-hidden border border-line bg-paper text-ink shadow-card", layout.kind === "sheet" ? "absolute inset-x-0 bottom-0 max-h-[70%] rounded-t-card" : "absolute rounded-card")} style={layout.style}>
+    <aside aria-label="Board comments" data-comment-panel={layout.kind} className={cx("pointer-events-auto flex flex-col overflow-hidden border border-line bg-paper text-ink shadow-card", layout.kind === "sheet" ? "absolute inset-x-0 bottom-0 max-h-[75%] rounded-t-card keyboard:max-h-full keyboard:rounded-none" : "absolute rounded-card")} style={layout.style}>
       <div className="flex flex-none items-center gap-2 px-3 py-2">
         <span className="flex-1 text-ui font-medium">Comments</span>
         <Switch label="Show resolved" on={showResolved} onFlip={onShowResolved} />
         <Tip text="Close comments">
-          <button type="button" aria-label="Close comments" className={iconButtonClass(false, "size-6")} onClick={onClose}>
+          <button type="button" aria-label="Close comments" className={iconButtonClass(false, "size-6 touch:size-11")} onClick={onClose}>
             <Icon name="x" size={14} />
           </button>
         </Tip>
