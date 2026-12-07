@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import type { Hand } from "../../../../packages/protocol/src/answer"
+import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer"
 import type { Json } from "../../../../packages/protocol/src/decode"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
@@ -733,8 +733,6 @@ const upBench = async (setUp: (fake: FakePipe) => void): Promise<UpBench> => {
 
 const upAnd = (): Promise<UpBench> => upBench(() => undefined)
 
-const TEND: Hand = { kind: "tend" }
-
 const homeFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: laptop, procedure, reason, waitMs } })
 
 const unreachableSince = (at: number): string => `the machine you sit at is unreachable: it has not reached this machine since ${new Date(at).toISOString()}`
@@ -742,18 +740,18 @@ const unreachableSince = (at: number): string => `the machine you sit at is unre
 describe("a call from the far side to Home", () => {
   test("is answered by the procedure Home serves under that name, which is given the link's machine", async () => {
     const { home, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND, "echo", "hello", null)).toEqual(answered("hello"))
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", "hello", null)).toEqual(answered("hello"))
     expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: "hello" }])
   })
 
   test("a refusal crosses naming Home, the procedure and the reason, with no wait", async () => {
     const { toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND, "fail", null, null)).toEqual(homeFault("fail", "the shelf is full", null))
+    expect(await toHome.request(nextId(), TEND_HAND, "fail", null, null)).toEqual(homeFault("fail", "the shelf is full", null))
   })
 
   test("a name Home does not serve is refused in words, naming what it serves", async () => {
     const { home, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "the machine you sit at serves no tools.burn over its link to devbox: it serves echo, fail, slow, big, write", null))
+    expect(await toHome.request(nextId(), TEND_HAND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "the machine you sit at serves no tools.burn over its link to devbox: it serves echo, fail, slow, big, write", null))
     expect(home.heard).toEqual([])
   })
 
@@ -765,14 +763,14 @@ describe("a call from the far side to Home", () => {
     const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal).link
     link(devbox, fake, credential, { clock }, report, life.signal)
     await settle()
-    expect(await toHome.request(nextId(), TEND, "tools.call", null, null)).toEqual(homeFault("tools.call", "the machine you sit at serves no tools.call over its link to devbox: it serves nothing", null))
+    expect(await toHome.request(nextId(), TEND_HAND, "tools.call", null, null)).toEqual(homeFault("tools.call", "the machine you sit at serves no tools.call over its link to devbox: it serves nothing", null))
     life.abort()
   })
 
   test("a cancel its caller sends reaches the running procedure, and the link stays up", async () => {
     const { clock, near, home, toHome } = await upAnd()
     const caller = new AbortController()
-    const asked = toHome.request(nextId(), TEND, "slow", null, caller.signal)
+    const asked = toHome.request(nextId(), TEND_HAND, "slow", null, caller.signal)
     await settle()
     caller.abort()
     expect(await settled(asked)).toEqual({ kind: "rejected" })
@@ -780,16 +778,16 @@ describe("a call from the far side to Home", () => {
     expect(home.aborted).toEqual(["slow"])
     await pass(clock, 2 * PING_LIMIT_MS)
     expect(near.state().kind).toBe("connected")
-    expect(await toHome.request(nextId(), TEND, "echo", "still", null)).toEqual(answered("still"))
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", "still", null)).toEqual(answered("still"))
   })
 
   test("a large input travels on the bulk lane, and a small call is answered meanwhile", async () => {
     const { pipe, home, toHome } = await upAnd()
-    const large = toHome.request(nextId(), TEND, "slow", "x".repeat(BULK_AT), null)
+    const large = toHome.request(nextId(), TEND_HAND, "slow", "x".repeat(BULK_AT), null)
     await settle()
     expect(pipe.opens("bulk")).toBe(1)
     expect(home.heard.map((each) => each.input)).toEqual(["x".repeat(BULK_AT)])
-    expect(await toHome.request(nextId(), TEND, "echo", "small", null)).toEqual(answered("small"))
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", "small", null)).toEqual(answered("small"))
     expect((await settled(large)).kind).toBe("waiting")
     home.release("slow", "large done")
     expect(await large).toEqual(answered("large done"))
@@ -797,14 +795,14 @@ describe("a call from the far side to Home", () => {
 
   test("a large answer travels on the bulk lane", async () => {
     const { pipe, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND, "big", null, null)).toEqual(answered("y".repeat(BULK_AT)))
+    expect(await toHome.request(nextId(), TEND_HAND, "big", null, null)).toEqual(answered("y".repeat(BULK_AT)))
     expect(pipe.opens("bulk")).toBe(1)
   })
 
   test("a large call its caller drops is cancelled at Home", async () => {
     const { home, toHome } = await upAnd()
     const caller = new AbortController()
-    const large = toHome.request(nextId(), TEND, "slow", "x".repeat(BULK_AT), caller.signal)
+    const large = toHome.request(nextId(), TEND_HAND, "slow", "x".repeat(BULK_AT), caller.signal)
     await settle()
     caller.abort()
     expect(await settled(large)).toEqual({ kind: "rejected" })
@@ -817,7 +815,7 @@ describe("a call from the far side to Home", () => {
     fake.refuse(devbox, { kind: "unreachable" })
     fake.cut(devbox)
     await settle()
-    const asked = toHome.request(nextId(), TEND, "echo", "later", null)
+    const asked = toHome.request(nextId(), TEND_HAND, "echo", "later", null)
     await settle()
     expect((await settled(asked)).kind).toBe("waiting")
     fake.admit(devbox)
@@ -832,20 +830,20 @@ describe("a call from the far side to Home", () => {
     const lost = clock.now()
     fake.cut(devbox)
     await settle()
-    const waiting = toHome.request(nextId(), TEND, "echo", "waits", null)
+    const waiting = toHome.request(nextId(), TEND_HAND, "echo", "waits", null)
     await pass(clock, PING_WAIT_MS - 1_000)
     expect((await settled(waiting)).kind).toBe("waiting")
     await pass(clock, 1_000)
     expect(await waiting).toEqual(homeFault("echo", unreachableSince(lost), 16_000))
-    expect(await toHome.request(nextId(), TEND, "fail", null, null)).toEqual(homeFault("fail", unreachableSince(lost), 16_000))
+    expect(await toHome.request(nextId(), TEND_HAND, "fail", null, null)).toEqual(homeFault("fail", unreachableSince(lost), 16_000))
     await pass(clock, 3_000)
-    expect(await toHome.request(nextId(), TEND, "echo", null, null)).toEqual(homeFault("echo", unreachableSince(lost), 13_000))
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", null, null)).toEqual(homeFault("echo", unreachableSince(lost), 13_000))
     expect(home.heard).toEqual([])
   })
 
   test("a call Home was sent before it was lost for a ping's wait is answered naming Home unreachable, though Home may have run it", async () => {
     const { clock, fake, home, toHome } = await upAnd()
-    const asked = toHome.request(nextId(), TEND, "write", "the shelf item", null)
+    const asked = toHome.request(nextId(), TEND_HAND, "write", "the shelf item", null)
     await settle()
     fake.refuse(devbox, { kind: "unreachable" })
     const lost = clock.now()
@@ -859,7 +857,7 @@ describe("a call from the far side to Home", () => {
 
   test("a call resent after a redial runs once at Home", async () => {
     const { fake, pipe, home, toHome } = await upAnd()
-    const asked = toHome.request(nextId(), TEND, "slow", "once", null)
+    const asked = toHome.request(nextId(), TEND_HAND, "slow", "once", null)
     await settle()
     fake.cut(devbox)
     await settle()
@@ -871,7 +869,7 @@ describe("a call from the far side to Home", () => {
 
   test("a write Home finished while its answer was lost is answered from what Home kept, and lands once", async () => {
     const { fake, home, toHome } = await upAnd()
-    const asked = toHome.request(nextId(), TEND, "write", "the shelf item", null)
+    const asked = toHome.request(nextId(), TEND_HAND, "write", "the shelf item", null)
     await settle()
     fake.stall(devbox)
     home.release("write", null)
@@ -887,18 +885,18 @@ describe("a call from the far side to Home", () => {
 
   test("stopping answers every waiting call and leaves no timer armed", async () => {
     const { clock, fake, home, toHome, life } = await upAnd()
-    const running = toHome.request(nextId(), TEND, "slow", null, null)
+    const running = toHome.request(nextId(), TEND_HAND, "slow", null, null)
     await settle()
     fake.refuse(devbox, { kind: "unreachable" })
     fake.cut(devbox)
     await settle()
-    const waiting = toHome.request(nextId(), TEND, "echo", null, null)
+    const waiting = toHome.request(nextId(), TEND_HAND, "echo", null, null)
     await settle()
     life.abort()
     await settle()
     expect(await running).toEqual(homeFault("slow", "the link from the machine you sit at was stopped", null))
     expect(await waiting).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
-    expect(await toHome.request(nextId(), TEND, "echo", null, null)).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", null, null)).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
     expect(home.aborted).toEqual(["slow"])
     expect(clock.pending()).toEqual([])
   })
@@ -990,7 +988,7 @@ describe("the hand a call up to Home carries", () => {
     const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
     linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await settle()
-    const answers = [await up.link.request("up-3", TEND, "echo", 1, null), await up.link.request("up-3", TEND, "echo", 1, null)]
+    const answers = [await up.link.request("up-3", TEND_HAND, "echo", 1, null), await up.link.request("up-3", TEND_HAND, "echo", 1, null)]
     life.abort()
     expect([answers, heard]).toEqual([[answered(1), answered(1)], ["up-3"]])
   })
@@ -1005,9 +1003,9 @@ describe("the hand a call up to Home carries", () => {
     const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
     linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); await released.promise; return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await settle()
-    const first = up.link.request("up-4", TEND, "echo", 1, null)
+    const first = up.link.request("up-4", TEND_HAND, "echo", 1, null)
     await settle()
-    await expect(up.link.request("up-4", TEND, "echo", 1, null)).rejects.toThrow("one id is one call")
+    await expect(up.link.request("up-4", TEND_HAND, "echo", 1, null)).rejects.toThrow("one id is one call")
     released.resolve()
     const answer = await first
     life.abort()
@@ -1124,9 +1122,9 @@ describe("a call says how much its sender had listed", () => {
     const up = farLink(fake.serve(devbox), laptop, credential, stamping(() => revision, "i-devbox", []), { clock }, report, life.signal)
     linkServing(devbox, fake, credential, stamping(() => 0, "i-laptop", heardHome), { clock }, report, life.signal)
     await settle()
-    await up.link.request("up-1", TEND, "echo", 1, null)
+    await up.link.request("up-1", TEND_HAND, "echo", 1, null)
     revision = 6
-    await up.link.request("up-2", TEND, "echo", 2, null)
+    await up.link.request("up-2", TEND_HAND, "echo", 2, null)
     life.abort()
     expect(heardHome).toEqual([{ id: "up-1", listed: { instance: "i-devbox", revision: 5 } }, { id: "up-2", listed: { instance: "i-devbox", revision: 6 } }])
   })

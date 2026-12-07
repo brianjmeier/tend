@@ -1,4 +1,4 @@
-import { BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb, type OwnHandOff } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb, type OwnHandOff } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { nowAt, type MachineId, type World } from "../../../../packages/world/src/index"
@@ -96,8 +96,6 @@ type Kept = {
   doing: MachineStart
   replacedFrom: BuildId | null
 }
-
-const TEND: Hand = { kind: "tend" }
 
 const STOPS: readonly MachineVerb[] = ["stop", "start", "restart", "forceStop"]
 
@@ -226,7 +224,7 @@ export const linking = (options: LinkingOptions): Linking => {
     let was: LinkState = added.state()
     let connection = 0
     const hear = async (heard: number): Promise<void> => {
-      const asked = await added.request(world.ids.mint(), TEND, FAR_BUILD, {}, signal)
+      const asked = await added.request(world.ids.mint(), TEND_HAND, FAR_BUILD, {}, signal)
       if (heard !== connection || signal.aborted) return
       const read = asked.kind === "fault" ? ({ kind: "refused", why: asked.fault.reason } as const) : decodeWith(BuildId, asked.value)
       if (read.kind === "refused") {

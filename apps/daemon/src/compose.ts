@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -201,8 +201,6 @@ export const gatedOf = (call: ProgramCall): Read => {
 }
 
 const PERSON: Hand = { kind: "person" }
-
-const TEND: Hand = { kind: "tend" }
 
 const keptDraft = (tendy: TendyId): Done => doneOf("kept", tendy)
 
@@ -575,16 +573,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       changes.touch()
     },
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
-    fyi: (to, body) => letters.fyi(TEND, to, body),
+    fyi: (to, body) => letters.fyi(TEND_HAND, to, body),
     report,
     life: life.signal,
   })
   lookup.watch(() => {
     void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
   }, life.signal)
-  const toldByTend = (tendy: TendyId, words: string): Promise<Answer> => letters.send(TEND, tendy, words, null, ABOUT_NOTHING)
+  const toldByTend = (tendy: TendyId, words: string): Promise<Answer> => letters.send(TEND_HAND, tendy, words, null, ABOUT_NOTHING)
   const tell = async (tendy: TendyId, words: string, key: string | null): Promise<void> => {
-    const told = await letters.send(TEND, tendy, words, key, ABOUT_NOTHING)
+    const told = await letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
   const tendyNamed = (tendy: TendyId): string => getTendy(showing.roster(), tendy)?.name ?? farListings.ended(tendy)?.name ?? roster.archived().find((one) => one.id === tendy)?.name ?? "a Tendy no longer listed"
@@ -716,7 +714,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
     fyi: (from, to, body) => letters.fyi(from, to, body),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
-    told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND))),
+    told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
@@ -725,7 +723,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
     pageTell: async (tendy, region, words) => {
       const told = drawing.told(tendy, region)
-      return told.kind === "refused" ? told.answer : letters.send(TEND, tendy, words, null, { kind: "page", page: told.page, region })
+      return told.kind === "refused" ? told.answer : letters.send(TEND_HAND, tendy, words, null, { kind: "page", page: told.page, region })
     },
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
@@ -743,7 +741,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     listened: () => schedule?.changed(),
     automations: automationsFor,
     root: roster.root,
-    onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND, signal))),
+    onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND_HAND, signal))),
     give: async (tendy, path, label) => {
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
@@ -1232,8 +1230,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     throw new Error(read.kind === "waits" ? `the link to ${read.machine} gave no answer` : read.why)
   }
   const reaching: Asking = {
-    given: async (on, after, waitMs, signal) => readOrThrown(await askedIn("files.given", { machine: on, after, waitMs }, TEND, signal)),
-    read: async (on, id, offset, length, signal) => readOrThrown(await askedIn("files.read", { machine: on, id, offset, length }, TEND, signal)).data,
+    given: async (on, after, waitMs, signal) => readOrThrown(await askedIn("files.given", { machine: on, after, waitMs }, TEND_HAND, signal)),
+    read: async (on, id, offset, length, signal) => readOrThrown(await askedIn("files.read", { machine: on, id, offset, length }, TEND_HAND, signal)).data,
     back: (on, signal) => {
       const reached = machines.link(on as MachineId)
       return reached === null ? whenEnded(signal) : reachedAgain(reached, signal)

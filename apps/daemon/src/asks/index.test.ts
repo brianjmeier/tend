@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, pickedReply, RegionId, RoleId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, AskId, pickedReply, RegionId, RoleId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -14,7 +14,6 @@ import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
 const STATE = "/tend/state"
-const TEND: Hand = { kind: "tend" }
 const reported: string[] = []
 const lives: AbortController[] = []
 
@@ -174,7 +173,7 @@ describe("raising an ask", () => {
     const open = b.asks.open().map((ask) => [ask.id, ask.from, ask.askedBy])
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
     await settle()
-    expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND, FERN.id]]])
+    expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND_HAND, FERN.id]]])
   })
 
   test("an ask is read back by its id with who asked it, its question and whether it still waits, while it is kept", async () => {
@@ -187,7 +186,7 @@ describe("raising an ask", () => {
 
   test("a hand that is not a Tendy raises nothing", async () => {
     const b = await bench(recording().send)
-    for (const by of [TEND, { kind: "person" } as const]) expect(kindOf(await b.asks.raise(by, askOf(FERN, BLOCKS)))).toBe("denied")
+    for (const by of [TEND_HAND, { kind: "person" } as const]) expect(kindOf(await b.asks.raise(by, askOf(FERN, BLOCKS)))).toBe("denied")
     expect(b.asks.open()).toEqual([])
   })
 
@@ -217,7 +216,7 @@ describe("answering an ask", () => {
     expect(b.asks.open()).toEqual([])
     expect(mail.sent).toEqual([
       {
-        from: TEND,
+        from: TEND_HAND,
         to: FERN.id,
         key: `ask-answer-${id}`,
         body: [`[tend answer] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out`, "1. Ship the refunds page nightly? → Hourly"].join("\n"),
@@ -560,7 +559,7 @@ describe("withdrawing and closing an ask", () => {
     const mail = recording()
     const b = await bench(mail.send)
     const id = await raised(b, FERN, BLOCKS)
-    const byTend = await b.asks.close(TEND, id, "stale", null)
+    const byTend = await b.asks.close(TEND_HAND, id, "stale", null)
     const own = await b.asks.close(handOf(FERN), id, "found it", null)
     expect([kindOf(byTend), own, mail.sent]).toEqual(["denied", done("withdrawn", id), []])
   })
@@ -583,7 +582,7 @@ describe("the person clearing an ask without answering it", () => {
     expect([cleared, again, b.asks.open()]).toEqual([done("cleared", id), refused("gone", `${id} was cleared by the person at ${NOW}, without an answer`), []])
     expect(mail.sent).toEqual([
       {
-        from: TEND,
+        from: TEND_HAND,
         to: FERN.id,
         key: `ask-cleared-${id}`,
         body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.\nYou went on assuming: nightly is fine.`,

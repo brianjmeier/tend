@@ -1,4 +1,5 @@
 import {
+  TEND_HAND,
   ABOUT_ANSWER,
   ABOUT_NOTHING,
   mailAbout,
@@ -220,8 +221,6 @@ const keptAsk: Decoder<Ask> = {
 const partCodec = filledSince({ raisedBy: "code" }, struct<Part>({ n: whole, asker: text, ask: keptAsk, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: keptState }))
 
 const PREFIX = "asks/"
-
-const TEND: Hand = { kind: "tend" }
 
 const PERSON: Hand = { kind: "person" }
 
@@ -648,7 +647,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const held = (await heldOf(seen.ask)?.answering(seen.ask, picked.flatMap((one) => one.labels))) ?? null
       if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
-      const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, picked), about: ABOUT_ANSWER, handed: false }
+      const letter: Letter = { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, picked), about: ABOUT_ANSWER, handed: false }
       const page = pageNow(seen.ask)
       const settled = await settle(seen, { kind: "answered", at: now, replies: picked, order: nextOrder(), letter })
       await heardPicks(seen.ask, given.replies, now, page)
@@ -704,7 +703,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const raisedByTend = (part: Part): Answer => refused("denied", `${part.ask.id} was raised by Tend in ${askerNow(part)}'s name, so only the person clears it`)
 
   const clearNow = async (part: Part): Promise<Answer> => {
-    const letter: Letter | null = raisedInName(part.ask.askedBy) === null ? { from: TEND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), about: ABOUT_NOTHING, handed: false } : null
+    const letter: Letter | null = raisedInName(part.ask.askedBy) === null ? { from: TEND_HAND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), about: ABOUT_NOTHING, handed: false } : null
     send(await settle(part, { kind: "cleared", at: nowAt(world.clock), how: "cleared", order: nextOrder(), letter }))
     heldOf(part.ask)?.clearing(part.ask)
     return done("cleared", part.ask.id)
@@ -777,7 +776,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   if (optionless.length > 0) {
     const now = nowAt(world.clock)
     const first = nextOrder()
-    const letter = (part: Part): Letter => ({ from: TEND, key: `ask-closed-${part.ask.id}`, body: closeBody(part.ask, TEND_NAME, ASKED_IN_WORDS, null), about: ABOUT_NOTHING, handed: false })
+    const letter = (part: Part): Letter => ({ from: TEND_HAND, key: `ask-closed-${part.ask.id}`, body: closeBody(part.ask, TEND_NAME, ASKED_IN_WORDS, null), about: ABOUT_NOTHING, handed: false })
     await keep(optionless.map((part, index) => ({ ...part, state: { kind: "closed", at: now, why: ASKED_IN_WORDS, closer: TEND_NAME, order: first + index, letter: letter(part) } })))
   }
   openParts().forEach(timed)

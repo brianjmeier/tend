@@ -53,6 +53,7 @@ import {
   type WaitingCall,
   type WorkState,
   type Leaves,
+  orderedAfter,
 } from "../../protocol/src/index"
 import {
   faceOf,
@@ -251,8 +252,9 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
 export const placedBefore = (beside: readonly TendyId[], tendy: TendyId, before: TendyId | null): After | null => {
   const rest = beside.filter((id) => id !== tendy)
   const at = before === null ? rest.length : rest.indexOf(before)
-  if (at < 0 || [...rest.slice(0, at), tendy, ...rest.slice(at)].join() === beside.join()) return null
-  return at === 0 ? "first" : rest[at - 1]!
+  if (at < 0) return null
+  const after: After = at === 0 ? "first" : rest[at - 1]!
+  return orderedAfter(beside, tendy, after, () => true).join() === beside.join() ? null : after
 }
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }

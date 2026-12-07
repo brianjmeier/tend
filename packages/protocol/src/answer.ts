@@ -30,6 +30,8 @@ export const hand = union<Hand>({
   tend: {},
 })
 
+export const TEND_HAND: Hand = { kind: "tend" }
+
 export const handKey = (hand: Hand): string => (hand.kind === "tendy" ? `tendy:${hand.tendy}` : hand.kind)
 
 export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)

@@ -73,10 +73,10 @@ describe("the texts a Tendy reads about Tend", () => {
     expect([said.includes("No tool changes what you run on."), said.includes("unless `garden.start` names a route"), said.includes("No tool chooses them"), PROCEDURES["tendies.start"].tool.says.includes("route is null to run on what the garden's settings choose")]).toEqual([true, true, false, true])
   })
 
-  test("the move word says both Gardeners agree before a garden moves, that the person asks and answers the same way, and that placing one among those beside it asks nobody", () => {
+  test("the move word says the person asks and answers the same way and that placing one among those beside it asks nobody, leaving how both Gardeners agree to the tools that ask and answer", () => {
     const said = WORDS.find((one) => one.word === "move")!.says
-    expect(named(said)).toEqual(["garden.move", "garden.answerMove", "garden.order"])
-    expect([said.includes("nothing moves until both agree"), said.includes("The person asks the same way"), said.includes("nobody is asked")]).toEqual([true, true, true])
+    expect(named(said)).toEqual(["garden.move", "garden.order"])
+    expect([said.includes("The person asks the same way"), said.includes("may answer for either side"), said.includes("nobody is asked"), said.includes("lapses"), PROCEDURES["tendies.move"].tool.says.includes("Nothing moves until both agree"), PROCEDURES["tendies.answerMove"].tool.says.includes("at most 300 characters")]).toEqual([true, true, true, false, true, true])
   })
 
   test("no two words of the glossary share a name, whatever its case", () => {

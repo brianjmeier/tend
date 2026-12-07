@@ -20,7 +20,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "move",
-    says: "A garden moves, with every Tendy in it, to grow in another garden when `garden.move` asks it with one line saying why. The Gardener of the garden it leaves and the Gardener of the one it joins each answer with `garden.answerMove`: nothing moves until both agree, and an ask nobody answers lapses after a day. A side you head is agreed by your asking. The person asks the same way, by dragging a garden onto another in the sidebar or with Grows in on its row, and may answer for either side. Placing a garden among those beside it is `garden.order`: nobody is asked.",
+    says: "A garden moving, with every Tendy in it, to grow in another garden: `garden.move` asks it. The person asks the same way, by dragging a garden onto another in the sidebar or with Grows in on its row, and may answer for either side. Placing a garden among those beside it is `garden.order`: nobody is asked.",
   },
   {
     word: "board",

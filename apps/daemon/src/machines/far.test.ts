@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import type { Hand } from "../../../../packages/protocol/src/answer"
+import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import type { Json } from "../../../../packages/protocol/src/decode"
 import { FAKE_START, fakeWorld, seededRandom, type MemFiles } from "../../../../packages/world/src/fake"
@@ -288,7 +288,6 @@ describe("a daemon still starting", () => {
 
 describe("a call whose entry says kept is applied once per id from each sending machine", () => {
   const vm = "vm" as MachineId
-  const TEND: Hand = { kind: "tend" }
   const letter = (body: string): Json => ({ to: ASH, from: "Tend", body, key: null, about: { kind: "nothing" } })
   const GONE = refused("gone", "t-ash has ended")
 
@@ -319,7 +318,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
     return k
   }
 
-  const deliver = (k: Kept, id: string, body: string, from: MachineId) => k.served().call(id, TEND, "mail.deliver", letter(body), new AbortController().signal, from, LISTED)
+  const deliver = (k: Kept, id: string, body: string, from: MachineId) => k.served().call(id, TEND_HAND, "mail.deliver", letter(body), new AbortController().signal, from, LISTED)
 
   const mailed = (words: string): Answer => ({ kind: "answered", value: { kind: "read", answer: done("mailed", words) } })
 
@@ -360,11 +359,11 @@ describe("a call whose entry says kept is applied once per id from each sending 
     let started = false
     const early = onceStarted(k.served(), () => started, {})
     const signal = new AbortController().signal
-    const unread = await k.served().call("c-1", TEND, "mail.deliver", { to: ASH, body: "hello" }, signal, home, LISTED)
-    const notStarted = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home, LISTED)
+    const unread = await k.served().call("c-1", TEND_HAND, "mail.deliver", { to: ASH, body: "hello" }, signal, home, LISTED)
+    const notStarted = await early.call("c-1", TEND_HAND, "mail.deliver", letter("hello"), signal, home, LISTED)
     const inPersonsHand = await k.served().call("c-1", { kind: "person" }, "mail.deliver", letter("hello"), signal, home, LISTED)
     started = true
-    const answered = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home, LISTED)
+    const answered = await early.call("c-1", TEND_HAND, "mail.deliver", letter("hello"), signal, home, LISTED)
     expect([unread.kind, notStarted.kind, inPersonsHand.kind, answered, k.delivered]).toEqual(["failed", "failed", "failed", mailed("hello 1"), ["hello"]])
   })
 

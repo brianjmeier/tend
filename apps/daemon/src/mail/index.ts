@@ -1,4 +1,5 @@
 import {
+  TEND_HAND,
   ABOUT_FYI,
   ABOUT_NOTHING,
   aboutKept,
@@ -68,8 +69,6 @@ const receiptCodec = struct<Receipt>({ body: text, answer: answerCodec })
 const parkedCodec = list(struct<Parked>({ by: handCodec, words: text, letter: struct<LetterRow>({ words: text, about: mailAbout }) }))
 
 const PERSON_WORDS = new Set(["person", "the person"])
-
-const TEND: Hand = { kind: "tend" }
 
 const encoder = new TextEncoder()
 
@@ -199,7 +198,7 @@ export const mail = (options: MailOptions): Mail => {
 
   const tell = (tellings: readonly { readonly sender: TendyId; readonly words: string }[]): void => {
     tellings.forEach(({ sender, words }) => {
-      void send(TEND, sender, words, null, ABOUT_NOTHING).then(
+      void send(TEND_HAND, sender, words, null, ABOUT_NOTHING).then(
         (told) => {
           if (told.kind === "refused") report(`${sender} could not hear what became of its mail`, told.refusal.why)
         },

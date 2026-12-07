@@ -802,8 +802,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const movable = ({ tendy, parent }: Moving): Answer | null => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
-    if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
-    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
     const refusing = moveRefusal({ tendy: entry, parent, here: HOST, seatOf: seatOf(HOST), live: roster.roster().entries })
     return refusing === null ? null : refused(refusing.kind, refusing.why)
   }

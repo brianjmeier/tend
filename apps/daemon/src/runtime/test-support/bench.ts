@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -72,9 +72,6 @@ const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: Prog
 const UNDER = "/bench"
 
 const PERSON: Hand = { kind: "person" }
-
-const TEND_HAND: Hand = { kind: "tend" }
-
 
 const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded: ReadonlySet<RoleId>): Registry => {
   const toolkits = withBoards(given)

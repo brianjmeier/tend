@@ -1,4 +1,5 @@
 import {
+  TEND_HAND,
   at as atCodec,
   type Above,
   type AboveAt,
@@ -430,8 +431,6 @@ const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => strin
 }
 
 type Refused = Extract<Answer, { readonly kind: "refused" }>
-
-const TEND: Hand = { kind: "tend" }
 
 const forkSteerWords = (starter: string, forks: readonly string[]): string => {
   if (forks.length === 1) return `${starter} started ${forks[0]} as a fork of its conversation, and ${forks[0]} has not begun yet: this message waits so that ${forks[0]} does not carry it, and goes to ${starter} once ${forks[0]} has begun or Tend stops waiting for ${forks[0]}.`
@@ -988,9 +987,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
     const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND_HAND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
     if (delivered.kind === "refused") {
-      await runs.end(entry.id, TEND)
+      await runs.end(entry.id, TEND_HAND)
       await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it starts again as a fork of ${starter} when ${starter}'s next turn ends or the daemon starts again: ${delivered.refusal.why}`)
       return { kind: "asleep", why: delivered.refusal.why }
     }
@@ -1014,10 +1013,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const unbegun = async (tendy: TendyId, of: TendyId, taken: Extract<Taken, { readonly kind: "unbegun" }>): Promise<void> => {
     const entry = live(tendy)
     if (!isLive(entry)) return
-    const ended = await end(tendy, TEND, taken.note)
+    const ended = await end(tendy, TEND_HAND, taken.note)
     if (ended.kind === "refused") return report(`ending ${entry.name}, which could not begin`, new Error(ended.refusal.why))
     const conversation = conversations.of(of)
-    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND_HAND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
     if (told.kind === "refused") report(`telling ${starterName(of)} that ${entry.name} could not begin`, new Error(told.refusal.why))
   }
 
@@ -1276,10 +1275,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (decided.kind === "stepped") return decided
     if (decided.kind === "kept") {
       const moving = homeMoving()
-      if (event.kind === "press" && moving !== null && runs.live(moving.tendy) !== null) await runs.end(moving.tendy, TEND)
+      if (event.kind === "press" && moving !== null && runs.live(moving.tendy) !== null) await runs.end(moving.tendy, TEND_HAND)
       return { kind: "stepped", stepped: decided.stepped, tendy: decided.tendy }
     }
-    if (runs.live(decided.left.id) !== null) await runs.end(decided.left.id, TEND)
+    if (runs.live(decided.left.id) !== null) await runs.end(decided.left.id, TEND_HAND)
     if (decided.aside !== null) await options.setAside(decided.left.id, decided.aside)
     await homeLeft(decided.left)
     return { kind: "stepped", stepped: decided.stepped, tendy: decided.left.id }
@@ -1399,7 +1398,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const continued = async (entry: Live): Promise<void> => {
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND_HAND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
     report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
@@ -1501,7 +1500,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: end it once it has started`)
     const helpers = alive().filter((one) => one.parent === tendy && one.helping !== null)
     for (const helper of helpers) {
-      const helperEnded = await end(helper.id, TEND, `${entry.name}, which it helped in, ended`)
+      const helperEnded = await end(helper.id, TEND_HAND, `${entry.name}, which it helped in, ended`)
       if (helperEnded.kind === "refused") return refused("invalid", `${entry.name} was not ended: its helper ${helper.name} did not end (${helperEnded.refusal.why})`)
     }
     ending.add(tendy)
@@ -1922,7 +1921,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const endRun = (tendy: TendyId, waiting: readonly Delivery[]): void => {
-    void leave(tendy, Promise.resolve(waiting), TEND, afterStop).catch((error: unknown) => report(`ending the run of ${find(tendy)?.name ?? "a Tendy"}'s program, which went on after you stopped it`, error))
+    void leave(tendy, Promise.resolve(waiting), TEND_HAND, afterStop).catch((error: unknown) => report(`ending the run of ${find(tendy)?.name ?? "a Tendy"}'s program, which went on after you stopped it`, error))
   }
 
   const retire = async (tendy: TendyId): Promise<void> => {
@@ -1930,7 +1929,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     const resting = conversation.state().kind === "idle"
-    const left = leave(tendy, conversation.retire(), TEND, forNewRole)
+    const left = leave(tendy, conversation.retire(), TEND_HAND, forNewRole)
       .catch((error: unknown) => report(`ending the run of ${tendy} for its new role`, error))
     if (resting) await left
   }
@@ -1954,7 +1953,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const reloaded = async (): Promise<void> => {
-    await Promise.all(alive().map((entry) => toAnswer(entry.id, TEND)))
+    await Promise.all(alive().map((entry) => toAnswer(entry.id, TEND_HAND)))
   }
 
   const release = async (tendy: TendyId): Promise<void> => {
@@ -1962,7 +1961,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(tendy)
     if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
     if (state(tendy).kind !== "idle" || !conversation.settled()) return
-    await leave(tendy, conversation.retire(), TEND, forNewRole)
+    await leave(tendy, conversation.retire(), TEND_HAND, forNewRole)
   }
 
   const changed = <Done>(tendy: TendyId, work: Promise<Done>): Promise<Done> => {
@@ -2029,8 +2028,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const movable = ({ tendy, parent }: Growing): Answer | null => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
-    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
     return placeRefusal(entry, parent)
   }

@@ -1,5 +1,5 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
-import { andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
+import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
 import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
@@ -39,8 +39,6 @@ const WHY_AT_MOST = 300
 const notOneLine = (text: string): boolean => text.length > WHY_AT_MOST || /[\r\n]/.test(text)
 
 const WAITING_AT_MOST = 3
-
-const TEND: Hand = { kind: "tend" }
 
 const VOID_WORDS = "You were asked to answer this move: that ask is void now, so do not answer it; garden.answerMove refuses an answer to a settled move."
 
@@ -116,14 +114,14 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     const mover = move.by.kind === "tendy" ? move.by.tendy : null
     const home = outcome.kind === "landed" && move.changes.some((one) => one.critical) ? ports.roster().entries.filter((entry) => entry.parent === null).map((entry) => entry.id) : []
     const others = [...new Set([move.from, move.to, move.tendy, ...home])].filter((one) => one !== mover && ports.ended(one) === null)
-    const toMover: readonly Told[] = mover === null || ports.ended(mover) !== null ? [] : [{ kind: "mail", from: TEND, to: mover, words, key: `${move.id}-settled` }]
+    const toMover: readonly Told[] = mover === null || ports.ended(mover) !== null ? [] : [{ kind: "mail", from: TEND_HAND, to: mover, words, key: `${move.id}-settled` }]
     const unanswered = outcome.kind === "landed" || outcome.kind === "stale" ? [] : move.waiting.filter((head) => outcome.kind !== "refused" || head !== outcome.by)
     return [...toMover, ...others.map((to): Told => ({ kind: "fyi", to, words: unanswered.includes(to) ? `${words}\n\n${VOID_WORDS}` : words }))]
   }
 
   const settled = async (book: MoveBook, move: MoveWaiting, outcome: MoveOutcome): Promise<readonly Told[]> => {
-    const { id, by, asker, tendy, name, from, to, about, why, at, changes } = move
-    const kept: MoveKept = { id, by, asker, tendy, name, from, to, about, why, at, changes, settled: stampOf(clock.now()), outcome }
+    const { above: _above, due: _due, waiting: _waiting, ...asked } = move
+    const kept: MoveKept = { ...asked, settled: stampOf(clock.now()), outcome }
     await ports.write({ waiting: book.waiting.filter((one) => one.id !== move.id), kept: [...book.kept, kept] })
     return told(move, outcome, outcomeWords(move, outcome, named))
   }
@@ -195,7 +193,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
         waiting: [from, moving.parent].filter((head) => by.kind !== "tendy" || by.tendy !== head),
       }
       await ports.write({ ...book, waiting: [...book.waiting, move] })
-      return { answer: queued(`${andJoined(move.waiting.map(named))} to agree`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
+      return { answer: queued(`${andJoined(move.waiting.map(named))} to agree`, "tendy"), told: move.waiting.map((head): Told => ({ kind: "mail", from: by.kind === "tendy" ? by : TEND_HAND, to: head, words: askWords(move, head, named), key: `${move.id}-${head}` })) }
     })
 
   const answer = (by: Hand, answering: MoveAnswering): Promise<Answer> =>

@@ -24,7 +24,7 @@ export type Seat = { readonly name: string; readonly machine: string; readonly h
 export type MoveRefusal = { readonly kind: "invalid" | "gone" | "denied" | { readonly kind: "unknown"; readonly closest: readonly string[] }; readonly why: string }
 
 export type MoveAsked = {
-  readonly tendy: { readonly id: TendyId; readonly name: string }
+  readonly tendy: { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null; readonly helping: string | null }
   readonly parent: TendyId
   readonly here: string
   readonly seatOf: (id: TendyId) => Seat | null
@@ -32,6 +32,8 @@ export type MoveAsked = {
 }
 
 export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
+  if (tendy.parent === null) return { kind: "denied", why: "Home's Tendy grows in no garden: Home is the root garden" }
+  if (tendy.helping !== null) return { kind: "denied", why: `${tendy.name} is a helper of ${tendy.helping} and stands under the Tendy it helps judge: it is not moved` }
   const where = `give ${tendy.name} Home or a Tendy outside its own garden`
   if (parent === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot grow in itself: ${where}` }
   const seat = seatOf(parent)

@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -177,8 +177,6 @@ export const SAYS_KEPT = 256
 export const NO_LONGER_QUEUED = "That message is no longer queued; it may have been sent already."
 
 export const HANDED_BEFORE_RESTART = "Tend handed you this before it restarted, and you had not read it yet. Check whether you already acted on it."
-
-const TEND: Hand = { kind: "tend" }
 
 export const noLongerAsked = (tendy: TendyId, id: AskedId): AskTaken => ({ kind: "not-waiting", why: `${tendy}'s program no longer waits on the question ${id}` })
 
@@ -803,7 +801,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
-    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), said(delivery)])
+    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), said(delivery)])
     if (since < stops && !live.aborted) interrupt(live)
     await restIfStoppedAndOver()
     return STARTED
@@ -1010,7 +1008,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   }
 
   const tellToCarryOn = (words: string): void => {
-    queue.unshift({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+    queue.unshift({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
   }
 
   const carriedOn = (event: ProgramEvent): void => {
@@ -1194,7 +1192,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       }),
     carryOn: (words) =>
       job(async () => {
-        const wake: Delivery = { by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }
+        const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
         if (draining !== null && continuing !== null && queue.includes(continuing)) return held("stopping")
         if (draining !== null) {
@@ -1250,7 +1248,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         if (rested || gone) return { kind: "unasked", why: "the conversation's program has ended" }
         if (stopped) return { kind: "unasked", why: "the conversation was stopped" }
         if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
-        const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }, stops)
+        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }, stops)
         if (answer.kind === "refused") return { kind: "unasked", why: answer.refusal.why }
         writing = { words: [], done: asked.resolve }
         return null
@@ -1260,7 +1258,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+      return conversation.deliver({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
     },
     compact: () => job(compactNow),
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),

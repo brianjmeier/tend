@@ -4,7 +4,7 @@ import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { done, doneAll } from "../../../../packages/tend/src/answers"
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -2563,9 +2563,8 @@ describe("a role whose Tendies work in a worktree", () => {
 
 describe("a supervisor's helpers", () => {
   const REVIEWER = RoleId.spelled("reviewer")
-  const TEND: Hand = { kind: "tend" }
   const helped = (): Setup => ({ ...OPEN, registry: helpingWith(REGISTRY, [REVIEWER]), chosen: new Map() })
-  const helperUnder = async (b: Bench, parent: TendyId): Promise<TendyId> => startedTendy(await b.roster.start({ name: null, role: REVIEWER, parent, brief: "review the builder", machine: "local", route: null, once: null }, TEND, SAFETY, []))
+  const helperUnder = async (b: Bench, parent: TendyId): Promise<TendyId> => startedTendy(await b.roster.start({ name: null, role: REVIEWER, parent, brief: "review the builder", machine: "local", route: null, once: null }, TEND_HAND, SAFETY, []))
 
   test("a helper started for a supervisor is kept helping it, and its roster entry says so after a restart too", async () => {
     const fake = fakeWorld(FAKE_START)
@@ -2607,7 +2606,7 @@ describe("a supervisor's helpers", () => {
     const helper = await helperUnder(b, builder)
     const byItsTendy = kindOf(await b.roster.end(helper, { kind: "tendy", tendy: builder }, "done with it"))
     const byItsGarden = byItsTendy === kindOf(await b.roster.end(helper, { kind: "tendy", tendy: b.roster.root()! }, "done with it")) ? byItsTendy : "differs"
-    expect([kindOf(await b.roster.end(builder, TEND, "done with it")), byItsGarden, kindOf(await b.roster.end(helper, TEND, "done with it"))]).toEqual(["denied", "denied", "done"])
+    expect([kindOf(await b.roster.end(builder, TEND_HAND, "done with it")), byItsGarden, kindOf(await b.roster.end(helper, TEND_HAND, "done with it"))]).toEqual(["denied", "denied", "done"])
     await b.stop()
   })
 
@@ -2635,7 +2634,7 @@ describe("a supervisor's helpers", () => {
     const parentOf = (tendy: TendyId): TendyId | null | undefined => b.roster.roster().entries.find((one) => one.id === tendy)?.parent
     const placed = [parentOf(lead), parentOf(helper)]
     expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({ kind: "done", done: { ended: lead } as never })
-    const again = kindOf(await b.roster.end(helper, TEND, "done with it"))
+    const again = kindOf(await b.roster.end(helper, TEND_HAND, "done with it"))
     expect([moved.kind, placed, recordOf(b, helper).endedBy, again]).toEqual(["done", [other, lead], { kind: "tend" }, "gone"])
     await b.stop()
   })

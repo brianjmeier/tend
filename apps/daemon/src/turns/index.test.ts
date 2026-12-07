@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
 import { attached } from "../attached/index"
 
-import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits, type TurnEdge } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits, type TurnEdge } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { askedId, CONVERSATION_HANDED, CredentialName, gated, itemRef, NONE, nothingToPick, STOP_GRACE_MS, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
@@ -20,7 +20,6 @@ const BUILDER = TendyId.spelled("t-builder")
 const UNDER = "/tend/turns"
 const HELPER = "/opt/tend/helper"
 const PERSON: Hand = { kind: "person" }
-const TEND: Hand = { kind: "tend" }
 const PEER: Hand = { kind: "tendy", tendy: TendyId.spelled("t-peer") }
 const STEERS: Capabilities = { ...NONE, steer: true }
 const COMPACTS: Capabilities = { ...NONE, compact: true }
@@ -34,7 +33,7 @@ const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: 
 
 const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], letter: null , pressed: null })
 const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [], letter: null , pressed: null })
-const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null , pressed: null })
+const wake = (words: string): Delivery => ({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null , pressed: null })
 const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now", files: [], letter: null , pressed: null })
 const letter = (words: string, id: string): Delivery => ({ by: PEER, words: `Mail from peer (t-peer):\n\n${words}`, kind: "mail", id: SayId.spelled(id), goes: "now", files: [], letter: { words, about: { kind: "nothing" } } , pressed: null })
 const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after", files: [], letter: null , pressed: null })
@@ -293,7 +292,7 @@ describe("a stalled turn", () => {
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await first.conversation.deliver(person("start"))
     expect(await first.conversation.deliver(mail("waiting one"))).toEqual({ kind: "queued" })
-    expect(await first.conversation.rest(TEND)).toEqual([mail("waiting one")])
+    expect(await first.conversation.rest(TEND_HAND)).toEqual([mail("waiting one")])
 
     const steering = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
     const { conversation } = await b.open(steering)
@@ -463,7 +462,7 @@ describe("stop", () => {
     reading = false
     await conversation.deliver(mail("more"))
     missed = true
-    await conversation.stop(TEND)
+    await conversation.stop(TEND_HAND)
     await settle()
     reading = true
     for (const free of freed.splice(0)) free()
@@ -556,7 +555,7 @@ describe("stop", () => {
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await conversation.deliver(person("start"))
     await settle()
-    expect(await b.kept.events.stop(BUILDER, TEND)).toBeNull()
+    expect(await b.kept.events.stop(BUILDER, TEND_HAND)).toBeNull()
     b.freeCalls()
     await settle()
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -610,7 +609,7 @@ describe("notices, wakes and notes", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await conversation.deliver(person("next"))).toEqual({ kind: "started" })
     expect(modes(b.program)[1]).toEqual(["prompt", "second notice\n\nnext"])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice", about: { kind: "nothing" } }, { kind: "person", words: "next", id: null, files: [], how: { kind: "typed" } }])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND_HAND, words: "second notice", about: { kind: "nothing" } }, { kind: "person", words: "next", id: null, files: [], how: { kind: "typed" } }])
   })
 
   test("a wake starts a resting conversation's turn on Tend's words, and a later wake never replaces one not yet read", async () => {
@@ -624,7 +623,7 @@ describe("notices, wakes and notes", () => {
     b.freeCalls()
     await settle()
     expect(modes(b.program).map(([, text]) => text)).toEqual(["wake one", "wake two", "wake three"])
-    expect((await b.rows())[0]).toEqual({ kind: "mail", from: TEND, words: "wake one", about: { kind: "nothing" } })
+    expect((await b.rows())[0]).toEqual({ kind: "mail", from: TEND_HAND, words: "wake one", about: { kind: "nothing" } })
   })
 
   test("a note is a system row at once and reaches no program", async () => {
@@ -685,7 +684,7 @@ describe("pages", () => {
     b.program.play([{ kind: "say", text: "one" }])
     await first.conversation.deliver(person("a"))
     await settle()
-    await first.conversation.rest(TEND)
+    await first.conversation.rest(TEND_HAND)
     const second = await b.open(b.program)
     b.program.play([{ kind: "say", text: "two" }])
     await second.conversation.deliver(person("b"))
@@ -736,7 +735,7 @@ describe("turn events", () => {
     b.holdCalls()
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await conversation.deliver(mail("again"))
-    await b.kept.events.stop(BUILDER, TEND)
+    await b.kept.events.stop(BUILDER, TEND_HAND)
     b.freeCalls()
     await settle()
     expect(b.told.map((event) => event.kind).filter((kind) => kind !== "resumable")).toEqual([
@@ -749,7 +748,7 @@ describe("turn events", () => {
       "stopped",
       "ended",
     ])
-    expect(b.told).toContainEqual({ kind: "stopped", by: TEND })
+    expect(b.told).toContainEqual({ kind: "stopped", by: TEND_HAND })
   })
 
   test("a turn that ends by itself is told as ended by itself, and one Tend or the person stops is told as stopped", async () => {
@@ -757,7 +756,7 @@ describe("turn events", () => {
     const { conversation } = await b.open(b.program)
     await conversation.deliver(person("start"))
     await settle()
-    for (const by of [TEND, PERSON]) {
+    for (const by of [TEND_HAND, PERSON]) {
       b.holdCalls()
       b.program.play([{ kind: "call", tool: "shelf_peek" }])
       await conversation.deliver(person(`again, until ${by.kind} stops it`))
@@ -1052,7 +1051,7 @@ describe("asking a turn again", () => {
     const again = await b.kept.of(BUILDER)!.again()
     await settle()
     expect([none.kind, again, b.program.deliveries().map((one) => one.text)]).toEqual(["refused", { kind: "started" }, ["build it", "build it"]])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "build it", about: { kind: "nothing" } }, { kind: "agent", words: "built", ended: { kind: "whole" } }])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND_HAND, words: "build it", about: { kind: "nothing" } }, { kind: "agent", words: "built", ended: { kind: "whole" } }])
   })
 })
 
@@ -1170,7 +1169,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     await settle()
     const text = sent(b.program).at(-1)!
     expect([text.startsWith(OPENS), text.endsWith(`${CLOSES}\n\nyour role changed again\n\ngo`)]).toEqual([true, true])
-    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again", about: { kind: "nothing" } }, { kind: "person", words: "go", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
+    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND_HAND, words: "your role changed again", about: { kind: "nothing" } }, { kind: "person", words: "go", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
   })
 
   test("a later hand-off replaces one not yet sent, so the history goes once and says the latest why", async () => {
@@ -1546,7 +1545,7 @@ describe("steering one queued message", () => {
     const cannot = await busy(NONE)
     await cannot.conversation.deliver(say("and the honey", "say-honey"))
     const stopping = await steerable()
-    await stopping.conversation.stop(TEND)
+    await stopping.conversation.stop(TEND_HAND)
     expect([await why(cannot.conversation, "say-honey"), await why(stopping.conversation, "say-go"), await why(cannot.conversation, "say-none")]).toEqual([
       "This program cannot take a message mid-turn; it goes when the turn ends.",
       "The turn is stopping; it goes when the next turn starts.",
@@ -1632,7 +1631,7 @@ describe("a message steered into a live run", () => {
     const { b, fed, conversation, stop } = await steeredInto()
     for (const event of tool("item-1")) fed.feed(event)
     await settle()
-    await conversation.stop(TEND)
+    await conversation.stop(TEND_HAND)
     fed.feed({ kind: "turn-ended" })
     await settle()
     await settle()
@@ -2517,7 +2516,7 @@ describe("a turn's edges in its conversation (from conversation-host.ts's contin
     b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
     await conversation.deliver(person("again"))
     await settle()
-    await b.kept.events.stop(BUILDER, TEND)
+    await b.kept.events.stop(BUILDER, TEND_HAND)
     while (b.told.filter((event) => event.kind === "ended").length < 2) await settle()
     expect(await b.edges()).toEqual(["opened", "ended", "opened", "ended"])
   })
@@ -2541,7 +2540,7 @@ describe("carrying an interrupted turn on", () => {
     while (b.program.deliveries().length < 3 || conversation.state().kind !== "idle") await settle()
     const rows = await b.rows()
     expect([held, carried, b.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "held", why: "stopped" }, { kind: "started" }, ["build the shelf", CONTINUE, "the jars are in"]])
-    expect(rows.filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: TEND, words: CONTINUE, about: { kind: "nothing" } }, { kind: "mail", from: PEER, words: "the jars are in", about: { kind: "nothing" } }])
+    expect(rows.filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: TEND_HAND, words: CONTINUE, about: { kind: "nothing" } }, { kind: "mail", from: PEER, words: "the jars are in", about: { kind: "nothing" } }])
   })
 
   test("pressed while the program still winds the stopped run down, it waits for that run to end, then goes first and what the Stop held after it", async () => {

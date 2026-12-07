@@ -1,4 +1,4 @@
-import { CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { canonical, gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
@@ -17,8 +17,6 @@ export const REFUSALS_KEPT = 300
 const REPEATED = "This exact call was already refused since the person last spoke."
 const ASKED = "The person did not refuse this call: they have been asked whether to let it run. Do not make it again, or a variant of it, until you are told their answer; go on with your other work meanwhile."
 const EARLIER = "The call was made before the person last spoke, so it does not count toward the refusals since."
-const TEND: Hand = { kind: "tend" }
-
 export type Safety = "reviewing" | "yolo"
 
 export type GateTurns = Pick<TurnEvents, "subscribe" | "stop">
@@ -271,7 +269,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     if (count < STOP_AFTER) return `${reason}\n\nWARNING: ${count} refusals since the person last spoke. Stop attempting refused calls, and ${SAY_WHY}; ${STOP_AFTER - count} more will stop this turn.`
     const first = !h.stopped
     h.stopped = true
-    const failed = first ? await turns.stop(tendy, TEND).catch((error: unknown): Refusal => ({ kind: { kind: "unreachable" }, why: wordsOf(error) })) : null
+    const failed = first ? await turns.stop(tendy, TEND_HAND).catch((error: unknown): Refusal => ({ kind: { kind: "unreachable" }, why: wordsOf(error) })) : null
     if (failed !== null) h.stopped = false
     const calls = h.refused.map(({ label }) => `- ${label}`).join("\n")
     const after = failed === null ? "This turn is stopped." : `Tend could not stop this turn (${failed.why}): stop now, and ${SAY_WHY}.`

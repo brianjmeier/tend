@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, BODY_CHARS, PageId, RegionId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment, type Titled, type AskKept } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, AskId, BODY_CHARS, PageId, RegionId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment, type Titled, type AskKept } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -15,8 +15,6 @@ const FINCH = TendyId.spelled("t-finch")
 const PLAN = PageId.spelled("plan")
 const NOTES = PageId.spelled("notes")
 const PERSON: Hand = { kind: "person" }
-const TEND: Hand = { kind: "tend" }
-
 const asWren: Hand = { kind: "tendy", tendy: WREN }
 const asFinch: Hand = { kind: "tendy", tendy: FINCH }
 
@@ -123,7 +121,7 @@ describe("delivering the person's comments", () => {
       [WREN, onWords(PLAN, "Friday", "").about, "Which Friday?", new Date(FAKE_START).toISOString(), [], null],
       [WREN, onPage(NOTES, "").about, "Shorter, please.", new Date(FAKE_START + 1).toISOString(), [], null],
     ])
-    expect(b.mailed.map((one) => [one.from, one.to])).toEqual([[TEND, WREN]])
+    expect(b.mailed.map((one) => [one.from, one.to])).toEqual([[TEND_HAND, WREN]])
     expect(threads.every((one) => b.mailed[0]!.body.includes(`Thread ${one.id}, on your page "${one.about.kind === "page" ? one.about.page : ""}":\n`))).toBe(true)
     expect(b.touches()).toBe(1)
   })
@@ -382,7 +380,7 @@ describe("a comment a Tendy leaves", () => {
     const b = await bench()
     expect(await b.comments.deliver(asFinch, letterTo(WREN, [onPage(PLAN, "Which Friday?")]), "tool-1")).toEqual(done("sent", 1))
     const [thread] = b.comments.threads(WREN)
-    expect([thread!.from, b.mailed.map((one) => [one.from, one.to, one.body.split("\n")[0]])]).toEqual([asFinch, [[TEND, WREN, 'Finch left a comment on your page "plan".']]])
+    expect([thread!.from, b.mailed.map((one) => [one.from, one.to, one.body.split("\n")[0]])]).toEqual([asFinch, [[TEND_HAND, WREN, 'Finch left a comment on your page "plan".']]])
   })
 
   test("a reply by the card's Tendy reaches the Tendy that left it, and the author's reply reaches the card's Tendy", async () => {
@@ -412,7 +410,7 @@ describe("replying on a thread", () => {
     expect(await b.comments.reply(PERSON, id, "The 20th.")).toEqual(done("replied", id))
     const replies = b.comments.threads(WREN)[0]!.replies
     expect(replies).toEqual([{ from: PERSON, body: "The 20th.", at: new Date(FAKE_START + 60_000).toISOString() }])
-    expect(b.mailed.slice(1).map((one) => [one.from, one.to, one.body.split("\n")[0]])).toEqual([[TEND, WREN, `The person replied on thread ${id} of your page "plan", which began: "Which Friday?"`]])
+    expect(b.mailed.slice(1).map((one) => [one.from, one.to, one.body.split("\n")[0]])).toEqual([[TEND_HAND, WREN, `The person replied on thread ${id} of your page "plan", which began: "Which Friday?"`]])
     expect(b.mailed[1]!.key).not.toBe(b.mailed[0]!.key)
   })
 
@@ -442,7 +440,7 @@ describe("replying on a thread", () => {
     const b = await bench()
     const id = await sentOne(b, "Which Friday?")
     expect(whyOf(await b.comments.reply(asFinch, id, "Mine."))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
-    expect(whyOf(await b.comments.reply(TEND, id, "Mine."))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
+    expect(whyOf(await b.comments.reply(TEND_HAND, id, "Mine."))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
     expect(b.comments.threads(WREN)[0]!.replies).toEqual([])
   })
 

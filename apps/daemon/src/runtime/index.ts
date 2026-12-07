@@ -1,4 +1,4 @@
-import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -195,8 +195,6 @@ type Live = { readonly line: LiveCall; readonly stop: AbortController; readonly 
 
 const UNWORN = RoleId.spelled("unworn")
 
-const TEND: Hand = { kind: "tend" }
-
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
@@ -382,7 +380,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const own = registry().toolkit(made.toolkit)
     if (own === null) return refused({ kind: "unknown", closest: [] }, `no toolkit is called ${made.toolkit}`)
     if (own.supervises?.helpers.includes(input.role) !== true) return refused("denied", notAHelperWords(own, input.role))
-    return helperParentRefusal(made.toolkit, made.owner, input) ?? briefed(input.role, input.brief, made.owner, []) ?? gatedStart(TEND, input, made.toolkit, [], null, claim, null)
+    return helperParentRefusal(made.toolkit, made.owner, input) ?? briefed(input.role, input.brief, made.owner, []) ?? gatedStart(TEND_HAND, input, made.toolkit, [], null, claim, null)
   }
 
   const briefed = (role: RoleId, brief: string, under: TendyId, handed: readonly Handed[]): Answer | null => {
@@ -667,7 +665,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const acts: OwnActs = { stopped: life.signal, entry: (tendy) => getTendy(lookup.now(), tendy), folder: options.folderOf, judged: ownJudged }
 
   const readUnfinished = (): readonly Unfinished[] =>
-    readList(unfinishedCodec, UNFINISHED, `the toolkits' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`).map((one) => ({ ...one, by: one.by ?? endedBy(one.tendy) ?? TEND }))
+    readList(unfinishedCodec, UNFINISHED, `the toolkits' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`).map((one) => ({ ...one, by: one.by ?? endedBy(one.tendy) ?? TEND_HAND }))
   let unfinished = readUnfinished()
   const runningEnds = new Set<string>()
   const saidOfEnds = new Map<string, string>()
@@ -731,7 +729,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const ending = (left: Known): void => {
     const code = registry()
-    const by = endedBy(left.entry.id) ?? TEND
+    const by = endedBy(left.entry.id) ?? TEND_HAND
     new Set([...left.held, ...toolkitsInUse(code, holding, lookup.now().entries)]).forEach((id) => {
       if (code.toolkit(id) !== null) tracked({ tool: id, tendy: left.entry.id, garden: standsIn(left.entry), by })
     })

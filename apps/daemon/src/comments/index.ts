@@ -1,4 +1,5 @@
 import {
+  TEND_HAND,
   closest,
   decodeWith,
   hand,
@@ -92,8 +93,6 @@ const partCodec: Decoder<Part> = struct<Part>({ threads: list(threadCodec), send
 const EMPTY: Part = { threads: [], sends: [] }
 
 const PREFIX = "comments"
-
-const TEND: Hand = { kind: "tend" }
 
 const DELETE_PERSONS = refused("denied", "deleting a comment is the person's own press")
 
@@ -243,7 +242,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     if (!isPart(made)) return made
     const send = made.sends.find((one) => one.key === key)!
     const sent = made.threads.filter((one) => send.threads.includes(one.id))
-    const mailed = await mail(TEND, to, letterWords(sent, namingOf(to, titled), handWords(by)), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND_HAND, to, letterWords(sent, namingOf(to, titled), handWords(by)), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
       report(`the comments to ${name} were kept and not handed to mail`, error)
       return refused("unreachable", `the comments were kept, and the letter to ${name} was not handed to mail: ${wordsOf(error)}; send them again and they go once`)
     })
@@ -299,7 +298,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     const naming = namingOf(seen.tendy, regions(seen.tendy))
     const mailed = await Promise.all(
       told.map((tendy) =>
-        mail(TEND, tendy, replyWords(made, body, naming, handWords(by), tendy === seen.tendy ? "your" : `${seen.name}'s`), tendy === seen.tendy ? `comment-reply-${id}-${made.replies.length}` : `comment-reply-${id}-${made.replies.length}-${tendy}`, { kind: "reply", thread: threadAboutOf(made), reply: body }).catch((error: unknown): Answer => {
+        mail(TEND_HAND, tendy, replyWords(made, body, naming, handWords(by), tendy === seen.tendy ? "your" : `${seen.name}'s`), tendy === seen.tendy ? `comment-reply-${id}-${made.replies.length}` : `comment-reply-${id}-${made.replies.length}-${tendy}`, { kind: "reply", thread: threadAboutOf(made), reply: body }).catch((error: unknown): Answer => {
           report(`the reply on ${id} was kept and not handed to mail to ${nameOf(tendy)}`, error)
           return refused("unreachable", `the reply was kept on the page, and ${nameOf(tendy)} was not told of it: ${wordsOf(error)}`)
         }),
