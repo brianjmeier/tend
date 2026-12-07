@@ -1,5 +1,5 @@
 import type { Size } from "../src/kit/measure"
-import type { Anchor, Box, Scroll, Spot } from "../src/transcript/scroll"
+import type { Anchor, Box, NearView, Scroll, Spot } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
@@ -24,11 +24,14 @@ export type FakeScroll = Scroll & {
   boxOf: (element: HTMLElement) => Box
   aboveOf: (element: HTMLElement) => number | null
   pointedAt: (document: Document, at: Spot) => Element | null
+  isNearView: (element: Element) => boolean
+  readonly moveView: () => void
 }
 
 export const fakeScroll = (): FakeScroll => {
   const watchers = new Set<() => void>()
   const on = new Map<() => void, HTMLElement>()
+  const views = new Set<() => void>()
   const fake: FakeScroll = {
     held: [],
     bottoms: { count: 0 },
@@ -50,6 +53,7 @@ export const fakeScroll = (): FakeScroll => {
     aboveOf: () => null,
     roomAbove: (element) => fake.aboveOf(element),
     pointedAt: () => null,
+    isNearView: () => true,
     pointed: (document, at) => fake.pointedAt(document, at),
     box: (element) => fake.boxOf(element),
     anchor: () => fake.at,
@@ -79,6 +83,13 @@ export const fakeScroll = (): FakeScroll => {
       watchers.add(told)
       return () => watchers.delete(told)
     },
+    nearView: (_root, elements, _marginPx, changed) => {
+      const tell = (): void => changed(elements.map((element): NearView => ({ element, shown: fake.isNearView(element) })))
+      tell()
+      views.add(tell)
+      return () => void views.delete(tell)
+    },
+    moveView: () => views.forEach((tell) => tell()),
     resize: () => watchers.forEach((changed) => changed()),
     resizeWhere: (changed) => [...on].filter(([, element]) => changed(element)).forEach(([told]) => told()),
     watched: () => watchers.size,

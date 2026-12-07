@@ -5,6 +5,7 @@ import { cleanup, within } from "@testing-library/react"
 
 import { drawnFrom, problemsOf, redrawnPressing } from "../../test-support/descriptions/seen"
 import { metAgain } from "./description"
+import { KIT_DRAWN } from "./drawn"
 
 afterEach(cleanup)
 
@@ -105,5 +106,10 @@ describe("a list a part takes", () => {
     expect([view.queryByText("#41"), view.queryByText("Thistle"), view.queryByText("The cap")]).toEqual([null, null, null])
     expect(view.getByText("After")).toBeTruthy()
     expect(problemsOf(view)).toEqual([expect.stringContaining("In root, Record "), 'In root, Comment "thread/0/0" holds words, so the Text put in it leaves this Comment out'])
+  })
+
+  test("each drawn kit library caches its JSON schema across mounts", () => {
+    expect(KIT_DRAWN.tend.toJSONSchema()).toBe(KIT_DRAWN.tend.toJSONSchema())
+    expect(KIT_DRAWN.garden.toJSONSchema()).toBe(KIT_DRAWN.garden.toJSONSchema())
   })
 })

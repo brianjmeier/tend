@@ -200,7 +200,17 @@ const DRAWINGS = {
   Settings: DrawnSettings,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
-const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => createLibrary({ root: KIT_ROOT, components: [...components], actions: [Do] })
+const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => {
+  const library = createLibrary({ root: KIT_ROOT, components: [...components], actions: [Do] })
+  const buildSchema = library.toJSONSchema.bind(library)
+  let schema: ReturnType<typeof library.toJSONSchema> | null = null
+  return Object.assign(library, {
+    toJSONSchema: () => {
+      if (schema === null) schema = buildSchema()
+      return schema
+    },
+  })
+}
 
 export { MachinesSection, SettingsFrame, SettingsPage } from "./parts/settings/settings-page"
 

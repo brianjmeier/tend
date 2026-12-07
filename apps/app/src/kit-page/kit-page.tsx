@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
@@ -7,6 +7,10 @@ import { archivedFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, standInNa
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
+import type { Drafting } from "../comments/book"
+import type { Commenting } from "../comments/context"
+import { NO_NAMING } from "../comments/naming"
+import type { Stashes } from "../composer/stash"
 import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
 import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../descriptions/description"
@@ -18,6 +22,9 @@ import { PressButton } from "../descriptions/parts/press/press"
 import { AskId, BuildId, LadderName, type Ask, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
+import { fakeStored } from "../stored/fake"
+import type { Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
@@ -26,13 +33,35 @@ const SAMPLE_BOX = "relative isolate flex min-h-[120px] max-h-[min(calc(var(--sc
 
 const keptApart = (window: WindowPorts, sample: string): WindowPorts => ({ ...window, stashes: (key) => window.stashes(`kit.${sample}.${key}`) })
 
-function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports }) {
+const INITIAL_SHOWN = 4
+const OVERSCAN_PX = 800
+
+type HeldHeight = { readonly wide: number | null; readonly narrow: number | null }
+
+const NO_HEIGHT: HeldHeight = { wide: null, narrow: null }
+
+const heldStyleOf = (shown: boolean, height: number | null): { readonly minHeight: string } | undefined => (shown || height === null ? undefined : { minHeight: `${height}px` })
+
+const Sample = memo(function Sample({
+  part,
+  ports,
+  shown,
+  held,
+  register,
+}: {
+  readonly part: Part
+  readonly ports: Ports
+  readonly shown: boolean
+  readonly held: HeldHeight
+  readonly register: (name: string, element: HTMLElement | null) => void
+}) {
   const id = useId()
   const narrowId = useId()
-  const wide = useMemo(() => keptApart(ports.window, part.name), [ports.window, part.name])
-  const narrow = useMemo(() => keptApart(ports.window, `${part.name} in 360px`), [ports.window, part.name])
+  const ref = useCallback((element: HTMLElement | null) => register(part.name, element), [register, part.name])
+  const widePorts = useMemo(() => ({ ...ports, window: keptApart(ports.window, part.name) }), [ports, part.name])
+  const narrowPorts = useMemo(() => ({ ...ports, window: keptApart(ports.window, `${part.name} in 360px`) }), [ports, part.name])
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
+    <section ref={ref} data-kit-part={part.name} aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
       <h2 id={id} className="m-0 text-pane-title font-semibold text-ink">
         {part.name}
       </h2>
@@ -40,16 +69,16 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
       <div className="flex min-w-0 flex-col gap-3">
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
         <div className="flex min-w-0 flex-col gap-4">
-          <div role="group" aria-label={`${part.name}, drawn`} className={SAMPLE_BOX}>
-            <Surface text={part.sample.text} ports={{ ...ports, window: wide }} />
+          <div data-kit-box="wide" role="group" aria-label={`${part.name}, drawn`} className={SAMPLE_BOX} style={heldStyleOf(shown, held.wide)}>
+            {shown ? <Surface text={part.sample.text} ports={widePorts} /> : null}
           </div>
           {part.sample.narrow ? (
             <div className="flex w-full max-w-[360px] flex-col gap-1.5">
               <p id={narrowId} className="m-0 text-meta text-muted">
                 The same {part.name} in 360px
               </p>
-              <div role="group" aria-labelledby={narrowId} className={SAMPLE_BOX}>
-                <Surface text={part.sample.text} ports={{ ...ports, window: narrow }} />
+              <div data-kit-box="narrow" role="group" aria-labelledby={narrowId} className={SAMPLE_BOX} style={heldStyleOf(shown, held.narrow)}>
+                {shown ? <Surface text={part.sample.text} ports={narrowPorts} /> : null}
               </div>
             </div>
           ) : null}
@@ -57,7 +86,7 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
       </div>
     </section>
   )
-}
+})
 
 const actWords = (act: Act): string => {
   if (act.kind === "open" && act.subject.kind === "tendy") return `open ${act.subject.tendy}`
@@ -231,41 +260,195 @@ const KIT_GARDENS: ReadonlyMap<string, TendyId> = new Map([
 
 export const kitHere = (part: string): TendyId => KIT_GARDENS.get(part) ?? KIT_HERE
 
+const KIT_FRAME = { kind: "own", screen: "touch" } as const
+
+const KIT_OFFERS = { folders: KIT_FOLDERS, routes: KIT_ROUTES } as const
+
+const NOOP = (): void => {}
+
+const KIT_DRAFTING: Drafting = {
+  book: { drafts: [], unsent: new Map(), sends: new Map() },
+  add: NOOP,
+  reword: NOOP,
+  remove: NOOP,
+  keepUnsent: NOOP,
+  keepAsDraft: NOOP,
+  send: NOOP,
+  sendDraft: NOOP,
+  sendThese: NOOP,
+  sendOn: NOOP,
+  retry: NOOP,
+}
+
+const memoryStashes = (readFrom: () => Stashes): Stashes => {
+  const held = new Map<string, string>()
+  return (key) => ({
+    read: () => (held.has(key) ? held.get(key)! : readFrom()(key).read()),
+    write: (text) => void held.set(key, text),
+  })
+}
+
+const initialShown = (): ReadonlySet<string> => new Set(KIT.slice(0, INITIAL_SHOWN).map((part) => part.name))
+
+const Samples = memo(function Samples({
+  portsByPart,
+  shown,
+  heights,
+  register,
+}: {
+  readonly portsByPart: ReadonlyMap<string, Ports>
+  readonly shown: ReadonlySet<string>
+  readonly heights: ReadonlyMap<string, HeldHeight>
+  readonly register: (name: string, element: HTMLElement | null) => void
+}) {
+  return KIT.map((part) => (
+    <Sample key={part.name} part={part} ports={portsByPart.get(part.name)!} shown={shown.has(part.name)} held={heights.get(part.name) ?? NO_HEIGHT} register={register} />
+  ))
+})
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
-  const presses = kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`))
+  const presses = useMemo(() => kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`)), [])
   const given = useWindowPorts()
-  const window = useMemo(() => ({ ...given, pages: KIT_PAGES }), [given])
+  const wordsRef = useRef(given.words)
+  wordsRef.current = given.words
+  const words = useMemo<Words>(
+    () => ({
+      open: (href) => wordsRef.current.open(href),
+      copy: (text) => wordsRef.current.copy(text),
+      file: (path) => wordsRef.current.file(path),
+      notice: (notice) => wordsRef.current.notice(notice),
+      tendies: NO_TENDY_REFS,
+      machine: null,
+    }),
+    [],
+  )
+  const stored = useMemo(fakeStored, [])
+  const stashesRef = useRef(given.stashes)
+  stashesRef.current = given.stashes
+  const stashes = useMemo(() => memoryStashes(() => stashesRef.current), [])
+  const comments = useMemo<Commenting>(
+    () => ({
+      drafting: KIT_DRAFTING,
+      threads: [],
+      waiting: [],
+      whoOf: () => "",
+      naming: NO_NAMING,
+      now: FIXTURE_NOW,
+      viewer: given.viewer,
+      aim: null,
+      aimAt: NOOP,
+      spend: NOOP,
+    }),
+    [given.viewer],
+  )
+  const window = useMemo<WindowPorts>(
+    () => ({
+      granted: given.granted,
+      timers: given.timers,
+      words,
+      comments,
+      downloads: null,
+      scroll: given.scroll,
+      visibility: given.visibility,
+      pages: KIT_PAGES,
+      startNotes: given.startNotes,
+      viewer: given.viewer,
+      stashes,
+      stored,
+      face: given.face,
+      stops: given.stops,
+      shows: given.shows,
+    }),
+    [given.granted, given.timers, words, comments, given.scroll, given.visibility, given.startNotes, given.viewer, stashes, stored, given.face, given.stops, given.shows],
+  )
   const listing = useFolds(null)
-  const kitPortsOf = (part: Part): Ports => ({
-    writer: "tend",
-    window,
-    live: { data, now: FIXTURE_NOW, here: kitHere(part.name), inView: GARDEN_IN_VIEW },
-    presses,
-    toTendy: (one) => setPressed(toldWords(part, one)),
-    seats: KIT_SEATS,
-    place: IN_THE_BOX,
-    covered: NOTHING_COVERED,
-    frame: { kind: "own", screen: "touch" },
-    offers: { folders: KIT_FOLDERS, routes: KIT_ROUTES },
-    listing,
-    renaming: null,
-    settings: NO_SETTINGS,
-  })
+  const portsByPart = useMemo<ReadonlyMap<string, Ports>>(
+    () =>
+      new Map(
+        KIT.map((part) => [
+          part.name,
+          {
+            writer: "tend",
+            window,
+            live: { data, now: FIXTURE_NOW, here: kitHere(part.name), inView: GARDEN_IN_VIEW },
+            presses,
+            toTendy: (one) => setPressed(toldWords(part, one)),
+            seats: KIT_SEATS,
+            place: IN_THE_BOX,
+            covered: NOTHING_COVERED,
+            frame: KIT_FRAME,
+            offers: KIT_OFFERS,
+            listing,
+            renaming: null,
+            settings: NO_SETTINGS,
+          },
+        ]),
+      ),
+    [data, window, presses, listing],
+  )
+
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const sections = useRef(new Map<string, HTMLElement>())
+  const heights = useRef(new Map<string, HeldHeight>())
+  const [shown, setShown] = useState<ReadonlySet<string>>(initialShown)
+  const shownRef = useRef<ReadonlySet<string>>(shown)
+
+  const register = useCallback((name: string, element: HTMLElement | null) => {
+    if (element === null) sections.current.delete(name)
+    else sections.current.set(name, element)
+  }, [])
+
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (root === null) return
+    const { scroll } = window
+    const boxHeight = (section: Element, kind: "wide" | "narrow"): number | null => {
+      const box = section.querySelector<HTMLElement>(`[data-kit-box="${kind}"]`)
+      if (box === null) return null
+      const height = scroll.place(box).height
+      return height > 0 ? height : null
+    }
+    const elements = KIT.flatMap((part) => {
+      const element = sections.current.get(part.name)
+      return element === undefined ? [] : [element]
+    })
+    return scroll.nearView(root, elements, OVERSCAN_PX, (entries) => {
+      const next = new Set(shownRef.current)
+      let changed = false
+      for (const entry of entries) {
+        const name = (entry.element as HTMLElement).dataset.kitPart
+        if (name !== undefined && next.has(name) !== entry.shown) {
+          if (!entry.shown) {
+            const wide = boxHeight(entry.element, "wide")
+            const narrow = boxHeight(entry.element, "narrow")
+            const was = heights.current.get(name) ?? NO_HEIGHT
+            heights.current.set(name, { wide: wide ?? was.wide, narrow: narrow ?? was.narrow })
+          }
+          if (entry.shown) next.add(name)
+          else next.delete(name)
+          changed = true
+        }
+      }
+      if (changed) {
+        shownRef.current = next
+        setShown(next)
+      }
+    })
+  }, [window.scroll])
+
   return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
-          <header className="flex flex-col gap-1">
-            <h1 className="m-0 text-page-heading font-semibold text-ink">The kit</h1>
-            <p role="status" className="m-0 text-meta text-muted">
-              {pressed ?? "Nothing pressed yet."}
-            </p>
-          </header>
-          {KIT.map((part) => (
-            <Sample key={part.name} part={part} ports={kitPortsOf(part)} />
-          ))}
-        </div>
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
+        <header className="flex flex-col gap-1">
+          <h1 className="m-0 text-page-heading font-semibold text-ink">The kit</h1>
+          <p role="status" className="m-0 text-meta text-muted">
+            {pressed ?? "Nothing pressed yet."}
+          </p>
+        </header>
+        <Samples portsByPart={portsByPart} shown={shown} heights={heights.current} register={register} />
       </div>
+    </div>
   )
 }

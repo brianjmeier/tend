@@ -8,6 +8,8 @@ export type Box = Size & Point
 
 export type Anchor = { readonly row: number; readonly offset: number }
 
+export type NearView = { readonly element: Element; readonly shown: boolean }
+
 export type Scroll = {
   readonly anchor: (log: HTMLElement) => Anchor | null
   readonly hold: (log: HTMLElement, anchor: Anchor) => boolean
@@ -23,6 +25,7 @@ export type Scroll = {
   readonly roomAbove: (element: HTMLElement) => number | null
   readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
   readonly pointed: (document: Document, at: Spot) => Element | null
+  readonly nearView: (root: HTMLElement, elements: readonly Element[], marginPx: number, changed: (entries: readonly NearView[]) => void) => () => void
 }
 
 export type Spot = { readonly x: number; readonly y: number }

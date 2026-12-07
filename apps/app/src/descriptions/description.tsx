@@ -143,18 +143,21 @@ function Offered({ offers, children }: { readonly offers: Offers; readonly child
 
 export function Surface({ text, ports }: { readonly text: string; readonly ports: Ports }) {
   const [hiddenAt, setHiddenAt] = useState<string | null>(null)
+  const live = useMemo(() => ({ ...ports.live, act: ports.presses.send }), [ports.live, ports.presses.send])
+  const hides = useMemo(() => ({ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }), [hiddenAt, text])
+  const naming = useMemo(() => ({ renaming: ports.renaming }), [ports.renaming])
   return (
     <WindowGiven window={ports.window}>
       <ListingIn listing={ports.listing}>
-        <LiveData live={{ ...ports.live, act: ports.presses.send }}>
+        <LiveData live={live}>
         <GardensInWords>
         <PressesIn presses={ports.presses}>
           <SeatsIn seats={ports.seats}>
             <OverlaysIn place={ports.place}>
-              <Hides.Provider value={{ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }}>
+              <Hides.Provider value={hides}>
                 <CoveredIn covered={ports.covered}>
                   <Offered offers={ports.offers}>
-                    <Naming.Provider value={{ renaming: ports.renaming }}>
+                    <Naming.Provider value={naming}>
                       <SettingsHere settings={ports.settings}>
                         <Framed frame={ports.frame}>
                           <SayingsKept>

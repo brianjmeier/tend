@@ -79,6 +79,18 @@ export const browserScroll: Scroll = {
     if (scroller !== null) observer.observe(scroller)
     return () => observer.disconnect()
   },
+  nearView: (root, elements, marginPx, changed) => {
+    if (typeof IntersectionObserver === "undefined") {
+      changed(elements.map((element) => ({ element, shown: true })))
+      return () => {}
+    }
+    const observer = new IntersectionObserver(
+      (entries) => changed(entries.map((entry) => ({ element: entry.target, shown: entry.isIntersecting }))),
+      { root, rootMargin: `${marginPx}px 0px` },
+    )
+    elements.forEach((element) => observer.observe(element))
+    return () => observer.disconnect()
+  },
 }
 
 export const browserVisibility: Visibility = {

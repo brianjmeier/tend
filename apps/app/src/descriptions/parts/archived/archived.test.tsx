@@ -178,6 +178,22 @@ describe("the archive page", () => {
     expect(calls("tendies.restore")).toEqual([{ tendy: CLOVER }])
   })
 
+  test("opening the archive does not scroll a row into view until selection moves", async () => {
+    const scrolled: string[] = []
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.getAttribute("data-archive-row") ?? "")
+    }
+    try {
+      const { view } = await page(archivedFixture(), {})
+      expect(scrolled).toEqual([])
+      fireEvent.keyDown(view.getByRole("listbox", { name: "Archived" }), { key: "ArrowDown" })
+      expect(scrolled).toEqual(["t-clover"])
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original
+    }
+  })
+
   test("Enter on a line that was not kept restores nothing", async () => {
     const { view, calls } = await page(archivedFixture(), {})
     search("Bracken")

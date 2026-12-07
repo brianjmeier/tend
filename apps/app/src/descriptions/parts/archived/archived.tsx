@@ -122,7 +122,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
               return (
                 <div
                   key={row.id}
-                  ref={isSelected ? nearest : undefined}
+                  ref={selectedId !== null && isSelected ? nearest : undefined}
                   role="option"
                   aria-selected={isSelected}
                   data-archive-row={row.id}

@@ -4,8 +4,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
-import { WindowGiven } from "../descriptions/window"
-import { portsFor, pressPort, UNSCRIPTED, windowOn } from "../../test-support/descriptions/ports"
+import { WindowGiven, windowOf } from "../descriptions/window"
+import { portsFor, pressPort, UNSCRIPTED, windowFactsOn, windowOn } from "../../test-support/descriptions/ports"
+import { fakeScroll } from "../../test-support/scroll"
+import type { Stored } from "../stored/stored"
 import { Surface } from "../descriptions/description"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
@@ -254,5 +256,84 @@ describe("the kit page", () => {
       return [part.sample.text, drawn].flatMap((words) => words.match(BRAND) ?? []).map((brand) => `${part.name}: ${brand}`)
     })
     expect(branded).toEqual([])
+  })
+
+  test("only parts near the viewport draw their samples, and leaving view unmounts them while keeping their measured height", () => {
+    const scroll = fakeScroll()
+    const visible = new Set(["Stack", "Press"])
+    scroll.isNearView = (element) => visible.has((element as HTMLElement).dataset.kitPart ?? "")
+    const boxSizes: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { wide: { width: 640, height: 260 }, narrow: { width: 360, height: 190 } }
+    scroll.placeOf = (element) => boxSizes[element.getAttribute("data-kit-box") ?? ""] ?? null
+    const facts = { ...windowFactsOn(UNSCRIPTED, []), scroll }
+    const view = render(
+      <WindowGiven window={windowOf(facts)}>
+        <Page />
+      </WindowGiven>,
+    )
+
+    const boxOf = (name: string, kind: "wide" | "narrow"): HTMLElement => view.getByRole("region", { name }).querySelector<HTMLElement>(`[data-kit-box="${kind}"]`)!
+
+    expect(boxOf("Press", "wide").childElementCount).toBeGreaterThan(0)
+    expect(boxOf("Board", "wide").childElementCount).toBe(0)
+    expect(boxOf("Archived", "wide").childElementCount).toBe(0)
+
+    visible.delete("Press")
+    visible.add("Board")
+    act(() => scroll.moveView())
+
+    expect(boxOf("Press", "wide").childElementCount).toBe(0)
+    expect(boxOf("Press", "wide").style.minHeight).toBe("260px")
+    expect(boxOf("Board", "wide").childElementCount).toBeGreaterThan(0)
+    expect(boxOf("Board", "narrow").childElementCount).toBeGreaterThan(0)
+
+    visible.delete("Board")
+    act(() => scroll.moveView())
+
+    expect(boxOf("Board", "wide").childElementCount).toBe(0)
+    expect(boxOf("Board", "wide").style.minHeight).toBe("260px")
+    expect(boxOf("Board", "narrow").style.minHeight).toBe("190px")
+  })
+
+  test("the kit page isolates its samples from host storage writes and live window churn", () => {
+    const scroll = fakeScroll()
+    const visible = new Set(["Press", "Conversation", "Tendy"])
+    scroll.isNearView = (element) => visible.has((element as HTMLElement).dataset.kitPart ?? "")
+    const touched: string[] = []
+    const hostStored: Stored = {
+      read: async (key) => (touched.push(`read:${key}`), { kind: "read", value: null }),
+      write: async (key) => (touched.push(`write:${key}`), null),
+      follow: (key) => {
+        touched.push(`follow:${key}`)
+        return () => {}
+      },
+    }
+    const base = windowFactsOn(UNSCRIPTED, [])
+    const hostStashes = (key: string) => ({
+      read: () => base.stashes(key).read(),
+      write: () => void touched.push(`stash:${key}`),
+    })
+    const facts = (now: number) => ({
+      ...base,
+      scroll,
+      stored: hostStored,
+      stashes: hostStashes,
+      comments: { ...base.comments, now },
+    })
+
+    const view = render(
+      <WindowGiven window={windowOf(facts(FIXTURE_NOW))}>
+        <Page />
+      </WindowGiven>,
+    )
+    const press = within(view.getByRole("region", { name: "Press" }))
+    fireEvent.click(press.getAllByRole("button")[0]!)
+    view.rerender(
+      <WindowGiven window={windowOf(facts(FIXTURE_NOW + 60_000))}>
+        <Page />
+      </WindowGiven>,
+    )
+
+    expect(touched).toEqual([])
+    expect(view.getByRole("status").textContent).toContain('The person pressed "Open"')
   })
 })
