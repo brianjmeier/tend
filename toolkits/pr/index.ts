@@ -9,7 +9,7 @@ import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
 import { PIPELINE, pipeline } from "./pipeline"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
-import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
+import { endReviewing, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
 import { holdingTools } from "./tools/holding"
@@ -45,7 +45,6 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {
-    reviewer: reviewerPart,
     reader: {
       tools: {},
       fills: { "pr.unread": fill(unreadTool, (tend, _input, owner) => unreadOf(tend, owner)), "pr.judge": fill(judgeTool, (tend, input, owner) => judgeOf(tend, input, owner)) },

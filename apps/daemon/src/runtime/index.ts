@@ -35,7 +35,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, pinnedByWords, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -92,6 +92,7 @@ export type RuntimeOptions = {
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly moveReading: (tendy: TendyId, at: ReadingAt, signal: AbortSignal) => Promise<Answer>
+  readonly readingOf: (tendy: TendyId) => ReadingAt
   readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
   readonly repositories: (garden: TendyId) => Promise<Answer>
   readonly chooseRepository: (garden: TendyId, repository: string) => Promise<Answer>
@@ -232,7 +233,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, moveReading, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, offer, offered, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, offer, offered, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -597,6 +598,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       asTendy(tend.caller, refused("invalid", pinnedByWords(tend.caller.kind)), (me) => {
         const moved = getTendy(lookup.now(), tendy)
         return tendy === me || moved?.parent === me ? moveReading(tendy, at, tend.signal) : refused("denied", notPinnedWords(moved?.name ?? tendy))
+      }),
+    readingOf: (tend, tendy) =>
+      asTendy(tend.caller, { kind: "refused", why: pinnedByWords(tend.caller.kind) }, (me): ReadingHere => {
+        const read = getTendy(lookup.now(), tendy)
+        return tendy === me || read?.parent === me ? readingOf(tendy) : { kind: "refused", why: notReadWords(read?.name ?? tendy) }
       }),
     give: async (_tend, by, path, label) => give(by, path, label),
     run: (tend, by, line) => ownCommand(acts, tend, by, line),

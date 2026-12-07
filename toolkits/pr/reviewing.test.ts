@@ -1,23 +1,25 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
-import { garden } from "tend/testing"
+import { defineRole, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
 
 import gardener from "../../roles/gardener/index"
 import reviewer from "../../roles/reviewer/index"
 import gardenToolkit from "../garden/index"
 import messagesToolkit from "../messages/index"
 import github from "../github/index"
-import { answer, detail, detailOf, head, kindOf, ok, pull, signedIn, why } from "../github/fixtures"
-import review from "../review/index"
-import { ONE, planted as plantedPr, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
+import { answer, detailOf, head, kindOf, ok, pull, signedIn, TEND, why } from "../github/fixtures"
+import { ONE, REST, reviewWords, writesSent } from "./fixtures"
 import pr from "./index"
-import { HEAD_MOVED, notThisGarden, OWN_PULL, REVIEW_BRIEF, unchosenWords } from "./reviewing"
+import { headMovedWords, notTheCommitWords, notThisGarden, notYoursWords, OWN_PULL, REVIEW_OWED, reviewBrief, unchosenWords } from "./reviewing"
+import { WATCH_LOOK_MS } from "./watch"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const FILES = `${REST}/pulls/1/files?per_page=100&page=1`
+const REMOTE = "https://github.com/o/r.git"
 
 const REVIEWS = `${REST}/pulls/1/reviews`
+
+const ASKED = { ...ONE, role: "reviewer" }
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -29,70 +31,81 @@ const startedOf = (answered: Answer): TendyId => {
   return String(answered.done["started"]) as TendyId
 }
 
-const posts = (g: ReturnType<typeof garden>) => writesSent(g).filter((one) => one.method === "POST")
+const refusal = (answered: Answer): string => (answered.kind === "refused" ? `${answered.refusal.kind.kind}: ${answered.refusal.why}` : answered.kind)
 
-const openedBy =(author: string, viewer: string) => detailOf({ ...pull(1, 1), author: { __typename: "User", login: author } }, { login: viewer })
+const posts = (g: Garden) => writesSent(g).filter((one) => one.method === "POST" && one.url.endsWith("/reviews"))
 
-const toldOf = (answered: Answer): readonly (Json | undefined)[] => (answered.kind === "done" ? [answered.done["reviewed"], answered.done["why"] ?? null] : [answered.kind, null])
-
-const sentOf = (g: ReturnType<typeof garden>) =>
+const sentOf = (g: Garden) =>
   posts(g).map((one) => {
     const body = one.body as { readonly event: string; readonly body: string; readonly commit_id: string }
-    return [one.method, one.url, body.event, body.commit_id, ...body.body.split("\n\n").slice(0, 2)]
+    return [body.event, body.commit_id, ...body.body.split("\n\n").slice(0, 2)]
   })
 
-const shown = async (g: ReturnType<typeof garden>, as: Tend, version: number): Promise<Answer> => {
-  answer(g.world.http, detail(1, version))
-  g.world.http.respond("GET", FILES, ok([{ filename: "src/kettle.ts", status: "modified", additions: 1, deletions: 1, changes: 2, patch: "@@ -1 +1 @@\n-cold\n+hot\n" }]))
-  return as.call("review.work", {})
-}
+const shownAt = (commit: string, state: "OPEN" | "CLOSED" | "MERGED", author: string, viewer: string | null) =>
+  detailOf({ ...pull(1, 1), headRefOid: commit, state, author: { __typename: "User", login: author } }, viewer === null ? null : { login: viewer })
+
+const at = (commit: string) => shownAt(commit, "OPEN", "robin", TEND)
+
+const pinOf = (commit: CommitId): ReadingAt => ({ kind: "commit", commit, from: { kind: "remote", refs: ["refs/pull/1/head" as RefName, "refs/heads/main" as RefName] } })
 
 const gitRemote = (url: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(`${url}\n`), stderr: new Uint8Array() } }) as const
 
-const planted = () => {
-  const g = garden({ toolkits: [gardenToolkit, github, pr, review], roles: [LEAD, reviewer] })
+const planted = (): Garden => {
+  const g = garden({ toolkits: [gardenToolkit, github, pr], roles: [LEAD, reviewer] })
   signedIn(g.world.processes, "t0ken")
   return g
 }
 
-const SHED = "https://github.com/o/shed.git"
-
-const SHED_PULL = { owner: "o", repo: "shed", number: 4 }
-
-const refusal = (answered: Answer): string => (answered.kind === "refused" ? `${answered.refusal.kind.kind}: ${answered.refusal.why}` : answered.kind)
-
 const onPull = async () => {
   const g = planted()
-  g.choose("repository", "https://github.com/o/r.git")
+  g.choose("repository", REMOTE)
+  const offered = g.offer(REMOTE)
   const lead = g.wear("lead")
-  const started = await lead.call("pr.startReviewer", ONE)
-  const id = startedOf(started)
+  answer(g.world.http, at(offered.commit))
+  const id = startedOf(await lead.call("pr.startReviewer", ASKED))
   const entry = () => g.roster.roster().entries.find((one) => one.id === id)!
-  return { g, lead, id, entry, as: g.tendOf(id) }
+  return { g, lead, id, entry, as: g.tendOf(id), commit: offered.commit }
 }
 
-describe("a Reviewer started on a pull request, holding the pr toolkit's reviewer part", () => {
-  test("pr.startReviewer starts one Reviewer inside the caller's garden, briefed to review what it is handed, and listed review.work and review.post", async () => {
-    const { g, lead, entry } = await onPull()
-    const calls = g.holds(entry()).tools.map((one): string => one.call)
-    expect([entry().role, entry().parent, g.record().starts.map((one) => one.brief), calls.includes("review.work"), calls.includes("review.post")]).toEqual(["reviewer", idOf(lead), [REVIEW_BRIEF], true, true] as never)
+const reviewOf = (commit: string, verdict: string, body: string): Json => ({ ...ONE, commit, verdict, body, comments: [] })
+
+describe("a Reviewer started on a pull request reads it in its own checkout and posts with pr.review", () => {
+  test("pr.startReviewer starts the role it names inside the caller's garden, its checkout at the pull request's head with the base fetched beside it, briefed with the pull request, its base and its head, and no patch is read", async () => {
+    const { g, lead, entry, commit, id } = await onPull()
+    const brief = reviewBrief(ONE, { title: "PR 1", baseRef: "main", baseHead: head(0, 1), head: commit })
+    expect([entry().role, entry().parent, g.record().starts.map((one) => one.brief), g.standsAt(id), lead.readingOf(id), g.world.http.sent().filter((one) => one.url.includes("/files")).length]).toEqual([
+      "reviewer",
+      idOf(lead),
+      [brief],
+      commit,
+      pinOf(commit),
+      0,
+    ] as never)
+    expect([brief.includes(`git diff ${head(0, 1)}...HEAD`), brief.includes(commit), brief.includes("pr.review")]).toEqual([true, true, true])
+  })
+
+  test("the Reviewer reads its pull request itself: it picks pr.review, pr.view and pr.logs, works in a reading, and is handed no diff", () => {
+    expect([reviewer.worksIn, ["pr.review", "pr.view", "pr.logs"].every((one) => reviewer.tools.includes(one as never)), reviewer.tools.filter((one) => String(one).startsWith("review.") || one === "pr.diff" || one === "pr.find")]).toEqual([{ kind: "reading" }, true, []] as never)
   })
 
   test("pr.startReviewer starts a Reviewer only on a pull request of this garden's repository, the one chosen for the garden, as an address or a checkout whose origin it reads; any other, or none chosen, is refused in words and starts nothing", async () => {
     const unchosen = planted()
-    const none = await unchosen.wear("lead").call("pr.startReviewer", ONE)
+    const none = await unchosen.wear("lead").call("pr.startReviewer", ASKED)
     const byAddress = planted()
     byAddress.choose("repository", "git@github.com:o/r.git")
     const lead = byAddress.wear("lead")
-    const elsewhere = await lead.call("pr.startReviewer", { owner: "x", repo: "r", number: 1 })
-    const mine = await lead.call("pr.startReviewer", { owner: "O", repo: "R", number: 1 })
+    const elsewhere = await lead.call("pr.startReviewer", { ...ASKED, owner: "x" })
+    answer(byAddress.world.http, at(byAddress.offer("git@github.com:o/r.git").commit))
+    const mine = await lead.call("pr.startReviewer", { ...ASKED, owner: "O", repo: "R" })
     const byFolder = planted()
     byFolder.choose("repository", "/work/shelf")
     byFolder.world.processes.scriptArgs("git", ["-C", "/work/shelf", "remote", "get-url", "origin"], gitRemote("https://github.com/o/shelf"))
+    byFolder.world.processes.scriptArgs("git", ["-C", "/work/shelf", "remote", "get-url", "origin"], gitRemote("https://github.com/o/shelf"))
     const folderLead = byFolder.wear("lead")
-    const folderElsewhere = await folderLead.call("pr.startReviewer", ONE)
-    const folderMine = await folderLead.call("pr.startReviewer", { owner: "o", repo: "shelf", number: 3 })
-    expect([refusal(none), refusal(elsewhere), mine.kind, refusal(folderElsewhere), folderMine.kind, [unchosen, byAddress, byFolder].map((one) => one.record().starts.length)]).toEqual([
+    const folderElsewhere = await folderLead.call("pr.startReviewer", ASKED)
+    answer(byFolder.world.http, at(byFolder.offer("/work/shelf").commit))
+    const folderMine = await folderLead.call("pr.startReviewer", { ...ASKED, repo: "shelf" })
+    expect([refusal(none), refusal(elsewhere), refusal(mine), refusal(folderElsewhere), refusal(folderMine), [unchosen, byAddress, byFolder].map((one) => one.record().starts.length)]).toEqual([
       `invalid: ${unchosenWords(false)}`,
       `denied: ${notThisGarden("x/r", "o/r")}`,
       "done",
@@ -102,213 +115,125 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     ] as never)
   })
 
-  test("a garden given its own repository by garden.chooseRepository, garden own, with none in Home, starts a Reviewer on a pull request of that repository, inside the garden", async () => {
-    const g = planted()
-    g.clone(SHED)
-    const lead = g.wear("lead")
-    const chose = await lead.call("garden.chooseRepository", { garden: "own", repository: SHED })
-    const started = await lead.call("pr.startReviewer", SHED_PULL)
-    const entry = g.roster.roster().entries.find((one) => started.kind === "done" && one.id === started.done["started"])
-    expect([chose.kind, refusal(started), entry?.role, entry?.parent]).toEqual(["done", "done", "reviewer", idOf(lead)] as never)
-  })
-
-  test("a garden given its own repository while Home works in another starts a Reviewer on a pull request of its own, and refuses one of Home's naming its own", async () => {
-    const g = planted()
-    g.choose("repository", "https://github.com/o/r.git")
-    g.clone(SHED)
-    const lead = g.wear("lead")
-    await lead.call("garden.chooseRepository", { garden: "own", repository: SHED })
-    const own = await lead.call("pr.startReviewer", SHED_PULL)
-    const homes = await lead.call("pr.startReviewer", ONE)
-    expect([refusal(own), refusal(homes), g.record().starts.length]).toEqual(["done", `denied: ${notThisGarden("o/r", "o/shed")}`, 1] as never)
-  })
-
   test("Home's Tendy, with no repository chosen for Home, is refused in the words that send it to start a garden inside Home and choose for it, and starts nothing", async () => {
-    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: [gardener, reviewer] })
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr], roles: [gardener, reviewer] })
     signedIn(g.world.processes, "t0ken")
-    const started = await g.tendOf(g.home).call("pr.startReviewer", SHED_PULL)
+    const started = await g.tendOf(g.home).call("pr.startReviewer", ASKED)
     expect([refusal(started), g.record().starts.length]).toEqual([`invalid: ${unchosenWords(true)}`, 0] as never)
   })
 
-  test("a Reviewer refused for want of a repository tells the Tendy the tool that chooses one and what to pass, and in Home that Home's is the person's and where to start it instead", () => {
-    expect([unchosenWords(false), unchosenWords(true)]).toEqual([
-      'This garden has no repository chosen, so a Reviewer has none whose pull requests it reviews: choose one with garden.chooseRepository, garden "own" and a repository garden.repositories lists as held, then start the Reviewer again',
-      "Home has no repository chosen, so a Reviewer has none whose pull requests it reviews: Home's is the person's to choose, so start a garden inside Home for the reviews, choose its repository with garden.chooseRepository, naming that garden, and start the Reviewer there",
-    ])
+  test("a closed or merged pull request is refused as gone, and a role that reads no checkout of its own is refused; neither starts a Tendy", async () => {
+    const g = planted()
+    g.choose("repository", REMOTE)
+    const commit = g.offer(REMOTE).commit
+    const lead = g.wear("lead")
+    answer(g.world.http, shownAt(commit, "CLOSED", "robin", TEND))
+    const closed = await lead.call("pr.startReviewer", ASKED)
+    answer(g.world.http, shownAt(commit, "MERGED", "robin", TEND))
+    const merged = await lead.call("pr.startReviewer", ASKED)
+    answer(g.world.http, at(commit))
+    const folder = await lead.call("pr.startReviewer", { ...ASKED, role: "lead" })
+    expect([kindOf(closed), kindOf(merged), kindOf(folder), g.record().starts.length]).toEqual(["gone", "gone", "invalid", 0] as never)
   })
 
-  test("review.work answers the pull request's facts and the first page of its diff, read from GitHub now", async () => {
-    const { g, as } = await onPull()
-    answer(g.world.http, detail(1, 1))
-    g.world.http.respond("GET", FILES, ok([{ filename: "src/kettle.ts", status: "modified", additions: 1, deletions: 1, changes: 2, patch: "@@ -1 +1 @@\n-cold\n+hot\n" }]))
-    const read = await as.call("review.work", {})
-    const done = read.kind === "done" ? (read.done as { readonly [field: string]: Json }) : {}
-    expect([read.kind, done["pull"], (done["facts"] as { readonly number: number } | undefined)?.number, ((done["diff"] as { readonly files: readonly { readonly path: string }[] } | undefined)?.files ?? []).map((one) => one.path)]).toEqual(["done", ONE, 1, ["src/kettle.ts"]] as never)
-  })
-
-  test("review.post words that are only Tendy's opening are refused and nothing is posted (AFTER-220 round 3 read)", async () => {
-    const { g, as } = await onPull()
-    await shown(g, as, 1)
-    answer(g.world.http, detail(1, 1))
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "🌱 Tendy:" })
-    expect(asked.kind === "refused" ? asked.refusal.why : asked.kind).toBe("a request-changes review needs a body or line comments saying what to change")
-    expect(posts(g)).toEqual([])
-  })
-
-  test("review.post words that open as Tendy already are posted under one opening (AFTER-220 review)", async () => {
-    const { g, as } = await onPull()
-    await shown(g, as, 1)
+  test("its review at the commit its checkout stands at is posted on GitHub pinned to that commit, opening in Tendy's words with the commit and the verdict, then its words", async () => {
+    const { g, as, commit } = await onPull()
+    answer(g.world.http, at(commit))
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
-    answer(g.world.http, detail(1, 1))
-    await as.call("review.post", { verdict: "approve", words: "🌱 Tendy here. abc1234: ran the kettle tests." })
-    const body = String((posts(g)[0]?.body as { readonly body: string }).body)
-    expect(body.split("\n\n").slice(0, 2)).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."])
-  })
-
-  test("review.post on a pull request another account opened posts approve as an approval and ask for changes as a request for changes, each pinned to the head the Reviewer read: its first line says in Tendy's words the commit it read and the verdict, then its words; the answer names the verdict posted; it starts no Tendy and changes no role", async () => {
-    const { g, entry, as } = await onPull()
-    await shown(g, as, 1)
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
-    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: "https://github.com/o/r/pull/1#pullrequestreview-41" }))
-    answer(g.world.http, openedBy("robin", "olive"))
-    const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
-    answer(g.world.http, openedBy("robin", "olive"))
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
-    expect([toldOf(approved), toldOf(asked), sentOf(g), g.record().starts.length, entry().role]).toEqual([
-      ["approve", null],
-      ["request-changes", null],
-      [
-        ["POST", REVIEWS, "APPROVE", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."],
-        ["POST", REVIEWS, "REQUEST_CHANGES", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."],
-      ],
-      1,
-      "reviewer",
+    const reviewed = await as.call("pr.review", reviewOf(commit, "request-changes", "src/kettle.ts:1 boils dry."))
+    expect([reviewed.kind === "done" ? reviewed.done["reviewed"] : refusal(reviewed), sentOf(g)]).toEqual([
+      "request-changes",
+      [["REQUEST_CHANGES", commit, `🌱 Tendy read \`${commit.slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."]],
     ] as never)
   })
 
-  test("review.post on a pull request the signed-in account opened, its login read in any case, posts either verdict as a comment pinned to the head read that says the verdict, and the answer says why it is a comment", async () => {
-    const { g, as } = await onPull()
-    await shown(g, as, 1)
+  test("on a pull request the signed-in account opened, its verdict is posted as a comment that says it, and the answer says why", async () => {
+    const { g, as, commit } = await onPull()
+    answer(g.world.http, shownAt(commit, "OPEN", "Olive", "olive"))
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }))
-    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: "u" }))
-    answer(g.world.http, openedBy("Olive", "olive"))
-    const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
-    answer(g.world.http, openedBy("olive", "olive"))
-    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
-    expect([toldOf(approved), toldOf(asked), sentOf(g)]).toEqual([
+    const approved = await as.call("pr.review", reviewOf(commit, "approve", "Ran the kettle tests."))
+    expect([approved.kind === "done" ? [approved.done["reviewed"], approved.done["why"]] : refusal(approved), sentOf(g)]).toEqual([
       ["comment", OWN_PULL],
-      ["comment", OWN_PULL],
-      [
-        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."],
-        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."],
-      ],
+      [["COMMENT", commit, `🌱 Tendy read \`${commit.slice(0, 7)}\` and approves.`, "Ran the kettle tests."]],
     ] as never)
   })
 
-  test("review.post when the signed-in login cannot be read posts the verdict itself, as on another account's pull request", async () => {
-    const { g, as } = await onPull()
-    await shown(g, as, 1)
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }))
-    answer(g.world.http, detailOf({ ...pull(1, 1), author: { __typename: "User", login: "olive" } }, null))
-    const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
-    expect([toldOf(approved), sentOf(g).map((one) => one[2])]).toEqual([["approve", null], ["APPROVE"]] as never)
+  test("a review naming a commit other than the one its checkout stands at is refused in words, before GitHub is read", async () => {
+    const { g, as, commit } = await onPull()
+    const before = g.world.http.sent().length
+    const other = await as.call("pr.review", reviewOf(head(1, 9), "approve", "Fine."))
+    expect([kindOf(other), why(other), g.world.http.sent().length - before]).toEqual(["invalid", notTheCommitWords(head(1, 9), commit), 0] as never)
   })
 
-  test("a post is for the head the Reviewer was shown: once the head moved, and before any read, it is refused in words and nothing is posted on GitHub", async () => {
-    const { g, as } = await onPull()
-    const unread = await as.call("review.post", { verdict: "approve", words: "Looks fine." })
-    await shown(g, as, 1)
-    answer(g.world.http, detail(1, 2))
-    const moved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
-    const kinds = [unread, moved].map((one) => (one.kind === "refused" ? `${one.refusal.kind.kind}: ${one.refusal.why}` : one.kind))
-    expect([kinds, posts(g).length]).toEqual([[`invalid: ${HEAD_MOVED}`, `invalid: ${HEAD_MOVED}`], 0] as never)
+  test("once the head moved past the commit it read, nothing is posted, its checkout is put at the new head, and the words say where it now stands", async () => {
+    const { g, as, id, commit } = await onPull()
+    const moved = g.offer(REMOTE).commit
+    answer(g.world.http, at(moved))
+    const refused = await as.call("pr.review", reviewOf(commit, "approve", "Fine."))
+    expect([kindOf(refused), why(refused), posts(g), g.standsAt(id), as.readingOf(id)]).toEqual(["invalid", headMovedWords(ONE, moved), [], moved, pinOf(moved)] as never)
   })
 
-  test("a Reviewer on a pull request whose turn ends without review.post is reminded once by code", async () => {
-    const { g, id } = await onPull()
+  test("a pull request it was not started on, and a Tendy started on none, are refused as not theirs, even when a supervisor allows the call, and GitHub is not called; the person's press posts", async () => {
+    const { g, as, commit } = await onPull()
+    const before = g.world.http.sent().length
+    const other = await as.call("pr.review", { ...(reviewOf(commit, "approve", "Fine.") as { readonly [key: string]: Json }), number: 2 })
+    const bare = garden({ toolkits: [github, pr, reviewWords], roles: [reviewer] })
+    signedIn(bare.world.processes, "t0ken")
+    const unstarted = await bare.wear("reviewer").call("pr.review", reviewOf(head(1, 1), "comment", "Looks right."))
+    const unstartedSent = bare.world.http.sent().length
+    answer(bare.world.http, at(head(1, 1)))
+    bare.world.http.respond("POST", REVIEWS, ok({ id: 43, html_url: "u" }))
+    const pressed = await bare.press(bare.home).call("pr.review", reviewOf(head(1, 1), "comment", "Looks right."))
+    expect([refusal(other), refusal(unstarted), g.world.http.sent().length - before, unstartedSent, pressed.kind]).toEqual([
+      `denied: ${notYoursWords({ ...ONE, number: 2 })}`,
+      `denied: ${notYoursWords(ONE)}`,
+      0,
+      0,
+      "done",
+    ] as never)
+  })
+
+  test("a Reviewer whose turns end with no review posted is mailed once, then its lead asks the person once, and nothing more follows", async () => {
+    const { g, id, lead } = await onPull()
     g.endTurn(id)
-    expect(g.record().mails.filter((one) => one.to === id).map((one) => one.body)).toEqual(["Your turn ended without a call to review.post, which the work you hold owes. Call review.post once that work is done."])
+    const seen: (readonly [number, number])[] = []
+    for (const _look of [1, 2, 3]) {
+      await g.advance(WATCH_LOOK_MS)
+      await g.acted()
+      seen.push([g.record().mails.filter((one) => one.to === id).length, g.record().asks.filter((one) => one.from === idOf(lead)).length])
+    }
+    expect([seen, g.record().mails.filter((one) => one.to === id).map((one) => one.body)]).toEqual([
+      [
+        [1, 0],
+        [1, 1],
+        [1, 1],
+      ],
+      [REVIEW_OWED],
+    ] as never)
+  })
+
+  test("a Reviewer that has not yet had a turn, or has posted its review, is not reminded", async () => {
+    const unturned = await onPull()
+    await unturned.g.advance(WATCH_LOOK_MS)
+    await unturned.g.acted()
+    const posted = await onPull()
+    answer(posted.g.world.http, at(posted.commit))
+    posted.g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }))
+    await posted.as.call("pr.review", reviewOf(posted.commit, "approve", "Fine."))
+    posted.g.endTurn(posted.id)
+    await posted.g.advance(WATCH_LOOK_MS)
+    await posted.g.acted()
+    await posted.g.advance(WATCH_LOOK_MS)
+    await posted.g.acted()
+    expect([unturned.g.record().mails, unturned.g.record().asks, posted.g.record().mails, posted.g.record().asks]).toEqual([[], [], [], []])
   })
 
   test("a Reviewer that ends leaves no record of its pull request behind, and its lead's other Reviewer keeps its own", async () => {
     const { g, lead, id } = await onPull()
-    const other = startedOf(await lead.call("pr.startReviewer", { ...ONE, number: 2 }))
+    answer(g.world.http, at(g.offer(REMOTE).commit))
+    const other = startedOf(await lead.call("pr.startReviewer", { ...ASKED, number: 2 }))
     await g.leave(id, { kind: "tendy", tendy: g.home })
-    expect((await g.keys("pr")).filter((key) => key.startsWith("reviewing/"))).toEqual([`reviewing/${idOf(lead)}/${other}`])
-  })
-
-  test("two Reviewers started by one lead each read their own pull request", async () => {
-    const { g, lead, as } = await onPull()
-    const other = g.tendOf(startedOf(await lead.call("pr.startReviewer", { ...ONE, number: 2 })))
-    await shown(g, as, 1)
-    answer(g.world.http, detail(2, 1))
-    g.world.http.respond("GET", `${REST}/pulls/2/files?per_page=100&page=1`, ok([]))
-    await other.call("review.work", {})
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }))
-    g.world.http.respond("POST", `${REST}/pulls/2/reviews`, ok({ id: 41, html_url: "u" }))
-    answer(g.world.http, detail(1, 1))
-    await as.call("review.post", { verdict: "approve", words: "One." })
-    answer(g.world.http, detail(2, 1))
-    await other.call("review.post", { verdict: "approve", words: "Two." })
-    expect(posts(g).map((one) => one.url)).toEqual([REVIEWS, `${REST}/pulls/2/reviews`])
-  })
-})
-
-const NOT_HANDED = "nothing was posted on o/r#2: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub"
-
-const movedWords = (read: string, now: string): string => `o/r#1's head is ${now.slice(0, 7)} now, not ${read.slice(0, 7)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
-
-const writing = async () => {
-  const g = garden({ toolkits: [github, pr, review], roles: [LEAD, reviewer] })
-  signedIn(g.world.processes, "t0ken")
-  g.choose("repository", "https://github.com/o/r.git")
-  const lead = g.wear("lead")
-  const as = g.tendOf(startedOf(await lead.call("pr.startReviewer", ONE)))
-  return { g, as }
-}
-
-describe("pr.review, a review written on GitHub for everyone (AFTER-126)", () => {
-  test("a Reviewer pr.startReviewer handed a pull request reviews it on GitHub at the commit it names, the review pinned to that commit", async () => {
-    const { g, as } = await writing()
-    answer(g.world.http, detail(1, 1))
-    g.world.http.respond("POST", REVIEWS, ok({ id: 42, html_url: "https://github.com/o/r/pull/1#pullrequestreview-42" }))
-    const reviewed = await as.call("pr.review", { ...ONE, commit: head(1, 1), verdict: "approve", body: "Ran the kettle tests." })
-    const sent = posts(g).map((one) => {
-      const body = one.body as { readonly event: string; readonly commit_id: string }
-      return [one.url, body.event, body.commit_id]
-    })
-    expect([reviewed.kind, sent]).toEqual(["done", [[REVIEWS, "APPROVE", head(1, 1)]]] as never)
-  })
-
-  test("at a head that moved since the commit it names, it is refused in words telling it to read again, and nothing is posted", async () => {
-    const { g, as } = await writing()
-    answer(g.world.http, detail(1, 2))
-    const moved = await as.call("pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" })
-    expect([kindOf(moved), why(moved), posts(g)]).toEqual(["invalid", movedWords(head(1, 1), head(1, 2)), []] as never)
-  })
-
-  test("a pull request it was not handed is refused in words that send it to review.post, and GitHub is not called", async () => {
-    const { g, as } = await writing()
-    const asked = await as.call("pr.review", { ...ONE, number: 2, commit: head(2, 1), verdict: "approve" })
-    expect([kindOf(asked), why(asked), g.world.http.sent()]).toEqual(["denied", NOT_HANDED, []] as never)
-  })
-
-  test("a Tendy no pull request was handed to is refused the same way, even when a supervisor allows its call; the person's press posts", async () => {
-    const bare = plantedPr("t0ken")
-    const refusedOne = await bare.wear("reviewer").call("pr.review", { ...ONE, number: 2, commit: head(2, 1), verdict: "approve" })
-    const pressed = plantedPr("t0ken")
-    answer(pressed.world.http, detail(1, 1))
-    pressed.world.http.respond("POST", REVIEWS, ok({ id: 43, html_url: "u" }))
-    const byPress = await pressed.press(pressed.home).call("pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", body: "Looks right." })
-    const worded = supervisedBy("t0ken", reviewWords)
-    const byWords = await worded.wear("reviewer").call("pr.review", { ...ONE, number: 2, commit: head(2, 1), verdict: "comment", body: "Looks right." })
-    expect([[kindOf(refusedOne), why(refusedOne)], byPress.kind, [kindOf(byWords), why(byWords)], bare.world.http.sent(), worded.world.http.sent()]).toEqual([["denied", NOT_HANDED], "done", ["denied", NOT_HANDED], [], []] as never)
-  })
-
-  test("it names the commit it read: a call without one is refused before anything is read", async () => {
-    const { g, as } = await writing()
-    const unnamed = await as.call("pr.review", { ...ONE, verdict: "approve" })
-    expect([kindOf(unnamed), g.world.http.sent()]).toEqual(["invalid", []] as never)
+    expect((await g.keys("pr")).filter((key) => key.startsWith("review/") || key.startsWith("posted/"))).toEqual([`review/${other}`])
   })
 })
 

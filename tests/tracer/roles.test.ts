@@ -196,8 +196,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"], true])
   })
 
-  test("the Builder, the Fixer and the Gardener are the roles a started Tendy can wear; the Reviewer and the Reader are started only by a toolkit that hands them the work", () => {
-    expect(seen.wearable).toEqual(["builder", "fixer", "gardener"])
+  test("the Builder, the Fixer, the Gardener and the Reviewer are the roles a started Tendy can wear; the Reader is started only by a toolkit that hands it the work", () => {
+    expect(seen.wearable).toEqual(["builder", "fixer", "gardener", "reviewer"])
   })
 
   test("settings list the garden's repository, a folder or a repository's address left empty, and the token the Builder's Linear calls read, and nothing of GitHub's", () => {

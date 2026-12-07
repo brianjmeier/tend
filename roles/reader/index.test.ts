@@ -85,12 +85,12 @@ const readerGarden = async (threadWords: string) => {
 }
 
 describe("the reader, the role a Tendy wears to read the findings left on a pull request", () => {
-  test("it loads through the real registry as the Reader, and like the Reviewer it is not offered to start by hand: only a toolkit handing it a part starts it", async () => {
+  test("it loads through the real registry as the Reader, and is not offered to start by hand: only a toolkit handing it a part starts it, while the Reviewer, handed nothing, is offered", async () => {
     const code = await registry()
     const shown = code.roles().filter((info) => info.id === READER || info.id === RoleId.spelled("reviewer"))
     expect(shown.map((info) => [info.name, info.pickable])).toEqual([
       ["Reader", false],
-      ["Reviewer", false],
+      ["Reviewer", true],
     ])
   })
 

@@ -678,6 +678,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     handedTo: (tendy) => roster.handedTo(tendy),
     end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
+    readingOf: (tendy) => roster.readingOf(tendy),
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     startable: () => roster.startable(),
     opensRole: (tendy) => roster.opensRole(tendy),

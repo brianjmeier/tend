@@ -24,7 +24,7 @@ const WRITES: readonly Write[] = [
   { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
   { name: "pr.reply", input: { ...ONE, replies: [{ outcome: "comment", body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
   { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
-  { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve" }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
+  { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve", body: "", comments: [] }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
   { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
   { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
   { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
@@ -78,7 +78,7 @@ describe("every write", () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     g.world.http.respondNever("POST", `${PULL}/reviews`)
-    const { answer: answered } = await drive(g, call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" }), 1_000, WRITE_STALL_MS * 3)
+    const { answer: answered } = await drive(g, call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve", body: "", comments: [] }), 1_000, WRITE_STALL_MS * 3)
     expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub did not answer in time, so the review may have landed: read o/r#1 with pr.view before you repeat it"])
     expect(writesSent(g)).toHaveLength(1)
   })
@@ -576,7 +576,7 @@ describe("text limits", () => {
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${PULL}/reviews`, ok({ id: 3, html_url: "https://github.com/o/r/pull/1#r3" }))
     const finding = `${"x".repeat(BODY_LIMIT - 2)}🌱 and more`
-    await call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", comments: [{ path: "src/kettle.ts", line: 3, body: finding }] })
+    await call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", body: "", comments: [{ path: "src/kettle.ts", line: 3, body: finding }] })
     const [sent] = writesSent(g)
     const [posted] = (sent?.body as { readonly comments: readonly { readonly body: string }[] }).comments
     expect(posted?.body).toBe(`${"x".repeat(BODY_LIMIT - 2)}🌱…`)

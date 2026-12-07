@@ -105,7 +105,7 @@ import {
   pressesOf,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
-import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
+import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, onceRefusal, startsByTheTool, tendyStartRefusal } from "../starting"
@@ -160,7 +160,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, hear, notHeldWords, nobodyRuled, notPinnedWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, awayCallsWords, hear, notHeldWords, nobodyRuled, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -736,7 +736,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (unpinned !== null) return unpinned
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
     const tendy = plant(role, parent, helping, tidied, input.machine)
-    if (input.reads.kind === "commit") pins.set(tendy, input.reads.commit)
+    if (input.reads.kind === "commit") pins.set(tendy, input.reads)
     if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
@@ -1118,7 +1118,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     offers.set(remote, on)
     return on
   }
-  const pins = new Map<TendyId, CommitId>()
+  const pins = new Map<TendyId, ReadingAt>()
   const reachedOn = (remote: string, commit: CommitId): boolean =>
     [mainTip(remote), ...pushedOn(remote).values(), ...offeredOn(remote).values(), ...[...worktrees.values()].filter((one) => one.remote === remote).map((one) => one.head)].some((tip) => lineOf(tip).includes(commit))
   const unheldWords = (remote: string, commit: CommitId): string => `${commit} is not a commit ${remote} holds`
@@ -1482,8 +1482,14 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
         return done("at", mainTip(remote))
       }
       if (!reachedOn(remote, at.commit)) return refused("unreachable", `${moved.name}'s checkout of ${remote} stays where it was: ${unheldWords(remote, at.commit)}`)
-      pins.set(tendy, at.commit)
+      pins.set(tendy, at)
       return done("at", at.commit)
+    },
+    readingOf: (tend, tendy) => {
+      if (tend.caller.who.kind !== "tendy") return { kind: "refused", why: pinnedByWords(tend.caller.kind) }
+      const read = getTendy(roster.roster(), tendy)
+      if (tendy !== tend.caller.who.tendy && read?.parent !== tend.caller.who.tendy) return { kind: "refused", why: notReadWords(read?.name ?? tendy) }
+      return pins.get(tendy) ?? TIP
     },
     give: async (tend, _by, path, label) => {
       const bytes = await tend.world.files.size(path)
@@ -1901,7 +1907,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     standsAt: (tendy) => {
       const remote = getTendy(roster.roster(), tendy)?.worktree === null ? null : repositoryAt(tendy)
-      return remote === null ? null : (pins.get(tendy) ?? mainTip(remote))
+      const pin = pins.get(tendy)
+      return remote === null ? null : pin?.kind === "commit" ? pin.commit : mainTip(remote)
     },
     worktreeChanged: (tendy) => {
       const own = worktrees.get(tendy)

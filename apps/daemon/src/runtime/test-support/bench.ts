@@ -402,6 +402,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     handedTo: (tendy) => roster.handedTo(tendy),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
+    readingOf: (tendy) => roster.readingOf(tendy),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     repositories: async () => doneAll({ held: [], works: null, from: "none" }),
     chooseRepository: async (_garden, repository) => refused("invalid", heldRefusal(repository, [], HERE)!),

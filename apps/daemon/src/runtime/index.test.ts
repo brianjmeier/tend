@@ -92,6 +92,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
       return done("started", started)
     },
     moveReading: async (tendy) => refused("invalid", `${tendy} reads no checkout on this bench`),
+    readingOf: () => ({ kind: "tip" }),
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
     startable: () => [],

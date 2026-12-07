@@ -49,16 +49,16 @@ export const writeTools = {
     call: async (tend, input) => answered(await resolve(tend, refOf(input), input.threads)),
   }),
   review: defineTool({
-    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the head you read; it deletes your progress comment there, and the next progress line opens a new one. It posts only on a pull request pr.startReviewer or the code that hands out reviews handed you, and is refused once the head moved past commit.",
+    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the commit your checkout stands at; it deletes your progress comment there, and the next progress line opens a new one. It posts only on the pull request pr.startReviewer started you on. Once the head moved past commit, nothing is posted and your checkout is put at the new head.",
     input: {
       ...PR,
       commit: "string",
       verdict: { type: "string", enum: VERDICTS },
-      body: { type: "string", optional: true },
-      comments: { type: "array", optional: true, items: { type: "object", properties: { path: "string", line: "number", body: "string" } } },
+      body: "string",
+      comments: { type: "array", items: { type: "object", properties: { path: "string", line: "number", body: "string" } } },
     },
     onlyReads: false,
-    call: async (tend, input) => answered(await reviewOnGitHub(tend, refOf(input), input.verdict, input.body ?? null, input.comments ?? [], input.commit)),
+    call: async (tend, input) => answered(await reviewOnGitHub(tend, refOf(input), input.verdict, input.body, input.comments, input.commit)),
   }),
   close: defineTool({
     says: "Close a pull request without merging it, posting a comment as it closes when one is given; Tend opens that comment as Tendy. Only its holder (pr.held) or the person's own press closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",

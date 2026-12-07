@@ -1701,12 +1701,12 @@ describe("a board press of garden.start is the person's press of the tool", () =
     }
     const started = startedBy(await pressOf("Start a shelf check", SHELF_BRIEF))
     const rows = started === null ? [] : await until(() => rowsOf(daemon, started), (seen) => seen.some((row) => row.kind === "person"))
-    const foreign = await pressOf("Start a poster", "\"Post it.\" Use `review.post` when done.")
+    const foreign = await pressOf("Start a poster", "\"Post it.\" Use `pr.review` when done.")
     await daemon.stop()
     const first = rows.find((row) => row.kind === "person")
     const how = first?.kind === "person" ? first.how : null
     expect([started !== null, how?.kind, how?.kind === "pressed" ? how.pressed.label : null]).toEqual([true, "pressed", "Start a shelf check"])
-    expect(foreign).toEqual(refused("invalid", "the brief names `review.post`, which builder does not pick"))
+    expect(foreign).toEqual(refused("invalid", "the brief names `pr.review`, which builder does not pick"))
   })
 
   test("a press runs on the machine its board is on, so one naming another linked machine is refused in words and starts nothing there, and one naming its own machine starts", async () => {

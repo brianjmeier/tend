@@ -71,14 +71,14 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect(asked.kind).toBe("queued")
   })
 
-  test("garden.about you tells Home's Gardener each shipped role it can start, one a line, with what that role's skill role says it is for; the Reader and the Reviewer are started by their toolkits, not by it", async () => {
+  test("garden.about you tells Home's Gardener each shipped role it can start, one a line, with what that role's skill role says it is for; the Reader is started by its toolkit, not by it", async () => {
     const shipped = [shippedBuilder, fixer, gardener, reader, reviewer]
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: shipped })
     const about = await g.tendOf(g.home).call("garden.about", { word: "you" })
     const lines = (about.kind === "done" ? String(about.done.about) : "").split("\n")
     const from = lines.indexOf("You can start these roles:")
     const isFor = (role: typeof gardener): string => `- ${role.id}: ${skillDescription(role.skills.find(isOpening)!)}`
-    expect(lines.slice(from + 1, lines.findIndex((line) => line.startsWith("You run on the machine")))).toEqual([isFor(shippedBuilder), isFor(fixer), isFor(gardener)])
+    expect(lines.slice(from + 1, lines.findIndex((line) => line.startsWith("You run on the machine")))).toEqual([isFor(shippedBuilder), isFor(fixer), isFor(gardener), isFor(reviewer)])
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {
@@ -158,14 +158,16 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
     ] as never)
   })
 
-  test("the Gardener of any garden starts a Reviewer on a pull request of its garden's repository: one Reviewer inside its own garden, holding review.work and review.post", async () => {
-    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: [gardener, reviewer] })
+  test("the Gardener of any garden starts a Reviewer on a pull request of its garden's repository: one Reviewer inside its own garden, its checkout at the pull request's head, holding pr.review", async () => {
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr], roles: [gardener, reviewer] })
     signedIn(g.world.processes, "t0ken")
     g.choose("repository", "https://github.com/o/r.git")
-    const started = await g.tendOf(g.home).call("pr.startReviewer", ONE)
+    const commit = g.offer("https://github.com/o/r.git").commit
+    answer(g.world.http, detailOf({ ...pull(1, 1), headRefOid: commit }, { login: TEND }))
+    const started = await g.tendOf(g.home).call("pr.startReviewer", { ...ONE, role: "reviewer" })
     const entry = g.roster.roster().entries.find((one) => one.id === (started.kind === "done" ? started.done.started : ""))
     const calls = entry === undefined ? [] : g.holds(entry).tools.map((one): string => one.call)
-    expect([started.kind === "refused" ? started.refusal.why : started.kind, entry?.role, entry?.parent, calls.includes("review.work"), calls.includes("review.post")]).toEqual(["done", "reviewer", g.home, true, true] as never)
+    expect([started.kind === "refused" ? started.refusal.why : started.kind, entry?.role, entry?.parent, entry === undefined ? null : g.standsAt(entry.id), calls.includes("pr.review")]).toEqual(["done", "reviewer", g.home, commit, true] as never)
   })
 
   test("a Builder opens a pull request in Home and Home ends it: Home's look starts one Fixer inside Home for it", async () => {

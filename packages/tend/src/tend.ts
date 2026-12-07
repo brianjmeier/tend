@@ -150,6 +150,8 @@ export type RefusedRead = { readonly kind: "refusals"; readonly refusals: readon
 
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
+export type ReadingHere = ReadingAt | { readonly kind: "refused"; readonly why: string }
+
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
 export type StartAsked = Omit<TendyStart, "role"> & { readonly role: string }
 
@@ -225,6 +227,7 @@ export type Tend = {
   fetched(): Promise<Fetched>
   moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   moveReading(tendy: TendyId, at: ReadingAt): Promise<Answer>
+  readingOf(tendy: TendyId): ReadingHere
   give(path: string, label: string | null): Promise<Answer>
   run(line: string): Promise<Answer>
   fetch(url: string): Promise<Answer>
@@ -296,6 +299,7 @@ export type Host = {
   fetched(tend: Tend): Promise<Fetched>
   moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   moveReading(tend: Tend, tendy: TendyId, at: ReadingAt): Promise<Answer>
+  readingOf(tend: Tend, tendy: TendyId): ReadingHere
   give(tend: Tend, by: TendyId, path: string, label: string | null): Promise<Answer>
   run(tend: Tend, by: TendyId, line: string): Promise<Answer>
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>
@@ -342,6 +346,8 @@ export const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy p
 const PERSON_PINS_NO_READING = "the person pins no checkout: a Tendy's checkout is put at a commit by that Tendy or the Tendy one level above it"
 
 export const pinnedByWords = (kind: string): string => `a ${kind} reads no checkout of its own; only a Tendy puts its checkout at a commit, or the checkout of a Tendy one level below it`
+
+export const notReadWords = (name: string): string => `${name} is not you nor a Tendy one level below you: where a checkout stands is read by its own Tendy or the Tendy one level above it`
 
 export const notPinnedWords = (name: string): string => `${name} is not you nor a Tendy one level below you: a checkout is put at a commit by its own Tendy or the Tendy one level above it`
 
@@ -635,6 +641,7 @@ export const openTend = (opening: Opening): Opened => {
     fetched: () => (ending.signal.aborted ? Promise.resolve({ kind: "refused", why: CALL_ENDED }) : host.fetched(tend)),
     moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
     moveReading: (tendy, at) => notThePerson(PERSON_PINS_NO_READING, () => act(() => host.moveReading(tend, tendy, at))),
+    readingOf: (tendy) => (caller.kind === "person" ? { kind: "refused", why: PERSON_PINS_NO_READING } : host.readingOf(tend, tendy)),
     give: (path, label) => byItsOwn(GIVEN_BY_A_TENDY, (by) => act(() => host.give(tend, by, path, label))),
     run: (line) => byItsOwn(RUN_BY_ITS_TENDY, (by) => (line.trim() === "" ? Promise.resolve(refused("invalid", BLANK_COMMAND)) : act(() => host.run(tend, by, line)))),
     fetch: (url) => byItsOwn(FETCHED_BY_ITS_TENDY, (by) => (!isWebAddress(url) ? Promise.resolve(refused("invalid", fetchAddressWords(url))) : act(() => host.fetch(tend, by, url)))),

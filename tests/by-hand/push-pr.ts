@@ -164,6 +164,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     worktree: absent("worktree"),
     moveWorktree: absent("moveWorktree"),
     moveReading: absent("moveReading"),
+    readingOf: absent("readingOf"),
     step: absent("step"),
     setting: (_tend, id) => settings.get(id) ?? null,
     items: () => [],

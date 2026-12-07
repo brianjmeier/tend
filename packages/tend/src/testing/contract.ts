@@ -46,7 +46,7 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { fromMissingWords, HANDS_A_PART, nobodyRuled, notPinnedWords, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
+import { fromMissingWords, HANDS_A_PART, nobodyRuled, notPinnedWords, notReadWords, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
 import { owedContext, owedReminder } from "../owing"
 import { offersOnlyItsOwn, type Offered } from "../offer"
 import { ROLES_CARRY_TITLE } from "../holding"
@@ -5051,6 +5051,18 @@ export const pins = (make: MakePinningBench): void => {
       const above = await own.moveReading(fern, TIP)
       const beside = await (await b.tendOf(moss)).moveReading(fern, TIP)
       expect([itself.kind, above, beside]).toEqual(["done", itself, refused("denied", notPinnedWords("Fern"))])
+    })
+
+    test("where a checkout stands is read by its own Tendy and the Tendy above it, as the pin it was put at, and a Tendy beside it is refused in words that say who may", async () => {
+      const b = await make([], [reading("reader", [])])
+      const own = await b.stand("reader", SHED)
+      const offered = await b.offer(SHED)
+      const [fern, moss] = [startedOf(await startOn(own, "Fern", offeredPin(offered))), startedOf(await startOn(own, "Moss", TIP))]
+      const itself = (await b.tendOf(fern)).readingOf(fern)
+      const above = own.readingOf(fern)
+      const beside = (await b.tendOf(moss)).readingOf(fern)
+      const tip = own.readingOf(moss)
+      expect([itself, above, beside, tip]).toEqual([offeredPin(offered), offeredPin(offered), { kind: "refused", why: notReadWords("Fern") }, TIP])
     })
 
     test("a reader started at a commit its repository offers stands there; a move to a commit the repository lacks is refused and leaves it there, and a move to the tip puts it back on the default branch", async () => {

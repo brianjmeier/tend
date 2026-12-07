@@ -210,6 +210,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     startIn: async () => done("started", "t-none"),
     fork: async () => done("started", "t-none"),
     moveReading: async (tendy) => refused("invalid", `${tendy} reads no checkout on this bench`),
+    readingOf: () => ({ kind: "tip" }),
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on the listeners bench"),
     startable: () => [],

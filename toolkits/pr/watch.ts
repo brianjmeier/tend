@@ -8,6 +8,7 @@ import { BOT_NUDGE } from "./landing"
 import { askOnClock, BOT_ASK, nudgeOnClock, settingOf } from "./nudge"
 import { fresh } from "./reads"
 import { readRecord, type PrRecord } from "./record"
+import { owedReviews, remindOwed, type OwedReview } from "./reviewing"
 import { rulingsOf } from "./rulings"
 import { markStand, standOf } from "./stand"
 import { waitsNow } from "./waits"
@@ -43,9 +44,17 @@ const watchAll = async (tend: Tend, held: readonly Held[]): Promise<Outcome> => 
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
-const heldNow = async (tend: Tend): Promise<readonly Held[] | null> => {
+type Watched = { readonly held: readonly Held[]; readonly owed: readonly OwedReview[] }
+
+const watchedNow = async (tend: Tend): Promise<Watched | null> => {
   const held = await heldByCaller(tend)
-  return held.length === 0 ? null : held
+  const owed = await owedReviews(tend)
+  return held.length === 0 && owed.length === 0 ? null : { held, owed }
 }
 
-export const watching: ListenerDeclaration<readonly Held[]> = { id: "watch", every: WATCH_LOOK_MS, when: heldNow, then: watchAll }
+const watchThen = async (tend: Tend, watched: Watched): Promise<Outcome> => {
+  const outcomes = [await watchAll(tend, watched.held), await remindOwed(tend, watched.owed)]
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
+}
+
+export const watching: ListenerDeclaration<Watched> = { id: "watch", every: WATCH_LOOK_MS, when: watchedNow, then: watchThen }

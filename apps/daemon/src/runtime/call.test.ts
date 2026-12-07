@@ -382,6 +382,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       return done("started", id)
     },
     moveReading: async (tendy) => refused("invalid", `${tendy} reads no checkout on this bench`),
+    readingOf: () => ({ kind: "tip" }),
     end: async (by, tendy, why) => {
       ends.push(`${handWords(by)} ended ${tendy}: ${why}`)
       return done("ended", tendy)

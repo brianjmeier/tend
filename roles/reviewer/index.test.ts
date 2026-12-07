@@ -9,7 +9,6 @@ import { realWorld } from "../../packages/world/src/real"
 import { garden } from "../../packages/tend/src/testing/index"
 import { actsFor } from "../../packages/tend/src/ports"
 import gardenToolkit from "../../toolkits/garden/index"
-import { post } from "../../toolkits/review/index"
 import builder from "../builder/index"
 import reviewer from "./index"
 
@@ -18,9 +17,9 @@ const REVIEWER = RoleId.spelled("reviewer")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"]
 
-const PICKS = ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "pr.review", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase"]
+const PICKS = ["pr.review", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase"]
 
-const REVIEWING = `Read the change itself: the diff against its base, the code around it and its tests, and run the tests and typechecks of what it touches. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Post your review with \`review.post\`: it answers whoever handed you the work. \`pr.review\` writes a review on GitHub for everyone, and is only for a pull request you were asked to review there. Never comment on GitHub otherwise, and never push to the branch you review. When you are told the work changed, read it again with \`review.work\`, check each of your earlier findings again, and post again with \`review.post\`.`
+const REVIEWING = `Your checkout stands at the head of the pull request you were started on, and Tend puts it back there before each of your turns; your brief names the pull request, its base and its head. Read the change itself: \`git diff <base>...HEAD\` and \`git log\`, the code around it and its tests, and run the tests and typechecks of what it touches. Read its discussion with \`pr.view\` and its checks with \`pr.logs\`. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Post your review with \`pr.review\`, naming the commit your checkout stands at. Never comment on GitHub otherwise, and never push to the branch you review. When \`pr.review\` says the head moved, your checkout already stands at the new head: read the change again there, check each of your earlier findings again, and post again.`
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], DERIVED_PROVIDED)
@@ -40,18 +39,12 @@ const reviewing = (): string => {
 }
 
 describe("the Reviewer, the role a Tendy wears to review one piece of work inside Tend", () => {
-  test("it loads with every tool that ships through the real registry, and is not offered to start bare: only a toolkit handing a part that fills review.work and review.post starts it", async () => {
+  test("it loads through the real registry, and every call it picks is a tool of a real toolkit", async () => {
     const code = await registry()
-    expect(code.roles().find((info) => info.id === REVIEWER)).toMatchObject({ name: "Reviewer", pickable: false })
+    expect([code.roles().find((info) => info.id === REVIEWER)?.name, reviewer.tools.filter((call) => code.tool(callOf(call)) === null)]).toEqual(["Reviewer", []] as never)
   })
 
-  test("every call it picks is a tool of a real toolkit, review.work and review.post open ones", async () => {
-    const code = await registry()
-    const open = (call: CallName): boolean => code.toolkit(toolkitOf(call))?.opens[call.slice(call.indexOf(".") + 1)] !== undefined
-    expect([reviewer.tools.filter((call) => code.tool(callOf(call)) === null && !open(callOf(call))), reviewer.tools.filter((call) => open(callOf(call)))]).toEqual([[], ["review.work", "review.post"]] as never)
-  })
-
-  test("it picks the two open tools of a review and what a review reads, and no result, no peer's result and no mail", () => {
+  test("it picks pr.review and what a review reads, and no diff handed to it, no result, no peer's result and no mail", () => {
     expect([...reviewer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
@@ -61,20 +54,16 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([writes, reviewer.tools.filter((call) => ["pr.reply", "pr.progress", "push.push", "push.squash"].includes(call))]).toEqual([["pr.review"], []] as never)
   })
 
-  test("its skill's description says the review goes with review.post and does not say it again or forbid GitHub", () => {
-    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post."'])
+  test("its skill's description says it reads the change in its own checkout and posts with pr.review", () => {
+    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You are a Reviewer of one pull request: read the change in your own checkout, judge the change itself, not its description, and post your review with pr.review."'])
   })
 
   test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {
     expect([reviewer.board, reviewer.listens, reviewer.helpers, "supervises" in reviewer, "supervisedBy" in builder]).toEqual(["board.garden", [], [], false, false] as never)
   })
 
-  test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
-    expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
-  })
-
-  test("review.post says when to approve and what its words name: the commit reviewed, then the findings one per line, the most serious first", () => {
-    expect(post.says).toBe("Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.")
+  test("it declares no setting and no secret of its own, and its Tendies read a checkout of the garden's repository that code places and they never edit", () => {
+    expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([[], [], { kind: "reading" }] as never)
   })
 
   test("it has one skill, role, in exactly its words, naming only calls the role picks", () => {

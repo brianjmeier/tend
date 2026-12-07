@@ -86,8 +86,8 @@ describe("the pr toolkit", () => {
     expect([Object.keys(pr.opens), pr.opens["unread"]?.onlyReads, pr.opens["judge"]?.onlyReads]).toEqual([["unread", "judge"], true, false])
   })
 
-  test("it hands two parts: the reviewer's, and the reader's, which fills pr.unread and pr.judge and holds no tool of its own", () => {
-    expect([Object.keys(pr.parts), Object.keys(pr.parts["reader"]?.tools ?? {}), Object.keys(pr.parts["reader"]?.fills ?? {})]).toEqual([["reviewer", "reader"], [], ["pr.unread", "pr.judge"]])
+  test("it hands one part, the reader's, which fills pr.unread and pr.judge and holds no tool of its own; a Reviewer is handed nothing", () => {
+    expect([Object.keys(pr.parts), Object.keys(pr.parts["reader"]?.tools ?? {}), Object.keys(pr.parts["reader"]?.fills ?? {})]).toEqual([["reader"], [], ["pr.unread", "pr.judge"]])
   })
 
   test("pr.readFirst is a setting the person turns on, off until they do", () => {
