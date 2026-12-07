@@ -134,11 +134,11 @@ describe("one decider for a Builder on a ticket", () => {
 })
 
 describe("what a Builder holds as its own words", () => {
-  test("the role's skill sends the Builder to its brief in one sentence, and neither it nor the part's skill speaks of a reporter's words", () => {
-    const skills = [...builderRole.skills, ...(upkeep.parts["builder"]?.skills ?? [])].map((one) => one.body.split("---\n").at(-1)?.trim())
+  test("the role's skills send the Builder to its brief in one sentence and to holding in another, and neither speaks of a reporter's words", () => {
+    const skills = builderRole.skills.map((one) => one.body.split("---\n").at(-1)?.trim())
     expect(skills).toEqual([
       "Your brief says which ticket you build and how: read it whole before you start.",
-      "When you cannot go on building your ticket, call upkeep.hold with a reason the keeper can act on.",
+      "When you cannot go on building your ticket, hold it with the tool your brief names, and a reason that says what the spec lacks or gets wrong.",
     ])
   })
 })

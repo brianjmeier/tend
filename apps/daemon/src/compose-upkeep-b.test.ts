@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { type Json, at } from "../../../packages/protocol/src/index"
 import { done, refused } from "../../../packages/tend/src/answers"
 import { cleanupScratch, git, posted, rpc } from "./test-support/compose-harness"
-import { BY_OTHERS, FINE, approvedAs, closedOn, contractOf, kept, lampAt, lampText, landedBy, mainHolds, minutesPass, minutesUntil, rebasedOnMain, refusedBy, reviewBench, whyOf } from "./test-support/compose-upkeep-harness"
+import { approvedAs, byOthers, closedOn, contractOf, fine, kept, lampAt, lampText, landedBy, mainHolds, minutesPass, minutesUntil, rebasedOnMain, refusedBy, reviewBench, whyOf } from "./test-support/compose-upkeep-harness"
 
 afterEach(cleanupScratch)
 
@@ -179,7 +179,7 @@ test("a rebase onto a main that changed lines inside the change's context gives 
     expect(ofRebased).toEqual({ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved" })
   })
 
-test("no read writes a kept fact on the daemon, for the hand-in and the review, before and under review: review.work, a refused review.post and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
+test("no read writes a kept fact on the daemon, for the hand-in and the review, before and under review: a refused upkeep.review and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
     const b = await reviewBench("on")
     const c = await contractOf(b)
     const main = await git(["rev-parse", "HEAD"], b.launch.cwd)
@@ -188,22 +188,23 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
       const format = await b.handIn("not a commit")
       await b.commit("the lamp dims")
       const notHead = await b.handIn(main)
-      return [notAhead.kind, format.kind, notHead.kind, ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...BY_OTHERS]))]
+      return [notAhead.kind, format.kind, notHead.kind, ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...byOthers(main)]))]
     })
-    await b.handIn(await git(["rev-parse", "HEAD"], b.launch.cwd))
+    const head = await git(["rev-parse", "HEAD"], b.launch.cwd)
+    await b.handIn(head)
     await b.reviewersUntil(1)
     const reviewer = b.reviewerToken()
     const reviewing = await c.unchanged(async () => [
       (await b.handIn(main)).kind,
-      (await b.callAs(reviewer, "review.work", {})).kind,
-      (await b.callAs(reviewer, "review.post", { verdict: "approve", words: " " })).kind,
+      (await b.callAs(reviewer, "upkeep.review", fine(main))).kind,
+      (await b.callAs(reviewer, "upkeep.review", { ...fine(head), body: " " })).kind,
       (await b.callAs(reviewer, "upkeep.handIn", { commit: main })).kind,
       (await b.callAs(reviewer, "upkeep.land", {})).kind,
-      ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...BY_OTHERS])),
+      ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...byOthers(head)])),
     ])
     await b.pair.stop()
-    expect(building).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(4)], same: true })
-    expect(reviewing).toEqual({ answers: ["refused", "done", "refused", "refused", "refused", ...refusedBy(4)], same: true })
+    expect(building).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(3)], same: true })
+    expect(reviewing).toEqual({ answers: ["refused", "refused", "refused", "refused", "refused", ...refusedBy(3)], same: true })
   })
 
 test("no read writes a kept fact on the daemon, for the hand-in and the review, after the verdict, before it is mailed and after: as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
@@ -218,18 +219,17 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
     const second = await b.commit("the lamp dims to a tenth")
     const kept = await c.unchanged(async () => [
       (await b.handIn(second)).kind,
-      (await b.callAs(reviewer, "review.work", {})).kind,
-      (await b.callAs(reviewer, "review.post", FINE)).kind,
-      ...(await c.asOthers([["upkeep.handIn", { commit: second }], ["upkeep.land", {}], ...BY_OTHERS])),
+      (await b.callAs(reviewer, "upkeep.review", fine(first))).kind,
+      ...(await c.asOthers([["upkeep.handIn", { commit: second }], ["upkeep.land", {}], ...byOthers(first)])),
     ])
     await b.automate("on")
     await b.toldUntil(1)
     await git(["revert", "--quiet", "--no-edit", "HEAD"], b.launch.cwd)
     const same = await git(["rev-parse", "HEAD"], b.launch.cwd)
-    const told = await c.unchanged(async () => [(await b.handIn(same)).kind, ...(await c.asOthers([["upkeep.handIn", { commit: same }], ["upkeep.land", {}], ...BY_OTHERS]))])
+    const told = await c.unchanged(async () => [(await b.handIn(same)).kind, ...(await c.asOthers([["upkeep.handIn", { commit: same }], ["upkeep.land", {}], ...byOthers(first)]))])
     await b.pair.stop()
-    expect(kept).toEqual({ answers: ["refused", "refused", "refused", ...refusedBy(4)], same: true })
-    expect(told).toEqual({ answers: ["refused", ...refusedBy(4)], same: true })
+    expect(kept).toEqual({ answers: ["refused", "refused", ...refusedBy(3)], same: true })
+    expect(told).toEqual({ answers: ["refused", ...refusedBy(3)], same: true })
   })
 
 test("with Automations off a hand-in is kept and no Reviewer starts; turned on, exactly one starts", async () => {

@@ -1,4 +1,4 @@
-import { defineToolkit, done, fill, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
+import { defineToolkit, done, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
 
 import { CALLS_KEPT, EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
 import { backlogOf } from "./backlog"
@@ -9,21 +9,12 @@ import { ask, dropTrouble, first, join, next, ticket, waitingFor } from "./keepe
 import { file, since } from "./shelf"
 import { fillThen, fillWhen, FILL_EVERY_MS, hold } from "./fill"
 import { land } from "./landing"
-import { handIn, reviewPost, reviewWork } from "./review"
-import { HAND_IN_SAYS, LAND_SAYS, ASK_SAYS, BUILDING, BUILDING_WHEN, HOLD_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
+import { handIn, review } from "./review"
+import { HAND_IN_SAYS, LAND_SAYS, ASK_SAYS, HOLD_SAYS, REVIEW_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
 
 const DESK = ['root = Stack("stack", [head, backlog, reports, talk])', "head = Head([strips])", "strips = Strips()", 'backlog = Columns("backlog")', 'reports = Columns("reports")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
-
-const work = { says: "The work you were handed to review: what its author says it does, and where the change is.", input: {}, onlyReads: true, call: null } as const
-
-const post = {
-  says: "Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.",
-  input: { verdict: { type: "string", enum: ["approve", "ask for changes"] }, words: "string" },
-  onlyReads: false,
-  call: null,
-} as const
 
 const FIELDS = ["title", "tried", "happened", "expected"] as const
 
@@ -130,6 +121,15 @@ export default defineToolkit({
     },
     drop: { says: DROP_SAYS, input: { trouble: "string", why: "string" }, onlyReads: false, call: async (tend, input) => dropTrouble(tend, input) },
     first: { says: FIRST_SAYS, input: { ticket: "string" }, onlyReads: false, call: async (tend, input) => first(tend, input) },
+    hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input) => hold(tend, input) },
+    handIn: { says: HAND_IN_SAYS, input: { commit: "string" }, onlyReads: false, call: (tend, input) => handIn(tend, input) },
+    land: { says: LAND_SAYS, input: {}, onlyReads: false, call: (tend) => land(tend) },
+    review: {
+      says: REVIEW_SAYS,
+      input: { commit: "string", verdict: { type: "string", enum: ["approve", "ask for changes"] }, body: "string" },
+      onlyReads: false,
+      call: (tend, input) => review(tend, input),
+    },
   },
   listens: [{ id: "fill", every: FILL_EVERY_MS, when: fillWhen, then: fillThen }],
   publishes: {
@@ -138,26 +138,7 @@ export default defineToolkit({
   },
   base: true,
   supervises: null,
-  parts: {
-    builder: {
-      tools: {
-        hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input, owner) => hold(tend, { reason: String(input.reason) }, owner) },
-        handIn: { says: HAND_IN_SAYS, input: { commit: "string" }, onlyReads: false, call: (tend, input, owner) => handIn(tend, { commit: String(input.commit) }, owner) },
-        land: { says: LAND_SAYS, input: {}, onlyReads: false, call: (tend, _input, owner) => land(tend, owner) },
-      },
-      fills: {},
-      listens: [],
-      skills: [{ name: "building", description: BUILDING_WHEN, body: BUILDING }],
-      owes: null,
-    },
-    reviewer: {
-      tools: {},
-      fills: { "review.work": fill(work, async (tend, _input, owner) => reviewWork(tend, owner)), "review.post": fill(post, async (tend, input, owner) => reviewPost(tend, input, owner)) },
-      listens: [],
-      skills: [],
-      owes: "review.post",
-    },
-  },
+  parts: {},
   skills: [],
   components: {
     reports: [{ id: "reports", title: REPORTS_FROM, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],

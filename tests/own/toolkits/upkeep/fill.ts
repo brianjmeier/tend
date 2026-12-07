@@ -1,15 +1,15 @@
-import { done, getTendy, refused, valueOf, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { done, getTendy, parseCommitId, refused, valueOf, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { asksOf } from "./asked"
 import { blobText, mainRead } from "./backlog"
 import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS, REVIEWERS_PER_HAND_IN } from "./bounds"
 import { briefOf, marked } from "./brief"
-import { buildsKept, holdKey, reviewKey, startKey, toldKey, type Builds, type RefusedBy, type Start, type Verdict } from "./builds"
+import { buildsKept, holdKey, reviewKey, startKey, toldKey, type Builds, type HandIn, type RefusedBy, type Start, type Verdict } from "./builds"
 import { deskRead, type Desk } from "./desk"
 import { heard } from "./heard"
 import { heldByUpkeep } from "./review"
 import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen } from "./shown"
-import { BUILDER_PART, BUILDER_ROLE, KEEPER_ROLE, newestHandIn, REVIEWER_PART, REVIEWER_ROLE, standingOf, verdictOn, type BuilderOf } from "./work"
+import { BUILDER_ROLE, KEEPER_ROLE, newestHandIn, REVIEWER_ROLE, standingOf, verdictOn, type BuilderOf } from "./work"
 import {
   approvedMail,
   blankWords,
@@ -17,7 +17,6 @@ import {
   goneEndsWords,
   HELD,
   HELD_ENDS,
-  heldNotEndedWords,
   holdGoneWords,
   HOLD_MAIN_UNREAD,
   NO_LONGER_REVIEWS,
@@ -26,8 +25,9 @@ import {
   NOT_A_BUILDER,
   NOTHING_KEPT,
   overWords,
-  REVIEW_BRIEF,
   REVIEWED_ENDS,
+  reviewBriefOf,
+  noCommitWords,
   TEND_GAVE_NOTHING,
   TOO_LONG_ENDS,
 } from "./words"
@@ -55,6 +55,7 @@ const endingOf = (desk: Desk, builder: BuilderOf, start: Start, tend: Tend, keep
   if (start.kind !== "started") return null
   const standing = builder(start.tendy)
   if (standing === null || !childOf(tend, standing.id, keeper)) return null
+  if (desk.builds.holds.some((one) => one.by === "builder" && one.path === start.path && one.tendy === start.tendy)) return { tendy: standing.id, why: HELD_ENDS }
   if (!desk.building.some((one) => one.path === start.path && one.tendy === standing.id)) return { tendy: standing.id, why: noLongerWhy(desk, start.path) }
   return desk.now - start.at >= BUILD_HOURS_AT_MOST * HOUR ? { tendy: standing.id, why: TOO_LONG_ENDS } : null
 }
@@ -105,7 +106,7 @@ export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keepe
   const brief = await briefFor(tend, ticket)
   if (brief.kind === "unread") return brief
   if (brief.kind === "too long") return { kind: "refused", by: "upkeep", why: brief.why }
-  const answer = await tend.startHanded({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), from: "brief", reads: { kind: "tip" } }, [BUILDER_PART])
+  const answer = await tend.start({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), reads: { kind: "tip" }, tells: "nobody" })
   const started = valueOf(answer, "started", text)
   if (started.kind === "value") return { kind: "started", tendy: started.value }
   return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
@@ -178,11 +179,23 @@ const told = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<void> => {
 
 const reviewOnce = (builder: string, round: number, n: number): string => `upkeep-review:${new Bun.CryptoHasher("sha256").update(`${builder}#${round}#${n}`).digest("hex")}`
 
-export const askReviewer = (tend: Tend, builder: string, round: number, n: number, keeper: TendyId): Promise<Answer> =>
-  tend.startHanded({ role: REVIEWER_ROLE, parent: keeper, name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: reviewOnce(builder, round, n), from: "brief", reads: { kind: "tip" } }, [REVIEWER_PART])
+export const reviewBriefFor = (tend: Tend, handIn: HandIn): Promise<string | null> =>
+  blobText(tend, handIn.briefed).then(
+    (said) => reviewBriefOf(handIn, marked(said)),
+    () => null,
+  )
 
-const reviewerStarted = async (tend: Tend, builder: string, round: number, n: number, keeper: TendyId, at: number): Promise<Step> => {
-  const answer = await askReviewer(tend, builder, round, n, keeper)
+export const askReviewer = (tend: Tend, handIn: HandIn, brief: string, n: number, keeper: TendyId): Promise<Answer> => {
+  const commit = parseCommitId(handIn.commit)
+  if (typeof commit !== "string") return Promise.resolve(refused("invalid", noCommitWords(commit.text)))
+  return tend.start({ role: REVIEWER_ROLE, parent: keeper, name: null, brief, machine: null, route: null, once: reviewOnce(handIn.builder, handIn.round, n), reads: { kind: "commit", commit, from: { kind: "clone" } }, tells: "nobody" })
+}
+
+const reviewerStarted = async (tend: Tend, handIn: HandIn, n: number, keeper: TendyId, at: number): Promise<Step> => {
+  const brief = await reviewBriefFor(tend, handIn)
+  if (brief === null) return "skipped"
+  const { builder, round } = handIn
+  const answer = await askReviewer(tend, handIn, brief, n, keeper)
   const started = valueOf(answer, "started", text)
   const kept: Json =
     started.kind === "value"
@@ -209,7 +222,7 @@ const reviewerFor = async (tend: Tend, desk: Desk, one: BeingBuilt, keeper: Tend
   const reviews = desk.builds.reviews.filter((review) => review.builder === builder && review.round === handIn.round)
   const pending = reviews.filter((review) => review.kind === "claimed" && isKeeper(tend, review.keeper))
   const mine = pending.find((review) => review.kind === "claimed" && review.keeper === String(keeper))
-  if (mine !== undefined) return reviewerStarted(tend, builder, handIn.round, mine.n, keeper, desk.now)
+  if (mine !== undefined) return reviewerStarted(tend, handIn, mine.n, keeper, desk.now)
   if (pending.length > 0) return "skipped"
   if (reviews.filter((review) => review.kind === "started").length >= REVIEWERS_PER_HAND_IN) {
     await heldByUpkeep(tend.store, desk, one, "reviewers")
@@ -217,7 +230,7 @@ const reviewerFor = async (tend: Tend, desk: Desk, one: BeingBuilt, keeper: Tend
   }
   const n = reviews.reduce((most, review) => Math.max(most, review.n), 0) + 1
   if (!(await reviewClaimed(tend, builder, handIn.round, n, keeper, desk.now))) return "skipped"
-  return reviewerStarted(tend, builder, handIn.round, n, keeper, desk.now)
+  return reviewerStarted(tend, handIn, n, keeper, desk.now)
 }
 
 const reviewed = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
@@ -252,33 +265,31 @@ const newestStartOf = (builds: Builds, tendy: TendyId): Start | null =>
 
 type OnMain = { readonly kind: "read"; readonly seen: readonly Seen[] } | { readonly kind: "unread" }
 
-const onMain = (owner: Tend): Promise<OnMain> =>
-  mainRead(owner).then(
+const onMain = (tend: Tend): Promise<OnMain> =>
+  mainRead(tend).then(
     (main): OnMain => ({ kind: "read", seen: main.seen }),
     (): OnMain => ({ kind: "unread" }),
   )
 
-export const hold = async (tend: Tend, input: { readonly reason: string }, owner: Tend): Promise<Answer> => {
+export const hold = async (tend: Tend, input: { readonly reason: string }): Promise<Answer> => {
   const wrong = reasonWrong(input.reason)
   if (wrong !== null) return refused("invalid", wrong)
   if (tend.caller.kind !== "tendy") return refused("denied", NOT_A_BUILDER)
   const builder = tend.caller.who.tendy
-  const builds = await buildsKept(owner.store)
+  const builds = await buildsKept(tend.store)
   const start = newestStartOf(builds, builder)
   if (start === null) return refused("denied", NOT_A_BUILDER)
-  const main = await onMain(owner)
+  const main = await onMain(tend)
   if (main.kind === "unread") return refused("unreachable", HOLD_MAIN_UNREAD)
   const found = main.seen.find((one) => one.ticket.path === start.path)
   if (found === undefined) return refused("gone", holdGoneWords(start.path))
   const now = tend.world.clock.now()
-  const asked = asksOf(owner)
-  const worked = workedOf(builds, standingOf(owner))
+  const asked = asksOf(tend)
+  const worked = workedOf(builds, standingOf(tend))
   const building = beingBuilt(main.seen, asked, worked).some((one) => one.path === start.path && one.tendy === builder)
   const reads = boardReads(main.seen, asked, worked, builds, now, start.path)
   if (!building) return refused("denied", notBuildingWords(reads === null ? start.path : reads))
   const kept = { path: start.path, blob: found.ticket.blob, briefed: start.blob, tendy: String(builder), reason: input.reason, at: now }
-  const written = await owner.store.update(holdKey(start.path, found.ticket.blob), () => kept)
-  if (written.kind === "closed") return refused("unreachable", NOTHING_KEPT)
-  const ended = await owner.end(builder, HELD_ENDS)
-  return done("held", ended.kind === "refused" ? heldNotEndedWords(ended.refusal.why) : HELD)
+  const written = await tend.store.update(holdKey(start.path, found.ticket.blob), () => kept)
+  return written.kind === "closed" ? refused("unreachable", NOTHING_KEPT) : done("held", HELD)
 }

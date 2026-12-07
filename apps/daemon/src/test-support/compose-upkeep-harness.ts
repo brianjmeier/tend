@@ -103,7 +103,7 @@ export const kept = (path: string): boolean => !path.endsWith(".test.ts")
 export const PEEKING = `import { done, type Tend } from "tend"
 
 import { buildsKept } from "./builds"
-import { askReviewer, briefedStart, claimed, reviewClaimed } from "./fill"
+import { askReviewer, briefedStart, claimed, reviewBriefFor, reviewClaimed } from "./fill"
 import { approvedChange, patchOf } from "./review"
 import upkeep from "./toolkit"
 
@@ -139,7 +139,11 @@ const halfReview = {
     if (tend.caller.kind !== "tendy") return done("half", "not a Tendy")
     const keeper = tend.caller.who.tendy
     await reviewClaimed(tend, input.builder, input.round, 1, keeper, tend.world.clock.now())
-    return done("asked", (await askReviewer(tend, input.builder, input.round, 1, keeper)).kind)
+    const handIn = (await buildsKept(tend.store)).handIns.find((one) => one.builder === input.builder && one.round === input.round)
+    if (handIn === undefined) return done("half", "nothing handed in")
+    const brief = await reviewBriefFor(tend, handIn)
+    if (brief === null) return done("half", "no brief")
+    return done("asked", (await askReviewer(tend, handIn, brief, 1, keeper)).kind)
   },
 }
 
@@ -181,8 +185,6 @@ export const upkeepPair = async (repoOf: RepoOf) => {
     await writeFile(`${code}/toolkits/tendy.ts`, await readFile(resolve(ROOT, "toolkits/tendy/index.ts"), "utf8"))
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
-    const reviewer = await readFile(`${code}/roles/reviewer.ts`, "utf8")
-    await writeFile(`${code}/roles/reviewer.ts`, reviewer.replace(`"shelf.peek"]`, `"shelf.peek", "review.work", "review.post"]`))
     const yours = await scratch()
     await upkeepIn(yours)
     await mkdir(`${yours}/roles`, { recursive: true })
@@ -368,6 +370,7 @@ export type Built = { readonly id: TendyId; readonly name: string; readonly pare
 export const builderBench = async (automations: "on" | "off", lamps: readonly Lamp[], date: string | null, role: "with the Builder's role" | "without it") => {
     const { pair, root, yours } = await upkeepPair(GIT_REPOS)
     if (role === "with the Builder's role") await cp(resolve(ROOT, "tests/own/roles/upkeep-builder.ts"), `${yours}/roles/upkeep-builder.ts`)
+    if (role === "with the Builder's role") await cp(resolve(ROOT, "tests/own/roles/upkeep-reviewer.ts"), `${yours}/roles/upkeep-reviewer.ts`)
     const remote = await readyRemote(lamps, date)
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "repository", path: [], value: remote.url })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: automations })
@@ -424,13 +427,18 @@ export const reviewBench = async (automations: "on" | "off") => {
       await git(["commit", "--quiet", "-m", `feat(lamp): ${words}`], launch.cwd)
       return git(["rev-parse", "HEAD"], launch.cwd)
     }
-    const handIn = (sha: string) => rpcAnswer(b.pair.home, "tools.call", token, { call: "upkeep.handIn", input: { commit: sha } })
+    const handedIn = { commit: "" }
+    const handIn = async (sha: string) => {
+      const answer = await rpcAnswer(b.pair.home, "tools.call", token, { call: "upkeep.handIn", input: { commit: sha } })
+      if (answer.kind === "done") handedIn.commit = sha
+      return answer
+    }
     const callAs = (as: string, call: string, input: Json) => rpcAnswer(b.pair.home, "tools.call", as, { call, input })
-    const reviewers = async (): Promise<readonly Built[]> => (await linesOf(b.pair.home)).filter((one) => String(one.role) === "reviewer").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
-    const reviewerLaunches = () => b.pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "reviewing"))
-    const post = (verdict: "approve" | "ask for changes", words: string) => {
+    const reviewers = async (): Promise<readonly Built[]> => (await linesOf(b.pair.home)).filter((one) => String(one.role) === "upkeep-reviewer").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
+    const reviewerLaunches = () => b.pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "reviewing-a-hand-in"))
+    const post = (verdict: "approve" | "ask for changes", body: string) => {
       const last = reviewerLaunches().at(-1)
-      return rpcAnswer(b.pair.home, "tools.call", last?.mcp.env[TOKEN_VARIABLE] ?? "", { call: "review.post", input: { verdict, words } })
+      return rpcAnswer(b.pair.home, "tools.call", last?.mcp.env[TOKEN_VARIABLE] ?? "", { call: "upkeep.review", input: { commit: handedIn.commit, verdict, body } })
     }
     const verdictMails = (): readonly string[] => b.pair.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("a Reviewer who did not build it,"))
     const row = async () => rowOf(await deskOf(b.pair.home, keeper.tendy), lampAt(0))
@@ -442,7 +450,7 @@ export const reviewBench = async (automations: "on" | "off") => {
     const reviewerToken = (): string => reviewerLaunches().at(-1)?.mcp.env[TOKEN_VARIABLE] ?? ""
     const toldUntil = (count: number) => minutesUntil(b.pair.clock, async () => ({ mails: verdictMails().length, standing: (await reviewers()).length }), (seen) => seen.mails === count && seen.standing === 0)
     const doneOf = async (call: string, input: Json): Promise<unknown> => Reflect.get(Object(Reflect.get(Object(await keeper.call(call, input)), "done")), call)
-    return { ...b, keeper, builder, launch, token, commit, handIn, callAs, reviewers, reviewerLaunches, reviewerToken, post, verdictMails, row, reviewersUntil, rowUntil, toldUntil, doneOf }
+    return { ...b, keeper, builder, launch, token, commit, handIn, handedIn, callAs, reviewers, reviewerLaunches, reviewerToken, post, verdictMails, row, reviewersUntil, rowUntil, toldUntil, doneOf }
   }
 
 export const contractOf = async (b: Awaited<ReturnType<typeof reviewBench>>) => {
@@ -460,9 +468,9 @@ export const contractOf = async (b: Awaited<ReturnType<typeof reviewBench>>) => 
     return { asOthers, unchanged }
   }
 
-export const FINE = { verdict: "approve", words: "Fine." }
+export const fine = (commit: string) => ({ commit, verdict: "approve", body: "Fine." })
 
-export const BY_OTHERS: readonly (readonly [string, Json])[] = [["review.work", {}], ["review.post", FINE]]
+export const byOthers = (commit: string): readonly (readonly [string, Json])[] => [["upkeep.review", fine(commit)]]
 
 export const refusedBy = (count: number): readonly (string | number)[] => [...Array.from({ length: count * 3 }, () => "refused"), ...Array.from({ length: count }, () => 401)]
 

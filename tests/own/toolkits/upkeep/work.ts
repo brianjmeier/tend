@@ -23,13 +23,11 @@ export const NO_WORK: Work = { kind: "none" }
 
 export const BUILDER_ROLE = "upkeep-builder"
 
-export const BUILDER_PART = "builder"
-
 export const KEEPER_ROLE = "upkeep"
 
-export const REVIEWER_ROLE = "reviewer"
+export const REVIEWER_ROLE = "upkeep-reviewer"
 
-export const REVIEWER_PART = "reviewer"
+export const STARTED_ROLES: readonly string[] = [BUILDER_ROLE, REVIEWER_ROLE]
 
 export type Builder = { readonly id: TendyId; readonly name: string }
 
@@ -37,20 +35,17 @@ export type BuilderOf = (tendy: string) => Builder | null
 
 export type Standing = { readonly builder: BuilderOf; readonly reviewer: BuilderOf }
 
-const holdingOf = (tend: Tend, role: string, part: string): BuilderOf => {
+const startedAs = (tend: Tend, role: string): BuilderOf => {
   const roster = tend.roster()
   return (tendy) => {
     const entry = roster.entries.find((one) => String(one.id) === tendy)
     if (entry === undefined || String(entry.role) !== role) return null
     const keeper = roster.entries.find((one) => one.id === entry.parent)
-    if (keeper === undefined || String(keeper.role) !== KEEPER_ROLE) return null
-    return tend.holds(entry.id).includes(part) ? { id: entry.id, name: entry.name } : null
+    return keeper === undefined || String(keeper.role) !== KEEPER_ROLE ? null : { id: entry.id, name: entry.name }
   }
 }
 
-export const builderOf = (tend: Tend): BuilderOf => holdingOf(tend, BUILDER_ROLE, BUILDER_PART)
-
-export const standingOf = (tend: Tend): Standing => ({ builder: builderOf(tend), reviewer: holdingOf(tend, REVIEWER_ROLE, REVIEWER_PART) })
+export const standingOf = (tend: Tend): Standing => ({ builder: startedAs(tend, BUILDER_ROLE), reviewer: startedAs(tend, REVIEWER_ROLE) })
 
 export const handInsOf = (builds: Builds, builder: string): readonly HandIn[] => builds.handIns.filter((one) => one.builder === builder).sort((left, right) => left.round - right.round)
 

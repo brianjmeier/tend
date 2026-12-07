@@ -5,7 +5,7 @@ import { groupIn, headerOf, readmeOrder, type Header } from "./parse"
 import { asksOf } from "./asked"
 import { buildsKept } from "./builds"
 import { boardOf, carriedOnce, workedOf, type Fetch, type Landing, type Linked, type Seen, type Ticket } from "./shown"
-import { standingOf } from "./work"
+import { STARTED_ROLES, standingOf } from "./work"
 import { writtenOf } from "./written"
 
 export const README = "backlog/README.md"
@@ -367,7 +367,11 @@ const linkOf = (tend: Tend, head: string): Linked => {
   return (path) => (repository === null ? null : `${GITHUB.web}/${repository.owner}/${repository.name}/blob/${head}/${pathOf(path)}`)
 }
 
-const readerOf = (tend: Tend): TendyId => (tend.caller.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden)
+const readerOf = (tend: Tend): TendyId => {
+  if (tend.caller.kind !== "tendy") return tend.caller.garden
+  const me = getTendy(tend.roster(), tend.caller.who.tendy)
+  return me !== null && me.parent !== null && STARTED_ROLES.includes(String(me.role)) ? me.parent : tend.caller.who.tendy
+}
 
 const checkoutOf = (tend: Tend): string => {
   const tendy = getTendy(tend.roster(), readerOf(tend))

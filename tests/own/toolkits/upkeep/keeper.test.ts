@@ -341,7 +341,7 @@ const seededBuilds = async (d: Awaited<ReturnType<typeof desk>>): Promise<void> 
 }
 
 describe("no read writes a kept fact", () => {
-  test("seeded links, drops, starts, holds and presses are byte for byte the same after every source, upkeep.next, upkeep.waiting, review.work and every refused call, as every kind of caller", async () => {
+  test("seeded links, drops, starts, holds and presses are byte for byte the same after every source, upkeep.next, upkeep.waiting and every refused call, as every kind of caller", async () => {
     const d = await desk()
     const rocks = await d.reported(d.reporter("Bracken"), "The bench rocks")
     const moon = await d.reported(d.reporter("Sorrel"), "The moon is too bright")
@@ -374,12 +374,9 @@ describe("no read writes a kept fact", () => {
       ["handIn", { commit: "4".repeat(40) }],
       ["land", {}],
       ["hold", { reason: "x" }],
+      ["review", { commit: "4".repeat(40), verdict: "approve", body: "Fine." }],
     ]
-    const reviewCalls: readonly (readonly [string, Json])[] = [
-      ["review.work", {}],
-      ["review.post", { verdict: "approve", words: "Fine." }],
-    ]
-    const answers = await Promise.all(callers.flatMap((caller) => [...[...reads, ...refusedCalls].map(([name, input]) => caller.call(`upkeep.${name}`, input)), ...reviewCalls.map(([name, input]) => caller.call(name, input))]))
+    const answers = await Promise.all(callers.flatMap((caller) => [...reads, ...refusedCalls].map(([name, input]) => caller.call(`upkeep.${name}`, input))))
     await d.g.advance(MINUTE)
     const read = (garden: typeof d.keeper, source: string): Json => {
       const one = d.g.reading(garden, source, {})

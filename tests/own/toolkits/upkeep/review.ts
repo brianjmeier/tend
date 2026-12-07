@@ -1,9 +1,8 @@
-import { done, doneAll, refused, type Answer, type Store, type Tend } from "tend"
+import { done, refused, type Answer, type Store, type Tend } from "tend"
 
-import { blobText, gitRan } from "./backlog"
+import { gitRan } from "./backlog"
 import { CHANGES_ASKED_AT_MOST, VERDICT_CHARS } from "./bounds"
-import { marked } from "./brief"
-import { handInKey, holdKey, verdictKey, type Bound, type Builds, type HandIn, type VerdictKind } from "./builds"
+import { buildsKept, handInKey, holdKey, verdictKey, type Bound, type Builds, type HandIn, type VerdictKind } from "./builds"
 import { deskRead, type Desk } from "./desk"
 import { boardReads, type BeingBuilt } from "./shown"
 import { changesAskedOf, newestHandIn, verdictOn } from "./work"
@@ -27,13 +26,13 @@ import {
   NOTHING_HANDED_IN,
   notTheApprovedWords,
   NOTHING_KEPT,
+  notReviewedCommitWords,
   notToldWords,
   overWords,
   POSTED,
   POSTED_ALREADY,
   REVIEW_GONE,
   REVIEW_MAIN_UNREAD,
-  REVIEW_READS,
   changesSpentWords,
   unchangedWords,
   underReviewWords,
@@ -106,10 +105,13 @@ const notBuilding = (desk: Desk, builder: string, act: Act): Answer => {
 
 export type Building = { readonly kind: "building"; readonly desk: Desk; readonly mine: BeingBuilt; readonly builder: string } | { readonly kind: "refused"; readonly answer: Answer }
 
-export const buildingOf = async (tend: Tend, owner: Tend, act: Act): Promise<Building> => {
+const startedBuilder = async (tend: Tend, builder: string): Promise<boolean> => (await buildsKept(tend.store)).starts.some((one) => one.kind === "started" && one.tendy === builder)
+
+export const buildingOf = async (tend: Tend, act: Act): Promise<Building> => {
   if (tend.caller.kind !== "tendy") return { kind: "refused", answer: refused("denied", notABuilderWords(act)) }
   const builder = String(tend.caller.who.tendy)
-  const read = await deskRead(owner)
+  if (!(await startedBuilder(tend, builder))) return { kind: "refused", answer: refused("denied", notABuilderWords(act)) }
+  const read = await deskRead(tend)
   if (read.kind === "unread") return { kind: "refused", answer: refused("unreachable", actMainUnreadWords(act)) }
   const mine = read.desk.building.find((one) => String(one.tendy) === builder)
   return mine === undefined ? { kind: "refused", answer: notBuilding(read.desk, builder, act) } : { kind: "building", desk: read.desk, mine, builder }
@@ -117,11 +119,11 @@ export const buildingOf = async (tend: Tend, owner: Tend, act: Act): Promise<Bui
 
 export type Head = { readonly kind: "head"; readonly branch: string; readonly head: string } | { readonly kind: "refused"; readonly answer: Answer }
 
-export const headOf = async (tend: Tend, owner: Tend, act: Act): Promise<Head> => {
+export const headOf = async (tend: Tend, act: Act): Promise<Head> => {
   const place = await tend.worktree()
   if (place.kind === "none") return { kind: "refused", answer: refused("invalid", noWorktreeWords(act, place.why)) }
   const branch = String(place.branch)
-  const head = await gitRan(owner, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`], NOTHING)
+  const head = await gitRan(tend, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`], NOTHING)
   return head.kind === "failed" ? { kind: "refused", answer: refused("invalid", branchUnreadWords(act, branch, head.why)) } : { kind: "head", branch, head: textOf(head.out) }
 }
 
@@ -144,56 +146,46 @@ const roundOf = (builds: Builds, builder: string, patch: string): Round => {
   return { kind: "round", round: newest.round + 1 }
 }
 
-export const handIn = async (tend: Tend, input: { readonly commit: string }, owner: Tend): Promise<Answer> => {
+export const handIn = async (tend: Tend, input: { readonly commit: string }): Promise<Answer> => {
   if (!isCommit(input.commit)) return refused("invalid", COMMIT_WORDS)
-  const building = await buildingOf(tend, owner, "hand in")
+  const building = await buildingOf(tend, "hand in")
   if (building.kind === "refused") return building.answer
   const { desk, mine, builder } = building
   const waits = waitsOnReview(desk.builds, builder)
   if (waits !== null) return waits
-  const head = await headOf(tend, owner, "hand in")
+  const head = await headOf(tend, "hand in")
   if (head.kind === "refused") return head.answer
   if (head.head !== input.commit) return refused("invalid", notHeadWords(head.branch, head.head))
-  const patched = await patchOf(owner, input.commit)
+  const patched = await patchOf(tend, input.commit)
   if (patched.kind === "refused") return refused("invalid", patched.why)
   const next = roundOf(desk.builds, builder, patched.patch)
   if (next.kind === "refused") return next.answer
   const round = next.round
-  const kept = await keptHandIn(owner.store, { builder, path: mine.path, briefed: mine.briefed, commit: input.commit, base: patched.base, patch: patched.patch, round, at: desk.now })
+  const kept = await keptHandIn(tend.store, { builder, path: mine.path, briefed: mine.briefed, commit: input.commit, base: patched.base, patch: patched.patch, round, at: desk.now })
   if (kept.kind === "closed") return refused("unreachable", NOTHING_KEPT)
   return kept.kind === "taken" ? refused("invalid", HANDED_ALREADY) : done("handedIn", handedInWords(round))
 }
 
-type Reading = { readonly kind: "reading"; readonly desk: Desk; readonly handIn: HandIn; readonly reviewer: string } | { readonly kind: "refused"; readonly answer: Answer }
+type Reviewing = { readonly kind: "reviewing"; readonly desk: Desk; readonly handIn: HandIn; readonly reviewer: string } | { readonly kind: "refused"; readonly answer: Answer }
 
-const readingOf = async (tend: Tend, owner: Tend): Promise<Reading> => {
+const reviewingOf = async (tend: Tend): Promise<Reviewing> => {
   if (tend.caller.kind !== "tendy") return { kind: "refused", answer: refused("denied", NOT_A_REVIEWER) }
   const reviewer = String(tend.caller.who.tendy)
-  const read = await deskRead(owner)
+  const review = (await buildsKept(tend.store)).reviews.find((one) => one.kind === "started" && one.tendy === reviewer)
+  if (review === undefined) return { kind: "refused", answer: refused("denied", NOT_A_REVIEWER) }
+  const read = await deskRead(tend)
   if (read.kind === "unread") return { kind: "refused", answer: refused("unreachable", REVIEW_MAIN_UNREAD) }
   const desk = read.desk
-  const review = desk.builds.reviews.find((one) => one.kind === "started" && one.tendy === reviewer)
-  if (review === undefined) return { kind: "refused", answer: refused("denied", NOT_A_REVIEWER) }
   if (desk.builds.verdicts.some((one) => one.builder === review.builder && one.round === review.round)) return { kind: "refused", answer: refused("invalid", POSTED_ALREADY) }
   const named = desk.building.find((one) => one.stage.kind === "reviewing" && String(one.stage.reviewer) === reviewer)
   const handIn = named === undefined ? null : newestHandIn(desk.builds, String(named.tendy))
   if (handIn === null || handIn.builder !== review.builder || handIn.round !== review.round) return { kind: "refused", answer: refused("gone", REVIEW_GONE) }
-  return { kind: "reading", desk, handIn, reviewer }
+  return { kind: "reviewing", desk, handIn, reviewer }
 }
 
-export const reviewWork = async (tend: Tend, owner: Tend): Promise<Answer> => {
-  const reading = await readingOf(tend, owner)
-  if (reading.kind === "refused") return reading.answer
-  const { handIn } = reading
-  const spec = await blobText(owner, handIn.briefed).then(
-    (said) => marked(said),
-    () => null,
-  )
-  if (spec === null) return refused("unreachable", REVIEW_MAIN_UNREAD)
-  return doneAll({ read: REVIEW_READS, round: handIn.round, commit: handIn.commit, range: `${handIn.base}..${handIn.commit}`, ticket: handIn.path, spec })
-}
+type Verdicted = "approve" | "ask for changes"
 
-const VERDICT_OF: { readonly [Said in "approve" | "ask for changes"]: VerdictKind } = { approve: "approved", "ask for changes": "changes asked" }
+const VERDICT_OF: { readonly [Said in Verdicted]: VerdictKind } = { approve: "approved", "ask for changes": "changes asked" }
 
 const wordsWrong = (said: string): string | null => {
   const length = [...said].length
@@ -201,16 +193,17 @@ const wordsWrong = (said: string): string | null => {
   return said.trim() === "" ? blankWords("verdict's words") : null
 }
 
-export const reviewPost = async (tend: Tend, input: { readonly verdict: "approve" | "ask for changes"; readonly words: string }, owner: Tend): Promise<Answer> => {
-  const wrong = wordsWrong(input.words)
+export const review = async (tend: Tend, input: { readonly commit: string; readonly verdict: Verdicted; readonly body: string }): Promise<Answer> => {
+  const wrong = wordsWrong(input.body)
   if (wrong !== null) return refused("invalid", wrong)
-  const reading = await readingOf(tend, owner)
-  if (reading.kind === "refused") return reading.answer
-  const { handIn, desk, reviewer } = reading
+  const reviewing = await reviewingOf(tend)
+  if (reviewing.kind === "refused") return reviewing.answer
+  const { handIn, desk, reviewer } = reviewing
+  if (input.commit !== handIn.commit) return refused("invalid", notReviewedCommitWords(handIn.commit))
   const name = desk.standing.reviewer(reviewer)?.name ?? reviewer
-  const verdict = { builder: handIn.builder, round: handIn.round, verdict: VERDICT_OF[input.verdict], words: input.words, reviewer, reviewerName: name, commit: handIn.commit, patch: handIn.patch, at: desk.now }
+  const verdict = { builder: handIn.builder, round: handIn.round, verdict: VERDICT_OF[input.verdict], words: input.body, reviewer, reviewerName: name, commit: handIn.commit, patch: handIn.patch, at: desk.now }
   const won = { now: false }
-  const written = await owner.store.update(verdictKey(handIn.builder, handIn.round), (stored) => {
+  const written = await tend.store.update(verdictKey(handIn.builder, handIn.round), (stored) => {
     if (stored !== null) return stored
     won.now = true
     return verdict

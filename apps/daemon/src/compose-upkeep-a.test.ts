@@ -324,7 +324,7 @@ test("a Builder that holds puts its ticket under Filed with its reason and is en
     const first = await b.settled(keeper, 1, 1)
     const held = await rpcAnswer(b.pair.home, "tools.call", b.builderToken(), { call: "upkeep.hold", input: { reason: "The spec does not say how dim is dim." } })
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")
-    const ended = await b.builders()
+    const ended = await minutesUntil(b.pair.clock, b.builders, (seen) => seen.length === 0)
     await minutesPass(b.pair.clock, 2)
     const stillHeld = await b.builders()
     await b.mainRead(keeper, await b.remote.changed(lampAt(0), "ready-for-agent", "\n2026-12-03: Dim is a third of full light.\n"))
@@ -440,7 +440,7 @@ test("a Builder that holds after its ticket's file changed on main: the hold sta
     ])
   })
 
-test("a Builder whose end Tend refuses when it holds is told the truth, and its ticket reads held", async () => {
+test("a Builder that holds is told the next look ends it; when Tend refuses that end, the Builder stands and its ticket reads held", async () => {
     const b = await builderBench("on", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
     const first = await b.settled(keeper, 1, 1)
@@ -451,9 +451,10 @@ test("a Builder whose end Tend refuses when it holds is told the truth, and its 
     const childName = (await linesOf(b.pair.home)).find((one) => String(one.id) === childId)?.name
     const held = await rpcAnswer(b.pair.home, "tools.call", b.builderToken(), { call: "upkeep.hold", input: { reason: "The spec does not say how dim is dim." } })
     const rows = await minutesUntil(b.pair.clock, () => deskOf(b.pair.home, keeper.tendy), (seen) => rowOf(seen, lampAt(0))[0] === "Filed")
+    await minutesPass(b.pair.clock, 2)
     const built = await b.builders()
     await b.pair.stop()
-    expect([held.kind, held.kind === "done" ? held.done["held"] : whyOf(held)]).toEqual(["done", `Held: the keeper has your reason. Tend would not end you now (${first[0]?.name} has Tendies under it that have not ended: ${childName}): stop here, and Upkeep ends you at its next look.`])
+    expect([held.kind, held.kind === "done" ? held.done["held"] : whyOf(held), childName === undefined]).toEqual(["done", "Held: the keeper has your reason. Stop here: Upkeep ends you at its next look.", false])
     expect([rowOf(rows, lampAt(0)), built.map((one) => String(one.id))]).toEqual([["Filed", "Held: The spec does not say how dim is dim."], [String(first[0]?.id)]])
   })
 

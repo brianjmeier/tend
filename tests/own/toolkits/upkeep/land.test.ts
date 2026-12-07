@@ -59,7 +59,7 @@ const landing = async () => {
 describe("upkeep.land", () => {
   test("the head closes the ticket on top of the fix a Reviewer approved: it lands, main holds the head, and the answer is the act's", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     await d.approve(fix, APPROVED)
     const head = d.closing(fix, APPROVED, [SENSOR, README], closedText(fix.slice(0, 10)))
     const before = d.main()
@@ -69,7 +69,7 @@ describe("upkeep.land", () => {
 
   test("nothing handed in, under review, and changes asked: refused in the seam's words, and main is unchanged", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     d.closing(fix, APPROVED, [SENSOR, README], closedText(fix))
     d.patchOnce(OTHER)
     const nothing = await d.land()
@@ -98,9 +98,9 @@ describe("upkeep.land", () => {
 
   test("approved, then the fix amended: refused, saying to take the closing commit off, hand in the fix and close the ticket again once it is approved", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     const name = await d.approve(fix, APPROVED)
-    const amended = "5".repeat(40)
+    const amended = d.sha("5".repeat(40))
     d.closing(amended, "b".repeat(40), [SENSOR, README], closedText(amended))
     d.patchOnce("c".repeat(40))
     const before = d.main()
@@ -112,7 +112,7 @@ describe("upkeep.land", () => {
 
   test("a head that is a merge, whatever its first parent: refused, saying to rebase instead, and main is unchanged", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     await d.approve(fix, APPROVED)
     const head = d.closing(fix, APPROVED, [SENSOR, README], closedText(fix))
     d.script(["rev-list", "--parents", "--max-count=1", head], `${head} ${fix} ${OTHER}\n`)
@@ -123,7 +123,7 @@ describe("upkeep.land", () => {
 
   test("after the third verdict asking for changes: refused in the words upkeep.handIn gives then, saying nothing landed", async () => {
     const d = await landing()
-    const rounds = ["4", "5", "6"].map((digit) => digit.repeat(40))
+    const rounds = ["4", "5", "6"].map((digit) => d.sha(digit.repeat(40)))
     for (const [at, sha] of rounds.entries()) {
       d.commit(sha, String(at + 7).repeat(40), "2")
       await d.handIn(sha)
@@ -157,7 +157,7 @@ describe("upkeep.land", () => {
 
   test("a closing commit that changes a file beside the ticket and the README: refused, naming it", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     await d.approve(fix, APPROVED)
     d.closing(fix, APPROVED, [README, "lights/sensor.ts", SENSOR], closedText(fix))
     const before = d.main()
@@ -169,7 +169,7 @@ describe("upkeep.land", () => {
 
   test("a ticket not done at the head, with no Landed: line, or one naming another commit: each refused saying what to write", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     await d.approve(fix, APPROVED)
     const answers: Answer[] = []
     d.closing(fix, APPROVED, [SENSOR], ticketText(["ID: SHL-20", "Status: in-review", `Landed: ${fix}`], []))
@@ -195,7 +195,7 @@ describe("upkeep.land", () => {
 
   test("a closing commit that removes the ticket's file, and a head git cannot read: refused, and nothing lands", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     await d.approve(fix, APPROVED)
     const head = d.closing(fix, APPROVED, [SENSOR], "")
     d.scriptFailed(["cat-file", "blob", `${head}:${SENSOR}`], `fatal: path '${SENSOR}' does not exist in '${head}'`)
@@ -213,7 +213,7 @@ describe("upkeep.land", () => {
 describe("which lines of the ticket at the head upkeep.land reads", () => {
   test("the header is the lines before the first line starting with '## ', within its first 16,000 characters; the first Status: and the first Landed: there are read, whole, and a line over 1,000 characters is passed over", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     await d.approve(fix, APPROVED)
     const cases: readonly (readonly [string, string])[] = [
       ["a Status: in the body", ticketText(["ID: SHL-20", "Status: in-review", `Landed: ${fix}`], ["Status: done"])],
@@ -246,9 +246,9 @@ describe("which lines of the ticket at the head upkeep.land reads", () => {
 })
 
 describe("who upkeep.land refuses", () => {
-  test("a Tendy of neither role, the keeper, a Reviewer and the person, none holding the part builder, are refused by Tend; a Builder whose ticket is held is refused saying what its ticket reads; nothing lands", async () => {
+  test("a Tendy of neither role, the keeper, a Reviewer and the person, none of them a Builder Upkeep started, are refused; a Builder whose ticket is held is refused saying what its ticket reads; nothing lands", async () => {
     const d = await landing()
-    const fix = "4".repeat(40)
+    const fix = d.sha("4".repeat(40))
     d.commit(fix, APPROVED, "2")
     await d.handIn(fix)
     await d.g.advance(MINUTE)
@@ -274,9 +274,8 @@ describe("who upkeep.land refuses", () => {
 })
 
 describe("what the Builder is told of upkeep.land", () => {
-  test("the part builder offers it with no input, in words that say what it checks and what to do when main moved", () => {
-    const part = upkeep.parts["builder"]
-    const offered: Json = JSON.parse(JSON.stringify(Reflect.get(Object(part === undefined ? null : part.tools), "land") ?? null))
+  test("Upkeep offers it with no input, in words that say what it checks and what to do when main moved", () => {
+    const offered: Json = JSON.parse(JSON.stringify(upkeep.tools.land))
     expect(offered).toEqual({
       says: "Lands your approved work on main. Call it with nothing once a Reviewer approved your fix and your branch's head is one commit after it that closes your ticket: Status: done and a Landed: line naming the fix in the ticket's file, its row in backlog/README.md brought level, and nothing else changed, as docs/agents/landing.md says under Closing a ticket. It checks that, then sends your head to main as a fast-forward. When main moved, rebase on origin/main, run the checks again, write the Landed: line again and land again; after a rebase that changed your change, take the closing commit off, hand in the fix, and close the ticket again once it is approved.",
       input: {},
