@@ -363,19 +363,15 @@ describe("secrets", () => {
     expect(JSON.stringify(settings.listed(HOME))).not.toContain("s3cret-text")
     expect(kindOf(await settings.write(HOME_SCOPE, TOKEN, [], "s3cret-text"))).toBe("refused invalid")
     expect(docText(writer)).not.toContain("s3cret-text")
-
-    expect(await settings.keepSecret(TOKEN, null)).toEqual(done("cleared", TOKEN))
-    expect(await secrets.read(TOKEN)).toBeNull()
-    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
   })
 
-  test("a kept secret is read by its id, the same from every garden; cleared, it reads as not chosen", async () => {
+  test("a kept secret is read by its id, the same from every garden, and replaced reads the new words", async () => {
     const { settings } = await bench()
     expect(settings.secret(TOKEN)).toEqual({ chosen: null, default: null })
     await settings.keepSecret(TOKEN, "s3cret-text")
     expect(settings.secret(TOKEN)).toEqual({ chosen: "s3cret-text", default: null })
-    await settings.keepSecret(TOKEN, null)
-    expect(settings.secret(TOKEN)).toEqual({ chosen: null, default: null })
+    await settings.keepSecret(TOKEN, "n3w-text")
+    expect([settings.secret(TOKEN), listing(settings, HOME, TOKEN)?.chosen]).toEqual([{ chosen: "n3w-text", default: null }, true])
     expect(kindOf(await settings.keepSecret(ZONE, "local"))).toBe("refused invalid")
   })
 
@@ -404,8 +400,8 @@ describe("secrets", () => {
     const settings = await settingsWith(await writerOn(fake), store, fixture, ALL_HERE)
     await settings.keepSecret(TOKEN, "first")
     refusing.now = true
-    const answers = [await settings.keepSecret(TOKEN, "second"), await settings.keepSecret(TOKEN, null)].map(kindOf)
-    expect([answers, settings.secret(TOKEN)]).toEqual([["refused unreachable", "refused unreachable"], { chosen: "first", default: null }])
+    const answer = kindOf(await settings.keepSecret(TOKEN, "second"))
+    expect([answer, settings.secret(TOKEN)]).toEqual(["refused unreachable", { chosen: "first", default: null }])
   })
 
   test("a GitHub token kept before GitHub was read through the machine's own sign-in is removed from the store at the next start, and the start keeps the other secrets", async () => {
@@ -478,7 +474,6 @@ describe("a write the state document does not take", () => {
     expect(kept.kind === "refused" ? kept.refusal.why : "").toContain("the keychain is locked")
     expect(JSON.stringify(kept)).not.toContain("s3cret-text")
     expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
-    expect(kindOf(await settings.keepSecret(TOKEN, null))).toBe("refused unreachable")
   })
 })
 

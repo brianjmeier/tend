@@ -1674,7 +1674,7 @@ describe("the composed daemon reads and serves settings", () => {
 })
 
 describe("a secret is given through settings.secret", () => {
-  test("the person keeps a declared secret and clears it; the listing says given, then not; no answer, report or state file ever holds its words", async () => {
+  test("the person keeps a declared secret, which a null never clears; the listing says given; no answer, report or state file ever holds its words", async () => {
     const tool = POST_TOOL.replace("  secrets: [],", '  secrets: [{ id: "post.token", label: "Post sign-in" }],')
     const daemon = await posted(tool)
     const home = await homeOf(daemon)
@@ -1702,7 +1702,7 @@ describe("a secret is given through settings.secret", () => {
     expect(kept.body).toEqual({ kind: "done", done: { kept: "post.token" } })
     expect([given?.chosen, given?.from, given?.setting.value, inGarden]).toEqual([true, { kind: "chosen", at: home }, null, undefined])
     expect([kindOfBody(notSecret.body), kindOfBody(undeclared.body), asTendy.status, kindOfBody(written.body)]).toEqual(["refused invalid", "refused invalid", 401, "refused invalid"])
-    expect([cleared.body, after?.chosen, after?.from]).toEqual([{ kind: "done", done: { cleared: "post.token" } }, false, { kind: "default" }])
+    expect([cleared.status, after?.chosen, after?.from]).toEqual([400, true, { kind: "chosen", at: home }])
     expect([JSON.stringify(bodies).includes(WORDS), JSON.stringify(daemon.reports).includes(WORDS), stored.some((text) => text.includes(WORDS))]).toEqual([false, false, false])
   })
 })

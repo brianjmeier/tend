@@ -593,6 +593,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ended: () => {},
   }
   const typedSecrets = secretHandles(world)
+  runtime.scope("serve").own(() => typedSecrets.stop())
   const askOpening = await openAsks({
     world,
     writer,

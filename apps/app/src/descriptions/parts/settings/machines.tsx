@@ -3,7 +3,6 @@ import { useCallback, useMemo } from "react"
 import { placeWordsOf, type BuildId, type ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
-import type { SecretWords } from "../../../../../../packages/view/src/machines"
 import { FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
 import { Icon } from "../../../kit/icons"
 import { useReach } from "../../../kit/offered"
@@ -114,7 +113,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
   readonly here: string | null
   readonly machines: readonly Choice<string>[]
   readonly daemons: ReadonlyMap<string, DaemonFacts>
-  readonly secrets: SecretWords
+  readonly secrets: string
   readonly now: number
   readonly viewer: ViewerClock
   readonly onHealth: (() => void) | null
@@ -132,7 +131,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
       return asked
     }
   }, [sections, here])
-  const ownedOf = (name: string, asked: AskedOn, words: SecretWords, linking: LinkingPlace, away: string | null): Owned => ({
+  const ownedOf = (name: string, asked: AskedOn, words: string, linking: LinkingPlace, away: string | null): Owned => ({
     at: {
       here: { kind: "machine" },
       name,
@@ -145,7 +144,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
     linking,
     away,
   })
-  const linkedOwned = (machine: Choice<string>): Owned => ownedOf(machine.label, askedOn(machine.value), { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` }, { kind: "away", machine: machine.label }, machine.label)
+  const linkedOwned = (machine: Choice<string>): Owned => ownedOf(machine.label, askedOn(machine.value), `kept on ${machine.label}`, { kind: "away", machine: machine.label }, machine.label)
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   return (
     <>

@@ -91,7 +91,7 @@ export function SecretRow({ listed, state, at }: { readonly listed: ListedSettin
     <div data-setting={setting.id}>
       <div className={ROW}>
         <span className={LABEL}>{setting.label}</span>
-        <SourceMark from={at.facts.secrets.given} />
+        <SourceMark from={at.facts.secrets} />
         {replacing ? null : (
           <Press kind="quiet" icon="retry" onClick={() => setReplacing(true)}>
             Replace
@@ -104,17 +104,16 @@ export function SecretRow({ listed, state, at }: { readonly listed: ListedSettin
   )
 }
 
-export const enteredOnWords = (machine: string): string => `Entered on ${machine} itself; only whether each is entered reaches here.`
-
 export function SecretAway({ listed, at, machine }: { readonly listed: ListedSetting; readonly at: RowAt; readonly machine: string }) {
   const { setting } = listed
+  if (!isHere(listed.from, at.here)) return null
   return (
     <div data-setting={setting.id}>
       <div className={ROW}>
         <span className={LABEL}>{setting.label}</span>
-        <SourceMark from={isHere(listed.from, at.here) ? at.facts.secrets.given : at.facts.secrets.notGiven} />
+        <SourceMark from={at.facts.secrets} />
       </div>
-      <p className="m-0 pb-1 text-meta text-muted">{enteredOnWords(machine)}</p>
+      <p className="m-0 pb-1 text-meta text-muted">{`Replaced on ${machine} itself.`}</p>
     </div>
   )
 }

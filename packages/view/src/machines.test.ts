@@ -95,11 +95,7 @@ describe("a Tendy on a machine whose link is down", () => {
 describe("the words of a secret's row", () => {
   test("name the machine the app is connected to when the data names more than one, and stay plain with one", () => {
     const alone = { ...fixture(), machines: fixture().machines.slice(0, 1) }
-    expect([secretWords(fixture()), secretWords(fromDevboxFixture()), secretWords(alone)]).toEqual([
-      { given: "given on the machine you sit at", notGiven: "not given on the machine you sit at" },
-      { given: "given on devbox", notGiven: "not given on devbox" },
-      { given: "given", notGiven: "not given" },
-    ])
+    expect([secretWords(fixture()), secretWords(fromDevboxFixture()), secretWords(alone)]).toEqual(["kept on the machine you sit at", "kept on devbox", "kept"])
   })
 })
 

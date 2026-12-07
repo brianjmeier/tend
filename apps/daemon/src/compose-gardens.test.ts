@@ -408,6 +408,58 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     ] as never)
   })
 
+  test("a newer change from the same Tendy forgets the handles of the one it took down, and two changes at once naming one handle bind it once and Change still keeps it", async () => {
+    const shed = await homeTendyIn()
+    const { daemon, call } = shed
+    const why = (handle: string, words: string) => refused("invalid", `${handle} ${words}, so nothing was changed: ask the person for Linear API key again with secrets.ask`)
+    const first = await typedOn(shed, shed.shed, TYPED_KEY)
+    await call("settings.change", secretSet(shed.shed, first))
+    await call("settings.change", { garden: shed.shed, changes: [{ id: "automations", value: "on", was: null }] })
+    const replaced = await call("settings.change", { garden: shed.shed, changes: [{ id: LINEAR, secret: first }] })
+    const second = await typedOn(shed, shed.shed, TYPED_KEY)
+    const once = { garden: shed.shed, changes: [{ id: LINEAR, secret: second }] }
+    const both = await Promise.all([call("settings.change", once), call("settings.change", once)])
+    await heldUntil(daemon, daemon.home, (seen) => seen?.rows.some((row) => row.kind === "secret") ?? false)
+    const saved = await answerCard(daemon, daemon.home, ["Change 1 setting"])
+    const kept = await until(() => keptLinear(daemon), (seen) => seen)
+    await daemon.stop()
+    expect(replaced).toEqual(why(first, "was in a change of yours that a newer one took down") as never)
+    expect([both.map((one) => one.kind).sort(), both.find((one) => one.kind === "refused"), saved.kind, kept]).toEqual([["done", "refused"], why(second, "is already in a change of yours that waits for the person"), "done", true] as never)
+  })
+
+  test("a set waiting with a typed secret across a restart of the daemon is changed without it: the secret asks again on the card, saying it was typed before Tend last started", async () => {
+    const secrets = fakeSecretStore()
+    const shed = await homeTendyWith(secrets)
+    const handle = await typedOn(shed, shed.shed, TYPED_KEY)
+    await shed.call("settings.change", secretSet(shed.shed, handle))
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const restarted = await shed.daemon.restart()
+    await heldUntil(restarted, shed.daemon.home, (seen) => seen !== null)
+    const saved = await answerCard(restarted, shed.daemon.home, ["Change 2 settings"])
+    const waiting = await heldUntil(restarted, shed.daemon.home, (seen) => seen?.rows.length === 1)
+    const automations = (await shedChosen(restarted, shed.shed)).find(([id]) => id === "automations")
+    const kept = await secrets.read(LINEAR as never)
+    await restarted.stop()
+    const why = "it is no secret the person typed since Tend last started: leave it out and pick Change, and the Tendy asks for it again"
+    expect([saved.kind, waiting, automations, kept]).toEqual(["done", { garden: shed.shed, rows: [{ kind: "secret", id: LINEAR, label: "Linear API key", why }] }, ["automations", "on", true], null] as never)
+  })
+
+  test("a Change refused because a row moved since it was proposed keeps nothing and leaves the typed secret as it was: still on the card, its handle still bound to the set", async () => {
+    const shed = await homeTendyIn()
+    const { daemon, call } = shed
+    const handle = await typedOn(shed, shed.shed, TYPED_KEY)
+    await call("settings.change", secretSet(shed.shed, handle))
+    await heldUntil(daemon, daemon.home, (seen) => seen !== null)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: shed.shed, id: "automations", path: [], value: "off" })
+    const moved = await answerCard(daemon, daemon.home, ["Change 2 settings"])
+    const held = await heldOn(daemon, daemon.home)
+    const kept = await keptLinear(daemon)
+    const again = await call("settings.change", { garden: shed.shed, changes: [{ id: LINEAR, secret: handle }] })
+    await daemon.stop()
+    expect([moved, held?.rows.find((row) => row.kind === "secret"), kept]).toEqual([refused("invalid", "Automations changed since it was proposed, so nothing was changed: pick Drop for it"), { kind: "secret", id: LINEAR, label: "Linear API key", why: null }, false] as never)
+    expect(again).toEqual(refused("invalid", `${handle} is already in a change of yours that waits for the person, so nothing was changed: ask the person for Linear API key again with secrets.ask`) as never)
+  })
+
   test("Change with a secret store that fails writes the settings, asks again with the secret's row alone and why, and the letter says what was kept and what was not", async () => {
     const shed = await homeTendyWith(failingKeep())
     const handle = await typedOn(shed, shed.shed, TYPED_KEY)

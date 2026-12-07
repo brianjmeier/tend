@@ -634,13 +634,13 @@ export const realRolesCode = async (): Promise<string> => {
 }
 export const SHELF = "file:///shelf.git"
 export const GITHUB_SHED = "https://github.com/o/shed.git"
-export type Builders = Posted & { readonly home: TendyId; readonly builder: TendyId }
+export type Restarting = Posted & { restart(): Promise<Restarting> }
+export type Builders = Restarting & { readonly home: TendyId; readonly builder: TendyId }
 export const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
 export const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => buildersOn(under, can, await realRolesCode())
 export const buildersOn = (under: string, can: Capabilities, code: string): Promise<Builders> => buildersWith(under, can, code, fakeSecretStore())
-export const buildersWith = async (under: string, can: Capabilities, code: string, secrets: SecretStore): Promise<Builders> => {
+export const postedOn = async (under: string, home: string, clock: ManualClock, can: Capabilities, code: string, secrets: SecretStore): Promise<Restarting> => {
   const reports: string[] = []
-  const clock = manualClock(FAKE_START)
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
@@ -649,13 +649,20 @@ export const buildersWith = async (under: string, can: Capabilities, code: strin
   const shed = parseRemote(GITHUB_SHED)
   if (typeof shed !== "string") throw new Error(`${GITHUB_SHED} is not a remote`)
   repo.serve(shed)
-  const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets, sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home, models: NO_MODEL_SETTINGS, secrets, sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics })
   const opened = running(composed)
   const app = new TextDecoder().decode(await world.files.read(opened.credential))
-  const daemon: Posted = await yolo({ under, socket: opened.socket, app, program, code: "", clock, reports, stop: () => runtime.dispose() })
+  const stop = (): Promise<void> => runtime.dispose()
+  return yolo({ under, socket: opened.socket, app, program, code: "", clock, reports, stop, restart: async () => {
+    await stop()
+    return postedOn(under, home, clock, can, code, secrets)
+  } })
+}
+export const buildersWith = async (under: string, can: Capabilities, code: string, secrets: SecretStore): Promise<Builders> => {
+  const daemon = await postedOn(under, await scratch(), manualClock(FAKE_START), can, code, secrets)
   const home = await homeOf(daemon)
   for (const [id, value] of [["gate.safety", "yolo"], ["repository", SHELF]] as const) {
-    const written = await rpc(daemon, "settings.write", app, { tendy: home, id, path: [], value })
+    const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
     if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
   }
   return { ...daemon, home, builder: await startUnder(daemon, "builder", home) }

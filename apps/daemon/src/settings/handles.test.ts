@@ -41,4 +41,19 @@ describe("a secret the person typed is held under a handle", () => {
     clock.advance(60_001)
     expect([within, handles.words(handle), handles.refusal(handle, TYPED)]).toEqual([{ kind: "held", words: "lin_made_up" }, { kind: "gone", why: "expired" }, "expired"])
   })
+
+  test("its hour is armed on the clock when it is typed, runs out though nothing reads it, and is let go once the handle is used; a stopped store holds no words", () => {
+    const { clock, handles } = opened()
+    const used = handles.hold(TYPED, "one")
+    clock.advance(1_000)
+    const idle = handles.hold(TYPED, "two")
+    const armed = clock.pending()
+    handles.forget([used], "used")
+    const afterUse = clock.pending()
+    clock.advance(HANDLE_HELD_MS)
+    const ranOut = [clock.pending(), handles.words(idle)]
+    const kept = handles.hold(TYPED, "three")
+    handles.stop()
+    expect([armed, afterUse, ...ranOut, clock.pending(), handles.words(kept)]).toEqual([[HANDLE_HELD_MS - 1_000, HANDLE_HELD_MS], [HANDLE_HELD_MS], [], { kind: "gone", why: "expired" }, [], { kind: "gone", why: "unknown" }])
+  })
 })

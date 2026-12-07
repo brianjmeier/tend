@@ -79,7 +79,7 @@ export type Settings = {
   refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null
   writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>
-  keepSecret(id: SettingId, value: string | null): Promise<Answer>
+  keepSecret(id: SettingId, value: string): Promise<Answer>
   forget(garden: TendyId): Promise<void>
   secretsGiven(): readonly SecretGiven[]
 }
@@ -303,15 +303,13 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     }
   }
 
-  const stored = async (id: SettingId, value: string | null): Promise<Answer | null> => {
+  const stored = async (id: SettingId, value: string): Promise<Answer | null> => {
     try {
-      if (value === null) await secrets.remove(id)
-      if (value !== null) await secrets.keep(id, value)
-      if (value === null) held.delete(id)
-      if (value !== null) held.set(id, value)
+      await secrets.keep(id, value)
+      held.set(id, value)
       return null
     } catch (error) {
-      return refused("unreachable", `the secret ${id} was not ${value === null ? "cleared" : "kept"}: ${thrownWords(error)}`)
+      return refused("unreachable", `the secret ${id} was not kept: ${thrownWords(error)}`)
     }
   }
 
@@ -487,11 +485,8 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       if (declared === undefined || declared.control.kind !== "secret") return refused("invalid", `nothing declares the secret ${id}`)
       const unstored = await stored(id, value)
       if (unstored !== null) return unstored
-      const failed = await committed(`the secret ${id} is ${value === null ? "cleared" : "kept"}, but Tend could not record that, so it shows as it did before: do it again`, (doc) => {
-        const kept = givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id)
-        return new Map([[GIVEN_PART, value === null ? kept : [...kept, id]]])
-      })
-      return failed ?? done(value === null ? "cleared" : "kept", id)
+      const failed = await committed(`the secret ${id} is kept, but Tend could not record that, so it shows as it did before: do it again`, (doc) => new Map([[GIVEN_PART, [...givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id), id]]]))
+      return failed ?? done("kept", id)
     },
     secretsGiven: () => given().flatMap((one) => {
       const declared = declarationsNow().get(SettingId.spelled(one))

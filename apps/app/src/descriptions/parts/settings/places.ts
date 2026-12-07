@@ -1,7 +1,6 @@
 import { refusal, type Call } from "../../../../../../packages/client/src/index"
 import type { Picked, RoleId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
-import type { SecretWords } from "../../../../../../packages/view/src/machines"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import { foldersOfGarden, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
 import type { Picks, Recents } from "../../../kit/route-picker"
@@ -77,7 +76,7 @@ export type PlaceFacts = {
   readonly home: TendyId
   readonly homeOn: string
   readonly gardens: readonly Garden[]
-  readonly secrets: SecretWords
+  readonly secrets: string
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
   readonly mapRoles: readonly Choice<RoleId>[]

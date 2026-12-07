@@ -193,10 +193,10 @@ describe("the procedures the acceptance run drives", () => {
     expect(["templates.list", "templates.write"].filter((name) => name in PROCEDURES)).toEqual([])
   })
 
-  test("a secret is given by its id and its words, or null to clear it, and answers as every call does", () => {
+  test("a secret is replaced by its id and its words, never cleared with null, and answers as every call does", () => {
     const secret = PROCEDURES["settings.secret"]
     expect(decodes(decodeWith(secret.input, { id: "hours.token", value: "words" }))).toBe(true)
-    expect(decodes(decodeWith(secret.input, { id: "hours.token", value: null }))).toBe(true)
+    expect(decodes(decodeWith(secret.input, { id: "hours.token", value: null }))).toBe(false)
     expect(decodes(decodeWith(secret.input, { id: "hours.token" }))).toBe(false)
     expect(decodes(decodeWith(secret.input, { id: "hours.token", value: 4 }))).toBe(false)
     expect(decodes(decodeWith(secret.input, { tendy: "t-home", id: "hours.token", value: "words" }))).toBe(false)

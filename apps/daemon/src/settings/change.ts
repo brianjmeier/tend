@@ -135,6 +135,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const hold = async (tendy: TendyId, set: SettingsChange | null): Promise<void> => {
     await options.writer.commit(() => new Map<PartKey, Json | null>([[heldKey(tendy), set as unknown as Json]]))
   }
+  let proposing: Promise<unknown> = Promise.resolve()
 
   const movedWords = (changer: Changer, label: string): string => {
     if (changer.kind === "proposed") return `${label} changed since it was proposed, so nothing was changed: pick Drop for it`
@@ -256,7 +257,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
   }
 
-  const change = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
+  const changed = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind !== "tendy") return settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
@@ -268,6 +269,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (earlier !== null) options.handles.forget(handlesOf(earlier.changes), "replaced")
     await options.proposed(changer.tendy)
     return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${replaced(nameOf(earlier.garden))}`)
+  }
+
+  const change = (changer: Changer, input: SettingsChange): Promise<Answer> => {
+    if (changer.kind !== "tendy") return changed(changer, input)
+    const next = proposing.then(() => changed(changer, input))
+    proposing = next.catch(() => undefined)
+    return next
   }
 
   const shownLines = async (input: SettingsChange): Promise<Lines> => {

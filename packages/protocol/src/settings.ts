@@ -341,9 +341,9 @@ export type SettingHere = { readonly id: SettingId; readonly path: readonly stri
 
 export const settingHere = struct<SettingHere>({ id: SettingId, path: list(text), value: json })
 
-export type SecretGiving = { readonly id: SettingId; readonly value: string | null }
+export type SecretGiving = { readonly id: SettingId; readonly value: string }
 
-export const secretGiving = struct<SecretGiving>({ id: SettingId, value: nullable(text) })
+export const secretGiving = struct<SecretGiving>({ id: SettingId, value: text })
 
 export const REPOSITORY = SettingId.spelled("repository")
 

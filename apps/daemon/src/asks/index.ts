@@ -189,6 +189,8 @@ type RaisedBy = "itself" | "code"
 
 type SecretsFor = { readonly garden: TendyId; readonly ids: readonly SettingId[] }
 
+type Opened = Pick<Ask, "askedBy" | "key" | "holdsUp" | "argument" | "context" | "questions" | "wait" | "answerBy" | "field">
+
 type Part = { readonly n: number; readonly asker: string; readonly ask: Ask; readonly raisedBy: RaisedBy; readonly programId: string | null; readonly secrets: SecretsFor | null; readonly state: State }
 
 const keptReplySince = kindFilledSince("picked", { words: "" }, keptReply)
@@ -624,19 +626,23 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raisedOf = (raised: Raising): Raised => ({ ...raised, questions: raised.questions.map(raisedQuestion) })
 
-  const raising = async (tendy: TendyId, raised: Raised, raisedBy: RaisedBy, askedBy: AskedBy): Promise<Answer> => {
+  const opening = async (tendy: TendyId, opened: Opened, raisedBy: RaisedBy, secrets: SecretsFor | null, waitsFor: string): Promise<Answer> => {
     const asker = lookup.get(tendy)
     if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
-    if (lacksOptions(raised.questions)) return refused("invalid", NO_OPTIONS)
     const id = AskId.spelled(`ask-${world.ids.mint()}`)
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-    const { key, holdsUp, context, questions, wait, answerBy, argument, field } = raised
-    const ask: Ask = { id, from: tendy, askedBy, key, holdsUp, version: 1, changes: [], overdue: false, argument, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
-    const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, secrets: null, state: { kind: "open" } }
+    const ask: Ask = { ...opened, id, from: tendy, version: 1, changes: [], overdue: false, raisedAt: nowAt(world.clock) }
+    const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, secrets, state: { kind: "open" } }
     await keep([part])
     await seenWhenAsked(ask)
     timed(part)
-    return queued("the person to answer", { kind: "asks", asks: [id] })
+    return queued(waitsFor, { kind: "asks", asks: [id] })
+  }
+
+  const raising = async (tendy: TendyId, raised: Raised, raisedBy: RaisedBy, askedBy: AskedBy): Promise<Answer> => {
+    if (lacksOptions(raised.questions)) return refused("invalid", NO_OPTIONS)
+    const { key, holdsUp, context, questions, wait, answerBy, argument, field } = raised
+    return opening(tendy, { askedBy, key, holdsUp, argument, context, questions, wait, answerBy, field }, raisedBy, null, "the person to answer")
   }
 
   const raisedByCode = (tendy: TendyId, raised: Omit<Raised, "argument">, by: RaisedAs): Promise<Answer> => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
@@ -644,19 +650,15 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by))
 
   const raiseSecrets = (tendy: TendyId, asking: SecretsAsking): Promise<Answer> =>
-    serial(async () => {
-      const asker = lookup.get(tendy)
-      if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
-      const id = AskId.spelled(`ask-${world.ids.mint()}`)
-      const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-      const now = world.clock.now()
-      const questions: readonly Question[] = asking.secrets.map((one) => ({ question: one.label, options: [], several: false, ownWords: "masked", settings: null }))
-      const ask: Ask = { id, from: tendy, askedBy: "tendy", key: null, holdsUp: null, version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: asking.context, questions, wait: { kind: "blocks" }, raisedAt: stampOf(now), answerBy: stampOf(now + SECRETS_ANSWER_WITHIN_MS), field: { kind: "secret", signIn: null } }
-      const part: Part = { n, asker: asker.name, ask, raisedBy: "code", programId: null, secrets: { garden: asking.garden, ids: asking.secrets.map((one) => one.id) }, state: { kind: "open" } }
-      await keep([part])
-      timed(part)
-      return queued("the person to type them", { kind: "asks", asks: [id] })
-    })
+    serial(() =>
+      opening(
+        tendy,
+        { askedBy: "tendy", key: null, holdsUp: null, argument: { kind: "none" }, context: asking.context, questions: asking.secrets.map((one) => ({ question: one.label, options: [], several: false, ownWords: "masked", settings: null })), wait: { kind: "blocks" }, answerBy: stampOf(world.clock.now() + SECRETS_ANSWER_WITHIN_MS), field: { kind: "secret", signIn: null } },
+        "code",
+        { garden: asking.garden, ids: asking.secrets.map((one) => one.id) },
+        "the person to type them",
+      ),
+    )
 
   const changedTo = async (part: Part, ask: Ask): Promise<void> => {
     const next: Part = { ...part, ask }

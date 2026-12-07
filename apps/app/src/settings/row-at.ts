@@ -1,6 +1,5 @@
 import type { RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
-import type { SecretWords } from "../../../../packages/view/src/machines"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import type { FolderPlace } from "../kit/folder-picker"
 import type { Recents } from "../kit/route-picker"
@@ -18,7 +17,7 @@ export type RowFacts = {
   readonly roles: readonly Choice<RoleId>[]
   readonly mapRoles: readonly Choice<RoleId>[]
   readonly gardens: readonly Choice<TendyId>[]
-  readonly secrets: SecretWords
+  readonly secrets: string
   readonly now: number
   readonly viewer: ViewerClock
 }

@@ -103,7 +103,7 @@ import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
 import { repositoryLineOf } from "./repository"
 import { graphedOf } from "./graphed"
 
-export { heardWords, homeSettingsWords, machineChoices, machineWords, secretWords, type SecretWords } from "./machines"
+export { heardWords, homeSettingsWords, machineChoices, machineWords, secretWords } from "./machines"
 export { homeKnownOf, linkedWith, linkedWithout, programEntryOf, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./set-up"
 
 export const staysWords = (leaves: Leaves): string => {

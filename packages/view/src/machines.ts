@@ -28,13 +28,9 @@ export const heardWords = (data: Data, machine: string, now: number): string | n
 export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
   data.machines.map((one) => ({ value: one.machine, label: [machineWords(one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter((said) => said !== "").join(" · ") }))
 
-export type SecretWords = { readonly given: string; readonly notGiven: string }
-
-export const secretWords = (data: Data): SecretWords => {
+export const secretWords = (data: Data): string => {
   const here = data.machines.find((one) => one.kind === "here") ?? null
-  if (here === null || data.machines.length < 2) return { given: "given", notGiven: "not given" }
-  const on = machineWords(here.machine)
-  return { given: `given on ${on}`, notGiven: `not given on ${on}` }
+  return here === null || data.machines.length < 2 ? "kept" : `kept on ${machineWords(here.machine)}`
 }
 
 export const homeSettingsWords = (data: Data, now: number): string | null => {

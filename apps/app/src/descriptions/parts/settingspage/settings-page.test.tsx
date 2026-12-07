@@ -122,9 +122,8 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       "settings.secret": (giving) => {
         const refusal = refuseSecret(giving)
         if (refusal !== null) return refusal
-        if (giving.value === null) given.delete(giving.id)
-        else given.add(giving.id)
-        return answered({ kind: "done", done: { [giving.value === null ? "cleared" : "kept"]: giving.id } })
+        given.add(giving.id)
+        return answered({ kind: "done", done: { kept: giving.id } })
       },
     },
   })
@@ -940,20 +939,20 @@ describe("a secret", () => {
   test("a kept one says where it is kept and offers Replace alone, and a missing one draws nothing: a Tendy asks for it", async () => {
     const shown = daemon([TOKEN, LINEAR_KEY], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await pageIn(shown.client, dataOn("devbox", LOCAL))
-    await waitFor(() => expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined())
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("kept on devbox")).toBeDefined())
     expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.textContent), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace"], null])
   })
 
   test("Replace opens a password field with Save and Cancel; Save sends it at once and closes the field, and the page holds it nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    expect(mark(TOKEN.id)).toBe("given")
+    expect(mark(TOKEN.id)).toBe("kept")
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
     expect(secretField().type).toBe("password")
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
-    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), mark(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "given"])
+    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), mark(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "kept"])
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
@@ -980,7 +979,7 @@ describe("a secret", () => {
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(row(TOKEN.id)).getByRole("alert").textContent).toBe("the secret github.token was not kept: the keychain is locked"))
-    expect([mark(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["given", "", false])
+    expect([mark(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["kept", "", false])
   })
 })
 
@@ -1569,13 +1568,13 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(listed()).toEqual([false, false])
   })
 
-  test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a secret there has no press and says where it is entered", async () => {
+  test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a kept secret there has no press and says where it is replaced", async () => {
     const shown = linked("answers")
     const { view } = await openOn(shown.client)
     await waitFor(() => expect(row(TOKEN.id)).not.toBeNull())
     expect(within(row(TOKEN.id)).queryByRole("button")).toBeNull()
-    expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined()
-    expect(within(row(TOKEN.id)).getByText("Entered on devbox itself; only whether each is entered reaches here.")).toBeDefined()
+    expect(within(row(TOKEN.id)).getByText("kept on devbox")).toBeDefined()
+    expect(within(row(TOKEN.id)).getByText("Replaced on devbox itself.")).toBeDefined()
     const text = view.getByRole("textbox", { name: REPOSITORY.label })
     await act(async () => void fireEvent.change(text, { target: { value: "/work/tend" } }))
     await act(async () => void fireEvent.blur(text))

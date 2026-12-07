@@ -507,6 +507,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     await owedFollowing
     await calls.stop()
     await asks.stop()
+    typed.stop()
     await scopes.dispose()
     await writer.close()
   }
