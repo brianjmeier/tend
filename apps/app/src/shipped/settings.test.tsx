@@ -62,6 +62,8 @@ const settingsFromTheFoot = async (): Promise<HTMLElement> => {
   return page().findByRole("tabpanel", { name: "Settings" })
 }
 
+const kitPress = (): HTMLElement => within(section("Look and keys")).getByRole("button", { name: /^The kit/ })
+
 const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio]")].map((one) => one.textContent!.trim())
 
 describe("Settings opened from the frame", () => {
@@ -94,20 +96,22 @@ describe("Settings opened from the frame", () => {
       accounts: callsTo("accounts.list"),
       here: callsTo("settings.listHere").length > 0,
       phones: callsTo("phone.state").slice(0, 2),
-      press: glyphed(within(panel()).getByRole("button", { name: "Every part of the kit" })),
+      press: glyphed(kitPress()),
+      kit: kitPress().parentElement!.textContent,
     }).toEqual({
       signins: ["Accounts on the machine you sit at", "Accounts on devbox"],
       secrets: ["github.token"],
       gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
       machines: ["Health of every machine", "devbox", "Move Home here"],
       phone: ["the machine you sit at", "devbox"],
-      look: ["Light", "Dark", "System", "Shell17", "Garden13", "Composer11", "Every part of the kit"],
+      look: ["Light", "Dark", "System", "Shell17", "Garden13", "Composer11", "The kitK"],
       listed: 1,
       links: true,
       accounts: [{ machine: "local" }, { machine: "devbox" }],
       here: true,
       phones: [{ machine: "local" }, { machine: "devbox" }],
-      press: ["Every part of the kit", true],
+      press: ["The kitK", true],
+      kit: "Every part Tend draws withThe kitK",
     })
   })
 
@@ -136,10 +140,10 @@ describe("Settings opened from the frame", () => {
     expect([token.querySelector("input"), document.body.innerHTML.includes(WORDS), section("Gardens").querySelector('[data-setting="github.token"]')]).toEqual([null, false, null])
   })
 
-  test("Health of every machine opens Health, and Every part of the kit opens the kit", async () => {
+  test("Health of every machine opens Health, and The kit under Look and keys opens the kit", async () => {
     pageOn(fixture(), SETTINGS)
     await settingsFromTheFoot()
-    await press(within(panel()).getByRole("button", { name: "Every part of the kit" }))
+    await press(kitPress())
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "The kit" })).not.toBeNull())
     await settingsFromTheFoot()
     await press(within(panel()).getByRole("button", { name: "Health of every machine" }))

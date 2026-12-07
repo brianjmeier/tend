@@ -582,7 +582,7 @@ Rows run in build order.
 | [SET-08 — A Tendy's change to Fallbacks or a role's models is reviewed on the maps canvas, editable before Save](settings/issues/08-a-tendys-change-to-fallbacks-is-reviewed-on-the-maps-canvas.md) | feature | in-review |
 | [SET-09 — No setting is typed as JSON by hand: a JSON setting reads as code, and a Tendy changes it on the review](settings/issues/09-no-setting-is-typed-as-json-by-hand.md) | task | in-review |
 | [SET-13 — Safety's rules row is drawn from what its toolkit declares, not from its id](settings/issues/13-safetys-rules-row-is-drawn-from-what-the-toolkit-declares.md) | task | needs-triage |
-| [SET-12 — The kit opens from Settings, not the sidebar](settings/issues/12-the-kit-opens-from-settings-not-the-sidebar.md) | task | ready-for-agent |
+| [SET-12 — The kit opens from Settings, not the sidebar](settings/issues/12-the-kit-opens-from-settings-not-the-sidebar.md) | task | in-review |
 | [SET-14 — On a board, every press that reaches past its garden asks first, at one seam](settings/issues/14-every-press-on-a-board-that-reaches-past-its-garden-asks-first.md) | bug | ready-for-agent |
 
 ### Slack

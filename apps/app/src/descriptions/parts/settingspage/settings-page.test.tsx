@@ -1604,9 +1604,9 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 })
 
 describe("the kit", () => {
-  test("Appearance offers every part of the kit, and pressing it asks for the kit page", async () => {
+  test("Look and keys ends with The kit, and pressing it asks for the kit page", async () => {
     const { view, seen } = await drawnIn(dataOn("local", LOCAL), atHome([], ALWAYS).client, "signins", null, () => {})
-    await press(view.getByRole("button", { name: "Every part of the kit" }))
+    await press(within(section("Look and keys")).getByRole("button", { name: /^The kit/ }))
     expect(seen.acts.filter((act) => act.kind === "open")).toEqual([{ kind: "open", subject: { kind: "kit" } }])
   })
 })

@@ -1,5 +1,5 @@
 ID: SET-12
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-12-06
 Project: settings
@@ -32,3 +32,5 @@ Blocked by: SET-04
 **Ref**: `apps/app/src/shipped/frame.ts:9`, `apps/app/src/shell/tabs.ts:56`, `apps/app/src/kit-page/kit-page.tsx`.
 
 ## Comments
+
+- 2026-12-07: built. The sidebar's foot holds Machines, Settings and the theme press, and no kit press: `Open("The kit", "list", "kit")` left `sideFoot` in `apps/app/src/shipped/frame.ts` and the `Sidebar` and `Shell` samples. The Look and keys section (`apps/app/src/descriptions/parts/looksection/looksection.tsx`) ends with a card holding one row, "Every part Tend draws with", and the press "The kit" with the `list` glyph and its K hint. The press is the `Open` part's own drawing: `DrawnOpen` now draws `OpenPress` (`parts/open/open.tsx`), which the section draws with `word "The kit", glyph "list", page "kit"`, so the section, on the page or a Tendy's board, opens the kit through the same `open` act and marks itself current the same way. It replaces the quiet "Every part of the kit" press and its `onKit` prop. The press is drawn inside the section's React drawing, not written into a description, since `LookSection()` takes no children and a Tendy writing it should get the row with nothing to add. The row names the kit once, on the press, rather than heading the row "The kit" and pressing "The kit" beside it. `LookSection`'s kit words say it holds a press that opens the kit. K still opens the kit, proved as before in `garden-app.test.tsx`. Tests: `shipped/frame.test.ts` (no kit press in the foot, on the Mac or through the relay), `frame/hints.test.tsx` (the frame's key hints now read Settings, Jump and Out), `garden-app.test.tsx` (the foot holds Settings and the theme, no kit), `phone/phone-garden.test.tsx`, `shipped/settings.test.tsx` (Look and keys ends with "The kitK", glyphed, beside "Every part Tend draws with", and opens the kit tab), `kit-page/kit-page.shell.test.tsx`, `settingspage/inventory.test.tsx`, `settingspage/settings-page.test.tsx` (pressing it asks for `open kit`). All under 100 ms. Ran `bun test apps/app packages/kit` (3634 pass), `check-types`, `check-deps`. Not done: a design look in a browser.

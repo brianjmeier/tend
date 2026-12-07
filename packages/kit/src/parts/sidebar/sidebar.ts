@@ -10,7 +10,7 @@ export const Sidebar = part({
   controls: {},
   signed: SIGNED,
   sample: {
-    text: lines('root = Stack("stack", [side])', 'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Steps(), Gardens("Gardens"), foot])', 'foot = Bar("foot", [Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])'),
+    text: lines('root = Stack("stack", [side])', 'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Steps(), Gardens("Gardens"), foot])', 'foot = Bar("foot", [Open("Settings", "settings", "settings")])'),
     narrow: false,
   },
 })

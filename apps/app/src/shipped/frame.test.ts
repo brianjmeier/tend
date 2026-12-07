@@ -32,3 +32,10 @@ test("the frame names the machines in its sidebar's foot only while the page rea
 test("the frame offers the Archive in its sidebar's foot, beside Settings, only to a client that may read the archive", () => {
   expect([frameFor(ON_THE_MAC, true).includes('Open("Settings", "settings", "settings"), Open("Archive", "archive", "archive")'), frameFor(THROUGH_THE_RELAY, true).includes("Archive")]).toEqual([true, false])
 })
+
+test("the sidebar's foot opens Settings and not the kit, which opens from Settings", () => {
+  expect([ON_THE_MAC, THROUGH_THE_RELAY].map((offered) => [frameFor(offered, true).includes('Open("Settings", "settings", "settings")'), frameFor(offered, true).includes('"kit")')])).toEqual([
+    [true, false],
+    [true, false],
+  ])
+})

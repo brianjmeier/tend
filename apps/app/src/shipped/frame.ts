@@ -5,7 +5,6 @@ const footOf = (offered: Offered, reached: boolean): readonly string[] => [
   ...(reached ? ['Machines("line")'] : []),
   'Open("Settings", "settings", "settings")',
   ...(tabOffered({ kind: "archive" }, offered) ? ['Open("Archive", "archive", "archive")'] : []),
-  'Open("The kit", "list", "kit")',
   ...(offered.keepAppearance ? ["Theme()"] : []),
 ]
 
