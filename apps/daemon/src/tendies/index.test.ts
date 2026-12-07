@@ -143,11 +143,15 @@ type Setup = {
   readonly carried: readonly KeptCarry[]
   readonly folders: "made" | "refused"
   readonly asides: "kept" | "cut"
+  readonly reopens: Reopens | null
+  readonly dismissing: () => Promise<void>
 }
+
+type Reopens = { readonly exits: Promise<void>; readonly closes: Promise<void> }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made", asides: "kept" }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {} }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -184,6 +188,30 @@ const inFolders = (program: FakeProgram, files: Files): FakeProgram => ({
   ...program,
   launch: async (plan, signal) => (plan.cwd.startsWith(`${TREES}/`) && (await files.kind(plan.cwd)).kind !== "folder" ? { kind: "invalid", why: "ENOENT: no such file or directory, posix_spawn '/bin/stand-in'" } : program.launch(plan, signal)),
 })
+
+const failsToReopen = (program: FakeProgram, reopens: Reopens | null): FakeProgram => {
+  if (reopens === null) return program
+  return {
+    ...program,
+    launch: async (plan, signal) => {
+      if (plan.resume === null) return program.launch(plan, signal)
+      return {
+        kind: "running",
+        running: {
+          deliver: async () => ({ kind: "taken" }),
+          stop: async () => ({ kind: "nothing-running" }),
+          answer: async () => ({ kind: "not-waiting", why: "it never started" }),
+          compact: async () => ({ kind: "gone" }),
+          events: async function* (): AsyncIterable<ProgramEvent> {
+            await reopens.exits
+            yield { kind: "exited", code: 1 }
+            await reopens.closes
+          },
+        },
+      }
+    },
+  }
+}
 
 const launchesOf = (launches: Setup["launches"], program: FakeProgram, files: Files): FakeProgram => {
   if (launches === "none") return refusing(program)
@@ -278,7 +306,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const folders: Files = setup.folders === "made" ? fake.world.files : { ...fake.world.files, createDirAll: async () => { throw new Error("the disk is full") } }
   const trees = worktrees(foldered(setup.repo, fake.world.files), folders, TREES)
   if ("kind" in trees) throw new Error(trees.why)
-  const program: Program = launchesOf(setup.launches, reads, fake.world.files)
+  const program: Program = failsToReopen(launchesOf(setup.launches, reads, fake.world.files), setup.reopens)
   const runtime = createDaemonRuntime()
   const own = await stateWriter(fake.world)
   let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
@@ -336,6 +364,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     turnOwed: () => false,
     dismissAsks: async (tendy) => {
       dismissed.push(tendy)
+      await setup.dismissing()
     },
     holds: () => HOLDS_NOTHING,
     skills: {
@@ -1458,6 +1487,33 @@ describe("words relaunch a Tendy with no live run", () => {
     const again = await bench(fake)
     const said = await Promise.all([again.roster.say({ tendy, words: "one", id: sayOf("one"), goes: "now", files: [] }, []), again.roster.say({ tendy, words: "two", id: sayOf("two"), goes: "now", files: [] }, []), again.roster.say({ tendy, words: "three", id: sayOf("three"), goes: "now", files: [] }, [])])
     expect([said.every((one) => one.kind !== "refused"), again.program.launches().map((plan) => plan.resume)]).toEqual([true, [{ kind: "continue", token }]])
+    await again.stop()
+  })
+
+  test("words said as the reopened conversation's program is seen to end before its first turn go to the new conversation Tend starts, and are answered there", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    await named(first, tendy)
+    await first.stop()
+    const exits = Promise.withResolvers<void>()
+    const closes = Promise.withResolvers<void>()
+    const ran: { current: Runs | null } = { current: null }
+    const dismissing = async (): Promise<void> => {
+      exits.resolve()
+      for (let turn = 0; turn < 50 && ran.current?.launching(tendy) === null; turn += 1) await settle()
+    }
+    const again = await bench(fake, { ...OPEN, reopens: { exits: exits.promise, closes: closes.promise }, dismissing })
+    ran.current = again.ran
+    again.program.play([{ kind: "say", text: "on it" }])
+    const saying = again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    while (again.dismissed.length === 0) await settle()
+    await settle()
+    closes.resolve()
+    const said = await saying
+    const answered = { kind: "agent", words: "on it", ended: { kind: "whole" } }
+    for (let turn = 0; turn < 50 && !Bun.deepEquals((await again.rows(tendy)).at(-1), answered); turn += 1) await settle()
+    expect([said.kind, again.program.launches().map((plan) => plan.resume), again.program.deliveries().at(-1)?.text.endsWith("go on"), (await again.rows(tendy)).at(-1)]).toEqual(["done", [null], true, answered])
     await again.stop()
   })
 

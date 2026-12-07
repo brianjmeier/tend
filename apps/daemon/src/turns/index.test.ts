@@ -1658,6 +1658,27 @@ describe("a message steered into a live run", () => {
     expect(modes(later)[0]).toEqual(["prompt", "and the pears"])
   })
 
+  test("words given as a turn its program never started before it died go first in line, kept on disk, and the next conversation runs them first without saying them twice", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    expect(await conversation.deliver(say("put jam on the shelf", "say-jam"))).toEqual({ kind: "started" })
+    fed.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+    const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    later.play([{ kind: "say", text: "jam is on" }])
+    const after = b.again()
+    const reopened = after.open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    await reopened.carry()
+    for (let turn = 0; turn < 20 && (later.deliveries().length === 0 || reopened.state().kind !== "idle"); turn += 1) await settle()
+    const rows = (await after.pages(BUILDER).page(null)).rows.map((one) => one.row)
+    expect([kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept, modes(later), rows.flatMap((row) => (row.kind === "person" || row.kind === "agent" ? [row.words] : []))]).toEqual([["put jam on the shelf"], [["prompt", "put jam on the shelf"]], ["put jam on the shelf", "jam is on"]])
+  })
+
   test("kept on disk while it steers, so a daemon started anew puts it first in line and runs it first", async () => {
     const { b, stop } = await steeredInto()
     stop.abort()

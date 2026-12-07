@@ -285,6 +285,7 @@ type Live = {
   seen: boolean
   unanswered: Returned | null
   grace: unknown
+  readonly given: Delivery | null
 }
 
 type Draining = { readonly kind: "waiting"; readonly grace: unknown } | { readonly kind: "ending" }
@@ -548,6 +549,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     turn = null
     const verdictOwed = live?.aborted === true && live.interrupted && !gone
     if (!verdictOwed && (live?.aborted === true || gone)) unreadBack()
+    if (live !== null && live.given !== null && gone && !live.seen && !live.aborted) queue = [live.given, ...queue]
     if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread()
     if (live !== null) {
       inTurn = afterTurn
@@ -768,10 +770,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     return refusedBy(answer)
   }
 
-  const handedOff = async (handOff: HandOff): Promise<string> => {
+  const handedOff = async (handOff: HandOff, asked: SayId | null): Promise<string> => {
     const file = `${handOff.folder}/${HISTORY_FILE}`
     if (handOff.why.kind === "written") return writtenText(handOff.why)
-    const made = handOffText(await owner.transcript.rows(), handOff.why, file, HAND_OFF_BYTES)
+    const made = handOffText((await owner.transcript.rows()).filter((row) => asked === null || row.kind !== "person" || row.id !== asked), handOff.why, file, HAND_OFF_BYTES)
     if (made.whole !== null) await files.writePrivate(file, new TextEncoder().encode(made.whole))
     return made.text
   }
@@ -779,7 +781,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   const begin = async (delivery: Delivery, since: number): Promise<Delivered> => {
     const told = notice
     const reading = fyis
-    const lead = told.handOff === null ? [] : [await handedOff(told.handOff)]
+    const lead = told.handOff === null ? [] : [await handedOff(told.handOff, delivery.id)]
+    const shown = delivery.id !== null && saidAlready(await owner.transcript.last(SAYS_KEPT), delivery.id)
     const readied = await ready(tendy)
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
     const text = [...lead, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
@@ -793,13 +796,13 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     fyis = fyis.filter((one) => !reading.includes(one))
     took(delivery, "prompt")
     owner.started = delivery.words
-    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
+    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: delivery }
     compactionAsked = false
     turn = live
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
-    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), said(delivery)])
+    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(shown ? [] : [said(delivery)])])
     if (since < stops && !live.aborted) interrupt(live)
     await restIfStoppedAndOver()
     return STARTED
@@ -906,7 +909,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const started = async (): Promise<void> => {
     if (turn === null) {
-      turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, interrupted: false, seen: false, unanswered: null, grace: null }
+      turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, interrupted: false, seen: false, unanswered: null, grace: null, given: null }
       compactionAsked = false
       await write([OPENED])
       tell(tendy, { kind: "started" })

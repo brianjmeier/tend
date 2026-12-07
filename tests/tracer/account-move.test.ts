@@ -79,7 +79,8 @@ afterAll(async () => {
 
 describe("a Claude Code Tendy moved between two accounts whose resume fails, on one real daemon", () => {
   test("each move starts a new conversation with a note, and the words said after each are answered there", () => {
-    const told = rows.flatMap((row) => (row.kind === "person" || (row.kind === "note" && row.words === REOPENED) ? [row.kind === "person" ? row.words : "reopened"] : []))
-    expect(told).toEqual(["hello", "reopened", "on b", "reopened", "back on a"])
+    const said = rows.flatMap((row) => (row.kind === "person" ? [row.words] : []))
+    const moves = rows.flatMap((row) => (row.kind === "switched" ? ["moved"] : row.kind === "note" && row.words === REOPENED ? ["reopened"] : []))
+    expect([said, moves]).toEqual([["hello", "on b", "back on a"], ["moved", "reopened", "moved", "reopened"]])
   })
 })

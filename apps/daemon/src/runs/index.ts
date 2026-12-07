@@ -181,7 +181,7 @@ export const runs = (options: RunsOptions): Runs => {
     try {
       return await work()
     } finally {
-      starting.delete(tendy)
+      if (starting.get(tendy) === done.promise) starting.delete(tendy)
       done.resolve()
     }
   }
@@ -243,14 +243,13 @@ export const runs = (options: RunsOptions): Runs => {
     return opening(id, program, built, null, credential(), leftFrom, { kind: "unreopened", on, why })
   }
 
-  const reopenAfter = (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null): void => {
-    void held(built.tendy, () => reopened(program, built, on, leftFrom, "it ended before its first turn"))
+  const reopenAfter = (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null): Promise<void> =>
+    held(built.tendy, () => reopened(program, built, on, leftFrom, "it ended before its first turn"))
       .then((launched) => {
         if (launched.kind === "refused") report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, new Error(launched.why))
         else carry(built.tendy)
       })
       .catch((error: unknown) => report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, error))
-  }
 
   const started = async (id: RunId, program: Program, built: Launching, plan: LaunchPlan, token: string, leftFrom: Route | null): Promise<Started> => {
     const tendy = built.tendy
@@ -268,6 +267,7 @@ export const runs = (options: RunsOptions): Runs => {
       records.push({ id, tendy, plan, startedAt: nowAt(world.clock), token: null, ended: null, built, leftFrom })
       let exit: RunEnd = { kind: "exited", code: null }
       let turned = false
+      const reopening = Promise.withResolvers<void>()
       const finished = Promise.withResolvers<void>()
       over.set(id, finished.promise)
       enders.set(id, (why) => {
@@ -279,6 +279,7 @@ export const runs = (options: RunsOptions): Runs => {
         if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
         if (event.kind === "exited" && exit.kind === "exited") exit = { kind: "exited", code: event.code }
         if (event.kind === "turn-started") turned = true
+        if (event.kind === "exited" && plan.resume !== null && !turned && !ending.aborted) starting.set(tendy, reopening.promise)
       }
       const inner = launched.running
       const watched: Running = {
@@ -317,7 +318,9 @@ export const runs = (options: RunsOptions): Runs => {
         over.delete(id)
         finished.resolve()
       }
-      if (plan.resume !== null && !signal.aborted && exit.kind === "exited" && !turned) reopenAfter(program, built, plan.route.program, leftFrom)
+      if (plan.resume !== null && !signal.aborted && exit.kind === "exited" && !turned) await reopenAfter(program, built, plan.route.program, leftFrom)
+      if (starting.get(tendy) === reopening.promise) starting.delete(tendy)
+      reopening.resolve()
     })
     return outcome.promise
   }
