@@ -24,7 +24,7 @@ export type Seat = { readonly name: string; readonly machine: string; readonly h
 export type MoveRefusal = { readonly kind: "invalid" | "gone" | "denied" | { readonly kind: "unknown"; readonly closest: readonly string[] }; readonly why: string }
 
 export type MoveAsked = {
-  readonly tendy: { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null }
+  readonly tendy: { readonly id: TendyId; readonly name: string }
   readonly parent: TendyId
   readonly here: string
   readonly seatOf: (id: TendyId) => Seat | null
@@ -33,8 +33,6 @@ export type MoveAsked = {
 
 export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
   const where = `give ${tendy.name} Home or a Tendy outside its own garden`
-  const away = [tendy.id, ...(tendy.parent === null ? [] : [tendy.parent])].map(seatOf).find((one) => one !== null && one.machine !== here)
-  if (away !== undefined && away !== null) return { kind: "invalid", why: `${away.name} is on ${away.machine}, and moving a Tendy across machines is not built: ${tendy.name} stays where it grows` }
   if (parent === tendy.id) return { kind: "invalid", why: `${tendy.name} cannot grow in itself: ${where}` }
   const seat = seatOf(parent)
   if (seat === null) return { kind: { kind: "unknown", closest: closest(parent, live.map((one) => one.id)) }, why: `${tendy.name} was given a parent ${here} has never seen: ${where}` }

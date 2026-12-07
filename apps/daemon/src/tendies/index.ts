@@ -2016,14 +2016,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return far === null ? null : { name: far.name, machine: far.machine, helping: far.helping, ended: false }
   }
 
-  const placeRefusal = (entry: { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null }, parent: TendyId): Refused | null => {
+  const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
     const refusing = moveRefusal({ tendy: entry, parent, here: machine, seatOf, live: alive() })
     return refusing === null ? null : refusedWith(refusing.kind, refusing.why)
   }
 
   const movable = ({ tendy, parent }: Growing): Answer | null => {
-    const far = elsewhere().find((one) => one.id === tendy)
-    if (far !== undefined) return placeRefusal(far, parent)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")

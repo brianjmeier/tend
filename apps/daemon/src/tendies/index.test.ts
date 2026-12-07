@@ -3574,20 +3574,6 @@ describe("any Tendy places a Tendy among those beside it", () => {
     await again.stop()
   })
 
-  test("a Tendy on another machine is not moved here, and nothing is written", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const home = first.roster.root()!
-    const lead = await builderUnder(first, home)
-    await first.stop()
-    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: home, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
-    const b = await bench(fake, { ...OPEN, elsewhere: [far] })
-    const revision = b.writer.doc().revision
-    const moved = await b.roster.adopt({ tendy: far.id, parent: lead })
-    expect([refusalOf(moved), b.writer.doc().revision]).toEqual([["invalid", "Sorrel is on devbox, and moving a Tendy across machines is not built: Sorrel stays where it grows"], revision])
-    await b.stop()
-  })
-
   test("a Tendy on another machine is not placed here, nor is one placed after it, and nothing is written", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)

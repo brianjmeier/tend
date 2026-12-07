@@ -40,7 +40,6 @@ import {
   type Proposer,
   type Region,
   type RoleId,
-  type Seat,
   type Shape,
   type SourceRead,
   type SourceBinding,
@@ -196,12 +195,8 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
-  const seatIn = (id: TendyId): Seat | null => {
-    const one = data.tendies.find((each) => each.id === id)
-    return one === undefined ? null : { name: one.name, machine: one.machine, helping: one.helping, ended: false }
-  }
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
-    moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: seatIn, live: data.tendies }) === null
+    moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
