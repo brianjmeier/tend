@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 
 const CARD_KINDS = ["page", "region", "part", "ask"] as const
 
@@ -171,7 +171,7 @@ export const DATABASES: Region = { id: "databases", title: "Databases", componen
 
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", component: "bound-list", source: own("safety-rules.refused") }
 
-const HOME_REGIONS: readonly Region[] = [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON]
+const HOME_WITH_SETUP: readonly Region[] = [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON]
 
 const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing is wider than a phone, which sees it only zoomed out; a page is for what none of them can show.'
 
@@ -344,9 +344,9 @@ export default defineToolkit({
   skills: [],
   components: {
     ...BOARD_COMPONENTS,
-    home: { params: [], regions: HOME_REGIONS, template: HOME_TEMPLATE },
+    home: { params: [], regions: HOME_WITH_SETUP, template: HOME_TEMPLATE },
     garden: { params: [], regions: [...BOARD_COMPONENTS.garden, DATABASES], template: GARDEN_TEMPLATE },
-    lead: { params: [], regions: [...HOME_REGIONS, ...BOARD_COMPONENTS.lead.filter((one) => !BOARD_COMPONENTS.home.some((home) => home.id === one.id))], template: LEAD_TEMPLATE },
+    lead: { params: [], regions: [...HOME_WITH_SETUP, CANVAS_REGION], template: LEAD_TEMPLATE },
   },
   ended: async () => {},
 })

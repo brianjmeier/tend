@@ -26,10 +26,12 @@ const HOME_REGIONS: readonly Region[] = [
   { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
 ]
 
+export const CANVAS_REGION: Region = { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") }
+
 export const BOARD_COMPONENTS: Readonly<Record<BoardComponentName, readonly Region[]>> = {
   home: HOME_REGIONS,
   garden: [
-    { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
+    CANVAS_REGION,
     { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
     { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
   ],
@@ -46,7 +48,7 @@ export const BOARD_COMPONENTS: Readonly<Record<BoardComponentName, readonly Regi
     { id: "running", title: "Always running", component: "always-running", source: own("garden.running") },
     { id: "decisions", title: "Decisions", component: "drawn", source: drawing("decisions") },
   ],
-  lead: [...HOME_REGIONS, { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") }],
+  lead: [...HOME_REGIONS, CANVAS_REGION],
 }
 
 export const shippedBoard = (name: BoardComponentName): GardenBoard => lockedBoard(structuredClone({ id: `board.${name}`, regions: [...BOARD_COMPONENTS[name]] }))
