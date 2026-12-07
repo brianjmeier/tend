@@ -1,13 +1,13 @@
 import { defineTool, defineToolkit, fill, own } from "tend"
 
 import { afters } from "./afters"
-import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { endHoldings } from "./holder"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
+import { PIPELINE, pipeline } from "./pipeline"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
 import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
@@ -21,7 +21,7 @@ import { placing, TRAIN, TRAIN_EVERY_MS, TRAIN_SOURCE, trainGraph } from "./trai
 import { writeTools } from "./tools/writes"
 import { watching } from "./watch"
 
-const LANDABLE_EVERY_MS = 60_000
+const PIPELINE_EVERY_MS = 60_000
 
 export default defineToolkit({
   id: "pr",
@@ -41,7 +41,7 @@ export default defineToolkit({
     judge: judgeTool,
   },
   listens: [watching, orphans, afters, placing],
-  publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
+  publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
   base: false,
   supervises: null,
   parts: {
@@ -62,7 +62,7 @@ export default defineToolkit({
         { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
         { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
         { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
-        { id: "landable", title: "Pull requests", component: "bound-list", source: own(`pr.${LANDABLE}`) },
+        { id: PIPELINE, title: "Pull requests", component: "bound-columns", source: own(`pr.${PIPELINE}`) },
         // shortcut: the board and pr toolkits bind databases.leases themselves, so they load only beside the databases toolkit and a board locked before this keeps no Databases region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
         { id: "databases", title: "Databases", component: "bound-list", source: own("databases.leases") },
       ],

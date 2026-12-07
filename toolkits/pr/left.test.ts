@@ -7,7 +7,7 @@ import github from "../github/index"
 import { answer, type Answered, detailOf, pull, signedIn, TEND } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
-import { LANDABLE } from "./bar"
+import { PIPELINE, pipelineOf } from "./pipeline"
 import { LEAVE_SAYS, atBoundWords, byHeadWords, byHolderWords, byPersonWords, FIXERS_IN_A_ROW, leftByYouWords, leftLine, OWES_NOTHING, pickedUpWords, PICK_UP, toldHolderWords, unheldLeftWords } from "./left"
 import { ORPHAN_LOOK_MS, owesWords } from "./orphans"
 
@@ -74,7 +74,7 @@ const held = async (g: Garden, tendy: TendyId): Promise<Json> => {
 
 const listed = async (g: Garden): Promise<Json> => {
   await g.advance(60_000)
-  return g.published(`pr.${LANDABLE}`)
+  return g.published(`pr.${PIPELINE}`)
 }
 
 const whyOf = (answered: Answer): string => (answered.kind === "refused" ? answered.refusal.why : `not refused: ${JSON.stringify(answered)}`)
@@ -110,9 +110,9 @@ describe("the person's own end of its holder leaves a pull request alone", () =>
     const said = await listed(g)
     await look(g, [clean()])
     expect([before, said, await listed(g)]).toEqual([
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, byPersonWords(name), null)] },
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, byPersonWords(name), CI_OWED)] },
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, byPersonWords(name), CI_OWED)] },
+      pipelineOf([leftLine(ONE, byPersonWords(name), null)]),
+      pipelineOf([leftLine(ONE, byPersonWords(name), CI_OWED)]),
+      pipelineOf([leftLine(ONE, byPersonWords(name), CI_OWED)]),
     ])
   })
 
@@ -120,14 +120,14 @@ describe("the person's own end of its holder leaves a pull request alone", () =>
     const g = planted()
     const name = await endedByPerson(g)
     await look(g, [clean()])
-    expect(await listed(g)).toEqual({ from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, byPersonWords(name), OWES_NOTHING)] })
+    expect(await listed(g)).toEqual(pipelineOf([leftLine(ONE, byPersonWords(name), OWES_NOTHING)]))
   })
 
   test("one GitHub says is merged is taken off the list", async () => {
     const g = planted()
     await endedByPerson(g)
     await look(g, [detailOf({ ...pull(1, 1), state: "MERGED" }, { login: TEND })])
-    expect(await listed(g)).toEqual({ from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] })
+    expect(await listed(g)).toEqual(pipelineOf([]))
   })
 })
 
@@ -137,10 +137,10 @@ describe("pr.take picks a left pull request up again", () => {
     await endedByPerson(g)
     const board = idOf(g.wear("fixer"))
     await listed(g)
-    const pressed = await g.pressOn(board, { region: RegionId.spelled("landable"), at: 0, label: PICK_UP, tool: "pr.take", input: ONE })
+    const pressed = await g.pressOn(board, { region: RegionId.spelled(PIPELINE), at: 0, label: PICK_UP, tool: "pr.take", input: ONE })
     const after = await listed(g)
     await look(g, [owing()])
-    expect([pressed.kind === "done" ? pressed.done : pressed, after, fixers(g).length]).toEqual([{ pickedUp: pickedUpWords(ONE) }, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }, 1])
+    expect([pressed.kind === "done" ? pressed.done : pressed, after, fixers(g).length]).toEqual([{ pickedUp: pickedUpWords(ONE) }, pipelineOf([]), 1])
   })
 
   test("a Tendy's take holds it as taking does, and it is no longer left", async () => {
@@ -148,7 +148,7 @@ describe("pr.take picks a left pull request up again", () => {
     await endedByPerson(g)
     const taker = g.wear("fixer")
     const took = await taker.call("pr.take", ONE)
-    expect([took.kind === "done" ? took.done : took, await held(g, idOf(taker)), await listed(g)]).toEqual([{ holds: LINK }, [{ ...ONE, link: LINK }], { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }])
+    expect([took.kind === "done" ? took.done : took, await held(g, idOf(taker)), await listed(g)]).toEqual([{ holds: LINK }, [{ ...ONE, link: LINK }], pipelineOf([])])
   })
 
   test("the holder that left it cannot take it back: refused in words that say why and what picks it up, and it stays left", async () => {
@@ -158,7 +158,7 @@ describe("pr.take picks a left pull request up again", () => {
     await fixer.call("pr.leave", { ...ONE, why: "the person said to leave it" })
     const retaken = await fixer.call("pr.take", ONE)
     const left = byHolderWords(nameOf(g, idOf(fixer)), "the person said to leave it")
-    expect([whyOf(retaken), await held(g, idOf(fixer)), await listed(g)]).toEqual([leftByYouWords(ONE, left), [], { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, left, null)] }])
+    expect([whyOf(retaken), await held(g, idOf(fixer)), await listed(g)]).toEqual([leftByYouWords(ONE, left), [], pipelineOf([leftLine(ONE, left, null)])])
   })
 
   test("the head leaves one a Tendy one level down holds, and that Tendy's take is refused: it stays left", async () => {
@@ -170,7 +170,7 @@ describe("pr.take picks a left pull request up again", () => {
     await lead.call("pr.leave", { ...ONE, why: "the person said to leave it" })
     const retaken = await g.tendOf(builder).call("pr.take", ONE)
     const left = byHeadWords(nameOf(g, g.home), nameOf(g, builder), "the person said to leave it")
-    expect([whyOf(retaken), await held(g, builder), await listed(g)]).toEqual([leftByYouWords(ONE, left), [], { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, left, null)] }])
+    expect([whyOf(retaken), await held(g, builder), await listed(g)]).toEqual([leftByYouWords(ONE, left), [], pipelineOf([leftLine(ONE, left, null)])])
   })
 
   test("the person's take of one that is not left alone is refused in words, and changes nothing", async () => {
@@ -195,7 +195,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
       "done",
       [],
       [],
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, byHolderWords(nameOf(g, idOf(builder)), "the person will finish it by hand"), CI_OWED)] },
+      pipelineOf([leftLine(ONE, byHolderWords(nameOf(g, idOf(builder)), "the person will finish it by hand"), CI_OWED)]),
     ])
   })
 
@@ -211,7 +211,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
       "done",
       [],
       [toldHolderWords(nameOf(g, g.home), LINK, "the person said to leave it")],
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, byHeadWords(nameOf(g, g.home), nameOf(g, builder), "the person said to leave it"), null)] },
+      pipelineOf([leftLine(ONE, byHeadWords(nameOf(g, g.home), nameOf(g, builder), "the person said to leave it"), null)]),
     ])
   })
 
@@ -220,7 +220,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
     await g.leave(await openedBy(g, g.wear("builder")), headOf(g))
     const left = await g.tendOf(g.home).call("pr.leave", { ...ONE, why: "the person said to leave it" })
     await look(g, [owing()])
-    expect([left.kind, fixers(g), await listed(g)]).toEqual(["done", [], { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, unheldLeftWords(nameOf(g, g.home), "the person said to leave it"), CI_OWED)] }])
+    expect([left.kind, fixers(g), await listed(g)]).toEqual(["done", [], pipelineOf([leftLine(ONE, unheldLeftWords(nameOf(g, g.home), "the person said to leave it"), CI_OWED)])])
   })
 
   test("a Tendy that neither holds it nor heads its holder's garden is refused in words, and the holder still holds it", async () => {
@@ -267,14 +267,14 @@ describe(`the look starts at most ${FIXERS_IN_A_ROW} Fixers in a row for one pul
     await look(g, [owing()])
     const line = await listed(g)
     await look(g, [owing()])
-    expect([fixers(g).length, line, await listed(g)]).toEqual([FIXERS_IN_A_ROW, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, atBoundWords, CI_OWED)] }, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine(ONE, atBoundWords, CI_OWED)] }])
+    expect([fixers(g).length, line, await listed(g)]).toEqual([FIXERS_IN_A_ROW, pipelineOf([leftLine(ONE, atBoundWords, CI_OWED)]), pipelineOf([leftLine(ONE, atBoundWords, CI_OWED)])])
   })
 
   test("a change in what it owes, such as a new head, counts again from one", async () => {
     const g = planted()
     await g.leave(await openedBy(g, g.wear("builder")), headOf(g))
     await endEachFixer(g, FIXERS_IN_A_ROW + 1, (n) => owingAt(n < FIXERS_IN_A_ROW - 1 ? 1 : 2))
-    expect([fixers(g).length, await listed(g)]).toEqual([FIXERS_IN_A_ROW + 1, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }])
+    expect([fixers(g).length, await listed(g)]).toEqual([FIXERS_IN_A_ROW + 1, pipelineOf([])])
   })
 
   test("the person's press after the bound starts the count again: the next look starts one Fixer", async () => {

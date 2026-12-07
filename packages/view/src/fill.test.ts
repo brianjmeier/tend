@@ -275,7 +275,7 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("a region the daemon says is in trouble carries why and no view; the Tendy's other regions fill as before", () => {
-    const why = "pr.landable is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
+    const why = "pr.pipeline is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
     const troubled = { ...data, tendies: data.tendies.map((each) => (each.id === JUNIPER ? { ...each, troubles: [{ region: "gardens", why }] } : each)) }
     const home = filled(troubled, HOME)
     expect([pairedOf(home, "gardens").trouble, pairedOf(home, "gardens").view, pairedOf(home, "asks").trouble, pairedOf(home, "asks").view?.shape]).toEqual([why, null, null, "asks"])
@@ -558,7 +558,7 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 
   test("a region inside in trouble says so alone: the component is drawn, and the board's own region of the same id is not touched", () => {
-    const why = "pr.landable is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
+    const why = "pr.pipeline is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
     const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("leases", "bound-list", LEASES)])
     const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "note", why: `greeting.note's region "leases": ${why}` }], components: [{ id: NOTE, params: [], regions: note, troubles: [{ region: "leases", why }] }, listed[1]!] }), opened(MOSS))
     const inner = componentOf(moss, "note").regions

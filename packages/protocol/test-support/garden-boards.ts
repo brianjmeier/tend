@@ -75,7 +75,7 @@ export const MAIN_REGIONS = {
     { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
     { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
     { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
-    { id: "landable", title: "Pull requests", component: "bound-list", source: own("pr.landable") },
+    { id: "pipeline", title: "Pull requests", component: "bound-columns", source: own("pr.pipeline") },
   ],
   blank: [],
   agent: [

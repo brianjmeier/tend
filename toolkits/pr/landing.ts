@@ -426,7 +426,7 @@ const holding = async (tend: Tend, ref: PrRef, held: number | null): Promise<str
   return changed.kind === "refused" ? changed.why : null
 }
 
-const forgotten = (now: PrRecord): PrRecord => ({ ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null })
+const forgotten = (now: PrRecord): PrRecord => ({ ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [] })
 
 export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrote> => {
   const who = await actRefusal(tend, ref, "merges")

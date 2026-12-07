@@ -567,18 +567,18 @@ describe("a region of a source or a component that takes parameters", () => {
 
 describe("the stock board a Fixer gets", () => {
   const ROOT = resolve(import.meta.dir, "../../../..")
-  const MAY_MERGE = { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const, group: "Pull requests", tags: [], progress: null }] }
+  const MAY_MERGE = { from: "Pull requests", groups: [{ name: "Waits on you", waits: true }, { name: "Draft", waits: false }, { name: "Checks", waits: false }, { name: "Reviews", waits: false }, { name: "Queue", waits: false }], items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "ready to merge", tone: "waits" as const, group: "Waits on you", tags: [], progress: null }] }
 
-  test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
+  test("shows the pull requests in columns by stage as pr lists them, with nothing set by the person", async () => {
     const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], DERIVED_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const board = startedBoard(loaded.registry, RoleId.spelled("fixer"), [])
-    const region = board.template.regions.filter(bindsSource).find((one) => one.source.name === "pr.landable")
-    expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry)), "board").kind]).toEqual(["Pull requests", "bound-list", "template"])
+    const region = board.template.regions.filter(bindsSource).find((one) => one.source.name === "pr.pipeline")
+    expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry)), "board").kind]).toEqual(["Pull requests", "bound-columns", "template"])
     const data = fixture()
     const owner = data.tendies[1]!
-    const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, tendies: data.tendies.map((each) => (each.id === owner.id ? { ...each, readings: [{ source: { name: "pr.landable", params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value: MAY_MERGE } }] } : each)) }, FIXTURE_NOW)
-    expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: { from: MAY_MERGE.from, groups: MAY_MERGE.groups, items: MAY_MERGE.items.map((item) => ({ ...item, reference: item.id, press: null, also: null, address: null, opens: null, asks: null })), on: { board: { kind: "tendy", tendy: owner.id }, region: RegionId.spelled("landable") }, unpressed: null, here: true, read: { source: { name: "pr.landable", params: {} }, at: "2026-11-11T11:30:00.000Z", failed: null, quiet: null } } })
+    const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, tendies: data.tendies.map((each) => (each.id === owner.id ? { ...each, readings: [{ source: { name: "pr.pipeline", params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value: MAY_MERGE } }] } : each)) }, FIXTURE_NOW)
+    expect(shown.regions.find((one) => one.region.id === "pipeline")?.view).toEqual({ shape: "list", view: { from: MAY_MERGE.from, groups: MAY_MERGE.groups, items: MAY_MERGE.items.map((item) => ({ ...item, reference: item.id, press: null, also: null, address: null, opens: null, asks: null })), on: { board: { kind: "tendy", tendy: owner.id }, region: RegionId.spelled("pipeline") }, unpressed: null, here: true, read: { source: { name: "pr.pipeline", params: {} }, at: "2026-11-11T11:30:00.000Z", failed: null, quiet: null } } })
   })
 })
 

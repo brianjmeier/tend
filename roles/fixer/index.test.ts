@@ -14,6 +14,7 @@ import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import { answer, type Answered, compared, compareUrl, detailOf, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
 import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
+import { pipelineOf } from "../../toolkits/pr/pipeline"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
 import { moreLetter, READ_CLAIM_MS, READ_LOOK_MS, READER_BRIEF } from "../../toolkits/pr/reading"
@@ -638,16 +639,12 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
   test("what was read as needing nothing stands on the Fixer's board under its pull requests, by code, with who wrote it and the reader's sentence", async () => {
     const { g, step, judge } = await readingGarden(true, EVERY_ROLE)
     await step(ASKED(1, NO_COMMENT), 1)
-    const before = g.published("pr.landable")
+    const before = g.published("pr.pipeline")
     await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
     await step(ASKED(1, NO_COMMENT), 1)
-    expect([before, g.published("pr.landable")]).toEqual([
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] },
-      {
-        from: "Pull requests",
-        groups: [{ name: "Pull requests", waits: false }, { name: "Read as needing nothing", waits: false }],
-        items: [{ id: "o/r#1 thread:T1", title: "@ana on o/r#1", end: "", word: "It thanks the author.", tone: "plain", group: "Read as needing nothing", tags: [], progress: null }],
-      },
+    expect([before, g.published("pr.pipeline")]).toEqual([
+      pipelineOf([]),
+      pipelineOf([], [{ id: "o/r#1 thread:T1", title: "@ana on o/r#1", end: "", word: "It thanks the author.", tone: "plain", group: "Read as needing nothing", tags: [], progress: null }]),
     ] as never)
   })
 
@@ -738,9 +735,9 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await step(ASKED(1, NO_COMMENT), 1)
     await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
     await step(ASKED(1, NO_COMMENT), 1)
-    const shown = (g.published("pr.landable") as { readonly items: readonly Json[] }).items.length
+    const shown = (g.published("pr.pipeline") as { readonly items: readonly Json[] }).items.length
     await step(detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [] } }, { login: TEND }), 2)
-    expect([shown, g.published("pr.landable")]).toEqual([1, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }] as never)
+    expect([shown, g.published("pr.pipeline")]).toEqual([1, pipelineOf([])] as never)
   })
 
   test("a finding that comes after the reader ended starts a new one, briefed again", async () => {

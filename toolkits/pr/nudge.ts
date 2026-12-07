@@ -103,9 +103,9 @@ type Due = Omit<PrFacts, "comments" | "threads" | "reviews">
 
 type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] }
 
-type Slot = { readonly at: number; readonly sent: boolean }
+export type Slot = { readonly at: number; readonly sent: boolean }
 
-type Asks = { readonly head: string; readonly slots: readonly Slot[] }
+export type Asks = { readonly head: string; readonly slots: readonly Slot[] }
 
 const ASKS_PREFIX = "bot-asks:"
 
@@ -159,7 +159,7 @@ const botStop = (facts: Due, seen: BotSeen, bot: string): string | null => {
   return null
 }
 
-const askGates = (facts: Due, seen: BotSeen, bot: string, now: number, afterMs: number): string | null => {
+export const askGates = (facts: Due, seen: BotSeen, bot: string, now: number, afterMs: number): string | null => {
   const at = short(facts.head)
   const stop = botStop(facts, seen, bot)
   if (stop !== null) return stop
@@ -189,6 +189,22 @@ const seenOf = async (github: Client, ref: PrRef, facts: PrFacts, bot: string): 
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   const heads = [...read.value.reviews, ...facts.reviews].filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
   return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads } }
+}
+
+export type BotLook = { readonly bot: string; readonly reviewed: boolean; readonly sent: number; readonly lastAt: number | null; readonly stop: string | null }
+
+export const botLookAt = (facts: PrFacts, bot: string, asks: Asks | null, now: number, afterMs: number): BotLook => {
+  const heads = facts.reviews.filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
+  const slots = slotsAt(asks, facts.head)
+  return { bot: loginKey(bot), reviewed: heads.includes(facts.head), sent: slots.filter((one) => one.sent).length, lastAt: slots.at(-1)?.at ?? null, stop: askGates(facts, { whole: facts.whole, heads }, bot, now, afterMs) }
+}
+
+export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts): Promise<BotLook | null> => {
+  const bot = botOf(settingOf(tend, BOT_ASK))
+  const afterMs = afterMsOf(tend)
+  if (bot === null || afterMs === null) return null
+  const asks = await readAsks(tend, ref)
+  return botLookAt(facts, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs)
 }
 
 export const settingOf = (tend: Tend, id: string): string => {

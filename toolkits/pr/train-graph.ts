@@ -2,12 +2,12 @@ import { ComponentId, type Json, type ListenerDeclaration, type Outcome, type Te
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
-import { gates, type GateName } from "./gates"
 import { callerOf, holderOf, nameOf } from "./holder"
 import { fresh, type PrRef } from "./reads"
 import { EMPTY, keyOf, readRecord, type PrRecord } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
+import { waitsNow, type Wait, type WaitTone } from "./waits"
 import { readTrain, sameRepository, trainGarden, type Train } from "./train"
 
 export const TRAIN = "train"
@@ -30,7 +30,7 @@ const MOST_WORDS = 8
 
 const WORD_CHARS = 40
 
-export type Seen = { readonly pull: PrRef; readonly facts: PrFacts | null; readonly record: PrRecord; readonly holder: string | null }
+export type Seen = { readonly pull: PrRef; readonly facts: PrFacts | null; readonly record: PrRecord; readonly holder: string | null; readonly waits: readonly Wait[] }
 
 type Tone = "good" | "warn" | "waits" | "plain"
 
@@ -48,29 +48,14 @@ const clipped = (said: string, most: number): string => {
 
 const idOf = (train: Train, pull: PrRef): string => `pr-${train.members.findIndex((one) => keyOf(one.pull) === keyOf(pull)) + 1}`
 
-const ciWords = (facts: PrFacts): Stands => {
-  if (facts.ci === "red") return ["CI red", "warn"]
-  if (facts.ci === "running") return ["CI running", "plain"]
-  return ["no CI yet", "plain"]
-}
-
-const GATE_WORDS: { readonly [G in GateName]: (facts: PrFacts) => Stands } = {
-  readWhole: () => ["reviews partly read", "plain"],
-  approved: () => ["needs approval", "plain"],
-  changesAnswered: () => ["changes asked", "warn"],
-  ciGreen: ciWords,
-  noConflict: (facts) => (facts.mergeable === "CONFLICTING" ? ["conflicts", "warn"] : ["checking conflicts", "plain"]),
-  ready: () => ["draft", "plain"],
-  unstacked: () => ["stacked", "plain"],
-  notAdr: () => ["ADR: yours", "waits"],
-}
+const TONES: { readonly [T in WaitTone]: Tone } = { plain: "plain", ok: "good", warn: "warn", waits: "waits" }
 
 const mergedIn = (seen: readonly Seen[], one: Seen): readonly number[] => [
   ...(one.record.rules?.merged ?? []),
   ...seen.flatMap((other) => (other.facts?.state === "merged" && sameRepository(other.pull, one.pull) ? [other.pull.number] : [])),
 ]
 
-const waitsOn = (seen: readonly Seen[], one: Seen): number | null => {
+const afterOn = (seen: readonly Seen[], one: Seen): number | null => {
   const merged = mergedIn(seen, one)
   return (one.record.rules?.rules ?? []).flatMap((set) => (set.rule.kind === "after" && !merged.includes(set.rule.pr) ? [set.rule.pr] : []))[0] ?? null
 }
@@ -80,41 +65,41 @@ const stackedOn = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => 
   return base === undefined ? ["stacked", "plain"] : [`stacked on #${base.pull.number}`, "plain"]
 }
 
-const openStands = (seen: readonly Seen[], one: Seen, facts: PrFacts, rulings: Rulings): Stands => {
-  const waiting = waitsOn(seen, one)
-  const failing = gates(facts, rulings).gates.find((gate) => !gate.holds)
+const openStands = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => {
+  const waiting = afterOn(seen, one)
+  const first = one.waits[0]
   if (one.record.held !== null) return ["held by you", "waits"]
   if (one.record.gates.length > 0) return ["gated", "plain"]
   if (waiting !== null) return [`waits on #${waiting}`, "plain"]
   if (facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch) return stackedOn(seen, one, facts)
-  if (facts.queuePosition !== null) return ["in merge queue", "plain"]
-  return failing === undefined ? ["ready to merge", "waits"] : GATE_WORDS[failing.gate](facts)
+  return first === undefined ? ["ready to merge", "waits"] : [first.short, TONES[first.tone]]
 }
 
-const standsOf = (seen: readonly Seen[], one: Seen, rulings: Rulings): Stands => {
+const standsOf = (seen: readonly Seen[], one: Seen): Stands => {
   if (one.facts === null) return ["cannot be read", "warn"]
   if (one.facts.state === "merged") return ["merged", "good"]
   if (one.facts.state === "closed") return ["closed unmerged", "warn"]
-  return openStands(seen, one, one.facts, rulings)
+  return openStands(seen, one, one.facts)
 }
 
 const titleOf = (one: Seen): string => (one.facts === null ? named(one.pull) : clipped(`#${one.pull.number} ${one.facts.title}`, MOST_WORDS))
 
 const lineOf = (one: Seen): string => `${clipped(one.holder ?? "nobody", MOST_WORDS - 1)} holds`
 
-export const drawTrain = (train: Train, seen: readonly Seen[], rulings: Rulings): Json => ({
+export const drawTrain = (train: Train, seen: readonly Seen[]): Json => ({
   name: TRAIN_NAME,
   none: TRAIN_NONE,
-  nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(one), [...standsOf(seen, one, rulings)], ""]),
+  nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(one), [...standsOf(seen, one)], ""]),
   edges: train.edges.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
 })
 
-const seenOf = async (tend: Tend, pull: PrRef): Promise<Seen> => {
+const seenOf = async (tend: Tend, pull: PrRef, rulings: Rulings): Promise<Seen> => {
   const found = await fresh(client(tend), pull)
   const kept = await readRecord(tend, pull)
   const record = kept.kind === "kept" ? kept.record : EMPTY
   const holder = holderOf(tend, record.holding)
-  return { pull, facts: found.kind === "found" ? found.facts : null, record, holder: holder === null ? null : nameOf(tend, holder) }
+  const facts = found.kind === "found" ? found.facts : null
+  return { pull, facts, record, holder: holder === null ? null : nameOf(tend, holder), waits: facts === null ? [] : await waitsNow(tend, pull, facts, record, rulings) }
 }
 
 export const trainGraph = async (tend: Tend): Promise<Json> => {
@@ -123,8 +108,8 @@ export const trainGraph = async (tend: Tend): Promise<Json> => {
   if (read.kind === "refused") throw new Error(read.why)
   if (ruled.kind === "refused") throw new Error(`the pr rulings could not be read: ${ruled.refusal.why}`)
   const seen: Seen[] = []
-  for (const one of read.train.members) seen.push(await seenOf(tend, one.pull))
-  return drawTrain(read.train, seen, ruled.rulings)
+  for (const one of read.train.members) seen.push(await seenOf(tend, one.pull, ruled.rulings))
+  return drawTrain(read.train, seen)
 }
 
 const placedKey = (tend: Tend): string => `${PLACED_PREFIX}${trainGarden(tend)}`

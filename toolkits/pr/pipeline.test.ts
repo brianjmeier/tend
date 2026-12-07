@@ -3,11 +3,13 @@ import type { Json } from "tend"
 import type { Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, HEAD, person, pull, reviewed, startOf, TEND, type Pull } from "../github/fixtures"
-import { atBar, BAR_WORDS, LANDABLE } from "./bar"
+import { atBar, PIPELINE, pipelineOf, READY, standOf } from "./pipeline"
 import { planted } from "./fixtures"
 import pr from "./index"
 import { EMPTY, NO_RULES } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
+import { NONE as ASKED_NONE } from "./asking"
+import { waitsOf } from "./waits"
 import { WATCH_LOOK_MS } from "./watch"
 
 const LINK = "https://github.com/o/r/pull/1"
@@ -23,24 +25,26 @@ const look = async (g: Garden, shown: Pull): Promise<Json> => {
   await g.advance(WATCH_LOOK_MS)
   await g.acted()
   await g.advance(60_000)
-  return g.published(`pr.${LANDABLE}`)
+  return g.published(`pr.${PIPELINE}`)
 }
 
-const line = (version: number): Json => ({ from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [{ id: "o/r#1", title: "PR 1", end: head(1, version).slice(0, 7), word: BAR_WORDS, tone: "ok", group: "Pull requests", tags: [], progress: null }] })
+const row = (version: number, word: string, tone: string, group: string): Json => ({ id: "o/r#1", title: "PR 1", end: head(1, version).slice(0, 7), word, tone, group, tags: [], progress: null })
 
-const NONE: Json = { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }
+const line = (version: number): Json => pipelineOf([row(version, READY.short, READY.tone, "Waits on you")])
+
+const NONE: Json = pipelineOf([])
 
 const pushed = (version: number, approved: boolean): Pull => ({
   ...pull(1, version),
   reviews: startOf(approved ? [{ id: "R9", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, version) } }] : []),
 })
 
-describe("the person is told once at the bar", () => {
-  test("pr publishes the pull requests at their bar as a list, and the train as a graph", () => {
-    expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([[LANDABLE, "list"], ["train", "graph"]])
+describe("the held pull requests stand in a pipeline, by code", () => {
+  test("pr publishes the pipeline as a list, and the train as a graph", () => {
+    expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([[PIPELINE, "list"], ["train", "graph"]])
   })
 
-  test("a pull request whose every gate and merge rule holds at its head is listed once, by code: no letter, ask or start", async () => {
+  test("a pull request whose every gate and merge rule holds at its head waits on the person to merge it, by code: no letter, ask or start", async () => {
     const g = await holding()
     const first = await look(g, pull(1, 1))
     const again = await look(g, pull(1, 1))
@@ -48,10 +52,10 @@ describe("the person is told once at the bar", () => {
     expect([first, again, mails, asks, starts]).toEqual([line(1), line(1), [], [], []])
   })
 
-  test("a new head that no longer holds takes it off, and once it holds at that head it is listed again for that head", async () => {
+  test("a new head with no approval moves it back to reviews, and once approved at that head it waits on the person again", async () => {
     const g = await holding()
     const seen = [await look(g, pull(1, 1)), await look(g, pushed(2, false)), await look(g, pushed(2, true))]
-    expect(seen).toEqual([line(1), NONE, line(2)])
+    expect(seen).toEqual([line(1), pipelineOf([row(2, "needs approval", "plain", "Reviews")]), line(2)])
   })
 
   test("a merged pull request is taken off", async () => {
@@ -67,7 +71,7 @@ describe("the person is told once at the bar", () => {
     if (fixer.caller.who.kind !== "tendy") throw new Error("the Fixer is not a Tendy")
     await g.leave(fixer.caller.who.tendy, { kind: "tendy", tendy: g.home })
     await g.advance(60_000)
-    expect([listed, g.published(`pr.${LANDABLE}`)]).toEqual([line(1), NONE])
+    expect([listed, g.published(`pr.${PIPELINE}`)]).toEqual([line(1), NONE])
   })
 
   test("a pull request no Tendy holds is never listed", async () => {
@@ -101,5 +105,39 @@ describe("what the bar is", () => {
       atBar(handFacts({ state: "merged" }), DEFAULT_RULINGS, EMPTY),
     ]).toEqual([false, false, false, false, false, false])
     expect(HEAD).toBe(facts.head)
+  })
+})
+
+describe("where a pull request stands", () => {
+  const stood = (changes: Parameters<typeof handFacts>[0]) => {
+    const facts = handFacts(changes)
+    const stand = standOf(facts, DEFAULT_RULINGS, EMPTY, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
+    return stand === null ? null : [stand.stage, stand.short, stand.yours]
+  }
+
+  test("each stage by what it waits on: a draft, red CI or a conflict, a missing approval, the queue, and at the bar", () => {
+    expect([
+      stood({ draft: true }),
+      stood({ ci: "red" }),
+      stood({ mergeable: "CONFLICTING" }),
+      stood({ reviews: [] }),
+      stood({ queuePosition: 1 }),
+      stood({}),
+      stood({ state: "merged" }),
+    ]).toEqual([
+      ["draft", "draft", false],
+      ["checks", "CI red", false],
+      ["checks", "conflicts with main", false],
+      ["reviews", "needs approval", false],
+      ["queue", "1st in queue", false],
+      ["queue", "ready to merge", true],
+      null,
+    ])
+  })
+
+  test("its words are the first thing it waits on, and it is the person's when that wait is", () => {
+    const facts = handFacts({ ci: "red" })
+    const stand = standOf(facts, DEFAULT_RULINGS, EMPTY, [{ who: "you", tone: "waits", short: "held by you", line: "You hold it.", then: null }])
+    expect([stand?.stage, stand?.short, stand?.tone, stand?.yours]).toEqual(["checks", "held by you", "waits", true])
   })
 })

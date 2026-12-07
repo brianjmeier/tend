@@ -331,11 +331,11 @@ describe("pr.owes", () => {
     expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
   })
 
-  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head, owed, no reading, nothing standing aside and no end while it is open, and a thread no one has read is owed", async () => {
+  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head, owed, no reading, nothing standing aside, no end while it is open and what it waits on, and a thread no one has read is owed", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([Object.keys(asked), asked.reading, asked.standing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "adrLabel", "owed", "reading", "standing", "ended"], null, [], ["thread:T1"]])
+    expect([Object.keys(asked), asked.reading, asked.standing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "adrLabel", "owed", "reading", "standing", "ended", "waits"], null, [], ["thread:T1"]])
   })
 
   test("it answers the adr label the pull request carries, read in the same look, or null when it carries none", async () => {

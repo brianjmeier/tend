@@ -95,6 +95,7 @@ Builders, Fixers and Reviewers carry a pull request from draft to merge: the pul
 | [PULL-15 — A person's press starts a part's Tendy at once](pull-requests/issues/15-a-persons-press-starts-a-parts-tendy-at-once.md) | feature | needs-triage |
 | [PULL-16 — What the review of the roles' pull-request tools left](pull-requests/issues/16-what-the-review-of-the-roles-pull-request-tools-left.md) | improvement | needs-triage |
 | [PULL-21 — A debt told to a Fixer is told once across a restart](pull-requests/issues/21-a-debt-told-to-a-fixer-is-told-once-across-a-restart.md) | bug | needs-triage |
+| [PULL-22 — A pull request number shows where it stands, without opening GitHub](pull-requests/issues/22-a-pull-request-number-shows-where-it-stands-without-github.md) | feature | needs-triage |
 
 **Waits on you**
 

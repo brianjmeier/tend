@@ -4,6 +4,7 @@ import type { PrFacts } from "../github/facts"
 import { callerOf, linkOf, type Held } from "./holder"
 import { afterMsOf } from "./nudge"
 import { tellOnceIn } from "./orphans"
+import type { PrRef } from "./reads"
 import { keyOf } from "./record"
 import { sameReviewer, together } from "./reviewers"
 import { REFUSED_BY_GITHUB } from "./writes"
@@ -14,20 +15,20 @@ const SETTLED: Outcome = { kind: "settled" }
 
 type AskedOne = { readonly login: string; readonly reviews: readonly string[] }
 
-type Asked = { readonly asked: readonly AskedOne[]; readonly refused: readonly string[] }
+export type Asked = { readonly asked: readonly AskedOne[]; readonly refused: readonly string[] }
 
 const asked = struct<Asked>({ asked: list(struct<AskedOne>({ login: text, reviews: list(text) })), refused: list(text) })
 
-const NONE: Asked = { asked: [], refused: [] }
+export const NONE: Asked = { asked: [], refused: [] }
 
-const askedKey = (pull: Held): string => `asking:${keyOf(pull)}`
+const askedKey = (pull: PrRef): string => `asking:${keyOf(pull)}`
 
 const askedOf = (kept: Json | null): Asked => {
   const read = decodeWith(asked, isRecord(kept) ? { asked: kept["asked"] ?? null, refused: kept["refused"] ?? null } : kept)
   return read.kind === "decoded" ? read.value : NONE
 }
 
-const among = (logins: readonly string[], login: string): boolean => logins.some((one) => sameReviewer(one, login))
+export const among = (logins: readonly string[], login: string): boolean => logins.some((one) => sameReviewer(one, login))
 
 const reviewsBy = (facts: PrFacts, login: string): readonly string[] => facts.reviews.filter((review) => sameReviewer(review.by.login, login)).map((review) => review.id)
 
@@ -45,11 +46,12 @@ const staleReviewers = (facts: PrFacts): readonly string[] =>
     .map((review) => review.by.login)
     .filter((login, at, all) => all.findIndex((one) => sameReviewer(one, login)) === at)
 
-const dueOf = (facts: PrFacts, record: Asked): readonly string[] => {
+export const staleOf = (facts: PrFacts): readonly string[] => {
   const reviewed = facts.reviews.filter((review) => review.head === facts.head).map((review) => review.by.login)
-  const skipped = [facts.author.login, ...facts.requestedReviewers, ...reviewed, ...record.refused]
-  return staleReviewers(facts).filter((login) => !among(skipped, login) && dueFor(facts, record, login))
+  return staleReviewers(facts).filter((login) => !among([facts.author.login, ...reviewed], login))
 }
+
+export const dueOf = (facts: PrFacts, record: Asked): readonly string[] => staleOf(facts).filter((login) => !among([...facts.requestedReviewers, ...record.refused], login) && dueFor(facts, record, login))
 
 const checksAllow = (facts: PrFacts, now: number, afterMs: number | null): boolean => {
   if (facts.ci !== null) return facts.ci === "green"
@@ -58,7 +60,11 @@ const checksAllow = (facts: PrFacts, now: number, afterMs: number | null): boole
 
 const writtenAsTend = (facts: PrFacts): boolean => facts.tend !== null && sameReviewer(facts.tend, facts.author.login)
 
-const ready = (tend: Tend, facts: PrFacts): boolean => writtenAsTend(facts) && facts.state === "open" && !facts.draft && checksAllow(facts, tend.world.clock.now(), afterMsOf(tend))
+export const requestsNow = (facts: PrFacts, now: number, afterMs: number | null): boolean => writtenAsTend(facts) && facts.state === "open" && !facts.draft && checksAllow(facts, now, afterMs)
+
+const ready = (tend: Tend, facts: PrFacts): boolean => requestsNow(facts, tend.world.clock.now(), afterMsOf(tend))
+
+export const askedFor = async (tend: Tend, pull: PrRef): Promise<Asked> => askedOf(await tend.store.get(askedKey(pull)))
 
 const tellOnce = (tend: Tend, me: TendyId, entry: string, words: string): Promise<string | null> => tellOnceIn(tend, ASKING_TOLD, me, entry, words)
 

@@ -3,7 +3,7 @@ import { garden, type contract, type Garden } from "tend/testing"
 
 import github from "../github/index"
 import { answer, detailOf, GRAPHQL, ok, pull, signedIn, status, TEND, type Answered, type Http } from "../github/fixtures"
-import { LANDABLE } from "./bar"
+import { PIPELINE } from "./pipeline"
 import pr from "./index"
 import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left"
 import { ORPHAN_LOOK_MS } from "./orphans"
@@ -140,6 +140,6 @@ export const HOLDING: contract.HoldingGiven = {
   holds: listsTheOneThatOwes,
   github: (http, says) => answer(http, SAYS[says]),
   unstarted: `No Fixer was started for ${ONE_LINK}`,
-  listed: { source: `pr.${LANDABLE}`, every: 60_000, left: listsItLeft },
+  listed: { source: `pr.${PIPELINE}`, every: 60_000, left: listsItLeft },
   inARow: FIXERS_IN_A_ROW,
 }

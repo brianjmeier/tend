@@ -5,7 +5,7 @@ import builder from "../../../../roles/builder/index"
 import fixer from "../../../../roles/fixer/index"
 import gardener from "../../../../roles/gardener/index"
 import github from "../../../../toolkits/github/index"
-import { LANDABLE } from "../../../../toolkits/pr/bar"
+import { PIPELINE, pipelineOf } from "../../../../toolkits/pr/pipeline"
 import { HOLDING } from "../../../../toolkits/pr/fixtures"
 import { byPersonWords, leftLine } from "../../../../toolkits/pr/left"
 import pr from "../../../../toolkits/pr/index"
@@ -60,9 +60,9 @@ describe("on the daemon, the real Gardener at Home looks for a pull request nobo
     await b.advance(ORPHAN_LOOK_MS)
     await b.acted()
     await b.advance(60_000)
-    expect([await b.started("fixer"), b.published(`pr.${LANDABLE}`), await b.letters(b.home)]).toEqual([
+    expect([await b.started("fixer"), b.published(`pr.${PIPELINE}`), await b.letters(b.home)]).toEqual([
       0,
-      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine({ owner: "o", repo: "r", number: 1 }, byPersonWords(name), "it owes this: CI fails at the head")] },
+      pipelineOf([leftLine({ owner: "o", repo: "r", number: 1 }, byPersonWords(name), "it owes this: CI fails at the head")]),
       [],
     ])
   })
