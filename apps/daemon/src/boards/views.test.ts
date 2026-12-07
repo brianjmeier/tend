@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { RegionId, TendyId, type Answer, type BoardViewing, type Hand } from "../../../../packages/protocol/src/index"
+import { RegionId, TendyId, type Answer, type BoardViewing, type Hand, type Region } from "../../../../packages/protocol/src/index"
 import type { Roster } from "../../../../packages/tend/src/ports"
-import type { Tend } from "../../../../packages/tend/src/tend"
+import type { BoardRead, Tend } from "../../../../packages/tend/src/tend"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { views, viewsToolkit, type Views } from "./views"
 
@@ -17,16 +17,18 @@ const ROSTER = { entries: [entry(home, null), entry(fern, home), entry(moss, hom
 
 const PLAN = RegionId.spelled("plan")
 
-const board = () => ({ kind: "board", regions: [{ id: PLAN }, { id: RegionId.spelled("canvas") }] })
+const REGIONS = [{ id: PLAN }, { id: RegionId.spelled("canvas") }] as unknown as readonly Region[]
 
-const by = (tendy: TendyId): Tend => ({ caller: { kind: "tendy", who: { kind: "tendy", tendy }, role: "gardener", garden: tendy }, madeBy: { kind: "asked" }, roster: () => ROSTER, board }) as never
+const board = (): BoardRead => ({ kind: "board", kept: REGIONS, shown: REGIONS })
+
+const by = (tendy: TendyId): Tend => ({ caller: { kind: "tendy", who: { kind: "tendy", tendy }, role: "gardener", garden: tendy }, madeBy: { kind: "asked" }, roster: () => ROSTER }) as never
 
 const pressDrawnBy = (drawnBy: { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "unknown" }): Tend =>
-  ({ caller: { kind: "person", who: { kind: "person" } }, madeBy: { kind: "pressed", pressed: { label: "Show the plan", tool: "board.view", input: {}, region: PLAN, drawnBy, at: "2026-12-07T09:00:00.000Z" } }, roster: () => ROSTER, board }) as never
+  ({ caller: { kind: "person", who: { kind: "person" } }, madeBy: { kind: "pressed", pressed: { label: "Show the plan", tool: "board.view", input: {}, region: PLAN, drawnBy, at: "2026-12-07T09:00:00.000Z" } }, roster: () => ROSTER }) as never
 
 const held = (): { readonly shown: Views; readonly touches: number[]; readonly call: (tend: Tend, input: BoardViewing) => Promise<Answer> } => {
   const touches: number[] = []
-  const shown = views(seqIds(), () => touches.push(touches.length))
+  const shown = views(seqIds(), () => touches.push(touches.length), board, () => ROSTER)
   const tool = viewsToolkit(() => shown).tools["view"]
   if (tool === undefined) throw new Error("no view tool")
   return { shown, touches, call: (tend, input) => tool.call(tend, input as never) }
@@ -36,7 +38,7 @@ const PERSON: Hand = { kind: "person" }
 
 describe("board.view, the one tool for what the person sees of a board", () => {
   test("is the board toolkit's view tool, derived from the boards.view procedure", () => {
-    const toolkit = viewsToolkit(() => views(seqIds(), () => {}))
+    const toolkit = viewsToolkit(() => views(seqIds(), () => {}, board, () => ROSTER))
     expect([String(toolkit.id), Object.keys(toolkit.tools)]).toEqual(["board", ["view"]])
   })
 
@@ -63,6 +65,12 @@ describe("board.view, the one tool for what the person sees of a board", () => {
     const { shown, call } = held()
     const answer = await call(by(fern), { garden: fern, view: { kind: "bring", region: RegionId.spelled("attic") } })
     expect([answer.kind === "refused" ? answer.refusal.why : answer.kind, shown.asked()]).toEqual(["attic is not a region of your board: its regions are plan, canvas", []])
+  })
+
+  test("the person's bring to a region the board lacks is refused as a Tendy's is, keeping nothing", () => {
+    const { shown } = held()
+    const answer = shown.ask(sorrel, { kind: "bring", region: RegionId.spelled("attic") }, PERSON)
+    expect([answer.kind === "refused" ? answer.refusal.why : answer.kind, shown.asked()]).toEqual(["attic is not a region of t-sorrel's board: its regions are plan, canvas", []])
   })
 
   test("bring on another garden's board names that board in its refusal", async () => {

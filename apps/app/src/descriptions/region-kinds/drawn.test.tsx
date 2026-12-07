@@ -128,7 +128,7 @@ describe("a canvas", () => {
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
     expect(frame.getAttribute("srcdoc")!.endsWith("<h1>Invoice 1042</h1>")).toBe(true)
     const card = frame.closest<HTMLElement>("[data-drawing-card]")!
-    expect([frame.style.width, frame.style.height, frame.className.split(" ").includes("min-w-full"), card.hasAttribute("data-wide"), card.className.split(" ").filter((one) => /^(min-|max-)?w-/.test(one))]).toEqual(["0px", "160px", true, true, ["w-min", "min-w-[min(720px,calc(100%-26px))]"]])
+    expect([frame.style.width, frame.style.height, frame.className.split(" ").includes("min-w-full"), card.hasAttribute("data-wide"), card.className.split(" ").filter((one) => /^(min-|max-)?w-/.test(one))]).toEqual(["0px", "160px", true, true, ["w-min", "min-w-[min(var(--container-reading),calc(100%-26px))]"]])
   })
 
   test("with a page whose body is not here says so in words", async () => {

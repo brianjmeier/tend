@@ -1,6 +1,7 @@
 import { Page } from "../../../../../../packages/kit/src/parts/page/page"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
-import { CanvasShown, RENDERS, UNFRAMED } from "../../region-kinds/regions"
+import { CanvasShown, RENDERS } from "../../region-kinds/regions"
+import { UNFRAMED } from "../../region-kinds/frames"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"

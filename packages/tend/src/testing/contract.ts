@@ -43,7 +43,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE, PLACE_WORDS } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, nobodyRuled, notPinnedWords, noWorktreeWords, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
@@ -1872,7 +1872,7 @@ export const boardReads = (make: MakeProposingBench): void => {
           onlyReads: true,
           call: async (tend, input) => {
             const read = tend.board(input.tendy as TendyId)
-            return read.kind === "board" ? done("regions", read.regions as unknown as Json) : refused("invalid", read.why)
+            return read.kind === "board" ? done("regions", { kept: read.kept, shown: read.shown } as unknown as Json) : refused("invalid", read.why)
           },
         },
         pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: PANTRY }) },
@@ -1903,19 +1903,19 @@ export const boardReads = (make: MakeProposingBench): void => {
       const unseen = await one.call("desks.read", { tendy: "t-nobody" })
       const above = await one.call("desks.read", { tendy: b.home })
       expect([own, peer, moved, unseen, above]).toEqual([
-        done("regions", desks.components.plain!.regions as unknown as Json),
-        done("regions", desks.components.wide!.regions as unknown as Json),
-        done("regions", desks.components.wide!.regions as unknown as Json),
+        done("regions", { kept: desks.components.plain!.regions, shown: desks.components.plain!.regions } as unknown as Json),
+        done("regions", { kept: desks.components.wide!.regions, shown: desks.components.wide!.regions } as unknown as Json),
+        done("regions", { kept: desks.components.wide!.regions, shown: desks.components.wide!.regions } as unknown as Json),
         refused("invalid", unseenBoardWords("t-nobody" as TendyId)),
         refused("invalid", unseenBoardWords(b.home)),
       ])
     })
 
-    test("a region a Tendy proposed is read with its board's regions while it waits, as it is drawn there", async () => {
+    test("a region a Tendy proposed is shown with its board's regions while it waits, as it is drawn there, and is not among the regions the board keeps", async () => {
       const b = await make([desks], [reader])
       const one = await b.wear("reader")
       await one.call("desks.pantry", {})
-      expect(await one.call("desks.read", { tendy: tendyOf(one) })).toEqual(done("regions", [...desks.components.plain!.regions, PANTRY] as unknown as Json))
+      expect(await one.call("desks.read", { tendy: tendyOf(one) })).toEqual(done("regions", { kept: desks.components.plain!.regions, shown: [...desks.components.plain!.regions, PANTRY] } as unknown as Json))
     })
 
     test("a Tendy comments only on a Tendy it can see: one not there and the garden above are refused before anything is checked or kept", async () => {
@@ -5343,7 +5343,7 @@ export const placing = (make: MakeErasingBench, board: Toolkit): void => {
       const placer = await b.wear("placer")
       const own = tendyOf(placer)
       const answers = [await placer.call("board.move", { kind: "note", name: "plan", x: 0, y: 0 }), await placer.call("board.move", { kind: "region", name: "frost", x: 0, y: 0 }), await placer.call("board.move", { kind: "region", name: "canvas", x: -8, y: 0.5 })]
-      expect([answers.map(kindOf), whyOf(answers[0]!), whyOf(answers[1]!).startsWith("frost is not a region of your board: its regions are canvas"), whyOf(answers[2]!), b.board(own).places]).toEqual([["invalid", "invalid", "invalid"], 'your board holds no note, so "plan" is not placed', true, PLACE_WORDS, []] as never)
+      expect([answers.map(kindOf), whyOf(answers[0]!), whyOf(answers[1]!).startsWith("frost is not a region of your board: its regions are canvas"), whyOf(answers[2]!), b.board(own).places]).toEqual([["invalid", "invalid", "invalid"], 'your board holds no note, so "plan" is not placed', true, "a card is not placed so: value.x must be a non-negative integer", []] as never)
     })
   })
 }

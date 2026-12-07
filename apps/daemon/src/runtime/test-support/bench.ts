@@ -45,7 +45,7 @@ import { publishedSources, startedBoard } from "../../../../../packages/tend/src
 import { comments } from "../../comments/index"
 import { draws, drawnIn, forgotten } from "../../draws/index"
 import { eraser } from "../../../../../packages/tend/src/erase"
-import { placer } from "../../boards/place"
+import { placer } from "../../../../../packages/tend/src/place"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, itemsOf, LadderName, models, REST, type Ladder } from "../../models/index"

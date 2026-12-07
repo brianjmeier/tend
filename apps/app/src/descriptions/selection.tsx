@@ -9,8 +9,6 @@ export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-s
 
 export const RING_OUT_PX = 7
 
-export const DRAGGED_PAST_PX = 4
-
 const CARD_WORDS = "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, figcaption, span, strong, em, code, small, time"
 
 const NOT_WORDS = "button, [data-card-bar]"

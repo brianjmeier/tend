@@ -169,9 +169,10 @@ import { owedAfter, type Missed, type Trouble } from "../owing"
 import type { Offered } from "../offer"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, notesIn, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
+import { describedBy, keptText, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
 import { pageBodyRefusal } from "../../../protocol/src/page-check"
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase"
+import { placer } from "../place"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type HandedPart, type StartedOnce } from "../once"
@@ -1162,12 +1163,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
   })
 
-  const placedOn = async (tendy: TendyId, place: CardPlace): Promise<Answer> => {
-    const changed = withPlace(boardOf(tendy), place, notesIn(keptText(gardenShows(tendy))))
-    if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
-    boards.set(tendy, changed.board)
-    return done("placed", tendy)
-  }
+  const placedOn = placer({
+    described: (tendy) => gardenShows(tendy),
+    boards: {
+      place: async (tendy, place, notes) => {
+        const changed = withPlace(boardOf(tendy), place, notes)
+        if (changed.kind === "refused") return changed
+        boards.set(tendy, changed.board)
+        return { kind: "changed" }
+      },
+    },
+  })
 
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
@@ -1391,7 +1397,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by, at: at() } : null }
       return answer
     },
-    board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: shownRegions(boardOf(tendy)) } : { kind: "refused", why: unseenBoardWords(tendy) }),
+    board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", kept: boardOf(tendy).template.regions, shown: shownRegions(boardOf(tendy)) } : { kind: "refused", why: unseenBoardWords(tendy) }),
     sources: () => publishedSources(toolkits.values()),
     code: async () => codeHere.now,
     threads: (tendy) => kept.threads.filter((one) => inThread(one, { kind: "tendy", tendy })),

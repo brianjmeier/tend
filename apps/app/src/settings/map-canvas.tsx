@@ -5,7 +5,7 @@ import { cx, Icon } from "../kit/icons"
 import { following } from "../kit/follow"
 import type { Measure, Size } from "../kit/measure"
 import { MenuPress, type MenuEntry } from "../kit/menu"
-import { CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
+import { ARROW_WAYS, arrowStep, CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { CARD_HEIGHT, CARD_WIDTH, keptPlace, restoreSentence } from "./fallback-map"
 import { guttersOf, layout, stretchOf, type Measured } from "./map-layout"
 
@@ -57,11 +57,6 @@ function CardPress({ drawing, card, move }: { readonly drawing: Drawing; readonl
 
 type Moving = { readonly card: CanvasCard; readonly at: Place }
 
-const STEP = 8
-const BIG_STEP = 40
-
-const ARROWS: Readonly<Record<string, Place>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
-
 type Pointer = { readonly button: number; readonly clientX: number; readonly clientY: number }
 
 const useCarry = (shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCard, at: Place) => void) => {
@@ -98,11 +93,11 @@ function MovingCard({ moving, onMove, onDone }: { readonly moving: Moving; reado
       className={cx(CARD_BOX, "outline-2 outline-accent")}
       onBlur={() => onDone(false)}
       onKeyDown={(event) => {
-        const arrow = ARROWS[event.key]
+        const arrow = ARROW_WAYS[event.key]
         if (event.key === "Enter" || event.key === "Escape") onDone(event.key === "Enter")
         if (arrow === undefined) return
         event.preventDefault()
-        const step = event.shiftKey ? BIG_STEP : STEP
+        const step = arrowStep(event.shiftKey)
         onMove({ x: Math.max(0, moving.at.x + arrow.x * step), y: Math.max(0, moving.at.y + arrow.y * step) })
       }}
     >

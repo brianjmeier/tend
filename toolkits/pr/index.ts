@@ -1,4 +1,4 @@
-import { defineTool, defineToolkit, fill, own } from "tend"
+import { BOARD_COMPONENTS, defineTool, defineToolkit, fill, own } from "tend"
 
 import { afters } from "./afters"
 import { endClaims } from "./claims"
@@ -59,9 +59,7 @@ export default defineToolkit({
     "pull-request": {
       params: [],
       regions: [
-        { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
-        { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
+        ...BOARD_COMPONENTS.garden,
         { id: PIPELINE, title: "Pull requests", component: "bound-columns", source: own(`pr.${PIPELINE}`) },
         // shortcut: the board and pr toolkits bind databases.leases themselves, so they load only beside the databases toolkit and a board locked before this keeps no Databases region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
         { id: "databases", title: "Databases", component: "bound-list", source: own("databases.leases") },

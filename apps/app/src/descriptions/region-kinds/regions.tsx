@@ -52,9 +52,10 @@ import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, st
 import { useListing } from "../listing"
 
 import { PageFrame } from "./page-frame"
+import { CARD, FRAMES, type Width } from "./frames"
 import { RowMenu, terminalOf } from "./tendy-menu"
 import { lineSpot, NameInPlace } from "../name-in-place"
-import { Card, PLACED_READING, regionAbout, regionErased } from "../card"
+import { Card, regionAbout, regionErased } from "../card"
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
@@ -744,22 +745,6 @@ const UNHELD = "The page's words have not arrived."
 function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly drawing: Exclude<Drawing, PageDrawing> }) {
   if (drawing.kind === "view") return <DrawnPieces key={JSON.stringify(drawing.pieces)} by={view.by} pieces={drawing.pieces} on={drawing.on} />
   return <Quiet words={UNHELD} />
-}
-
-const CARD_FACE = "box-content flex flex-col gap-2 rounded-card border border-line bg-card p-3"
-
-export const CARD = cx(CARD_FACE, "w-[min(720px,calc(100%-26px))] min-w-0")
-
-export type Width = "reading" | "its columns" | "its page"
-
-export const UNFRAMED = cx("w-auto min-w-0", PLACED_READING)
-
-type Frame = { readonly look: string; readonly marks: Readonly<Record<`data-${string}`, string>> }
-
-export const FRAMES: { readonly [W in Width]: Frame } = {
-  reading: { look: CARD, marks: {} },
-  "its columns": { look: cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]"), marks: { "data-wide": "" } },
-  "its page": { look: cx(CARD_FACE, "w-min min-w-[min(720px,calc(100%-26px))]"), marks: { "data-wide": "" } },
 }
 
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CardAbout; readonly erases: Erased | null } | null => {

@@ -10,7 +10,7 @@ import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { useOffered } from "../../../kit/offered"
-import { FOCUS_RING, iconButtonClass, pressClass } from "../../../kit/primitives"
+import { CARRY_SLOP, FOCUS_RING, iconButtonClass, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
@@ -24,7 +24,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, DRAGGED_PAST_PX, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
 import { CommentBar, CommentPanel, PANEL_FLOAT_PX, useHeldBack, type Layout } from "../../../comments/panel"
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { useCommenting } from "../../../comments/context"
@@ -372,7 +372,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const held = moving.current
     const [a, b] = [...pointers.current.values()]
     if (held.kind === "pinch" && a !== undefined && b !== undefined) return moveTo(pinchCamera(held, a, b))
-    if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= DRAGGED_PAST_PX) {
+    if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= CARRY_SLOP) {
       capture(event.currentTarget, event.pointerId)
       panned.current = true
       moving.current = { ...held, kind: "drag" }
@@ -682,7 +682,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       onClickCapture={clicked}
       onClick={grounded}
     >
-      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-[720px] [&>*>[data-tendies-more]]:order-1 [&>*>[data-regions-part]:has([data-wide])]:max-w-none">
+      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>[data-regions-part]:has([data-wide])]:max-w-none">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>

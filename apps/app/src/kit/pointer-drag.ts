@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 
-export type Point = { readonly x: number; readonly y: number }
+import { CARRY_SLOP } from "./primitives"
 
-export const DRAG_SLOP_PX = 7
+export type Point = { readonly x: number; readonly y: number }
 
 export type Pressed = { readonly button: number; readonly pointerId: number; readonly pointerType: string; readonly clientX: number; readonly clientY: number }
 
@@ -44,7 +44,7 @@ export const usePointerDrag = <D, T>(rules: DragRules<D, T>): PointerDrag<D, T> 
     const move = (event: PointerEvent) => {
       const was = candidate.current
       if (was === null || event.pointerId !== was.pointer) return
-      if (!was.dragging && Math.hypot(event.clientX - was.start.x, event.clientY - was.start.y) < DRAG_SLOP_PX) return
+      if (!was.dragging && Math.hypot(event.clientX - was.start.x, event.clientY - was.start.y) < CARRY_SLOP) return
       if (!was.dragging) was.holder.setPointerCapture(was.pointer)
       was.dragging = true
       event.preventDefault()

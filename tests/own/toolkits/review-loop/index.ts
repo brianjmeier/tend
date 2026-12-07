@@ -75,7 +75,7 @@ const proposedKey = (head: TendyId): string => `flow/${head}`
 
 const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
   const board = tend.board(head)
-  if (board.kind !== "board" || showsFlow(board.regions) || (await tend.store.get(proposedKey(head))) !== null) return
+  if (board.kind !== "board" || showsFlow(board.shown) || (await tend.store.get(proposedKey(head))) !== null) return
   const proposed = await tend.propose({ kind: "add", region: { id: "flow", title: FLOW_PROPOSED, component: ComponentId.spelled(FLOW) } })
   if (proposed.kind === "done") await tend.store.put(proposedKey(head), "proposed")
 }

@@ -70,7 +70,7 @@ import { ownTask, type Report } from "./scope/task"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { phonePageOf } from "./phone/pages"
 import { eraser } from "../../../packages/tend/src/erase"
-import { placer } from "./boards/place"
+import { placer } from "../../../packages/tend/src/place"
 import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
@@ -347,7 +347,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const app = tokenOf(world.random, CREDENTIAL_BYTES)
 
   const changes = pulse()
-  const viewing = views(world.ids, changes.touch)
+  const viewing = views(world.ids, changes.touch, (garden) => layouts.read(garden), () => roster.roster())
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {

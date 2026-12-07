@@ -6,6 +6,10 @@ export const TYPED = { autoCapitalize: "off", autoCorrect: "off", spellCheck: fa
 
 export const CARRY_SLOP = 8
 
+export const ARROW_WAYS: Readonly<Record<string, { readonly x: number; readonly y: number }>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
+
+export const arrowStep = (shift: boolean): number => (shift ? 40 : 8)
+
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
 export const FIELD_LINE_FOCUS = "outline-none focus-visible:border-accent"

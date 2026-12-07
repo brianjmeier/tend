@@ -10,14 +10,14 @@ import { cx, Icon, type IconName } from "../kit/icons"
 import { useOffered } from "../kit/offered"
 import { capture } from "../kit/pointer"
 import { Loader } from "../kit/loader"
-import { FOCUS_RING } from "../kit/primitives"
+import { ARROW_WAYS, arrowStep, CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { KEY_ROWS, ownsLetters } from "../shell/keys"
 import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { CARD_WORDS_SELECT, DRAGGED_PAST_PX, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
+import { CARD_WORDS_SELECT, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
 
 export type How = "pointer" | "keyboard" | "press"
 
@@ -102,13 +102,7 @@ const placesNow = (shape: CardShape, arranges: boolean, seat: CanvasSeat | null)
   return erases === null || seat === null ? null : placedCardOf(erases)
 }
 
-export const PLACED_READING = "data-placed:w-[min(720px,100%)] data-placed:min-w-min"
-
 const STILL_BAR: Point = { x: 0, y: 0 }
-
-const NUDGE_PX = 8
-
-const NUDGES: Readonly<Record<string, Point>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
 
 const standingStyle = (placed: Point | null, carried: { readonly from: Point; readonly at: Point } | null): CSSProperties | undefined => {
   if (placed !== null) return carried === null ? { left: placed.x, top: placed.y } : { left: carried.at.x, top: carried.at.y }
@@ -214,7 +208,7 @@ function Move({ shape, card, seat, placing, onRefused }: { readonly shape: CardS
   const moved = (event: PointerEvent<HTMLButtonElement>): void => {
     const held = carried.current
     if (held === null || held.pointer !== event.pointerId) return
-    if (!held.moved && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) < DRAGGED_PAST_PX) return
+    if (!held.moved && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) < CARRY_SLOP) return
     if (!held.moved) seat.stay()
     carried.current = { ...held, moved: true }
     placing.carry({ from: held.at, at: reached(held, event) })
@@ -227,12 +221,12 @@ function Move({ shape, card, seat, placing, onRefused }: { readonly shape: CardS
     if (held.moved) sent(reached(held, event), false)
   }
   const keyed = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    const way = NUDGES[event.key]
+    const way = ARROW_WAYS[event.key]
     const at = standing()
     if (way === undefined || at === null) return
     event.preventDefault()
     event.stopPropagation()
-    const step = event.shiftKey ? 4 * NUDGE_PX : NUDGE_PX
+    const step = arrowStep(event.shiftKey)
     sent(wholeAt({ x: at.x + way.x * step, y: at.y + way.y * step }), true)
   }
   const words = `Move "${shape.name}"`

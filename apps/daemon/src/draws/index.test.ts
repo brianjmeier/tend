@@ -381,7 +381,7 @@ describe("only a region left to its Tendy is filled", () => {
     const removed = await layouts.remove(FERN, "canvas")
     expect([removed, layouts.read(FERN), bench.draws.drawn().map((one) => one.region)]).toEqual([
       { kind: "refused", reasons: ["canvas holds a drawing, so it stays on the board: erase with kind drawn to erase what is drawn there"] },
-      { kind: "board", regions: [region("canvas", 1, "garden.canvas")] },
+      { kind: "board", kept: [region("canvas", 1, "garden.canvas")], shown: [region("canvas", 1, "garden.canvas")] },
       [CANVAS],
     ])
   })

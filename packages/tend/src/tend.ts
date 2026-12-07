@@ -1,6 +1,7 @@
 import {
   type Above,
   type AboveAt,
+  cardPlace,
   closest,
   decodeEdit,
   decodeWith,
@@ -139,7 +140,7 @@ export type DrawnWords = "own" | "caller"
 
 export type ThreadsRead = { readonly reader: Hand; readonly threads: readonly Thread[] }
 
-export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
+export type BoardRead = { readonly kind: "board"; readonly kept: readonly Region[]; readonly shown: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
 export type TroublesRead = { readonly kind: "troubles"; readonly groups: readonly ReportedGroup[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -596,7 +597,10 @@ export const openTend = (opening: Opening): Opened => {
     erase: (kind, name) =>
       byItsOwn(ERASED_BY_ITS_TENDY, (by) => (kind === "note" ? act(() => host.erase(by, { kind, name })) : spelled(RegionId, name, (region) => host.erase(by, { kind, region })))),
     place: (kind, name, x, y) =>
-      byItsOwn(PLACED_BY_ITS_TENDY, (by) => (kind === "note" ? act(() => host.place(by, { card: { kind, name }, x, y })) : spelled(RegionId, name, (region) => host.place(by, { card: { kind, region }, x, y })))),
+      byItsOwn(PLACED_BY_ITS_TENDY, (by) => {
+        const read = decodeWith(cardPlace, { card: kind === "note" ? { kind, name } : { kind, region: name }, x, y })
+        return read.kind === "decoded" ? act(() => host.place(by, read.value)) : Promise.resolve(refused("invalid", `a card is not placed so: ${read.why}`))
+      }),
     description: () => (byItsTendy === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(byItsTendy))),
     comment: (to, about, body) => {
       const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })

@@ -285,7 +285,7 @@ export default defineToolkit({
         const found = findTendy(roster, input.tendy)
         if (found === null) return refused("invalid", NO_TENDY(input.tendy))
         const read = tend.board(found.id)
-        return read.kind === "board" ? done("component", componentText(read.regions)) : refused("unreachable", read.why)
+        return read.kind === "board" ? done("component", componentText(read.kept)) : refused("unreachable", read.why)
       },
     },
     threads: {

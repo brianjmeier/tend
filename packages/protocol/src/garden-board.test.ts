@@ -5,7 +5,8 @@ import { CORE_SOURCES } from "./garden-starter-boards"
 import { RegionId, type ComponentId } from "./ids"
 import type { BoardEdit, Catalogue, Region } from "./garden-template"
 import { readsOf } from "./readings"
-import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withoutRegion, withPlace, withProposal, PLACE_WORDS, type CardPlace, type Changed, type GardenBoard, type Proposer } from "./garden-board"
+import { decodeWith } from "./decode"
+import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withoutRegion, withPlace, withProposal, cardPlace, type CardPlace, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const CORE = sourcesOnly(CORE_SOURCES)
 const PERSON: Proposer = { kind: "person" }
@@ -64,11 +65,11 @@ describe("placing a card", () => {
     expect([placed.places, placed.template, placed.proposals]).toEqual([[at(plan, 0, 0), at(asks, 300, 16)], GARDEN.template, []])
   })
 
-  test("a region the board does not show is not placed, and the refusal names the regions it shows; a place off the board's whole pixels is refused", () => {
-    expect([refusalOf(withPlace(GARDEN, at({ kind: "region", region: RegionId.spelled("attic") }, 0, 0), NOTES)), refusalOf(withPlace(GARDEN, at(plan, -4, 0), NOTES)), refusalOf(withPlace(GARDEN, at(plan, 0, 2.5), NOTES))]).toEqual([
+  test("a region the board does not show is not placed, and the refusal names the regions it shows; a place off the board's whole pixels is not decoded", () => {
+    expect([refusalOf(withPlace(GARDEN, at({ kind: "region", region: RegionId.spelled("attic") }, 0, 0), NOTES)), decodeWith(cardPlace, at(plan, -4, 0)), decodeWith(cardPlace, at(plan, 0, 2.5))]).toEqual([
       `attic is not a region of your board: its regions are ${GARDEN.template.regions.map((one) => one.id).join(", ")}`,
-      PLACE_WORDS,
-      PLACE_WORDS,
+      { kind: "refused", why: "value.x must be a non-negative integer" },
+      { kind: "refused", why: "value.y must be a non-negative integer" },
     ])
   })
 

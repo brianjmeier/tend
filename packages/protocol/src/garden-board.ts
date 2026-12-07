@@ -13,7 +13,7 @@ export type PlacedCard = { readonly kind: "region"; readonly region: RegionId } 
 
 export type CardPlace = { readonly card: PlacedCard; readonly x: number; readonly y: number }
 
-export const placedCard = union<PlacedCard>({ region: { region: RegionId }, note: { name: text } })
+const placedCard = union<PlacedCard>({ region: { region: RegionId }, note: { name: text } })
 
 export const cardPlace = struct<CardPlace>({ card: placedCard, x: whole, y: whole })
 
@@ -29,8 +29,6 @@ const settled = (board: GardenBoard, template: Template, proposals: readonly Pro
 
 export const samePlaced = (one: PlacedCard, other: PlacedCard): boolean => (one.kind === "note" ? other.kind === "note" && one.name === other.name : other.kind === "region" && one.region === other.region)
 
-export const PLACE_WORDS = "x and y are whole pixels from the board's top left, each 0 or more"
-
 export const noNoteWords = (name: string, notes: readonly string[], undone: string): string =>
   notes.length === 0 ? `your board holds no note, so ${JSON.stringify(name)} is not ${undone}` : `${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`
 
@@ -39,7 +37,6 @@ export const notARegionWords = (shown: readonly Region[], region: string, whose:
 export const withPlace = (board: GardenBoard, place: CardPlace, notes: readonly string[]): Changed => {
   const { card } = place
   if (card.kind === "note" && !notes.includes(card.name)) return refused(noNoteWords(card.name, notes, "placed"))
-  if (![place.x, place.y].every((one) => Number.isInteger(one) && one >= 0)) return refused(PLACE_WORDS)
   const shown = shownRegions(board)
   if (card.kind === "region" && !shown.some((one) => one.id === card.region)) return refused(notARegionWords(shown, card.region, "your"))
   return { kind: "board", board: { ...board, places: [...board.places.filter((one) => !samePlaced(one.card, card)), place] } }

@@ -1,0 +1,19 @@
+import { cx } from "../../kit/icons"
+
+const CARD_FACE = "box-content flex flex-col gap-2 rounded-card border border-line bg-card p-3"
+
+export const CARD = cx(CARD_FACE, "w-[min(var(--container-reading),calc(100%-26px))] min-w-0")
+
+export type Width = "reading" | "its columns" | "its page"
+
+export const PLACED_READING = "data-placed:w-[min(var(--container-reading),100%)] data-placed:min-w-min"
+
+export const UNFRAMED = cx("w-auto min-w-0", PLACED_READING)
+
+type Frame = { readonly look: string; readonly marks: Readonly<Record<`data-${string}`, string>> }
+
+export const FRAMES: { readonly [W in Width]: Frame } = {
+  reading: { look: CARD, marks: {} },
+  "its columns": { look: cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]"), marks: { "data-wide": "" } },
+  "its page": { look: cx(CARD_FACE, "w-min min-w-[min(var(--container-reading),calc(100%-26px))]"), marks: { "data-wide": "" } },
+}
