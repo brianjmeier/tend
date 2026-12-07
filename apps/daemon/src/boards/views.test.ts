@@ -15,7 +15,14 @@ const entry = (id: TendyId, parent: TendyId | null) => ({ id, name: id, role: "g
 
 const ROSTER = { entries: [entry(home, null), entry(fern, home), entry(moss, home), entry(sorrel, moss)] } as unknown as Roster
 
-const by = (tendy: TendyId): Tend => ({ caller: { kind: "tendy", who: { kind: "tendy", tendy }, role: "gardener", garden: tendy }, roster: () => ROSTER }) as never
+const PLAN = RegionId.spelled("plan")
+
+const board = () => ({ kind: "board", regions: [{ id: PLAN }, { id: RegionId.spelled("canvas") }] })
+
+const by = (tendy: TendyId): Tend => ({ caller: { kind: "tendy", who: { kind: "tendy", tendy }, role: "gardener", garden: tendy }, madeBy: { kind: "asked" }, roster: () => ROSTER, board }) as never
+
+const pressDrawnBy = (drawnBy: { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "unknown" }): Tend =>
+  ({ caller: { kind: "person", who: { kind: "person" } }, madeBy: { kind: "pressed", pressed: { label: "Show the plan", tool: "board.view", input: {}, region: PLAN, drawnBy, at: "2026-12-07T09:00:00.000Z" } }, roster: () => ROSTER, board }) as never
 
 const held = (): { readonly shown: Views; readonly touches: number[]; readonly call: (tend: Tend, input: BoardViewing) => Promise<Answer> } => {
   const touches: number[] = []
@@ -26,8 +33,6 @@ const held = (): { readonly shown: Views; readonly touches: number[]; readonly c
 }
 
 const PERSON: Hand = { kind: "person" }
-
-const PLAN = RegionId.spelled("plan")
 
 describe("board.view, the one tool for what the person sees of a board", () => {
   test("is the board toolkit's view tool, derived from the boards.view procedure", () => {
@@ -52,5 +57,25 @@ describe("board.view, the one tool for what the person sees of a board", () => {
     const { shown, call } = held()
     const answer = await call(by(fern), { garden: sorrel, view: { kind: "fit" } })
     expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, shown.asked()]).toEqual(["denied", []])
+  })
+
+  test("bring names a region of that garden's board, and one it does not have is refused with its regions, keeping nothing", async () => {
+    const { shown, call } = held()
+    const answer = await call(by(fern), { garden: fern, view: { kind: "bring", region: RegionId.spelled("attic") } })
+    expect([answer.kind === "refused" ? answer.refusal.why : answer.kind, shown.asked()]).toEqual(["attic is not a region of your board: its regions are plan, canvas", []])
+  })
+
+  test("the person's press on a button a Tendy drew moves the view as that Tendy, so the window moves for it, and only within that Tendy's reach", async () => {
+    const { shown, call } = held()
+    const asked = await call(pressDrawnBy({ kind: "tendy", tendy: fern }), { garden: fern, view: { kind: "bring", region: PLAN } })
+    const kept = shown.asked()
+    const unreached = await call(pressDrawnBy({ kind: "tendy", tendy: fern }), { garden: sorrel, view: { kind: "fit" } })
+    const undrawn = await call(pressDrawnBy({ kind: "unknown" }), { garden: fern, view: { kind: "fit" } })
+    expect([asked.kind, kept.map((one) => one.by), [unreached, undrawn].map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one.kind)), shown.asked().length]).toEqual([
+      "done",
+      [{ kind: "tendy", tendy: fern }],
+      ["denied", "denied"],
+      1,
+    ])
   })
 })
