@@ -1,9 +1,10 @@
 ID: BOARD-10
-Status: needs-triage
+Status: done
 Type: feature
 Created: 2026-12-04
 Project: board-and-comments
 Spec: [Board and comments](../spec.md)
+Landed: 91a5b07280
 
 # Elements are dragged to any place on the board, and stay there
 
@@ -29,3 +30,8 @@ Spec: [Board and comments](../spec.md)
   - Lean: the drag stays on the grip in the bar, not the whole bar, since the bar's other presses (comment, copy, delete) take a press of their own; the grip and the ground's pan share the threshold (`DRAGGED_PAST_PX`) and `capture()`. One hook for both would carry the pinch and two-pointer state the card never uses.
   - The setup toolkits' cut is ready, not pushed: `brian/board-10-drop-area` in `~/dev/ai-sharing` (worktree `~/.t3/worktrees/ai-sharing-board-10`, commit abfff20b06) drops `area` from review-loop, reviewers and upkeep. It must land before this branch installs.
   - The WebKit-bed proof was not run. A scratch daemon (its own `--under` folder and HOME) and the dev page came up, but its Home shows no card that moves, and putting one there needs a Tendy running a program or a POST to the daemon's socket, which this session's shell refuses. The drag, the drop and the bubble were checked in Chromium on the kit page at 1440, 1024 and 390: the card stands where it is let go, an arrow key moves it 8 px at 100 %, and the grip stays out from under the bubble (`.cache/evidence/board-10-fix/`). The reload is proved by the daemon and app tests that draw a kept place.
+- 2026-12-07, landing (same branch, rebased on main as e274eda4c4, c818af3a91, 91a5b07280): landed on main.
+  - Rebased over the comments and garden-move work: the Builder and the Gardener now hold both `board.comment` and `board.move`; a press that places goes through the same `byItsOwn` guard as erase; the placed-card comparator is `samePlaced`, since protocol's `sameCard` now compares a comment's cards.
+  - Proved on the dev page against a scratch daemon with fictional data and a stand-in program: Home's Tendy drew a note with `board.note`; the person dragged it by Move, a reload kept it at 0, 280; the Tendy's `board.move` put it at 120, 40, live and after a reload; a second drag by (-100, +100) kept 20, 140 after a reload.
+  - The setup toolkits' cut landed on ai-sharing main beside it: regions carry no `area`, and a raised question names no `ownWords` (review-loop, step-back, upkeep), which type-check against this head.
+  - Suite on the rebased head: check-types, check-deps and `bun run test` green.
