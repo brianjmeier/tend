@@ -38,7 +38,7 @@ const gearOf = (name: string): Promise<HTMLElement> => waitFor(() => within(body
 
 describe("the Settings tab", () => {
   test("holds the settings page, its sections in order and no menu of gardens, which reads Home's settings and writes them to Home's Tendy", async () => {
-    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: true, default: true, items: null }
+    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: true, default: true, items: null }
     const client = fakeClient({
       live: [],
       reachable: true,
@@ -1130,7 +1130,7 @@ describe("the garden shell on the daemon's data", () => {
     const rowOf = (machine: string): HTMLElement => body().getByRole("radio", { name: machine }).closest("[data-place]") as HTMLElement
     const hostsAre = (hosts: readonly string[], notes: readonly string[] = []): Script => ({ "machines.hosts": () => answered({ hosts, notes }) })
     const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
-    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: {}, default: {}, items: null }]) })
+    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, critical: null, aboveValue: {}, default: {}, items: null }]) })
     const DONE = () => answered({ kind: "done", done: {} })
 
     const FERN_AWAY = TendyId.spelled("t-fern")
@@ -1380,7 +1380,7 @@ describe("the garden shell on the daemon's data", () => {
 
     describe("once Home is started, the programs found", () => {
       const homeOn = (machine: string): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
-      const keptAs = (id: string, value: unknown) => ({ setting: { id, path: [], label: id, value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, aboveValue: [], default: [], items: null })
+      const keptAs = (id: string, value: unknown) => ({ setting: { id, path: [], label: id, value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: null })
       const listedAre = (programs: unknown, ladders: unknown): Script => ({ "settings.list": () => answered([keptAs("programs", programs), keptAs("models.ladders", ladders)]) })
       const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }
       const LADDER = { name: "agents", rungs: [{ program: "claude-code", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }

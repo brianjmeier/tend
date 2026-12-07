@@ -2,7 +2,7 @@ import { SettingId, type Control, type Json, type ListControl, type ListedSettin
 
 const NAMED: ListControl = { kind: "list", titledBy: "name", shows: [], starts: { name: "" }, fields: [] }
 
-const kept = (id: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading: "Tend", chosen: true, from: { kind: "default" }, above: { kind: "default" }, aboveValue: value, default: value, items: null })
+const kept = (id: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading: "Tend", chosen: true, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: value, default: value, items: null })
 
 export const HOME_RUNS: readonly ListedSetting[] = [
   kept("programs", "Programs", { kind: "programs", list: NAMED }, [{ name: "pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true }]),

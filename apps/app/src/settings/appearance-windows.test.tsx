@@ -28,7 +28,7 @@ const HERE = "local"
 const saying = (appearance: Appearance): Data => ({ ...fixture(), appearances: [{ machine: HERE, appearance }] })
 
 const listedAs = (value: Appearance) =>
-  answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: "system", default: "system", items: null }])
+  answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, critical: null, aboveValue: "system", default: "system", items: null }])
 
 const windowOn = async (client: FakeClient) => {
   const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)

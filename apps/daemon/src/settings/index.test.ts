@@ -245,6 +245,14 @@ describe("what clearing a garden's own choice gives", () => {
     await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board")
     expect([listing(settings, INNER, MODEL)?.aboveValue, listing(settings, OUTER, MODEL)?.aboveValue, listing(settings, HOME, MODEL)?.aboveValue, listing(settings, INNER, ZONE)?.aboveValue, listing(settings, HOME, TOKEN)?.aboveValue, settings.listedHere()[0]?.aboveValue]).toEqual(["outer-model", "home-model", "small", "utc", null, null])
   })
+
+  test("a listed setting carries why it is critical, as declared: a critical one in a garden and on the machine gives its why, any other and a secret carry null", async () => {
+    const { settings } = await bench()
+    const keyed = (decl: SettingDeclaration): SettingDeclaration => ({ ...decl, critical: { why: "it unlocks the shelf" } })
+    const critical = declared(registryOf([hours([keyed({ id: "hours.lock", label: "Lock", default: "shut", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing })])], [role(GARDENER, ["hours.now"], []), role("builder", ["hours.now"], [keyed({ id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing })])]))
+    const locked = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => critical, ALL_HERE)
+    expect([listing(locked, INNER, id("hours.lock"))?.critical, locked.listedHere()[0]?.critical, listing(settings, INNER, ZONE)?.critical, listing(settings, HOME, TOKEN)?.critical]).toEqual(["it unlocks the shelf", "it unlocks the shelf", null, null])
+  })
 })
 
 describe("one write path", () => {
@@ -320,7 +328,7 @@ describe("this machine's own and garden alone", () => {
     expect([inGardens.map(kindOf), writer.doc().revision]).toEqual([["refused invalid", "refused invalid"], before])
     expect(kindOf(await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
     expect([settings.here(DEFAULTS), chosen(settings, INNER, DEFAULTS)]).toEqual([{ chosen: "pr-board", default: "blank" }, "pr-board"])
-    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, heading: "The builder", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: null, default: "blank", items: null }])
+    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, heading: "The builder", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, critical: null, aboveValue: null, default: "blank", items: null }])
     expect([listing(settings, HOME, DEFAULTS), listing(settings, INNER, DEFAULTS), listing(settings, OUTER, TOKEN)]).toEqual([undefined, undefined, undefined])
     expect(listing(settings, INNER, ZONE)).toBeDefined()
   })

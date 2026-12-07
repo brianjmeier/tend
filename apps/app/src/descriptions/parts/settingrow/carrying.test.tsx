@@ -53,6 +53,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },
       above: { kind: "chosen", at: HOME },
+      critical: null,
       aboveValue: kept.get(HOME)!,
       default: [],
       items: items(),

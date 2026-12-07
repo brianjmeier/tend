@@ -12,7 +12,7 @@ import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards
 import builder from "../../roles/builder/index"
 import gardener from "../../roles/gardener/index"
 import databases from "../databases/index"
-import board, { componentText, DATA_EXAMPLES, DATABASES, DRAWN_BY_A_TENDY, SAFETY_ON } from "./index"
+import board, { componentText, DATA_EXAMPLES, DATABASES, DRAWN_BY_A_TENDY, SAFETY_ON, SETTINGS_EXAMPLE } from "./index"
 
 const MINUTE = 60_000
 
@@ -944,6 +944,11 @@ describe("the parts a Tendy hands its data to", () => {
   test("board.describe names a Table and a Graph with examples, a Table of plain rows and one of folded groups, says never to write html for them, when to draw a Graph, and that a tone stands only beside a state in words; no legend is named", () => {
     const says = board.tools.describe.says
     expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph(", "Explain("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words"), says.includes("a tone never stands alone"), /legend/i.test(says), says.includes("A Table never shows what stacks on or waits on what"), says.includes("one to three words, never more"), says.includes("what blocks it is an edge or the line, never more words in the state")]).toEqual([[true, true, true, true], [true, true, true], [false, true], true, true, true, true, false, true, true, true])
+  })
+
+  test("board.describe names the settings parts, a row, a garden's settings and the page with its sections, with an example the kit draws with no problems", () => {
+    const says = board.tools.describe.says
+    expect([["SettingRow(garden, id)", "GardenSettings(garden, shows)", "SettingsPage(", "GardensSection()", "PhoneSection()", SETTINGS_EXAMPLE].map((named) => says.includes(named)), problemsIn(`root = Stack("stack", [merging])\n${SETTINGS_EXAMPLE}`)]).toEqual([[true, true, true, true, true, true], []])
   })
 
   test("each example is drawn by the kit with no problems", () => {

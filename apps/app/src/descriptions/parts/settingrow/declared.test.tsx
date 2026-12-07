@@ -32,6 +32,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },
+      critical: null,
       aboveValue: one.value,
       default: one.value,
       items: null,

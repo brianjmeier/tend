@@ -20,7 +20,7 @@ const MOSS = TendyId.spelled("t-moss")
 const WILLOW = TendyId.spelled("t-dusk-otter")
 const WORDS = "made-up-secret-words-7c2"
 
-const declared = (id: string, heading: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading, chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: value, default: value, items: null })
+const declared = (id: string, heading: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading, chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: value, default: value, items: null })
 
 const SAFETY = declared("gate.safety", "Tend", "Safety", { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, "reviewing")
 const DECISIONS: ListedSetting = { ...declared("safety-rules.decisions", "Safety rules", "What Safety allows or refuses", { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, [{ says: "dawn" }]), chosen: true, from: { kind: "chosen", at: JUNIPER }, items: [{ value: { says: "dawn" }, from: { kind: "chosen", at: JUNIPER } }] }
@@ -156,7 +156,7 @@ describe("Settings opened from the frame", () => {
   test("a garden's repository chosen there reads set here and offers no way back of its own", async () => {
     const own = "/Users/you/code/moss-beds"
     const data = { ...fixture(), repositories: fixture().repositories.map((one) => (one.garden === MOSS ? { ...one, repository: own, from: { kind: "chosen" as const, at: MOSS } } : one)) }
-    const repository: ListedSetting = { setting: { id: REPOSITORY, path: [], label: "Repository", value: own, control: { kind: "repository" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: MOSS }, above: { kind: "chosen", at: JUNIPER }, aboveValue: "git@github.com:you/shelf.git", default: "", items: null }
+    const repository: ListedSetting = { setting: { id: REPOSITORY, path: [], label: "Repository", value: own, control: { kind: "repository" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: MOSS }, above: { kind: "chosen", at: JUNIPER }, critical: null, aboveValue: "git@github.com:you/shelf.git", default: "", items: null }
     pageOn(data, { ...SETTINGS, "tendies.settings": () => answered([repository]) })
     await settingsFromTheGear("Moss")
     const shown = await waitFor(() => within(gardenShown(MOSS)!).getByText("set here").closest<HTMLElement>("[data-setting]")!)

@@ -14,6 +14,8 @@ import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
 import { RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_RUN, RELAY_SHOWN } from "../../../../packages/view/src/phone"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -69,7 +71,9 @@ const shownWith = async (calls: PhoneCalls, machine = "local") =>
     render(
       <WordsContext.Provider value={WORDS}>
         <TimersContext.Provider value={manualClock(NOW)}>
-          <PhoneSection calls={calls} machine={machine} now={NOW} />
+          <VisibilityContext.Provider value={fakeVisibility()}>
+            <PhoneSection calls={calls} machine={machine} now={NOW} />
+          </VisibilityContext.Provider>
         </TimersContext.Provider>
       </WordsContext.Provider>,
     ),

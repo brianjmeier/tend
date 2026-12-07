@@ -101,4 +101,12 @@ export const browserVisibility: Visibility = {
     seen()
     return () => document.removeEventListener("visibilitychange", seen)
   },
+  box: (element, changed) => {
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries.at(-1)
+      if (last !== undefined) changed(last.isIntersecting ? "shown" : "hidden")
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  },
 }

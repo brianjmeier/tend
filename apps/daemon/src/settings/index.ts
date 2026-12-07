@@ -22,6 +22,8 @@ type Declared = {
   readonly critical: Critical
 }
 
+const whyOf = (critical: Critical): string | null => (critical === null ? null : critical.why)
+
 export type SettingShown = { readonly id: SettingId; readonly label: string; readonly heading: string; readonly control: Control; readonly critical: Critical; readonly here: boolean }
 
 export type Chosen = { readonly id: SettingId; readonly value: Json | null; readonly was: Json | null }
@@ -272,11 +274,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const setting = { id, path: [], label: declared.label, control: declared.control }
     if (declared.control.kind === "secret") {
       const from: From = given().includes(id) ? { kind: "chosen", at: garden } : { kind: "default" }
-      return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, aboveValue: null, default: null, items: null }
+      return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null }
     }
     const read = seen(part, garden, id, declared)
     const above = aboveOf(part, garden, id, declared)
-    return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above: above.from, aboveValue: above.value, default: declared.default, items: read.items }
+    return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above: above.from, aboveValue: above.value, default: declared.default, items: read.items, critical: whyOf(declared.critical) }
   }
 
   const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {
@@ -288,7 +290,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc()
     const read = seenHere((key) => doc.part(key), id, declared)
-    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, heading: declared.heading, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, aboveValue: null, default: declared.default, items: read.items }
+    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, heading: declared.heading, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, aboveValue: null, default: declared.default, items: read.items, critical: whyOf(declared.critical) }
   }
 
   const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {

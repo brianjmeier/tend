@@ -103,6 +103,10 @@ const EXPLAIN_EXAMPLE = 'moss = Explain(["Rows in Moss now hang by their number,
 
 export const DATA_EXAMPLES: readonly string[] = [ROWS_EXAMPLE, GROUPS_EXAMPLE, GRAPH_EXAMPLE, EXPLAIN_EXAMPLE]
 
+export const SETTINGS_EXAMPLE = 'merging = Card([Title("Merging, in every garden"), SettingRow("home", "pr.landNeedsApproval"), SettingRow("home", "pr.botNudgeAfter")])'
+
+const SETTINGS_PARTS = `Settings are drawn with the parts the Settings page draws with, each read live, as ${SETTINGS_EXAMPLE}: SettingRow(garden, id) is one setting, GardenSettings(garden, shows) a garden's, with shows "set here" or "all", and SettingsPage([...]) holds sections, SignInsSection(), SecretsSection(), GardensSection(), MachinesSection(), PhoneSection(), LookSection() and UpdatesSection(); garden is home or a garden's id. What the person presses there is written as theirs, a critical setting once they confirm it.`
+
 const POINT = "then say in chat, in one line, only what you need from the person, and nothing of what is drawn again"
 
 const calledIn = (example: string): string => example.slice(example.indexOf(" = ") + 3)
@@ -216,7 +220,7 @@ export default defineToolkit({
       },
     },
     describe: {
-      says: `Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for. ${SHOWN_FROM_DATA}`,
+      says: `Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for. ${SHOWN_FROM_DATA} ${SETTINGS_PARTS}`,
       input: { statements: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.describe(input.statements),

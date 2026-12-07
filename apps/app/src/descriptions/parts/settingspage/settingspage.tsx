@@ -184,7 +184,7 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   return (
     <FromLive>
       {(at) => (
-        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensOn} home={at.facts.home} onShown={port.onShown}>
+        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.drawnOn === "page" ? port.opensOn : SECTION_KINDS[0]!} home={at.facts.home} onShown={port.onShown}>
           {children}
         </SectionedPage>
       )}

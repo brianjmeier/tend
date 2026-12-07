@@ -94,6 +94,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
         chosen: from.kind === "chosen" && from.at === here,
         from,
         above: secret ? { kind: "default" } : fromIn(ABOVE.get(here)!, each.id),
+        critical: null,
         aboveValue: secret ? null : valueOn(ABOVE.get(here)!, each),
         default: each.default,
         items: listOf(each.control) !== null ? itemsOf(way, each) : null,
@@ -613,6 +614,7 @@ const machineDaemon = (declared: Declared, far: Far, initial: Json | null) => {
       chosen: kept !== null,
       from: kept === null ? { kind: "default" } : { kind: "machine" },
       above: { kind: "default" },
+      critical: null,
       aboveValue: null,
       default: declared.default,
       items: null,
@@ -920,7 +922,7 @@ describe("a garden's settings", () => {
   })
 
   test("a garden on a machine not heard from says so once, at the top of its listing", async () => {
-    const unheard = (id: string, label: string): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control: { kind: "toggle" }, value: true }, heading: "Agents", chosen: false, from: { kind: "unheard", at: INNER }, above: { kind: "unheard", at: INNER }, aboveValue: true, default: true, items: null })
+    const unheard = (id: string, label: string): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control: { kind: "toggle" }, value: true }, heading: "Agents", chosen: false, from: { kind: "unheard", at: INNER }, above: { kind: "unheard", at: INNER }, critical: null, aboveValue: true, default: true, items: null })
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "tendies.settings": () => answered([unheard("agents.sound", "Sound"), unheard("agents.bell", "Bell")]) } })
     await openGarden(client, "fixer 2")
     const said = within(gardenShown(INNER)!).getAllByRole("status").map((one) => one.textContent)
@@ -1125,6 +1127,7 @@ describe("a list", () => {
         chosen: true,
         from: { kind: "chosen", at },
         above,
+        critical: null,
         aboveValue: [],
         default: [],
         items: rows.map((value): ListItem => ({ value, from: { kind: "chosen", at } })),
@@ -1151,6 +1154,7 @@ describe("a list", () => {
         chosen: true,
         from: { kind: "chosen", at },
         above,
+        critical: null,
         aboveValue: [],
         default: [],
         items: rows.map((one): ListItem => ({ value: one, from: { kind: "chosen", at } })),
@@ -1194,6 +1198,7 @@ describe("a list", () => {
         chosen: true,
         from: { kind: "chosen", at: BUILDER },
         above: { kind: "chosen", at: HOME },
+        critical: null,
         aboveValue: [],
         default: [],
         items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
@@ -1216,6 +1221,7 @@ describe("a list", () => {
         chosen: true,
         from: { kind: "chosen", at: BUILDER },
         above,
+        critical: null,
         aboveValue: [],
         default: [],
         items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
@@ -1455,6 +1461,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     chosen: kept !== null || given,
     from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
     above: { kind: "default" },
+    critical: null,
     aboveValue: null,
     default: declared.default,
     items: null,

@@ -39,6 +39,7 @@ const daemonWith = (script: Script) => {
       chosen: true,
       from: { kind: "machine" },
       above: { kind: "default" },
+      critical: null,
       aboveValue: null,
       default: "",
       items: null,

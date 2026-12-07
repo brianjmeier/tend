@@ -11,7 +11,7 @@ import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
-import { useTimers } from "../kit/timers"
+import { useAskedWhileSeen } from "../kit/asked-while-seen"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Markdown } from "../transcript/markdown"
 import { Note } from "./note"
@@ -54,27 +54,15 @@ const readingOf = (called: PhoneShown | Refused | Waits): PhoneReading => {
   return outcome.kind === "answer" ? { kind: "read", shown: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
-const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>): { readonly reading: PhoneReading; readonly reread: () => Promise<void> } => {
-  const timers = useTimers()
+const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>, box: HTMLElement | null): { readonly reading: PhoneReading; readonly reread: () => Promise<void> } => {
   const [reading, setReading] = useState<PhoneReading>({ kind: "reading" })
   const reread = useCallback(async (): Promise<void> => {
     setReading(readingOf(await read()))
   }, [read])
-  useEffect(() => {
-    let live = true
-    let timer: unknown = null
-    const ask = async (): Promise<void> => {
-      const next = readingOf(await read())
-      if (!live) return
-      setReading(next)
-      timer = timers.setTimeout(() => void ask(), PHONE_EVERY_MS)
-    }
-    void ask()
-    return () => {
-      live = false
-      timers.clearTimeout(timer)
-    }
-  }, [read, timers])
+  useAskedWhileSeen(box, PHONE_EVERY_MS, read, (called) => {
+    setReading(readingOf(called))
+    return "again"
+  }, null)
   return { reading, reread }
 }
 
@@ -302,7 +290,8 @@ function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readon
 }
 
 export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly now: number }) {
-  const { reading, reread } = usePhone(calls.state)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  const { reading, reread } = usePhone(calls.state, box)
   const [why, setWhy] = useState<string | null>(null)
   const view = phoneView(reading, now)
   const act = async (call: () => Promise<Answer | Refused | Waits>): Promise<void> => {
@@ -321,7 +310,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
-    <section aria-label="The phone" data-phone={machine} className="pb-2">
+    <section ref={setBox} aria-label="The phone" data-phone={machine} className="pb-2">
       {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>

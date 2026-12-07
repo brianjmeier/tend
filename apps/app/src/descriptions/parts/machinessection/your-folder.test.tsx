@@ -31,6 +31,7 @@ const daemonWith = (control: Control, named: string | null, answers: Answers) =>
       chosen: own !== "",
       from: own === "" ? { kind: "default" } : { kind: "machine" },
       above: { kind: "default" },
+      critical: null,
       aboveValue: null,
       default: "",
       items: null,

@@ -5,7 +5,7 @@ import { SIGNED } from "./updatessection.signature"
 
 export const UpdatesSection = part({
   name: "UpdatesSection",
-  description: "The Updates section of Tend's settings: the version Tend runs, its release line and its one press. Drawn only where Tend's settings open and Tend updates itself; anywhere else it says so.",
+  description: "The Updates section of Tend's settings: the version Tend runs, its release line and its one press. Drawn on the Settings page or a garden's board where Tend updates itself.",
   props: z.object({}),
   controls: {},
   signed: SIGNED,

@@ -57,6 +57,10 @@ const SHOWN: Visibility = {
     changed("shown")
     return () => {}
   },
+  box: (_element, changed) => {
+    changed("shown")
+    return () => {}
+  },
 }
 
 const OUTLINE_PX = 4

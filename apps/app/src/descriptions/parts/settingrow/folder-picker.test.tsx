@@ -26,7 +26,7 @@ type Machine = { readonly [at: string]: readonly string[] | string }
 const TREE: Machine = { [ME]: [".config", "code", "Music"], [`${ME}/code`]: ["shelf", "tend-code"], [`${ME}/code/tend-code`]: [], [`${ME}/code/shelf`]: [], "/Users": ["you"] }
 
 const listedOf = (kept: readonly Kept[], values: Map<string, Json>, from: ListedSetting["from"]): ListedSetting[] =>
-  kept.map((one) => ({ setting: { id: SettingId.spelled(one.id), path: [], label: one.label, control: one.control, value: values.get(one.id) ?? one.value }, heading: "Tend", chosen: values.has(one.id), from, above: { kind: "default" }, aboveValue: one.value, default: one.value, items: null }))
+  kept.map((one) => ({ setting: { id: SettingId.spelled(one.id), path: [], label: one.label, control: one.control, value: values.get(one.id) ?? one.value }, heading: "Tend", chosen: values.has(one.id), from, above: { kind: "default" }, critical: null, aboveValue: one.value, default: one.value, items: null }))
 
 const page = (machines: { readonly [machine: string]: Machine }, here: readonly Kept[], home: readonly Kept[], known: readonly string[]) => {
   const values = new Map<string, Json>()

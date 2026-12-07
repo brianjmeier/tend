@@ -39,7 +39,9 @@ export const settingsData = (home: TendyId, gardens: readonly Planted[], here: s
   }
 }
 
-export const openedOn = (opened: Opened): SettingsPort => ({ kind: "open", sections: sectionCallsOf(opened.call), appearance: opened.appearance, updates: opened.updates, overlay: null, opensOn: opened.opensOn, onShown: opened.onShown })
+export const openedOn = (opened: Opened): SettingsPort => ({ kind: "open", sections: sectionCallsOf(opened.call), appearance: opened.appearance, updates: opened.updates, overlay: null, opensOn: opened.opensOn, onShown: opened.onShown, drawnOn: "page" })
+
+export const boardOf = (call: Call, garden: TendyId, appearance: Appearances, updates: UpdatesPort | null): SettingsPort => ({ kind: "open", sections: sectionCallsOf(call), appearance, updates, overlay: null, opensOn: garden, onShown: () => {}, drawnOn: "board" })
 
 export const drawnSettings = (data: Data, opened: Opened) => drawnShippedCalling(SETTINGS, data, opened.call, openedOn(opened))
 

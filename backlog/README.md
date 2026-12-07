@@ -571,7 +571,7 @@ Rows run in build order.
 | [SET-10 — A setting's control is chosen by its declared kind, never by its id, and the bag of 24 props is gone](settings/issues/10-a-settings-control-is-chosen-by-its-declared-kind.md) | task | in-review |
 | [SET-04 — The Settings page is a description of section parts](settings/issues/04-the-settings-page-is-a-description-of-section-parts.md) | task | in-review |
 | [SET-11 — The settings port carries no raw call, and the one opaque Settings part is gone](settings/issues/11-the-settings-port-carries-no-raw-call-and-the-opaque-settings-part-is-gone.md) | task | in-review |
-| [SET-05 — A Tendy draws the whole Settings page, one section or any set of settings on its board, with the page's own parts](settings/issues/05-a-tendy-draws-the-page-a-section-or-any-settings-on-its-board.md) | feature | ready-for-agent |
+| [SET-05 — A Tendy draws the whole Settings page, one section or any set of settings on its board, with the page's own parts](settings/issues/05-a-tendy-draws-the-page-a-section-or-any-settings-on-its-board.md) | feature | in-review |
 
 **Then**
 

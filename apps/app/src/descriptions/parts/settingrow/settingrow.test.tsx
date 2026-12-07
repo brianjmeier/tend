@@ -80,6 +80,7 @@ const heldAtHome = (id: string, label: string, control: Control, value: Json): L
   chosen: true,
   from: CHOSEN_AT_HOME,
   above: { kind: "default" },
+  critical: null,
   aboveValue: Array.isArray(value) ? [] : "",
   default: Array.isArray(value) ? [] : "",
   items: Array.isArray(value) ? value.map((one) => ({ value: one, from: CHOSEN_AT_HOME })) : null,
@@ -121,7 +122,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
   scroll.wide = room.window
   scroll.sizeOf = (element) => (element.closest("[data-setting-row]") === null ? null : { width: room.row, height: 0 })
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensOn: "gardens", onShown: () => {} }
+  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensOn: "gardens", onShown: () => {}, drawnOn: "board" }
   const base = portsFor({ data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})
   return render(<Surface text={text} ports={{ ...base, settings, window: windowOf({ ...windowFactsOn(call, []), scroll }) }} />)
 }

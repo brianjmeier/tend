@@ -61,6 +61,7 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },
       above: { kind: "chosen", at: HOME },
+      critical: null,
       aboveValue: kept.get(HOME)!,
       default: [],
       items: items(),

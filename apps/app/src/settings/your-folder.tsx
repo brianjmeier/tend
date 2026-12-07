@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Json, type YourFolder } from "../../../../packages/protocol/src/index"
 import { yourFolderView, yourPluginsView, type YourFolderReading, type YourFolderView } from "../../../../packages/view/src/your-folder"
 import { cx } from "../kit/icons"
-import { useTimers } from "../kit/timers"
+import { useAskedWhileSeen } from "../kit/asked-while-seen"
 import { outcomeOf } from "../outcome"
 import { Note } from "./note"
 import { Plugins, type PluginCalls } from "./plugins"
@@ -27,26 +27,14 @@ const NEVER_SETTLED = (): boolean => false
 
 const NAMED_HERE = (folder: YourFolder): boolean => folder.from === "here"
 
-const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value: Json, settled: (folder: YourFolder) => boolean): YourFolderReading => {
-  const timers = useTimers()
+const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value: Json, settled: (folder: YourFolder) => boolean, box: HTMLElement | null): YourFolderReading => {
   const [reading, setReading] = useState<YourFolderReading>({ kind: "reading" })
-  useEffect(() => {
-    let live = true
-    let timer: unknown = null
-    const ask = async (): Promise<void> => {
-      const outcome = outcomeOf(await read())
-      if (!live) return
-      const heard: YourFolderReading = outcome.kind === "answer" ? { kind: "read", folder: outcome.answer } : { kind: "refused", why: outcome.why }
-      setReading(heard)
-      if (heard.kind === "read" && settled(heard.folder)) return
-      timer = timers.setTimeout(() => void ask(), YOUR_FOLDER_EVERY_MS)
-    }
-    void ask()
-    return () => {
-      live = false
-      timers.clearTimeout(timer)
-    }
-  }, [read, timers, value, settled])
+  useAskedWhileSeen(box, YOUR_FOLDER_EVERY_MS, read, (called) => {
+    const outcome = outcomeOf(called)
+    const heard: YourFolderReading = outcome.kind === "answer" ? { kind: "read", folder: outcome.answer } : { kind: "refused", why: outcome.why }
+    setReading(heard)
+    return heard.kind === "read" && settled(heard.folder) ? "settled" : "again"
+  }, value)
   return reading
 }
 
@@ -73,10 +61,11 @@ function Lines({ view }: { readonly view: YourFolderView }) {
 }
 
 export function YourFolderRows({ place, value, children }: { readonly place: Extract<YourFolderPlace, { kind: "here" }>; readonly value: Json; readonly children: ReactNode }) {
-  const reading = useYourFolder(place.read, value, NEVER_SETTLED)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  const reading = useYourFolder(place.read, value, NEVER_SETTLED, box)
   const view = yourFolderView(reading)
   return (
-    <div data-your-folder={place.machine} className="flex flex-col gap-1">
+    <div ref={setBox} data-your-folder={place.machine} className="flex flex-col gap-1">
       {children}
       <Said view={view} />
       <Lines view={view} />
@@ -91,11 +80,12 @@ export function HandedFolder({ place }: { readonly place: YourFolderPlace }) {
 }
 
 function HandedRows({ place }: { readonly place: Extract<YourFolderPlace, { kind: "here" }> }) {
-  const reading = useYourFolder(place.read, null, NAMED_HERE)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  const reading = useYourFolder(place.read, null, NAMED_HERE, box)
   if (reading.kind === "reading" || (reading.kind === "read" && reading.folder.from === "here")) return null
   const view = yourFolderView(reading)
   return (
-    <section aria-label="Your folder" data-your-folder={place.machine} className="flex flex-col gap-1 py-2">
+    <section ref={setBox} aria-label="Your folder" data-your-folder={place.machine} className="flex flex-col gap-1 py-2">
       <div className={ROW}>
         <span className="font-medium">Your folder</span>
       </div>

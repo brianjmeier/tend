@@ -24,6 +24,8 @@ export type NamedSection = "signins" | "secrets" | "gardens" | "machines" | "pho
 
 export type FirstSection = NamedSection | TendyId
 
+export type DrawnOn = "page" | "board"
+
 export type MachineSettingsCalls = { readonly read: ReadListing; readonly write: WriteSetting }
 
 export type SectionCalls = {
@@ -70,6 +72,7 @@ export type SettingsPort =
       readonly overlay: OverlaySwitch | null
       readonly opensOn: FirstSection
       readonly onShown: (shown: FirstSection) => void
+      readonly drawnOn: DrawnOn
     }
 
 export const NO_SETTINGS: SettingsPort = { kind: "none" }

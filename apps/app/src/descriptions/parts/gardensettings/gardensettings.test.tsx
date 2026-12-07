@@ -22,6 +22,7 @@ const toggle = (id: string, label: string, heading: string, value: Json, from: F
   chosen: from.kind === "chosen" && from.at === MOSS.at,
   from,
   above: from === MOSS ? DEFAULT : from,
+  critical: null,
   aboveValue: true,
   default: true,
   items: null,

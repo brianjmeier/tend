@@ -28,6 +28,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": "light",
     "default": "light",
     "items": null
@@ -52,6 +53,7 @@
       "kind": "chosen",
       "at": "home"
     },
+    "critical": null,
     "aboveValue": true,
     "default": false,
     "items": null
@@ -75,6 +77,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": null,
     "default": null,
     "items": null
@@ -97,6 +100,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": null,
     "default": null,
     "items": null
@@ -119,6 +123,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": null,
     "default": null,
     "items": null
@@ -185,6 +190,7 @@
       "kind": "chosen",
       "at": "home"
     },
+    "critical": null,
     "aboveValue": [
       {
         "says": "Read the docs"
@@ -231,6 +237,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": "",
     "default": "",
     "items": null
@@ -254,6 +261,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": "",
     "default": "",
     "items": null
@@ -279,6 +287,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": 8,
     "default": 8,
     "items": null
@@ -303,6 +312,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": 7200000,
     "default": 7200000,
     "items": null
@@ -326,6 +336,7 @@
     "above": {
       "kind": "default"
     },
+    "critical": null,
     "aboveValue": "",
     "default": "",
     "items": null

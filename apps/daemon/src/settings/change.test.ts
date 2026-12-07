@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { TendyId, type SettingsChange } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { Tend } from "../../../../packages/tend/src/tend"
-import { changePort, ONLY_ON_THE_PAGE, readPort, type Changer, type Changing } from "./change"
+import { changePort, ONLY_ON_THE_PAGE, readPort, settingsToolkits, type Changer, type Changing } from "./change"
 
 const HOME = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
@@ -48,5 +48,12 @@ describe("settings.change from a press is judged by who drew the press", () => {
   test("the person on the settings page changes settings as the page", async () => {
     const { changers } = await changeAs({ caller: PERSON, madeBy: { kind: "caller" } } as never)
     expect(changers).toEqual([{ kind: "page" }, { kind: "page" }])
+  })
+})
+
+describe("what settings.read says to a Tendy", () => {
+  test("it names the parts that draw settings on a board, a row, a garden's settings and the sections, with an example", () => {
+    const says = settingsToolkits(() => ({}) as never).find((toolkit) => toolkit.id === "settings")?.tools["read"]?.says ?? ""
+    expect(["board.describe", "SettingRow(garden, id)", "GardenSettings(garden, shows)", 'SettingRow("home", "pr.landNeedsApproval")', "GardensSection()"].map((named) => says.includes(named))).toEqual([true, true, true, true, true])
   })
 })

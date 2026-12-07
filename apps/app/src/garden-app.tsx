@@ -415,8 +415,10 @@ function Shell(props: ShellProps) {
     ),
   }
 
-  const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
-    portsOf({ window: windowPorts, presses, renaming }, writer, live, toTendy, seated, place, covered, held, listing, NO_SETTINGS)
+  const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports =>
+    portsOf({ window: windowPorts, presses, renaming }, writer, live, toTendy, seated, place, covered, held, listing, settings)
+
+  const boardSettings = (garden: TendyId): SettingsPort => ({ kind: "open", sections, appearance, updates, overlay, opensOn: garden, onShown: () => {}, drawnOn: "board" })
 
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
@@ -431,11 +433,12 @@ function Shell(props: ShellProps) {
     const covered = coveredBy(text)
     const inside: FrameHeld = { kind: "inside", acts: frameActs, screen: frameState.screen }
     const talking: Seats = { ...INERT_SEATS, beside }
+    const settings = boardSettings(tendy)
     return (
       <>
-        {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
-        <Surface text={canvasOf(tendy, text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
-        {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
+        {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing, settings)} />}
+        <Surface text={canvasOf(tendy, text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing, settings)} />
+        {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing, settings)} />}
       </>
     )
   }
@@ -775,7 +778,7 @@ function Shell(props: ShellProps) {
   }
 
   const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
-    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })) })} />
+    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })), drawnOn: "page" })} />
     if (tab.kind === "archive") return shippedOf(ARCHIVE)
     if (tab.kind === "health") return shippedOf(HEALTH)
     if (tab.kind === "kit") return <KitPage />
@@ -825,7 +828,7 @@ function Shell(props: ShellProps) {
         {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
       </AboveTheFrame>
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-              <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
+              <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
             </div>
             <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
       {jumping === null ? null : (
@@ -978,7 +981,7 @@ function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }))
   const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
-  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensOn: "machines", onShown: () => {} }
+  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensOn: "machines", onShown: () => {}, drawnOn: "page" }
   return (
     <>
       <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />

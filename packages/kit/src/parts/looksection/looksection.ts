@@ -5,7 +5,7 @@ import { SIGNED } from "./looksection.signature"
 
 export const LookSection = part({
   name: "LookSection",
-  description: "The Look and keys section of Tend's settings: the appearance, Home's Tendy over other windows and its keys, and the table of keys. Drawn only where Tend's settings open; anywhere else it says so.",
+  description: "The Look and keys section of Tend's settings: the appearance, Home's Tendy over other windows and its keys, and the table of keys. Drawn on the Settings page or a garden's board.",
   props: z.object({}),
   controls: {},
   signed: SIGNED,

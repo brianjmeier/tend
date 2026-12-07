@@ -5,6 +5,7 @@ import { CARDS } from "./descriptions/canvas-holds"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { answered, failed, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
+import { KIT_VERSION } from "../../../packages/kit/src/version"
 import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { addRegion, AskId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
@@ -19,6 +20,7 @@ import { MAC } from "../test-support/screens"
 import { bubbleOpened } from "../test-support/page"
 import { answersBodies } from "../test-support/pages"
 import { fakeScroll } from "../test-support/scroll"
+import { HOME_RUNS } from "../test-support/home-runs"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates/updates"
 import { BUILDS_EVERY_MS } from "./updates/update-settings"
 import { DUSK_OTTER, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, lostLine, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startPress, strip, talk, talkedTo, tendPress, waited } from "../test-support/garden-app-harness"
@@ -145,6 +147,23 @@ describe("the frame round the gardens", () => {
     fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" }))
     await waitFor(() => expect(callsTo(client, "gardens.press")).toEqual([{ tendy: MOSS, word: "Ship it", what: "Ship the kitchen now.", done: { kind: "pressed" } }]))
+  })
+
+  test("a garden whose description holds a SettingRow of Home draws it on its board naming Home, and a press on its switch asks settings.change for Home through the app client, never gardens.press", async () => {
+    const landing = { setting: { id: "pr.landNeedsApproval", path: [], label: "A pull request lands only with an approval at its head", value: true, control: { kind: "toggle" } }, heading: "Pull requests", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: true, default: true, items: null }
+    const { client } = mounted({
+      stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: 'root = Stack("stack", [SettingRow("home", "pr.landNeedsApproval")])', kit: KIT_VERSION }] }],
+      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([landing, ...HOME_RUNS]), "settings.change": () => answered({ kind: "done", done: { changed: ["pr.landNeedsApproval"] } }) },
+    })
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
+    const row = await waitFor(() => {
+      const found = within(frameOf()).getByRole("main").querySelector<HTMLElement>('[data-setting-row="pr.landNeedsApproval"]')
+      if (found === null) throw new Error("the row is not drawn yet")
+      return found
+    })
+    fireEvent.click(await within(row).findByRole("switch", { name: "A pull request lands only with an approval at its head" }))
+    await waitFor(() => expect(callsTo(client, "settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "pr.landNeedsApproval", value: false, was: null }] }]))
+    expect([within(row).queryByText("Home") !== null, callsTo(client, "gardens.press")]).toEqual([true, []])
   })
 
   test("a press the daemon refuses says why in the strip", async () => {

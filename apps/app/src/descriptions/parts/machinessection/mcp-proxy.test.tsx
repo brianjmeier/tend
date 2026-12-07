@@ -40,6 +40,7 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },
+      critical: null,
       aboveValue: null,
       default: [],
       items: servers.map((value) => ({ value, from: { kind: "machine" } })),

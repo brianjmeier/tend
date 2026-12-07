@@ -58,6 +58,7 @@ const listedOf = (rows: readonly Row[], from: From, kept: ReadonlyMap<string, Js
     chosen: kept.has(row.id),
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },
+    critical: null,
     aboveValue: row.default,
     default: row.default,
     items: row.control.kind === "list" ? [] : null,
@@ -94,7 +95,7 @@ const daemon = () => {
 
 const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensOn: first, onShown: () => {} }).view)
+  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensOn: first, onShown: () => {}, drawnOn: "page" }).view)
 }
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")

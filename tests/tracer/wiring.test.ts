@@ -183,8 +183,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect([held.listed.status, body.slice(0, 2) as unknown]).toEqual([
       200,
       [
-        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "gate", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "chosen", at: expect.any(String) }, aboveValue: "reviewing", default: "reviewing", items: null },
-        { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] } }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: "off", default: "off", items: null },
+        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "gate", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "chosen", at: expect.any(String) }, critical: "it is the fence every call of a Tendy passes", aboveValue: "reviewing", default: "reviewing", items: null },
+        { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] } }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it starts work on a clock and hands pull requests on to be fixed", aboveValue: "off", default: "off", items: null },
       ],
     ])
     expect(body.map((one) => one.setting.id)).toEqual(["gate.safety", "automations", "repository", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "first-run"])
