@@ -94,7 +94,7 @@ const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
 const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
-const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
+const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper has-[[data-settings]]:pt-0", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 
 const GARDEN_BODY = cx(UNDER_THE_TABS, "px-8 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5")
 
@@ -191,6 +191,18 @@ const HEAD_NAMES = "h1, [data-page-title]"
 
 const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)! [&_[data-beside-steps]]:-mt-(--head-lift)!"
 
+const clippingTop = (head: HTMLElement, holder: HTMLElement, boxOf: (el: HTMLElement, inside: HTMLElement) => { readonly y: number }): number => {
+  let current = head.parentElement
+  while (current !== null && current !== holder) {
+    const overflow = getComputedStyle(current).overflowY
+    if (overflow === "auto" || overflow === "scroll" || overflow === "hidden" || overflow === "clip") {
+      return boxOf(current, holder).y
+    }
+    current = current.parentElement
+  }
+  return 0
+}
+
 const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, floating: boolean): void => {
   const scroll = useScroll()
   useLayoutEffect(() => {
@@ -216,7 +228,11 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       const named = scroll.box(name, holder)
       const room = steps.x + steps.width + GROUPS_APART - (box.x - (parseFloat(getComputedStyle(head).marginLeft) || 0))
       const lifted = parseFloat(head.style.getPropertyValue("--head-lift")) || 0
-      head.style.setProperty("--head-lift", `${Math.max(0, named.y + named.height / 2 + lifted - (steps.y + steps.height / 2))}px`)
+      const unliftedTop = named.y + lifted
+      const wanted = unliftedTop + named.height / 2 - (steps.y + steps.height / 2)
+      const clipTop = clippingTop(head, holder, scroll.box)
+      const maxLift = Math.max(0, unliftedTop - clipTop)
+      head.style.setProperty("--head-lift", `${Math.max(0, Math.min(wanted, maxLift))}px`)
       head.setAttribute("data-beside-steps", "")
       head.setAttribute("data-tauri-drag-region", DRAGS)
       head.style.setProperty("--steps-room", `${Math.max(0, room)}px`)

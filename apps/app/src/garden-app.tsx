@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { namingIn } from "./comments/naming"
+import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
@@ -601,6 +602,26 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   useShellCommands(platform, command)
 
+  const activeSubject = focusedLeaf(tabs.tabs.workspace).active
+  const openBubbleFold = foot === null ? null : (besides.get(foot)?.fold ?? null)
+  const layersOpen =
+    Number(jumping !== null) +
+    Number(nexting.kind !== "closed") +
+    Number(startingIn !== null) +
+    Number(frameState.side === "turned") +
+    Number(openBubbleFold !== null) +
+    Number(!sameTab(activeSubject, HOME))
+  useTouchBack(layout !== "panes", layersOpen, () => {
+    if (jumping !== null) return setJumping(null)
+    if (nexting.kind !== "closed") return setNexting(NOT_NEXTING)
+    if (startingIn !== null) return setStarting(null)
+    if (frameState.side === "turned") return frameState.restSide("press")
+    if (openBubbleFold !== null) return openBubbleFold()
+    const back = stepOf(focusedLeaf(tabs.tabs.workspace), -1)
+    if (back !== null) return command({ kind: "history", delta: -1 }, null)
+    if (!sameTab(activeSubject, HOME)) tabs.open(HOME)
+  })
+
   const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
 
   const runPalette = (row: PaletteRow, opens: Opens): void => {
@@ -798,6 +819,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       {jumping === null ? null : (
         <JumpPalette
           platform={platform}
+          layout={layout}
+          offered={offered}
           view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active) })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}

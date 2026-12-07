@@ -222,7 +222,7 @@ const walkedTabs = (leaf: Leaf, entry: Subject): readonly Subject[] => {
 export type BehindTheStart = "Home" | "nothing"
 
 export const steppedFrom = (leaf: Leaf, delta: -1 | 1, live: (tab: Subject) => boolean, behind: BehindTheStart): Step<Subject> | null => {
-  const step = stepped(leaf.trail, delta, live)
+  const step = stepped(leaf.trail, delta, (tab) => live(tab) && !sameTab(tab, leaf.active))
   if (step !== null || delta === 1 || behind === "nothing" || sameTab(leaf.active, HOME)) return step
   return { trail: { entries: [HOME, ...leaf.trail.entries.slice(Math.max(0, leaf.trail.at))].slice(0, TRAIL_CAP), at: 0 }, entry: HOME }
 }

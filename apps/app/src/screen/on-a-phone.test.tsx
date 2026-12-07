@@ -122,6 +122,28 @@ describe("the page on a phone", () => {
     expect(growingLine(MOSS)).not.toBeNull()
   })
 
+  test("system back on a phone folds an open bubble first, then returns to Home instead of leaving the page", async () => {
+    mountedAt("phone", "one")
+    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull())
+
+    fireEvent.click(growingLine(MOSS)!)
+    await act(async () => frame())
+    await talkedTo("Moss")
+    await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
+
+    await act(async () => {
+      window.dispatchEvent(new window.Event("popstate"))
+      await frame()
+    })
+    expect([body().queryByRole("region", { name: "Conversation with Moss" }), growingLine(MOSS)]).toEqual([null, null])
+
+    await act(async () => {
+      window.dispatchEvent(new window.Event("popstate"))
+      await frame()
+    })
+    expect(growingLine(MOSS)).not.toBeNull()
+  })
+
   test("a page started where a Tendy was left open starts on the list", async () => {
     mountedAt("phone", "one", leftIn({ kind: "tendy", tendy: MOSS }))
     await waitFor(() => expect(growingLine(MOSS)).not.toBeNull())
