@@ -4,9 +4,9 @@ import {
   decodeWith,
   hand,
   words,
+  letterFromWords,
   letterRefusal,
   letterWords,
-  commenterWords,
   inThread,
   threadActRefusal,
   toldOfReply,
@@ -239,7 +239,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     if (!isPart(made)) return made
     const send = made.sends.find((one) => one.key === key)!
     const sent = made.threads.filter((one) => send.threads.includes(one.id))
-    const mailed = await mail(TEND_HAND, to, letterWords(sent, namingOf(to, titled), commenterWords(by, nameOf)), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND_HAND, to, letterWords(sent, namingOf(to, titled), letterFromWords(by, { person: "The person", tendy: nameOf })), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
       report(`the comments to ${name} were kept and not handed to mail`, error)
       return refused("unreachable", `the comments were kept, and the letter to ${name} was not handed to mail: ${wordsOf(error)}; send them again and they go once`)
     })

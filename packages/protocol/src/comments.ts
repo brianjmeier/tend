@@ -1,5 +1,6 @@
 import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
 import { hand, PERSON, type Hand, type Refusal } from "./answer"
+import { letterFromWords } from "./letter-from"
 import { andJoined } from "./prose"
 import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
@@ -306,17 +307,12 @@ export const withReply = (thread: Thread, by: Hand, body: string, at: At): Threa
   return replyRefusal(thread, body) ?? { ...thread, replies: [...thread.replies, { from: by, body, at }] }
 }
 
-export const commenterWords = (by: Hand, nameOf: (tendy: TendyId) => string): string => {
-  if (by.kind === "tendy") return nameOf(by.tendy)
-  return by.kind === "person" ? "The person" : "Tend"
-}
-
 export type ReplyLetter = { readonly to: TendyId; readonly words: string }
 
 export const toldOfReply = (thread: Thread, by: Hand, body: string, naming: CardNaming, nameOf: (tendy: TendyId) => string): readonly ReplyLetter[] =>
   [thread.tendy, ...(thread.from.kind === "tendy" ? [thread.from.tendy] : [])]
     .filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
-    .map((to) => ({ to, words: replyWords(thread, body, naming, commenterWords(by, nameOf), to === thread.tendy ? "your" : `${nameOf(thread.tendy)}'s`) }))
+    .map((to) => ({ to, words: replyWords(thread, body, naming, letterFromWords(by, { person: "The person", tendy: nameOf }), to === thread.tendy ? "your" : `${nameOf(thread.tendy)}'s`) }))
 
 export const letterWords = (threads: readonly Thread[], naming: CardNaming, by: string): string => {
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]

@@ -27,9 +27,9 @@ import {
   GARDENER,
   NOT_DESCRIBED,
   kindRefusal,
+  letterFromWords,
   letterRefusal,
   letterWords,
-  commenterWords,
   inThread,
   threadActRefusal,
   toldOfReply,
@@ -1559,7 +1559,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), commenterWords(by, nameOf)) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), letterFromWords(by, { person: "The person", tendy: nameOf })) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer

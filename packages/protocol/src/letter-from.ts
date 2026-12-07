@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, type MailAbout } from "./comments"
+import type { MailAbout } from "./comments"
 import { union } from "./decode"
 import type { Hand } from "./answer"
 import { PageId, RegionId, TendyId } from "./ids"
@@ -15,7 +15,7 @@ export const letterFromCodec = union<LetterFrom>({ person: {}, tendy: { tendy: T
 
 export type Naming = { readonly person: string; readonly tendy: (tendy: TendyId) => string }
 
-export const aboutKept = (from: Hand, about: MailAbout): MailAbout => (from.kind === "tend" || about.kind === "fyi" ? about : ABOUT_NOTHING)
+export const aboutKept = (from: Hand, about: MailAbout): MailAbout => (from.kind === "tend" || about.kind === "fyi" ? about : { kind: "nothing" })
 
 export const letterFrom = (from: Hand, about: MailAbout): LetterFrom => {
   const kept = aboutKept(from, about)
