@@ -271,3 +271,42 @@ test("a typed secret Tend could not keep says why on its row", async () => {
   const { view } = onBoard(mossDaemon(), proposalsOf(MOSS, [{ ...LINEAR_TYPED, why: "the keychain is locked" }]))
   expect(within(await secretRow(view)).getByRole("alert").textContent).toBe("the keychain is locked")
 })
+
+const RULES = SettingId.spelled("safety-rules.rules")
+
+const GIT = { kind: "command", tier: "allow", pattern: "git *" }
+
+const OLD = { bash: { allow: ["ls*", "wc*"], deny: ["drop *"], check: ["hg push*"] }, tend: { read: { allow: ["*"], denyAbsolute: ["~/.ssh/*"] } } }
+
+const RULE_FIELDS = [
+  { path: ["kind"], label: "Calls", control: { kind: "text", trims: false }, when: null },
+  { path: ["tier"], label: "Then", control: { kind: "text", trims: false }, when: null },
+  { path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null },
+] as const
+
+const HOME_RULES: ListedSetting = {
+  setting: { id: RULES, path: [], label: "The rules Safety judges every call by", control: { kind: "list", titledBy: "pattern", shows: [], starts: { kind: "command", tier: "allow", pattern: "" }, fields: RULE_FIELDS }, value: [GIT] },
+  heading: "Safety rules",
+  chosen: true,
+  from: { kind: "chosen", at: JUNIPER },
+  above: { kind: "default" },
+  critical: "it is the fence every call of a Tendy passes",
+  aboveValue: [],
+  default: [],
+  items: [{ value: GIT, from: { kind: "chosen", at: JUNIPER } }],
+}
+
+test("importing a file on Home's held Safety rules changes only what the answer carries: nothing is written, no ask, and picking Change sends the imported rules", async () => {
+  const client = daemon([...settingsFixture("home"), HOME_RULES], [])
+  const ask = proposalsOf(JUNIPER, [{ kind: "setting", id: RULES, value: [GIT], now: "1 rule" }])
+  const { view, seen } = onBoard(client, ask)
+  const row = await heldRow(view, RULES)
+  await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Import rules from a file" })))
+  const input = row.querySelector('input[type="file"]') as HTMLInputElement
+  await act(async () => void fireEvent.change(input, { target: { files: [new File([JSON.stringify(OLD)], "old-rules.json", { type: "application/json" })] } }))
+  await act(async () => void fireEvent.click(await within(row).findByRole("button", { name: "Replace Home's 1 rule with these 6" })))
+  const changed = row.hasAttribute("data-changed-by-you")
+  await pickChange(view)
+  expect([changed, client.calls.filter((call) => call.name === "settings.change"), view.queryByRole("alertdialog")]).toEqual([true, [], null])
+  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: RULES, value: OLD }] }] }])
+})

@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { SettingId, TendyId, type Json, type ListedSetting, type ListItem } from "../../../../../../packages/protocol/src/index"
 import { fallbacksFixture, fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
@@ -147,4 +147,85 @@ test("on a board, Change on that ask writes the reviewer's map to Home's Fallbac
   await act(async () => void fireEvent.click(within(asking).getByRole("button", { name: "Change" })))
   await act(async () => {})
   expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: "models.ladders", value: ["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer" })), was: null }] }])
+})
+
+const RULES = SettingId.spelled("safety-rules.rules")
+
+const RULE_FIELDS = [
+  { path: ["kind"], label: "Calls", control: { kind: "text", trims: false }, when: null },
+  { path: ["tier"], label: "Then", control: { kind: "text", trims: false }, when: null },
+  { path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null },
+] as const
+
+const GIT = { kind: "command", tier: "allow", pattern: "git *" }
+
+const LS = { kind: "command", tier: "allow", pattern: "ls*" }
+
+const OLD = { bash: { allow: ["ls*", "wc*"], deny: ["drop *"], check: ["hg push*"] }, tend: { read: { allow: ["*"], denyAbsolute: ["~/.ssh/*"] } } }
+
+const rulesListed = (own: TendyId, above: TendyId | null, value: readonly Json[], items: readonly ListItem[]): ListedSetting => ({
+  setting: { id: RULES, path: [], label: "The rules Safety judges every call by", control: { kind: "list", titledBy: "pattern", shows: [], starts: { kind: "command", tier: "allow", pattern: "" }, fields: RULE_FIELDS }, value: [...value] },
+  heading: "Safety rules",
+  chosen: true,
+  from: { kind: "chosen", at: own },
+  above: above === null ? { kind: "default" } : { kind: "chosen", at: above },
+  critical: "it is the fence every call of a Tendy passes",
+  aboveValue: [],
+  default: [],
+  items: [...items],
+})
+
+const HOME_RULES = rulesListed(HOME, null, [GIT], [{ value: GIT, from: { kind: "chosen", at: HOME } }])
+
+const MOSS_RULES = rulesListed(MOSS, HOME, [LS], [{ value: GIT, from: { kind: "chosen", at: HOME } }, { value: LS, from: { kind: "chosen", at: MOSS } }])
+
+const ruled = () =>
+  fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered([...settingsFixture("home"), HOME_RULES]),
+      "tendies.settings": ({ tendy }) => answered([...settingsFixture(tendy), MOSS_RULES]),
+      "settings.change": () => answered({ kind: "done", done: {} }),
+    },
+  })
+
+const rulesRow = (view: ReturnType<typeof onMoss>["view"], garden: TendyId): Promise<HTMLElement> =>
+  waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>(`[data-setting-row="${RULES}"][data-setting-garden="${garden}"] [data-setting="${RULES}"]`)
+    if (found === null) throw new Error("the rules row is not drawn yet")
+    return found
+  })
+
+const importedOld = async (row: HTMLElement): Promise<void> => {
+  await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Import rules from a file" })))
+  const input = row.querySelector('input[type="file"]') as HTMLInputElement
+  await act(async () => void fireEvent.change(input, { target: { files: [new File([JSON.stringify(OLD)], "old-rules.json", { type: "application/json" })] } }))
+  await act(async () => void fireEvent.click(await within(row).findByRole("button", { name: "Replace Home's 1 rule with these 6" })))
+}
+
+test("on a board, importing Home's Safety rules asks first in words naming the rules and Home, and writes them once only when Change is pressed", async () => {
+  const client = ruled()
+  const { view } = onMoss('root = Stack("stack", [SettingRow("home", "safety-rules.rules")])', client)
+  await importedOld(await rulesRow(view, HOME))
+  const asking = await waitFor(() => view.getByRole("alertdialog"))
+  const before = asked(client, "settings.change")
+  await act(async () => void fireEvent.click(within(asking).getByRole("button", { name: "Change" })))
+  await waitFor(() => expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: RULES, value: OLD, was: [GIT] }] }]))
+  expect([asking.getAttribute("aria-label"), asking.textContent?.includes("It is the fence every call of a Tendy passes."), before]).toEqual(["Change The rules Safety judges every call by in Home?", true, []])
+})
+
+test("on a board, Cancel on the ask to import Home's Safety rules writes nothing", async () => {
+  const client = ruled()
+  const { view } = onMoss('root = Stack("stack", [SettingRow("home", "safety-rules.rules")])', client)
+  await importedOld(await rulesRow(view, HOME))
+  await act(async () => void fireEvent.click(within(await waitFor(() => view.getByRole("alertdialog"))).getByRole("button", { name: "Cancel" })))
+  expect([view.queryByRole("alertdialog"), asked(client, "settings.change")]).toEqual([null, []])
+})
+
+test("on a board, a garden's Safety rules say they add to Home's and cannot loosen them, and offer no import", async () => {
+  const { view } = onMoss('root = Stack("stack", [SettingRow("t-moss", "safety-rules.rules")])', ruled())
+  const row = await rulesRow(view, MOSS)
+  expect([within(row).queryByText("These rules add to Home's and cannot loosen them.") !== null, within(row).queryByRole("button", { name: "Import rules from a file" })]).toEqual([true, null])
 })
