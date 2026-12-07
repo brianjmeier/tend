@@ -102,7 +102,9 @@ type ItsHand = { readonly kind: "hand"; readonly hand: Hand } | { readonly kind:
 const itsHand = (caller: Caller, madeBy: MadeBy, personsCard: ToolkitId | null): ItsHand => {
   if (caller.kind === "tendy") return { kind: "hand", hand: caller.who }
   if (caller.kind !== "person") return { kind: "refused", why: "byToolkit" }
-  if (madeBy.kind !== "pressed") return { kind: "hand", hand: caller.who }
+  if (madeBy.kind === "caller") return { kind: "hand", hand: caller.who }
+  if (madeBy.kind === "offered") return madeBy.toolkit === personsCard ? { kind: "hand", hand: caller.who } : { kind: "refused", why: "undrawn" }
+  if (madeBy.kind !== "pressed") return { kind: "refused", why: "byToolkit" }
   const drawnBy = madeBy.pressed.drawnBy
   if (drawnBy.kind === "tendy") return { kind: "hand", hand: { kind: "tendy", tendy: drawnBy.tendy } }
   return drawnBy.kind === "toolkit" && drawnBy.toolkit === personsCard ? { kind: "hand", hand: caller.who } : { kind: "refused", why: "undrawn" }
