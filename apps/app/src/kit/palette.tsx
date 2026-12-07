@@ -11,10 +11,14 @@ export type PaletteRowProps = {
   readonly parts: readonly LabelPart[]
   readonly sub: string
   readonly keys: string | null
+  readonly depth: number
+  readonly disabled: boolean
   readonly selected: boolean
   readonly onSelect: () => void
   readonly onHover: () => void
 }
+
+const STEP_PX = 16
 
 export type PaletteSection = { readonly label: string; readonly rows: readonly PaletteRowProps[] }
 
@@ -31,21 +35,23 @@ const LabelText = ({ parts }: { readonly parts: readonly LabelPart[] }) =>
     ),
   )
 
-export function PaletteRow({ id, icon, parts, sub, keys, selected, onSelect, onHover }: PaletteRowProps) {
+export function PaletteRow({ id, icon, parts, sub, keys, depth, disabled, selected, onSelect, onHover }: PaletteRowProps) {
   return (
     <div
       role="option"
       id={id}
       aria-selected={selected}
-      className={cx("flex min-h-9 cursor-pointer items-center gap-[10px] rounded-tab px-3 py-1 touch:min-h-11", selected ? "bg-selected" : "bg-transparent hover:bg-hover")}
+      aria-disabled={disabled ? true : undefined}
+      style={{ paddingLeft: `${12 + depth * STEP_PX}px` }}
+      className={cx("flex min-h-9 items-center gap-[10px] rounded-tab px-3 py-1 touch:min-h-11", disabled ? "cursor-default" : "cursor-pointer", selected ? "bg-selected" : disabled ? "bg-transparent" : "bg-transparent hover:bg-hover")}
       onMouseDown={keepFieldFocus}
-      onClick={onSelect}
-      onPointerMove={onHover}
+      onClick={disabled ? undefined : onSelect}
+      onPointerMove={disabled ? undefined : onHover}
     >
       <span className="text-muted">
         <Icon name={icon} size={15} />
       </span>
-      <span className="max-w-[75%] shrink-0 truncate text-ui text-ink">
+      <span className={cx("max-w-[75%] shrink-0 truncate text-ui", disabled ? "text-muted" : "text-ink")}>
         <LabelText parts={parts} />
       </span>
       <span className="min-w-0 flex-1 truncate text-meta text-faint">{sub}</span>

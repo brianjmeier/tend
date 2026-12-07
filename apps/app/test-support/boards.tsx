@@ -2,7 +2,7 @@ import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import { bindsSource, own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
-import type { Board, BoardRegion, Choice, FaceState, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
+import type { Board, BoardRegion, Choice, FaceState, GardenChoice, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { Naming } from "../src/descriptions/name-in-place"
 import { TimersContext } from "../src/kit/timers"
@@ -44,10 +44,10 @@ const PLANNERS: Role = { id: RoleId.spelled("planners"), name: "Planners", palet
 
 const ROLES: readonly Choice<RoleId>[] = [LEADS, WORKERS, PLANNERS].map((role) => ({ value: role.id, label: role.name }))
 
-const PARENTS: readonly Choice<TendyId>[] = [
-  { value: HOME, label: "Home" },
-  { value: BILLING, label: "Billing rewrite" },
-  { value: PAIRING, label: "Phone pairing" },
+const PARENTS: readonly GardenChoice[] = [
+  { value: HOME, label: "Home", depth: 0 },
+  { value: BILLING, label: "Billing rewrite", depth: 1 },
+  { value: PAIRING, label: "Phone pairing", depth: 1 },
 ]
 
 type Seed = { readonly id: TendyId; readonly name: string; readonly role: Role; readonly parent: TendyId; readonly place: string; readonly line: string; readonly age: string; readonly state: FaceState }

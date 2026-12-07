@@ -1135,7 +1135,7 @@ describe("the garden shell on the daemon's data", () => {
       await frame()
     })
     await act(async () => {
-      fireEvent.click(body().getByRole("menuitemradio", { name: garden }))
+      fireEvent.click(within(body().getByRole("dialog", { name: "Move Moss into…" })).getByRole("option", { name: garden }))
       await frame()
     })
     const dialog = body().getByRole("alertdialog", { name: `Move Moss into ${garden}?` })

@@ -190,7 +190,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         ref={nav}
         aria-label={props.name}
         data-peek={peek}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", NAV_AT[screen][shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[screen][shown])}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}
@@ -204,15 +204,15 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           if (shown === "turned" && !floating && goes(event)) restSide("press")
         }}
       >
-        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
+        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2 pr-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none">
             {screen === "window" ? <GlyphPress glyph="tree" words={withKey(peek === "in" ? PIN : COLLAPSE, SIDEBAR_KEY)} look="title bar" disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
           </div>
         </div>
-        {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col">{held(props.children.filter(isJump))}</div> : null}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
-        <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
+        {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col pr-2">{held(props.children.filter(isJump))}</div> : null}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-2">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
+        <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2 pr-2", "border-line")}>
           {held(props.children.filter(isBar))}
         </div>
       </nav>

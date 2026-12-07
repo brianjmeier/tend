@@ -652,14 +652,14 @@ describe("where a row may move", () => {
     { value: RoleId.spelled("reviewer"), label: "Reviewer" },
   ]
 
-  test("its roles are the roles a Tendy may be given; it may grow under Home first, then any Tendy on its machine in the order they grow, never itself or one inside its own garden", () => {
+  test("its roles are the roles a Tendy may be given; it may grow under Home first, then any Tendy on its machine in the sidebar's order and depth, never itself or one inside its own garden", () => {
     expect(rowOf(MOSS).moves).toEqual({
       role: RoleId.spelled("builder"),
       roles: PICKABLE,
       parent: JUNIPER,
       parents: [
-        { value: JUNIPER, label: "Home" },
-        { value: FERN, label: "Fern" },
+        { value: JUNIPER, label: "Home", depth: 0 },
+        { value: FERN, label: "Fern", depth: 1 },
       ],
       up: null,
       down: FERN,
@@ -667,15 +667,23 @@ describe("where a row may move", () => {
       moving: null,
       asked: [],
     })
-    expect(rowOf(CALM_MOTH).moves.parents.map((choice) => choice.value)).toEqual([JUNIPER, MOSS, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, FERN, REED])
+    expect(rowOf(CALM_MOTH).moves.parents.map((choice) => [choice.value, choice.depth])).toEqual([
+      [JUNIPER, 0],
+      [MOSS, 1],
+      [TIDAL_WREN, 2],
+      [QUIET_HERON, 2],
+      [DUSK_OTTER, 2],
+      [REED, 2],
+      [FERN, 1],
+    ])
   })
 
   test("a Tendy on another machine is no other row's choice of where to grow, and the row on it is offered Home and where it grows now", () => {
     const offered = everyRow(rows).filter((row) => row.id !== EMBER).flatMap((row) => row.moves.parents.map((choice) => choice.value))
     expect(offered).not.toContain(EMBER)
     expect(rowOf(EMBER).moves.parents).toEqual([
-      { value: JUNIPER, label: "Home" },
-      { value: FERN, label: "Fern" },
+      { value: JUNIPER, label: "Home", depth: 0 },
+      { value: FERN, label: "Fern", depth: 1 },
     ])
   })
 
@@ -687,7 +695,7 @@ describe("where a row may move", () => {
   })
 
   test("Home's Tendy grows in no garden: its row offers Home alone", () => {
-    expect(gardenTreeOf(data, FIXTURE_NOW)!.home.moves.parents).toEqual([{ value: JUNIPER, label: "Home" }])
+    expect(gardenTreeOf(data, FIXTURE_NOW)!.home.moves.parents).toEqual([{ value: JUNIPER, label: "Home", depth: 0 }])
   })
 
   test("a row is placed among the Tendies beside it: up stands it before the one above, down after the one below, and the first and the last offer no step past the end", () => {

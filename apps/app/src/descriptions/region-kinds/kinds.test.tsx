@@ -527,7 +527,14 @@ describe("the region kinds a garden's regions are drawn by", () => {
       await frame()
     })
     await chosen(/^Role/, "Planners")
-    await chosen(/^Grows in/, "Home")
+    await act(async () => {
+      fireEvent.click(within(await openedMenu()).getByRole("menuitem", { name: /^Grows in/ }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(within(view.getByRole("dialog", { name: "Move Rowan into…" })).getByRole("option", { name: "Home" }))
+      await frame()
+    })
     const asked = view.getByRole("alertdialog", { name: "Move Rowan into Home?" })
     await act(async () => {
       fireEvent.change(within(asked).getByRole("textbox", { name: "Why" }), { target: { value: "it plans for everyone now" } })

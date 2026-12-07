@@ -1,12 +1,10 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { After, CardAbout, COMPONENTS, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
+import type { CardAbout, COMPONENTS, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
-  Acts,
   AsksView,
-  Choice,
   AskView,
   CanvasView,
   Drawing,
@@ -34,15 +32,11 @@ import { ClearTogether } from "../../asks/clear-all"
 import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
-import { cx, Icon, type IconName } from "../../kit/icons"
-import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../../kit/menu"
-import { DownloadsDialog, downloadsOf, useDownloads } from "../../files/downloads"
-import { WordsDialog, type WordsAsked } from "../../kit/words-dialog"
+import { cx, Icon } from "../../kit/icons"
 import { Loader } from "../../kit/loader"
 import { FOCUS_RING, IconButton, pressClass, StateDot } from "../../kit/primitives"
 import { useOffered } from "../../kit/offered"
 import { boardIn, useLive } from "../live"
-import type { Offered } from "../../../../../packages/view/src/offered"
 import { Tip } from "../../kit/tip"
 import { CommentablePage } from "../../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown"
@@ -58,10 +52,9 @@ import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, st
 import { useListing } from "../listing"
 
 import { PageFrame } from "./page-frame"
-import { printedFor } from "../../shell/keys"
+import { RowMenu, terminalOf } from "./tendy-menu"
 import { lineSpot, NameInPlace } from "../name-in-place"
 import { Card, PLACED_READING, regionAbout, regionErased } from "../card"
-
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
@@ -98,8 +91,6 @@ export function RegionHeading({
 }
 
 const Quiet = ({ words }: { readonly words: string }) => <p className="m-0 py-1 text-meta text-muted">{words}</p>
-
-const terminalOf = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "terminal", tendy } })
 
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const act = usePresses().send
@@ -248,68 +239,7 @@ const POSE_OF: Readonly<Record<FaceState, Pose>> = { needs: "attentive", working
 
 const opened = (row: TendyRowView): Act => ({ kind: "open", subject: { kind: "tendy", tendy: row.id } })
 
-const downloadsItem = (count: number, onSelect: () => void): readonly MenuItem[] => (count === 0 ? [] : [{ kind: "glyph", label: `Downloads (${String(count)})`, icon: "download", onSelect }])
-
-const offeredOnly = <T,>(offered: boolean, items: readonly T[]): readonly T[] => (offered ? items : [])
-
-export const movingWhy = (name: string, into: string): WordsAsked => ({ title: `Move ${name} into ${into}?`, label: "Why", verb: "Ask to move", icon: "send", press: "primary" })
-
-type GrowsIn = (parent: Choice<TendyId>) => void
-
-const stepItem = (tendy: TendyId, act: Acts, label: string, icon: IconName, after: After | null): readonly MenuItem[] => (after === null ? [] : [{ kind: "glyph", label, icon, onSelect: () => void act({ kind: "order", tendy, after }) }])
-
-const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered, spot: string, growsIn: GrowsIn): readonly MenuEntry[] => {
-  const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
-  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
-  const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
-    {
-      kind: "choice",
-      label: "Role",
-      value: row.moves.role,
-      options: row.moves.roles.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "move", tendy: row.id, role: value }) })),
-    },
-    {
-      kind: "choice",
-      label: "Grows in",
-      value: row.moves.parent,
-      options: row.moves.parents.map((choice) => ({ value: choice.value, label: choice.label, onChoose: () => growsIn(choice) })),
-    },
-    ...stepItem(row.id, act, "Move up", "up", row.moves.up),
-    ...stepItem(row.id, act, "Move down", "down", row.moves.down),
-  ])
-  const ends: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
-    { kind: "item", label: "Start over", onSelect: () => void act({ kind: "restart", tendy: row.id }) },
-    { kind: "item", label: "Archive", onSelect: () => void act({ kind: "archive", tendy: row.id }) },
-  ])
-  return menuGroups([...terminal, ...rename, ...downloads], moves, ends)
-}
-
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
-
-export function RowMenu({ row, box, spot }: { readonly row: TendyRowView; readonly box: number; readonly spot: string }) {
-  const act = usePresses().send
-  const shelf = useDownloads()
-  const [showing, setShowing] = useState(false)
-  const [growing, setGrowing] = useState<Choice<TendyId> | null>(null)
-  const count = downloadsOf(shelf, row.id).length
-  const items = rowMenu(row, act, downloadsItem(count, () => setShowing(true)), useOffered(), spot, setGrowing)
-  return (
-    <>
-      {items.length === 0 ? null : <MenuButton items={items} label="More" size={13} box={box} width={280} disabled={false} />}
-      {showing && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={() => setShowing(false)} /> : null}
-      {growing === null ? null : (
-        <WordsDialog
-          asked={movingWhy(row.name, growing.label)}
-          onCancel={() => setGrowing(null)}
-          onSend={(why) => {
-            setGrowing(null)
-            void act({ kind: "adopt", tendy: row.id, parent: growing.value, why })
-          }}
-        />
-      )}
-    </>
-  )
-}
 
 const LINE_STEP = 18
 

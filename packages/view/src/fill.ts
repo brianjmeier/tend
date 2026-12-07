@@ -70,6 +70,7 @@ import {
   type Board,
   type BoardRegion,
   type Choice,
+  type GardenChoice,
   type Data,
   type Drawing,
   type DrawingView,
@@ -87,6 +88,7 @@ import {
   type SourceView,
   type Tendy,
   type TendyHeaderView,
+  type TendyRowHead,
   type TendyRowView,
   type WaitingLine,
   type RowsQuiet,
@@ -198,7 +200,9 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const needsYou = (tendy: Tendy): boolean => [tendy, ...helpersOf(tendy.id)].some((one) => askOf(one) !== undefined)
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
-  const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
+  const homeChoice: readonly GardenChoice[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME, depth: 0 }]
+  const placedFrom = (id: TendyId, depth: number): readonly { readonly under: Tendy; readonly depth: number }[] => startedOf(id).flatMap((under) => [{ under, depth }, ...placedFrom(under.id, depth + 1)])
+  const gardens = homeId === null ? [] : placedFrom(homeId, 1)
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
@@ -225,10 +229,10 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const parent = tendy.parent ?? owner.id
     const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) }
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [], up: null, down: null, beside: [], ...waits }
-    return { role: tendy.role, roles: offeredOn(data, tendy.machine).roles, parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))], ...stepsOf(tendy), ...waits }
+    return { role: tendy.role, roles: offeredOn(data, tendy.machine).roles, parent, parents: [...homeChoice, ...gardens.filter(({ under }) => maySit(tendy, under)).map(({ under, depth }) => ({ value: under.id, label: under.name, depth }))], ...stepsOf(tendy), ...waits }
   }
 
-  const rowOf = (tendy: Tendy): TendyRowView => {
+  const rowHeadOf = (tendy: Tendy): TendyRowHead => {
     const role = roleWordsIn(data, tendy)
     return {
       id: tendy.id,
@@ -243,10 +247,10 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       heard: heardOf(tendy),
       waiting: waits.get(tendy.id) ?? [],
       moves: movesOf(tendy),
-      started: startedOf(tendy.id).map(rowOf),
     }
   }
-  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf }
+  const rowOf = (tendy: Tendy): TendyRowView => ({ ...rowHeadOf(tendy), started: startedOf(tendy.id).map(rowOf) })
+  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowHeadOf, rowOf }
 }
 
 export const placedBefore = (beside: readonly TendyId[], tendy: TendyId, before: TendyId | null): After | null => {
@@ -285,6 +289,12 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
 }
 
+
+export const tendyRowOf = (data: Data, now: number, tendy: TendyId): TendyRowHead | null => {
+  const home = homeOf(data)
+  const found = data.tendies.find((one) => one.id === tendy)
+  return home === null || found === undefined ? null : lookupsOf(data, now, home).rowHeadOf(found)
+}
 
 export const standingOf = (standing: Standing, now: number): string => (standing.kind === "set" ? `${standing.line} · ${whenWords(standing.at, now)}` : "")
 

@@ -184,16 +184,10 @@ test("where a garden chose its own repository the picker offers Home's back, nam
   expect([backIn(own), backIn(homeHasNone)]).toEqual(["Use Home's repository: shelf", "Use Home's choice: no repository"])
 })
 
-test("More holds Details, Answered, Rename, Start over and Archive, each with its glyph and its whole words", async () => {
+test("More holds the page's Details and Answered, then the same Tendy items as the garden's row in the sidebar", async () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   await opened(moreIn(view.container))
-  expect(itemsOf()).toEqual([
-    ["Details", true],
-    ["Answered", true],
-    ["RenameR", true],
-    ["Start over", true],
-    ["Archive", true],
-  ])
+  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "RoleBuilder", "Grows inHome", "Move up", "Start over", "Archive"])
 })
 
 test("Rename renames the garden at its name in the strip, Start over starts it over, Archive archives it", async () => {
@@ -231,10 +225,10 @@ test("what waits on the person behind Details is counted on More while it is clo
 test("at Home More holds no Archive, since Home is never archived", async () => {
   const { view } = drawnLive(GARDEN_HEAD, fixture())
   await opened(moreIn(view.container))
-  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "RenameR", "Start over"])
+  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "Start over"])
 })
 
-test("a head narrower than its presses keeps the repository and Open terminal behind its More, in their order, before what More holds", async () => {
+test("a head narrower than its presses keeps the repository behind its More, before what More holds, and Open terminal among the Tendy's items", async () => {
   const { presses } = recordedPresses(UNSCRIPTED)
   const scroll = fakeScroll()
   scroll.wide = 360
@@ -242,7 +236,7 @@ test("a head narrower than its presses keeps the repository and Open terminal be
   const view = render(<Surface text={GARDEN_HEAD} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, presses, () => {}), window }} />)
   expect([within(stripIn(view.container)).queryByRole("button", { name: "Open terminal" }), within(stripIn(view.container)).queryByRole("button", { name: /^Repository/ })]).toEqual([null, null])
   await opened(moreIn(view.container))
-  expect(itemsOf().slice(0, 3).map(([words]) => words)).toEqual([expect.stringMatching(/^Repository/), "Open terminal", expect.stringMatching(/^Details/)])
+  expect(itemsOf().slice(0, 4).map(([words]) => words)).toEqual([expect.stringMatching(/^Repository/), expect.stringMatching(/^Details/), "Answered", "Open terminal"])
   await chosen(/^Repository/)
   expect(within(document.body).getByRole("dialog")).toBeTruthy()
 })

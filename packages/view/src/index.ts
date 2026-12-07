@@ -187,6 +187,8 @@ export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {
 
 export type Choice<Value extends string> = { readonly value: Value; readonly label: string }
 
+export type GardenChoice = Choice<TendyId> & { readonly depth: number }
+
 export type Offered = { readonly roles: readonly Choice<RoleId>[]; readonly first: RoleId | null }
 
 export const offeredOn = (data: Pick<Data, "machineRoles">, machine: string): Offered => {
@@ -262,7 +264,7 @@ export type Moves = {
   readonly role: RoleId
   readonly roles: readonly Choice<RoleId>[]
   readonly parent: TendyId
-  readonly parents: readonly Choice<TendyId>[]
+  readonly parents: readonly GardenChoice[]
   readonly up: After | null
   readonly down: After | null
   readonly beside: readonly TendyId[]
@@ -270,7 +272,7 @@ export type Moves = {
   readonly asked: readonly MoveAsked[]
 }
 
-export type TendyRowView = {
+export type TendyRowHead = {
   readonly id: TendyId
   readonly name: string
   readonly role: string
@@ -283,8 +285,9 @@ export type TendyRowView = {
   readonly heard: string | null
   readonly waiting: readonly string[]
   readonly moves: Moves
-  readonly started: readonly TendyRowView[]
 }
+
+export type TendyRowView = TendyRowHead & { readonly started: readonly TendyRowView[] }
 
 export type TendiesView = { readonly tendies: readonly TendyRowView[] }
 

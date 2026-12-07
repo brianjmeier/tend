@@ -16,6 +16,7 @@ export type MenuItem =
   | { readonly kind: "marked"; readonly label: string; readonly mark: ReactNode; readonly chosen: boolean; readonly onSelect: () => void }
   | { readonly kind: "verb"; readonly label: string; readonly icon: IconName; readonly keys: string | null; readonly enabled: boolean; readonly onSelect: () => void }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
+  | { readonly kind: "valued"; readonly label: string; readonly value: string; readonly onSelect: () => void }
   | { readonly kind: "checked"; readonly label: string; readonly checked: boolean; readonly onSelect: () => void }
 
 export type MenuEntry = MenuItem | { readonly kind: "separator" } | { readonly kind: "group"; readonly label: string; readonly items: readonly MenuItem[] }
@@ -113,6 +114,13 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
               {item.mark}
               <ItemLabel label={item.label} />
               {item.chosen ? <Icon name="check" size={13} /> : null}
+            </BaseMenu.Item>
+          )
+        if (item.kind === "valued")
+          return (
+            <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
+              <ItemLabel label={item.label} />
+              <span className="flex-none font-mono text-fact text-faint">{item.value}</span>
             </BaseMenu.Item>
           )
         if (item.kind === "counted")

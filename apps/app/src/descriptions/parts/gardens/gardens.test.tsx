@@ -88,6 +88,34 @@ test("a garden's ⋯ menu offers what the app's tree offers, and acts through th
   expect(within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole("button", { name: "More" })).toBeNull()
 })
 
+test("Grows in opens a picker of the gardens in the tree's order and depth, the current one checked and not pickable; typing narrows it and Enter asks why before the move", async () => {
+  const { view, seen } = drawnLive(GARDENS, fixture())
+  const linden = tree(view).getByRole("treeitem", { name: /^Linden/ })
+  await act(async () => openMenu(within(linden).getByRole("button", { name: "More" })))
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: /^Grows in/ })))
+  const picker = view.getByRole("dialog", { name: "Move Linden into…" })
+  const options = () => within(picker).getAllByRole("option")
+  expect(options().map((one) => [one.textContent, one.style.paddingLeft, one.getAttribute("aria-disabled")])).toEqual([
+    ["Home", "12px", null],
+    ["Moss", "28px", "true"],
+    ["Rowan", "44px", null],
+    ["Maple", "60px", null],
+    ["Willow", "44px", null],
+    ["Thistle", "44px", null],
+    ["Fern", "28px", null],
+  ])
+  await act(async () => fireEvent.click(within(picker).getByRole("option", { name: "Moss" })))
+  expect(view.getByRole("dialog", { name: "Move Linden into…" })).toBe(picker)
+  const find = within(picker).getByRole("combobox", { name: "Move Linden into…" })
+  fireEvent.change(find, { target: { value: "th" } })
+  expect(options().map((one) => one.textContent)).toEqual(["Thistle"])
+  await act(async () => fireEvent.keyDown(find, { key: "Enter" }))
+  const why = view.getByRole("alertdialog", { name: "Move Linden into Thistle?" })
+  fireEvent.change(within(why).getByRole("textbox", { name: "Why" }), { target: { value: "the review work sits there" } })
+  await act(async () => fireEvent.submit(why))
+  expect(seen.acts).toEqual([{ kind: "adopt", tendy: at("t-tidal-wren"), parent: at("t-reed"), why: "the review work sits there" }])
+})
+
 test("a garden with calls waiting for a link says how many", () => {
   const { view } = drawnLive(GARDENS, fixture())
   expect(tree(view).getByRole("treeitem", { name: /^Thistle/ }).querySelector("[data-row-waiting]")?.textContent).toBe("1 waiting")

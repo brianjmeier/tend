@@ -100,7 +100,7 @@ function BoxMenu({ menu, selected, onHover }: { readonly menu: Menu; readonly se
     <div data-menu="" className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 max-h-[40vh] overflow-y-auto rounded-menu bg-card p-1 shadow-pop">
       <div role="listbox" aria-label={menu.name}>
         {menu.rows.map((row, index) => (
-          <PaletteRow key={row.key} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
+          <PaletteRow key={row.key} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} depth={0} disabled={false} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
         ))}
       </div>
       <div data-menu-foot="">{menu.foot === null ? null : <p className="m-0 px-2 pb-1 pt-[6px] text-meta text-faint">{menu.foot}</p>}</div>
